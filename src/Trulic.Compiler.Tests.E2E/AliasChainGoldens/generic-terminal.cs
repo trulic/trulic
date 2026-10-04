@@ -803,6 +803,7 @@ public readonly record struct Public(
     public static implicit operator global::P.Gen.A.Mid(Public self) => self.Value;
     public static implicit operator Public(global::P.Gen.A.Mid value) => Create(value);
     public static implicit operator Public(global::Trulic.Runtime.TrulicList<global::P.Gen.B.Foo> value) => (Public)(global::P.Gen.A.Mid)value;
+    public static implicit operator global::Trulic.Runtime.TrulicList<global::P.Gen.B.Foo>(Public self) => (global::Trulic.Runtime.TrulicList<global::P.Gen.B.Foo>)self.Value;
 
     public bool Equals(Public other) => global::Trulic.Runtime.TrulicEquality.AreEqual(this.Value, other.Value);
 

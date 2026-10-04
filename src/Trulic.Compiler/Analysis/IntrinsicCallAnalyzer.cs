@@ -194,13 +194,22 @@ public static class IntrinsicCallAnalyzer
                 CheckCollatedSort(site, analysis, attempt, diagnostics);
             return;
         }
-        if (member.MemberName == "sum" && arguments.Count == 1)
+        if (named.Count == 0)
         {
-            if (!IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, analysis))
-                CheckSumSelector(site, analysis, attempt, diagnostics);
+            // A collection operation has no named signature, so its arity and
+            // its callback's result are judged here (#750). The host would
+            // refuse both too, as a missing overload naming a delegate type;
+            // this names the member and what it takes.
+            if (attempt.Called && attempt.CollectionContract is { } contract
+                && !IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, analysis))
+            {
+                if (!IntrinsicCallSignatures.Accepts(contract, arguments.Count))
+                    Add($"`{member.MemberName}` takes {contract.Arity} {Arguments(contract.Arity)}, and this call passes {arguments.Count}.");
+                else
+                    CheckCallbackResult(site, analysis, attempt, diagnostics);
+            }
             return;
         }
-        if (named.Count == 0) return;
 
         var receiver = attempt.Receiver;
         if (receiver is not null
@@ -309,29 +318,45 @@ public static class IntrinsicCallAnalyzer
     }
 
     /// <summary>
-    /// Refuses a <c>sum</c> whose selector returns no number (#750). The host
-    /// would refuse it too, as a missing overload naming a delegate type; this
-    /// names the selector and what it returns. A selector the binder cannot
+    /// The members whose one callback is a predicate: the host binds it to a
+    /// <c>Func&lt;T, bool&gt;</c>, so a result that is no <c>Boolean</c> fails
+    /// there. <c>count</c> joins the predicates it already shares the contract with (#750).
+    /// </summary>
+    private static readonly HashSet<string> PredicateMembers =
+        new(StringComparer.Ordinal) { "filter", "any", "exists", "some", "all", "forall", "every", "count" };
+
+    /// <summary>
+    /// Refuses a <c>sum</c> whose selector returns no number, and a predicate
+    /// member whose callback returns no <c>Boolean</c> (#750). The host would
+    /// refuse both too, as a missing overload naming a delegate type; this
+    /// names the callback and what it returns. A callback the binder cannot
     /// type is left alone, because the decline is not a finding.
     /// </summary>
-    private static void CheckSumSelector(
+    private static void CheckCallbackResult(
         BoundSite site,
         ModuleAnalysis analysis,
         IntrinsicOperations.Attempt attempt,
         List<Diagnostic> diagnostics)
     {
+        var name = attempt.Member.MemberName;
+        var predicate = PredicateMembers.Contains(name);
+        if (!predicate && name != "sum") return;
         if (attempt.ResolvedCollectionReceiver?.Element is not { } element
-            || attempt.Arguments[0] is not LambdaExpr selector
-            || ExpressionTypes.CollectionLambdaResult(selector, element, site, analysis) is not { } selected
-            || ExpressionTypes.SumWidth(selected, analysis) is not null)
+            || attempt.Arguments[0] is not LambdaExpr callback
+            || ExpressionTypes.CollectionLambdaResult(callback, element, site, analysis) is not { } returned)
         {
             return;
         }
+        var fits = predicate
+            ? analysis.ResolveBaseType(returned)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Boolean" }
+            : ExpressionTypes.SumWidth(returned, analysis) is not null;
+        if (fits) return;
+        var requirement = predicate ? "a predicate that returns `Boolean`" : "a selector that returns a number";
         var end = site.Node.End;
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.IntrinsicCallTypeMismatch,
-            $"`sum` requires a selector that returns a number, and "
-            + $"`{selector.Parameter} => {TrulicExpressionFormatter.Format(selector.Body)}` returns `{selected.Type.Format()}`.",
+            $"`{name}` requires {requirement}, and "
+            + $"`{callback.Parameter} => {TrulicExpressionFormatter.Format(callback.Body)}` returns `{returned.Type.Format()}`.",
             DiagnosticSeverity.Error,
             site.Node.Location)
         {

@@ -3073,8 +3073,11 @@ both return the first element as an `Option`.
 **Aggregates.** `sum`, `count`, `min` and `max` each take one selector and
 need no seed. `sum` totals the selector into `Integer` for a whole-number
 selector of any width and into `Decimal` for a decimal one; an alias totals as
-its base, and a selector that returns no number is refused (TRULIC2120). An
-empty sequence sums and counts to zero. `min` and `max` return the first
+its base, and a selector that returns no number is refused (TRULIC2120). A
+`count` predicate returns `Boolean`, as a `filter` predicate does, and analysis
+reports TRULIC2120 at one that does not, as it does at a call that passes the
+wrong number of arguments to any collection member. An empty sequence sums and
+counts to zero. `min` and `max` return the first
 element whose key is lowest or highest, as `Option<T>`: `None` when the
 sequence is empty, and the first of equal keys in sequence order. The key
 orders as a `sort` key does — a `String` key by code point (§3.1.2) — and

@@ -53,12 +53,14 @@ public class AggregateIntrinsicsE2ETests
         module Test.Aggregate
 
         type Money: Decimal
+        type Fare: Money
 
         shape Entry {
           Label: String
           Spent: Decimal
           Units: Integer
           Price: Money
+          Tier: Fare
         }
 
         pure Spent(entries: List<Entry>): Decimal
@@ -74,6 +76,11 @@ public class AggregateIntrinsicsE2ETests
         pure Priced(entries: List<Entry>): Decimal
         {
           return entries.sum(e => e.Price);
+        }
+
+        pure Tiered(entries: List<Entry>): Decimal
+        {
+          return entries.sum(e => e.Tier);
         }
 
         pure Billions(entries: List<Entry>): Integer
@@ -115,7 +122,11 @@ public class AggregateIntrinsicsE2ETests
             ?? throw new InvalidOperationException("Money alias not emitted");
         var money = moneyType.GetMethod("Create", BindingFlags.Public | BindingFlags.Static)!
             .Invoke(null, [spent])!;
-        return Activator.CreateInstance(entryType, label, spent, units, money)!;
+        var fareType = asm.GetType("Test.Aggregate.Fare")
+            ?? throw new InvalidOperationException("Fare alias not emitted");
+        var fare = fareType.GetMethod("Create", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, [money])!;
+        return Activator.CreateInstance(entryType, label, spent, units, money, fare)!;
     }
 
     private static object EntryList(Assembly asm, params object[] entries)
@@ -168,6 +179,9 @@ public class AggregateIntrinsicsE2ETests
         var (asm, full, _) = Fixture();
 
         Assert.Equal(5.5m, (decimal)GetFunction(asm, "Test.Aggregate", "Priced").Invoke(null, [full])!);
+        // An alias of an alias totals the same way: the emitted struct
+        // converts to every type in its chain, not only its direct base.
+        Assert.Equal(5.5m, (decimal)GetFunction(asm, "Test.Aggregate", "Tiered").Invoke(null, [full])!);
     }
 
     [Fact]

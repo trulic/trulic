@@ -19,6 +19,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `TRULIC2125` at an unorderable one. §3.12 documents the set; `average` stays
   out — divide a `sum` by a `count`, guarding the divisor (§4.8.3).
 
+### Fixed
+
+- **Collection calls that only the host refused (#750 review).** A collection
+  member called with the wrong number of arguments (`xs.map()`) and a
+  predicate that returns no `Boolean` (`rows.filter(row => row.Name)`) now
+  fail analysis with `TRULIC2120`, which names the member and what it takes,
+  instead of failing in the generated C#. An alias of an alias now converts to
+  every type in its chain as well as from it, so a selector that returns a
+  two-hop alias totals as its base.
+
 ### Changed
 
 - **A call on a Color Color value with two readings is refused (`TRULIC2130`, #1088).** `Bytes.FromHex("00ff")` over `Bytes: Bytes` called a visible `FromHex(b: Bytes, s: String)` without a diagnostic. A call that both a static member of the value's type and a function taking the value first answer now gets `TRULIC2130`. **Breaking:** write `FromHex(Bytes, "00ff")` for the function, or rename the value.

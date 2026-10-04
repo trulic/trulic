@@ -23,8 +23,9 @@ public static class TypeEmitter
     /// deepest last. C# never chains two user-defined conversions, so
     /// <c>type Public: Mid</c> over <c>type Mid: Status</c> gets
     /// <c>Status → Mid</c> and <c>Mid → Public</c> for free but not
-    /// <c>Status → Public</c> (#641); each entry here becomes one conversion
-    /// routed through the direct base, so every hop's validation still runs.
+    /// <c>Status → Public</c> (#641) or <c>Public → Status</c> (#750); each
+    /// entry here becomes one conversion each way, routed through the direct
+    /// base, so every hop's validation still runs.
     /// </param>
     public static string Emit(
         TypeAliasDecl decl,
@@ -85,13 +86,14 @@ public static class TypeEmitter
             sb.AppendLine("    }");
         }
 
-        // One conversion per DEEPER chain type (#641): C# applies at most one
-        // user-defined conversion, so an alias-of-alias is not implicitly
-        // constructible from its chain's end without these. Each body routes
-        // through the direct base — a cast pair is two SEPARATE user-defined
-        // conversions, each already emitted on its own struct — so every hop's
-        // validation runs in declaration order and "valid by construction"
-        // holds through the whole chain.
+        // One conversion pair per DEEPER chain type (#641, #750): C# applies
+        // at most one user-defined conversion, so an alias-of-alias is neither
+        // implicitly constructible from its chain's end nor convertible to it
+        // without these. Each body routes through the direct base — a cast
+        // pair is two SEPARATE user-defined conversions, each already emitted
+        // on its own struct — so every hop's validation runs in declaration
+        // order and "valid by construction" holds through the whole chain,
+        // and a selector that returns the alias meets a `Func<T, decimal>`.
         if (chainConversionTypes is not null)
         {
             var seen = new HashSet<string>(StringComparer.Ordinal) { baseType, name };
@@ -102,6 +104,9 @@ public static class TypeEmitter
                 sb.AppendLine(
                     $"    public static implicit operator {name}({chainType} value) => "
                     + $"({name})({baseType})value;");
+                sb.AppendLine(
+                    $"    public static implicit operator {chainType}({name} self) => "
+                    + $"({chainType})self.Value;");
             }
         }
         sb.AppendLine();

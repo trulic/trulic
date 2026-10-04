@@ -1070,6 +1070,76 @@ public sealed class IntrinsicCallAnalyzerTests
         Assert.Equal(new Ast.SourceLocation(6, 10), diagnostic.Location);
     }
 
+    [Theory]
+    [InlineData("sum", "")]
+    [InlineData("sum", "e => e, e => e")]
+    [InlineData("count", "")]
+    [InlineData("min", "")]
+    [InlineData("max", "")]
+    [InlineData("map", "")]
+    [InlineData("filter", "e => true, e => true")]
+    public void ACollectionOperation_RefusesTheWrongNumberOfArguments(string member, string arguments)
+    {
+        var diagnostic = Assert.Single(Errors($$"""
+            module Test.Arity
+
+            pure F(xs: List<Integer>): Integer
+              verify "sample" { ([1]) == 1 }
+            {
+              return xs.{{member}}({{arguments}}).length;
+            }
+            """));
+
+        var passed = arguments.Length == 0 ? 0 : 2;
+        Assert.Equal("TRULIC2120", diagnostic.Code);
+        Assert.Equal($"`{member}` takes 1 argument, and this call passes {passed}.", diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(6, 10), diagnostic.Location);
+    }
+
+    [Theory]
+    [InlineData("count")]
+    [InlineData("filter")]
+    [InlineData("any")]
+    [InlineData("all")]
+    public void APredicateMember_RefusesACallbackThatIsNotBoolean(string member)
+    {
+        var diagnostic = Assert.Single(Errors($$"""
+            module Test.BadPredicate
+
+            shape Row { Name: String }
+
+            pure F(rows: List<Row>): Integer
+              verify "sample" { ([]) == 0 }
+            {
+              return rows.{{member}}(row => row.Name).length;
+            }
+            """));
+
+        Assert.Equal("TRULIC2120", diagnostic.Code);
+        Assert.Equal($"`{member}` requires a predicate that returns `Boolean`, and `row => row.Name` returns `String`.", diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(8, 10), diagnostic.Location);
+    }
+
+    [Fact]
+    public void APredicateMember_AcceptsAnAliasOfBoolean()
+    {
+        var diagnostics = Errors("""
+            module Test.AliasPredicate
+
+            type Flag: Boolean
+
+            shape Row { Live: Flag }
+
+            pure Live(rows: List<Row>): Integer
+              verify "sample" { ([]) == 0 }
+            {
+              return rows.count(row => row.Live);
+            }
+            """);
+
+        Assert.Empty(diagnostics);
+    }
+
     [Fact]
     public void Sum_AcceptsANumericSelector_AndItsResultIsTheSelectorWidth()
     {
