@@ -115,13 +115,13 @@ public class TrulicWorkspaceTests
             """);
 
         var diagnostic = Assert.Single(workspace.GetDiagnostics("file:///intrinsic.trulic"));
-        Assert.Equal(DiagnosticCodes.IntrinsicCallTypeMismatch, diagnostic.Code);
+        Assert.Equal(DiagnosticCodes.IntrinsicArgumentType, diagnostic.Code);
         Assert.Equal(
-            "`slice` requires an `Integer` argument at position 1, and `\"one\"` has type `String`.",
+            "`slice` on a `String` takes an `Integer` argument at position 1, and `\"one\"` has type `String`.",
             diagnostic.Message);
         Assert.Equal(6, diagnostic.Location.Line);
-        Assert.Equal(10, diagnostic.Location.Column);
-        Assert.Equal(21, diagnostic.Length);
+        Assert.Equal(22, diagnostic.Location.Column);
+        Assert.Equal(5, diagnostic.Length);
     }
 
     [Fact]

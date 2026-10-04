@@ -15,6 +15,8 @@ internal enum IntrinsicArgumentKind
 {
     Exact,
     MapKey,
+    MapValue,
+    Element,
 }
 
 internal enum IntrinsicResultKind
@@ -188,12 +190,41 @@ internal static class IntrinsicCallSignatures
         IntrinsicCallSignature signature,
         ResolvedBoundIntrinsicReceiver? receiver,
         ModuleAnalysis analysis) =>
-        signature.Arguments.Select(argument => argument.Kind switch
+        signature.Arguments.Select(argument => ArgumentSlot(
+            argument, receiver?.Element, receiver?.MapKey, receiver?.MapValue,
+            analysis, new SourceLocation(0, 0))).ToList();
+
+    /// <summary>
+    /// Whether a constant argument takes the type of a numeric slot (§3): an
+    /// integer literal at an <c>Int32</c> element. The answer is
+    /// <see cref="NumericNarrowingAnalyzer.ConstantSpellsSlot"/>'s. A string
+    /// literal is not target-typed here, because the lowering of an argument
+    /// does not parse one (a <c>Duration</c> literal at <c>add</c>, §3.12).
+    /// </summary>
+    public static bool ConstantSpellsNumericSlot(AstNode argument, BoundType slot, ModuleAnalysis analysis) =>
+        analysis.ResolveBaseType(slot)?.Base is { Identity: BoundTypeIdentity.BuiltIn slotBase }
+        && ScalarSlotFit.IsNumeric(slotBase.Name)
+        && NumericNarrowingAnalyzer.ConstantSpellsSlot(argument, slotBase.Name);
+
+    /// <summary>
+    /// The type an argument slot takes on a receiver whose element, key and
+    /// value are given: the one answer for the lowering and for TRULIC2132.
+    /// Null when the receiver does not give the type the slot reads.
+    /// </summary>
+    public static BoundType? ArgumentSlot(
+        IntrinsicArgument argument,
+        BoundType? element,
+        BoundType? mapKey,
+        BoundType? mapValue,
+        ModuleAnalysis analysis,
+        SourceLocation location) => argument.Kind switch
         {
-            IntrinsicArgumentKind.Exact => analysis.BuiltInType(argument.Type!, new SourceLocation(0, 0)),
-            IntrinsicArgumentKind.MapKey => receiver?.MapKey,
+            IntrinsicArgumentKind.Exact => analysis.BuiltInType(argument.Type!, location),
+            IntrinsicArgumentKind.MapKey => mapKey,
+            IntrinsicArgumentKind.MapValue => mapValue,
+            IntrinsicArgumentKind.Element => element,
             _ => null,
-        }).ToList();
+        };
 
     private static IReadOnlyList<BoundType>? BuiltInArguments(
         BoundType type, string name, int arity) =>
@@ -202,6 +233,26 @@ internal static class IntrinsicCallSignatures
         && type.TypeArguments.Count == arity
             ? type.TypeArguments
             : null;
+
+    /// <summary>
+    /// The argument types <paramref name="member"/> takes on a receiver of
+    /// <paramref name="kind"/>, from the policy keyed by both, or null when the
+    /// member takes no argument there or a callback.
+    /// </summary>
+    public static IReadOnlyList<IntrinsicArgument>? ArgumentsOf(string kind, string member) =>
+        Policy.IntrinsicCallPolicyFunctions.ArgumentsOf(kind, member) is
+            Policy.ArgumentLookup.Variants.Found found
+                ? found.Value.Select(FromPolicy).ToList()
+                : null;
+
+    private static IntrinsicArgument FromPolicy(Policy.ArgumentContract argument) => argument switch
+    {
+        Policy.ArgumentContract.Variants.Exact exact => new IntrinsicArgument(IntrinsicArgumentKind.Exact, exact.TypeName),
+        Policy.ArgumentContract.Variants.MapKey => new IntrinsicArgument(IntrinsicArgumentKind.MapKey),
+        Policy.ArgumentContract.Variants.MapValue => new IntrinsicArgument(IntrinsicArgumentKind.MapValue),
+        Policy.ArgumentContract.Variants.Element => new IntrinsicArgument(IntrinsicArgumentKind.Element),
+        _ => throw new InvalidOperationException("Unknown intrinsic argument contract."),
+    };
 
     public static CollectionOperationContract? CollectionOperation(string name) =>
         Policy.IntrinsicCallPolicyFunctions.CollectionOperationOf(name) is
@@ -245,12 +296,7 @@ internal static class IntrinsicCallSignatures
             Policy.ReceiverContract.Variants.MapReceiver => (IntrinsicReceiverKind.Map, "Map<K, V>"),
             _ => throw new InvalidOperationException("Unknown intrinsic receiver contract."),
         };
-        var arguments = policy.Arguments.Select(argument => argument switch
-        {
-            Policy.ArgumentContract.Variants.Exact exact => new IntrinsicArgument(IntrinsicArgumentKind.Exact, exact.TypeName),
-            Policy.ArgumentContract.Variants.MapKey => new IntrinsicArgument(IntrinsicArgumentKind.MapKey),
-            _ => throw new InvalidOperationException("Unknown intrinsic argument contract."),
-        }).ToList();
+        var arguments = policy.Arguments.Select(FromPolicy).ToList();
         var (resultKind, resultType) = policy.Returns switch
         {
             Policy.ResultContract.Variants.Exact exact => (IntrinsicResultKind.Exact, exact.TypeName),

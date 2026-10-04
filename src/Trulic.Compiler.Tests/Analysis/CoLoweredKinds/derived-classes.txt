@@ -11,7 +11,7 @@ ExpressionEmitter.AlwaysExits
       via MatchArmSubsumption.FullyCoveredVariant
       via MatchArmSubsumption.LiveArms
       via MatchArmSubsumption.LiveArmsUnder
-      reached by BuiltInConstructorAnalyzer BytesConstructorAnalyzer ComplexityAnalyzer DivisionGuardAnalyzer EntityIdentityAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer RejectionRowAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer
+      reached by BuiltInConstructorAnalyzer BytesConstructorAnalyzer ComplexityAnalyzer DivisionGuardAnalyzer EntityIdentityAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RejectionRowAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer
 
 ExpressionEmitter.Emit
     BinaryExpr MemberAccessExpr QualifiedIdentifierExpr
@@ -79,11 +79,11 @@ IfRejectPreconditionAnalyzer — rows: 3
 ImplicitRenderingAnalyzer — converged
 ImportGraphAnalyzer — outside
 IntegerRangeAnalyzer — rows: 3
-IntrinsicCallAnalyzer — rows: 2
+IntrinsicCallAnalyzer — converged
 IntrinsicReceiverAnalyzer — rows: 1
 MemberSurfaceAnalyzer — rows: 1
 NumericNarrowingAnalyzer — converged
-OrderabilityAnalyzer — rows: 3
+OrderabilityAnalyzer — rows: 4
 PropertyVerificationAnalyzer — outside
 RecursionAnalyzer — rows: 1
 RecursiveValueLayoutAnalyzer — outside

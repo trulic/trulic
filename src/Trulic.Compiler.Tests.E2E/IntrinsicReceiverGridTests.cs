@@ -189,12 +189,7 @@ public sealed class IntrinsicReceiverGridTests
             [("List", "min")] = ("Option<Integer>", "r.min(x => x)"),
             [("List", "max")] = ("Option<Integer>", "r.max(x => x)"),
 
-            // A map's ELEMENT is an entry, and an entry has no literal spelling
-            // — a map lambda is where one comes from. So this cell writes the
-            // only program that reaches the member, rather than a bare
-            // application the completion vocabulary cannot build.
             [("Map", "remove")] = ("Map<String, Integer>", "r.remove(\"a\")"),
-            [("Map", "contains")] = ("Boolean", "r.any(kv => r.contains(kv))"),
             [("Map", "containsKey")] = ("Boolean", "r.containsKey(\"a\")"),
             [("Map", "get")] = ("Option<Integer>", "r.get(\"a\")"),
             [("Map", "set")] = ("Map<String, Integer>", "r.set(\"a\", 1)"),
@@ -530,8 +525,8 @@ public sealed class IntrinsicReceiverGridTests
                 + "and 15 more (the reference lists them).",
             ["List"] = "'List' carries add, all, any, contains, count, distinct "
                 + "and 22 more (the reference lists them).",
-            ["Map"] = "'Map' carries all, any, contains, containsKey, count, drop "
-                + "and 19 more (the reference lists them).",
+            ["Map"] = "'Map' carries all, any, containsKey, count, drop, every "
+                + "and 18 more (the reference lists them).",
             ["Date"] = "'Date' carries Day, DayOfWeek, DayOfYear, Month, Year, calendarDurationUntil "
                 + "and 6 more (the reference lists them).",
             ["DateTime"] = "'DateTime' carries Date, Time, add, at, atEarlier, atLater "
@@ -1072,39 +1067,79 @@ public sealed class IntrinsicReceiverGridTests
     /// path spelling. A cell here must stay red with those errors, so a fix
     /// moves it out of the list.
     /// <para>
-    /// Every entry is red on the VALUE spelling too, with the same host error:
-    /// none is a path defect. One gap owns them:
+    /// The list is empty. An entry is a cell that analysis passes and the host
+    /// refuses on the VALUE spelling and on the path spelling with the same
+    /// error, so no entry is a path defect.
     /// </para>
-    /// <list type="bullet">
-    /// <item><c>probes/1079-an-intrinsic-argument-of-the-wrong-type</c> — an
-    /// argument of the wrong type to a member the receiver carries passes
-    /// analysis: <c>contains(1)</c> over a <c>String</c>, <c>get(0)</c> over a
-    /// <c>Map&lt;String, Integer&gt;</c>, <c>add(1)</c> over an
-    /// <c>Instant</c>.</item>
-    /// </list>
     /// </summary>
     private static readonly Dictionary<(string Axis, string Kind, string Member, string Spelling), (string Value, string Path, string Issue)> KnownRed =
-        BuildKnownRed();
+        new();
 
-    private static Dictionary<(string, string, string, string), (string, string, string)> BuildKnownRed()
+    /// <summary>
+    /// The path cells whose vocabulary spelling passes an argument that does
+    /// not fit its slot: the completion argument <c>1</c> at a <c>String</c>,
+    /// a <c>String</c> key or a <c>Duration</c>. Analysis refuses each on both
+    /// spellings with the mismatch code alone, so none reaches the host.
+    /// </summary>
+    public static TheoryData<string, string, string> TheMismatchedSpellingCells() => new()
     {
-        const string ArgumentType = "1079-an-intrinsic-argument-of-the-wrong-type";
-        var red = new Dictionary<(string, string, string, string), (string, string, string)>();
-        void Add(string axis, string kind, string member, string spelling, string host, string issue) =>
-            red.Add((axis, kind, member, spelling), (host, host, issue));
+        { "String", "contains", "member" },
+        { "Map", "get", "member" },
+        { "Map", "set", "member" },
+        { "Map", "set", "call-then-keys" },
+        { "DateTime", "add", "member" },
+        { "Duration", "add", "member" },
+        { "Instant", "add", "member" },
+        { "Time", "add", "member" },
+    };
 
-        var strings = new[] { ("path", "String") }
-            .Concat(ConstructorRoots().Select(root => ("rendered", root.Root)))
-            .ToList();
-        foreach (var (axis, kind) in strings)
-            Add(axis, kind, "contains", "member", "CS1503", ArgumentType);
-        Add("path", "Map", "contains", "member", "CS0411", ArgumentType);
-        Add("path", "Map", "get", "member", "CS1503", ArgumentType);
-        Add("path", "Map", "set", "member", "CS1503", ArgumentType);
-        Add("path", "Map", "set", "call-then-keys", "CS1503", ArgumentType);
-        foreach (var kind in new[] { "DateTime", "Duration", "Instant", "Time" })
-            Add("path", kind, "add", "member", "CS1503", ArgumentType);
-        return red;
+    [Theory]
+    [MemberData(nameof(TheMismatchedSpellingCells))]
+    public void AMismatchedSpellingCell_IsRefusedWithTheMismatchCode(string kind, string member, string spelling)
+    {
+        Assert.Contains(PathSpellingCells(), row =>
+            (string)row[0] == kind && (string)row[1] == member && (string)row[2] == spelling);
+        var written = Spelling(member, spelling);
+        var declared = PathDeclared(kind, member);
+        var example = PathExample(kind, member);
+
+        Assert.Equal([DiagnosticCodes.IntrinsicArgumentType],
+            Codes(PathProgram(declared, example, $"r.{written}")));
+        Assert.Equal([DiagnosticCodes.IntrinsicArgumentType],
+            Codes(PathProgram(declared, example, $"Holder.Sample.Value.{written}")));
+    }
+
+    /// <summary>
+    /// The rendered axis of the same mismatch: <c>contains(1)</c> after the
+    /// rendering of each built-in constructor root is a <c>String</c> member
+    /// with an <c>Integer</c> argument, on the value and on the root.
+    /// </summary>
+    public static TheoryData<string> TheMismatchedRenderedRoots()
+    {
+        var data = new TheoryData<string>();
+        foreach (var (_, root) in ConstructorRoots()) data.Add(root);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(TheMismatchedRenderedRoots))]
+    public void AMismatchedRenderedCell_IsRefusedWithTheMismatchCode(string root)
+    {
+        Assert.Contains(ConstructorRootCells(), row =>
+            (string)row[0] == root && (string)row[1] == "contains" && (string)row[2] == "member");
+        var owner = ConstructorRoots().First(r => r.Root == root).Owner;
+        var written = Spelling("contains", "member");
+        var program = (string expression) => $$"""
+            module Probe.RenderedRoot
+
+            pure F(r: {{owner}}, other: String, dur: Duration): Integer {
+              let x = {{expression}};
+              return 0;
+            }
+            """;
+
+        Assert.Equal([DiagnosticCodes.IntrinsicArgumentType], Codes(program($"r.text.{written}")));
+        Assert.Equal([DiagnosticCodes.IntrinsicArgumentType], Codes(program($"{root}.text.{written}")));
     }
 
     /// <summary>
@@ -1276,6 +1311,17 @@ public sealed class IntrinsicReceiverGridTests
     public void ARefusedCell_IsAProgramTheHostRefusesToo(
         string kind, string member, string spelling)
     {
+        // Decision #1099 refuses a map's `contains` on purpose: the host binds
+        // `Enumerable.Contains` over the entries, and no writing in the
+        // vocabulary is an entry, so the host cannot infer the element (CS0411).
+        // That code is an argument code, so it is pinned here and not counted
+        // as absence (StandsForAbsence).
+        if ((kind, member) is ("Map", "contains"))
+        {
+            foreach (var applied in WaysOfWriting(member, spelling))
+                Assert.Equal([StaticLinqInference], HostRefusals(Probe(kind, applied)));
+            return;
+        }
         // Decision #1098 refuses these on purpose: the host binds them, and no
         // Trulic type names their result or their callback element.
         if (IntrinsicReceivers.UntypedSequenceMembers.TryGetValue(kind, out var untyped)

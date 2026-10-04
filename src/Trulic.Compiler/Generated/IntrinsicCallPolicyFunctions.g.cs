@@ -28,7 +28,7 @@ public static class IntrinsicCallPolicyFunctions
         #line default
         #line default
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
-        #line 127 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 129 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         return name switch
         {
             "startsWith" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 0, SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("endsWith")))),
@@ -80,7 +80,7 @@ public static class IntrinsicCallPolicyFunctions
         #line default
         #line default
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
-        #line 419 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 421 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         return name switch
         {
             "add" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 0, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false))),
@@ -130,8 +130,86 @@ public static class IntrinsicCallPolicyFunctions
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
         #line default
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "arity", arity);
-        #line 600 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 602 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         return ((global::Trulic.Runtime.TrulicEquality.AreEqual(name, "sort")) && (global::Trulic.Runtime.TrulicEquality.AreEqual(arity, 2)));
+        #line default
+    }
+
+    /// <summary>
+    /// The argument types an intrinsic takes, keyed by the receiver kind and the
+    /// member: every member that takes an argument and no callback. A member a
+    /// kind does not carry, or one whose argument is a callback, is Unknown.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>Verified behavior:</strong></para>
+    /// <list type="bullet">
+    ///   <item><description>every argument-taking member of every kind: (&quot;String&quot;, &quot;contains&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;String&quot;)])</description></item>
+    ///   <item><description>every argument-taking member of every kind: (&quot;String&quot;, &quot;startsWith&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;String&quot;)])</description></item>
+    ///   <item><description>every argument-taking member of every kind: (&quot;String&quot;, &quot;endsWith&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;String&quot;)])</description></item>
+    ///   <item><description>every argument-taking member of every kind: (&quot;String&quot;, &quot;slice&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;Integer&quot;), ArgumentContract.Exact(&quot;Integer&quot;)])</description></item>
+    ///   <item><description>every argument-taking member of every kind: (&quot;String&quot;, &quot;split&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;String&quot;)])</description></item>
+    ///   <item><description>every argument-taking member of every kind: (&quot;String&quot;, &quot;take&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;Integer&quot;)])</description></item>
+    ///   <item><description>every argument-taking member of every kind: (&quot;String&quot;, &quot;drop&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;Integer&quot;)])</description></item>
+    ///   <item><description>every argument-taking member of every kind: (&quot;String&quot;, &quot;toLower&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;Locale&quot;)])</description></item>
+    ///   <item><description>every argument-taking member of every kind: (&quot;String&quot;, &quot;toUpper&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;Locale&quot;)])</description></item>
+    ///   <item><description>every argument-taking member of every kind: (&quot;List&quot;, &quot;add&quot;) == ArgumentLookup.Found([ArgumentContract.Element])</description></item>
+    ///   <item><description>every argument-taking member of every kind: (&quot;List&quot;, &quot;contains&quot;) == ArgumentLookup.Found([ArgumentContract.Element])</description></item>
+    ///   <item><description>every argument-taking member of every kind: (&quot;List&quot;, &quot;get&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;Integer&quot;)])</description></item>
+    ///   <item><description>every argument-taking member of every kind: (&quot;List&quot;, &quot;set&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;Integer&quot;), ArgumentContract.Element])</description></item>
+    ///   <item><description>every argument-taking member of every kind: (&quot;List&quot;, &quot;take&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;Integer&quot;)])</description></item>
+    ///   <item><description>every argument-taking member of every kind: (&quot;List&quot;, &quot;drop&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;Integer&quot;)])</description></item>
+    ///   <item><description>every argument-taking member of every kind: (&quot;Map&quot;, &quot;containsKey&quot;) == ArgumentLookup.Found([ArgumentContract.MapKey])</description></item>
+    ///   <item><description>every argument-taking member of every kind: (&quot;Map&quot;, &quot;get&quot;) == ArgumentLookup.Found([ArgumentContract.MapKey])</description></item>
+    ///   <item><description>every argument-taking member of every kind: (&quot;Map&quot;, &quot;set&quot;) == ArgumentLookup.Found([ArgumentContract.MapKey, ArgumentContract.MapValue])</description></item>
+    ///   <item><description>every argument-taking member of every kind: (&quot;Map&quot;, &quot;remove&quot;) == ArgumentLookup.Found([ArgumentContract.MapKey])</description></item>
+    ///   <item><description>every argument-taking member of every kind: (&quot;Map&quot;, &quot;take&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;Integer&quot;)])</description></item>
+    ///   <item><description>every argument-taking member of every kind: (&quot;Map&quot;, &quot;drop&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;Integer&quot;)])</description></item>
+    ///   <item><description>every argument-taking member of every kind: (&quot;Instant&quot;, &quot;add&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;Duration&quot;)])</description></item>
+    ///   <item><description>every argument-taking member of every kind: (&quot;DateTime&quot;, &quot;add&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;Duration&quot;)])</description></item>
+    ///   <item><description>every argument-taking member of every kind: (&quot;Time&quot;, &quot;add&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;Duration&quot;)])</description></item>
+    ///   <item><description>every argument-taking member of every kind: (&quot;Duration&quot;, &quot;add&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;Duration&quot;)])</description></item>
+    ///   <item><description>every argument-taking member of every kind: (&quot;Map&quot;, &quot;contains&quot;) == ArgumentLookup.Unknown</description></item>
+    ///   <item><description>every argument-taking member of every kind: (&quot;List&quot;, &quot;map&quot;) == ArgumentLookup.Unknown</description></item>
+    ///   <item><description>every argument-taking member of every kind: (&quot;Bytes&quot;, &quot;take&quot;) == ArgumentLookup.Unknown</description></item>
+    /// </list>
+    /// </remarks>
+    public static ArgumentLookup ArgumentsOf(string kind, string member)
+    {
+        #line default
+        #line default
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "kind", kind);
+        #line default
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "member", member);
+        #line 645 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        return (kind, member) switch
+        {
+            ("String", "contains") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 0, ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String")))),
+            ("String", "startsWith") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 1, ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String")))),
+            ("String", "endsWith") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 2, ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String")))),
+            ("String", "slice") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 3, ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")))),
+            ("String", "split") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 4, ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String")))),
+            ("String", "take") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 5, ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Integer")))),
+            ("String", "drop") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 6, ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Integer")))),
+            ("String", "toLower") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 7, ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Locale")))),
+            ("String", "toUpper") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 8, ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Locale")))),
+            ("List", "add") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 9, ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Element))),
+            ("List", "contains") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 10, ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Element))),
+            ("List", "get") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 11, ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Integer")))),
+            ("List", "set") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 12, ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Integer"), ArgumentContract.Element))),
+            ("List", "take") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 13, ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Integer")))),
+            ("List", "drop") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 14, ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Integer")))),
+            ("Map", "containsKey") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 15, ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.MapKey))),
+            ("Map", "get") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 16, ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.MapKey))),
+            ("Map", "set") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 17, ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.MapKey, ArgumentContract.MapValue))),
+            ("Map", "remove") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 18, ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.MapKey))),
+            ("Map", "take") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 19, ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Integer")))),
+            ("Map", "drop") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 20, ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Integer")))),
+            ("Instant", "add") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 21, ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Duration")))),
+            ("DateTime", "add") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 22, ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Duration")))),
+            ("Time", "add") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 23, ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Duration")))),
+            ("Duration", "add") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 24, ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Duration")))),
+            (_, _) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 25, ArgumentLookup.Unknown),
+        };
         #line default
     }
 

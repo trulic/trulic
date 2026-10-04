@@ -77,9 +77,11 @@ public static class IntrinsicReceiverAnalyzer
         }
 
         var suggestion = Suggestion(refusal.Member, carried);
+        var migration = IntrinsicReceivers.MigrationFor(refusal.Receiver, refusal.Member);
         return $"'{refusal.Member}' is not a member of {subject}. "
             + $"'{refusal.Receiver}' carries {Carried(carried)}."
-            + (suggestion is null ? "" : $" Did you mean '{suggestion}'?");
+            + (migration is not null ? $" {migration}"
+                : suggestion is null ? "" : $" Did you mean '{suggestion}'?");
     }
 
     /// <summary>

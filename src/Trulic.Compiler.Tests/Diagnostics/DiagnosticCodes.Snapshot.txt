@@ -136,6 +136,7 @@ TRULIC2128	FunctionCallArity
 TRULIC2129	RecursiveValueLayout
 TRULIC2130	ColorColorCallAmbiguity
 TRULIC2131	QualifiedPatternOverNonUnion
+TRULIC2132	IntrinsicArgumentType
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember
