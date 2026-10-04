@@ -23,7 +23,7 @@ internal static class ValueHeadedQualifiedNames
             {
                 var qualified = (QualifiedIdentifierExpr)site.Node;
                 if (qualified.Parts.Count > 0 && site.Binders.Contains(qualified.Parts[0])
-                    && !IsColorColorVariant(qualified, site, analysis))
+                    && !KeepsTheStaticReading(qualified, site, analysis))
                 {
                     sites.Add(new Site(
                         qualified.Location, qualified.End, qualified.Parts[0]));
@@ -34,16 +34,22 @@ internal static class ValueHeadedQualifiedNames
     }
 
     /// <summary>
-    /// A value whose declared type has its own name, followed by a variant of
-    /// that type (<c>Status.Ready</c> over <c>Status: Status</c>), keeps the
-    /// static reading (Color Color), with or without members after the
-    /// variant (<c>Status.Ready.text</c>). The emitter then names the
-    /// variant's owner, which an imported union needs.
+    /// A value whose declared type has its own name, followed by a static
+    /// member of that type that names a value (a variant, <c>Status.Ready</c>
+    /// over <c>Status: Status</c>, or a built-in value, <c>Bytes.Empty</c> over
+    /// <c>Bytes: Bytes</c>), keeps the static reading (Color Color), with or
+    /// without members after it (<c>Status.Ready.text</c>,
+    /// <c>Bytes.Empty.length</c>, #1094). <see cref="ColorColorCalls.StaticReading"/>
+    /// answers which member is static. The emitter then names the type, which
+    /// an imported union needs and a host static member requires.
     /// </summary>
-    private static bool IsColorColorVariant(
+    private static bool KeepsTheStaticReading(
         QualifiedIdentifierExpr qualified, BoundSite site, ModuleAnalysis analysis) =>
-        IsColorColorVariant(
-            qualified.Parts, site.Scope.TryGetValue(qualified.Parts[0], out var type) ? type : null, analysis);
+        qualified.Parts.Count >= 2
+        && ColorColorCalls.StaticReading(
+            qualified.Parts[0], qualified.Parts[1],
+            site.Scope.TryGetValue(qualified.Parts[0], out var type) ? type : null,
+            analysis) is ColorColorCalls.StaticMember.Value or ColorColorCalls.StaticMember.Variant;
 
     /// <summary>
     /// The Color Color rule for a path whose head is a value of

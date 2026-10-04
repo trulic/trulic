@@ -194,6 +194,151 @@ public sealed class PathSegmentLoweringTests : IDisposable
         { "import Test.Lib as L\n", "" },
     };
 
+    /// <summary>
+    /// A value named like its built-in type, followed by a built-in value of
+    /// that type and a member, keeps the static reading as the two-part
+    /// spelling does (#1094). The value-headed reading was CS0176. The values
+    /// come from the tables the emitter lowers and the constructor surface.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ColorColorBuiltInValues))]
+    public void AColorColorBuiltInValue_WithAMemberAfterIt_KeepsTheStaticReading(string head, string value)
+    {
+        AssertRuns(1, ("App.trulic", $$"""
+            module Test.App
+
+            pure Rendered({{head}}: {{head}}): Boolean
+              verify "the path renders the built-in value" {
+                ({{BuiltInValueInputs[head]}}) == true
+              }
+            {
+              let bare = {{head}}.{{value}};
+              return {{head}}.{{value}}.text == bare.text;
+            }
+            """));
+    }
+
+    /// <summary>A value of each head that is not the built-in value, so the
+    /// row also tells a value read from the static one.</summary>
+    private static readonly Dictionary<string, string> BuiltInValueInputs = new(StringComparer.Ordinal)
+    {
+        ["Bytes"] = "Bytes.FromHex(\"00ff\")",
+        ["Uuid"] = "Uuid.Empty",
+        ["Zone"] = "Zone.Of(\"Europe/Stockholm\")",
+    };
+
+    public static TheoryData<string, string> ColorColorBuiltInValues()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var (head, value) in Trulic.Compiler.CodeGen.ExpressionEmitter.IntrinsicValueNames
+                     .Concat(Trulic.Compiler.Analysis.BuiltInConstructors.All.SelectMany(owner =>
+                         owner.Constructors.Where(c => c.IsValue).Select(c => (owner.Name, c.Name))))
+                     .Distinct())
+            data.Add(head, value);
+        return data;
+    }
+
+    [Fact]
+    public void EveryBuiltInValueHead_HasAnInput()
+    {
+        Assert.Equal(
+            BuiltInValueInputs.Keys.Order(StringComparer.Ordinal),
+            ColorColorBuiltInValues().Select(row => (string)row[0]).Distinct().Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>The acceptance spellings of #1094: a member after the
+    /// built-in value lowers and returns the value's member, and a head of
+    /// another type stays value-headed and reads its field.</summary>
+    [Fact]
+    public void ABuiltInValuePath_ReadsTheTypeAndAnotherTypeReadsTheValue()
+    {
+        AssertRuns(3, ("App.trulic", """
+            module Test.App
+
+            shape Blob {
+              Empty: String
+            }
+
+            pure Size(Bytes: Bytes): Integer
+              verify "the empty byte string" { (Bytes.FromHex("00ff")) == 0 }
+            {
+              return Bytes.Empty.length;
+            }
+
+            pure Text(Uuid: Uuid): Integer
+              verify "the empty identifier" { (Uuid.Empty) == 36 }
+            {
+              return Uuid.Empty.text.length;
+            }
+
+            pure Field(Bytes: Blob): Integer
+              verify "the field of the value" { (Blob { Empty: "abc" }) == 3 }
+            {
+              return Bytes.Empty.length;
+            }
+            """));
+    }
+
+    /// <summary>
+    /// A declared member after a zero-argument intrinsic on a path reads like
+    /// the same member on a value (#1085): <c>head</c> gives an
+    /// <c>Option</c>, and <c>.Value</c> reads it.
+    /// </summary>
+    [Fact]
+    public void ADeclaredMember_AfterAnIntrinsicOnAPath_ReadsLikeAValue()
+    {
+        AssertRuns(1, ("M.trulic", """
+            module Test.PathMember
+
+            shape Box {
+              Items: List<Integer>
+
+              example Full {
+                Items: [3, 1]
+              }
+            }
+
+            pure First(): Integer
+              verify "the first item" {
+                () == 3
+              }
+            {
+              return Box.Full.Items.head.Value;
+            }
+            """));
+    }
+
+    /// <summary>A member the intrinsic's result does not declare is still
+    /// refused on a path (TRULIC2123), at that member.</summary>
+    [Fact]
+    public void AnUndeclaredMember_AfterAnIntrinsicOnAPath_IsRefused()
+    {
+        File.WriteAllText(Path.Combine(_root, "M.trulic"), """
+            module Test.PathMember
+
+            shape Box {
+              Items: List<Integer>
+
+              example Full {
+                Items: [3, 1]
+              }
+            }
+
+            pure First(): Integer
+              verify "the first item" {
+                () == 3
+              }
+            {
+              return Box.Full.Items.length.Missing;
+            }
+            """.ReplaceLineEndings("\n"));
+
+        var diagnostic = Assert.Single(VerifyRunner.Run(_root).Diagnostics);
+        Assert.Equal("TRULIC2123", diagnostic.Code);
+        Assert.Equal("Member 'Missing' is not declared for this value", diagnostic.Message);
+        Assert.Equal(16, diagnostic.Location.Line);
+    }
+
     /// <summary>A contextual capability at the head of a path is the
     /// host-supplied value, as it is standing alone. The head was written as
     /// the capability's name (CS0103).</summary>
