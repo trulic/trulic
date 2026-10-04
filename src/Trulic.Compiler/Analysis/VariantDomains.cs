@@ -285,24 +285,6 @@ internal sealed class ImportBindings
         && !string.Equals(target, Ambiguous, StringComparison.Ordinal)
             ? target
             : null;
-
-    /// <summary>
-    /// Whether a pattern's module prefix and the module that DECLARED its owner
-    /// are the same — the one question both the analyzer and the emitter ask
-    /// before treating a qualified pattern as naming the owner it appears to.
-    /// A null <paramref name="prefix"/> (the unqualified <c>Union.Variant</c>
-    /// form) carries no claim and is always accepted; a null
-    /// <paramref name="declaringModule"/> means the owner's origin is unknown,
-    /// so a prefix cannot be confirmed against it and is refused.
-    /// </summary>
-    internal bool PrefixNames(string? prefix, string? member, string? declaringModule)
-    {
-        if (prefix is null)
-            return true;
-        if (member is null || declaringModule is null)
-            return false;
-        return string.Equals(Bind(prefix, member), declaringModule, StringComparison.Ordinal);
-    }
 }
 
 /// <summary>

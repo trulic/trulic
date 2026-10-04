@@ -22,6 +22,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **A qualified name in a pattern over a subject with no variants is refused (`TRULIC2131`, #1080).** `match n { Holder.Sample.Count => 1  _ => 0 }` over an `Integer` passed `compile check` and failed in the generated C# (CS0150, CS1061 with an intrinsic segment, CS0029 for a variant of another union). Analysis now names the pattern, the subject and its type. Only programs the host already refused are affected.
+- **A qualified pattern head names a union declaration, not a name (#680,
+  #696).** `Holds(Inner.Box(r))` over a field of a dependency's `Inner`, written
+  in a module with its own `Inner`, compiled and matched the dependency's
+  variant. It is now refused with `TRULIC2098` at the top level and inside a
+  destructuring pattern, in `match` arms and `table` rows, where the subject
+  types. A type alias in the head now names the union it renames, so
+  `IA.Box(r)` over an imported alias compiles instead of failing in the host
+  compiler. A qualified nullary variant inside a destructuring pattern
+  (`Holds(Inner.Empty)`) now compiles, and is refused with `TRULIC2098` when it
+  names another union.
 - **Collection calls that only the host refused (#750 review).** A collection
   member called with the wrong number of arguments (`xs.map()`) and a
   predicate that returns no `Boolean` (`rows.filter(row => row.Name)`) now
