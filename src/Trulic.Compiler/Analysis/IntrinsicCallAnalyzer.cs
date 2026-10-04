@@ -194,6 +194,15 @@ public static class IntrinsicCallAnalyzer
                 CheckCollatedSort(site, analysis, attempt, diagnostics);
             return;
         }
+        // A byte string's members are TRULIC2118's to refuse (BytesMembers),
+        // so nothing here reports a second time at the same site.
+        var receiver = attempt.Receiver;
+        if (receiver is not null
+            && analysis.ResolveBaseType(receiver)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Bytes" })
+        {
+            return;
+        }
+
         if (named.Count == 0)
         {
             // A collection operation has no named signature, so its arity and
@@ -208,13 +217,6 @@ public static class IntrinsicCallAnalyzer
                 else
                     CheckCallbackResult(site, analysis, attempt, diagnostics);
             }
-            return;
-        }
-
-        var receiver = attempt.Receiver;
-        if (receiver is not null
-            && analysis.ResolveBaseType(receiver)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Bytes" })
-        {
             return;
         }
 
