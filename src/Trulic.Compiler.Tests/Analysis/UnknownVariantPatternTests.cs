@@ -455,12 +455,34 @@ public class UnknownVariantPatternTests
     [Fact]
     public void UnpinnableSubject_StaysSilent_NeverGuessesTheUnion()
     {
-        // The subject is a GENERIC-returning call, which the binder declines
-        // to type (#603 indexes only non-generic returns), so no declared type
-        // pins its union. Per the #598 rule the analyzer must not infer it
-        // from the arm names — which is the ONLY thing that could make a
-        // claim here.
+        // No declaration types the callee, so no declared type pins the
+        // subject's union. Per the #598 rule the analyzer must not infer it
+        // from the arm names, which are the ONLY thing that could make a claim
+        // here. Nor does it claim that the subject declares no variants (#674).
         Assert.Empty(Analyze("""
+            module Q
+            union Shape {
+              Point
+            }
+            pure A(n: Integer): Integer {
+              return match Nowhere(n) {
+                Bogus => 1
+                m => 2
+                _ => 0
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void OptionReturningCallSubject_TypesAsOption_AndABareNameIsRefused()
+    {
+        // The binder types the call by its declared `Option<Shape>` return.
+        // Option is no variant domain, so the union is not guessed from the
+        // `Shape` argument, and the bare name answers to nothing (#674). This
+        // program passed `compile check` and failed in the host with CS0103.
+        AssertSoleUnknown(
+            """
             module Q
             union Shape {
               Point
@@ -474,7 +496,78 @@ public class UnknownVariantPatternTests
                 _ => 0
               };
             }
+            """,
+            "Pattern 'Bogus' names no variant: match subject 'Pick(n)' has type 'Option<Shape>', which " +
+            "declares no variants, and Trulic has no binding pattern. The arm can never match; write `_`, " +
+            "a literal or a comparison, and read the subject in a guard.",
+            10, 5);
+    }
+
+    /// <summary>
+    /// A subject that may be a REJECTING call declines (#860): its arms may name
+    /// the rejection kinds, and the binder types the call by its success type,
+    /// so "declares no variants" would be a claim about the wrong value. A call
+    /// this rule cannot resolve to a function that declares no rejection
+    /// declines on the same terms: an alias construction can reject through
+    /// the alias's checks, and a member call is not resolved here. A
+    /// <c>Result</c> value declines for the same reason as a rejecting call. The binder
+    /// does not type a call to a rejecting function at all, so the first row
+    /// also declines without this rule. <c>probes/798-match-handles-a-calendar-shift</c>
+    /// and <c>probes/860-match-handles-a-rejecting-call</c> pin the member call
+    /// through the whole pipeline.
+    /// </summary>
+    [Theory]
+    [InlineData("a function that rejects", "Predecessor(n)")]
+    [InlineData("an alias construction whose check rejects", "Positive(n)")]
+    [InlineData("a member call that rejects", "day.plus(span)")]
+    [InlineData("a Result value, whose error union has variants", "r")]
+    public void MayRejectSubject_Declines(string form, string subject)
+    {
+        Assert.NotEmpty(form);
+        Assert.Empty(Analyze($$"""
+            module Q
+            error MathError {
+              DivideByZero
+            }
+            type Positive: Integer
+              check value > 0 rejects MathError.DivideByZero
+            pure Predecessor(n: Integer): Integer
+              rejects MathError
+              check n > 0 rejects MathError.DivideByZero
+            {
+              return n - 1;
+            }
+            pure A(n: Integer, day: Date, span: CalendarDuration, r: Result<Integer, MathError>): Integer {
+              return match {{subject}} {
+                DivideByZero => 0
+                NoSuchDayInMonth => 0
+                _ => 1
+              };
+            }
             """));
+    }
+
+    [Fact]
+    public void TotalFunctionCallSubject_IsJudged_TheDeclineIsForRejectingCallsOnly()
+    {
+        // The twin of the decline: the same spelling over a callee that declares
+        // no rejection is refused, so the decline cannot hide behind every call.
+        var diag = Assert.Single(Analyze("""
+            module Q
+            pure Predecessor(n: Integer): Integer {
+              return n - 1;
+            }
+            pure A(n: Integer): Integer {
+              return match Predecessor(n) {
+                DivideByZero => 0
+                _ => 1
+              };
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.UnknownVariantPattern, diag.Code);
+        Assert.StartsWith(
+            "Pattern 'DivideByZero' names no variant: match subject 'Predecessor(n)' has type 'Integer', ",
+            diag.Message, StringComparison.Ordinal);
     }
 
     [Fact]

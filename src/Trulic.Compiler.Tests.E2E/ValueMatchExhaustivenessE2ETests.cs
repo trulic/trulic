@@ -272,7 +272,7 @@ public class ValueMatchExhaustivenessE2ETests
     /// The destructuring arm is the one route that both lands on this rule and
     /// compiles. A literal arm is refused by TRULIC2101 first, a comparison arm
     /// is TRULIC2030's and emits CS9135, a guarded wildcard is TRULIC2097's,
-    /// and a bare-identifier arm emits an undefined C# name (#674). So this
+    /// and TRULIC2100 refuses a bare-identifier arm (#674). So this
     /// fixture must destructure: on any other route the assertion below would
     /// describe code that never runs.
     /// </para>
