@@ -21,6 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A qualified pattern head names a union declaration, not a name (#680,
+  #696).** `Holds(Inner.Box(r))` over a field of a dependency's `Inner`, written
+  in a module with its own `Inner`, compiled and matched the dependency's
+  variant. It is now refused with `TRULIC2098`, at any depth of a destructuring
+  pattern, in `match` arms and `table` rows. A type alias in the head now names
+  the union it renames, so `IA.Box(r)` over an imported alias compiles instead
+  of failing in the host compiler.
 - **Collection calls that only the host refused (#750 review).** A collection
   member called with the wrong number of arguments (`xs.map()`) and a
   predicate that returns no `Boolean` (`rows.filter(row => row.Name)`) now

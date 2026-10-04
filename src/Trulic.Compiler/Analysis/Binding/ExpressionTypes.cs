@@ -1816,7 +1816,7 @@ internal static class ExpressionTypes
     /// names the owner in a diagnostic must check this prefix first and decline
     /// when it does not name a module in scope, or it reports about a type the
     /// source never referenced. The emitter applies the same rule when deciding
-    /// whether to re-root a pattern (<c>UfcsRewriter.HasVisibleQualifier</c>),
+    /// whether to re-root a pattern (<see cref="ModuleAnalysis.PatternQualifierNames"/>),
     /// so the two stay in step.
     /// </para>
     /// </summary>

@@ -831,8 +831,8 @@ public class LiteralPatternTypingGridTests
     /// refusal of qualified spellings.
     /// </para>
     /// <para>
-    /// The prefix is validated through `ImportBindings.PrefixNames` — the same
-    /// object the foreign-variant rule and the emitter's re-rooting check ask —
+    /// The prefix is validated through `ModuleAnalysis.PatternQualifierNames` — the
+    /// same owner the foreign-variant rule and the rewriter's re-rooting check ask —
     /// so the implicit alias a plain `import Gamma.Other` creates (`Other`) and
     /// the full dotted path are both spellable without this test enumerating
     /// them.

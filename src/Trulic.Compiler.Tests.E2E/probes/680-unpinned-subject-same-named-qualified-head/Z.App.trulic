@@ -1,0 +1,28 @@
+// `Outer.Holds` names this module's own `Outer`, while `o` holds an
+// `A.Lib.Outer`. The rewriter does not re-root the head onto the subject's
+// union, because the qualifier names another declaration.
+//
+// TRULIC2098 cannot refuse it here: the subject does not type. The callee's
+// return type `Outer` means a different declaration in this module, so the
+// call-return index declines (`ModuleAnalysis.CallReturnTypeRef`), and the
+// emitted C# is the refusal (CS8121).
+module Z.App
+
+import A.Lib { MakeBox }
+
+union Outer {
+  Holds(Slot: Integer)
+  Nothing
+}
+
+pure F(n: Integer): Integer
+  verify "the wildcard" {
+    (0) == 0
+  }
+{
+  let o = MakeBox(n);
+  return match o {
+    Outer.Holds(_) => 1
+    _ => 0
+  };
+}
