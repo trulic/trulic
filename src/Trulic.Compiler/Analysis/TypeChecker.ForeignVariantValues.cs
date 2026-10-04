@@ -351,17 +351,17 @@ public sealed partial class TypeChecker
     /// (<see cref="ExpressionRootEnumerator.ClaimScope"/>), so a <c>forall</c>
     /// binding shadows a variant of the same name.
     /// </para>
-    private static IEnumerable<(IReadOnlyList<VerifyAssertion> Rows, IReadOnlyDictionary<string, string> Scope)>
+    private static IEnumerable<(IReadOnlyList<VerifyAssertion> Rows, IReadOnlyDictionary<string, string> Scope, string Kind)>
         RowsOf(FunctionDecl fn)
     {
         var closed = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var block in fn.VerifyBlocks) yield return (block.Assertions, closed);
+        foreach (var block in fn.VerifyBlocks) yield return (block.Assertions, closed, "verify");
         foreach (var block in fn.ProofBlocks)
             yield return (block.Assertions,
-                ExpressionRootEnumerator.ClaimScope(block.Bindings, fn, ClaimKind.Proof).Scope);
+                ExpressionRootEnumerator.ClaimScope(block.Bindings, fn, ClaimKind.Proof).Scope, "proof");
         foreach (var block in fn.ConjectureBlocks)
             yield return (block.Assertions,
-                ExpressionRootEnumerator.ClaimScope(block.Bindings, fn, ClaimKind.Conjecture).Scope);
+                ExpressionRootEnumerator.ClaimScope(block.Bindings, fn, ClaimKind.Conjecture).Scope, "conjecture");
     }
 
     /// <summary>
@@ -390,7 +390,7 @@ public sealed partial class TypeChecker
         ModuleAnalysis analysis,
         Dictionary<string, FunctionDecl> moduleFunctions)
     {
-        foreach (var (assertions, emptyScope) in RowsOf(fn))
+        foreach (var (assertions, emptyScope, rowKind) in RowsOf(fn))
         {
             foreach (var assertion in assertions)
             {
@@ -426,7 +426,7 @@ public sealed partial class TypeChecker
                     CheckValueFlow(
                         expected,
                         ExternContracts.GetSuccessType(fn),
-                        $"the expected value of a verify row on function '{fn.Name}'",
+                        $"the expected value of a {rowKind} row on function '{fn.Name}'",
                         emptyScope,
                         boundNames: null,
                         origin: null,
@@ -435,7 +435,7 @@ public sealed partial class TypeChecker
                 CheckExpectationBareVariants(
                     assertion.Expected, ExternContracts.GetSuccessType(fn), $"function '{fn.Name}'",
                     analysis, moduleFunctions, equalityValueChecked: true,
-                    ExternContracts.GetEffectiveRejects(fn)?.Name, emptyScope);
+                    ExternContracts.GetEffectiveRejects(fn)?.Name, emptyScope, rowKind);
 
                 foreach (var input in assertion.Inputs)
                 {

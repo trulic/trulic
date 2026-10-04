@@ -195,6 +195,33 @@ public class BareVariantResolutionTests
         Assert.Equal([(16, column), (16, column + 11)], refusals.Select(d => (d.Location.Line, d.Location.Column)).ToArray());
     }
 
+    /// <summary>A refusal on a claim row names the row's kind.</summary>
+    [Theory]
+    [InlineData("proof", "forall (n)")]
+    [InlineData("conjecture", "forall (n) where n >= 0")]
+    public void AForeignVariantInAClaimRow_NamesTheRowKind(string kind, string quantifier)
+    {
+        var source = Header + $$"""
+            pure F(n: Integer): Holder
+              verify "r" {
+                (0) == Holder.Holds(0)
+              }
+              {{kind}} "never" {{quantifier}} {
+                (n) == Kept(1)
+              }
+            {
+              return Holder.Holds(0);
+            }
+            """;
+
+        var refusal = Assert.Single(Errors(source));
+        Assert.Equal(
+            $"Value 'Kept' is a variant of 'Other', not of 'Holder' — the declared union of the expected "
+            + $"value of a {kind} row on function 'F'. The value can never be a 'Holder'; use a variant of "
+            + "'Holder'.",
+            refusal.Message);
+    }
+
     /// <summary>Two owners that share a name are qualified by module, as an
     /// owner that shares the required union's name is.</summary>
     [Fact]

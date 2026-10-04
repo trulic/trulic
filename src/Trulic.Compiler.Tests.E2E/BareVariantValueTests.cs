@@ -367,6 +367,26 @@ public sealed class BareVariantValueTests : IDisposable
               return xs.fold({V}, acc => x => acc);
             }
             """, "the return type of function 'F'"),
+        new("fold seed compared", """
+            pure F(xs: List<Integer>, h: Holder): Boolean
+              verify "r" {
+                ([1], {E}) == true
+                ([1], Holder.Holds(9)) == false
+              }
+            {
+              return xs.fold({V}, acc => x => acc) == h;
+            }
+            """, "the operand it is compared with"),
+        new("fold seed as an intrinsic argument", """
+            pure F(xs: List<Integer>, hs: List<Holder>): Boolean
+              verify "r" {
+                ([1], [{E}]) == true
+                ([1], [Holder.Holds(9)]) == false
+              }
+            {
+              return hs.contains(xs.fold({V}, acc => x => acc));
+            }
+            """, "the argument of 'contains'"),
         new("projection init", """
             union Ev {
               Bump(N: Integer)
@@ -481,11 +501,11 @@ public sealed class BareVariantValueTests : IDisposable
     [Fact]
     public void TheGrid_HasItsDeclaredSize()
     {
-        Assert.Equal(26, Routes.Length);
+        Assert.Equal(28, Routes.Length);
         Assert.Equal(3, Spellings.Length);
         Assert.Equal(4, NoUnionRoutes.Length);
         Assert.Equal(5, ShadowingCells().Count);
-        Assert.Equal(78, RouteSpellingCells().Count);
+        Assert.Equal(84, RouteSpellingCells().Count);
         Assert.Equal(12, NoUnionCells().Count);
     }
 

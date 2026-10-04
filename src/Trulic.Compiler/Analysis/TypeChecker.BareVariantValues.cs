@@ -459,11 +459,8 @@ public sealed partial class TypeChecker
     private void CheckComparisonOperand(
         AstNode operand, AstNode other, BoundSite site, ModuleAnalysis analysis)
     {
-        if (BareVariantSpelling(operand) is null
-            && operand is not (MatchExpr or IfExpr or TableExpr or ListExpr or SomeExpr))
-        {
+        if (!MayHoldBareVariant(operand))
             return;
-        }
         var otherType = ExpressionTypes.ResolveDeclaredTypeRef(other, site.Scope, site.Types, analysis);
         if (otherType is null)
             return;
@@ -489,7 +486,8 @@ public sealed partial class TypeChecker
         Dictionary<string, FunctionDecl> moduleFunctions,
         bool equalityValueChecked,
         string? rejectsChannel = null,
-        IReadOnlyDictionary<string, string>? rowScope = null)
+        IReadOnlyDictionary<string, string>? rowScope = null,
+        string rowKind = "verify")
     {
         var emptyScope = rowScope ?? new Dictionary<string, string>(StringComparer.Ordinal);
         void CheckNested(AstNode value)
@@ -514,7 +512,7 @@ public sealed partial class TypeChecker
                 if (!equalityValueChecked && resultType is not null)
                 {
                     CheckValueFlow(
-                        equality, resultType, $"the expected value of a verify row on {owner}",
+                        equality, resultType, $"the expected value of a {rowKind} row on {owner}",
                         emptyScope, boundNames: null, origin: null, unionRule: false);
                 }
                 foreach (var site in BoundSites.Collect(equality, emptyScope, analysis, [], IsValuePositionSite))
@@ -532,7 +530,7 @@ public sealed partial class TypeChecker
                 {
                     CheckValueFlow(
                         field.Value, fieldType,
-                        $"field '{field.Path[^1]}' of the expected value of a verify row on {owner}",
+                        $"field '{field.Path[^1]}' of the expected value of a {rowKind} row on {owner}",
                         emptyScope, boundNames: null, fieldOrigin, unionRule: false);
                 }
                 foreach (var site in BoundSites.Collect(field.Value, emptyScope, analysis, [], IsValuePositionSite))
@@ -702,11 +700,8 @@ public sealed partial class TypeChecker
     {
         foreach (var (argument, slot, member) in IntrinsicCallAnalyzer.ArgumentSlots(site, analysis))
         {
-            if (BareVariantSpelling(argument) is null
-                && argument is not (MatchExpr or IfExpr or TableExpr or ListExpr or SomeExpr))
-            {
+            if (!MayHoldBareVariant(argument))
                 continue;
-            }
             var origin = slot.Identity is BoundTypeIdentity.Declared declared
                 ? ModuleNamed(declared.ModuleName)
                 : null;
@@ -715,6 +710,15 @@ public sealed partial class TypeChecker
                 boundNames: null, origin, unionRule: false));
         }
     }
+
+    /// <summary>Whether <see cref="CheckValueFlow"/> can reach a bare variant
+    /// in <paramref name="value"/>: a bare spelling, a result-flow construct, a
+    /// container literal, or a <c>fold</c> whose seed is its result.</summary>
+    private static bool MayHoldBareVariant(AstNode value) =>
+        BareVariantSpelling(value) is not null
+        || value is MatchExpr or IfExpr or TableExpr or ListExpr or SomeExpr
+        || (value is CallExpr { Target: MemberAccessExpr member } call
+            && FoldSeedArgument(member.MemberName, call) is not null);
 
     /// <summary>The seed of a <c>fold</c>-shaped intrinsic call, whose result
     /// is the seed's type (<see cref="CollectionResultKind.FoldSeed"/>), or
