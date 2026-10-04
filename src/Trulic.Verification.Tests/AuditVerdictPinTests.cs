@@ -509,26 +509,14 @@ public class AuditVerdictPinTests : IDisposable
     }
 
     /// <summary>
-    /// <c>.length</c> is typed <c>Integer</c> by the spec and <c>int</c> by
-    /// every host overload, and the emitter wraps arithmetic in
-    /// <c>checked</c>, so a product the language types as 64-bit overflows at
-    /// 32 with five elements. #973 names the compile-time symptom; this is
-    /// the run-time one. Retire by asserting the row is Verified once
-    /// <c>.length</c> arithmetic is widened.
-    ///
-    /// <para>Same coupling as the pin above, and closed the same way: the
-    /// asserted message is <c>OverflowException</c>'s default text, owned by
-    /// the host, so the assertion runs with both cultures fixed to invariant
-    /// and what remains is a runtime bump reddening it without <c>.length</c>
-    /// having been widened.</para>
-    ///
-    /// <para>The retirement is a VERDICT, so the diagnostic set is left at
-    /// "no error" — #973's compile-time symptom is a separate answer on a
-    /// separate fixture, and a diagnostic added there must not redden
-    /// this.</para>
+    /// <c>.length</c> is an <c>Integer</c>, and it lowers to the C# type of
+    /// <c>Integer</c> (#1083, #973). So a product the language types as 64-bit
+    /// stays 64-bit with five elements, and the row verifies. This pin was an
+    /// <c>Unverified</c> overflow at 32 bits while <c>.length</c> lowered to
+    /// an <c>int</c>.
     /// </summary>
     [Fact]
-    public void LengthArithmetic_OverflowsAtThirtyTwoBits_AndReportsUnverified()
+    public void LengthArithmetic_Is64Bit_AndVerifies()
     {
         WriteSource("length-overflow.trulic", """
             module Audit.LengthOverflow
@@ -540,15 +528,11 @@ public class AuditVerdictPinTests : IDisposable
             }
             """);
 
-        WithInvariantMessages(() =>
-        {
-            var run = VerifyRunner.Run(_tempDir);
+        var run = VerifyRunner.Run(_tempDir);
 
-            Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-            var row = Assert.Single(run.Results, r => r.EntryName == "Scaled_five");
-            Assert.Equal(VerificationState.Unverified, row.State);
-            Assert.Equal("Arithmetic operation resulted in an overflow.", row.Message);
-        });
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var row = Assert.Single(run.Results, r => r.EntryName == "Scaled_five");
+        Assert.Equal(VerificationState.Verified, row.State);
     }
 
     private void WriteSource(string name, string source) =>

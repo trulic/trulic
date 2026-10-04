@@ -962,14 +962,20 @@ public sealed class BytesReceiverGridTests
         }
 
         // A receiver that is not a byte string, and whose OWN type refuses the
-        // member, is TRULIC2122's (#810). That refusal answers this cell in
+        // member, is TRULIC2122's (#810). A member it carries whose typed
+        // result is no `Bytes` is TRULIC2115's at the `Bytes` slot (#1084:
+        // `"ab".take(1)` is a `String`). Either refusal answers this cell in
         // full: the byte-string rule stayed silent, asserted above, and the
         // receiver never reaches the host for the delta below to read.
         if (cell.Classification == "not-a-byte-string"
-            && errors.Any(d => d.Code == DiagnosticCodes.IntrinsicMemberReceiver))
+            && errors.Any(d => d.Code is DiagnosticCodes.IntrinsicMemberReceiver
+                or DiagnosticCodes.ScalarSlotTypeMismatch))
         {
             var refusal = Assert.Single(errors);
-            Assert.Equal(DiagnosticCodes.IntrinsicMemberReceiver, refusal.Code);
+            Assert.Contains(refusal.Code, new[]
+            {
+                DiagnosticCodes.IntrinsicMemberReceiver, DiagnosticCodes.ScalarSlotTypeMismatch,
+            });
             return;
         }
 

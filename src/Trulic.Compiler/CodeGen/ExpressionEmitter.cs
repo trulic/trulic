@@ -2413,6 +2413,9 @@ public static class ExpressionEmitter
     {
         Native,
         Materialized,
+        // A runtime helper whose overloads dispatch by the receiver's C# type,
+        // so a `String` keeps its type where a collection gives a `List`.
+        Sequence,
         Scalar,
         Option,
         Case,
@@ -2448,9 +2451,9 @@ public static class ExpressionEmitter
         new(".map", ".Select", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
         new(".filter", ".Where", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
         new(".sort", ".TrulicSortBy", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
-        new(".take", ".TrulicTake", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
-        new(".drop", ".TrulicDrop", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
-        new(".reverse", ".Reverse", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
+        new(".take", "Take", MemberLoweringRoute.Sequence, MemberContractOwner.CollectionOperation),
+        new(".drop", "Drop", MemberLoweringRoute.Sequence, MemberContractOwner.CollectionOperation),
+        new(".reverse", "Reverse", MemberLoweringRoute.Sequence, MemberContractOwner.CollectionOperation),
         new(".keys", ".TrulicKeys", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
         new(".values", ".TrulicValues", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
         new(".fold", ".Aggregate", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
@@ -2656,6 +2659,7 @@ public static class ExpressionEmitter
     private static bool RequiresCollectionContract(MemberLowering lowering) =>
         lowering.ContractOwner == MemberContractOwner.CollectionOperation
         || lowering.Route is MemberLoweringRoute.Materialized
+            or MemberLoweringRoute.Sequence
             or MemberLoweringRoute.Scalar
             or MemberLoweringRoute.Split;
 
@@ -2827,6 +2831,10 @@ public static class ExpressionEmitter
                         : $"{obj}{lowering.HostMember}({args})";
                     return $"{EmittedTypeNames.TrulicList}.From({call})";
                 }
+                case MemberLoweringRoute.Sequence:
+                    return string.IsNullOrEmpty(args)
+                        ? $"{EmittedTypeNames.TrulicSequence}.{lowering.HostMember}({obj})"
+                        : $"{EmittedTypeNames.TrulicSequence}.{lowering.HostMember}({obj}, {args})";
                 case MemberLoweringRoute.Scalar:
                 {
                     var scalarArgs = lowering.HostMember == ".Aggregate"
@@ -2885,7 +2893,9 @@ public static class ExpressionEmitter
         {
             var target = value + "." + operation.Name;
             var emittedArguments = string.Join(", ", arguments.Select(Emit));
-            return TryEmitMemberIntrinsic(target, emittedArguments, arguments, foldSeedWidth)
+            return TryEmitMemberIntrinsic(
+                       target, emittedArguments, arguments,
+                       foldSeedWidth ?? ElementWidth(operation.CollectionReceiver))
                 ?? throw new InvalidOperationException("Unknown collection operation.");
         }
         var args = arguments.Select((argument, index) =>
@@ -2902,6 +2912,25 @@ public static class ExpressionEmitter
             _ => throw new InvalidOperationException("Unknown intrinsic operation."),
         };
     }
+
+    /// <summary>
+    /// The C# width of a list's numeric element type, which a fold's
+    /// integer-literal seed takes where no target gives one. The binder
+    /// resolved the receiver, so a list of <c>Integer</c> accumulates at
+    /// <c>long</c> and a list of <c>Int32</c> at <c>int</c> (#1083).
+    /// </summary>
+    private static string? ElementWidth(Analysis.ResolvedBoundCollectionReceiver? receiver) =>
+        receiver?.Element?.Identity is Analysis.BoundTypeIdentity.BuiltIn element
+            ? FoldWidth(element.Name)
+            : null;
+
+    /// <summary>The C# width a fold accumulates at for a built-in numeric
+    /// element, or null for any other type. The same set as the targeted
+    /// width in <see cref="EmitCoerced"/>.</summary>
+    private static string? FoldWidth(string typeName) =>
+        typeName is "Integer" or "Int64" or "Int32" or "Decimal"
+            ? CommonEmitter.MapType(typeName)
+            : null;
 
     private static string EmitIntrinsicArgument(
         AstNode argument, Analysis.BoundTypeConversion conversion)

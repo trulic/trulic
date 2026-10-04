@@ -8,7 +8,9 @@ namespace Trulic.Runtime;
 /// counts Unicode code points, and NFC normalization happens at the ingest
 /// boundary. Centralizing the semantics here keeps every emitted call site on
 /// one verified implementation instead of inheriting the host default, UTF-16
-/// <c>string.Length</c>.
+/// <c>string.Length</c>. Every <c>Length</c> overload returns a <c>long</c>,
+/// the C# type of <c>Integer</c>: the host infers a lambda's result type from
+/// it, so an <c>int</c> built a list no <c>List&lt;Integer&gt;</c> accepts.
 /// <para>Ordering is the same rule under a second name, and it lives in
 /// <see cref="TrulicOrdering"/> — the seam a <c>verify</c> row and a
 /// <c>Comparer&lt;T&gt;</c> both reach, which a <c>string</c> helper cannot
@@ -25,7 +27,7 @@ public static class TrulicString
     /// clusters): the NFD spelling of <c>"café"</c> has length 5, the NFC
     /// spelling 4 — which is why ingest normalizes to NFC (<see cref="TryNfc"/>).
     /// </summary>
-    public static int Length(string value)
+    public static long Length(string value)
     {
         if (value is null) throw new ArgumentNullException(nameof(value));
         var count = 0;
@@ -100,19 +102,19 @@ public static class TrulicString
 
     /// <summary>The Trulic <c>.length</c> of a list: its element count. This
     /// overload lets one emitted call form dispatch by receiver type.</summary>
-    public static int Length<T>(TrulicList<T> list) => list.Length;
+    public static long Length<T>(TrulicList<T> list) => list.Length;
 
     /// <summary>The Trulic <c>.length</c> of a map: its entry count.</summary>
-    public static int Length<TKey, TValue>(TrulicMap<TKey, TValue> map)
+    public static long Length<TKey, TValue>(TrulicMap<TKey, TValue> map)
         where TKey : notnull => map.Length;
 
     /// <summary>The Trulic <c>.length</c> of a byte string: its byte
     /// count.</summary>
-    public static int Length(TrulicBytes bytes) => bytes.Length;
+    public static long Length(TrulicBytes bytes) => bytes.Length;
 
     /// <summary>The Trulic <c>.length</c> of an array (e.g. a <c>.split</c>
     /// result): its element count.</summary>
-    public static int Length<T>(T[] array)
+    public static long Length<T>(T[] array)
     {
         if (array is null) throw new ArgumentNullException(nameof(array));
         return array.Length;

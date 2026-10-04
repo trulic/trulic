@@ -1196,7 +1196,8 @@ public static class NumericNarrowingAnalyzer
             return;
 
         var declared = Binding.ExpressionTypes.ResolveDeclaredType(
-            value, ctx.ScopeAt(value), ctx.Analysis);
+                value, ctx.ScopeAt(value), ctx.Analysis)
+            ?? IntrinsicResultType(value, ctx);
         if (declared is null || !IsTheBuiltInItself(declared, ctx))
             return;
 
@@ -1225,6 +1226,37 @@ public static class NumericNarrowingAnalyzer
             + ScalarSlotFit.Remedy(declared, slotName) + ".",
             DiagnosticSeverity.Error,
             value.Location));
+    }
+
+    /// <summary>
+    /// The built-in type the binder gives an intrinsic member's result, such as
+    /// <c>Integer</c> for <c>s.length</c> or <c>xs.count(p)</c>, or null. The
+    /// declared reading types no intrinsic, and the emitter lowers each of
+    /// these to the C# type of its result, so the slot rule reads that type
+    /// (#1083).
+    /// </summary>
+    private static string? IntrinsicResultType(AstNode value, Context ctx)
+    {
+        var target = Unwrap(value) is CallExpr call ? call.Target : Unwrap(value);
+        var member = target switch
+        {
+            MemberAccessExpr access => access.MemberName,
+            QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[^1],
+            _ => null,
+        };
+        if (member is null || !IntrinsicMemberCalls.IsReserved(member))
+            return null;
+        // The call form of a zero-argument member lowers as its parenless
+        // form, so it is typed as that form (`xs.length()` as `xs.length`).
+        var typed = Unwrap(value) is CallExpr { Arguments.Count: 0 } && IntrinsicMemberCalls.ZeroArgument(member)
+            ? target
+            : Unwrap(value);
+        return Binding.ExpressionTypes.ResolveBoundType(
+                typed, ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value),
+                ctx.Analysis!, ctx.BindersAt(value))?.Identity
+            is BoundTypeIdentity.BuiltIn builtIn
+            ? builtIn.Name
+            : null;
     }
 
     /// <summary>

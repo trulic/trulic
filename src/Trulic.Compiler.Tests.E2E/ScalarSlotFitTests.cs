@@ -92,6 +92,64 @@ public class ScalarSlotFitTests
     }
 
     /// <summary>
+    /// An intrinsic that counts gives an <c>Integer</c>, and it lowers to the
+    /// C# type of <c>Integer</c> (#1083). So an <c>Int32</c> slot refuses it as
+    /// it refuses any <c>Integer</c>, at a return, an argument and a variant
+    /// payload, and an <c>Integer</c> slot takes it and runs. The declared
+    /// reading gives an intrinsic no type, so this rule reads the binder there.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(CountIntoSlotCells))]
+    public void ACountingIntrinsic_FillsAnIntegerSlot_AndNotAnInt32One(
+        string position, string count, string slot)
+    {
+        var body = position switch
+        {
+            "return" => $"return {count};",
+            "argument" => $"return Echo({count});",
+            "payload" => $"return Box.Size({count});",
+            _ => throw new ArgumentOutOfRangeException(nameof(position)),
+        };
+        var returns = position == "payload" ? "Box" : slot;
+        var expected = position == "payload" ? "Box.Size(2)" : "2";
+        var source = $$"""
+            module Test.CountSlot
+
+            union Box {
+              Size(N: {{slot}})
+            }
+
+            pure Echo(n: {{slot}}): {{slot}}
+              verify "echo" { (1) == 1 }
+            {
+              return n;
+            }
+
+            pure F(xs: List<String>): {{returns}}
+              verify "two" { (["a", "b"]) == {{expected}} }
+            {
+              {{body}}
+            }
+            """;
+
+        var outcome = InvariantClassifier.ClassifySources([("M.trulic", source)]);
+
+        Assert.Equal(
+            slot == "Int32" ? $"rejected [{DiagnosticCodes.ScalarSlotTypeMismatch}]" : "clean",
+            outcome.Render());
+    }
+
+    public static TheoryData<string, string, string> CountIntoSlotCells()
+    {
+        var data = new TheoryData<string, string, string>();
+        foreach (var position in new[] { "return", "argument", "payload" })
+        foreach (var count in new[] { "xs.length", "xs.length()", "xs.count(x => x == \"a\")" })
+        foreach (var slot in new[] { "Int32", "Integer" })
+            data.Add(position, count, slot);
+        return data;
+    }
+
+    /// <summary>
     /// The refusal names the two types the author WROTE and the conversion the
     /// language does define, so following it lands on a program that compiles.
     /// </summary>

@@ -39,6 +39,7 @@ internal enum CollectionReceiverKind
     Map,
     String,
     ListOrMap,
+    ListOrString,
 }
 
 internal enum CollectionCallbackKind
@@ -223,6 +224,8 @@ internal static class IntrinsicCallSignatures
             CollectionReceiverKind.Map => map is not null,
             CollectionReceiverKind.String => BuiltInArguments(resolved.Base, "String", 0) is not null,
             CollectionReceiverKind.ListOrMap => list is not null || map is not null,
+            CollectionReceiverKind.ListOrString =>
+                list is not null || BuiltInArguments(resolved.Base, "String", 0) is not null,
             _ => false,
         };
         return matches
@@ -290,6 +293,7 @@ internal static class IntrinsicCallSignatures
             Policy.CollectionReceiverContract.Variants.MapReceiver => CollectionReceiverKind.Map,
             Policy.CollectionReceiverContract.Variants.StringReceiver => CollectionReceiverKind.String,
             Policy.CollectionReceiverContract.Variants.ListOrMapReceiver => CollectionReceiverKind.ListOrMap,
+            Policy.CollectionReceiverContract.Variants.ListOrStringReceiver => CollectionReceiverKind.ListOrString,
             _ => throw new InvalidOperationException("Unknown collection receiver contract."),
         };
         var (callback, callbackIndex, seedIndex) = policy.Callback switch
