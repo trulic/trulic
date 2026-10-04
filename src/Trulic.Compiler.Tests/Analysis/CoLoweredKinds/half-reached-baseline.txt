@@ -16,8 +16,6 @@ CallArityAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr Qualifi
 CallCapabilityAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
 ComparisonOperatorAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
 ExternTaintAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
-IfRejectPreconditionAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches BinaryExpr MemberAccessExpr | #1036
-IfRejectPreconditionAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr | #1036
 IntrinsicReceiverAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
 MemberSurfaceAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches MemberAccessExpr QualifiedIdentifierExpr | #1036
 OrderabilityAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reaches BinaryExpr QualifiedIdentifierExpr | #791

@@ -235,8 +235,17 @@ kinds inside it. The crossing cannot tell such a row from a defect, so a row
 the triage reads as a PASS-THROUGH is not taken on trust:
 `CoLoweredKindConvergenceTests.EveryPassThroughExemption_StillReachesTheUnhandledSibling`
 writes the analyzer's violation inside the member it does not classify and
-requires the diagnostic. One row failed that test when it was first written, and
-it was a defect (#1118), not a pass-through.
+requires the diagnostic. The triage found one row that is a defect (#1118); see
+its probe.
+
+**A marker cell whose diagnostic comes from a different walk than the one its
+exemption names.** Measured in the #690 triage review: the `ComplexityAnalyzer`
+cell put a `table` under the arm-body wrapper, and TRULIC3005 for a table comes
+from `CollectTables`, not from the counting walk the exemption names. With the
+counting walk stopped at `ExprStatement`, the cell stayed green. The cell now
+uses an `if` whose conditions the counting walk scores, and the same mutation
+fails it. A pass-through cell proves the walk its reason names only when that
+walk produces the diagnostic.
 
 **An analyzer that CONSTRUCTS the partner kind emits no type test.** This is the
 mirror of the name-keyed dispatch above, arriving from the analyzer side, and it

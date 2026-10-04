@@ -74,8 +74,8 @@ ExternModuleAnalyzer — outside
 ExternTaintAnalyzer — rows: 1
 ForeignVariantPatternAnalyzer — rows: 3
 GenericCheckVisibilityAnalyzer — converged
-GuardCapabilityAnalyzer — rows: 5
-IfRejectPreconditionAnalyzer — rows: 3
+GuardCapabilityAnalyzer — rows: 4
+IfRejectPreconditionAnalyzer — converged
 ImplicitRenderingAnalyzer — converged
 ImportGraphAnalyzer — outside
 IntegerRangeAnalyzer — converged

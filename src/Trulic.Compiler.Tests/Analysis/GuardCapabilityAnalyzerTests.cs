@@ -198,6 +198,49 @@ public class GuardCapabilityAnalyzerTests
             GuardCapabilityAnalyzer.Analyze(module), d => d.Code == DiagnosticCodes.GuardCapabilityAccess);
     }
 
+    // An arm binder spelled like the capability shadows it: the guard reads
+    // the payload, bare or as the head of a dotted name. A dotted name outside
+    // the guard is a body read, not a guard read.
+    [Theory]
+    [InlineData("union Slot { Empty, Wrap(Value: W) }", "Wrap(CauseId) when CauseId.Text == \"x\" => 1")]
+    [InlineData("union Slot { Empty, Wrap(Value: String) }", "Wrap(CauseId) when CauseId == \"x\" => 1")]
+    public void ArmBinderSpelledLikeTheCapability_InGuard_IsSilent(string union, string arm)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Test.Guard
+            shape W { Text: String }
+            {{union}}
+            contextual F(s: Slot): Integer
+              using [CauseId] {
+              return match s {
+                {{arm}}
+                _ => 2
+              };
+            }
+            """);
+        Assert.DoesNotContain(
+            GuardCapabilityAnalyzer.Analyze(module), d => d.Code == DiagnosticCodes.GuardCapabilityAccess);
+    }
+
+    [Fact]
+    public void DottedCapabilityInArmBody_GuardOverOtherValues_IsSilent()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Guard
+            union Status { Confirmed(Owner: String), Pending }
+            shape Cfg { Name: String }
+            contextual F(s: Status, c: Cfg): String
+              using [CauseId] {
+              return match s {
+                Confirmed(owner) when owner == c.Name && s != Status.Pending => CauseId.text
+                _ => "other"
+              };
+            }
+            """);
+        Assert.DoesNotContain(
+            GuardCapabilityAnalyzer.Analyze(module), d => d.Code == DiagnosticCodes.GuardCapabilityAccess);
+    }
+
     [Fact]
     public void CapabilityInGuard_IsNonOverridable()
     {

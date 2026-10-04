@@ -70,29 +70,6 @@ internal static class FreeIdentifiers
             CollectEvaluatedHeads(child, into);
     }
 
-    /// <summary>
-    /// Each referenced head with the node that spells it: an identifier, or the
-    /// qualified name whose first segment it is. The walk is the one
-    /// <see cref="CollectHeads"/> takes, for a consumer that reports at the
-    /// reference.
-    /// </summary>
-    public static IEnumerable<(string Head, AstNode Site)> HeadReferences(AstNode? node)
-    {
-        if (node is null) yield break;
-        switch (node)
-        {
-            case IdentifierExpr id:
-                yield return (id.Name, id);
-                yield break;
-            case QualifiedIdentifierExpr q:
-                if (q.Parts.Count > 0) yield return (q.Parts[0], q);
-                yield break;
-        }
-        foreach (var child in AstWalk.Children(node))
-            foreach (var reference in HeadReferences(child))
-                yield return reference;
-    }
-
     /// <summary>Whether the node references <paramref name="name"/>.</summary>
     public static bool ReferencesName(AstNode? node, string name) =>
         ReferencesAny(node, n => string.Equals(n, name, StringComparison.Ordinal));

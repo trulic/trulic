@@ -48,15 +48,18 @@ public static class IfRejectPreconditionAnalyzer
         if (module is null) throw new System.ArgumentNullException(nameof(module));
 
         var findings = new List<Finding>();
+        var analysis = new System.Lazy<ModuleAnalysis>(
+            () => ModuleAnalysis.BuildWithoutCallReturnTypes(module, [module]));
         foreach (var func in module.Declarations.OfType<FunctionDecl>())
         {
             if (func.Body is { } body)
-                AnalyzeBody(func, body, findings);
+                AnalyzeBody(func, body, analysis, findings);
         }
         return findings;
     }
 
-    private static void AnalyzeBody(FunctionDecl func, Block body, List<Finding> findings)
+    private static void AnalyzeBody(
+        FunctionDecl func, Block body, System.Lazy<ModuleAnalysis> analysis, List<Finding> findings)
     {
         var paramNames = new HashSet<string>(func.Params.Select(p => p.Name), System.StringComparer.Ordinal);
         var statements = body.Statements;
@@ -83,7 +86,7 @@ public static class IfRejectPreconditionAnalyzer
             if (body.TrailingExpr is not null)
                 below.Add(body.TrailingExpr);
 
-            var classified = Classify(func, paramNames, lets, ifs, below);
+            var classified = Classify(func, paramNames, lets, ifs, below, analysis);
             if (classified is null)
                 return; // not a clean guard: stop — the rest is body logic.
 
@@ -97,7 +100,8 @@ public static class IfRejectPreconditionAnalyzer
         HashSet<string> paramNames,
         IReadOnlyList<LetStatement> lets,
         IfStatement ifs,
-        IReadOnlyList<AstNode> below)
+        IReadOnlyList<AstNode> below,
+        System.Lazy<ModuleAnalysis> analysis)
     {
         // The guard body must be exactly one `reject` and nothing else. A mixed
         // body (`{ log; reject E; }`) is not a pure guard. An else branch makes
@@ -118,6 +122,10 @@ public static class IfRejectPreconditionAnalyzer
             if (!paramNames.Contains(root) && !letNames.Contains(root))
                 return null;
         }
+        // A capability that heads a dotted name (`CauseId.text`) is a read too.
+        if (func.Capabilities.Count > 0
+            && Binding.CapabilityReads.Under(ifs.Condition, func.Capabilities, analysis.Value).Any())
+            return null;
 
         // Leading lets are only hoistable when the guard is their sole consumer:
         // each must be read by the guard (condition or reject error) and by

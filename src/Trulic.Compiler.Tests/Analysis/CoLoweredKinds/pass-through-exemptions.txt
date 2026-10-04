@@ -23,11 +23,9 @@ ForeignVariantPatternAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement Ma
 ForeignVariantPatternAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | the rule judges arm and row patterns; an if holds none
 ForeignVariantPatternAnalyzer | ExpressionEmitter.EmitCoercedCore | ListExpr SomeExpr | Some(...) is a sub-pattern form and a list literal is not one; #880 owns a list literal in a pattern
 GuardCapabilityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | the rule judges a match arm's when guard; an arm-body wrapper has none
-GuardCapabilityAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | the read is the head of a reference; a comparison or a member access holds the head as a child
+GuardCapabilityAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | the read is the head of a reference; a comparison holds the head as a child
 GuardCapabilityAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | the rule judges a match arm's when guard; an if has none
-GuardCapabilityAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr | the read is the head of a reference; a member access holds the head as its object
 GuardCapabilityAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | a table row has no when guard; #880 owns a non-constant cell operand
-IfRejectPreconditionAnalyzer | ManifestEmitter.RootSubjectMembers | IdentifierExpr QualifiedIdentifierExpr | the roots are parameters and lets, which the grammar spells lower-case; a dotted name's head is a type, a variant or a capability
 OrderabilityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | reached only through NumericNarrowingAnalyzer's constant test; the rule types ordered operands through the binder
 OrderabilityAnalyzer | ManifestEmitter.RootSubjectMembers | IdentifierExpr QualifiedIdentifierExpr | reached only through TransitionRejections' error-union read; the rule types ordered operands through the binder
 TraitEqualityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | a match arm binds names and an arm-body wrapper binds none; the walk enters it through AstWalk.Children

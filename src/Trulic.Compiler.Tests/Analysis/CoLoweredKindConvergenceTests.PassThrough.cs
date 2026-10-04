@@ -28,10 +28,9 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// The unhandled members are DERIVED from the IL crossing, not read from the
 /// file, so an exemption cannot name the wrong member. A member with children
 /// takes a generic container around the analyzer's violation. A leaf member
-/// (<c>IdentifierExpr</c>, <c>QualifiedIdentifierExpr</c>) cannot hold one, and
-/// a container cannot hold the binary or member-access spelling of a
-/// capability read, so those cells are written out one by one in
-/// <see cref="ExplicitCells"/>.
+/// (<c>IdentifierExpr</c>) cannot hold one, and a container cannot hold the
+/// binary spelling of a capability read or of a pattern binder, so those cells
+/// are written out one by one in <see cref="ExplicitCells"/>.
 /// </para>
 /// </summary>
 public partial class CoLoweredKindConvergenceTests
@@ -91,8 +90,8 @@ public partial class CoLoweredKindConvergenceTests
             ["ComplexityAnalyzer"] = new(
                 DiagnosticCodes.InsufficientHappyPathDistinctTraces,
                 "pure F(flag: Boolean, c: Color): Integer\n  verify \"one\" {\n    (true, Color.Red) == 1\n  }\n{\n  let probe = {V};\n  return probe;\n}",
-                "table (flag) { (true) => 1, (_) => 2 }", "table (flag) { (true) => 1, (_) => 1 }",
-                Marker: "TableExpr"),
+                "if (flag && flag && flag && flag) { 1 } else { 2 }", "1",
+                Marker: "IfExpr"),
             ["ExpressionPositionMatchAnalyzer"] = new(
                 DiagnosticCodes.NonExpressionMatchArm,
                 "pure F(flag: Boolean, c: Color): Integer {\n  let probe = {V};\n  return 1;\n}",
@@ -143,21 +142,12 @@ public partial class CoLoweredKindConvergenceTests
     private static readonly Dictionary<(string Analyzer, string Kind), (string Code, string Source)>
         ExplicitCells = new Dictionary<(string, string), (string, string)>
         {
-            // The rule's roots are parameters and leading lets, which the
-            // grammar spells lower-case; a dotted name's head is a type, a
-            // variant or a capability. So the guard still rewrites.
-            [("IfRejectPreconditionAnalyzer", "QualifiedIdentifierExpr")] = (
-                DiagnosticCodes.IfRejectShouldBePrecondition,
-                "pure F(c: Color): Integer\n  rejects E\n{\n  if (c == Color.Red) {\n    reject E.Bad(1);\n  }\n  return 1;\n}"),
             // The operand is a bare name; the binder types it, not a case here.
             [("OrderabilityAnalyzer", "IdentifierExpr")] = (
                 DiagnosticCodes.NonScalarRelationalOperand,
                 "pure F(p: Point): Boolean {\n  return p < p;\n}"),
-            // The capability read is the identifier under the member access and
-            // under the comparison; the shared walk reaches it through both.
-            [("GuardCapabilityAnalyzer", "MemberAccessExpr")] = (
-                DiagnosticCodes.GuardCapabilityAccess,
-                "contextual F(c: Color, z: Zone): Integer\n  using [Moment]\n{\n  return match c {\n    Color.Red when Moment.in(z) == Moment.in(z) => 1\n    _ => 2\n  };\n}"),
+            // The capability read is the head under the comparison; the
+            // binder's walk reaches it there.
             [("GuardCapabilityAnalyzer", "BinaryExpr")] = (
                 DiagnosticCodes.GuardCapabilityAccess,
                 "contextual F(c: Color, z: Zone): Integer\n  using [Moment]\n{\n  return match c {\n    Color.Red when Moment.in(z) == Moment.in(z) => 1\n    _ => 2\n  };\n}"),
