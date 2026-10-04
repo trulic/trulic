@@ -59,6 +59,9 @@ internal enum CollectionResultKind
     FoldSeed,
     ReduceElement,
     Boolean,
+    Integer,
+    NumericSelector,
+    ElementOption,
 }
 
 internal sealed record CollectionOperationContract(
@@ -319,6 +322,12 @@ internal static class IntrinsicCallSignatures
                 (CollectionResultKind.ReduceElement, -1),
             Policy.CollectionResultContract.Variants.BooleanResult =>
                 (CollectionResultKind.Boolean, -1),
+            Policy.CollectionResultContract.Variants.IntegerResult =>
+                (CollectionResultKind.Integer, -1),
+            Policy.CollectionResultContract.Variants.NumericSelector selector =>
+                (CollectionResultKind.NumericSelector, checked((int)selector.ArgumentIndex)),
+            Policy.CollectionResultContract.Variants.ElementOption =>
+                (CollectionResultKind.ElementOption, -1),
             _ => throw new InvalidOperationException("Unknown collection result contract."),
         };
         return new CollectionOperationContract(

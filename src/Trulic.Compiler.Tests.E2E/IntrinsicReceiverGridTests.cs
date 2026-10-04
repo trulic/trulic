@@ -108,6 +108,8 @@ public sealed class IntrinsicReceiverGridTests
             [("String", "take")] = SequenceResult,
             [("String", "drop")] = SequenceResult,
             [("String", "reverse")] = SequenceResult,
+            [("String", "min")] = SequenceResult,
+            [("String", "max")] = SequenceResult,
             [("Map", "map")] = SequenceResult,
             [("Map", "filter")] = SequenceResult,
             [("Map", "sort")] = SequenceResult,
@@ -117,6 +119,8 @@ public sealed class IntrinsicReceiverGridTests
             [("Map", "take")] = SequenceResult,
             [("Map", "drop")] = SequenceResult,
             [("Map", "reverse")] = SequenceResult,
+            [("Map", "min")] = SequenceResult,
+            [("Map", "max")] = SequenceResult,
         };
 
     /// <summary>The reason eighteen cells share: the member binds and runs over
@@ -153,6 +157,10 @@ public sealed class IntrinsicReceiverGridTests
             [("String", "take")] = (Unslotted, "r.take(1)"),
             [("String", "drop")] = (Unslotted, "r.drop(1)"),
             [("String", "reverse")] = (Unslotted, "r.reverse"),
+            [("String", "sum")] = ("Integer", "r.sum(c => 1)"),
+            [("String", "count")] = ("Integer", "r.count(c => true)"),
+            [("String", "min")] = (Unslotted, "r.min(c => 1)"),
+            [("String", "max")] = (Unslotted, "r.max(c => 1)"),
 
             [("Map", "map")] = (Unslotted, "r.map(kv => kv)"),
             [("Map", "filter")] = (Unslotted, "r.filter(kv => true)"),
@@ -170,6 +178,10 @@ public sealed class IntrinsicReceiverGridTests
             [("Map", "take")] = (Unslotted, "r.take(1)"),
             [("Map", "drop")] = (Unslotted, "r.drop(1)"),
             [("Map", "reverse")] = (Unslotted, "r.reverse"),
+            [("Map", "sum")] = ("Integer", "r.sum(kv => 1)"),
+            [("Map", "count")] = ("Integer", "r.count(kv => true)"),
+            [("Map", "min")] = (Unslotted, "r.min(kv => 1)"),
+            [("Map", "max")] = (Unslotted, "r.max(kv => 1)"),
 
             [("List", "last")] = ("Option<Integer>", "r.last"),
             [("List", "distinct")] = ("List<Integer>", "r.distinct()"),
@@ -195,6 +207,10 @@ public sealed class IntrinsicReceiverGridTests
             [("List", "take")] = ("List<Integer>", "r.take(1)"),
             [("List", "drop")] = ("List<Integer>", "r.drop(1)"),
             [("List", "reverse")] = ("List<Integer>", "r.reverse"),
+            [("List", "sum")] = ("Integer", "r.sum(x => x)"),
+            [("List", "count")] = ("Integer", "r.count(x => x > 0)"),
+            [("List", "min")] = ("Option<Integer>", "r.min(x => x)"),
+            [("List", "max")] = ("Option<Integer>", "r.max(x => x)"),
 
             // A map's ELEMENT is an entry, and an entry has no literal spelling
             // — a map lambda is where one comes from. So this cell writes the
@@ -397,12 +413,12 @@ public sealed class IntrinsicReceiverGridTests
     private static readonly Dictionary<string, string> CarriesClause =
         new(StringComparer.Ordinal)
         {
-            ["String"] = "'String' carries all, any, contains, drop, endsWith, every "
-                + "and 18 more (the reference lists them).",
-            ["List"] = "'List' carries add, all, any, contains, distinct, drop "
-                + "and 18 more (the reference lists them).",
-            ["Map"] = "'Map' carries all, any, contains, containsKey, drop, every "
-                + "and 18 more (the reference lists them).",
+            ["String"] = "'String' carries all, any, contains, count, drop, endsWith "
+                + "and 22 more (the reference lists them).",
+            ["List"] = "'List' carries add, all, any, contains, count, distinct "
+                + "and 22 more (the reference lists them).",
+            ["Map"] = "'Map' carries all, any, contains, containsKey, count, drop "
+                + "and 22 more (the reference lists them).",
             ["Date"] = "'Date' carries Day, DayOfWeek, DayOfYear, Month, Year, calendarDurationUntil "
                 + "and 6 more (the reference lists them).",
             ["DateTime"] = "'DateTime' carries Date, Time, add, at, atEarlier, atLater "

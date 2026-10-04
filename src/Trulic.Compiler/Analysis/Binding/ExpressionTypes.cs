@@ -548,9 +548,37 @@ internal static class ExpressionTypes
                 analysis.Relocate(element, node.Location),
             CollectionResultKind.Boolean =>
                 analysis.BuiltInType("Boolean", node.Location),
+            CollectionResultKind.Integer =>
+                analysis.BuiltInType("Integer", node.Location),
+            // A total is as wide as the language's own numbers: `Integer` for
+            // every whole-number selector, `Decimal` for a decimal one. A
+            // selector that returns no number is declined here and refused by
+            // the call rule (TRULIC2120).
+            CollectionResultKind.NumericSelector
+                when resolved.Element is { } element
+                     && contract.ResultArgumentIndex >= 0
+                     && contract.ResultArgumentIndex < arguments.Count
+                     && arguments[contract.ResultArgumentIndex] is LambdaExpr selector
+                     && LambdaBoundResult(selector, element, scope, types, boundTypes, analysis, binders) is { } selected
+                     && SumWidth(selected, analysis) is { } width =>
+                analysis.BuiltInType(width, node.Location),
+            CollectionResultKind.ElementOption when resolved.Element is { } element =>
+                analysis.BuiltInType("Option", [element], node.Location),
             _ => null,
         };
     }
+
+    /// <summary>
+    /// The built-in a <c>sum</c> over a selector of this type totals into:
+    /// <c>Integer</c> for a whole number of any declared width, <c>Decimal</c>
+    /// for a decimal, and null for anything that is not a number. An alias
+    /// totals as its base.
+    /// </summary>
+    internal static string? SumWidth(BoundType selected, ModuleAnalysis analysis) =>
+        analysis.ResolveBaseType(selected)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: var name }
+        && ScalarSlotFit.IsNumeric(name)
+            ? IsRealBase(name) ? "Decimal" : "Integer"
+            : null;
 
     private static BoundType? LambdaBoundResult(
         LambdaExpr lambda,

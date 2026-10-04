@@ -71,6 +71,11 @@ public static class UndefinedReferenceAnalyzer
         ["OrderBy"] = "sort",
         ["Count"] = "length",
         ["Append"] = "add",
+        ["Sum"] = "sum",
+        ["Min"] = "min",
+        ["MinBy"] = "min",
+        ["Max"] = "max",
+        ["MaxBy"] = "max",
     };
 
     /// <summary>Single-module entry point (tests and single-file tooling).

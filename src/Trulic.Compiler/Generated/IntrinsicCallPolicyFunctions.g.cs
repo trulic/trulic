@@ -64,6 +64,10 @@ public static class IntrinsicCallPolicyFunctions
     ///   <item><description>all emitted collection contracts: &quot;all&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })</description></item>
     ///   <item><description>all emitted collection contracts: &quot;forall&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })</description></item>
     ///   <item><description>all emitted collection contracts: &quot;every&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })</description></item>
+    ///   <item><description>all emitted collection contracts: &quot;sum&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.NumericSelector(0), AllowsProperty: false })</description></item>
+    ///   <item><description>all emitted collection contracts: &quot;count&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.IntegerResult, AllowsProperty: false })</description></item>
+    ///   <item><description>all emitted collection contracts: &quot;min&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ElementOption, AllowsProperty: false })</description></item>
+    ///   <item><description>all emitted collection contracts: &quot;max&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ElementOption, AllowsProperty: false })</description></item>
     ///   <item><description>all emitted collection contracts: &quot;last&quot; == CollectionOperationLookup.Unknown</description></item>
     /// </list>
     /// </remarks>
@@ -72,7 +76,7 @@ public static class IntrinsicCallPolicyFunctions
         #line default
         #line default
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
-        #line 355 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 386 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         return name switch
         {
             "add" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 0, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false))),
@@ -95,7 +99,11 @@ public static class IntrinsicCallPolicyFunctions
             "all" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 17, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false))),
             "forall" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 18, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false))),
             "every" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 19, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false))),
-            _ => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 20, CollectionOperationLookup.Unknown),
+            "sum" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 20, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.NumericSelector(0), AllowsProperty: false))),
+            "count" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 21, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.IntegerResult, AllowsProperty: false))),
+            "min" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 22, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ElementOption, AllowsProperty: false))),
+            "max" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 23, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ElementOption, AllowsProperty: false))),
+            _ => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 24, CollectionOperationLookup.Unknown),
         };
         #line default
     }
@@ -118,7 +126,7 @@ public static class IntrinsicCallPolicyFunctions
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
         #line default
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "arity", arity);
-        #line 508 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 567 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         return ((global::Trulic.Runtime.TrulicEquality.AreEqual(name, "sort")) && (global::Trulic.Runtime.TrulicEquality.AreEqual(arity, 2)));
         #line default
     }

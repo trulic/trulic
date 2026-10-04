@@ -2461,6 +2461,13 @@ public static class ExpressionEmitter
         new(".all", ".All", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
         new(".forall", ".All", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
         new(".every", ".All", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
+        // The runtime's own aggregates (#750): a whole-number total is the
+        // 64-bit checked `Integer`, and an extremum's key orders as `sort`
+        // orders it.
+        new(".sum", ".TrulicSum", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
+        new(".count", ".TrulicCount", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
+        new(".min", ".TrulicMinBy", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
+        new(".max", ".TrulicMaxBy", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
         new(".head", ".First", MemberLoweringRoute.Option, MemberContractOwner.Other),
         new(".firstOrNone", ".First", MemberLoweringRoute.Option, MemberContractOwner.Other),
         new(".last", ".Last", MemberLoweringRoute.Option, MemberContractOwner.IntrinsicSignature),

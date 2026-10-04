@@ -438,6 +438,10 @@ internal static class GateProvenanceAudit
                 Derived, "CommittedAdrs_EachClaimTheirOwnNumber",
                 "the population is every Markdown file under docs/adr/, read from the directory",
                 Owner.Filling("docs/adr/")),
+            ["AggregateIntrinsicsE2ETests"] = new(
+                NoClaim, "",
+                "one aggregate per test, each asserting the value it returns over its own "
+                + "emitted program"),
             ["AliasChainCoercionE2ETests"] = new(
                 Unowned, "EveryPositionAndDepth_AnalysesCleanAndCompiles",
                 "the lowered-position axis is a short array inside Grid(). The positions that "

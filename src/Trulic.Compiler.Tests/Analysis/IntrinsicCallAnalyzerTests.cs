@@ -200,7 +200,7 @@ public sealed class IntrinsicCallAnalyzerTests
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("TRULIC2122", diagnostic.Code);
         Assert.Equal(
-            "'startsWith' is not a member of 'List'. 'List' carries add, all, any, contains, distinct, drop and 18 more (the reference lists them).",
+            "'startsWith' is not a member of 'List'. 'List' carries add, all, any, contains, count, distinct and 22 more (the reference lists them).",
             diagnostic.Message);
         Assert.Equal(new Ast.SourceLocation(14, 10), diagnostic.Location);
         Assert.Equal(1, diagnostic.Length);
@@ -462,7 +462,7 @@ public sealed class IntrinsicCallAnalyzerTests
             {
                 Assert.Equal("TRULIC2122", diagnostic.Code);
                 Assert.Equal(
-                    "'remove' is not a member of 'List'. 'List' carries add, all, any, contains, distinct, drop and 18 more (the reference lists them).",
+                    "'remove' is not a member of 'List'. 'List' carries add, all, any, contains, count, distinct and 22 more (the reference lists them).",
                     diagnostic.Message);
                 Assert.Equal(28, diagnostic.Location.Line);
                 Assert.Equal(10, diagnostic.Location.Column);
@@ -547,7 +547,7 @@ public sealed class IntrinsicCallAnalyzerTests
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("TRULIC2122", diagnostic.Code);
         Assert.Equal(
-            "'last' is not a member of 'String'. 'String' carries all, any, contains, drop, endsWith, every and 18 more (the reference lists them).",
+            "'last' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 22 more (the reference lists them).",
             diagnostic.Message);
         Assert.Equal(new Ast.SourceLocation(11, 10), diagnostic.Location);
         Assert.Equal(1, diagnostic.Length);
@@ -895,9 +895,9 @@ public sealed class IntrinsicCallAnalyzerTests
     /// carry is TRULIC2122, and a carried one is silent.
     /// </summary>
     [Theory]
-    [InlineData("Subject.Sample.Label.keys", "'keys' is not a member of 'String'. 'String' carries all, any, contains, drop, endsWith, every and 18 more (the reference lists them).")]
-    [InlineData("Zone.Utc.text.keys", "'keys' is not a member of 'String'. 'String' carries all, any, contains, drop, endsWith, every and 18 more (the reference lists them).")]
-    [InlineData("Subject.Sample.Label.values.length", "'values' is not a member of 'String'. 'String' carries all, any, contains, drop, endsWith, every and 18 more (the reference lists them).")]
+    [InlineData("Subject.Sample.Label.keys", "'keys' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 22 more (the reference lists them).")]
+    [InlineData("Zone.Utc.text.keys", "'keys' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 22 more (the reference lists them).")]
+    [InlineData("Subject.Sample.Label.values.length", "'values' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 22 more (the reference lists them).")]
     [InlineData("Subject.Sample.Label.head", null)]
     [InlineData("Subject.Sample.Label.firstOrNone", null)]
     [InlineData("Zone.Utc.text.length", null)]
@@ -1050,6 +1050,118 @@ public sealed class IntrinsicCallAnalyzerTests
             }
             """));
         Assert.Contains("found `take`", payload.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Sum_RefusesASelectorThatIsNotANumber()
+    {
+        var diagnostic = Assert.Single(Errors("""
+            module Test.BadSum
+
+            pure Total(names: List<String>): Integer
+              verify "sample" { (["a"]) == 1 }
+            {
+              return names.sum(name => name);
+            }
+            """));
+
+        Assert.Equal("TRULIC2120", diagnostic.Code);
+        Assert.Equal("`sum` requires a selector that returns a number, and `name => name` returns `String`.", diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(6, 10), diagnostic.Location);
+    }
+
+    [Theory]
+    [InlineData("sum", "")]
+    [InlineData("sum", "e => e, e => e")]
+    [InlineData("count", "")]
+    [InlineData("min", "")]
+    [InlineData("max", "")]
+    [InlineData("map", "")]
+    [InlineData("filter", "e => true, e => true")]
+    public void ACollectionOperation_RefusesTheWrongNumberOfArguments(string member, string arguments)
+    {
+        var diagnostic = Assert.Single(Errors($$"""
+            module Test.Arity
+
+            pure F(xs: List<Integer>): Integer
+              verify "sample" { ([1]) == 1 }
+            {
+              return xs.{{member}}({{arguments}}).length;
+            }
+            """));
+
+        var passed = arguments.Length == 0 ? 0 : 2;
+        Assert.Equal("TRULIC2120", diagnostic.Code);
+        Assert.Equal($"`{member}` takes 1 argument, and this call passes {passed}.", diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(6, 10), diagnostic.Location);
+    }
+
+    [Theory]
+    [InlineData("count")]
+    [InlineData("filter")]
+    [InlineData("any")]
+    [InlineData("all")]
+    public void APredicateMember_RefusesACallbackThatIsNotBoolean(string member)
+    {
+        var diagnostic = Assert.Single(Errors($$"""
+            module Test.BadPredicate
+
+            shape Row { Name: String }
+
+            pure F(rows: List<Row>): Integer
+              verify "sample" { ([]) == 0 }
+            {
+              return rows.{{member}}(row => row.Name).length;
+            }
+            """));
+
+        Assert.Equal("TRULIC2120", diagnostic.Code);
+        Assert.Equal($"`{member}` requires a predicate that returns `Boolean`, and `row => row.Name` returns `String`.", diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(8, 10), diagnostic.Location);
+    }
+
+    [Fact]
+    public void APredicateMember_AcceptsAnAliasOfBoolean()
+    {
+        var diagnostics = Errors("""
+            module Test.AliasPredicate
+
+            type Flag: Boolean
+
+            shape Row { Live: Flag }
+
+            pure Live(rows: List<Row>): Integer
+              verify "sample" { ([]) == 0 }
+            {
+              return rows.count(row => row.Live);
+            }
+            """);
+
+        Assert.Empty(diagnostics);
+    }
+
+    [Fact]
+    public void Sum_AcceptsANumericSelector_AndItsResultIsTheSelectorWidth()
+    {
+        var diagnostics = Errors("""
+            module Test.GoodSum
+
+            shape Line { Qty: Int32, Amount: Decimal }
+
+            pure Quantity(lines: List<Line>): Integer
+              verify "sample" { ([Line { Qty: 2, Amount: 1.5 }]) == 2 }
+            {
+              return lines.sum(line => line.Qty);
+            }
+
+            pure Total(lines: List<Line>): Decimal
+              verify "sample" { ([Line { Qty: 2, Amount: 1.5 }]) == 1.5 }
+            {
+              return lines.sum(line => line.Amount);
+            }
+            """);
+
+        Assert.Empty(diagnostics);
     }
 
     private static List<Trulic.Compiler.Diagnostics.Diagnostic> Errors(params string[] sources)
