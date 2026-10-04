@@ -1207,10 +1207,11 @@ internal static class ExpressionTypes
 
     /// <summary>
     /// The <c>Some(&lt;literal&gt;)</c> operand of a comparison whose payload
-    /// SPELLS the element, with the element as declared (an alias stays an
-    /// alias) and the base it resolves to. Null when the comparison has no
-    /// such operand; a payload that does not spell the element is the
-    /// equality rule's refusal, not an alias crossing.
+    /// SPELLS the element or names its base outright (a text against a
+    /// <c>String</c> element spells no slot; it IS one), with the element as
+    /// declared (an alias stays an alias) and the base it resolves to. Null
+    /// when the comparison has no such operand; a payload that does neither
+    /// is the equality rule's refusal, not an alias crossing.
     /// </summary>
     internal static (BoundType Element, string ElementBase)? SpelledOptionPayloadElement(
         BinaryExpr node,
@@ -1218,7 +1219,9 @@ internal static class ExpressionTypes
         SiteTypes site,
         ModuleAnalysis analysis) =>
         OptionPayloadLiteral(node, scope, site.Types, site.BoundTypes, analysis, site.Binders)
-            is { Spells: true } payload
+            is { } payload
+            && (payload.Spells
+                || string.Equals(OwnBase(payload.Literal), payload.ElementBase, System.StringComparison.Ordinal))
             ? (payload.Element, payload.ElementBase)
             : null;
 

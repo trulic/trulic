@@ -150,13 +150,16 @@ public class OptionPayloadLiteralE2ETests
     /// literal has not passed the alias's validation, and <c>o == Some(0)</c>
     /// over an <c>Option&lt;Age&gt;</c> is the same literal one envelope in.
     /// Without the refusal a constrained alias compiled and threw on every
-    /// call, <c>None</c> included.
+    /// call, <c>None</c> included. A text payload over an alias of
+    /// <c>String</c> is the same crossing: the text names the element's base
+    /// outright rather than spelling a slot.
     /// </summary>
     [Theory]
     [InlineData("Age", "o == Some(0)")]
     [InlineData("Age", "Some(0) == o")]
     [InlineData("Adult", "o == Some(0)")]
     [InlineData("Adult", "o != Some(0)")]
+    [InlineData("Name", "o == Some(\"x\")")]
     public void AnAliasElement_IsRefusedInAComparison(string element, string comparison)
     {
         var module = TrulicParser.Parse($$"""
@@ -166,6 +169,8 @@ public class OptionPayloadLiteralE2ETests
 
             type Adult: Integer
               check value >= 18 rejects TooYoung
+
+            type Name: String
 
             pure IsZero(o: Option<{{element}}>): Boolean
               verify "none" { (None) == false }
