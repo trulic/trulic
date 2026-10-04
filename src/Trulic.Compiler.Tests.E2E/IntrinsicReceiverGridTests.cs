@@ -703,6 +703,10 @@ public sealed class IntrinsicReceiverGridTests
     /// segment before it fails too;</item>
     /// <item><c>then-keys</c> — a second hop the result of most members does
     /// not carry, so the refusal of a second hop is crossed as well;</item>
+    /// <item><c>then-value</c> — a DECLARED member after the zero-argument
+    /// member: <c>.Value</c>, which an <c>Option</c> result carries and most
+    /// other results do not, so both its reading and its refusal are crossed
+    /// (#1085);</item>
     /// <item><c>parenless</c> — a member that takes an argument, written
     /// without one. Analysis refuses it on a value (TRULIC2120), so a path
     /// that analysis passes instead reaches the emitter, which refuses to
@@ -713,7 +717,7 @@ public sealed class IntrinsicReceiverGridTests
     /// </list>
     /// </summary>
     private static readonly string[] PathSpellingAxis =
-        ["member", "call", "then-text", "then-length", "then-keys", "parenless", "then-call"];
+        ["member", "call", "then-text", "then-length", "then-keys", "then-value", "parenless", "then-call"];
 
     /// <summary>Whether <paramref name="spelling"/> is crossed for
     /// <paramref name="member"/>: the tails and the empty call need a member
@@ -755,6 +759,7 @@ public sealed class IntrinsicReceiverGridTests
             "then-text" => member + ".text",
             "then-length" => member + ".length",
             "then-keys" => member + ".keys",
+            "then-value" => member + ".Value",
             "parenless" => member,
             "then-call" => member + ".length()",
             _ => throw new ArgumentOutOfRangeException(nameof(spelling)),
@@ -916,7 +921,10 @@ public sealed class IntrinsicReceiverGridTests
             }
         }
         foreach (var (axis, kind) in strings.Append(("path", "Map")))
+        {
             Add(axis, kind, "reverse", "then-keys", "CS1061", UntypedResult);
+            Add(axis, kind, "reverse", "then-value", "CS1061", UntypedResult);
+        }
 
         foreach (var (axis, kind) in strings)
             Add(axis, kind, "contains", "member", "CS1503", ArgumentType);

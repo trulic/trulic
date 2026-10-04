@@ -197,6 +197,24 @@ internal static class MemberSurfaceAnalyzer
                     ? null
                     : (member, SegmentLocation(path, count - 1));
             }
+            // An intrinsic segment is the intrinsic rules' (TRULIC2122, 2118,
+            // 2120). A member after one is judged over the type the binder
+            // gives the path before it, as on a value (#1085). A segment whose
+            // prefix has no such type is not judged; a later prefix the binder
+            // types again (`.text`) is.
+            if (IntrinsicMemberCalls.IsReserved(path.Parts[count - 1]))
+                continue;
+            if (path.Parts.Take(count - 1).Skip(firstValueCount).Any(IntrinsicMemberCalls.IsReserved))
+            {
+                var before = new QualifiedIdentifierExpr([.. path.Parts.Take(count - 1)], path.Location);
+                if (ExpressionTypes.ResolveBoundType(
+                        before, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is null)
+                    continue;
+                if (ExpressionTypes.ResolveBoundType(
+                        prefix, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is null)
+                    return (path.Parts[count - 1], SegmentLocation(path, count - 1));
+                continue;
+            }
             if (ExpressionTypes.ResolveDeclaredTypeRef(prefix, site.Scope, site.Types, analysis) is null)
                 return (path.Parts[count - 1], SegmentLocation(path, count - 1));
         }
