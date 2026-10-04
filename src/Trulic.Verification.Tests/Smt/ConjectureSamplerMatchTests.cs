@@ -339,50 +339,56 @@ public class ConjectureSamplerMatchTests : IDisposable
     [Fact]
     public void TheGate_RejectsAFixtureTheEmitterCannotLower()
     {
-        const string BareIdentifierArm = """
-            module Test.BareIdentifierArm
+        const string UnclosedLiteralArms = """
+            module Test.UnclosedLiteralArms
 
             pure Step(n: Integer): Integer
-              verify "the bound arm" { (3) == 4 }
-              conjecture "the binding is the subject" forall (n) where n > -100 && n < 100 {
-                (n) == if (n == 0) { 100 } else { n + 1 }
+              verify "the zero arm" { (0) == 100 }
+              verify "the one arm" { (1) == 2 }
+              conjecture "every input has an arm" forall (n) where n > -100 && n < 100 {
+                (n) == if (n == 0) { 100 } else { 2 }
               }
             {
               return match n {
                 0 => 100
-                m => m + 1
+                1 => 2
               };
             }
             """;
 
-        var rejected = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => Gate(BareIdentifierArm));
+        // The analysis half fires first, and its ONLY diagnostic is the
+        // WARNING a severity-filtered gate would have passed.
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(UnclosedLiteralArms)]).Diagnostics;
+        var warning = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        Assert.Equal(DiagnosticCodes.NonExhaustiveValueMatch, warning.Code);
 
-        // The analysis half fires first, and it names the WARNING a
-        // severity-filtered gate would have passed.
+        var rejected = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => Gate(UnclosedLiteralArms));
         Assert.Contains("TRULIC2102", rejected.Message, StringComparison.Ordinal);
         Assert.Contains("Warning", rejected.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
-    /// The gate's PIPELINE half, driven on its own. A guarded bare identifier
-    /// arm passes analysis at every severity — no <c>TRULIC2102</c>, because
-    /// the guard is what the closer reads — and then fails to emit. So this
-    /// fixture reaches the second half, and only the second half can reject it.
+    /// The gate's PIPELINE half, driven on its own. A comparison arm whose
+    /// operand is a parameter passes analysis at every severity, and the host
+    /// refuses the non-constant pattern (CS9135, #880). So this fixture reaches
+    /// the second half, and only the second half can reject it.
     /// </summary>
     [Fact]
     public void TheGate_RejectsAFixtureThatPassesAnalysisAndFailsToEmit()
     {
-        const string GuardedBareIdentifierArm = """
-            module Test.GuardedBareIdentifierArm
+        const string NonConstantComparisonArm = """
+            module Test.NonConstantComparisonArm
 
-            pure Sign(n: Integer): Integer
-              verify "a positive input" { (1) == 1 }
-              conjecture "the guard selects the arm" forall (n) where n > -100 && n < 100 {
-                (n) == if (n > 0) { 1 } else { 0 }
+            pure Sign(n: Integer, k: Integer): Integer
+              verify "above the bound" { (1, 0) == 1 }
+              verify "at the bound" { (0, 0) == 0 }
+              conjecture "the arm compares with the bound" forall (n, k) where n > -100 && n < 100 && k > -100 && k < 100 {
+                (n, k) == if (n > k) { 1 } else { 0 }
               }
             {
               return match n {
-                m when n > 0 => 1
+                > k => 1
                 _ => 0
               };
             }
@@ -390,13 +396,11 @@ public class ConjectureSamplerMatchTests : IDisposable
 
         // The analysis half is silent on this one, which is what makes it a
         // drive of the pipeline half rather than a repeat of the case above.
-        // The guard reads the subject, not `m`: a bare identifier arm binds
-        // nothing, so a read of `m` is TRULIC2002 (#611). The pattern itself
-        // still reaches the host unrefused (#674).
-        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(GuardedBareIdentifierArm)]).Diagnostics);
+        // A bare identifier arm no longer serves: TRULIC2100 refuses it (#674).
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(NonConstantComparisonArm)]).Diagnostics);
 
         var rejected = Assert.ThrowsAny<Xunit.Sdk.XunitException>(
-            () => Gate(GuardedBareIdentifierArm));
+            () => Gate(NonConstantComparisonArm));
         Assert.Contains("must EMIT and COMPILE", rejected.Message, StringComparison.Ordinal);
     }
 }

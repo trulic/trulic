@@ -1,8 +1,9 @@
 module Probe.IdentifierArmOverScalarSubject
 
 // #674. A bare identifier arm is read as a union VARIANT name wherever it
-// appears, so over a scalar subject the emitter lowers `x =>` to a C# constant
-// pattern naming nothing (CS0103) on a program `compile check` accepts.
+// appears, so over a scalar subject the emitter lowered `x =>` to a C# constant
+// pattern naming nothing (CS0103) on a program `compile check` accepted.
+// TRULIC2100 now refuses it: an `Integer` declares no variants.
 // Also the shape that reaches TRULIC2102 over an Opaque subject, which is why
 // `ClosableByWildcard`'s Opaque row is exercised rather than aspirational.
 //

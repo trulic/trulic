@@ -286,7 +286,7 @@ public class ProseSeverityClaimTests
         // The exact number of severity sentences the harvest reads, so a
         // sentence the harvester stops reading fails here even when its code
         // stays named by another sentence.
-        Assert.Equal(98, harvest.Claims.Count());
+        Assert.Equal(100, harvest.Claims.Count());
         Assert.Equal(10, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 
