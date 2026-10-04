@@ -395,7 +395,7 @@ public sealed class IntrinsicCallAnalyzerTests
             diagnostic =>
             {
                 Assert.Equal("TRULIC2120", diagnostic.Code);
-                Assert.Equal("`slice` takes 2 arguments, and this call passes 1.", diagnostic.Message);
+                Assert.Equal("`slice` on a `String` takes 2 arguments, and this call passes 1.", diagnostic.Message);
                 Assert.Equal(new Ast.SourceLocation(6, 10), diagnostic.Location);
                 Assert.Equal(10, diagnostic.Length);
             },
@@ -499,7 +499,7 @@ public sealed class IntrinsicCallAnalyzerTests
             diagnostic =>
             {
                 Assert.Equal("TRULIC2132", diagnostic.Code);
-                Assert.Equal("`remove` on a `Map` takes a key of type `String`, and `1` has type `Integer`.", diagnostic.Message);
+                Assert.Equal("`remove` on a value of type `Map` takes a key of type `String`, and `1` has type `Integer`.", diagnostic.Message);
                 Assert.Equal(34, diagnostic.Location.Line);
                 Assert.Equal(23, diagnostic.Location.Column);
                 Assert.Equal(1, diagnostic.Length);
@@ -599,7 +599,7 @@ public sealed class IntrinsicCallAnalyzerTests
 
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("TRULIC2132", diagnostic.Code);
-        Assert.Equal("`remove` on a `Map` takes a key of type `CustomerId`, and `key` has type `OrderId`.", diagnostic.Message);
+        Assert.Equal("`remove` on a value of type `Map` takes a key of type `CustomerId`, and `key` has type `OrderId`.", diagnostic.Message);
         Assert.Equal(new Ast.SourceLocation(17, 24), diagnostic.Location);
         Assert.Equal(3, diagnostic.Length);
     }
@@ -726,7 +726,7 @@ public sealed class IntrinsicCallAnalyzerTests
             identity =>
             {
                 Assert.Equal("TRULIC2132", identity.Code);
-                Assert.Equal("`remove` on a `Map` takes a key of type `Key`, and `key` has type `Key`.", identity.Message);
+                Assert.Equal("`remove` on a value of type `Map` takes a key of type `Key`, and `key` has type `Key`.", identity.Message);
                 Assert.Equal(new Ast.SourceLocation(15, 24), identity.Location);
                 Assert.Equal(3, identity.Length);
             });

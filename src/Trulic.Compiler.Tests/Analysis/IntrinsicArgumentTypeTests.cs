@@ -14,17 +14,26 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// </summary>
 public sealed class IntrinsicArgumentTypeTests
 {
-    /// <summary>The declared type the probe gives each receiver kind. A kind
-    /// with a policy row and no entry here fails <see cref="EveryRowKind_HasADeclaredType"/>.</summary>
-    internal static readonly Dictionary<string, string> Declared = new(StringComparer.Ordinal)
+    /// <summary>The element and value types the axis crosses.</summary>
+    internal static readonly string[] SlotTypes = ["Integer", "Int32", "Decimal", "String"];
+
+    /// <summary>The key types the axis crosses.</summary>
+    internal static readonly string[] KeyTypes = ["String", "Integer", "Int32"];
+
+    /// <summary>The declared types the probe gives each receiver kind. A kind
+    /// with a policy row and no entry here fails <see cref="EveryRowKind_HasADeclaredType"/>.
+    /// The element, key and value types are an axis, because an integer
+    /// literal takes the type of its slot (§3), so a literal fits an
+    /// <c>Int32</c> or a <c>Decimal</c> slot and a variable does not.</summary>
+    internal static readonly Dictionary<string, string[]> Declared = new(StringComparer.Ordinal)
     {
-        ["String"] = "String",
-        ["List"] = "List<Integer>",
-        ["Map"] = "Map<String, Integer>",
-        ["Instant"] = "Instant",
-        ["DateTime"] = "DateTime",
-        ["Time"] = "Time",
-        ["Duration"] = "Duration",
+        ["String"] = ["String"],
+        ["List"] = [.. SlotTypes.Select(element => $"List<{element}>")],
+        ["Map"] = [.. from key in KeyTypes from value in SlotTypes select $"Map<{key}, {value}>"],
+        ["Instant"] = ["Instant"],
+        ["DateTime"] = ["DateTime"],
+        ["Time"] = ["Time"],
+        ["Duration"] = ["Duration"],
     };
 
     /// <summary>The policy's rows, read over every kind the receiver table
@@ -36,62 +45,73 @@ public sealed class IntrinsicArgumentTypeTests
         where arguments is not null
         select (kind, member, arguments);
 
+    /// <summary>The type arguments of a declared receiver type:
+    /// <c>Map&lt;Int32, String&gt;</c> gives <c>[Int32, String]</c>.</summary>
+    private static string[] TypeArguments(string declared) =>
+        declared.IndexOf('<') is var open and > 0
+            ? declared[(open + 1)..^1].Split(", ")
+            : [];
+
     /// <summary>The slot's type on the probe's receiver: the type a fitting
     /// argument has, and what the message names.</summary>
-    internal static string SlotType(IntrinsicArgument argument) => argument.Kind switch
+    internal static string SlotType(IntrinsicArgument argument, string declared) => argument.Kind switch
     {
         IntrinsicArgumentKind.Exact => argument.Type!,
-        IntrinsicArgumentKind.Element => "Integer",
-        IntrinsicArgumentKind.MapKey => "String",
-        IntrinsicArgumentKind.MapValue => "Integer",
+        IntrinsicArgumentKind.Element => TypeArguments(declared)[0],
+        IntrinsicArgumentKind.MapKey => TypeArguments(declared)[0],
+        IntrinsicArgumentKind.MapValue => TypeArguments(declared)[1],
         _ => throw new ArgumentOutOfRangeException(nameof(argument)),
     };
 
-    /// <summary>An expression of each slot type, and one that fits none of
-    /// the slots that type is not.</summary>
-    internal static string Fitting(string type) => type switch
+    /// <summary>How a fitting argument is written: a literal, a negative
+    /// literal, or a parameter of the slot type.</summary>
+    internal static readonly string[] Writings = ["literal", "negative", "variable"];
+
+    /// <summary>A fitting expression of <paramref name="type"/>, written
+    /// the way <paramref name="writing"/> names.</summary>
+    internal static string Fitting(string type, string writing) => (type, writing) switch
     {
-        "Integer" => "1",
-        "String" => "\"a\"",
-        "Locale" => "Locale.Invariant",
-        "Duration" => "dur",
+        ("Integer", "literal") or ("Int32", "literal") or ("Decimal", "literal") => "1",
+        ("Integer", "negative") or ("Int32", "negative") => "-1",
+        ("Decimal", "negative") => "-2.5",
+        ("Integer", _) => "i",
+        ("Int32", _) => "n",
+        ("Decimal", _) => "d",
+        ("String", "variable") => "s",
+        ("String", _) => "\"a\"",
+        ("Locale", _) => "Locale.Invariant",
+        ("Duration", _) => "dur",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type),
     };
 
-    private static (string Text, string Type) NotFitting(string type) =>
-        type == "Integer" ? ("\"a\"", "String") : ("1", "Integer");
+    /// <summary>The arguments that do not fit a slot of
+    /// <paramref name="type"/>, each with the type the message names. An
+    /// <c>Integer</c> variable and a fractional literal do not fit an
+    /// <c>Int32</c>; a <c>Duration</c> literal is a string at an argument
+    /// (§3.12).</summary>
+    internal static (string Text, string Type)[] NotFitting(string type) => type switch
+    {
+        "Integer" or "Decimal" => [("\"a\"", "String")],
+        "Int32" => [("\"a\"", "String"), ("i", "Integer"), ("2.5", "Decimal")],
+        "Duration" => [("1", "Integer"), ("\"PT1H\"", "String")],
+        _ => [("1", "Integer")],
+    };
 
-    internal static string Program(string kind, string call) => $$"""
+    internal static string Program(string declared, string call) => $$"""
         module Probe.Arguments
 
-        pure F(r: {{Declared[kind]}}, dur: Duration): Integer {
+        pure F(r: {{declared}}, dur: Duration, i: Integer, n: Int32, d: Decimal, s: String): Integer {
           let x = r.{{call}};
           return 0;
         }
         """;
 
-    public static TheoryData<string, string, int> MismatchCells()
+    /// <summary>The whole TRULIC2132 message for a wrong argument at
+    /// <paramref name="slot"/>.</summary>
+    internal static string MismatchMessage(
+        string kind, string member, IReadOnlyList<IntrinsicArgument> arguments, int slot,
+        string expected, string wrong, string wrongType)
     {
-        var data = new TheoryData<string, string, int>();
-        foreach (var (kind, member, arguments) in Rows())
-            for (var slot = 0; slot < arguments.Count; slot++)
-                data.Add(kind, member, slot);
-        return data;
-    }
-
-    [Theory]
-    [MemberData(nameof(MismatchCells))]
-    public void AnArgumentThatDoesNotFit_IsRefused(string kind, string member, int slot)
-    {
-        var arguments = IntrinsicCallSignatures.ArgumentsOf(kind, member)!;
-        var written = arguments.Select(argument => Fitting(SlotType(argument))).ToList();
-        var (wrong, wrongType) = NotFitting(SlotType(arguments[slot]));
-        written[slot] = wrong;
-        var call = $"{member}({string.Join(", ", written)})";
-
-        var diagnostic = Assert.Single(Errors(Program(kind, call)));
-
-        var expected = SlotType(arguments[slot]);
         var position = arguments.Count > 1 ? $" at position {slot + 1}" : "";
         var requirement = arguments[slot].Kind switch
         {
@@ -100,30 +120,95 @@ public sealed class IntrinsicArgumentTypeTests
             IntrinsicArgumentKind.Element => $"an element of type `{expected}`{position}",
             _ => $"{ScalarSlotFit.Describe(expected)} argument{position}",
         };
+        return $"`{member}` on {ScalarSlotFit.Describe(kind)} takes {requirement}, and `{wrong}` has type `{wrongType}`.";
+    }
+
+    public static TheoryData<string, string, string, int, int> MismatchCells()
+    {
+        var data = new TheoryData<string, string, string, int, int>();
+        foreach (var (kind, member, arguments) in Rows())
+            foreach (var declared in Declared[kind])
+                for (var slot = 0; slot < arguments.Count; slot++)
+                    for (var wrong = 0; wrong < NotFitting(SlotType(arguments[slot], declared)).Length; wrong++)
+                        data.Add(kind, declared, member, slot, wrong);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(MismatchCells))]
+    public void AnArgumentThatDoesNotFit_IsRefused(string kind, string declared, string member, int slot, int wrongIndex)
+    {
+        var arguments = IntrinsicCallSignatures.ArgumentsOf(kind, member)!;
+        var written = arguments.Select(argument => Fitting(SlotType(argument, declared), "literal")).ToList();
+        var expected = SlotType(arguments[slot], declared);
+        var (wrong, wrongType) = NotFitting(expected)[wrongIndex];
+        written[slot] = wrong;
+        var call = $"{member}({string.Join(", ", written)})";
+
+        var diagnostic = Assert.Single(Errors(Program(declared, call)));
+
         Assert.Equal(DiagnosticCodes.IntrinsicArgumentType, diagnostic.Code);
-        Assert.Equal(
-            $"`{member}` on a `{kind}` takes {requirement}, and `{wrong}` has type `{wrongType}`.",
-            diagnostic.Message);
+        Assert.Equal(MismatchMessage(kind, member, arguments, slot, expected, wrong, wrongType), diagnostic.Message);
         Assert.Equal(4, diagnostic.Location.Line);
         var column = "  let x = r.".Length + member.Length + 2
             + written.Take(slot).Sum(text => text.Length + 2);
         Assert.Equal(column, diagnostic.Location.Column);
+        Assert.Equal(wrong.Length, diagnostic.Length);
     }
 
-    public static TheoryData<string, string> RowCells()
+    public static TheoryData<string, string, string, string> RowCells()
     {
-        var data = new TheoryData<string, string>();
-        foreach (var (kind, member, _) in Rows()) data.Add(kind, member);
+        var data = new TheoryData<string, string, string, string>();
+        foreach (var (kind, member, _) in Rows())
+            foreach (var declared in Declared[kind])
+                foreach (var writing in Writings)
+                    data.Add(kind, declared, member, writing);
         return data;
     }
 
     [Theory]
     [MemberData(nameof(RowCells))]
-    public void FittingArguments_AreSilent(string kind, string member)
+    public void FittingArguments_AreSilent(string kind, string declared, string member, string writing)
     {
         var arguments = IntrinsicCallSignatures.ArgumentsOf(kind, member)!;
-        var call = $"{member}({string.Join(", ", arguments.Select(argument => Fitting(SlotType(argument))))})";
-        Assert.Empty(Errors(Program(kind, call)));
+        var call = $"{member}({string.Join(", ", arguments.Select(argument => Fitting(SlotType(argument, declared), writing)))})";
+        Assert.Empty(Errors(Program(declared, call)));
+    }
+
+    /// <summary>
+    /// The policy row holds the argument count too. A call with one argument
+    /// fewer or one more than the row gets one <c>TRULIC2120</c> that names
+    /// the member, the receiver kind and both counts.
+    /// </summary>
+    public static TheoryData<string, string, int> CountCells()
+    {
+        var data = new TheoryData<string, string, int>();
+        foreach (var (kind, member, arguments) in Rows())
+        {
+            data.Add(kind, member, arguments.Count - 1);
+            data.Add(kind, member, arguments.Count + 1);
+        }
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(CountCells))]
+    public void AWrongArgumentCount_IsRefused(string kind, string member, int count)
+    {
+        var arguments = IntrinsicCallSignatures.ArgumentsOf(kind, member)!;
+        var declared = Declared[kind][0];
+        var written = Enumerable.Range(0, count)
+            .Select(i => Fitting(SlotType(arguments[Math.Min(i, arguments.Count - 1)], declared), "literal"));
+        var call = $"{member}({string.Join(", ", written)})";
+
+        var diagnostic = Assert.Single(Errors(Program(declared, call)));
+
+        Assert.Equal(DiagnosticCodes.IntrinsicCallTypeMismatch, diagnostic.Code);
+        Assert.Equal(
+            $"`{member}` on {ScalarSlotFit.Describe(kind)} takes {arguments.Count} "
+            + $"{(arguments.Count == 1 ? "argument" : "arguments")}, and this call passes {count}.",
+            diagnostic.Message);
+        Assert.Equal(4, diagnostic.Location.Line);
     }
 
     /// <summary>
@@ -183,12 +268,12 @@ public sealed class IntrinsicArgumentTypeTests
     [Fact]
     public void ContainsOnAMap_IsRefusedWithTheMigration()
     {
-        var diagnostic = Assert.Single(Errors(Program("Map", "contains(\"a\")")));
+        var diagnostic = Assert.Single(Errors(Program("Map<String, Integer>", "contains(\"a\")")));
         Assert.Equal(DiagnosticCodes.IntrinsicMemberReceiver, diagnostic.Code);
         Assert.Equal(
             "'contains' is not a member of 'Map'. 'Map' carries all, any, containsKey, count, drop, every "
             + "and 18 more (the reference lists them). A map's entry has no Trulic type, so a map takes no "
-            + "`contains`; test a key with `containsKey` (#1099).",
+            + "'contains'; test a key with 'containsKey'.",
             diagnostic.Message);
     }
 

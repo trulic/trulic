@@ -16,10 +16,11 @@ namespace Trulic.Compiler.Analysis;
 /// <c>xs.at</c> over a list and <c>m.add(1)</c> over a map both pass a
 /// name-only check and reach the host, which is the first thing to object.</para>
 ///
-/// <para>The question it answers is about the RECEIVER alone. A member the
-/// host resolves for one argument shape and not another is carried here, and
-/// the wrong shape stays the host's to refuse — <c>m.contains(entry)</c> binds
-/// over a map and <c>m.contains(key)</c> does not.</para>
+/// <para>The question it answers is about the RECEIVER. The argument types of
+/// a carried member are the policy's (<see cref="IntrinsicCallSignatures.ArgumentsOf"/>,
+/// TRULIC2132). A member whose only argument shape that binds in the host has
+/// no Trulic type is not carried: a map's <c>contains</c> binds for an entry
+/// and not for a key, so a <c>Map</c> does not carry it.</para>
 ///
 /// <para>The table is composed from three owners and restates none of them.
 /// The collection and string rows are this file's; the <c>Bytes</c> rows are
@@ -97,8 +98,8 @@ public static class IntrinsicReceivers
     private static readonly Dictionary<(string Kind, string Member), string> Migrations = new()
     {
         [("Map", "contains")] =
-            "A map's entry has no Trulic type, so a map takes no `contains`; test a key with "
-            + "`containsKey` (#1099).",
+            "A map's entry has no Trulic type, so a map takes no 'contains'; test a key with "
+            + "'containsKey'.",
     };
 
     /// <summary>The migration note for a refused member, or null.</summary>

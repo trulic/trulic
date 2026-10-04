@@ -16,55 +16,81 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public sealed class IntrinsicArgumentTypeE2ETests
 {
-    private static readonly Dictionary<string, string> Declared = new(StringComparer.Ordinal)
+    /// <summary>The element and value types crossed, and the key types. An
+    /// integer literal takes the type of its slot, so the <c>Int32</c> and
+    /// <c>Decimal</c> instantiations compile a literal there.</summary>
+    private static readonly string[] SlotTypes = ["Integer", "Int32", "Decimal", "String"];
+    private static readonly string[] KeyTypes = ["String", "Integer", "Int32"];
+
+    private static readonly Dictionary<string, string[]> Declared = new(StringComparer.Ordinal)
     {
-        ["String"] = "String",
-        ["List"] = "List<Integer>",
-        ["Map"] = "Map<String, Integer>",
-        ["Instant"] = "Instant",
-        ["DateTime"] = "DateTime",
-        ["Time"] = "Time",
-        ["Duration"] = "Duration",
+        ["String"] = ["String"],
+        ["List"] = [.. SlotTypes.Select(element => $"List<{element}>")],
+        ["Map"] = [.. from key in KeyTypes from value in SlotTypes select $"Map<{key}, {value}>"],
+        ["Instant"] = ["Instant"],
+        ["DateTime"] = ["DateTime"],
+        ["Time"] = ["Time"],
+        ["Duration"] = ["Duration"],
     };
 
-    private static string Fitting(IntrinsicArgument argument) => argument.Kind switch
+    private static string[] TypeArguments(string declared) =>
+        declared.IndexOf('<') is var open and > 0
+            ? declared[(open + 1)..^1].Split(", ")
+            : [];
+
+    /// <summary>A fitting argument: a literal, or a parameter of the slot
+    /// type.</summary>
+    private static string Fitting(IntrinsicArgument argument, string declared, bool literal)
     {
-        IntrinsicArgumentKind.Exact => argument.Type switch
+        var type = argument.Kind switch
         {
-            "Integer" => "1",
-            "String" => "\"a\"",
-            "Locale" => "Locale.Invariant",
-            "Duration" => "dur",
-            var other => throw new ArgumentOutOfRangeException(nameof(argument), other),
-        },
-        IntrinsicArgumentKind.Element or IntrinsicArgumentKind.MapValue => "1",
-        IntrinsicArgumentKind.MapKey => "\"a\"",
-        _ => throw new ArgumentOutOfRangeException(nameof(argument)),
-    };
+            IntrinsicArgumentKind.Exact => argument.Type!,
+            IntrinsicArgumentKind.Element or IntrinsicArgumentKind.MapKey => TypeArguments(declared)[0],
+            IntrinsicArgumentKind.MapValue => TypeArguments(declared)[1],
+            _ => throw new ArgumentOutOfRangeException(nameof(argument)),
+        };
+        return (type, literal) switch
+        {
+            ("Integer" or "Int32", true) => "-1",
+            ("Decimal", true) => "1",
+            ("Integer", false) => "i",
+            ("Int32", false) => "n",
+            ("Decimal", false) => "d",
+            ("String", true) => "\"a\"",
+            ("String", false) => "s",
+            ("Locale", _) => "Locale.Invariant",
+            ("Duration", _) => "dur",
+            _ => throw new ArgumentOutOfRangeException(nameof(argument), type),
+        };
+    }
 
-    public static TheoryData<string> Kinds()
+    public static TheoryData<string, string, bool> Instantiations()
     {
-        var data = new TheoryData<string>();
-        foreach (var kind in Declared.Keys) data.Add(kind);
+        var data = new TheoryData<string, string, bool>();
+        foreach (var (kind, declared) in Declared.SelectMany(entry => entry.Value.Select(d => (entry.Key, d))))
+        {
+            data.Add(kind, declared, true);
+            data.Add(kind, declared, false);
+        }
         return data;
     }
 
     [Theory]
-    [MemberData(nameof(Kinds))]
-    public void EveryRowWithFittingArguments_Compiles(string kind)
+    [MemberData(nameof(Instantiations))]
+    public void EveryRowWithFittingArguments_Compiles(string kind, string declared, bool literal)
     {
         var calls = IntrinsicMemberCalls.All.Order(StringComparer.Ordinal)
             .Select(member => (member, arguments: IntrinsicCallSignatures.ArgumentsOf(kind, member)))
             .Where(row => row.arguments is not null)
             .Select((row, i) =>
-                $"  let x{i} = r.{row.member}({string.Join(", ", row.arguments!.Select(Fitting))});")
+                $"  let x{i} = r.{row.member}({string.Join(", ", row.arguments!.Select(a => Fitting(a, declared, literal)))});")
             .ToList();
         Assert.NotEmpty(calls);
 
         var source = $$"""
             module Probe.Fitting
 
-            pure F(r: {{Declared[kind]}}, dur: Duration): Integer {
+            pure F(r: {{declared}}, dur: Duration, i: Integer, n: Int32, d: Decimal, s: String): Integer {
             {{string.Join("\n", calls)}}
               return 0;
             }

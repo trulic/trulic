@@ -1067,21 +1067,21 @@ public sealed class IntrinsicReceiverGridTests
     /// path spelling. A cell here must stay red with those errors, so a fix
     /// moves it out of the list.
     /// <para>
-    /// The list is empty: the argument gap (#1082) closed its last entries, and
-    /// the <c>reverse</c> entries left when a <c>String</c> result came (#1101). An
-    /// entry is red on the VALUE spelling too, with the same host error, so
-    /// none is a path defect.
+    /// The list is empty. An entry is a cell that analysis passes and the host
+    /// refuses on the VALUE spelling and on the path spelling with the same
+    /// error, so no entry is a path defect.
     /// </para>
     /// </summary>
     private static readonly Dictionary<(string Axis, string Kind, string Member, string Spelling), (string Value, string Path, string Issue)> KnownRed =
         new();
 
     /// <summary>
-    /// The path cells that were known red for the argument gap (#1082). Analysis
-    /// now refuses each on both spellings with the mismatch code alone, so none
-    /// reaches the host.
+    /// The path cells whose vocabulary spelling passes an argument that does
+    /// not fit its slot: the completion argument <c>1</c> at a <c>String</c>,
+    /// a <c>String</c> key or a <c>Duration</c>. Analysis refuses each on both
+    /// spellings with the mismatch code alone, so none reaches the host.
     /// </summary>
-    public static TheoryData<string, string, string> TheArgumentGapCells() => new()
+    public static TheoryData<string, string, string> TheMismatchedSpellingCells() => new()
     {
         { "String", "contains", "member" },
         { "Map", "get", "member" },
@@ -1094,8 +1094,8 @@ public sealed class IntrinsicReceiverGridTests
     };
 
     [Theory]
-    [MemberData(nameof(TheArgumentGapCells))]
-    public void AnArgumentGapCell_IsRefusedWithTheMismatchCode(string kind, string member, string spelling)
+    [MemberData(nameof(TheMismatchedSpellingCells))]
+    public void AMismatchedSpellingCell_IsRefusedWithTheMismatchCode(string kind, string member, string spelling)
     {
         Assert.Contains(PathSpellingCells(), row =>
             (string)row[0] == kind && (string)row[1] == member && (string)row[2] == spelling);
@@ -1107,6 +1107,39 @@ public sealed class IntrinsicReceiverGridTests
             Codes(PathProgram(declared, example, $"r.{written}")));
         Assert.Equal([DiagnosticCodes.IntrinsicArgumentType],
             Codes(PathProgram(declared, example, $"Holder.Sample.Value.{written}")));
+    }
+
+    /// <summary>
+    /// The rendered axis of the same mismatch: <c>contains(1)</c> after the
+    /// rendering of each built-in constructor root is a <c>String</c> member
+    /// with an <c>Integer</c> argument, on the value and on the root.
+    /// </summary>
+    public static TheoryData<string> TheMismatchedRenderedRoots()
+    {
+        var data = new TheoryData<string>();
+        foreach (var (_, root) in ConstructorRoots()) data.Add(root);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(TheMismatchedRenderedRoots))]
+    public void AMismatchedRenderedCell_IsRefusedWithTheMismatchCode(string root)
+    {
+        Assert.Contains(ConstructorRootCells(), row =>
+            (string)row[0] == root && (string)row[1] == "contains" && (string)row[2] == "member");
+        var owner = ConstructorRoots().First(r => r.Root == root).Owner;
+        var written = Spelling("contains", "member");
+        var program = (string expression) => $$"""
+            module Probe.RenderedRoot
+
+            pure F(r: {{owner}}, other: String, dur: Duration): Integer {
+              let x = {{expression}};
+              return 0;
+            }
+            """;
+
+        Assert.Equal([DiagnosticCodes.IntrinsicArgumentType], Codes(program($"r.text.{written}")));
+        Assert.Equal([DiagnosticCodes.IntrinsicArgumentType], Codes(program($"{root}.text.{written}")));
     }
 
     /// <summary>

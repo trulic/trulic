@@ -686,7 +686,7 @@ public class RefusalCensusTests
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 145), // 118 until IntrinsicCallPolicy.ArgumentsOf (#1082) added 27 verified module VCs.
+                ("Verified", 145),
                 ("Refused", 4),
                 ("Failed", 2),
                 ("Unverified", 0),

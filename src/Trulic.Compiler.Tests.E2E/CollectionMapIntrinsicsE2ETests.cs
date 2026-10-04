@@ -129,7 +129,7 @@ public class CollectionMapIntrinsicsE2ETests
             """)]).Diagnostics;
 
         var refusal = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.IntrinsicMemberReceiver);
-        Assert.EndsWith("test a key with `containsKey` (#1099).", refusal.Message, StringComparison.Ordinal);
+        Assert.EndsWith("test a key with 'containsKey'.", refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]

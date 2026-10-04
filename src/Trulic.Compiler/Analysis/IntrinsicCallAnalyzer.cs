@@ -217,7 +217,11 @@ public static class IntrinsicCallAnalyzer
                 && !IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, analysis))
             {
                 if (!IntrinsicCallSignatures.Accepts(contract, arguments.Count))
-                    Add($"`{member.MemberName}` takes {contract.Arity} {Arguments(contract.Arity)}, and this call passes {arguments.Count}.");
+                {
+                    // A keyed row owns the count of its member (CheckArgumentTypes).
+                    if (KeyedRow(site, analysis) is null)
+                        Add($"`{member.MemberName}` takes {contract.Arity} {Arguments(contract.Arity)}, and this call passes {arguments.Count}.");
+                }
                 else
                     CheckCallbackResult(site, analysis, attempt, diagnostics);
             }
@@ -232,6 +236,8 @@ public static class IntrinsicCallAnalyzer
         var signature = attempt.Signature;
         if (signature is null)
         {
+            // A keyed row owns the count of its member (CheckArgumentTypes).
+            if (KeyedRow(site, analysis) is not null) return;
             var expected = string.Join(" or ", named.Select(candidate => candidate.Arity));
             Add($"`{member.MemberName}` takes {expected} {Arguments(named[0].Arity)}, and this call passes {arguments.Count}.");
             return;
@@ -269,46 +275,70 @@ public static class IntrinsicCallAnalyzer
     }
 
     /// <summary>
-    /// Refuses an argument that does not fit the type the member takes on the
-    /// receiver's kind (TRULIC2132, #1082). <see cref="IntrinsicCallSignatures.ArgumentsOf"/>
-    /// reads the dogfooded policy keyed by kind and member. A receiver kind
-    /// that does not carry the member is TRULIC2122's, a byte string is
-    /// TRULIC2118's, and another argument count is not this rule's. An
-    /// argument or a receiver the binder cannot type is not judged.
+    /// The policy row keyed by the receiver's kind and the member of a call,
+    /// or null when the call has none: a receiver the binder cannot type, a
+    /// kind with no row for the member, or a kind that TRULIC2122 refuses.
     /// </summary>
-    private static void CheckArgumentTypes(
-        BoundSite site, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+    private static (CallExpr Call, MemberAccessExpr Member, BoundType Base, string Kind, IReadOnlyList<IntrinsicArgument> Expected)?
+        KeyedRow(BoundSite site, ModuleAnalysis analysis)
     {
-        if (site.Node is not CallExpr call) return;
+        if (site.Node is not CallExpr call) return null;
         var member = ExpressionTypes.ResolveMemberPath(call.Target, site.Scope, site.Types, analysis);
-        if (member is null || !IntrinsicMemberCalls.IsReserved(member.MemberName)) return;
+        if (member is null || !IntrinsicMemberCalls.IsReserved(member.MemberName)) return null;
         var receiver = ExpressionTypes.ResolveBoundType(
             member.Object, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
         if (receiver is null
             || analysis.ResolveBaseType(receiver)?.Base is not { Identity: BoundTypeIdentity.BuiltIn kind } baseType
             || IntrinsicCallSignatures.ArgumentsOf(kind.Name, member.MemberName) is not { } expected
-            || expected.Count != call.Arguments.Count
             || IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, analysis))
         {
+            return null;
+        }
+        return (call, member, baseType, kind.Name, expected);
+    }
+
+    /// <summary>
+    /// Judges the arguments of a call against the policy row keyed by the
+    /// receiver's kind and the member (<see cref="IntrinsicCallSignatures.ArgumentsOf"/>).
+    /// Another argument count is TRULIC2120. An argument that does not fit its
+    /// slot is TRULIC2132 (#1082); a constant fits a numeric slot that it
+    /// spells (<see cref="IntrinsicCallSignatures.ConstantSpellsNumericSlot"/>). An
+    /// argument the binder cannot type is not judged.
+    /// </summary>
+    private static void CheckArgumentTypes(
+        BoundSite site, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+    {
+        if (KeyedRow(site, analysis) is not var (call, member, baseType, kind, expected)) return;
+
+        if (expected.Count != call.Arguments.Count)
+        {
+            var end = call.End;
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.IntrinsicCallTypeMismatch,
+                $"`{member.MemberName}` on {ScalarSlotFit.Describe(kind)} takes {expected.Count} "
+                    + $"{Arguments(expected.Count)}, and this call passes {call.Arguments.Count}.",
+                DiagnosticSeverity.Error,
+                call.Location)
+            {
+                Length = end is not null && call.Location.Line == end.Line
+                    ? Math.Max(1, end.Column - call.Location.Column)
+                    : 1,
+            });
             return;
         }
 
+        var element = kind == "List" && baseType.TypeArguments.Count == 1 ? baseType.TypeArguments[0] : null;
+        var (mapKey, mapValue) = kind == "Map" && baseType.TypeArguments.Count == 2
+            ? (baseType.TypeArguments[0], baseType.TypeArguments[1])
+            : ((BoundType?)null, (BoundType?)null);
         for (var i = 0; i < expected.Count; i++)
         {
-            var slot = expected[i].Kind switch
-            {
-                IntrinsicArgumentKind.Exact => analysis.BuiltInType(expected[i].Type!, call.Location),
-                IntrinsicArgumentKind.Element when kind.Name == "List" && baseType.TypeArguments.Count == 1
-                    => baseType.TypeArguments[0],
-                IntrinsicArgumentKind.MapKey when kind.Name == "Map" && baseType.TypeArguments.Count == 2
-                    => baseType.TypeArguments[0],
-                IntrinsicArgumentKind.MapValue when kind.Name == "Map" && baseType.TypeArguments.Count == 2
-                    => baseType.TypeArguments[1],
-                _ => null,
-            };
+            var slot = IntrinsicCallSignatures.ArgumentSlot(
+                expected[i], element, mapKey, mapValue, analysis, call.Location);
             var argument = ExpressionTypes.ResolveBoundType(
                 call.Arguments[i], site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
             if (slot is null || argument is null || analysis.ValueFitsSlot(argument, slot)) continue;
+            if (IntrinsicCallSignatures.ConstantSpellsNumericSlot(call.Arguments[i], slot, analysis)) continue;
 
             var position = expected.Count > 1 ? $" at position {i + 1}" : string.Empty;
             var requirement = expected[i].Kind switch
@@ -325,7 +355,7 @@ public static class IntrinsicCallAnalyzer
             var start = call.Arguments[i].Location;
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.IntrinsicArgumentType,
-                $"`{member.MemberName}` on a `{kind.Name}` takes {requirement}, and `{written}` has type "
+                $"`{member.MemberName}` on {ScalarSlotFit.Describe(kind)} takes {requirement}, and `{written}` has type "
                     + $"`{argument.Type.Format()}`.",
                 DiagnosticSeverity.Error,
                 start)

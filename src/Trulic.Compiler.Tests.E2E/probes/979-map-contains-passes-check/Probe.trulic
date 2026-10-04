@@ -1,9 +1,8 @@
 module Probe
 
 // A map's key test is `containsKey`. `contains` is the ELEMENT test, and a
-// map's element is an entry, which no Trulic type names. Since #1099 a map does
-// not carry `contains`, so TRULIC2122 refuses this call and names the
-// migration; before, the host refused it.
+// map's element is an entry, which no Trulic type names. A map does not carry
+// `contains`, so TRULIC2122 refuses this call and names `containsKey`.
 
 pure Has(m: Map<String, Integer>, k: String): Boolean
   verify "has" { (Map<String, Integer> { "a": 1 }, "a") == true }

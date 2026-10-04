@@ -2947,10 +2947,14 @@ receiver spelling, and the message names what the member takes: `xs.take`
 takes 1 argument, and `a.daysUntil` takes a `Date`.
 
 The compiler reports `TRULIC2120` when `startsWith`, `endsWith`, `slice`,
-`last`, `distinct`, `flatten`, or `remove` has a wrong argument, arity, call
-form, or element-equality contract, or a wrong receiver SHAPE on a kind that
-carries the member. The diagnostic names the operation and the offending
-type. `slice` accepts numeric values that fill an `Integer` slot. `remove`
+`last`, `distinct`, `flatten`, or `remove` has a wrong arity, call form, or
+element-equality contract, or a wrong receiver SHAPE on a kind that carries the
+member. The diagnostic names the operation and the offending type. A member
+that states its argument types per receiver kind (below) takes its argument
+count from the same statement. A call with another count is `TRULIC2120`, and
+the message names the member, the receiver kind and both counts: `xs.get(0, 1)`
+over a `List` is `` `get` on a value of type `List` takes 1 argument, and this
+call passes 2 ``. `slice` accepts numeric values that fill an `Integer` slot. `remove`
 accepts values that fill the map's declared key slot and keeps sibling aliases
 nominally distinct. `distinct` refuses an element type for which §3.7.5 does
 not declare equality.
@@ -2978,7 +2982,12 @@ receiver kind, and an argument that does not fit them is **`TRULIC2132`**
 (error, non-overridable), naming the member, the receiver kind, the type it
 takes and the type it was given: `s.contains(1)` over a `String` is `` `contains`
 on a `String` takes a `String` argument, and `1` has type `Integer` ``. A list
-element, a map key and a map value take the receiver's own type arguments.
+element, a map key and a map value take the receiver's own type arguments,
+and an integer literal there takes the type of its slot (§3): `xs.add(1)` over
+a `List<Int32>` is legal. A `Duration` literal is not target-typed at an
+argument, because the lowering of an argument does not parse a string, so
+`at.add("PT1H")` is `TRULIC2132`; pass a `Duration` value
+(`probes/1082-a-duration-literal-at-an-argument`).
 `add` over an `Instant`, a `DateTime`, a `Time` or a `Duration` takes a
 `Duration` here; a member of the time table (§3.1), such as `in`, has its
 argument judged by **`TRULIC2113`**. Two receivers have their own codes for the same

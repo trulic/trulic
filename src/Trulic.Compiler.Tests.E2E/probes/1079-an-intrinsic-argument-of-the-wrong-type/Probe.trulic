@@ -1,10 +1,11 @@
 module Probe
 
 rationale {
-  TRULIC2122 reads the receiver, not the argument. A `String` carries
-  `contains`, so `contains(1)` passes analysis, and the host refuses the
-  Integer argument (CS1503). The same holds for `get(0)` over a
-  `Map<String, Integer>` and `add(1)` over an `Instant` (review of #1079).
+  A `String` carries `contains`, and the policy row keyed by the receiver
+  kind and the member gives its argument the type `String`. So TRULIC2132
+  refuses `contains(1)` at the argument, where the host refuses the Integer
+  argument (CS1503). `get(0)` over a `Map<String, Integer>` and `add(1)` over
+  an `Instant` take the same refusal.
 }
 
 pure HasOne(s: String): Boolean

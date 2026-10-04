@@ -1569,7 +1569,9 @@ public static class DiagnosticCodes
     public const string CallerLacksCalleeCapability = "TRULIC2119";
 
     /// <summary>An intrinsic call has the wrong receiver, arity, or call form.
-    /// A wrong argument type is <see cref="IntrinsicArgumentType"/>.</summary>
+    /// A member with argument types per receiver kind takes its arity from the
+    /// same policy row (<c>IntrinsicCallPolicy.ArgumentsOf</c>). A wrong
+    /// argument type is <see cref="IntrinsicArgumentType"/>.</summary>
     public const string IntrinsicCallTypeMismatch = "TRULIC2120";
 
     /// <summary>An untargeted list literal has known elements with incompatible owned types.</summary>
