@@ -263,6 +263,7 @@ public sealed class OrderabilityAnalyzerTests
         Assert.False(verdicts["Locale"]);
         Assert.False(verdicts["ExternFault"]);
     }
+
     [Theory]
     [InlineData("min")]
     [InlineData("max")]
@@ -275,8 +276,10 @@ public sealed class OrderabilityAnalyzerTests
             """);
 
         var diagnostic = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UnorderableKey);
-        Assert.Contains($"`{member}` key `List<Integer>` is not orderable", diagnostic.Message, StringComparison.Ordinal);
-        Assert.Equal(3, diagnostic.Location.Line);
+        Assert.Equal(
+            $"`{member}` key `List<Integer>` is not orderable: `List` is not orderable.",
+            diagnostic.Message);
+        Assert.Equal((3, 56), (diagnostic.Location.Line, diagnostic.Location.Column));
     }
 
     [Theory]

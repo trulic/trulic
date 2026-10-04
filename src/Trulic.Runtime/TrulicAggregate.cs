@@ -63,8 +63,8 @@ public static class TrulicAggregate
         this IEnumerable<TSource> source, Func<TSource, TKey> keySelector) =>
         Extremum(source, keySelector, below: false);
 
-    // A strict comparison keeps the FIRST of equal keys, which is the element
-    // a stable `sort` by the same key would put first.
+    // A strict comparison keeps the FIRST of equal keys, in sequence order,
+    // for `min` and `max` alike.
     private static Option<TSource> Extremum<TSource, TKey>(
         IEnumerable<TSource> source, Func<TSource, TKey> keySelector, bool below)
     {

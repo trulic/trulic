@@ -76,7 +76,7 @@ policy for futures.
 - Tuple destructuring in `let` (#919).
 - `List.range` — `fold` is the idiom meanwhile (#920). The convenience
   aggregates `sum`, `count`, `min` and `max` were deferred here too; #750
-  shipped them as §3.12 members, and only `average` stays out.
+  shipped them as §3.12 members.
 - Physical units (§3.2) — design parked with #368; the dead codes
   TRULIC2017/2018 are deleted. Examples rewrite to **constrained aliases**
   (`type WeightKg: Decimal check value > 0.0`), which is the language's own
@@ -85,6 +85,10 @@ policy for futures.
   one piece (#921).
 
 **Rejected (recorded so they are not proposed again):**
+- **`average`** as a fifth aggregate (#750): a quotient has no result until
+  its rounding is stated (§3.3.1), and an intrinsic would have to pick one
+  silently. It is written as a `sum` divided by a `count` with the rounding
+  explicit, which is one line and says what it rounds.
 - **Dual LINQ naming** (`.Select` alias of `map`, …): two spellings of one
   operation is designed-in inconsistency. One lowercase vocabulary; unknown
   member calls are analyzer errors with "did you mean" suggestions.

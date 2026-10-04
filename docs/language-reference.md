@@ -3076,12 +3076,11 @@ selector of any width and into `Decimal` for a decimal one; an alias totals as
 its base, and a selector that returns no number is refused (TRULIC2120). An
 empty sequence sums and counts to zero. `min` and `max` return the first
 element whose key is lowest or highest, as `Option<T>`: `None` when the
-sequence is empty, and the first of equal keys, which is the element a stable
-`sort` by the same key puts first. The key orders as a `sort` key does — a
-`String` key by code point (§3.1.2) — and analysis reports TRULIC2125 at
-an unorderable key. There is no `average`: divide a `sum` by a `count` and state the
-rounding (§3.3.1). A `proof` or `conjecture` that reaches an aggregate is
-refused by name, as one that reaches `fold` is (§6.9.2).
+sequence is empty, and the first of equal keys in sequence order. The key
+orders as a `sort` key does — a `String` key by code point (§3.1.2) — and
+analysis reports TRULIC2125 at an unorderable key. A `proof` or `conjecture`
+that reaches an aggregate is refused by name, as one that reaches `fold` is
+(§6.9.2).
 
 **Count-driven construction**: `List.Repeat(item, count)` builds a list of `count` copies of `item` (empty for a non-positive count) — the bounded companion to the `[...]` literal when the length is a runtime value, e.g. equal allocation weights. `List.Repeat(item, 0)` also serves as the typed empty seed for a `.fold`, since a bare `[]` cannot infer its element type.
 

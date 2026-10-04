@@ -209,7 +209,7 @@ public class AggregateIntrinsicsE2ETests
         var dearest = GetFunction(asm, "Test.Aggregate", "Dearest").Invoke(null, [full])!;
 
         Assert.Equal("B", Label(cheapest.GetType().GetProperty("Value")!.GetValue(cheapest)!));
-        // "b" and "a" both spend 2.5; the first one wins, as `sort` is stable.
+        // "b" and "a" both spend 2.5; the first one in sequence order wins.
         Assert.Equal("b", Label(dearest.GetType().GetProperty("Value")!.GetValue(dearest)!));
     }
 
