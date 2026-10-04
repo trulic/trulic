@@ -941,6 +941,11 @@ internal static class GateProvenanceAudit
                 + "name axis is the built-in vocabulary filtered by the scalar ABI, and each "
                 + "family's size is asserted",
                 Owner.Resolving("Trulic.Compiler.Analysis.NumericNarrowingAnalyzer", "Analyze")),
+            ["OptionPayloadLiteralE2ETests"] = new(
+                NoClaim, "",
+                "the element axis is hand-authored (every host-mapped number, Byte, and an "
+                + "alias) and crossed against four hand-authored positions; the refusal cells "
+                + "beside it are InlineData rows and make no claim of their own"),
             ["OutputValidationInventoryTests"] = new(
                 StatedUnowned, "EveryProducer_IsNamedByARowOrReachedByOneThatIs",
                 "the population is bounded by the producer suffixes a shipped type declares, and "
