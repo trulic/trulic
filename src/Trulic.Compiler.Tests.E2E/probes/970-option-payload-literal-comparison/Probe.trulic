@@ -17,15 +17,46 @@ pure FirstIsZero(d: Bytes): Boolean
   return d.get(0) == Some(0);
 }
 
-/// The same payload in a row INPUT over an alias element: `Option<Age>`
-/// takes `Option.Some<Age>((Age)(0))`, not an `Option<int>` (CS1503).
-pure IsZero(o: Option<Age>): Boolean
+/// The same payload in a row INPUT and expectation over an alias element:
+/// `Option<Age>` takes `Option.Some<Age>((Age)(0))`, not an `Option<int>`
+/// (CS1503). A body comparison over an alias element is refused instead
+/// (TRULIC2094), as `a == 0` over an `Age` is.
+pure Pass(o: Option<Age>): Option<Age>
+  verify "zero" {
+    (Some(0)) == Some(0)
+  }
+  verify "one" {
+    (Some(1)) != Some(0)
+  }
+{
+  return o;
+}
+
+/// The operand forms the rewrite before emission rebuilds: a UFCS call and
+/// an alias over `Option`. The payload's target is read off the source tree,
+/// so neither loses its element (CS0411 when it did).
+type MaybeByte: Option<Byte>
+
+pure Wrap(b: Byte): Option<Byte>
+  verify "wraps" {
+    (0) == Some(0)
+  }
+{
+  return Some(b);
+}
+
+pure ViaUfcs(b: Byte): Boolean
+  verify "zero" {
+    (0) == true
+  }
+{
+  return b.Wrap() == Some(0);
+}
+
+pure ViaAlias(m: MaybeByte): Boolean
   verify "zero" {
     (Some(0)) == true
   }
-  verify "one" {
-    (Some(1)) == false
-  }
 {
-  return o == Some(0);
+  return m == Some(0);
 }

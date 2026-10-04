@@ -3,9 +3,6 @@ using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
-using PayloadSite = (System.Collections.Generic.IReadOnlyDictionary<string, Trulic.Compiler.Ast.TypeRef> Types,
-    System.Collections.Generic.IReadOnlyDictionary<string, Trulic.Compiler.Analysis.BoundType> BoundTypes,
-    System.Collections.Generic.ISet<string> Binders);
 
 namespace Trulic.Compiler.Analysis;
 
@@ -62,7 +59,7 @@ public static class ScalarEqualityAnalyzer
                 {
                     CheckBinary(
                         binary, site.Scope, analysis, diagnostics,
-                        payloadSite: (site.Types, site.BoundTypes, site.Binders));
+                        ExpressionTypes.SiteTypes.Of(site));
                 }
             }
         }
@@ -111,13 +108,14 @@ public static class ScalarEqualityAnalyzer
     /// <summary>The row subject's declared type, by the binding a lowered row
     /// names it with, so a <c>Some(&lt;literal&gt;)</c> expectation has an
     /// element to read (#970). A name-keyed scope carries <c>Option</c> alone.</summary>
-    private static PayloadSite SubjectSite(TypeRef subject) =>
-        (new Dictionary<string, TypeRef>(System.StringComparer.Ordinal)
+    private static ExpressionTypes.SiteTypes SubjectSite(TypeRef subject) =>
+        new(
+            new Dictionary<string, TypeRef>(System.StringComparer.Ordinal)
             {
                 [ClaimRowComparison.SubjectBinding] = subject,
             },
-            new Dictionary<string, BoundType>(System.StringComparer.Ordinal),
-            new HashSet<string>(System.StringComparer.Ordinal));
+            null,
+            null);
 
     private static void CheckAssertions(
         IReadOnlyList<VerifyAssertion> assertions,
@@ -125,7 +123,7 @@ public static class ScalarEqualityAnalyzer
         ClaimKind? kind,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics,
-        PayloadSite subject)
+        ExpressionTypes.SiteTypes subject)
     {
         foreach (var assertion in assertions)
         {
@@ -135,10 +133,9 @@ public static class ScalarEqualityAnalyzer
             if (expected.EqualityValue is null)
                 continue;
             CheckBinary(
-                ClaimRowComparison.Lower(assertion), scope, analysis, diagnostics,
+                ClaimRowComparison.Lower(assertion), scope, analysis, diagnostics, subject,
                 checkAliasOwner: ClaimRowComparison.DispatchesAliasOwner(
-                    assertion, kind, scope, analysis),
-                payloadSite: subject);
+                    assertion, kind, scope, analysis));
         }
     }
 
@@ -147,19 +144,17 @@ public static class ScalarEqualityAnalyzer
         IReadOnlyDictionary<string, string> scope,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics,
-        bool checkAliasOwner = false,
-        PayloadSite? payloadSite = null)
+        ExpressionTypes.SiteTypes site,
+        bool checkAliasOwner = false)
     {
         // The bound types a `Some(<literal>)` payload is read against (#970):
         // a body site carries its own, and a lowered row carries its subject.
-        var (left, right) = payloadSite is { } site
-            ? ExpressionTypes.OperandBaseTypes(
-                node, scope, site.Types, site.BoundTypes, analysis, site.Binders)
-            : ExpressionTypes.OperandBaseTypes(node, scope, analysis);
+        var (left, right) = ExpressionTypes.OperandBaseTypes(
+            node, scope, site.Types, site.BoundTypes, analysis, site.Binders);
         var leftDeclared = ExpressionTypes.ResolveDeclaredType(node.Left, scope, analysis);
         var rightDeclared = ExpressionTypes.ResolveDeclaredType(node.Right, scope, analysis);
         if (checkAliasOwner)
-            AliasMixingAnalyzer.CheckComparison(node, scope, analysis, diagnostics);
+            AliasMixingAnalyzer.CheckComparison(node, scope, site, analysis, diagnostics);
         CheckPair(
             left, right, node.Operator, node.Location,
             leftDeclared, rightDeclared, analysis, diagnostics);

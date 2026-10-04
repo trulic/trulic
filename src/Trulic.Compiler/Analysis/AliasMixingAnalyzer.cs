@@ -51,7 +51,11 @@ public static class AliasMixingAnalyzer
             var sites = BoundSites.Collect(root, analysis,
                 n => n is BinaryExpr { Operator: "==" or "!=" });
             foreach (var site in sites)
-                CheckComparison((BinaryExpr)site.Node, site.Scope, analysis, diagnostics);
+            {
+                CheckComparison(
+                    (BinaryExpr)site.Node, site.Scope, ExpressionTypes.SiteTypes.Of(site),
+                    analysis, diagnostics);
+            }
         }
 
         foreach (var root in CodeRootEnumerator.Enumerate(module))
@@ -76,9 +80,21 @@ public static class AliasMixingAnalyzer
     internal static void CheckComparison(
         BinaryExpr comparison,
         IReadOnlyDictionary<string, string> scope,
+        ExpressionTypes.SiteTypes site,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
+        // `o == Some(0)` over an `Option<Age>` is `a == 0` over an `Age` one
+        // envelope in (#970): the payload has not passed the alias's
+        // validation either, so the same refusal answers both spellings.
+        if (ExpressionTypes.OptionPayloadElement(comparison, scope, site, analysis) is { } payload
+            && analysis.IsAliasName(payload.Element.Type.Name))
+        {
+            diagnostics.Add(AliasBaseComparison(
+                comparison, payload.Element.Type.Name, PayloadBase(payload.Literal)));
+            return;
+        }
+
         var left = ExpressionTypes.ResolveDeclaredType(comparison.Left, scope, analysis);
         var right = ExpressionTypes.ResolveDeclaredType(comparison.Right, scope, analysis);
         if (left is null || right is null) return;
@@ -109,7 +125,11 @@ public static class AliasMixingAnalyzer
         if (!analysis.AliasChainContains(alias, other))
             return; // unrelated types — a plain type error, not an alias-coercion hazard
 
-        diagnostics.Add(new Diagnostic(
+        diagnostics.Add(AliasBaseComparison(comparison, alias, other));
+    }
+
+    private static Diagnostic AliasBaseComparison(BinaryExpr comparison, string alias, string other) =>
+        new(
             DiagnosticCodes.AliasBaseComparison,
             $"operator `{comparison.Operator}` compares `{alias}` with its base type `{other}` — " +
             $"the base operand has not passed `{alias}`'s validation, so the comparison crosses " +
@@ -119,8 +139,15 @@ public static class AliasMixingAnalyzer
         {
             Help = $"unwrap the alias explicitly (`.Value`) to compare raw `{other}` values, or " +
                    $"widen it first through a `{other}`-annotated `let`",
-        });
-    }
+        };
+
+    /// <summary>The base a payload literal denotes on its own.</summary>
+    private static string PayloadBase(LiteralExpr literal) => literal.Kind switch
+    {
+        LiteralKind.String => "String",
+        LiteralKind.Decimal => "Decimal",
+        _ => "Integer",
+    };
 
     internal static bool OwnsDistinctAliasComparison(
         string? left, string? right, ModuleAnalysis analysis)

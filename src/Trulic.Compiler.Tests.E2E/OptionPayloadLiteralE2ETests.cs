@@ -21,13 +21,14 @@ namespace Trulic.Compiler.Tests.E2E;
 public class OptionPayloadLiteralE2ETests
 {
     /// <summary>
-    /// The element axis: every host-mapped number, the one width outside the
-    /// numeric ranks (<c>Byte</c>), and an alias over a number. Crossed with
-    /// the four positions a payload literal stands in: a body comparison on
-    /// each side, a row input, and a row expectation.
+    /// The element axis: every host-mapped number and the one width outside
+    /// the numeric ranks (<c>Byte</c>), crossed with the four positions a
+    /// payload literal stands in: a body comparison on each side, a row
+    /// input, and a row expectation. An alias element has its own cells
+    /// below: a slot pins it, and a comparison refuses it.
     /// </summary>
     public static IEnumerable<object[]> Elements() =>
-        [["Byte"], ["Int32"], ["Int64"], ["Integer"], ["Decimal"], ["Age"]];
+        [["Byte"], ["Int32"], ["Int64"], ["Integer"], ["Decimal"]];
 
     [Theory]
     [MemberData(nameof(Elements))]
@@ -35,8 +36,6 @@ public class OptionPayloadLiteralE2ETests
     {
         var entries = CompileManifest($$"""
             module Test.OptionPayload
-
-            type Age: Integer
 
             pure IsZero(o: Option<{{element}}>): Boolean
               verify "zero" { (Some(0)) == true }
@@ -62,6 +61,124 @@ public class OptionPayloadLiteralE2ETests
 
         Assert.Equal(6, entries.Count);
         Assert.All(entries, entry => Assert.Equal(VerifyOutcome.Pass, Run(entry).Outcome));
+    }
+
+    /// <summary>
+    /// The operand-form axis for a body comparison: how the <c>Option</c>
+    /// operand's type is resolved decides whether the payload has an element
+    /// to read, and the rewrite before emission rebuilds some of these forms.
+    /// Each form runs a true row and a false row. Omitted cells: a lambda
+    /// parameter and a match-arm binder, which the binder types the same way
+    /// as a parameter and the rewrite leaves alone.
+    /// </summary>
+    [Theory]
+    [InlineData("identifier", "o: Option<Byte>", "o", "Some(0)", "Some(1)")]
+    [InlineData("bytes-member", "d: Bytes", "d.get(0)", "Bytes.FromHex(\"00ff\")", "Bytes.FromHex(\"01ff\")")]
+    [InlineData("call", "b: Byte", "Wrap(b)", "0", "1")]
+    [InlineData("ufcs-call", "b: Byte", "b.Wrap()", "0", "1")]
+    [InlineData("alias-over-option", "m: MaybeByte", "m", "Some(0)", "Some(1)")]
+    [InlineData("field", "s: Slot", "s.Maybe", "Slot { Maybe: Some(0) }", "Slot { Maybe: Some(1) }")]
+    public void APayloadLiteral_ReadsTheElement_ThroughEveryOperandForm(
+        string form, string parameter, string operand, string zero, string one)
+    {
+        _ = form;
+        var entries = CompileManifest($$"""
+            module Test.OptionPayloadForms
+
+            type MaybeByte: Option<Byte>
+
+            shape Slot {
+              Maybe: Option<Byte>
+            }
+
+            pure Wrap(b: Byte): Option<Byte>
+              verify "wraps" { (0) == Some(0) }
+            {
+              return Some(b);
+            }
+
+            pure IsZero({{parameter}}): Boolean
+              verify "zero" { ({{zero}}) == true }
+              verify "one" { ({{one}}) == false }
+            {
+              return {{operand}} == Some(0);
+            }
+            """);
+
+        Assert.Equal(3, entries.Count);
+        Assert.All(entries, entry => Assert.Equal(VerifyOutcome.Pass, Run(entry).Outcome));
+    }
+
+    /// <summary>
+    /// An alias element in a slot is pinned to the alias, so the row compares
+    /// two <c>Option&lt;Age&gt;</c> values and answers by value.
+    /// </summary>
+    [Fact]
+    public void AnAliasElement_IsPinnedInASlot()
+    {
+        var entries = CompileManifest("""
+            module Test.OptionAliasSlot
+
+            type Age: Integer
+
+            pure Pass(o: Option<Age>): Option<Age>
+              verify "zero" { (Some(0)) == Some(0) }
+              verify "one" { (Some(1)) == Some(0) }
+            {
+              return o;
+            }
+
+            pure Zero(): Option<Age>
+              verify "the envelope" { () == Some(0) }
+            {
+              return Some(0);
+            }
+            """);
+
+        Assert.Equal(3, entries.Count);
+        Assert.Equal(VerifyOutcome.Pass, Run(entries[0]).Outcome);
+        var twin = Run(entries[1]);
+        Assert.Equal(VerifyOutcome.Fail, twin.Outcome);
+        Assert.Equal("Some(0)", twin.Expected);
+        Assert.Equal("Some(1)", twin.Actual);
+        Assert.Equal(VerifyOutcome.Pass, Run(entries[2]).Outcome);
+    }
+
+    /// <summary>
+    /// A comparison with an alias element is refused as the bare spelling
+    /// is: <c>a == 0</c> over an <c>Age</c> is <c>TRULIC2094</c>, because the
+    /// literal has not passed the alias's validation, and <c>o == Some(0)</c>
+    /// over an <c>Option&lt;Age&gt;</c> is the same literal one envelope in.
+    /// Without the refusal a constrained alias compiled and threw on every
+    /// call, <c>None</c> included.
+    /// </summary>
+    [Theory]
+    [InlineData("Age", "o == Some(0)")]
+    [InlineData("Age", "Some(0) == o")]
+    [InlineData("Adult", "o == Some(0)")]
+    [InlineData("Adult", "o != Some(0)")]
+    public void AnAliasElement_IsRefusedInAComparison(string element, string comparison)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Test.OptionAliasComparison
+
+            type Age: Integer
+
+            type Adult: Integer
+              check value >= 18 rejects TooYoung
+
+            pure IsZero(o: Option<{{element}}>): Boolean
+              verify "none" { (None) == false }
+            {
+              return {{comparison}};
+            }
+            """);
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => d.Code)
+            .ToList();
+
+        Assert.Equal([DiagnosticCodes.AliasBaseComparison], errors);
     }
 
     /// <summary>
@@ -106,7 +223,10 @@ public class OptionPayloadLiteralE2ETests
     }
 
     /// <summary>A negated payload and a text payload read the same way: the
-    /// unary minus and the literal spelling a bare operand already takes.</summary>
+    /// unary minus and the literal spelling a bare operand already takes. A
+    /// hexadecimal literal reads as a number wherever a whole number does,
+    /// bare against a <c>Decimal</c> included, where it keeps its own spelling
+    /// (a <c>0xFFm</c> is not C#).</summary>
     [Fact]
     public void ANegatedOrSpelledPayload_ReadsAsTheElement()
     {
@@ -133,9 +253,16 @@ public class OptionPayloadLiteralE2ETests
             {
               return d.get(0) == Some(0x00);
             }
+
+            pure IsFullHex(p: Decimal): Boolean
+              verify "full" { (255) == true }
+              verify "one" { (1) == false }
+            {
+              return p == 0xFF;
+            }
             """);
 
-        Assert.Equal(6, entries.Count);
+        Assert.Equal(8, entries.Count);
         Assert.All(entries, entry => Assert.Equal(VerifyOutcome.Pass, Run(entry).Outcome));
     }
 

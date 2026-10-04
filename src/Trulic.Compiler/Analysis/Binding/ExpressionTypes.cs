@@ -1182,11 +1182,73 @@ internal static class ExpressionTypes
             : null;
     }
 
+    /// <summary>The bound types a site carries beside its name-keyed scope,
+    /// which a <c>Some(&lt;literal&gt;)</c> payload is read against (#970).</summary>
+    internal readonly record struct SiteTypes(
+        IReadOnlyDictionary<string, TypeRef> Types,
+        IReadOnlyDictionary<string, BoundType>? BoundTypes,
+        ISet<string>? Binders)
+    {
+        public static SiteTypes Of(BoundSite site) => new(site.Types, site.BoundTypes, site.Binders);
+    }
+
     /// <summary>A <c>Some(&lt;literal&gt;)</c> operand against an <c>Option</c>
-    /// operand: the literal, the element's base, whether the literal spells
-    /// that base, and which side hosts it.</summary>
+    /// operand: the literal, the <c>Option</c> the other operand resolves to
+    /// (an alias over it peeled), its declared element, the element's base,
+    /// whether the literal spells that base, and which side hosts it.</summary>
     private readonly record struct OptionPayload(
-        LiteralExpr Literal, string ElementBase, bool Spells, bool OnLeft);
+        LiteralExpr Literal,
+        BoundType Option,
+        BoundType Element,
+        string ElementBase,
+        bool Spells,
+        bool OnLeft);
+
+    /// <summary>
+    /// The <c>Some(&lt;literal&gt;)</c> operand of a comparison and the element
+    /// it is read against, declared (an alias stays an alias). Null when the
+    /// comparison has no such operand.
+    /// </summary>
+    internal static (LiteralExpr Literal, BoundType Element)? OptionPayloadElement(
+        BinaryExpr node,
+        IReadOnlyDictionary<string, string> scope,
+        SiteTypes site,
+        ModuleAnalysis analysis) =>
+        OptionPayloadLiteral(node, scope, site.Types, site.BoundTypes, analysis, site.Binders)
+            is { } payload
+            ? (payload.Literal, payload.Element)
+            : null;
+
+    /// <summary>
+    /// The <c>Option</c> each spelled <c>Some(&lt;literal&gt;)</c> comparison
+    /// operand is coerced to, keyed by the payload literal's site (#970). Read
+    /// off the SOURCE tree, like <see cref="ForEmission"/>: the rewrite before
+    /// emission rebuilds the other operand (a UFCS call, an alias unwrap), and
+    /// the literal's location is what survives it.
+    /// </summary>
+    internal static IReadOnlyDictionary<ExpressionSite, BoundType> OptionPayloadTargets(
+        ModuleDecl module,
+        ModuleAnalysis analysis)
+    {
+        var results = new Dictionary<ExpressionSite, BoundType>();
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        {
+            foreach (var site in BoundSites.Collect(root, analysis, node => node is BinaryExpr))
+            {
+                var binary = (BinaryExpr)site.Node;
+                if (OptionPayloadLiteral(
+                        binary, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders)
+                    is not { Spells: true } payload)
+                {
+                    continue;
+                }
+                var key = new ExpressionSite(payload.Literal.Location, payload.Literal.End);
+                if (!results.ContainsKey(key))
+                    results.Add(key, payload.Option);
+            }
+        }
+        return results;
+    }
 
     private static OptionPayload? OptionPayloadLiteral(
         BinaryExpr node,
@@ -1216,7 +1278,8 @@ internal static class ExpressionTypes
                 return null;
             }
             return new OptionPayload(
-                literal, elementBase, LiteralSpellsBase(literal, elementBase), onLeft);
+                literal, option, option.TypeArguments[0], elementBase,
+                LiteralSpellsBase(literal, elementBase), onLeft);
         }
     }
 

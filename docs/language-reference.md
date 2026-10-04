@@ -936,7 +936,11 @@ text spells whatever a literal spelling names, which is why
 is the same literal one envelope in: `o == Some(0)` over an `Option<Byte>`
 reads the `0` as the element, so it states one byte against another, and
 `o == Some(1.5)` over an `Option<Integer>` is refused as `Integer == Decimal`
-is. The element is the one the slot declares, through an alias.
+is. The element is the one the operand declares, through an alias over the
+`Option`; an element that is itself an alias is refused as `a == 0` over an
+`Age` is (`TRULIC2094`), because the payload has not passed the alias's
+validation either. A `Some(0)` in a slot, a row input or a row expectation,
+takes the alias the slot declares.
 
 The rule answers only where both sides ARE a governed built-in scalar. An
 untyped operand, a shape, a union, a generic envelope, or a name with no ABI

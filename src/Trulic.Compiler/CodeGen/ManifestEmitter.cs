@@ -181,6 +181,8 @@ public static class ManifestEmitter
         _aliases = ModuleAnalysis.Build(module, [module, .. emissionImports]);
         ExpressionEmitter.SetExpressionTypes(
             _aliases, Analysis.Binding.ExpressionTypes.ForEmission(module, _aliases));
+        ExpressionEmitter.SetOptionPayloadTargets(
+            Analysis.Binding.ExpressionTypes.OptionPayloadTargets(module, _aliases));
         ExpressionEmitter.SetAliasCalls(
             Analysis.Binding.ExpressionTypes.AliasCallsForEmission(module, _aliases));
         ExpressionEmitter.SetValueHeadedQualifiedNames(

@@ -79,6 +79,8 @@ public static class CSharpEmitter
         var sourceNumericListTargets = Analysis.Binding.ExpressionTypes.NumericListElementTargets(
             module, sourceAnalysis);
         var sourceExpressionTypes = Analysis.Binding.ExpressionTypes.ForEmission(module, sourceAnalysis);
+        var sourceOptionPayloadTargets = Analysis.Binding.ExpressionTypes.OptionPayloadTargets(
+            module, sourceAnalysis);
         var sourceAliasCalls = Analysis.Binding.ExpressionTypes.AliasCallsForEmission(module, sourceAnalysis);
         module = UfcsRewriter.RewriteModule(
             module,
@@ -144,6 +146,7 @@ public static class CSharpEmitter
         ExpressionEmitter.SetBytesMemberShapes(bytesMembers);
         ExpressionEmitter.SetIntrinsicOperations(sourceIntrinsicOperations);
         ExpressionEmitter.SetNumericListElementTargets(sourceNumericListTargets);
+        ExpressionEmitter.SetOptionPayloadTargets(sourceOptionPayloadTargets);
         ExpressionEmitter.SetExpressionTypes(sourceAnalysis, sourceExpressionTypes);
         ExpressionEmitter.SetAliasCalls(sourceAliasCalls);
         ExpressionEmitter.SetBoundTypeNamespaces(boundTypeNamespaces);

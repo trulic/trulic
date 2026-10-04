@@ -415,6 +415,20 @@ public static class ExpressionEmitter
     private static IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>?
         _numericListElementTargets;
 
+    /// <summary>
+    /// The <c>Option</c> a spelled <c>Some(&lt;literal&gt;)</c> comparison
+    /// operand is coerced to, keyed by the payload literal's site (#970).
+    /// <c>Analysis.Binding.ExpressionTypes.OptionPayloadTargets</c> builds it
+    /// from the SOURCE tree, so the other operand's rewrite cannot lose it.
+    /// </summary>
+    [System.ThreadStatic]
+    private static IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>?
+        _optionPayloadTargets;
+
+    internal static void SetOptionPayloadTargets(
+        IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>? targets) =>
+        _optionPayloadTargets = targets;
+
     [System.ThreadStatic]
     private static IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>?
         _expressionTypes;
@@ -690,6 +704,7 @@ public static class ExpressionEmitter
         _bytesMembers = null;
         _intrinsicOperations = null;
         _numericListElementTargets = null;
+        _optionPayloadTargets = null;
         _expressionTypes = null;
         _typeAnalysis = null;
         _boundTypeNamespaces = null;
@@ -722,6 +737,7 @@ public static class ExpressionEmitter
         && _bytesMembers is null
         && _intrinsicOperations is null
         && _numericListElementTargets is null
+        && _optionPayloadTargets is null
         && _expressionTypes is null
         && _typeAnalysis is null
         && _boundTypeNamespaces is null
@@ -2326,8 +2342,8 @@ public static class ExpressionEmitter
 
     private static string EmitBinary(BinaryExpr bin)
     {
-        var left = EmitOperand(bin.Left, bin.Right);
-        var right = EmitOperand(bin.Right, bin.Left);
+        var left = EmitOperand(bin.Left);
+        var right = EmitOperand(bin.Right);
         var op = CommonEmitter.MapOperator(bin.Operator);
         // C# has no `==` for an unconstrained type parameter (#738). The
         // helper applies declared equality, and C# infers the operand type
@@ -2367,26 +2383,27 @@ public static class ExpressionEmitter
     /// denotes (#794, #789). The map holds only the literals the binder typed
     /// positively, so every other operand takes the ordinary path.
     /// <para>
-    /// A <c>Some(&lt;literal&gt;)</c> operand is coerced to
-    /// <paramref name="other"/>'s declared type (#970), the slot path every
-    /// other <c>Option</c> position takes. <c>Option.Some(0)</c> infers
+    /// A <c>Some(&lt;literal&gt;)</c> operand is coerced to the <c>Option</c>
+    /// the other operand declares (#970), the slot path every other
+    /// <c>Option</c> position takes. <c>Option.Some(0)</c> infers
     /// <c>Option&lt;int&gt;</c>, and no <c>Option&lt;T&gt;</c> converts to
     /// another, so the envelope is pinned, not only the payload.
     /// </para>
     /// </summary>
-    private static string EmitOperand(AstNode operand, AstNode? other = null)
+    private static string EmitOperand(AstNode operand)
     {
+        if (operand is SomeExpr some
+            && _optionPayloadTargets is { } targets
+            && PayloadLiteral(some) is { } payload
+            && targets.TryGetValue(
+                new Analysis.Binding.ExpressionTypes.ExpressionSite(payload.Location, payload.End),
+                out var target))
+        {
+            return EmitCoerced(operand, target);
+        }
+
         if (_literalOperandTypes is not { } types)
             return Emit(operand);
-
-        if (operand is SomeExpr some
-            && PayloadLiteral(some) is { } payload
-            && types.TryGetValue(payload.Location, out var elementType))
-        {
-            if (other is not null && SourceTypeOf(other) is { } target)
-                return EmitCoerced(operand, target);
-            return $"{EmittedTypeNames.Option}.Some<{CommonEmitter.ResolveTypeName(elementType)}>({EmitOperand(some.Value)})";
-        }
 
         // A target-typed bare numeric/string literal.
         if (operand is LiteralExpr literal
