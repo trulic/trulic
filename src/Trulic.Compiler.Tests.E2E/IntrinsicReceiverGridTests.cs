@@ -693,11 +693,15 @@ public sealed class IntrinsicReceiverGridTests
     /// write an intrinsic verbatim;</item>
     /// <item><c>then-call</c> — the member, parenless, before a called
     /// <c>length()</c>: a segment of a CALL target, which is judged like any
-    /// other segment (#1036).</item>
+    /// other segment (#1036);</item>
+    /// <item><c>call-then-keys</c> — the member CALLED, then <c>.keys</c>: a
+    /// receiver produced by an intrinsic call, which the rules type through
+    /// the binder as they type a parenless one (#1102).</item>
     /// </list>
     /// </summary>
     private static readonly string[] PathSpellingAxis =
-        ["member", "call", "then-text", "then-length", "then-keys", "then-value", "parenless", "then-call"];
+        ["member", "call", "then-text", "then-length", "then-keys", "then-value", "parenless", "then-call",
+         "call-then-keys"];
 
     /// <summary>Whether <paramref name="spelling"/> is crossed for
     /// <paramref name="member"/>: the tails and the empty call need a member
@@ -705,7 +709,7 @@ public sealed class IntrinsicReceiverGridTests
     /// one.</summary>
     private static bool Crossed(string member, string spelling) => spelling switch
     {
-        "member" or "then-call" => true,
+        "member" or "then-call" or "call-then-keys" => true,
         "parenless" => !IntrinsicMemberCalls.ZeroArgument(member),
         _ => IntrinsicMemberCalls.ZeroArgument(member),
     };
@@ -742,16 +746,37 @@ public sealed class IntrinsicReceiverGridTests
             "then-value" => member + ".Value",
             "parenless" => member,
             "then-call" => member + ".length()",
+            "call-then-keys" => (IntrinsicMemberCalls.ZeroArgument(member) ? member + "()" : way) + ".keys",
             _ => throw new ArgumentOutOfRangeException(nameof(spelling)),
         };
     }
+
+    /// <summary>
+    /// Whether the policy states the result of calling <paramref name="member"/>
+    /// on a <paramref name="kind"/>: a named signature for that receiver, or a
+    /// collection operation over a <c>List</c>. The <c>call-then-keys</c>
+    /// spelling crosses these cells only. The results the policy does not
+    /// type are a host sequence or entry on a <c>String</c> or a <c>Map</c>
+    /// (#1103), and the call form of a member without a signature
+    /// (<c>r.text()</c>), which the binder does not type on a value either.
+    /// </summary>
+    private static bool ThePolicyTypesTheCall(string kind, string member) =>
+        IntrinsicCallSignatures.Named(member).Any(signature => signature.ReceiverKind switch
+        {
+            IntrinsicReceiverKind.Exact => signature.ReceiverType == kind,
+            IntrinsicReceiverKind.Map => kind == "Map",
+            _ => kind == "List",
+        })
+        || kind == "List" && IntrinsicCallSignatures.CollectionOperation(member) is
+            { ReceiverKind: CollectionReceiverKind.List or CollectionReceiverKind.ListOrMap };
 
     /// <summary>
     /// Every intrinsic × every receiver kind × every path spelling (#1036 U4).
     /// Both vocabularies are derived: the members from
     /// <see cref="IntrinsicMemberCalls.All"/> and the kinds from the tables'
     /// own rows. <see cref="Crossed"/> says which spellings each member
-    /// takes.
+    /// takes, and <see cref="ThePolicyTypesTheCall"/> which kinds
+    /// the <c>call-then-keys</c> spelling crosses.
     /// </summary>
     public static TheoryData<string, string, string> PathSpellingCells()
     {
@@ -761,6 +786,7 @@ public sealed class IntrinsicReceiverGridTests
                 foreach (var spelling in PathSpellingAxis)
                 {
                     if (!Crossed(member, spelling)) continue;
+                    if (spelling == "call-then-keys" && !ThePolicyTypesTheCall(kind, member)) continue;
                     data.Add(kind, member, spelling);
                 }
         return data;
@@ -819,6 +845,7 @@ public sealed class IntrinsicReceiverGridTests
                 foreach (var spelling in PathSpellingAxis)
                 {
                     if (!Crossed(member, spelling)) continue;
+                    if (spelling == "call-then-keys" && !ThePolicyTypesTheCall("String", member)) continue;
                     data.Add(root, member, spelling);
                 }
         return data;
@@ -889,7 +916,7 @@ public sealed class IntrinsicReceiverGridTests
             .Concat(ConstructorRoots().Select(root => ("rendered", root.Root)))
             .ToList();
         // `reverse` over a `String` stays carried (#1098), and its result is
-        // untyped until it gives a `String` (#1084, PR-H).
+        // untyped until it gives a `String` (#1084, #1101).
         const string StringResult = "1079-take-over-a-string";
         foreach (var (axis, kind) in strings)
         {
@@ -1079,7 +1106,13 @@ public sealed class IntrinsicReceiverGridTests
         // Trulic type names their result or their callback element.
         if (IntrinsicReceivers.UntypedSequenceMembers.TryGetValue(kind, out var untyped)
             && untyped.Contains(member))
+        {
+            // The refusal is on purpose: the host compiles these. A host that
+            // refuses one makes the exception unneeded, and this fails.
+            foreach (var applied in WaysOfWriting(member, spelling))
+                Assert.Empty(HostRefusals(Probe(kind, applied)));
             return;
+        }
         foreach (var applied in WaysOfWriting(member, spelling))
         {
             var refusals = HostRefusals(Probe(kind, applied));
@@ -1091,7 +1124,8 @@ public sealed class IntrinsicReceiverGridTests
             Assert.True(refusals.Count > 0,
                 $"`r.{applied}` over a `{kind}` is refused by TRULIC2122 and its emitted C# "
                 + "COMPILES, so the rule turns away a working program. The row belongs in "
-                + "`IntrinsicReceivers.Owned` — the table admits what the host accepts.");
+                + "`IntrinsicReceivers.Owned` — the table admits what the host accepts, except "
+                + "`IntrinsicReceivers.UntypedSequenceMembers`.");
             Assert.True(refusals.All(MemberAbsence.Contains),
                 $"`r.{applied}` over a `{kind}` is refused by TRULIC2122, and the host's "
                 + $"objection is {string.Join(", ", refusals)} rather than a missing member. "
@@ -1107,7 +1141,11 @@ public sealed class IntrinsicReceiverGridTests
     /// over the helper lowerings the "member" IS an overload set keyed on the
     /// receiver). CS0030 joins them because three members lower by CASTING the
     /// receiver to <c>string</c>; a receiver that cannot be one has no string
-    /// operation, and the failed cast is how the host says so.
+    /// operation, and the failed cast is how the host says so. CS0411 joins
+    /// them because <c>head</c>, <c>firstOrNone</c> and <c>last</c> lower to a
+    /// STATIC generic LINQ call (<c>Enumerable.First(seq)</c>, #1102): over a
+    /// receiver that is no sequence the host cannot infer the element type,
+    /// which is how it says the receiver has no such operation.
     /// <para>
     /// CS7036 is deliberately ABSENT: a missing required argument means the
     /// member was found. So is CS0029, which means it was found and returned.
@@ -1120,7 +1158,7 @@ public sealed class IntrinsicReceiverGridTests
     /// </para>
     /// </summary>
     private static readonly HashSet<string> MemberAbsence =
-        new(StringComparer.Ordinal) { "CS1061", "CS1929", "CS1503", "CS0030" };
+        new(StringComparer.Ordinal) { "CS1061", "CS1929", "CS1503", "CS0030", "CS0411" };
 
     /// <summary>
     /// The cells where the host's objection names an ARGUMENT and the member is

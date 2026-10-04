@@ -2998,14 +2998,6 @@ entries, and no Trulic type names it, so such a result can be bound with `let`
 and passed on but cannot be declared as a field, a parameter or a return type.
 Reach for them on a `List`, whose results this language can name.
 
-**A member whose result or callback element no Trulic type names is refused.**
-On a `String`, `head`, `firstOrNone`, `filter`, `sort`, `map`, `min` and `max`
-give a character or hand one to the callback; on a `Map`, `head`, `firstOrNone`
-and `reverse` give an entry or a sequence of entries. `TRULIC2122` refuses each
-of them on a value and on a path. Over a `List`, `head` and `firstOrNone` give
-an `Option` of the element, so the member after one is judged over that
-`Option`.
-
 **And a callback over one of them has no Trulic value to match on.** A
 `Map` hands its lambda an ENTRY, which the paragraph above says no Trulic
 type names, so a `match` over that parameter answers to no union: a variant
@@ -3016,6 +3008,15 @@ parameter, qualifies its arms and runs. A `List` callback types from the
 element and was never in question. The sibling code `TRULIC2100` covers a
 variant a subject’s union does not declare; this one covers a subject with
 no union at all.
+
+**`TRULIC2122` refuses ten of these members.** On a `String` it refuses `head`,
+`firstOrNone`, `filter`, `sort`, `map`, `min` and `max`; on a `Map`, `head`,
+`firstOrNone` and `reverse`, on a value and on a path. Each one gives a
+character, an entry or a host sequence of them, or hands a character to its
+callback. The other walks on those two receivers still give a host value or hand
+the callback one, as the paragraphs above say (#1103 records the gap). Over a
+`List`, `head` and `firstOrNone` give an `Option` of the element, so the member
+after one is judged over that `Option`.
 
 <!-- BEGIN GENERATED: intrinsic-members (IntrinsicReferenceTableTests) -->
 

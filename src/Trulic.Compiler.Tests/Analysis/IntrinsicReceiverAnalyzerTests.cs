@@ -65,10 +65,11 @@ public class IntrinsicReceiverAnalyzerTests
             refusal.Message);
         Assert.Equal(12, refusal.Location.Line);
         Assert.Equal(column, refusal.Location.Column);
-        // No other error: the missing `verify` block is the only other finding.
-        Assert.All(
-            Analyze($"module Probe.HeadKeys\npure F(xs: List<Map<String, Integer>>): Integer {{\n  let k = xs.{member}.keys;\n  return 0;\n}}\n"),
-            d => Assert.Contains(d.Code, new[] { DiagnosticCodes.IntrinsicMemberReceiver, DiagnosticCodes.MissingHappyPathVerification }));
+        // The missing `verify` block is the only other finding.
+        Assert.Equal(
+            [DiagnosticCodes.IntrinsicMemberReceiver, DiagnosticCodes.MissingHappyPathVerification],
+            Analyze($"module Probe.HeadKeys\npure F(xs: List<Map<String, Integer>>): Integer {{\n  let k = xs.{member}.keys;\n  return 0;\n}}\n")
+                .Select(d => d.Code).Order(StringComparer.Ordinal));
     }
 
     /// <summary>
@@ -116,6 +117,31 @@ public class IntrinsicReceiverAnalyzerTests
               return m.contains(k);
             }
             """));
+    }
+
+    /// <summary>
+    /// A receiver an intrinsic CALL produces is typed as the parenless one is
+    /// (#1102): <c>slice</c> gives a <c>String</c>, which carries no
+    /// <c>filter</c>, and <c>head()</c> gives an <c>Option</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("s: String", "s.slice(0, 1).filter(c => true)",
+        "'filter' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).")]
+    [InlineData("xs: List<Map<String, Integer>>", "xs.head().keys",
+        "'keys' is not a member of 'Option'. 'Option' carries no intrinsic member; every value carries 'text'.")]
+    public void AReceiverAnIntrinsicCallProduces_IsJudged(string parameter, string expression, string message)
+    {
+        var refusal = Assert.Single(Analyze($$"""
+            module Probe.CallResult
+
+            pure F({{parameter}}): Integer {
+              let x = {{expression}};
+              return 0;
+            }
+            """), d => d.Code != DiagnosticCodes.MissingHappyPathVerification);
+        Assert.Equal(DiagnosticCodes.IntrinsicMemberReceiver, refusal.Code);
+        Assert.Equal(message, refusal.Message);
+        Assert.Equal(4, refusal.Location.Line);
     }
 
     /// <summary>

@@ -53,7 +53,8 @@ public static class IntrinsicReceivers
     /// The members that walk a sequence. A <c>List</c> is what the language
     /// documents them on, and a <c>String</c> and a <c>Map</c> carry them too
     /// because both satisfy <c>IEnumerable&lt;T&gt;</c> in the host, so the
-    /// same lowering binds and runs over a code unit or an entry.
+    /// same lowering binds and runs over a code unit or an entry, except
+    /// <see cref="UntypedSequenceMembers"/>.
     /// <para>
     /// Named once and shared by the three rows, because a member is on this
     /// list for one reason and admitting it on one receiver and not another
@@ -108,9 +109,10 @@ public static class IntrinsicReceivers
     /// reasoned about: a <c>Map</c> carries no <c>add</c> because
     /// <c>TrulicMap</c> has no <c>Add</c> and a map's insert is <c>set</c>, and
     /// a <c>String</c> and a <c>Map</c> carry the sequence members because the
-    /// host binds them.
+    /// host binds them, except <see cref="UntypedSequenceMembers"/>.
     /// <para>
-    /// The standard is ADMIT WHAT THE HOST ACCEPTS: a pair Roslyn compiles is
+    /// The standard is ADMIT WHAT THE HOST ACCEPTS, except
+    /// <see cref="UntypedSequenceMembers"/>: a pair Roslyn compiles is
     /// not refused here, and
     /// <c>IntrinsicReceiverGridTests.ARefusedCell_IsAProgramTheHostRefusesToo</c>
     /// holds that line over every refused cell. §3.12 records what such a
@@ -623,6 +625,10 @@ public static class IntrinsicReceivers
         {
             MemberAccessExpr member => member.MemberName,
             QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[^1],
+            // A receiver an intrinsic CALL produces (`xs.head()`,
+            // `s.slice(0, 1)`) is typed the same way (#1102).
+            CallExpr { Target: MemberAccessExpr member } => member.MemberName,
+            CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 2 } path } => path.Parts[^1],
             _ => null,
         };
         if (last is null || !IntrinsicMemberCalls.IsReserved(last)) return null;

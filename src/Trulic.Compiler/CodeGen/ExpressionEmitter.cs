@@ -2468,8 +2468,8 @@ public static class ExpressionEmitter
         new(".count", ".TrulicCount", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
         new(".min", ".TrulicMinBy", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
         new(".max", ".TrulicMaxBy", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
-        new(".head", ".First", MemberLoweringRoute.Option, MemberContractOwner.Other),
-        new(".firstOrNone", ".First", MemberLoweringRoute.Option, MemberContractOwner.Other),
+        new(".head", ".First", MemberLoweringRoute.Option, MemberContractOwner.IntrinsicSignature),
+        new(".firstOrNone", ".First", MemberLoweringRoute.Option, MemberContractOwner.IntrinsicSignature),
         new(".last", ".Last", MemberLoweringRoute.Option, MemberContractOwner.IntrinsicSignature),
         new(".toLower", "ToLower", MemberLoweringRoute.Case, MemberContractOwner.Other),
         new(".toUpper", "ToUpper", MemberLoweringRoute.Case, MemberContractOwner.Other),
@@ -2778,7 +2778,7 @@ public static class ExpressionEmitter
         }
         var args = string.Join(", ", call.Arguments.Select(Emit));
 
-        if (TypedIntrinsicName(call.Target) is not null)
+        if (TypedIntrinsicName(call.Target) is { } typed && !LoweredBeforeTheirSignature.Contains(typed))
             return EmitDeclaredCall(call, target, args);
 
         if (TryEmitMemberIntrinsic(target, args, call.Arguments, foldSeedWidth) is { } memberIntrinsic)
@@ -2838,8 +2838,7 @@ public static class ExpressionEmitter
                 }
                 case MemberLoweringRoute.Option:
                 {
-                    var seq = NextSeqTemp();
-                    return $"({obj} is var {seq} && {seq}.Any() ? {EmittedTypeNames.Option}.Some({seq}{lowering.HostMember}()) : default)";
+                    return EmitOptionWrapped(obj, lowering.HostMember!.TrimStart('.'));
                 }
                 case MemberLoweringRoute.Case:
                     return $"{EmittedTypeNames.TrulicCase}.{lowering.HostMember}((string)({obj}), {args})";
@@ -2895,8 +2894,8 @@ public static class ExpressionEmitter
             "startsWith" => $"{EmittedTypeNames.TrulicString}.StartsWith({value}, {args[0]})",
             "endsWith" => $"{EmittedTypeNames.TrulicString}.EndsWith({value}, {args[0]})",
             "slice" => $"{EmittedTypeNames.TrulicString}.Slice({value}, {args[0]}, {args[1]})",
-            "head" or "firstOrNone" => EmitOptionWrapped(value, ".First"),
-            "last" => EmitOptionWrapped(value, ".Last"),
+            "head" or "firstOrNone" => EmitOptionWrapped(value, "First"),
+            "last" => EmitOptionWrapped(value, "Last"),
             "distinct" => $"{value}.Distinct()",
             "remove" => $"{value}.Remove({args[0]})",
             "flatten" => EmitFlatten(value, operation.ElementAliasHops),
@@ -2921,10 +2920,17 @@ public static class ExpressionEmitter
             ? resolved
             : null;
 
+    /// <summary>
+    /// The optional first or last element of a sequence. The LINQ calls are
+    /// STATIC, so a user function named <c>Any</c>, <c>First</c> or
+    /// <c>Last</c>, which is emitted as an extension method, cannot capture
+    /// them (#1102).
+    /// </summary>
     private static string EmitOptionWrapped(string receiver, string method)
     {
         var sequence = NextSeqTemp();
-        return $"({receiver} is var {sequence} && {sequence}.Any() ? {EmittedTypeNames.Option}.Some({sequence}{method}()) : default)";
+        return $"({receiver} is var {sequence} && global::System.Linq.Enumerable.Any({sequence}) "
+            + $"? {EmittedTypeNames.Option}.Some(global::System.Linq.Enumerable.{method}({sequence})) : default)";
     }
 
     private static string EmitFlatten(string receiver, int elementAliasHops)
@@ -3085,11 +3091,25 @@ public static class ExpressionEmitter
     {
         if (IntrinsicOperationOf(ma) is { } operation)
             return EmitIntrinsicOperation(operation, ma.Object, []);
+        // A member with a signature whose receiver the binder cannot type
+        // (`m.map(f).head`, a host sequence) keeps the suffix lowering it had
+        // before the signature existed (#1102).
         var target = $"{EmitReceiver(ma.Object)}.{ma.MemberName}";
-        if (Analysis.IntrinsicCallSignatures.Named(ma.MemberName).Count > 0)
+        if (Analysis.IntrinsicCallSignatures.Named(ma.MemberName).Count > 0
+            && !LoweredBeforeTheirSignature.Contains(ma.MemberName))
             return target;
         return TryEmitMemberIntrinsic(target, "", [], null) ?? target;
     }
+
+    /// <summary>
+    /// The members that lowered through the suffix table before the policy
+    /// gave them a signature (#1081). Over a receiver the binder cannot type
+    /// (<c>m.map(f).head</c>, a host sequence) they keep that lowering, so a
+    /// program that compiled before still compiles (#1102). A member that had
+    /// its signature first stays verbatim there, and the host refuses it.
+    /// </summary>
+    private static readonly HashSet<string> LoweredBeforeTheirSignature =
+        new(StringComparer.Ordinal) { "head", "firstOrNone" };
 
     private static string? TypedIntrinsicName(AstNode target)
     {

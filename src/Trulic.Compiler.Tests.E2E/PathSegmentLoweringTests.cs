@@ -435,6 +435,71 @@ public sealed class PathSegmentLoweringTests : IDisposable
             """));
     }
 
+    /// <summary>
+    /// A user function named like a LINQ member (<c>Last</c>, <c>Any</c>) is
+    /// emitted as an extension method. The lowering of <c>head</c>,
+    /// <c>firstOrNone</c> and <c>last</c> calls LINQ statically, so the user
+    /// function does not capture it (#1102). A user <c>First</c> captured the
+    /// call too, and recursed until the process overflowed its stack, so no
+    /// in-process row can hold that spelling.
+    /// </summary>
+    [Fact]
+    public void AUserFunctionNamedLikeALinqMember_DoesNotCaptureTheLowering()
+    {
+        AssertRuns(4, ("M.trulic", """
+            module Test.Capture
+
+            pure Last(xs: List<Integer>): Integer
+              verify "the user function" { ([7, 2]) == 0 }
+            {
+              return 0;
+            }
+
+            pure Any(xs: List<Integer>): Boolean
+              verify "the user function" { ([7, 2]) == false }
+            {
+              return false;
+            }
+
+            pure TheLast(xs: List<Integer>): Integer
+              verify "the last item" { ([7, 2]) == 2 }
+            {
+              return xs.last.Value;
+            }
+
+            pure TheFirst(xs: List<Integer>): Integer
+              verify "the first item" { ([7, 2]) == 7 }
+            {
+              return xs.head.Value + xs.firstOrNone.Value - 7;
+            }
+            """));
+    }
+
+    /// <summary>
+    /// <c>head</c> and <c>firstOrNone</c> over a sequence the binder cannot
+    /// type (the result of <c>map</c> over a <c>Map</c>) keep the lowering
+    /// they had before they had a signature (#1102).
+    /// </summary>
+    [Fact]
+    public void AHeadOverAnUntypedSequence_KeepsItsLowering()
+    {
+        AssertRuns(2, ("M.trulic", """
+            module Test.Untyped
+
+            pure Head(m: Map<String, Integer>): Integer
+              verify "the first mapped value" { (Map<String, Integer> { "a": 1 }) == 1 }
+            {
+              return m.map(kv => 1).head.Value;
+            }
+
+            pure First(m: Map<String, Integer>): Integer
+              verify "the first mapped value" { (Map<String, Integer> { "a": 1 }) == 1 }
+            {
+              return m.map(kv => 1).firstOrNone.Value;
+            }
+            """));
+    }
+
     /// <summary>A contextual capability at the head of a path is the
     /// host-supplied value, as it is standing alone. The head was written as
     /// the capability's name (CS0103).</summary>

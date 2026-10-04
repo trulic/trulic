@@ -677,8 +677,8 @@ public class ExpressionEmitterTests
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
         Assert.Contains("is var __seq0", code);
-        Assert.Contains("__seq0.Any()", code);
-        Assert.Contains("Option.Some(__seq0.First())", code);
+        Assert.Contains("global::System.Linq.Enumerable.Any(__seq0)", code);
+        Assert.Contains("Option.Some(global::System.Linq.Enumerable.First(__seq0))", code);
         Assert.Contains("default", code);
         Assert.DoesNotContain("Option.None<", code);
     }
@@ -697,8 +697,8 @@ public class ExpressionEmitterTests
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
         Assert.Contains("is var __seq0", code);
-        Assert.Contains("__seq0.Any()", code);
-        Assert.Contains("Option.Some(__seq0.First())", code);
+        Assert.Contains("global::System.Linq.Enumerable.Any(__seq0)", code);
+        Assert.Contains("Option.Some(global::System.Linq.Enumerable.First(__seq0))", code);
         Assert.Contains("default", code);
     }
 

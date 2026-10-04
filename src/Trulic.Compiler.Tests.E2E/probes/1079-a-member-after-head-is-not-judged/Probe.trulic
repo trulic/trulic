@@ -5,7 +5,8 @@ rationale {
   intrinsic signature table has no row for them. So no rule judges a member
   after one, and `keys` over the Option that `head` gives reaches the host
   (CS1061). The member after `last`, which has a row, is TRULIC2122. The path
-  spelling reads the same (review of #1079).
+  spelling reads the same (review of #1079). Since #1081 `head` has a
+  signature, and this probe pins the TRULIC2122 refusal.
 }
 
 pure FirstKeys(xs: List<Map<String, Integer>>): Integer

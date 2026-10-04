@@ -1110,13 +1110,14 @@ public sealed class IntrinsicCallAnalyzerTests
             pure F(rows: List<Row>): Integer
               verify "sample" { ([]) == 0 }
             {
-              return rows.{{member}}(row => row.Name).length;
+              let x = rows.{{member}}(row => row.Name);
+              return 0;
             }
             """));
 
         Assert.Equal("TRULIC2120", diagnostic.Code);
         Assert.Equal($"`{member}` requires a predicate that returns `Boolean`, and `row => row.Name` returns `String`.", diagnostic.Message);
-        Assert.Equal(new Ast.SourceLocation(8, 10), diagnostic.Location);
+        Assert.Equal(new Ast.SourceLocation(8, 11), diagnostic.Location);
     }
 
     [Fact]
