@@ -106,12 +106,38 @@ public sealed class ValuePathPatternTests : IDisposable
     /// either takes no literal and no comparison as a pattern.</summary>
     private static readonly string[] DeclaredSubjects = ["Holder", "Ticket"];
 
-    /// <summary>The whole TRULIC2131 message over the parameter <c>n</c>.</summary>
-    private static string Message(string spelling, string subject) =>
-        $"Pattern '{spelling}' is not a variant of the match subject 'n', whose type "
-        + $"'{subject}' has no variants. A pattern over a value of type '{subject}' is "
-        + (DeclaredSubjects.Contains(subject) ? "only `_`" : "a literal, a comparison or `_`")
-        + "; compare with a value in an `if` instead.";
+    /// <summary>The built-ins whose pattern takes a literal and a comparison:
+    /// the ordered numbers.</summary>
+    private static readonly HashSet<string> TakesLiteralAndComparison =
+        new(["Byte", "Decimal", "Int32", "Int64", "Integer"], StringComparer.Ordinal);
+
+    /// <summary>The built-ins whose pattern takes a literal and no comparison:
+    /// the host refuses a relational pattern over <c>bool</c> and <c>string</c>
+    /// (CS8781). Every other subject has no literal spelling (TRULIC2101) or is
+    /// a shape or an entity, and takes only <c>_</c>.</summary>
+    private static readonly HashSet<string> TakesLiteralOnly =
+        new(["Boolean", "String"], StringComparer.Ordinal);
+
+    /// <summary>The remedy the message must name for a value of
+    /// <paramref name="type"/>. A payload position also takes a name that
+    /// binds it, as in <c>W(h)</c>; the top level of an arm takes none.</summary>
+    private static string Remedy(string type, bool atPayload)
+    {
+        var forms = new List<string>();
+        if (atPayload) forms.Add("a name that binds it");
+        if (TakesLiteralAndComparison.Contains(type)) forms.AddRange(["a literal", "a comparison"]);
+        else if (TakesLiteralOnly.Contains(type)) forms.Add("a literal");
+        forms.Add("`_`");
+        return forms.Count == 1
+            ? "only `_`"
+            : string.Join(", ", forms.Take(forms.Count - 1)) + " or " + forms[^1];
+    }
+
+    /// <summary>The whole TRULIC2131 message.</summary>
+    private static string Message(string spelling, string position, string type, bool atPayload) =>
+        $"Pattern '{spelling}' is not a variant of {position}, whose type "
+        + $"'{type}' has no variants. A pattern over a value of type '{type}' is "
+        + Remedy(type, atPayload) + "; compare with a value in an `if` instead.";
 
     private static HashSet<string> BuiltInUnions() =>
         VariantDomains.BuiltInUnionDomains.Concat(VariantDomains.BuiltInErrorDomains)
@@ -149,32 +175,64 @@ public sealed class ValuePathPatternTests : IDisposable
             }
             """;
 
-        AssertRefusedAndHostRefuses(source, subject, spelling, Message(spelling, subject));
+        AssertRefusedAndHostRefuses(
+            source, subject, spelling,
+            Message(spelling, "the match subject 'n'", subject, atPayload: false));
+    }
+
+    /// <summary>One subject of each remedy class: an ordered number, a type
+    /// with a literal and no comparison, a type with no literal, and a shape.</summary>
+    private static readonly string[] RemedyClassSubjects = ["Integer", "String", "Uuid", "Holder"];
+
+    /// <summary>The pattern positions: a top-level arm, a <c>table</c> row,
+    /// and a variant payload in each spelling the language writes. Each is the
+    /// template, whether it is a payload, and how the message names it.</summary>
+    private static readonly (string Name, string Template, bool AtPayload, string Position)[] Positions =
+    [
+        ("arm", "match n {\n    {0} => 1\n    _ => 0\n  }", false, "the match subject 'n'"),
+        ("table-row", "table (n) {\n    ({0}) => 1\n    (_) => 0\n  }", false, "the table input 'n'"),
+        ("payload", "match w {\n    S({0}) => 1\n    _ => 0\n  }", true, "the pattern position 'S(1)'"),
+        ("qualified-payload", "match w {\n    Slot.S({0}) => 1\n    _ => 0\n  }", true,
+            "the pattern position 'S(1)'"),
+        ("named-payload", "match w {\n    S { V: {0} } => 1\n    _ => 0\n  }", true,
+            "the pattern position 'S.V'"),
+    ];
+
+    public static TheoryData<string, string> PositionCells()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var position in Positions)
+            foreach (var subject in RemedyClassSubjects)
+                data.Add(position.Name, subject);
+        return data;
     }
 
     /// <summary>
-    /// The pattern positions over an <c>Integer</c> subject or slot: a
-    /// top-level arm, a <c>table</c> row, and a variant payload in each
-    /// spelling the language writes. The position's type comes from
+    /// The pattern positions crossed with the remedy classes, because the
+    /// remedy depends on both: a payload position binds a name, and the top
+    /// level of an arm does not. The position's type comes from
     /// <c>Binding/PatternSlots</c>, the owner every slot consumer reads.
     /// </summary>
     [Theory]
-    [InlineData("arm", "match n {\n    {0} => 1\n    _ => 0\n  }", "n: Integer")]
-    [InlineData("table-row", "table (n) {\n    ({0}) => 1\n    (_) => 0\n  }", "n: Integer")]
-    [InlineData("payload", "match w {\n    W({0}) => 1\n    _ => 0\n  }", "w: Wrap")]
-    [InlineData("qualified-payload", "match w {\n    Wrap.W({0}) => 1\n    _ => 0\n  }", "w: Wrap")]
-    [InlineData("named-payload", "match w {\n    W { V: {0} } => 1\n    _ => 0\n  }", "w: Wrap")]
-    public void EveryPatternPosition_IsJudged(string position, string template, string parameter)
+    [MemberData(nameof(PositionCells))]
+    public void EveryPatternPosition_IsJudged(string positionName, string subject)
     {
+        var position = Positions.Single(p => p.Name == positionName);
         foreach (var spelling in Spellings)
         {
             var source = Header + $$"""
-                pure F({{parameter}}): Integer {
-                  return {{template.Replace("{0}", spelling, StringComparison.Ordinal)}};
+                union Slot {
+                  S(V: {{subject}})
+                }
+
+                pure F(n: {{subject}}, w: Slot): Integer {
+                  return {{position.Template.Replace("{0}", spelling, StringComparison.Ordinal)}};
                 }
                 """;
 
-            AssertRefusedAndHostRefuses(source, position, spelling);
+            AssertRefusedAndHostRefuses(
+                source, $"{positionName} over {subject}", spelling,
+                Message(spelling, position.Position, subject, position.AtPayload));
         }
     }
 
@@ -238,6 +296,28 @@ public sealed class ValuePathPatternTests : IDisposable
               return match {{subject}} {
                 {{pattern}} => 1
                 _ => 0
+              };
+            }
+            """));
+    }
+
+    /// <summary>The remedy a payload position names: a name that binds the
+    /// payload, here a shape, runs.</summary>
+    [Fact]
+    public void ANameThatBindsAPayload_StaysSilentAndRuns()
+    {
+        AssertRuns(("M.trulic", Header + """
+            union Slot {
+              S(V: Holder)
+            }
+
+            pure F(w: Slot): Integer
+              verify "binds" {
+                (Slot.S(Holder.Sample)) == 3
+              }
+            {
+              return match w {
+                S(h) => h.Count
               };
             }
             """));

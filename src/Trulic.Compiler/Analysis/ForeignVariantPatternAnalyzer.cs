@@ -282,9 +282,10 @@ public static class ForeignVariantPatternAnalyzer
         {
             if (slot.Node is not QualifiedIdentifierExpr path) continue;
             if (slot.Subject?.Identity is not { HasVariants: false, TerminalTypeName: { } type }) continue;
-            if (RemedyFor(type, symbols) is not { } remedy) continue;
+            var atTopLevel = ReferenceEquals(slot.Node, pattern);
+            if (RemedyFor(type, atTopLevel, symbols) is not { } remedy) continue;
 
-            var position = ReferenceEquals(slot.Node, pattern)
+            var position = atTopLevel
                 ? $"the {(where == Site.MatchArm ? "match subject" : "table input")} "
                   + $"'{TransitionAnalyzer.DescribeSubject(subjectExpr)}'"
                 : $"the pattern position '{slot.Describes}'";
@@ -299,12 +300,37 @@ public static class ForeignVariantPatternAnalyzer
     }
 
     /// <summary>The patterns a value of <paramref name="typeName"/> takes, when
-    /// the type positively has no variants: a built-in scalar, or a shape or
-    /// entity the module can see. Null for every other type.</summary>
-    private static string? RemedyFor(string typeName, SymbolTable symbols) =>
-        SymbolTable.BuiltInTypeNames.Contains(typeName) ? "a literal, a comparison or `_`"
-        : symbols.ResolveType(typeName)?.Declaration is ShapeDecl or EntityDecl ? "only `_`"
-        : null;
+    /// the type positively has no variants: a built-in scalar, whose literal and
+    /// comparison remedies are <c>MatchPatternPolicy.RemediesFor</c>'s, or a
+    /// shape or entity the module can see. A payload position also binds a
+    /// name; the top level of an arm does not. Null for every other type.</summary>
+    private static string? RemedyFor(string typeName, bool atTopLevel, SymbolTable symbols)
+    {
+        var forms = new List<string>();
+        if (!atTopLevel) forms.Add("a name that binds it");
+        if (SymbolTable.BuiltInTypeNames.Contains(typeName))
+        {
+            switch (MatchPatternPolicy.MatchPatternPolicyFunctions.RemediesFor(
+                MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType(typeName)))
+            {
+                case MatchPatternPolicy.LiteralRemedy.Variants.LiteralOrComparison:
+                    forms.Add("a literal");
+                    forms.Add("a comparison");
+                    break;
+                case MatchPatternPolicy.LiteralRemedy.Variants.LiteralOnly:
+                    forms.Add("a literal");
+                    break;
+            }
+        }
+        else if (symbols.ResolveType(typeName)?.Declaration is not (ShapeDecl or EntityDecl))
+        {
+            return null;
+        }
+        forms.Add("`_`");
+        return forms.Count == 1
+            ? "only `_`"
+            : string.Join(", ", forms.Take(forms.Count - 1)) + " or " + forms[forms.Count - 1];
+    }
 
     /// <summary>
     /// Refuse a variant arm whose subject is a callback lambda parameter the

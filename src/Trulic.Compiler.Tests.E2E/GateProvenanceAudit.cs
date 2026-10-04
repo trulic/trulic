@@ -1239,9 +1239,11 @@ internal static class GateProvenanceAudit
                 + "does not enter this issue-bounded cube without an explicit addition"),
             ["ValuePathPatternTests"] = new(
                 StatedUnowned, "EveryPatternPosition_IsJudged",
-                "the subject axis is derived from SymbolTable.BuiltInTypeNames and the variant-domain "
-                + "owner; the spelling and position axes are hand-kept, and the class states that a "
-                + "new pattern position is not crossed until a cell names it"),
+                "the built-in subjects are derived from SymbolTable.BuiltInTypeNames and the "
+                + "variant-domain owner, and the shape and entity subjects are hand-kept; the "
+                + "spelling and position axes are hand-kept and crossed with one subject of each "
+                + "remedy class, and the class states that a new pattern position is not crossed "
+                + "until a cell names it"),
             ["VariantOwnershipRatchetTests"] = new(
                 Unowned, "VariantIndexBuilders_AreExactlyTheAllowListedSites",
                 "the allow list is crossed against a textual sweep, and the sweep's own "
