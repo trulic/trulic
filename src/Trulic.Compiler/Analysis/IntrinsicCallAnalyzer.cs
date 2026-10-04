@@ -208,8 +208,11 @@ public static class IntrinsicCallAnalyzer
             // A collection operation has no named signature, so its arity and
             // its callback's result are judged here (#750). The host would
             // refuse both too, as a missing overload naming a delegate type;
-            // this names the member and what it takes.
+            // this names the member and what it takes. Only a receiver the
+            // policy models is judged: a wrong receiver is not an arity
+            // mistake, and this rule does not send the author after one.
             if (attempt.Called && attempt.CollectionContract is { } contract
+                && attempt.ResolvedCollectionReceiver is not null
                 && !IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, analysis))
             {
                 if (!IntrinsicCallSignatures.Accepts(contract, arguments.Count))

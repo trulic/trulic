@@ -54,6 +54,10 @@ public class AggregateIntrinsicsE2ETests
 
         type Money: Decimal
         type Fare: Money
+        type Tally: Integer
+        type Score: Tally
+        type Flag: Boolean
+        type Live: Flag
 
         shape Entry {
           Label: String
@@ -61,6 +65,8 @@ public class AggregateIntrinsicsE2ETests
           Units: Integer
           Price: Money
           Tier: Fare
+          Score: Score
+          Live: Live
         }
 
         pure Spent(entries: List<Entry>): Decimal
@@ -81,6 +87,16 @@ public class AggregateIntrinsicsE2ETests
         pure Tiered(entries: List<Entry>): Decimal
         {
           return entries.sum(e => e.Tier);
+        }
+
+        pure Scored(entries: List<Entry>): Integer
+        {
+          return entries.sum(e => e.Score);
+        }
+
+        pure Lively(entries: List<Entry>): Integer
+        {
+          return entries.count(e => e.Live);
         }
 
         pure Billions(entries: List<Entry>): Integer
@@ -126,7 +142,19 @@ public class AggregateIntrinsicsE2ETests
             ?? throw new InvalidOperationException("Fare alias not emitted");
         var fare = fareType.GetMethod("Create", BindingFlags.Public | BindingFlags.Static)!
             .Invoke(null, [money])!;
-        return Activator.CreateInstance(entryType, label, spent, units, money, fare)!;
+        var score = Chained(asm, "Tally", "Score", units);
+        var live = Chained(asm, "Flag", "Live", units > 1);
+        return Activator.CreateInstance(entryType, label, spent, units, money, fare, score, live)!;
+    }
+
+    // Constructs a two-hop alias (`type Outer: Inner`, `type Inner: base`)
+    // the way generated code does: each hop through its own Create.
+    private static object Chained(Assembly asm, string inner, string outer, object value)
+    {
+        var innerValue = asm.GetType($"Test.Aggregate.{inner}")!
+            .GetMethod("Create", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [value])!;
+        return asm.GetType($"Test.Aggregate.{outer}")!
+            .GetMethod("Create", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [innerValue])!;
     }
 
     private static object EntryList(Assembly asm, params object[] entries)
@@ -182,6 +210,9 @@ public class AggregateIntrinsicsE2ETests
         // An alias of an alias totals the same way: the emitted struct
         // converts to every type in its chain, not only its direct base.
         Assert.Equal(5.5m, (decimal)GetFunction(asm, "Test.Aggregate", "Tiered").Invoke(null, [full])!);
+        // The whole-number overload and a predicate meet the same conversion.
+        Assert.Equal(6L, (long)GetFunction(asm, "Test.Aggregate", "Scored").Invoke(null, [full])!);
+        Assert.Equal(2L, (long)GetFunction(asm, "Test.Aggregate", "Lively").Invoke(null, [full])!);
     }
 
     [Fact]
