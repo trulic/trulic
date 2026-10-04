@@ -646,6 +646,10 @@ internal static class GateProvenanceAudit
                 + "IntrinsicMemberCalls.All, with the exclusions taken from TemporalMembers "
                 + "rather than spelled here",
                 Owner.Resolving("Trulic.Compiler.Analysis.IntrinsicMemberCalls", "All")),
+            ["IntrinsicArgumentTypeE2ETests"] = new(
+                NoClaim, "",
+                "one program per receiver kind, its calls read from the policy keyed by kind and "
+                + "member; EveryRowKind_IsCompiled fails on a kind the program does not cover"),
             ["CollectionMapIntrinsicsE2ETests"] = new(
                 NoClaim, "",
                 "one intrinsic per test, each asserting the value it returns"),

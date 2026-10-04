@@ -82,7 +82,7 @@ public class GateProvenanceAuditTests
     /// newlines. One value, and it duplicates no key.
     /// </summary>
     private const string CensusDigest =
-        "0dc5f892062e7532b10ad6244c1e76284550f3c7918284a054dcf478ca681008";
+        "1ecfc88411c2aaa29e9b292a3a257a1b22c9cef4b4035a1de9f616f2bb24c3fe";
 
     /// <summary>
     /// Every test class has a row, and every row names a test class.
@@ -328,7 +328,7 @@ public class GateProvenanceAuditTests
 
         var expected = new SortedDictionary<GateProvenance, int>
         {
-            [GateProvenance.NoClaim] = 71,
+            [GateProvenance.NoClaim] = 72,
             [GateProvenance.Derived] = 36,
             [GateProvenance.Closed] = 20,
             [GateProvenance.StatedUnowned] = 22,

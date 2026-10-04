@@ -1568,7 +1568,10 @@ public static class DiagnosticCodes
     /// </summary>
     public const string CallerLacksCalleeCapability = "TRULIC2119";
 
-    /// <summary>An intrinsic call has the wrong receiver, arity, or argument type.</summary>
+    /// <summary>An intrinsic call has the wrong receiver, arity, or call form.
+    /// A member with argument types per receiver kind takes its arity from the
+    /// same policy row (<c>IntrinsicCallPolicy.ArgumentsOf</c>). A wrong
+    /// argument type is <see cref="IntrinsicArgumentType"/>.</summary>
     public const string IntrinsicCallTypeMismatch = "TRULIC2120";
 
     /// <summary>An untargeted list literal has known elements with incompatible owned types.</summary>
@@ -1689,12 +1692,21 @@ public static class DiagnosticCodes
     public const string QualifiedPatternOverNonUnion = "TRULIC2131";
 
     /// <summary>
+    /// An argument of an intrinsic call does not fit the type the intrinsic
+    /// takes on that receiver kind (#1082). The dogfooded
+    /// <c>IntrinsicCallPolicy.ArgumentsOf</c>, keyed by receiver kind and
+    /// member, owns the argument types. Hard error, band-2 non-overridable:
+    /// the host refuses the call (CS1503).
+    /// </summary>
+    public const string IntrinsicArgumentType = "TRULIC2132";
+
+    /// <summary>
     /// A variant written without its union in a value position that gives no
     /// single union, such as an un-annotated <c>let</c> or an <c>Integer</c>
     /// position. The emitted C# would name nothing. Hard error, band-2
     /// non-overridable: no severity knob gives the value a union.
     /// </summary>
-    public const string BareVariantValueWithoutUnion = "TRULIC2132";
+    public const string BareVariantValueWithoutUnion = "TRULIC2133";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

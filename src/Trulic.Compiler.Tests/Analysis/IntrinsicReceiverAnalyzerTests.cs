@@ -91,32 +91,11 @@ public class IntrinsicReceiverAnalyzerTests
 
         Assert.Equal(DiagnosticCodes.IntrinsicMemberReceiver, refusal.Code);
         Assert.Equal(
-            "'add' is not a member of 'Map'. 'Map' carries all, any, contains, containsKey, "
-            + "count, drop and 19 more (the reference lists them).",
+            "'add' is not a member of 'Map'. 'Map' carries all, any, containsKey, count, drop, "
+            + "every and 18 more (the reference lists them).",
             refusal.Message);
         Assert.Equal(4, refusal.Location.Line);
         Assert.Equal(11, refusal.Location.Column);
-    }
-
-    /// <summary>
-    /// The neighbouring case this rule does NOT take, and the reason it cannot.
-    /// A map's ELEMENT is an entry, so the host resolves <c>contains</c> over
-    /// one and <c>m.any(kv =&gt; m.contains(kv))</c> runs
-    /// (<c>probes/995-map-entry-contains</c>). Separating that from a KEY-shaped
-    /// argument reads the ARGUMENT, which a receiver-typed rule does not, so
-    /// <c>m.contains(key)</c> stays the host's — CS1929,
-    /// <c>probes/979-map-contains-passes-check</c>.
-    /// </summary>
-    [Fact]
-    public void ContainsOnAMap_IsNotRefused()
-    {
-        Assert.Empty(Refusals("""
-            module Probe.MapContains
-
-            pure Has(m: Map<String, Integer>, k: String): Boolean {
-              return m.contains(k);
-            }
-            """));
     }
 
     /// <summary>
@@ -206,10 +185,11 @@ public class IntrinsicReceiverAnalyzerTests
             """));
         var carries = kind == "String"
             ? "all, any, contains, count, drop, endsWith and 15 more"
-            : "all, any, contains, containsKey, count, drop and 19 more";
+            : "all, any, containsKey, count, drop, every and 18 more";
         Assert.Equal(
             $"'{member}' is not a member of '{kind}'. '{kind}' carries {carries} (the reference lists them)."
-                + (kind == "String" && member == "sort" ? " Did you mean 'some'?" : ""),
+                + (kind == "String" && member == "sort" ? " Did you mean 'some'?" : "")
+                + (IntrinsicReceivers.MigrationFor(kind, member) is { } migration ? " " + migration : ""),
             refusal.Message);
         Assert.Equal(4, refusal.Location.Line);
         Assert.Equal(11, refusal.Location.Column);
@@ -228,7 +208,7 @@ public class IntrinsicReceiverAnalyzerTests
     public void TheUntypedSequenceMembers_AreTheDecidedOnes()
     {
         Assert.Equal(
-            ["Map.firstOrNone", "Map.head", "Map.reverse", "String.filter", "String.firstOrNone",
+            ["Map.contains", "Map.firstOrNone", "Map.head", "Map.reverse", "String.filter", "String.firstOrNone",
              "String.head", "String.map", "String.max", "String.min", "String.sort"],
             IntrinsicReceivers.UntypedSequenceMembers
                 .SelectMany(row => row.Value.Select(member => $"{row.Key}.{member}"))

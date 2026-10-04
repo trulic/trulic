@@ -24,7 +24,7 @@ namespace Trulic.Compiler.Tests.E2E;
 ///   <item>the outcome: the slot's union declares the variant (the program
 ///   emits, compiles and runs with that value), the slot's union does not
 ///   (TRULIC2099, as its qualified spelling), or no slot gives one union
-///   (TRULIC2132, <see cref="NoUnionRoutes"/>).</item>
+///   (TRULIC2133, <see cref="NoUnionRoutes"/>).</item>
 /// </list>
 /// Each refused cell pins the whole message and its position, and asserts that
 /// the host refuses the emitted program too, so neither rule turns away a
@@ -510,10 +510,10 @@ public sealed class BareVariantValueTests : IDisposable
     }
 
     /// <summary>A bare variant that no slot resolves to one union is
-    /// TRULIC2132, naming the union that declares it.</summary>
+    /// TRULIC2133, naming the union that declares it.</summary>
     [Theory]
     [MemberData(nameof(NoUnionCells))]
-    public void ABareVariantNoSlotResolves_IsTRULIC2132(string routeName, string spellingName)
+    public void ABareVariantNoSlotResolves_IsTRULIC2133(string routeName, string spellingName)
     {
         var template = NoUnionRoutes.Single(r => r.Name == routeName).Template;
         var spelling = Spellings.Single(s => s.Name == spellingName);

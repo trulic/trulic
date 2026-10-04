@@ -153,7 +153,8 @@
 | TRULIC2129 | RecursiveValueLayout |
 | TRULIC2130 | ColorColorCallAmbiguity |
 | TRULIC2131 | QualifiedPatternOverNonUnion |
-| TRULIC2132 | BareVariantValueWithoutUnion |
+| TRULIC2132 | IntrinsicArgumentType |
+| TRULIC2133 | BareVariantValueWithoutUnion |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

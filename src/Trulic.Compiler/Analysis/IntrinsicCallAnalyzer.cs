@@ -182,6 +182,7 @@ public static class IntrinsicCallAnalyzer
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
+        CheckArgumentTypes(site, analysis, diagnostics);
         var attempt = IntrinsicOperations.Resolve(site, analysis);
         if (attempt is null) return;
         var member = attempt.Member;
@@ -216,7 +217,11 @@ public static class IntrinsicCallAnalyzer
                 && !IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, analysis))
             {
                 if (!IntrinsicCallSignatures.Accepts(contract, arguments.Count))
-                    Add($"`{member.MemberName}` takes {contract.Arity} {Arguments(contract.Arity)}, and this call passes {arguments.Count}.");
+                {
+                    // A keyed row owns the count of its member (CheckArgumentTypes).
+                    if (KeyedRow(site, analysis) is null)
+                        Add($"`{member.MemberName}` takes {contract.Arity} {Arguments(contract.Arity)}, and this call passes {arguments.Count}.");
+                }
                 else
                     CheckCallbackResult(site, analysis, attempt, diagnostics);
             }
@@ -231,6 +236,8 @@ public static class IntrinsicCallAnalyzer
         var signature = attempt.Signature;
         if (signature is null)
         {
+            // A keyed row owns the count of its member (CheckArgumentTypes).
+            if (KeyedRow(site, analysis) is not null) return;
             var expected = string.Join(" or ", named.Select(candidate => candidate.Arity));
             Add($"`{member.MemberName}` takes {expected} {Arguments(named[0].Arity)}, and this call passes {arguments.Count}.");
             return;
@@ -251,22 +258,6 @@ public static class IntrinsicCallAnalyzer
             return;
         }
 
-        var argumentSlots = attempt.ArgumentSlots;
-        for (var i = 0; i < signature.Arguments.Count; i++)
-        {
-            var expected = argumentSlots[i];
-            var argument = attempt.ArgumentTypes[i];
-            if (expected is null || argument is null || analysis.ValueFitsSlot(argument, expected)) continue;
-            var position = signature.Arguments.Count > 1 ? $" at position {i + 1}" : string.Empty;
-            var requirement = signature.Arguments[i].Kind == IntrinsicArgumentKind.MapKey
-                ? $"a `{expected.Type.Format()}` key"
-                : $"{ScalarSlotFit.Describe(expected.Type.Name)} argument{position}";
-            Add($"`{signature.Name}` requires {requirement}, and "
-                + $"`{(arguments[i] is IfExpr or MatchExpr or TableExpr
-                    ? ExpressionTypes.DescribeInput(arguments[i])
-                    : TrulicExpressionFormatter.Format(arguments[i]))}` has type `{argument.Type.Format()}`.");
-        }
-
         void Add(string message)
         {
             var end = site.Node.End;
@@ -278,6 +269,99 @@ public static class IntrinsicCallAnalyzer
             {
                 Length = end is not null && site.Node.Location.Line == end.Line
                     ? Math.Max(1, end.Column - site.Node.Location.Column)
+                    : 1,
+            });
+        }
+    }
+
+    /// <summary>
+    /// The policy row keyed by the receiver's kind and the member of a call,
+    /// or null when the call has none: a receiver the binder cannot type, a
+    /// kind with no row for the member, or a kind that TRULIC2122 refuses.
+    /// </summary>
+    private static (CallExpr Call, MemberAccessExpr Member, BoundType Base, string Kind, IReadOnlyList<IntrinsicArgument> Expected)?
+        KeyedRow(BoundSite site, ModuleAnalysis analysis)
+    {
+        if (site.Node is not CallExpr call) return null;
+        var member = ExpressionTypes.ResolveMemberPath(call.Target, site.Scope, site.Types, analysis);
+        if (member is null || !IntrinsicMemberCalls.IsReserved(member.MemberName)) return null;
+        var receiver = ExpressionTypes.ResolveBoundType(
+            member.Object, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+        if (receiver is null
+            || analysis.ResolveBaseType(receiver)?.Base is not { Identity: BoundTypeIdentity.BuiltIn kind } baseType
+            || IntrinsicCallSignatures.ArgumentsOf(kind.Name, member.MemberName) is not { } expected
+            || IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, analysis))
+        {
+            return null;
+        }
+        return (call, member, baseType, kind.Name, expected);
+    }
+
+    /// <summary>
+    /// Judges the arguments of a call against the policy row keyed by the
+    /// receiver's kind and the member (<see cref="IntrinsicCallSignatures.ArgumentsOf"/>).
+    /// Another argument count is TRULIC2120. An argument that does not fit its
+    /// slot is TRULIC2132 (#1082); a constant fits a numeric slot that it
+    /// spells (<see cref="IntrinsicCallSignatures.ConstantSpellsNumericSlot"/>). An
+    /// argument the binder cannot type is not judged.
+    /// </summary>
+    private static void CheckArgumentTypes(
+        BoundSite site, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+    {
+        if (KeyedRow(site, analysis) is not var (call, member, baseType, kind, expected)) return;
+
+        if (expected.Count != call.Arguments.Count)
+        {
+            var end = call.End;
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.IntrinsicCallTypeMismatch,
+                $"`{member.MemberName}` on {ScalarSlotFit.Describe(kind)} takes {expected.Count} "
+                    + $"{Arguments(expected.Count)}, and this call passes {call.Arguments.Count}.",
+                DiagnosticSeverity.Error,
+                call.Location)
+            {
+                Length = end is not null && call.Location.Line == end.Line
+                    ? Math.Max(1, end.Column - call.Location.Column)
+                    : 1,
+            });
+            return;
+        }
+
+        var element = kind == "List" && baseType.TypeArguments.Count == 1 ? baseType.TypeArguments[0] : null;
+        var (mapKey, mapValue) = kind == "Map" && baseType.TypeArguments.Count == 2
+            ? (baseType.TypeArguments[0], baseType.TypeArguments[1])
+            : ((BoundType?)null, (BoundType?)null);
+        for (var i = 0; i < expected.Count; i++)
+        {
+            var slot = IntrinsicCallSignatures.ArgumentSlot(
+                expected[i], element, mapKey, mapValue, analysis, call.Location);
+            var argument = ExpressionTypes.ResolveBoundType(
+                call.Arguments[i], site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+            if (slot is null || argument is null || analysis.ValueFitsSlot(argument, slot)) continue;
+            if (IntrinsicCallSignatures.ConstantSpellsNumericSlot(call.Arguments[i], slot, analysis)) continue;
+
+            var position = expected.Count > 1 ? $" at position {i + 1}" : string.Empty;
+            var requirement = expected[i].Kind switch
+            {
+                IntrinsicArgumentKind.MapKey => $"a key of type `{slot.Type.Format()}`{position}",
+                IntrinsicArgumentKind.MapValue => $"a value of type `{slot.Type.Format()}`{position}",
+                IntrinsicArgumentKind.Element => $"an element of type `{slot.Type.Format()}`{position}",
+                _ => $"{ScalarSlotFit.Describe(slot.Type.Name)} argument{position}",
+            };
+            var written = call.Arguments[i] is IfExpr or MatchExpr or TableExpr
+                ? ExpressionTypes.DescribeInput(call.Arguments[i])
+                : TrulicExpressionFormatter.Format(call.Arguments[i]);
+            var end = call.Arguments[i].End;
+            var start = call.Arguments[i].Location;
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.IntrinsicArgumentType,
+                $"`{member.MemberName}` on {ScalarSlotFit.Describe(kind)} takes {requirement}, and `{written}` has type "
+                    + $"`{argument.Type.Format()}`.",
+                DiagnosticSeverity.Error,
+                start)
+            {
+                Length = end is not null && start.Line == end.Line
+                    ? Math.Max(1, end.Column - start.Column)
                     : 1,
             });
         }

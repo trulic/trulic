@@ -10,6 +10,8 @@ namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 /// <list type="bullet">
 ///   <item><description><c>Exact(TypeName: string)</c></description></item>
 ///   <item><description><c>MapKey</c></description></item>
+///   <item><description><c>MapValue</c></description></item>
+///   <item><description><c>Element</c></description></item>
 /// </list>
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
@@ -49,6 +51,8 @@ public abstract record ArgumentContract : global::System.IComparable<ArgumentCon
 
         }
         public sealed record MapKey() : ArgumentContract;
+        public sealed record MapValue() : ArgumentContract;
+        public sealed record Element() : ArgumentContract;
     }
 
 
@@ -59,12 +63,16 @@ public abstract record ArgumentContract : global::System.IComparable<ArgumentCon
         {
             Variants.Exact _ => 0,
             Variants.MapKey _ => 1,
+            Variants.MapValue _ => 2,
+            Variants.Element _ => 3,
             _ => throw new global::System.InvalidOperationException()
         };
         var rightRank = other switch
         {
             Variants.Exact _ => 0,
             Variants.MapKey _ => 1,
+            Variants.MapValue _ => 2,
+            Variants.Element _ => 3,
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
@@ -72,6 +80,8 @@ public abstract record ArgumentContract : global::System.IComparable<ArgumentCon
         {
             (Variants.Exact left, Variants.Exact right) => CompareVariant0(left, right),
             (Variants.MapKey left, Variants.MapKey right) => CompareVariant1(left, right),
+            (Variants.MapValue left, Variants.MapValue right) => CompareVariant2(left, right),
+            (Variants.Element left, Variants.Element right) => CompareVariant3(left, right),
             _ => 0
         };
 
@@ -86,10 +96,22 @@ public abstract record ArgumentContract : global::System.IComparable<ArgumentCon
         {
             return 0;
         }
+
+        static int CompareVariant2(Variants.MapValue left, Variants.MapValue right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant3(Variants.Element left, Variants.Element right)
+        {
+            return 0;
+        }
     }
 
     public static ArgumentContract Exact(string typeName) => new Variants.Exact(typeName);
     public static readonly ArgumentContract MapKey = new Variants.MapKey();
+    public static readonly ArgumentContract MapValue = new Variants.MapValue();
+    public static readonly ArgumentContract Element = new Variants.Element();
 
     public static global::Trulic.Runtime.ParseResult<ArgumentContract> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<ArgumentContract> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
@@ -99,7 +121,7 @@ public abstract record ArgumentContract : global::System.IComparable<ArgumentCon
         var errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<ArgumentContract>(errors); }
         if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Exact, MapKey" })); return global::Trulic.Runtime.ParseResult.Failure<ArgumentContract>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Exact, MapKey, MapValue, Element" })); return global::Trulic.Runtime.ParseResult.Failure<ArgumentContract>(errors); }
         switch (__tag)
         {
             case "Exact":
@@ -119,8 +141,16 @@ public abstract record ArgumentContract : global::System.IComparable<ArgumentCon
             {
                 return global::Trulic.Runtime.ParseResult.Success<ArgumentContract>(ArgumentContract.MapKey);
             }
+            case "MapValue":
+            {
+                return global::Trulic.Runtime.ParseResult.Success<ArgumentContract>(ArgumentContract.MapValue);
+            }
+            case "Element":
+            {
+                return global::Trulic.Runtime.ParseResult.Success<ArgumentContract>(ArgumentContract.Element);
+            }
             default:
-                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Exact, MapKey" }));
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Exact, MapKey, MapValue, Element" }));
                 return global::Trulic.Runtime.ParseResult.Failure<ArgumentContract>(errors);
         }
     }
