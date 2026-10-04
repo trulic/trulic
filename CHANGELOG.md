@@ -29,8 +29,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   slot whose union does not declare the variant is `TRULIC2099`, as for the
   qualified spelling. A position that gives no single union, such as an
   un-annotated `let`, is the new `TRULIC2133`, which names the unions that
-  declare the variant. A bare named-record construction there compiled before
-  and is now refused. Rename and find-references in the language server follow
+  declare the variant. Two programs that compiled before are now refused: a
+  bare named-record construction in such a position, which the emitter lowered
+  by the first union that declares the name, and a foreign bare named record on
+  the expected side of a verify row, which compiled and failed the row at run
+  time and is now `TRULIC2099`. Rename and find-references in the language server follow
   the same resolution, and a bare event in a projection verify row now credits
   its handler (§3.5.1).
 - **A bare name over a subject with no variants is refused (#674).** `match n

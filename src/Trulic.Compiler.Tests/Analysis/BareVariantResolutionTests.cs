@@ -124,6 +124,102 @@ public class BareVariantResolutionTests
         Assert.Empty(Errors(source));
     }
 
+    /// <summary>
+    /// A <c>proof</c> and a <c>conjecture</c> row are roots the bare-variant
+    /// rule reads, in the scope their tier binds: a bare variant there resolves
+    /// from the row's slot, and a <c>forall</c> binding of the same name is
+    /// that binding.
+    /// </summary>
+    [Theory]
+    [InlineData("proof", "forall (n)")]
+    [InlineData("conjecture", "forall (n) where n >= 0")]
+    public void AClaimRow_ResolvesItsBareVariant(string kind, string quantifier)
+    {
+        var source = Header + $$"""
+            pure F(n: Integer): Holder
+              verify "r" {
+                (0) == Holder.Nothing
+              }
+              {{kind}} "always nothing" {{quantifier}} {
+                (n) == Nothing
+              }
+            {
+              return Holder.Nothing;
+            }
+            """;
+
+        var resolved = Resolve(source).Single();
+        Assert.Equal((17, 12, "Nothing", "Holder"),
+            (resolved.Key.Line, resolved.Key.Column, resolved.Value.Variant, resolved.Value.Union.Name));
+    }
+
+    [Fact]
+    public void AForallBindingNamedLikeAVariant_IsTheBinding()
+    {
+        var source = Header + """
+            pure F(h: Holder): Holder
+              verify "r" {
+                (Holder.Nothing) == Holder.Nothing
+              }
+              proof "p" forall (Nothing: Holder) {
+                (Nothing) == Nothing
+              }
+            {
+              return h;
+            }
+            """;
+
+        Assert.Empty(Resolve(source));
+        Assert.DoesNotContain(Errors(source), d => d.Code == DiagnosticCodes.BareVariantValueWithoutUnion);
+    }
+
+    [Theory]
+    [InlineData("proof", 40)]
+    [InlineData("conjecture", 45)]
+    public void AClaimRowWithNoSingleUnion_IsRefused(string kind, int column)
+    {
+        var source = Header + $$"""
+            pure F(n: Integer): Holder
+              verify "r" {
+                (0) == Holder.Nothing
+              }
+              {{kind}} "p" forall (n) where n >= 0 && Nothing != Nothing {
+                (n) == Holder.Nothing
+              }
+            {
+              return Holder.Nothing;
+            }
+            """;
+
+        var refusals = Errors(source).Where(d => d.Code == DiagnosticCodes.BareVariantValueWithoutUnion).ToList();
+        Assert.Equal([(16, column), (16, column + 11)], refusals.Select(d => (d.Location.Line, d.Location.Column)).ToArray());
+    }
+
+    /// <summary>Two owners that share a name are qualified by module, as an
+    /// owner that shares the required union's name is.</summary>
+    [Fact]
+    public void TwoOwnersSharingAName_AreQualifiedInTheMessage()
+    {
+        static VariantDomain Union(string module, string name, params string[] variants) =>
+            new(name, IsError: false,
+                variants.Select(v => new UnionVariant(v, [], null, new SourceLocation(1, 1))).ToList())
+            {
+                DeclaringModule = module,
+            };
+
+        var message = TypeChecker.ForeignVariantMessage(
+            "Nothing",
+            [Union("P.L1", "Other", "Nothing"), Union("P.L2", "Other", "Nothing")],
+            Union("P.A", "Holder", "Holds"),
+            "the return type of function 'F'");
+
+        Assert.Equal(
+            "Value 'Nothing' is a variant of 'P.L1.Other' and 'P.L2.Other', not of 'Holder' — the declared "
+            + "union of the return type of function 'F'. The value can never be a 'Holder'; use a variant of "
+            + "'Holder'.",
+            message);
+    }
+
     [Fact]
     public void TheRefusal_IsNonOverridable()
     {

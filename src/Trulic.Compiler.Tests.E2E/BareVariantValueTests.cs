@@ -348,6 +348,25 @@ public sealed class BareVariantValueTests : IDisposable
               }
             }
             """, "payload field 'H' of variant 'DocState.Held'"),
+        new("intrinsic argument", """
+            pure F(xs: List<Holder>): Boolean
+              verify "r" {
+                ([{E}]) == true
+                ([Holder.Holds(9)]) == false
+              }
+            {
+              return xs.contains({V});
+            }
+            """, "the argument of 'contains'"),
+        new("fold seed", """
+            pure F(xs: List<Integer>): Holder
+              verify "r" {
+                ([1, 2]) == {E}
+              }
+            {
+              return xs.fold({V}, acc => x => acc);
+            }
+            """, "the return type of function 'F'"),
         new("projection init", """
             union Ev {
               Bump(N: Integer)
@@ -462,10 +481,11 @@ public sealed class BareVariantValueTests : IDisposable
     [Fact]
     public void TheGrid_HasItsDeclaredSize()
     {
-        Assert.Equal(24, Routes.Length);
+        Assert.Equal(26, Routes.Length);
         Assert.Equal(3, Spellings.Length);
         Assert.Equal(4, NoUnionRoutes.Length);
-        Assert.Equal(72, RouteSpellingCells().Count);
+        Assert.Equal(5, ShadowingCells().Count);
+        Assert.Equal(78, RouteSpellingCells().Count);
         Assert.Equal(12, NoUnionCells().Count);
     }
 
@@ -506,7 +526,8 @@ public sealed class BareVariantValueTests : IDisposable
             $"Value '{spelling.ForeignName}' is a variant of 'Other', not of 'Holder' — the declared union of "
             + $"{route.Position}. The value can never be a 'Holder'; use a variant of 'Holder'.",
             Position(source, spelling.Foreign),
-            HostMayCompile(route.Name, spelling.Name));
+            HostMayCompile(route.Name, spelling.Name),
+            spelling.Name == "named" ? null : spelling.ForeignName);
     }
 
     /// <summary>A bare variant that no slot resolves to one union is
@@ -526,7 +547,8 @@ public sealed class BareVariantValueTests : IDisposable
             $"Variant '{name}' is written without its union, and its position does not give one union. "
             + $"'Holder' declares it; write the union: 'Holder.{name}'.",
             Position(source, spelling.Value),
-            HostMayCompile(routeName, spelling.Name));
+            HostMayCompile(routeName, spelling.Name),
+            spelling.Name == "named" ? null : name);
     }
 
     [Fact]
@@ -660,27 +682,20 @@ public sealed class BareVariantValueTests : IDisposable
         AssertRuns(("M.trulic", source));
     }
 
-    /// <summary>A name bound at the position is that value, never a variant:
-    /// a parameter and a lambda parameter shadow the variant, and the programs
-    /// run with the bound values.</summary>
-    [Fact]
-    public void ANameBoundAtThePosition_ShadowsTheVariant()
-    {
-        var source = Header("Test.Bare.Shadow") + """
+    /// <summary>
+    /// The shadowing axis: each kind of name a position can bind, named like a
+    /// variant a visible union declares. The name is that value, never the
+    /// variant, and the program runs with the bound value.
+    /// </summary>
+    private static readonly (string Name, string Source)[] Shadowers =
+    [
+        ("parameter", """
             pure F(Nothing: Holder): Holder
               verify "r" {
                 (Holder.Holds(4)) == Holder.Holds(4)
               }
             {
               return Nothing;
-            }
-
-            pure G(xs: List<Holder>): List<Holder>
-              verify "r" {
-                ([Holder.Holds(5)]) == [Holder.Holds(5)]
-              }
-            {
-              return xs.map(Nothing => Nothing);
             }
 
             pure H(Holds: Integer): Integer
@@ -690,9 +705,85 @@ public sealed class BareVariantValueTests : IDisposable
             {
               return Holds;
             }
-            """;
+            """),
+        ("lambda parameter", """
+            pure G(xs: List<Holder>): List<Holder>
+              verify "r" {
+                ([Holder.Holds(5)]) == [Holder.Holds(5)]
+              }
+            {
+              return xs.map(Nothing => Nothing);
+            }
+            """),
+        ("arm binding", """
+            pure F(o: Other): Integer
+              verify "r" {
+                (Other.Kept(4)) == 4
+                (Other.Gone) == 0
+              }
+            {
+              return match o {
+                Kept(Nothing) => Nothing
+                _ => 0
+              };
+            }
+            """),
+        ("subject member", """
+            shape Quote {
+              Gone: Integer
+              Total: Integer
+            }
 
-        Assert.Empty(Errors(source));
+            pure Make(n: Integer): Quote
+              verify "m" {
+                (3) is { Total - Gone == 1 }
+                (3) is { true && Other.Gone != Other.Kept(Gone) }
+              }
+            {
+              return Quote { Gone: n, Total: n + 1 };
+            }
+            """),
+        ("transition entry", """
+            union Command {
+              Ship(N: Integer)
+              Halt
+            }
+
+            union DocState {
+              Draft
+              Shipped
+            }
+
+            shape Doc {
+              S: DocState
+
+              transitions on S {
+                Ship() {
+                  Draft => Shipped
+                }
+
+                verify "ship" {
+                  Ship(Doc { S: DocState.Draft }) is { S: DocState.Shipped }
+                }
+              }
+            }
+            """),
+    ];
+
+    public static TheoryData<string> ShadowingCells()
+    {
+        var data = new TheoryData<string>();
+        foreach (var (name, _) in Shadowers) data.Add(name);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(ShadowingCells))]
+    public void ANameBoundAtThePosition_ShadowsTheVariant(string shadower)
+    {
+        var source = Header("Test.Bare.Shadow") + Shadowers.Single(c => c.Name == shadower).Source;
+
+        Assert.Empty(AllErrors(source));
         AssertRuns(("M.trulic", source));
     }
 
@@ -750,11 +841,22 @@ public sealed class BareVariantValueTests : IDisposable
         return (line, column);
     }
 
-    /// <summary>Asserts the one refusal, its whole message and its position.
-    /// The host must refuse the emitted program too, unless
-    /// <paramref name="hostMayCompile"/>: see <see cref="HostMayCompile"/>.</summary>
+    /// <summary>
+    /// Asserts the one refusal, its whole message and its position. The host
+    /// must refuse the emitted program too, unless
+    /// <paramref name="hostMayCompile"/>: see <see cref="HostMayCompile"/>.
+    /// <para>
+    /// With <paramref name="unqualifiedName"/>, the host's refusal must be
+    /// CS0103 naming that variant: the emitter leaves a refused bare value as
+    /// written, so the emitted program fails at that value and nowhere else. A
+    /// rewrite that qualified a refused value, or a fixture that fails for
+    /// another reason, fails here. A named record lowers through the factory
+    /// instead, so its refusal is the host's own type error.
+    /// </para>
+    /// </summary>
     private static void AssertRefusedAt(
-        string source, string code, string message, (int Line, int Column) at, bool hostMayCompile = false)
+        string source, string code, string message, (int Line, int Column) at, bool hostMayCompile = false,
+        string? unqualifiedName = null)
     {
         var errors = Errors(source);
         Assert.True(errors.Count == 1 && errors[0].Code == code,
@@ -766,6 +868,8 @@ public sealed class BareVariantValueTests : IDisposable
             return;
         var host = HostRefusals(TrulicParser.Parse(source));
         Assert.True(host.Count > 0, $"the host compiles the refused program, so {code} refuses a working program.");
+        if (unqualifiedName is not null)
+            Assert.Equal([$"CS0103 The name '{unqualifiedName}' does not exist in the current context"], host);
     }
 
     private void AssertRuns(params (string File, string Source)[] modules)
@@ -776,9 +880,25 @@ public sealed class BareVariantValueTests : IDisposable
         var run = VerifyRunner.Run(_root);
 
         Assert.Empty(run.Diagnostics);
-        Assert.NotEmpty(run.Results);
+        // Every authored row ran, counted from the parsed sources rather than
+        // from the run.
+        var authored = run.Results.Where(r => r.Claim == ModuleVcClaim.None).ToList();
+        Assert.Equal(modules.Sum(m => AuthoredRowCount(m.Source)), authored.Count);
         Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
     }
+
+    /// <summary>The verify rows a module states: function, alias, transition
+    /// and projection blocks.</summary>
+    private static int AuthoredRowCount(string source) =>
+        TrulicParser.Parse(source).Declarations.Sum(declaration => declaration switch
+        {
+            Ast.FunctionDecl fn => fn.VerifyBlocks.Sum(b => b.Assertions.Count),
+            Ast.TypeAliasDecl alias => alias.VerifyBlocks.Sum(b => b.Assertions.Count),
+            Ast.ShapeDecl { Transitions: { } t } => t.VerifyBlocks.Sum(b => b.Assertions.Count),
+            Ast.EntityDecl { Transitions: { } t } => t.VerifyBlocks.Sum(b => b.Assertions.Count),
+            Ast.ProjectionDecl projection => projection.VerifyBlocks.Sum(b => b.Assertions.Count),
+            _ => 0,
+        });
 
     private static List<Diagnostic> Errors(string source) =>
         AllErrors(source)
@@ -790,8 +910,8 @@ public sealed class BareVariantValueTests : IDisposable
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .ToList();
 
-    /// <summary>The host's error codes for the emitted program, its verify
-    /// manifest included.</summary>
+    /// <summary>The host's distinct errors for the emitted program, its verify
+    /// manifest included, as "id message".</summary>
     private static List<string> HostRefusals(Ast.ModuleDecl module)
     {
         var emitted = CodeGenPipeline.EmitProject([module], ["M.trulic"], config: null).ToList();
@@ -803,7 +923,7 @@ public sealed class BareVariantValueTests : IDisposable
         using var stream = new MemoryStream();
         return compilation.Emit(stream).Diagnostics
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
-            .Select(d => d.Id)
+            .Select(d => $"{d.Id} {d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}")
             .Distinct(StringComparer.Ordinal)
             .ToList();
     }

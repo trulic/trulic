@@ -1852,10 +1852,13 @@ one union. The positions are the slots `TRULIC2099` reads (§4.7.6): a
 `return`, an annotated `let`, a field, a parameter, a variant payload, a
 transition `with` update, a verify input, an `example` field, a projection
 `init` field, and a value that flows to one of them through `match`, `if` or
-`table`, or as an element of a `List<T>` or a `Some(x)`. Two more positions
+`table`, or as an element of a `List<T>` or a `Some(x)`. An intrinsic's
+argument is a slot where §3.12 gives its type (a list's element in `contains`),
+and a `fold` seed fills the position the fold's result fills. Two more positions
 take the union of the other side: an operand of `==` or `!=` whose other
 operand's declared type is a union, and the expected side of a verify row
-(`== value`, `is value`, `is { Field: value }`, a `rejects` payload). The
+(`== value`, `is value`, `is { Field: value }`, a `rejects` payload). A `proof`
+or `conjecture` row reads the same slots in the scope its `forall` binds. The
 compiler writes the union in, so `return Nothing;` in a function that returns
 `Holder` is `return Holder.Nothing;`.
 
@@ -1890,8 +1893,9 @@ pure IsEmpty(h: Holder): Boolean
 ```
 
 A name bound at the position (a parameter, a `let`, a lambda parameter, an arm
-binding) is that value, and a function or a type of the same name is that
-function or type. A slot whose union does not declare the variant refuses it
+binding, a `forall` binding, or a subject member in an `is { … }` predicate) is
+that value, and a function, a transition entry or a type of the same name is
+that function, entry or type. A slot whose union does not declare the variant refuses it
 with `TRULIC2099`, as it refuses the qualified spelling. A position that gives
 no single union refuses it with `TRULIC2133` (error, non-overridable): an
 un-annotated `let`, a lambda body, an `Integer` position, a comparison with no

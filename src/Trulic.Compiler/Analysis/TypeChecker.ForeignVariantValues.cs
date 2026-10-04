@@ -79,6 +79,7 @@ public sealed partial class TypeChecker
         var analysis = _activeAnalysis!;
         var moduleFunctions = RejectionSites.IndexModuleFunctions(module);
         _bareModuleFunctions = moduleFunctions;
+        CollectSubjectMembers(module, analysis);
         var bodiedFunctions = module.Declarations
             .OfType<FunctionDecl>()
             .Where(f => f.Body is not null)
@@ -344,11 +345,23 @@ public sealed partial class TypeChecker
     /// one is enumerated here.
     /// </para>
     /// </summary>
-    private static IEnumerable<IReadOnlyList<VerifyAssertion>> RowsOf(FunctionDecl fn)
+    /// <para>
+    /// Each block comes with the scope its rows are written in: a <c>verify</c>
+    /// row is closed, and a claim row sees what its tier binds
+    /// (<see cref="ExpressionRootEnumerator.ClaimScope"/>), so a <c>forall</c>
+    /// binding shadows a variant of the same name.
+    /// </para>
+    private static IEnumerable<(IReadOnlyList<VerifyAssertion> Rows, IReadOnlyDictionary<string, string> Scope)>
+        RowsOf(FunctionDecl fn)
     {
-        foreach (var block in fn.VerifyBlocks) yield return block.Assertions;
-        foreach (var block in fn.ProofBlocks) yield return block.Assertions;
-        foreach (var block in fn.ConjectureBlocks) yield return block.Assertions;
+        var closed = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var block in fn.VerifyBlocks) yield return (block.Assertions, closed);
+        foreach (var block in fn.ProofBlocks)
+            yield return (block.Assertions,
+                ExpressionRootEnumerator.ClaimScope(block.Bindings, fn, ClaimKind.Proof).Scope);
+        foreach (var block in fn.ConjectureBlocks)
+            yield return (block.Assertions,
+                ExpressionRootEnumerator.ClaimScope(block.Bindings, fn, ClaimKind.Conjecture).Scope);
     }
 
     /// <summary>
@@ -367,9 +380,8 @@ public sealed partial class TypeChecker
     /// <c>SmtEncoder.EncodeAssertion</c> also binds from), so a walk over
     /// <c>VerifyBlocks</c> alone left those two ungated — and a claim row is
     /// never emitted, so Roslyn did not catch them either (routed from #853).
-    /// The scope stays EMPTY for all three: a claim row's <c>forall</c> binding
-    /// is an identifier, which resolves to nothing here and is declined, and
-    /// declining is the conservative direction for a rule that cannot be
+    /// A claim row's <c>forall</c> binding is in its scope, so a value rooted at
+    /// one is declined, the conservative direction for a rule that cannot be
     /// suppressed.
     /// </para>
     /// </summary>
@@ -378,8 +390,7 @@ public sealed partial class TypeChecker
         ModuleAnalysis analysis,
         Dictionary<string, FunctionDecl> moduleFunctions)
     {
-        var emptyScope = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var assertions in RowsOf(fn))
+        foreach (var (assertions, emptyScope) in RowsOf(fn))
         {
             foreach (var assertion in assertions)
             {
@@ -424,7 +435,7 @@ public sealed partial class TypeChecker
                 CheckExpectationBareVariants(
                     assertion.Expected, ExternContracts.GetSuccessType(fn), $"function '{fn.Name}'",
                     analysis, moduleFunctions, equalityValueChecked: true,
-                    ExternContracts.GetEffectiveRejects(fn)?.Name);
+                    ExternContracts.GetEffectiveRejects(fn)?.Name, emptyScope);
 
                 foreach (var input in assertion.Inputs)
                 {
@@ -661,6 +672,7 @@ public sealed partial class TypeChecker
 
             case CallExpr call:
                 CheckCall(call, site.Scope, analysis, moduleFunctions);
+                CheckIntrinsicArguments(site, analysis);
                 break;
 
             case BinaryExpr comparison:
@@ -932,6 +944,13 @@ public sealed partial class TypeChecker
                 return;
             }
 
+            // `xs.fold(seed, f)` is the seed's type (the policy's FoldSeed
+            // result), so the seed fills the position the fold's result fills.
+            case CallExpr { Target: MemberAccessExpr member } call
+                when FoldSeedArgument(member.MemberName, call) is { } seed:
+                CheckValueFlow(seed, requiredType, position, scope, boundNames, origin, unionRule);
+                return;
+
             // Explicit control-flow statements in arm bodies are separate walk
             // sites (a `return` pairs with the function's return type there);
             // a lambda's body does not flow to the enclosing position.
@@ -1067,22 +1086,25 @@ public sealed partial class TypeChecker
         string variantName,
         List<VariantDomain> owners,
         VariantDomain required,
-        string position)
+        string position) =>
+        _diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.ForeignUnionVariantValue,
+            ForeignVariantMessage(variantName, owners, required, position),
+            DiagnosticSeverity.Error,
+            value.Location));
+
+    /// <summary>The TRULIC2099 message. Two DIFFERENT unions that share a name
+    /// — two owners, or an owner and the required union — are qualified by
+    /// module, or the message reads "a variant of 'Other' and 'Other'" or "of
+    /// 'Status', not of 'Status'" and names no fix the author can act
+    /// on.</summary>
+    internal static string ForeignVariantMessage(
+        string variantName, List<VariantDomain> owners, VariantDomain required, string position)
     {
-        var owner = owners[0];
-        // Two DIFFERENT unions that share a name need module qualification, or
-        // the message reads "is a variant of 'Status', not of 'Status'" and
-        // names no fix the author can act on.
         var nameCollision = owners.Any(o => string.Equals(o.Name, required.Name, StringComparison.Ordinal));
-        var ownerLabel = owners.Count > 1
-            ? string.Join(" and ", owners.Select(o => string.Equals(o.Name, required.Name, StringComparison.Ordinal)
-                && o.DeclaringModule is not null ? $"{o.DeclaringModule}.{o.Name}" : o.Name).Select(l => $"'{l}'"))
-            : nameCollision && owner.DeclaringModule is not null
-                ? $"'{owner.DeclaringModule}.{owner.Name}'"
-                : $"'{owner.Name}'";
-        var requiredLabel = nameCollision && required.DeclaringModule is not null
-            ? $"{required.DeclaringModule}.{required.Name}"
-            : required.Name;
+        var labels = OwnerLabels([.. owners, required]);
+        var ownerLabel = string.Join(" and ", labels.Take(owners.Count).Select(l => $"'{l}'"));
+        var requiredLabel = labels[^1];
 
         // The required union may declare a SAME-NAMED variant (the #612 repro:
         // both unions declare `Active`), in which case re-qualifying is the
@@ -1095,12 +1117,8 @@ public sealed partial class TypeChecker
             : required.Declares(variantName)
                 ? $"qualify it with '{required.Name}'"
                 : $"use a variant of '{required.Name}'";
-        _diagnostics.Add(new Diagnostic(
-            DiagnosticCodes.ForeignUnionVariantValue,
-            $"Value '{variantName}' is a variant of {ownerLabel}, not of '{requiredLabel}' — the declared " +
-            $"union of {position}. The value can never be a '{requiredLabel}'; {fix}.",
-            DiagnosticSeverity.Error,
-            value.Location));
+        return $"Value '{variantName}' is a variant of {ownerLabel}, not of '{requiredLabel}' — the declared " +
+            $"union of {position}. The value can never be a '{requiredLabel}'; {fix}.";
     }
 
     /// <summary>

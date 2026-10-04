@@ -13,14 +13,17 @@ internal sealed record BareVariantValue(string Variant, VariantDomain Union);
 /// fills. The slots are the positions the foreign-variant rule
 /// (<see cref="DiagnosticCodes.ForeignUnionVariantValue"/>) resolves to a
 /// declared union, read by the same walk, plus the other operand of
-/// <c>==</c> / <c>!=</c> and the expected side of a verify row. A slot whose
+/// <c>==</c> / <c>!=</c>, an intrinsic argument the policy types, a
+/// <c>fold</c> seed, and the expected side of a verify row, in verify,
+/// <c>proof</c> and <c>conjecture</c> rows alike. A slot whose
 /// union declares the variant resolves it; a slot whose union does not is
 /// TRULIC2099; a bare variant no slot resolves is
 /// <see cref="DiagnosticCodes.BareVariantValueWithoutUnion"/>.
 /// <para>
 /// A name bound at the position (a parameter, a <c>let</c>, a lambda parameter,
-/// an arm or row binding) is that value, never a variant. So is a function or a
-/// type of the same name.
+/// an arm or row binding, a <c>forall</c> binding, a subject member in an
+/// <c>is { … }</c> predicate) is that value, never a variant. So is a function,
+/// a transition row's entry, or a type of the same name.
 /// </para>
 /// <para>
 /// <see cref="BareVariantValues"/> exposes the resolution, keyed by the
@@ -139,11 +142,20 @@ public sealed partial class TypeChecker
                     return true;
             return false;
         }
-        foreach (var root in ExpressionRootEnumerator.EmittedRoots(module))
+        foreach (var root in BareVariantRoots(module))
             if (Visit(root.Node))
                 return true;
         return false;
     }
+
+    /// <summary>
+    /// Every root a bare variant value can sit in: what an emitter lowers, and
+    /// the <c>proof</c> and <c>conjecture</c> rows, which the solver and the
+    /// sampler read through the same rewrite, each in its tier's scope.
+    /// </summary>
+    private static IEnumerable<ExpressionRoot> BareVariantRoots(ModuleDecl module) =>
+        ExpressionRootEnumerator.EmittedRoots(module)
+            .Concat(ExpressionRootEnumerator.ClaimRoots(module).Select(claim => claim.Root));
 
     /// <summary>
     /// The variant name a value spells WITHOUT a union, or null: a bare name,
@@ -169,8 +181,9 @@ public sealed partial class TypeChecker
     /// <summary>
     /// The heads a bare name may spell without being a variant VALUE: a
     /// rejection form (<c>rejects InvalidQuantity</c>, <c>reject E</c>, a verify
-    /// row's <c>rejects</c>), an emitted event, and a transition target, which
-    /// its emitter qualifies from the state field. Their payload values are
+    /// row's <c>rejects</c>), an emitted event, a transition target, which
+    /// its emitter qualifies from the state field, and a transition row's entry
+    /// (<see cref="RowInputSlots.TransitionRowHead"/>). Their payload values are
     /// still values.
     /// </summary>
     private static HashSet<SourceLocation> HeadLocations(ModuleDecl module)
@@ -204,6 +217,22 @@ public sealed partial class TypeChecker
         }
         foreach (var root in ExpressionRootEnumerator.EmittedRoots(module))
             VisitStatements(root.Node);
+
+        // A transition row's head names its entry, which the row calls.
+        foreach (var declaration in module.Declarations)
+        {
+            var transitions = declaration switch
+            {
+                ShapeDecl shape => shape.Transitions,
+                EntityDecl entity => entity.Transitions,
+                _ => null,
+            };
+            if (transitions is null)
+                continue;
+            foreach (var block in transitions.VerifyBlocks)
+                foreach (var assertion in block.Assertions)
+                    AddHead(RowInputSlots.TransitionRowHead(assertion));
+        }
 
         foreach (var assertion in AllAssertions(module))
         {
@@ -248,7 +277,8 @@ public sealed partial class TypeChecker
     {
         if (scope.ContainsKey(name)
             || boundNames?.Contains(name) == true
-            || _siteBinders?.Contains(name) == true)
+            || _siteBinders?.Contains(name) == true
+            || (value is IdentifierExpr && _subjectMembers.Contains(value.Location)))
         {
             return null;
         }
@@ -357,7 +387,7 @@ public sealed partial class TypeChecker
     private void ReportUnresolvedBareVariants(ModuleDecl module, ModuleAnalysis analysis)
     {
         var heads = HeadLocations(module);
-        foreach (var root in ExpressionRootEnumerator.EmittedRoots(module))
+        foreach (var root in BareVariantRoots(module))
         {
             var callTargets = new HashSet<SourceLocation>();
             foreach (var site in BoundSites.CollectEvaluated(
@@ -458,9 +488,10 @@ public sealed partial class TypeChecker
         ModuleAnalysis analysis,
         Dictionary<string, FunctionDecl> moduleFunctions,
         bool equalityValueChecked,
-        string? rejectsChannel = null)
+        string? rejectsChannel = null,
+        IReadOnlyDictionary<string, string>? rowScope = null)
     {
-        var emptyScope = new Dictionary<string, string>(StringComparer.Ordinal);
+        var emptyScope = rowScope ?? new Dictionary<string, string>(StringComparer.Ordinal);
         void CheckNested(AstNode value)
         {
             foreach (var site in BoundSites.Collect(value, emptyScope, analysis, [], IsValuePositionSite))
@@ -589,4 +620,110 @@ public sealed partial class TypeChecker
         }
         CheckBarePayload(arrow.TargetVariant, variant, union, scope, boundNames: null);
     }
+
+    /// <summary>The names a verify row's <c>is { … }</c> predicate roots at the
+    /// row's subject, by location: a subject member is that member, never a
+    /// variant.</summary>
+    private readonly HashSet<SourceLocation> _subjectMembers = new();
+
+    /// <summary>
+    /// Records the subject members of every predicate item, as the binder's
+    /// shared decision (<see cref="SubjectMemberBindings"/>) selects them for
+    /// the manifest. The subject is the row's result: a function's success
+    /// type, a transition row's declaration, a projection's state.
+    /// </summary>
+    private void CollectSubjectMembers(ModuleDecl module, ModuleAnalysis analysis)
+    {
+        void Collect(IEnumerable<VerifyBlock> blocks, string? subjectType)
+        {
+            if (subjectType is null)
+                return;
+            var declared = ResolveTypeEntry(subjectType)?.Declaration switch
+            {
+                ShapeDecl shape => shape.Fields,
+                EntityDecl entity => entity.Fields,
+                TraitDecl trait => trait.Fields,
+                _ => null,
+            };
+            if (declared is null || declared.Count == 0)
+                return;
+            var fields = new HashSet<string>(declared.Select(f => f.Name), StringComparer.Ordinal);
+            foreach (var block in blocks)
+                foreach (var assertion in block.Assertions)
+                {
+                    if (assertion.Expected.PatternItems is not { } items)
+                        continue;
+                    foreach (var item in items)
+                    {
+                        if (item.Predicate is not { } predicate)
+                            continue;
+                        var bindings = SubjectMemberBindings.Collect(predicate, fields, analysis);
+                        AddMembers(predicate, bindings);
+                    }
+                }
+        }
+
+        void AddMembers(AstNode node, SubjectMemberBindings bindings)
+        {
+            if (node is IdentifierExpr && bindings.Contains(node))
+                _subjectMembers.Add(node.Location);
+            foreach (var child in AstWalk.Children(node))
+                AddMembers(child, bindings);
+        }
+
+        foreach (var declaration in module.Declarations)
+        {
+            switch (declaration)
+            {
+                case FunctionDecl fn:
+                    Collect(fn.VerifyBlocks, ExternContracts.GetSuccessType(fn).Name);
+                    break;
+                case ShapeDecl { Transitions: { } transitions } shape:
+                    Collect(transitions.VerifyBlocks, shape.Name);
+                    break;
+                case EntityDecl { Transitions: { } transitions } entity:
+                    Collect(transitions.VerifyBlocks, entity.Name);
+                    break;
+                case ProjectionDecl projection:
+                    Collect(projection.VerifyBlocks, projection.Name);
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// An intrinsic call's arguments fill the slots the policy keyed by the
+    /// receiver's kind and the member gives them
+    /// (<see cref="IntrinsicCallAnalyzer.ArgumentSlots"/>), such as a list's
+    /// element in <c>contains</c>. A member the policy gives no argument type
+    /// leaves its arguments unjudged.
+    /// </summary>
+    private void CheckIntrinsicArguments(BoundSite site, ModuleAnalysis analysis)
+    {
+        foreach (var (argument, slot, member) in IntrinsicCallAnalyzer.ArgumentSlots(site, analysis))
+        {
+            if (BareVariantSpelling(argument) is null
+                && argument is not (MatchExpr or IfExpr or TableExpr or ListExpr or SomeExpr))
+            {
+                continue;
+            }
+            var origin = slot.Identity is BoundTypeIdentity.Declared declared
+                ? ModuleNamed(declared.ModuleName)
+                : null;
+            WithBareOnly(() => CheckValueFlow(
+                argument, slot.Type, $"the argument of '{member}'", site.Scope,
+                boundNames: null, origin, unionRule: false));
+        }
+    }
+
+    /// <summary>The seed of a <c>fold</c>-shaped intrinsic call, whose result
+    /// is the seed's type (<see cref="CollectionResultKind.FoldSeed"/>), or
+    /// null.</summary>
+    private static AstNode? FoldSeedArgument(string member, CallExpr call) =>
+        IntrinsicMemberCalls.IsReserved(member)
+        && IntrinsicCallSignatures.CollectionOperation(member) is
+            { ResultKind: CollectionResultKind.FoldSeed, ResultArgumentIndex: var index }
+        && index >= 0 && index < call.Arguments.Count
+            ? call.Arguments[index]
+            : null;
 }
