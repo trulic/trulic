@@ -237,20 +237,20 @@ public sealed class IntrinsicCallAnalyzerTests
             diagnostics,
             match =>
             {
-                Assert.Equal("TRULIC2120", match.Code);
+                Assert.Equal("TRULIC2132", match.Code);
                 Assert.Equal(
-                    "`startsWith` requires a `String` argument, and `match …` has type `Integer`.",
+                    "`startsWith` on a `String` takes a `String` argument, and `match …` has type `Integer`.",
                     match.Message);
-                Assert.Equal(new Ast.SourceLocation(6, 10), match.Location);
+                Assert.Equal(new Ast.SourceLocation(6, 29), match.Location);
                 Assert.Equal(1, match.Length);
             },
             table =>
             {
-                Assert.Equal("TRULIC2120", table.Code);
+                Assert.Equal("TRULIC2132", table.Code);
                 Assert.Equal(
-                    "`startsWith` requires a `String` argument, and `table (…)` has type `Integer`.",
+                    "`startsWith` on a `String` takes a `String` argument, and `table (…)` has type `Integer`.",
                     table.Message);
-                Assert.Equal(new Ast.SourceLocation(17, 10), table.Location);
+                Assert.Equal(new Ast.SourceLocation(17, 29), table.Location);
                 Assert.Equal(1, table.Length);
             });
     }
@@ -301,12 +301,12 @@ public sealed class IntrinsicCallAnalyzerTests
             },
             argument =>
             {
-                Assert.Equal("TRULIC2120", argument.Code);
+                Assert.Equal("TRULIC2132", argument.Code);
                 Assert.Equal(
-                    "`startsWith` requires a `String` argument, and `if (…)` has type `Integer`.",
+                    "`startsWith` on a `String` takes a `String` argument, and `if (…)` has type `Integer`.",
                     argument.Message);
-                Assert.Equal(new Ast.SourceLocation(12, 10), argument.Location);
-                Assert.Equal(46, argument.Length);
+                Assert.Equal(new Ast.SourceLocation(12, 29), argument.Location);
+                Assert.Equal(26, argument.Length);
             });
     }
 
@@ -343,11 +343,11 @@ public sealed class IntrinsicCallAnalyzerTests
             },
             diagnostic =>
             {
-                Assert.Equal("TRULIC2120", diagnostic.Code);
-                Assert.Equal("`endsWith` requires a `String` argument, and `1` has type `Integer`.", diagnostic.Message);
+                Assert.Equal("TRULIC2132", diagnostic.Code);
+                Assert.Equal("`endsWith` on a `String` takes a `String` argument, and `1` has type `Integer`.", diagnostic.Message);
                 Assert.Equal(12, diagnostic.Location.Line);
-                Assert.Equal(10, diagnostic.Location.Column);
-                Assert.Equal(13, diagnostic.Length);
+                Assert.Equal(21, diagnostic.Location.Column);
+                Assert.Equal(1, diagnostic.Length);
             });
     }
 
@@ -401,17 +401,17 @@ public sealed class IntrinsicCallAnalyzerTests
             },
             diagnostic =>
             {
-                Assert.Equal("TRULIC2120", diagnostic.Code);
-                Assert.Equal("`slice` requires an `Integer` argument at position 1, and `\"one\"` has type `String`.", diagnostic.Message);
-                Assert.Equal(new Ast.SourceLocation(12, 10), diagnostic.Location);
-                Assert.Equal(21, diagnostic.Length);
+                Assert.Equal("TRULIC2132", diagnostic.Code);
+                Assert.Equal("`slice` on a `String` takes an `Integer` argument at position 1, and `\"one\"` has type `String`.", diagnostic.Message);
+                Assert.Equal(new Ast.SourceLocation(12, 18), diagnostic.Location);
+                Assert.Equal(5, diagnostic.Length);
             },
             diagnostic =>
             {
-                Assert.Equal("TRULIC2120", diagnostic.Code);
-                Assert.Equal("`slice` requires an `Integer` argument at position 2, and `false` has type `Boolean`.", diagnostic.Message);
-                Assert.Equal(new Ast.SourceLocation(12, 10), diagnostic.Location);
-                Assert.Equal(21, diagnostic.Length);
+                Assert.Equal("TRULIC2132", diagnostic.Code);
+                Assert.Equal("`slice` on a `String` takes an `Integer` argument at position 2, and `false` has type `Boolean`.", diagnostic.Message);
+                Assert.Equal(new Ast.SourceLocation(12, 25), diagnostic.Location);
+                Assert.Equal(5, diagnostic.Length);
             });
     }
 
@@ -498,11 +498,11 @@ public sealed class IntrinsicCallAnalyzerTests
             },
             diagnostic =>
             {
-                Assert.Equal("TRULIC2120", diagnostic.Code);
-                Assert.Equal("`remove` requires a `String` key, and `1` has type `Integer`.", diagnostic.Message);
+                Assert.Equal("TRULIC2132", diagnostic.Code);
+                Assert.Equal("`remove` on a `Map` takes a key of type `String`, and `1` has type `Integer`.", diagnostic.Message);
                 Assert.Equal(34, diagnostic.Location.Line);
-                Assert.Equal(10, diagnostic.Location.Column);
-                Assert.Equal(15, diagnostic.Length);
+                Assert.Equal(23, diagnostic.Location.Column);
+                Assert.Equal(1, diagnostic.Length);
             });
     }
 
@@ -598,10 +598,10 @@ public sealed class IntrinsicCallAnalyzerTests
             """);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("TRULIC2120", diagnostic.Code);
-        Assert.Equal("`remove` requires a `CustomerId` key, and `key` has type `OrderId`.", diagnostic.Message);
-        Assert.Equal(new Ast.SourceLocation(17, 10), diagnostic.Location);
-        Assert.Equal(18, diagnostic.Length);
+        Assert.Equal("TRULIC2132", diagnostic.Code);
+        Assert.Equal("`remove` on a `Map` takes a key of type `CustomerId`, and `key` has type `OrderId`.", diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(17, 24), diagnostic.Location);
+        Assert.Equal(3, diagnostic.Length);
     }
 
     [Fact]
@@ -725,10 +725,10 @@ public sealed class IntrinsicCallAnalyzerTests
             },
             identity =>
             {
-                Assert.Equal("TRULIC2120", identity.Code);
-                Assert.Equal("`remove` requires a `Key` key, and `key` has type `Key`.", identity.Message);
-                Assert.Equal(new Ast.SourceLocation(15, 10), identity.Location);
-                Assert.Equal(18, identity.Length);
+                Assert.Equal("TRULIC2132", identity.Code);
+                Assert.Equal("`remove` on a `Map` takes a key of type `Key`, and `key` has type `Key`.", identity.Message);
+                Assert.Equal(new Ast.SourceLocation(15, 24), identity.Location);
+                Assert.Equal(3, identity.Length);
             });
     }
 

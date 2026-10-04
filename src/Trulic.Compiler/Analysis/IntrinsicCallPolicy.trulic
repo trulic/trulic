@@ -17,6 +17,8 @@ union ReceiverContract {
 union ArgumentContract {
   Exact(TypeName: String)
   MapKey
+  MapValue
+  Element
 }
 
 union ResultContract {
@@ -597,4 +599,74 @@ pure IsCollatedSort(name: String, arity: Integer): Boolean
   }
 {
   return name == "sort" && arity == 2;
+}
+
+union ArgumentLookup {
+  Found(Value: List<ArgumentContract>)
+  Unknown
+}
+
+/// The argument types an intrinsic takes, keyed by the receiver kind and the
+/// member: every member that takes an argument and no callback. A member a
+/// kind does not carry, or one whose argument is a callback, is Unknown.
+pure ArgumentsOf(kind: String, member: String): ArgumentLookup
+  verify "every argument-taking member of every kind" {
+    ("String", "contains") == ArgumentLookup.Found([ArgumentContract.Exact("String")])
+    ("String", "startsWith") == ArgumentLookup.Found([ArgumentContract.Exact("String")])
+    ("String", "endsWith") == ArgumentLookup.Found([ArgumentContract.Exact("String")])
+    ("String", "slice") == ArgumentLookup.Found([ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")])
+    ("String", "split") == ArgumentLookup.Found([ArgumentContract.Exact("String")])
+    ("String", "take") == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    ("String", "drop") == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    ("String", "toLower") == ArgumentLookup.Found([ArgumentContract.Exact("Locale")])
+    ("String", "toUpper") == ArgumentLookup.Found([ArgumentContract.Exact("Locale")])
+    ("List", "add") == ArgumentLookup.Found([ArgumentContract.Element])
+    ("List", "contains") == ArgumentLookup.Found([ArgumentContract.Element])
+    ("List", "get") == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    ("List", "set") == ArgumentLookup.Found([ArgumentContract.Exact("Integer"), ArgumentContract.Element])
+    ("List", "take") == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    ("List", "drop") == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    ("Map", "containsKey") == ArgumentLookup.Found([ArgumentContract.MapKey])
+    ("Map", "get") == ArgumentLookup.Found([ArgumentContract.MapKey])
+    ("Map", "set") == ArgumentLookup.Found([ArgumentContract.MapKey, ArgumentContract.MapValue])
+    ("Map", "remove") == ArgumentLookup.Found([ArgumentContract.MapKey])
+    ("Map", "take") == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    ("Map", "drop") == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    ("Instant", "add") == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
+    ("DateTime", "add") == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
+    ("Time", "add") == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
+    ("Duration", "add") == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
+    ("Map", "contains") == ArgumentLookup.Unknown
+    ("List", "map") == ArgumentLookup.Unknown
+    ("Bytes", "take") == ArgumentLookup.Unknown
+  }
+{
+  return table (kind, member) {
+    ("String", "contains") => ArgumentLookup.Found([ArgumentContract.Exact("String")])
+    ("String", "startsWith") => ArgumentLookup.Found([ArgumentContract.Exact("String")])
+    ("String", "endsWith") => ArgumentLookup.Found([ArgumentContract.Exact("String")])
+    ("String", "slice") => ArgumentLookup.Found([ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")])
+    ("String", "split") => ArgumentLookup.Found([ArgumentContract.Exact("String")])
+    ("String", "take") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    ("String", "drop") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    ("String", "toLower") => ArgumentLookup.Found([ArgumentContract.Exact("Locale")])
+    ("String", "toUpper") => ArgumentLookup.Found([ArgumentContract.Exact("Locale")])
+    ("List", "add") => ArgumentLookup.Found([ArgumentContract.Element])
+    ("List", "contains") => ArgumentLookup.Found([ArgumentContract.Element])
+    ("List", "get") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    ("List", "set") => ArgumentLookup.Found([ArgumentContract.Exact("Integer"), ArgumentContract.Element])
+    ("List", "take") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    ("List", "drop") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    ("Map", "containsKey") => ArgumentLookup.Found([ArgumentContract.MapKey])
+    ("Map", "get") => ArgumentLookup.Found([ArgumentContract.MapKey])
+    ("Map", "set") => ArgumentLookup.Found([ArgumentContract.MapKey, ArgumentContract.MapValue])
+    ("Map", "remove") => ArgumentLookup.Found([ArgumentContract.MapKey])
+    ("Map", "take") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    ("Map", "drop") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
+    ("Instant", "add") => ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
+    ("DateTime", "add") => ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
+    ("Time", "add") => ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
+    ("Duration", "add") => ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
+    (_, _) => ArgumentLookup.Unknown
+  };
 }

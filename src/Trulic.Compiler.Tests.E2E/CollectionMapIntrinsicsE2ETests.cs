@@ -110,47 +110,26 @@ public class CollectionMapIntrinsicsE2ETests
     }
 
     /// <summary>
-    /// The twin of <see cref="ContainsKey_ReturnsTrueWhenKeyPresent"/>, on a
-    /// member a map does carry (#810). <c>contains</c> is the ELEMENT test and
-    /// a map's element is an ENTRY, so the entry form RUNS — this executes it
-    /// rather than reasoning about it, because the receiver-typed rule admits
-    /// the pair on the strength of exactly this program.
+    /// A map's element is an entry, which no Trulic type names, so a map takes
+    /// no <c>contains</c> (#1099): the entry form and the key form are both
+    /// refused, and the refusal names <c>containsKey</c>
+    /// (<c>probes/979-map-contains-passes-check</c>, <c>probes/995-map-entry-contains</c>).
     /// </summary>
-    [Fact]
-    public void Contains_OnAMap_AnswersForAnEntry()
+    [Theory]
+    [InlineData("m.any(kv => m.contains(kv))")]
+    [InlineData("m.contains(k)")]
+    public void Contains_OnAMap_IsRefused(string expression)
     {
-        var asm = CompileToAssembly("""
-            module Test.Coll
-            pure EveryEntryIsItsOwn(m: Map<String, Int32>): Boolean
-            {
-              return m.any(kv => m.contains(kv));
-            }
-            """);
-
-        var method = GetFunction(asm, "Test.Coll", "EveryEntryIsItsOwn");
-
-        Assert.True((bool)method.Invoke(null, [TrulicMap.Of(("a", 1), ("b", 2))])!);
-    }
-
-    /// <summary>
-    /// The half the receiver axis cannot take, and the reason. A KEY-shaped
-    /// argument names no operation on a map, and separating it from the entry
-    /// form above reads the ARGUMENT — so this one stays the host's, as CS1929
-    /// (<c>probes/979-map-contains-passes-check</c>).
-    /// </summary>
-    [Fact]
-    public void Contains_OnAMapWithAKey_IsNotRefusedHere()
-    {
-        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
             module Test.Coll
             pure Has(m: Map<String, Int32>, k: String): Boolean
             {
-              return m.contains(k);
+              return {{expression}};
             }
             """)]).Diagnostics;
 
-        Assert.DoesNotContain(
-            diagnostics, d => d.Code == DiagnosticCodes.IntrinsicMemberReceiver);
+        var refusal = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.IntrinsicMemberReceiver);
+        Assert.EndsWith("test a key with `containsKey` (#1099).", refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -152,6 +152,7 @@
 | TRULIC2128 | FunctionCallArity |
 | TRULIC2129 | RecursiveValueLayout |
 | TRULIC2130 | ColorColorCallAmbiguity |
+| TRULIC2132 | IntrinsicArgumentType |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

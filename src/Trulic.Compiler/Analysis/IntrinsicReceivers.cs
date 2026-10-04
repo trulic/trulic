@@ -69,12 +69,8 @@ public static class IntrinsicReceivers
         "sum", "count", "min", "max",
         "head", "firstOrNone",
         "take", "drop", "reverse",
-        // The element-membership test. A map's ELEMENT is an entry, so
-        // `m.any(kv => m.contains(kv))` binds and runs; a KEY is a different
-        // argument and `containsKey` is its member. This table reads the
-        // receiver and not the argument, so it cannot separate the two and it
-        // admits the pair — `probes/979-map-contains-passes-check` holds the
-        // half that stays the host's.
+        // The element-membership test. A map's element is an entry, which no
+        // Trulic type names, so a `Map` does not carry it (#1099).
         "contains",
     ];
 
@@ -89,9 +85,25 @@ public static class IntrinsicReceivers
     /// <summary>
     /// The sequence members a <c>Map</c> does not carry: each gives an entry or
     /// a host sequence of entries, which no Trulic type names (Decision
-    /// #1098). TRULIC2122 refuses them.
+    /// #1098), or takes an entry as its argument (<c>contains</c>, Decision
+    /// #1099). TRULIC2122 refuses them.
     /// </summary>
-    private static readonly string[] UntypedOnAMap = ["head", "firstOrNone", "reverse"];
+    private static readonly string[] UntypedOnAMap = ["head", "firstOrNone", "reverse", "contains"];
+
+    /// <summary>
+    /// The migration a refusal names when a member a receiver once carried is
+    /// gone, keyed by kind and member. TRULIC2122 appends it.
+    /// </summary>
+    private static readonly Dictionary<(string Kind, string Member), string> Migrations = new()
+    {
+        [("Map", "contains")] =
+            "A map's entry has no Trulic type, so a map takes no `contains`; test a key with "
+            + "`containsKey` (#1099).",
+    };
+
+    /// <summary>The migration note for a refused member, or null.</summary>
+    internal static string? MigrationFor(string kind, string member) =>
+        Migrations.TryGetValue((kind, member), out var note) ? note : null;
 
     /// <summary>The sequence members each receiver kind does not carry because
     /// no Trulic type names their result or their callback element (#1098).

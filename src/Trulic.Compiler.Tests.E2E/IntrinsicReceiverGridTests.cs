@@ -192,12 +192,7 @@ public sealed class IntrinsicReceiverGridTests
             [("List", "min")] = ("Option<Integer>", "r.min(x => x)"),
             [("List", "max")] = ("Option<Integer>", "r.max(x => x)"),
 
-            // A map's ELEMENT is an entry, and an entry has no literal spelling
-            // — a map lambda is where one comes from. So this cell writes the
-            // only program that reaches the member, rather than a bare
-            // application the completion vocabulary cannot build.
             [("Map", "remove")] = ("Map<String, Integer>", "r.remove(\"a\")"),
-            [("Map", "contains")] = ("Boolean", "r.any(kv => r.contains(kv))"),
             [("Map", "containsKey")] = ("Boolean", "r.containsKey(\"a\")"),
             [("Map", "get")] = ("Option<Integer>", "r.get(\"a\")"),
             [("Map", "set")] = ("Map<String, Integer>", "r.set(\"a\", 1)"),
@@ -397,8 +392,8 @@ public sealed class IntrinsicReceiverGridTests
                 + "and 15 more (the reference lists them).",
             ["List"] = "'List' carries add, all, any, contains, count, distinct "
                 + "and 22 more (the reference lists them).",
-            ["Map"] = "'Map' carries all, any, contains, containsKey, count, drop "
-                + "and 19 more (the reference lists them).",
+            ["Map"] = "'Map' carries all, any, containsKey, count, drop, every "
+                + "and 18 more (the reference lists them).",
             ["Date"] = "'Date' carries Day, DayOfWeek, DayOfYear, Month, Year, calendarDurationUntil "
                 + "and 6 more (the reference lists them).",
             ["DateTime"] = "'DateTime' carries Date, Time, add, at, atEarlier, atLater "
@@ -889,17 +884,12 @@ public sealed class IntrinsicReceiverGridTests
     /// moves it out of the list.
     /// <para>
     /// Every entry is red on the VALUE spelling too, with the same host error:
-    /// none is a path defect. Two gaps own them:
+    /// none is a path defect. One gap owns them:
     /// </para>
     /// <list type="bullet">
     /// <item><c>probes/1079-take-over-a-string</c> — <c>reverse</c> over a
     /// <c>String</c> gives a host sequence no Trulic type names, so a hop after
     /// it is judged by no rule (#1084).</item>
-    /// <item><c>probes/1079-an-intrinsic-argument-of-the-wrong-type</c> — an
-    /// argument of the wrong type to a member the receiver carries passes
-    /// analysis: <c>contains(1)</c> over a <c>String</c>, <c>get(0)</c> over a
-    /// <c>Map&lt;String, Integer&gt;</c>, <c>add(1)</c> over an
-    /// <c>Instant</c>.</item>
     /// </list>
     /// </summary>
     private static readonly Dictionary<(string Axis, string Kind, string Member, string Spelling), (string Value, string Path, string Issue)> KnownRed =
@@ -907,7 +897,6 @@ public sealed class IntrinsicReceiverGridTests
 
     private static Dictionary<(string, string, string, string), (string, string, string)> BuildKnownRed()
     {
-        const string ArgumentType = "1079-an-intrinsic-argument-of-the-wrong-type";
         var red = new Dictionary<(string, string, string, string), (string, string, string)>();
         void Add(string axis, string kind, string member, string spelling, string host, string issue) =>
             red.Add((axis, kind, member, spelling), (host, host, issue));
@@ -923,13 +912,6 @@ public sealed class IntrinsicReceiverGridTests
             Add(axis, kind, "reverse", "then-keys", "CS1061", StringResult);
             Add(axis, kind, "reverse", "then-value", "CS1061", StringResult);
         }
-        foreach (var (axis, kind) in strings)
-            Add(axis, kind, "contains", "member", "CS1503", ArgumentType);
-        Add("path", "Map", "contains", "member", "CS0411", ArgumentType);
-        Add("path", "Map", "get", "member", "CS1503", ArgumentType);
-        Add("path", "Map", "set", "member", "CS1503", ArgumentType);
-        foreach (var kind in new[] { "DateTime", "Duration", "Instant", "Time" })
-            Add("path", kind, "add", "member", "CS1503", ArgumentType);
         return red;
     }
 
@@ -1104,8 +1086,12 @@ public sealed class IntrinsicReceiverGridTests
     {
         // Decision #1098 refuses these on purpose: the host binds them, and no
         // Trulic type names their result or their callback element.
+        // A map's `contains` takes an entry, which no Trulic expression the
+        // vocabulary writes is, so the host refuses those writings (CS0411) as
+        // it refuses an absent member; that cell takes the general branch (#1099).
         if (IntrinsicReceivers.UntypedSequenceMembers.TryGetValue(kind, out var untyped)
-            && untyped.Contains(member))
+            && untyped.Contains(member)
+            && (kind, member) is not ("Map", "contains"))
         {
             // The refusal is on purpose: the host compiles these. A host that
             // refuses one makes the exception unneeded, and this fails.

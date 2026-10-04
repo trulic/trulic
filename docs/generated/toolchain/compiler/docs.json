@@ -307,6 +307,12 @@
             },
             {
               "name": "MapKey"
+            },
+            {
+              "name": "MapValue"
+            },
+            {
+              "name": "Element"
             }
           ]
         },
@@ -494,6 +500,23 @@
                 {
                   "name": "Value",
                   "type": "CollectionOperationContract"
+                }
+              ]
+            },
+            {
+              "name": "Unknown"
+            }
+          ]
+        },
+        {
+          "name": "ArgumentLookup",
+          "variants": [
+            {
+              "name": "Found",
+              "fields": [
+                {
+                  "name": "Value",
+                  "type": "List<ArgumentContract>"
                 }
               ]
             },
@@ -967,6 +990,310 @@
                   "expected": {
                     "kind": "equality",
                     "value": "false"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "ArgumentsOf",
+          "docs": "The argument types an intrinsic takes, keyed by the receiver kind and the\nmember: every member that takes an argument and no callback. A member a\nkind does not carry, or one whose argument is a callback, is Unknown.",
+          "kind": "pure",
+          "returns": "ArgumentLookup",
+          "params": [
+            {
+              "name": "kind",
+              "type": "String"
+            },
+            {
+              "name": "member",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "every argument-taking member of every kind",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"String\"",
+                    "\"contains\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"String\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\"",
+                    "\"startsWith\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"String\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\"",
+                    "\"endsWith\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"String\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\"",
+                    "\"slice\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"Integer\"), ArgumentContract.Exact(\"Integer\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\"",
+                    "\"split\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"String\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\"",
+                    "\"take\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"Integer\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\"",
+                    "\"drop\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"Integer\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\"",
+                    "\"toLower\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"Locale\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\"",
+                    "\"toUpper\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"Locale\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"List\"",
+                    "\"add\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Element])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"List\"",
+                    "\"contains\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Element])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"List\"",
+                    "\"get\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"Integer\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"List\"",
+                    "\"set\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"Integer\"), ArgumentContract.Element])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"List\"",
+                    "\"take\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"Integer\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"List\"",
+                    "\"drop\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"Integer\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Map\"",
+                    "\"containsKey\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.MapKey])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Map\"",
+                    "\"get\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.MapKey])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Map\"",
+                    "\"set\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.MapKey, ArgumentContract.MapValue])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Map\"",
+                    "\"remove\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.MapKey])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Map\"",
+                    "\"take\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"Integer\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Map\"",
+                    "\"drop\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"Integer\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Instant\"",
+                    "\"add\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"Duration\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"DateTime\"",
+                    "\"add\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"Duration\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Time\"",
+                    "\"add\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"Duration\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Duration\"",
+                    "\"add\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"Duration\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Map\"",
+                    "\"contains\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Unknown"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"List\"",
+                    "\"map\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Unknown"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Bytes\"",
+                    "\"take\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Unknown"
                   }
                 }
               ]

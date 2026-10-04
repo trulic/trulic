@@ -182,6 +182,7 @@ public static class IntrinsicCallAnalyzer
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
+        CheckArgumentTypes(site, analysis, diagnostics);
         var attempt = IntrinsicOperations.Resolve(site, analysis);
         if (attempt is null) return;
         var member = attempt.Member;
@@ -251,22 +252,6 @@ public static class IntrinsicCallAnalyzer
             return;
         }
 
-        var argumentSlots = attempt.ArgumentSlots;
-        for (var i = 0; i < signature.Arguments.Count; i++)
-        {
-            var expected = argumentSlots[i];
-            var argument = attempt.ArgumentTypes[i];
-            if (expected is null || argument is null || analysis.ValueFitsSlot(argument, expected)) continue;
-            var position = signature.Arguments.Count > 1 ? $" at position {i + 1}" : string.Empty;
-            var requirement = signature.Arguments[i].Kind == IntrinsicArgumentKind.MapKey
-                ? $"a `{expected.Type.Format()}` key"
-                : $"{ScalarSlotFit.Describe(expected.Type.Name)} argument{position}";
-            Add($"`{signature.Name}` requires {requirement}, and "
-                + $"`{(arguments[i] is IfExpr or MatchExpr or TableExpr
-                    ? ExpressionTypes.DescribeInput(arguments[i])
-                    : TrulicExpressionFormatter.Format(arguments[i]))}` has type `{argument.Type.Format()}`.");
-        }
-
         void Add(string message)
         {
             var end = site.Node.End;
@@ -278,6 +263,75 @@ public static class IntrinsicCallAnalyzer
             {
                 Length = end is not null && site.Node.Location.Line == end.Line
                     ? Math.Max(1, end.Column - site.Node.Location.Column)
+                    : 1,
+            });
+        }
+    }
+
+    /// <summary>
+    /// Refuses an argument that does not fit the type the member takes on the
+    /// receiver's kind (TRULIC2132, #1082). <see cref="IntrinsicCallSignatures.ArgumentsOf"/>
+    /// reads the dogfooded policy keyed by kind and member. A receiver kind
+    /// that does not carry the member is TRULIC2122's, a byte string is
+    /// TRULIC2118's, and another argument count is not this rule's. An
+    /// argument or a receiver the binder cannot type is not judged.
+    /// </summary>
+    private static void CheckArgumentTypes(
+        BoundSite site, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+    {
+        if (site.Node is not CallExpr call) return;
+        var member = ExpressionTypes.ResolveMemberPath(call.Target, site.Scope, site.Types, analysis);
+        if (member is null || !IntrinsicMemberCalls.IsReserved(member.MemberName)) return;
+        var receiver = ExpressionTypes.ResolveBoundType(
+            member.Object, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+        if (receiver is null
+            || analysis.ResolveBaseType(receiver)?.Base is not { Identity: BoundTypeIdentity.BuiltIn kind } baseType
+            || IntrinsicCallSignatures.ArgumentsOf(kind.Name, member.MemberName) is not { } expected
+            || expected.Count != call.Arguments.Count
+            || IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, analysis))
+        {
+            return;
+        }
+
+        for (var i = 0; i < expected.Count; i++)
+        {
+            var slot = expected[i].Kind switch
+            {
+                IntrinsicArgumentKind.Exact => analysis.BuiltInType(expected[i].Type!, call.Location),
+                IntrinsicArgumentKind.Element when kind.Name == "List" && baseType.TypeArguments.Count == 1
+                    => baseType.TypeArguments[0],
+                IntrinsicArgumentKind.MapKey when kind.Name == "Map" && baseType.TypeArguments.Count == 2
+                    => baseType.TypeArguments[0],
+                IntrinsicArgumentKind.MapValue when kind.Name == "Map" && baseType.TypeArguments.Count == 2
+                    => baseType.TypeArguments[1],
+                _ => null,
+            };
+            var argument = ExpressionTypes.ResolveBoundType(
+                call.Arguments[i], site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+            if (slot is null || argument is null || analysis.ValueFitsSlot(argument, slot)) continue;
+
+            var position = expected.Count > 1 ? $" at position {i + 1}" : string.Empty;
+            var requirement = expected[i].Kind switch
+            {
+                IntrinsicArgumentKind.MapKey => $"a key of type `{slot.Type.Format()}`{position}",
+                IntrinsicArgumentKind.MapValue => $"a value of type `{slot.Type.Format()}`{position}",
+                IntrinsicArgumentKind.Element => $"an element of type `{slot.Type.Format()}`{position}",
+                _ => $"{ScalarSlotFit.Describe(slot.Type.Name)} argument{position}",
+            };
+            var written = call.Arguments[i] is IfExpr or MatchExpr or TableExpr
+                ? ExpressionTypes.DescribeInput(call.Arguments[i])
+                : TrulicExpressionFormatter.Format(call.Arguments[i]);
+            var end = call.Arguments[i].End;
+            var start = call.Arguments[i].Location;
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.IntrinsicArgumentType,
+                $"`{member.MemberName}` on a `{kind.Name}` takes {requirement}, and `{written}` has type "
+                    + $"`{argument.Type.Format()}`.",
+                DiagnosticSeverity.Error,
+                start)
+            {
+                Length = end is not null && start.Line == end.Line
+                    ? Math.Max(1, end.Column - start.Column)
                     : 1,
             });
         }

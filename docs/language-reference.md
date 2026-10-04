@@ -2819,12 +2819,9 @@ copy with one key replaced or inserted, and `keys`/`values` read it back as a
 order, so a key and its value stay aligned when read as two projections.
 
 A map's key test is `containsKey`. `contains` is the ELEMENT test, and a map's
-element is an ENTRY, so `m.contains(k)` over a key does not type — the host
-refuses it, because the rule of §3.12 reads the receiver's type and not the
-argument's. The two members are apart because a map holds pairs: `contains`
-alone would have to say whether it means the key or the entry, and
-`containsKey` says which. Write `containsKey` for a key; `contains` takes an
-entry, which a map lambda is where you get one.
+element is an ENTRY, which no Trulic type names, so a `Map` does not carry
+`contains`: `m.contains(k)` is **`TRULIC2122`**, and the message names the
+migration to `containsKey` (#1099).
 
 Every map key and every one-argument `sort` selector result must be orderable.
 Built-in runtime scalars are orderable except
@@ -2967,10 +2964,16 @@ so an intrinsic on one is `TRULIC2122`; any other member is `TRULIC2123`.
 whose type this table does not give it to is **TRULIC2122**, at the call, naming
 the receiver's type and what that type does carry — so `m.add(1)` over a `Map`
 is refused in Trulic vocabulary rather than reaching the host compiler as
-CS1061. The rule reads the RECEIVER and not the argument, so a member the host
-resolves for one argument shape and not another is carried here and the wrong
-shape stays the host's: `m.contains(entry)` binds over a map and
-`m.contains(key)` is CS1929. Two receivers have their own codes for the same
+CS1061. **An argument has the type the member takes on that receiver.** A
+member that takes an argument and no callback states its argument types per
+receiver kind, and an argument that does not fit them is **`TRULIC2132`**
+(error, non-overridable), naming the member, the receiver kind, the type it
+takes and the type it was given: `s.contains(1)` over a `String` is `` `contains`
+on a `String` takes a `String` argument, and `1` has type `Integer` ``. A list
+element, a map key and a map value take the receiver's own type arguments.
+`add` over an `Instant`, a `DateTime`, a `Time` or a `Duration` takes a
+`Duration` here; a member of the time table (§3.1), such as `in`, has its
+argument judged by **`TRULIC2113`**. Two receivers have their own codes for the same
 mistake: a `Bytes`
 receiver is **TRULIC2118** (§3.1), and the CALL spelling of a time member on any
 receiver is **TRULIC2111**, each naming what this code cannot. The column is
@@ -3013,7 +3016,8 @@ no union at all.
 `firstOrNone`, `filter`, `sort`, `map`, `min` and `max`; on a `Map`, `head`,
 `firstOrNone` and `reverse`, on a value and on a path. Each one gives a
 character, an entry or a host sequence of them, or hands a character to its
-callback. The other walks on those two receivers still give a host value or hand
+callback. A `Map` takes no `contains` either, because its argument would be an
+entry (#1099). The other walks on those two receivers still give a host value or hand
 the callback one, as the paragraphs above say (#1103 records the gap). Over a
 `List`, `head` and `firstOrNone` give an `Option` of the element, so the member
 after one is judged over that `Option`.
@@ -3029,7 +3033,7 @@ after one is judged over that `Option`.
 | `atEarlier` | DateTime | The EARLIER instant a civil label could name in an explicit `Zone` → `Instant`; total, and equal to `atLater` wherever the label is neither skipped nor ambiguous (ADR-0029) |
 | `atLater` | DateTime | The LATER instant a civil label could name in an explicit `Zone` → `Instant`; total, and the mirror of `atEarlier` (ADR-0029) |
 | `calendarDurationUntil` | Date / DateTime | The span of whole months and left-over days from the receiver to the argument → `CalendarDuration`; the span `plusClamping` takes the receiver to the argument's DATE by — a span carries no time of day, so a `DateTime` round trip keeps the receiver's clock (ADR-0029) |
-| `contains` | Bytes / List / Map / String | Element-membership test (List) / entry-membership test (Map — a key is `containsKey`, §3.9.6) / ordinal substring test (String, §3.1.2) / byte-membership test (Bytes) → `Boolean` |
+| `contains` | Bytes / List / String | Element-membership test (List) / ordinal substring test (String, §3.1.2) / byte-membership test (Bytes) → `Boolean`; a `Map` tests a key with `containsKey` (§3.9.6) |
 | `containsKey` | Map | Key-presence test → `Boolean` |
 | `count` | List / Map / String | Number of elements matching a predicate → `Integer` |
 | `daysUntil` | Date | The count of calendar days from the receiver to the argument → `Integer`; total and exact, negative when the argument is earlier, and the proof tier discharges it (ADR-0029) |

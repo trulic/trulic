@@ -15,6 +15,8 @@ internal enum IntrinsicArgumentKind
 {
     Exact,
     MapKey,
+    MapValue,
+    Element,
 }
 
 internal enum IntrinsicResultKind
@@ -191,6 +193,8 @@ internal static class IntrinsicCallSignatures
         {
             IntrinsicArgumentKind.Exact => analysis.BuiltInType(argument.Type!, new SourceLocation(0, 0)),
             IntrinsicArgumentKind.MapKey => receiver?.MapKey,
+            IntrinsicArgumentKind.MapValue => receiver?.MapValue,
+            IntrinsicArgumentKind.Element => receiver?.Element,
             _ => null,
         }).ToList();
 
@@ -201,6 +205,26 @@ internal static class IntrinsicCallSignatures
         && type.TypeArguments.Count == arity
             ? type.TypeArguments
             : null;
+
+    /// <summary>
+    /// The argument types <paramref name="member"/> takes on a receiver of
+    /// <paramref name="kind"/>, from the policy keyed by both, or null when the
+    /// member takes no argument there or a callback.
+    /// </summary>
+    public static IReadOnlyList<IntrinsicArgument>? ArgumentsOf(string kind, string member) =>
+        Policy.IntrinsicCallPolicyFunctions.ArgumentsOf(kind, member) is
+            Policy.ArgumentLookup.Variants.Found found
+                ? found.Value.Select(FromPolicy).ToList()
+                : null;
+
+    private static IntrinsicArgument FromPolicy(Policy.ArgumentContract argument) => argument switch
+    {
+        Policy.ArgumentContract.Variants.Exact exact => new IntrinsicArgument(IntrinsicArgumentKind.Exact, exact.TypeName),
+        Policy.ArgumentContract.Variants.MapKey => new IntrinsicArgument(IntrinsicArgumentKind.MapKey),
+        Policy.ArgumentContract.Variants.MapValue => new IntrinsicArgument(IntrinsicArgumentKind.MapValue),
+        Policy.ArgumentContract.Variants.Element => new IntrinsicArgument(IntrinsicArgumentKind.Element),
+        _ => throw new InvalidOperationException("Unknown intrinsic argument contract."),
+    };
 
     public static CollectionOperationContract? CollectionOperation(string name) =>
         Policy.IntrinsicCallPolicyFunctions.CollectionOperationOf(name) is
@@ -242,12 +266,7 @@ internal static class IntrinsicCallSignatures
             Policy.ReceiverContract.Variants.MapReceiver => (IntrinsicReceiverKind.Map, "Map<K, V>"),
             _ => throw new InvalidOperationException("Unknown intrinsic receiver contract."),
         };
-        var arguments = policy.Arguments.Select(argument => argument switch
-        {
-            Policy.ArgumentContract.Variants.Exact exact => new IntrinsicArgument(IntrinsicArgumentKind.Exact, exact.TypeName),
-            Policy.ArgumentContract.Variants.MapKey => new IntrinsicArgument(IntrinsicArgumentKind.MapKey),
-            _ => throw new InvalidOperationException("Unknown intrinsic argument contract."),
-        }).ToList();
+        var arguments = policy.Arguments.Select(FromPolicy).ToList();
         var (resultKind, resultType) = policy.Returns switch
         {
             Policy.ResultContract.Variants.Exact exact => (IntrinsicResultKind.Exact, exact.TypeName),
