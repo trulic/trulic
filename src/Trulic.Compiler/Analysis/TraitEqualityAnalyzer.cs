@@ -260,6 +260,10 @@ public static class TraitEqualityAnalyzer
                     Walk(input, scope, table, diagnostics);
                 foreach (var row in tableExpr.Rows)
                 {
+                    // A cell is evaluated in the enclosing scope, before its
+                    // row binds anything.
+                    foreach (var pattern in row.Patterns)
+                        Walk(pattern, scope, table, diagnostics);
                     var rowScope = new Dictionary<string, string>(scope, System.StringComparer.Ordinal);
                     for (var i = 0; i < row.Patterns.Count; i++)
                         BindArmPattern(row.Patterns[i], i < unions.Count ? unions[i] : null, rowScope);
@@ -302,9 +306,7 @@ public static class TraitEqualityAnalyzer
     /// </summary>
     private static void BindArmPattern(AstNode pattern, UnionDecl? union, Dictionary<string, string> armScope)
     {
-        var bindings = new HashSet<string>(System.StringComparer.Ordinal);
-        CollectPatternBindings(pattern, bindings);
-        foreach (var name in bindings)
+        foreach (var name in Binding.ExpressionTypes.ArmBoundNames(pattern))
             armScope.Remove(name);
 
         if (union is null)
@@ -331,43 +333,6 @@ public static class TraitEqualityAnalyzer
                         && variant.Fields.FirstOrDefault(f => f.Name == fa.Path[0]) is { } field)
                         armScope[id.Name] = field.Type.Name;
                 break;
-        }
-    }
-
-    /// <summary>
-    /// Collects the names a match-arm pattern binds: the argument identifiers of a
-    /// constructor pattern (<c>Just(x)</c>) and the value identifiers of a
-    /// named-record destructuring pattern (<c>E.V { Field: x }</c>), recursing
-    /// through nested patterns. A bare identifier in pattern position is a variant
-    /// name, not a binding, so it is not collected.
-    /// </summary>
-    private static void CollectPatternBindings(AstNode pattern, HashSet<string> names)
-    {
-        switch (pattern)
-        {
-            case CallExpr call:
-                foreach (var arg in call.Arguments)
-                    CollectBindingOperand(arg, names);
-                break;
-            case ConstructExpr ctor:
-                foreach (var assignment in ctor.Assignments)
-                    if (assignment is FieldAssignment fa)
-                        CollectBindingOperand(fa.Value, names);
-                break;
-        }
-    }
-
-    private static void CollectBindingOperand(AstNode operand, HashSet<string> names)
-    {
-        if (operand is IdentifierExpr id)
-        {
-            if (id.Name != "_")
-                names.Add(id.Name);
-        }
-        else
-        {
-            // A nested pattern (e.g. `Just(Some(x))`) binds through recursion.
-            CollectPatternBindings(operand, names);
         }
     }
 

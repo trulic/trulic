@@ -710,6 +710,70 @@ public class TraitConformanceIssue397Tests
         Assert.Equal(11, diag.Location.Line);
     }
 
+    // A row's pattern cells are evaluated in the enclosing scope, so a trait
+    // comparison in a cell is still flagged.
+    [Fact]
+    public void EqualityOnTraitTypedOperand_InATableRowPatternCell_ProducesTRULIC2079()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+            trait Auditable {
+              Recorded: Integer
+            }
+            pure F(flag: Boolean, a: Auditable): Integer {
+              return table (flag) {
+                (a == a) => 1
+                (_) => 2
+              };
+            }
+            """);
+
+        var diag = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+        Assert.Equal(7, diag.Location.Line);
+    }
+
+    // The control: a match arm pattern is not walked. A comparison in a
+    // pattern is a non-constant pattern, which #880 owns.
+    [Fact]
+    public void EqualityOnTraitTypedOperand_InAMatchArmPattern_IsNotWalked()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+            trait Auditable {
+              Recorded: Integer
+            }
+            pure F(flag: Boolean, a: Auditable): Integer {
+              return match flag {
+                a == a => 1
+                _ => 2
+              };
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+
+    // `Some(x)` binds `x` as every other payload pattern does, so it shadows an
+    // outer trait-typed `x` in a row and in an arm. Typing a `Some` payload as a
+    // trait (a missed TRULIC2079) is #1121.
+    [Theory]
+    [InlineData("table (o) {\n    (Some(x)) => x == x\n    (_) => false\n  }")]
+    [InlineData("match o {\n    Some(x) => x == x\n    _ => false\n  }")]
+    public void EqualityOnSomeBinding_ShadowingATraitTypedName_NotFlagged(string body)
+    {
+        var diagnostics = Analyze($$"""
+            module Test.Eq
+            trait Auditable {
+              Recorded: Integer
+            }
+            pure F(o: Option<Integer>, x: Auditable): Boolean {
+              return {{body}};
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+
     [Theory]
     [InlineData("Holds(Value: Integer)", "x: Auditable")]
     [InlineData("Holds(Value: Integer)", "y: Integer")]
