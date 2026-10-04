@@ -2987,7 +2987,7 @@ and an integer literal there takes the type of its slot (§3): `xs.add(1)` over
 a `List<Int32>` is legal. A `Duration` literal is not target-typed at an
 argument, because the lowering of an argument does not parse a string, so
 `at.add("PT1H")` is `TRULIC2132`; pass a `Duration` value
-(`probes/1082-a-duration-literal-at-an-argument`).
+(#1115, `probes/1082-a-duration-literal-at-an-argument`).
 `add` over an `Instant`, a `DateTime`, a `Time` or a `Duration` takes a
 `Duration` here; a member of the time table (§3.1), such as `in`, has its
 argument judged by **`TRULIC2113`**. Two receivers have their own codes for the same
