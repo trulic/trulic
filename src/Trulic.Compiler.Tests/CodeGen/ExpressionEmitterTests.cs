@@ -45,7 +45,7 @@ public class ExpressionEmitterTests
     [InlineData(new[] { "Subject", "Sample", "Label", "length" },
         "global::Trulic.Runtime.TrulicString.Length(Subject.Sample.Label)")]
     [InlineData(new[] { "Subject", "Sample", "Label", "reverse" },
-        "global::Trulic.Runtime.TrulicList.From(Subject.Sample.Label.Reverse())")]
+        "global::Trulic.Runtime.TrulicSequence.Reverse(Subject.Sample.Label)")]
     public void EverySegmentOfAPath_LowersAsAMemberAccess(string[] parts, string expected)
     {
         Assert.Equal(expected, ExpressionEmitter.Emit(new QualifiedIdentifierExpr(parts, new SourceLocation(1, 1))));
@@ -53,14 +53,15 @@ public class ExpressionEmitterTests
 
     /// <summary>
     /// The call form of a zero-argument intrinsic at the end of a path lowers
-    /// as its parenless form does, as <c>s.head()</c> does on a value (#1036).
+    /// as its parenless form does, as <c>s.reverse()</c> does on a value
+    /// (#1036). <c>head</c> and <c>firstOrNone</c> have a signature (#1081),
+    /// so they lower from the binder's receiver type, which this altitude does
+    /// not have; <c>PathSegmentLoweringTests</c> runs their call form.
     /// </summary>
     [Theory]
-    [InlineData("Subject.Sample.Label.head")]
-    [InlineData("Subject.Sample.Label.firstOrNone")]
     [InlineData("Subject.Sample.Label.reverse")]
     [InlineData("Subject.Sample.Label.length")]
-    [InlineData("Zone.Utc.text.head")]
+    [InlineData("Zone.Utc.text.reverse")]
     public void TheCallFormOfAZeroArityMemberOnAPath_LowersAsItsParenlessForm(string path)
     {
         static string Normalised(string emitted) =>
@@ -662,6 +663,14 @@ public class ExpressionEmitterTests
         Assert.DoesNotContain(".containsKey(", code);
     }
 
+    /// <summary>The whole lowering of <c>items.head()</c> and
+    /// <c>items.firstOrNone()</c>: the receiver is evaluated once, and LINQ is
+    /// called statically, so a user <c>First</c> or <c>Any</c> cannot capture
+    /// the call (#1102).</summary>
+    private const string OptionWrappedFirst =
+        "return (items is var __seq0 && global::System.Linq.Enumerable.Any(__seq0) "
+        + "? global::Trulic.Runtime.Option.Some(global::System.Linq.Enumerable.First(__seq0)) : default);";
+
     [Fact]
     public void Head_EmitsOptionWrappedFirst_EvaluatesReceiverOnce()
     {
@@ -675,11 +684,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("is var __seq0", code);
-        Assert.Contains("__seq0.Any()", code);
-        Assert.Contains("Option.Some(__seq0.First())", code);
-        Assert.Contains("default", code);
-        Assert.DoesNotContain("Option.None<", code);
+        Assert.Equal(OptionWrappedFirst, Assert.Single(code.Split('\n'), line => line.Contains("__seq")).Trim());
     }
 
     [Fact]
@@ -695,10 +700,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("is var __seq0", code);
-        Assert.Contains("__seq0.Any()", code);
-        Assert.Contains("Option.Some(__seq0.First())", code);
-        Assert.Contains("default", code);
+        Assert.Equal(OptionWrappedFirst, Assert.Single(code.Split('\n'), line => line.Contains("__seq")).Trim());
     }
 
     // =========================================================================

@@ -2413,6 +2413,9 @@ public static class ExpressionEmitter
     {
         Native,
         Materialized,
+        // A runtime helper whose overloads dispatch by the receiver's C# type,
+        // so a `String` keeps its type where a collection gives a `List`.
+        Sequence,
         Scalar,
         Option,
         Case,
@@ -2448,9 +2451,9 @@ public static class ExpressionEmitter
         new(".map", ".Select", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
         new(".filter", ".Where", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
         new(".sort", ".TrulicSortBy", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
-        new(".take", ".TrulicTake", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
-        new(".drop", ".TrulicDrop", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
-        new(".reverse", ".Reverse", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
+        new(".take", "Take", MemberLoweringRoute.Sequence, MemberContractOwner.CollectionOperation),
+        new(".drop", "Drop", MemberLoweringRoute.Sequence, MemberContractOwner.CollectionOperation),
+        new(".reverse", "Reverse", MemberLoweringRoute.Sequence, MemberContractOwner.CollectionOperation),
         new(".keys", ".TrulicKeys", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
         new(".values", ".TrulicValues", MemberLoweringRoute.Materialized, MemberContractOwner.CollectionOperation),
         new(".fold", ".Aggregate", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
@@ -2461,8 +2464,15 @@ public static class ExpressionEmitter
         new(".all", ".All", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
         new(".forall", ".All", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
         new(".every", ".All", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
-        new(".head", ".First", MemberLoweringRoute.Option, MemberContractOwner.Other),
-        new(".firstOrNone", ".First", MemberLoweringRoute.Option, MemberContractOwner.Other),
+        // The runtime's own aggregates (#750): a whole-number total is the
+        // 64-bit checked `Integer`, and an extremum's key orders as `sort`
+        // orders it.
+        new(".sum", ".TrulicSum", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
+        new(".count", ".TrulicCount", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
+        new(".min", ".TrulicMinBy", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
+        new(".max", ".TrulicMaxBy", MemberLoweringRoute.Scalar, MemberContractOwner.CollectionOperation),
+        new(".head", ".First", MemberLoweringRoute.Option, MemberContractOwner.IntrinsicSignature),
+        new(".firstOrNone", ".First", MemberLoweringRoute.Option, MemberContractOwner.IntrinsicSignature),
         new(".last", ".Last", MemberLoweringRoute.Option, MemberContractOwner.IntrinsicSignature),
         new(".toLower", "ToLower", MemberLoweringRoute.Case, MemberContractOwner.Other),
         new(".toUpper", "ToUpper", MemberLoweringRoute.Case, MemberContractOwner.Other),
@@ -2649,6 +2659,7 @@ public static class ExpressionEmitter
     private static bool RequiresCollectionContract(MemberLowering lowering) =>
         lowering.ContractOwner == MemberContractOwner.CollectionOperation
         || lowering.Route is MemberLoweringRoute.Materialized
+            or MemberLoweringRoute.Sequence
             or MemberLoweringRoute.Scalar
             or MemberLoweringRoute.Split;
 
@@ -2685,6 +2696,7 @@ public static class ExpressionEmitter
 
     private static string EmitCall(CallExpr call, string? foldSeedWidth = null)
     {
+        foldSeedWidth ??= BoundFoldWidth(call);
         // The compile-time constructors — total, bounded companions to the
         // `[...]` literal (`List.Repeat(item, count)` builds a count-sized list)
         // and the literal-argument-only `Bytes` decoders (runtime/partial
@@ -2771,7 +2783,7 @@ public static class ExpressionEmitter
         }
         var args = string.Join(", ", call.Arguments.Select(Emit));
 
-        if (TypedIntrinsicName(call.Target) is not null)
+        if (TypedIntrinsicName(call.Target) is { } typed && !LoweredBeforeTheirSignature.Contains(typed))
             return EmitDeclaredCall(call, target, args);
 
         if (TryEmitMemberIntrinsic(target, args, call.Arguments, foldSeedWidth) is { } memberIntrinsic)
@@ -2820,6 +2832,10 @@ public static class ExpressionEmitter
                         : $"{obj}{lowering.HostMember}({args})";
                     return $"{EmittedTypeNames.TrulicList}.From({call})";
                 }
+                case MemberLoweringRoute.Sequence:
+                    return string.IsNullOrEmpty(args)
+                        ? $"{EmittedTypeNames.TrulicSequence}.{lowering.HostMember}({obj})"
+                        : $"{EmittedTypeNames.TrulicSequence}.{lowering.HostMember}({obj}, {args})";
                 case MemberLoweringRoute.Scalar:
                 {
                     var scalarArgs = lowering.HostMember == ".Aggregate"
@@ -2831,8 +2847,7 @@ public static class ExpressionEmitter
                 }
                 case MemberLoweringRoute.Option:
                 {
-                    var seq = NextSeqTemp();
-                    return $"({obj} is var {seq} && {seq}.Any() ? {EmittedTypeNames.Option}.Some({seq}{lowering.HostMember}()) : default)";
+                    return EmitOptionWrapped(obj, lowering.HostMember!.TrimStart('.'));
                 }
                 case MemberLoweringRoute.Case:
                     return $"{EmittedTypeNames.TrulicCase}.{lowering.HostMember}((string)({obj}), {args})";
@@ -2878,7 +2893,9 @@ public static class ExpressionEmitter
         {
             var target = value + "." + operation.Name;
             var emittedArguments = string.Join(", ", arguments.Select(Emit));
-            return TryEmitMemberIntrinsic(target, emittedArguments, arguments, foldSeedWidth)
+            return TryEmitMemberIntrinsic(
+                       target, emittedArguments, arguments,
+                       foldSeedWidth)
                 ?? throw new InvalidOperationException("Unknown collection operation.");
         }
         var args = arguments.Select((argument, index) =>
@@ -2888,13 +2905,37 @@ public static class ExpressionEmitter
             "startsWith" => $"{EmittedTypeNames.TrulicString}.StartsWith({value}, {args[0]})",
             "endsWith" => $"{EmittedTypeNames.TrulicString}.EndsWith({value}, {args[0]})",
             "slice" => $"{EmittedTypeNames.TrulicString}.Slice({value}, {args[0]}, {args[1]})",
-            "last" => EmitOptionWrapped(value, ".Last"),
+            "head" or "firstOrNone" => EmitOptionWrapped(value, "First"),
+            "last" => EmitOptionWrapped(value, "Last"),
             "distinct" => $"{value}.Distinct()",
             "remove" => $"{value}.Remove({args[0]})",
             "flatten" => EmitFlatten(value, operation.ElementAliasHops),
             _ => throw new InvalidOperationException("Unknown intrinsic operation."),
         };
     }
+
+    /// <summary>
+    /// The C# width of an untargeted fold's integer-literal seed: the
+    /// accumulator the binder gives the call
+    /// (<see cref="Analysis.Binding.ExpressionTypes.FoldAccumulator"/>), or
+    /// null where it gives none. A targeted fold takes its slot's width in
+    /// <see cref="EmitCoerced"/> instead (#1083).
+    /// </summary>
+    private static string? BoundFoldWidth(CallExpr call) =>
+        call.Target is MemberAccessExpr or QualifiedIdentifierExpr
+        && call.Arguments.Count == 2
+        && IsIntegerLiteralShaped(call.Arguments[0])
+        && SourceTypeOf(call)?.Identity is Analysis.BoundTypeIdentity.BuiltIn accumulator
+            ? FoldWidth(accumulator.Name)
+            : null;
+
+    /// <summary>The C# width a fold accumulates at for a built-in numeric
+    /// scalar, or null for any other type. The same set as the targeted width
+    /// in <see cref="EmitCoerced"/>.</summary>
+    private static string? FoldWidth(string typeName) =>
+        typeName is "Integer" or "Int64" or "Int32" or "Decimal"
+            ? CommonEmitter.MapType(typeName)
+            : null;
 
     private static string EmitIntrinsicArgument(
         AstNode argument, Analysis.BoundTypeConversion conversion)
@@ -2913,10 +2954,17 @@ public static class ExpressionEmitter
             ? resolved
             : null;
 
+    /// <summary>
+    /// The optional first or last element of a sequence. The LINQ calls are
+    /// STATIC, so a user function named <c>Any</c>, <c>First</c> or
+    /// <c>Last</c>, which is emitted as an extension method, cannot capture
+    /// them (#1102).
+    /// </summary>
     private static string EmitOptionWrapped(string receiver, string method)
     {
         var sequence = NextSeqTemp();
-        return $"({receiver} is var {sequence} && {sequence}.Any() ? {EmittedTypeNames.Option}.Some({sequence}{method}()) : default)";
+        return $"({receiver} is var {sequence} && global::System.Linq.Enumerable.Any({sequence}) "
+            + $"? {EmittedTypeNames.Option}.Some(global::System.Linq.Enumerable.{method}({sequence})) : default)";
     }
 
     private static string EmitFlatten(string receiver, int elementAliasHops)
@@ -3077,11 +3125,25 @@ public static class ExpressionEmitter
     {
         if (IntrinsicOperationOf(ma) is { } operation)
             return EmitIntrinsicOperation(operation, ma.Object, []);
+        // A member with a signature whose receiver the binder cannot type
+        // (`m.map(f).head`, a host sequence) keeps the suffix lowering it had
+        // before the signature existed (#1102).
         var target = $"{EmitReceiver(ma.Object)}.{ma.MemberName}";
-        if (Analysis.IntrinsicCallSignatures.Named(ma.MemberName).Count > 0)
+        if (Analysis.IntrinsicCallSignatures.Named(ma.MemberName).Count > 0
+            && !LoweredBeforeTheirSignature.Contains(ma.MemberName))
             return target;
         return TryEmitMemberIntrinsic(target, "", [], null) ?? target;
     }
+
+    /// <summary>
+    /// The members that lowered through the suffix table before the policy
+    /// gave them a signature (#1081). Over a receiver the binder cannot type
+    /// (<c>m.map(f).head</c>, a host sequence) they keep that lowering, so a
+    /// program that compiled before still compiles (#1102). A member that had
+    /// its signature first stays verbatim there, and the host refuses it.
+    /// </summary>
+    internal static readonly HashSet<string> LoweredBeforeTheirSignature =
+        new(StringComparer.Ordinal) { "head", "firstOrNone" };
 
     private static string? TypedIntrinsicName(AstNode target)
     {
@@ -3924,12 +3986,8 @@ public static class ExpressionEmitter
 
     // An integer literal, seen through numeric negation — the same shapes
     // ManifestEmitter.LiteralCastType classifies (322cbf0's precedent).
-    private static bool IsIntegerLiteralShaped(AstNode element) => element switch
-    {
-        LiteralExpr { Kind: LiteralKind.Integer } => true,
-        UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.Integer } } => true,
-        _ => false,
-    };
+    private static bool IsIntegerLiteralShaped(AstNode element) =>
+        Analysis.Binding.ExpressionTypes.IsIntegerLiteralSeed(element);
 
     /// <summary>
     /// Maps a Trulic rounding-mode keyword to its <c>TrulicRounding</c> enum

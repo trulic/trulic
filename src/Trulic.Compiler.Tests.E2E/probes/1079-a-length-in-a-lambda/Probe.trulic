@@ -1,10 +1,9 @@
 module Probe
 
 rationale {
-  `length` lowers to `TrulicString.Length`, which returns a C# int. In a
-  lambda the host infers the element type from that int, so the mapped list
-  is a list of int where the declared `List<Integer>` is a list of long
-  (CS0029) (review of #1079).
+  `length` lowers to `TrulicString.Length`. In a lambda the host infers the
+  element type of the mapped list from that result, so the result must be a
+  C# long, the type of `Integer`, for the list to be a `List<Integer>` (#1083).
 }
 
 pure Lengths(xs: List<String>): List<Integer>

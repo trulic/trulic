@@ -81,6 +81,22 @@ pure Lookup(name: String): SignatureLookup
       RequiresDeclaredEquality: false,
       Mutation: MutationContract.ReplaceWithHead,
     })
+    ("head") == SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.ListReceiver,
+      Arguments: [],
+      Returns: ResultContract.OptionOfElement,
+      AllowsProperty: true,
+      RequiresDeclaredEquality: false,
+      Mutation: MutationContract.ReplaceMember("last"),
+    })
+    ("firstOrNone") == SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.ListReceiver,
+      Arguments: [],
+      Returns: ResultContract.OptionOfElement,
+      AllowsProperty: true,
+      RequiresDeclaredEquality: false,
+      Mutation: MutationContract.ReplaceMember("last"),
+    })
     ("distinct") == SignatureLookup.Found(IntrinsicSignature {
       Receiver: ReceiverContract.ListReceiver,
       Arguments: [],
@@ -141,6 +157,22 @@ pure Lookup(name: String): SignatureLookup
       RequiresDeclaredEquality: false,
       Mutation: MutationContract.ReplaceWithHead,
     })
+    "head" => SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.ListReceiver,
+      Arguments: [],
+      Returns: ResultContract.OptionOfElement,
+      AllowsProperty: true,
+      RequiresDeclaredEquality: false,
+      Mutation: MutationContract.ReplaceMember("last"),
+    })
+    "firstOrNone" => SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.ListReceiver,
+      Arguments: [],
+      Returns: ResultContract.OptionOfElement,
+      AllowsProperty: true,
+      RequiresDeclaredEquality: false,
+      Mutation: MutationContract.ReplaceMember("last"),
+    })
     "distinct" => SignatureLookup.Found(IntrinsicSignature {
       Receiver: ReceiverContract.ListReceiver,
       Arguments: [],
@@ -174,6 +206,7 @@ union CollectionReceiverContract {
   MapReceiver
   StringReceiver
   ListOrMapReceiver
+  ListOrStringReceiver
 }
 
 union CallbackContract {
@@ -192,6 +225,9 @@ union CollectionResultContract {
   FoldSeed(ArgumentIndex: Integer)
   ReduceElement
   BooleanResult
+  IntegerResult
+  NumericSelector(ArgumentIndex: Integer)
+  ElementOption
 }
 
 shape CollectionOperationContract {
@@ -238,21 +274,21 @@ pure CollectionOperationOf(name: String): CollectionOperationLookup
       AllowsProperty: false,
     })
     ("take") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.ListReceiver,
+      Receiver: CollectionReceiverContract.ListOrStringReceiver,
       Arity: 1,
       Callback: CallbackContract.NoCallback,
       Returns: CollectionResultContract.ReceiverResult,
       AllowsProperty: false,
     })
     ("drop") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.ListReceiver,
+      Receiver: CollectionReceiverContract.ListOrStringReceiver,
       Arity: 1,
       Callback: CallbackContract.NoCallback,
       Returns: CollectionResultContract.ReceiverResult,
       AllowsProperty: false,
     })
     ("reverse") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.ListReceiver,
+      Receiver: CollectionReceiverContract.ListOrStringReceiver,
       Arity: 0,
       Callback: CallbackContract.NoCallback,
       Returns: CollectionResultContract.ReceiverResult,
@@ -349,6 +385,34 @@ pure CollectionOperationOf(name: String): CollectionOperationLookup
       Returns: CollectionResultContract.BooleanResult,
       AllowsProperty: false,
     })
+    ("sum") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.ListReceiver,
+      Arity: 1,
+      Callback: CallbackContract.Element(0),
+      Returns: CollectionResultContract.NumericSelector(0),
+      AllowsProperty: false,
+    })
+    ("count") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.ListReceiver,
+      Arity: 1,
+      Callback: CallbackContract.Element(0),
+      Returns: CollectionResultContract.IntegerResult,
+      AllowsProperty: false,
+    })
+    ("min") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.ListReceiver,
+      Arity: 1,
+      Callback: CallbackContract.Element(0),
+      Returns: CollectionResultContract.ElementOption,
+      AllowsProperty: false,
+    })
+    ("max") == CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.ListReceiver,
+      Arity: 1,
+      Callback: CallbackContract.Element(0),
+      Returns: CollectionResultContract.ElementOption,
+      AllowsProperty: false,
+    })
     ("last") == CollectionOperationLookup.Unknown
   }
 {
@@ -382,21 +446,21 @@ pure CollectionOperationOf(name: String): CollectionOperationLookup
       AllowsProperty: false,
     })
     "take" => CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.ListReceiver,
+      Receiver: CollectionReceiverContract.ListOrStringReceiver,
       Arity: 1,
       Callback: CallbackContract.NoCallback,
       Returns: CollectionResultContract.ReceiverResult,
       AllowsProperty: false,
     })
     "drop" => CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.ListReceiver,
+      Receiver: CollectionReceiverContract.ListOrStringReceiver,
       Arity: 1,
       Callback: CallbackContract.NoCallback,
       Returns: CollectionResultContract.ReceiverResult,
       AllowsProperty: false,
     })
     "reverse" => CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.ListReceiver,
+      Receiver: CollectionReceiverContract.ListOrStringReceiver,
       Arity: 0,
       Callback: CallbackContract.NoCallback,
       Returns: CollectionResultContract.ReceiverResult,
@@ -491,6 +555,34 @@ pure CollectionOperationOf(name: String): CollectionOperationLookup
       Arity: 1,
       Callback: CallbackContract.Element(0),
       Returns: CollectionResultContract.BooleanResult,
+      AllowsProperty: false,
+    })
+    "sum" => CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.ListReceiver,
+      Arity: 1,
+      Callback: CallbackContract.Element(0),
+      Returns: CollectionResultContract.NumericSelector(0),
+      AllowsProperty: false,
+    })
+    "count" => CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.ListReceiver,
+      Arity: 1,
+      Callback: CallbackContract.Element(0),
+      Returns: CollectionResultContract.IntegerResult,
+      AllowsProperty: false,
+    })
+    "min" => CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.ListReceiver,
+      Arity: 1,
+      Callback: CallbackContract.Element(0),
+      Returns: CollectionResultContract.ElementOption,
+      AllowsProperty: false,
+    })
+    "max" => CollectionOperationLookup.Found(CollectionOperationContract {
+      Receiver: CollectionReceiverContract.ListReceiver,
+      Arity: 1,
+      Callback: CallbackContract.Element(0),
+      Returns: CollectionResultContract.ElementOption,
       AllowsProperty: false,
     })
     _ => CollectionOperationLookup.Unknown

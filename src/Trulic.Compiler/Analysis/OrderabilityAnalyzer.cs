@@ -239,7 +239,9 @@ internal static class OrderabilityAnalyzer
         foreach (var site in BoundSites.CollectMemberOperations(root, analysis, node => node is CallExpr))
         {
             var attempt = IntrinsicOperations.Resolve(site, analysis);
-            if (attempt?.Member.MemberName != "sort" || attempt.Arguments.Count != 1
+            // `min` and `max` order their key as `sort` does (#750), so the
+            // same rule judges it.
+            if (attempt?.Member.MemberName is not ("sort" or "min" or "max") || attempt.Arguments.Count != 1
                 || attempt.Arguments[0] is not LambdaExpr selector
                 || attempt.ResolvedCollectionReceiver?.Element is not { } element
                 || ExpressionTypes.CollectionLambdaResult(selector, element, site, analysis) is not { } key)
@@ -248,7 +250,9 @@ internal static class OrderabilityAnalyzer
             if (result.IsOrderable) continue;
             diagnostics.Add(Diagnostic(
                 DiagnosticCodes.UnorderableKey,
-                $"Sort key `{key.Type.Format()}` is not orderable: {result.Reason}.",
+                attempt.Member.MemberName == "sort"
+                    ? $"Sort key `{key.Type.Format()}` is not orderable: {result.Reason}."
+                    : $"`{attempt.Member.MemberName}` key `{key.Type.Format()}` is not orderable: {result.Reason}.",
                 selector));
         }
     }

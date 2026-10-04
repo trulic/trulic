@@ -1,0 +1,17 @@
+module Probe
+
+rationale {
+  `min` over a `Map` gives an optional host entry, which no Trulic type names,
+  and a member on it passes analysis. The host refuses `keys` on it (CS1061).
+  #1098 refuses a fixed list of members on a `Map`; `min` and its siblings
+  stay outside it (#1103).
+}
+
+pure Use(m: Map<String, Integer>): Boolean
+  verify "u" {
+    (Map<String, Integer> { "a": 1 }) == true
+  }
+{
+  let x = m.min(kv => 1);
+  return x.keys.length > 0;
+}

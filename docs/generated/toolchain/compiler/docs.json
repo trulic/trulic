@@ -388,6 +388,9 @@
             },
             {
               "name": "ListOrMapReceiver"
+            },
+            {
+              "name": "ListOrStringReceiver"
             }
           ]
         },
@@ -468,6 +471,21 @@
             },
             {
               "name": "BooleanResult"
+            },
+            {
+              "name": "IntegerResult"
+            },
+            {
+              "name": "NumericSelector",
+              "fields": [
+                {
+                  "name": "ArgumentIndex",
+                  "type": "Integer"
+                }
+              ]
+            },
+            {
+              "name": "ElementOption"
             }
           ]
         },
@@ -606,6 +624,24 @@
                 },
                 {
                   "inputs": [
+                    "\"head\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember(\"last\") })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"firstOrNone\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember(\"last\") })"
+                  }
+                },
+                {
+                  "inputs": [
                     "\"distinct\""
                   ],
                   "expected": {
@@ -701,7 +737,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrStringReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })"
                   }
                 },
                 {
@@ -710,7 +746,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrStringReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })"
                   }
                 },
                 {
@@ -719,7 +755,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: true })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrStringReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: true })"
                   }
                 },
                 {
@@ -837,6 +873,42 @@
                   "expected": {
                     "kind": "equality",
                     "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"sum\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.NumericSelector(0), AllowsProperty: false })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"count\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.IntegerResult, AllowsProperty: false })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"min\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ElementOption, AllowsProperty: false })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"max\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ElementOption, AllowsProperty: false })"
                   }
                 },
                 {

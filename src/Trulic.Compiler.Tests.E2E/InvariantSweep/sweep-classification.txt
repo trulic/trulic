@@ -25,6 +25,9 @@ member/contains/constructor-path | rejected [TRULIC2120]
 member/containsKey/bound-value | rejected [TRULIC2122]
 member/containsKey/call-result | rejected [TRULIC2122]
 member/containsKey/constructor-path | rejected [TRULIC2122]
+member/count/bound-value | rejected [TRULIC2120]
+member/count/call-result | rejected [TRULIC2120]
+member/count/constructor-path | rejected [TRULIC2120]
 member/daysUntil/bound-value | rejected [TRULIC2122]
 member/daysUntil/call-result | rejected [TRULIC2122]
 member/daysUntil/constructor-path | rejected [TRULIC2122]
@@ -43,12 +46,12 @@ member/every/constructor-path | rejected [TRULIC2120]
 member/exists/bound-value | rejected [TRULIC2120]
 member/exists/call-result | rejected [TRULIC2120]
 member/exists/constructor-path | rejected [TRULIC2120]
-member/filter/bound-value | rejected [TRULIC2120]
-member/filter/call-result | rejected [TRULIC2120]
-member/filter/constructor-path | rejected [TRULIC2120]
-member/firstOrNone/bound-value | clean
-member/firstOrNone/call-result | clean
-member/firstOrNone/constructor-path | clean
+member/filter/bound-value | rejected [TRULIC2122]
+member/filter/call-result | rejected [TRULIC2122]
+member/filter/constructor-path | rejected [TRULIC2122]
+member/firstOrNone/bound-value | rejected [TRULIC2122]
+member/firstOrNone/call-result | rejected [TRULIC2122]
+member/firstOrNone/constructor-path | rejected [TRULIC2122]
 member/flatten/bound-value | rejected [TRULIC2122]
 member/flatten/call-result | rejected [TRULIC2122]
 member/flatten/constructor-path | rejected [TRULIC2122]
@@ -61,9 +64,9 @@ member/forall/constructor-path | rejected [TRULIC2120]
 member/get/bound-value | rejected [TRULIC2122]
 member/get/call-result | rejected [TRULIC2122]
 member/get/constructor-path | rejected [TRULIC2122]
-member/head/bound-value | clean
-member/head/call-result | clean
-member/head/constructor-path | clean
+member/head/bound-value | rejected [TRULIC2122]
+member/head/call-result | rejected [TRULIC2122]
+member/head/constructor-path | rejected [TRULIC2122]
 member/in/bound-value | rejected [TRULIC2122]
 member/in/call-result | rejected [TRULIC2122]
 member/in/constructor-path | rejected [TRULIC2122]
@@ -76,9 +79,15 @@ member/last/constructor-path | rejected [TRULIC2122]
 member/length/bound-value | clean
 member/length/call-result | clean
 member/length/constructor-path | clean
-member/map/bound-value | rejected [TRULIC2120]
-member/map/call-result | rejected [TRULIC2120]
-member/map/constructor-path | rejected [TRULIC2120]
+member/map/bound-value | rejected [TRULIC2122]
+member/map/call-result | rejected [TRULIC2122]
+member/map/constructor-path | rejected [TRULIC2122]
+member/max/bound-value | rejected [TRULIC2122]
+member/max/call-result | rejected [TRULIC2122]
+member/max/constructor-path | rejected [TRULIC2122]
+member/min/bound-value | rejected [TRULIC2122]
+member/min/call-result | rejected [TRULIC2122]
+member/min/constructor-path | rejected [TRULIC2122]
 member/plus/bound-value | rejected [TRULIC2122]
 member/plus/call-result | rejected [TRULIC2122]
 member/plus/constructor-path | rejected [TRULIC2122]
@@ -103,15 +112,18 @@ member/slice/constructor-path | rejected [TRULIC2120]
 member/some/bound-value | rejected [TRULIC2120]
 member/some/call-result | rejected [TRULIC2120]
 member/some/constructor-path | rejected [TRULIC2120]
-member/sort/bound-value | rejected [TRULIC2120]
-member/sort/call-result | rejected [TRULIC2120]
-member/sort/constructor-path | rejected [TRULIC2120]
+member/sort/bound-value | rejected [TRULIC2122]
+member/sort/call-result | rejected [TRULIC2122]
+member/sort/constructor-path | rejected [TRULIC2122]
 member/split/bound-value | rejected [TRULIC2120]
 member/split/call-result | rejected [TRULIC2120]
 member/split/constructor-path | rejected [TRULIC2120]
 member/startsWith/bound-value | rejected [TRULIC2120]
 member/startsWith/call-result | rejected [TRULIC2120]
 member/startsWith/constructor-path | rejected [TRULIC2120]
+member/sum/bound-value | rejected [TRULIC2120]
+member/sum/call-result | rejected [TRULIC2120]
+member/sum/constructor-path | rejected [TRULIC2120]
 member/take/bound-value | rejected [TRULIC2120]
 member/take/call-result | rejected [TRULIC2120]
 member/take/constructor-path | rejected [TRULIC2120]
@@ -374,6 +386,7 @@ runtime/InvalidStateError | clean
 runtime/Locale | rejected [TRULIC2003]
 runtime/ParseError | clean
 runtime/ParseResult | clean
+runtime/TrulicAggregate | clean
 runtime/TrulicBytes | clean
 runtime/TrulicCalendar | clean
 runtime/TrulicCase | clean
@@ -388,6 +401,7 @@ runtime/TrulicMath | clean
 runtime/TrulicOrdering | clean
 runtime/TrulicRender | clean
 runtime/TrulicRounding | clean
+runtime/TrulicSequence | clean
 runtime/TrulicSort | clean
 runtime/TrulicString | clean
 runtime/TrulicTagAttribute | clean

@@ -71,6 +71,11 @@ public class TransitionFieldPathTests
         // type, so `Phase.Open` keeps the static reading.
         ["Color Color variant"] = "Phase == Phase.Open",
         ["Color Color variant construction"] = "Mark == Mark.Tagged(Level)",
+        // Color Color: `Bytes: Bytes`. `Empty` is a built-in value of the
+        // field's own type, so `Bytes.Empty` keeps the static reading on a
+        // longer path too (#1094), beside the field read itself.
+        ["Color Color built-in value"] = "Bytes.Empty.length < Bytes.length",
+        ["Color Color built-in value, rendered"] = "Uuid.Empty.text != Uuid.text",
         // The other half of the Color Color rule: `Gate` names a visible union
         // that declares `Open`, but the field `Gate: Lever` has another type,
         // so the path is a member path and roots on the field.
@@ -207,6 +212,8 @@ public class TransitionFieldPathTests
               Level: Integer
               Cutoff: Integer
               Ok: Boolean
+              Bytes: Bytes
+              Uuid: Uuid
 
               example Hi {
                 Id: 1
@@ -221,6 +228,8 @@ public class TransitionFieldPathTests
                 Level: 3
                 Cutoff: 1
                 Ok: false
+                Bytes: Bytes.FromHex("0102")
+                Uuid: Uuid("6f9619ff-8b86-d011-b42d-00cf4fc964ff")
               }
 
               example Lo {
@@ -236,6 +245,8 @@ public class TransitionFieldPathTests
                 Level: 1
                 Cutoff: 5
                 Ok: true
+                Bytes: Bytes.Empty
+                Uuid: Uuid.Empty
               }
 
               transitions on Stage {
@@ -340,6 +351,53 @@ public class TransitionFieldPathTests
             .ToList();
 
         Assert.Equal(derived, covered);
+    }
+
+    /// <summary>
+    /// A field <c>Bytes: Bytes</c> or <c>Uuid: Uuid</c> assigned the built-in
+    /// value of its own type in a <c>with</c> keeps the static reading, as a
+    /// longer path does (#1094). The value reading was CS0176.
+    /// </summary>
+    [Fact]
+    public void AColorColorFieldAssignedItsBuiltInValue_ReadsTheType()
+    {
+        var outcome = InvariantClassifier.ClassifySources(
+            [("Cell.trulic", """
+                module Test.ColorColorValueField
+
+                union Stage {
+                  Idle
+                  Live
+                }
+
+                shape Doc {
+                  Stage: Stage
+                  Bytes: Bytes
+                  Uuid: Uuid
+                  N: Integer
+
+                  example Full {
+                    Stage: Stage.Idle
+                    Bytes: Bytes.FromHex("0102")
+                    Uuid: Uuid("6f9619ff-8b86-d011-b42d-00cf4fc964ff")
+                    N: 0
+                  }
+
+                  transitions on Stage {
+                    Go() {
+                      Idle => Live
+                        with { Bytes: Bytes.Empty, Uuid: Uuid.Empty, N: Bytes.Empty.length + Bytes.length }
+                    }
+
+                    verify "go" {
+                      Go(Doc.Full) is { Bytes: Bytes.Empty, Uuid: Uuid.Empty, N: 2 }
+                    }
+                  }
+                }
+                """)]);
+
+        Assert.Equal("clean", outcome.Status);
+        Assert.Empty(outcome.DiagnosticCodes);
     }
 
     /// <summary>

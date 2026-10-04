@@ -105,6 +105,7 @@ internal sealed class ModuleAnalysis
 
     internal ModuleDecl Module => _module;
     private readonly IReadOnlyDictionary<string, ModuleDecl> _moduleLookup;
+    private ImportBindings? _importBindings;
     private readonly IReadOnlyDictionary<TypeRef, ModuleDecl> _typeScopes;
     private readonly IReadOnlyDictionary<TypeRef, BoundTypeIdentity.TypeParameter> _typeParameters;
     private readonly Dictionary<TypeRef, BoundType> _boundTypes =
@@ -1663,6 +1664,66 @@ internal sealed class ModuleAnalysis
         WalkAliases(type) is { Base: { } baseType } walk
             ? new ResolvedBoundType(type, baseType, walk.Path)
             : null;
+
+    /// <summary>
+    /// The type a variant pattern's QUALIFIER names in this module: the owner
+    /// segment of <c>Owner.Variant</c> or <c>Owner.Variants.Variant</c>, bound
+    /// in the module its prefix binds (<c>L.Owner.Variant</c>) or, with no
+    /// prefix, in this module's own scope. Null for an unqualified pattern
+    /// and for a spelling that binds nothing here.
+    /// </summary>
+    public BoundType? BindPatternQualifier(AstNode pattern)
+    {
+        if (Binding.ExpressionTypes.PatternUnionOwner(pattern) is not { } owner)
+            return null;
+        var scope = _module;
+        if (Binding.ExpressionTypes.PatternOwnerPrefix(pattern) is { } prefix)
+        {
+            _importBindings ??= ImportBindings.For(_module, _moduleLookup);
+            if (_importBindings.Bind(prefix, owner) is not { } declaring
+                || !_moduleLookup.TryGetValue(declaring, out scope))
+            {
+                return null;
+            }
+        }
+        return BindType(TypeRef.Simple(owner, pattern.Location), scope);
+    }
+
+    /// <summary>
+    /// Whether a qualified variant pattern names the union declared as
+    /// <paramref name="unionName"/> in <paramref name="declaringModule"/>.
+    /// Identity is the declaration, module and name, reached through any alias
+    /// the qualifier spells, so a same-named union of another module does not
+    /// qualify. A null <paramref name="declaringModule"/> compares the name
+    /// only, as <see cref="VariantDomain.SameAs"/> does.
+    /// <para>
+    /// An owner segment with no module prefix that binds NOTHING here — the
+    /// union reached through an imported alias, field or call whose own name
+    /// the module does not import — cannot name a competing declaration, so it
+    /// names the union at that position when the names agree.
+    /// </para>
+    /// </summary>
+    public bool PatternQualifierNames(AstNode pattern, string unionName, string? declaringModule)
+    {
+        if (BindPatternQualifier(pattern) is not { } qualifier)
+        {
+            return Binding.ExpressionTypes.PatternOwnerPrefix(pattern) is null
+                   && string.Equals(
+                       Binding.ExpressionTypes.PatternUnionOwner(pattern), unionName, StringComparison.Ordinal);
+        }
+        if (ResolveBaseType(qualifier)?.Base.Identity is not { } identity)
+            return false;
+        var (module, name) = identity switch
+        {
+            BoundTypeIdentity.Declared declared => (declared.ModuleName, declared.Name),
+            BoundTypeIdentity.BuiltIn builtIn => (VariantDomains.BuiltInModule, builtIn.Name),
+            _ => (null, null),
+        };
+        return name is not null
+               && string.Equals(name, unionName, StringComparison.Ordinal)
+               && (declaringModule is null
+                   || string.Equals(module, declaringModule, StringComparison.Ordinal));
+    }
 
     /// <summary>
     /// The alias cycle through <paramref name="alias"/>, a declaration of the

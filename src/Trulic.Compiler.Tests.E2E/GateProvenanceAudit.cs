@@ -438,6 +438,10 @@ internal static class GateProvenanceAudit
                 Derived, "CommittedAdrs_EachClaimTheirOwnNumber",
                 "the population is every Markdown file under docs/adr/, read from the directory",
                 Owner.Filling("docs/adr/")),
+            ["AggregateIntrinsicsE2ETests"] = new(
+                NoClaim, "",
+                "one aggregate per test, each asserting the value it returns over its own "
+                + "emitted program"),
             ["AliasChainCoercionE2ETests"] = new(
                 Unowned, "EveryPositionAndDepth_AnalysesCleanAndCompiles",
                 "the lowered-position axis is a short array inside Grid(). The positions that "
@@ -787,6 +791,9 @@ internal static class GateProvenanceAudit
             ["ForeignVariantValueE2ETests"] = new(
                 NoClaim, "",
                 "the corrected module and the offending one, for one diagnostic"),
+            ["FoldAccumulatorTests"] = new(
+                NoClaim, "",
+                "ten fixtures, each its own program run end to end: one per accumulator case the binder's fold rule distinguishes (seed kind, slot, element width, Decimal callback) and one refusal"),
             ["FormatterIdempotenceTests"] = new(
                 Derived, "Format_IsIdempotent",
                 "every module under examples/ and stdlib/, read from those directories",
@@ -997,6 +1004,11 @@ internal static class GateProvenanceAudit
             ["NonLocalTypeQualificationPreparationTests"] = new(
                 NoClaim, "",
                 "focused regression fixtures, each over its own import, framework, or alias route"),
+            ["QualifiedPatternHeadIdentityE2ETests"] = new(
+                StatedUnowned, "TheGrids_AreTheFullCrosses",
+                "the route, depth, spelling and site axes are hand-kept; the route axis is the "
+                + "qualifier spellings the reference lists plus the alias rule and the "
+                + "unimported union, and the class names the cells the language cannot spell"),
             ["QualifiedRejectingCallE2ETests"] = new(
                 Unowned, "EveryCallSpelling_EmitsCompilableCSharp",
                 "the import forms and the hosts are hand-kept. A call spelling reaches emit "

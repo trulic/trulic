@@ -194,12 +194,32 @@ public static class IntrinsicCallAnalyzer
                 CheckCollatedSort(site, analysis, attempt, diagnostics);
             return;
         }
-        if (named.Count == 0) return;
-
+        // A byte string's members are TRULIC2118's to refuse (BytesMembers),
+        // so nothing here reports a second time at the same site.
         var receiver = attempt.Receiver;
         if (receiver is not null
             && analysis.ResolveBaseType(receiver)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Bytes" })
         {
+            return;
+        }
+
+        if (named.Count == 0)
+        {
+            // A collection operation has no named signature, so its arity and
+            // its callback's result are judged here (#750). The host would
+            // refuse both too, as a missing overload naming a delegate type;
+            // this names the member and what it takes. Only a receiver the
+            // policy models is judged: a wrong receiver is not an arity
+            // mistake, and this rule does not send the author after one.
+            if (attempt.Called && attempt.CollectionContract is { } contract
+                && attempt.ResolvedCollectionReceiver is not null
+                && !IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, analysis))
+            {
+                if (!IntrinsicCallSignatures.Accepts(contract, arguments.Count))
+                    Add($"`{member.MemberName}` takes {contract.Arity} {Arguments(contract.Arity)}, and this call passes {arguments.Count}.");
+                else
+                    CheckCallbackResult(site, analysis, attempt, diagnostics);
+            }
             return;
         }
 
@@ -293,6 +313,55 @@ public static class IntrinsicCallAnalyzer
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.IntrinsicCallTypeMismatch,
             message,
+            DiagnosticSeverity.Error,
+            site.Node.Location)
+        {
+            Length = end is not null && site.Node.Location.Line == end.Line
+                ? Math.Max(1, end.Column - site.Node.Location.Column)
+                : 1,
+        });
+    }
+
+    /// <summary>
+    /// The members whose one callback is a predicate: the host binds it to a
+    /// <c>Func&lt;T, bool&gt;</c>, so a result that is no <c>Boolean</c> fails
+    /// there. <c>count</c> joins the predicates it already shares the contract with (#750).
+    /// </summary>
+    private static readonly HashSet<string> PredicateMembers =
+        new(StringComparer.Ordinal) { "filter", "any", "exists", "some", "all", "forall", "every", "count" };
+
+    /// <summary>
+    /// Refuses a <c>sum</c> whose selector returns no number, and a predicate
+    /// member whose callback returns no <c>Boolean</c> (#750). The host would
+    /// refuse both too, as a missing overload naming a delegate type; this
+    /// names the callback and what it returns. A callback the binder cannot
+    /// type is left alone, because the decline is not a finding.
+    /// </summary>
+    private static void CheckCallbackResult(
+        BoundSite site,
+        ModuleAnalysis analysis,
+        IntrinsicOperations.Attempt attempt,
+        List<Diagnostic> diagnostics)
+    {
+        var name = attempt.Member.MemberName;
+        var predicate = PredicateMembers.Contains(name);
+        if (!predicate && name != "sum") return;
+        if (attempt.ResolvedCollectionReceiver?.Element is not { } element
+            || attempt.Arguments[0] is not LambdaExpr callback
+            || ExpressionTypes.CollectionLambdaResult(callback, element, site, analysis) is not { } returned)
+        {
+            return;
+        }
+        var fits = predicate
+            ? analysis.ResolveBaseType(returned)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Boolean" }
+            : ExpressionTypes.SumWidth(returned, analysis) is not null;
+        if (fits) return;
+        var requirement = predicate ? "a predicate that returns `Boolean`" : "a selector that returns a number";
+        var end = site.Node.End;
+        diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.IntrinsicCallTypeMismatch,
+            $"`{name}` requires {requirement}, and "
+            + $"`{callback.Parameter} => {TrulicExpressionFormatter.Format(callback.Body)}` returns `{returned.Type.Format()}`.",
             DiagnosticSeverity.Error,
             site.Node.Location)
         {

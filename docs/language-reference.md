@@ -142,8 +142,8 @@ Finance.Common.Rates.Bracket.Low   // full module path
 
 The segments after the head are a type, a variant, or a member, each resolved by
 its own rules; a head that resolves to nothing at all is `TRULIC2002`. A member
-segment reads the same at any position and from any root: `Subject.Sample.Label.head`
-and `Zone.Utc.text.length` lower as `s.head` and `s.text.length` do on a value,
+segment reads the same at any position and from any root: `Subject.Sample.Items.head`
+and `Zone.Utc.text.length` lower as `xs.head` and `s.text.length` do on a value,
 and a member the path's type does not carry is `TRULIC2122`. The bound
 head tells a **member path** from a module-qualified reference —
 `Contact.Email.length` reads identically whether `Contact` is a field or an
@@ -888,7 +888,15 @@ construction field, an `example` value, a `verify` row input and a transition
 | `Int64`, `Integer` | each other, and `Decimal` |
 
 Nothing else fits, and two cases are worth naming. `Integer` does **not** fit an
-`Int32` slot: narrowing is never implicit here. `DateTime` does not fit an
+`Int32` slot: narrowing is never implicit here. A count is an `Integer` too, so
+`s.length`, `xs.length()`, `xs.count(p)` and `s.length + 1` at an `Int32` slot
+are `TRULIC2115`; declare the slot `Integer`. Arithmetic is judged where every
+operand is a number: an integer literal takes the other operand's type, and the
+result is the wider operand. A `fold` accumulates at its seed's type, and an
+integer-literal seed takes the slot the fold fills, as the literal would. With
+no slot it is an `Integer`, or a `Decimal` when the callback gives one. So
+`xs.fold(0, acc => x => acc + x)` over a `List<Int32>` fits an `Int32` slot, and
+over a `List<Integer>` it is `TRULIC2115` there. `DateTime` does not fit an
 `Instant` slot, and that one is the reason this rule is a soundness floor rather
 than a better error message — the host defines an implicit conversion between
 them that reads the machine's zone, so the value COMPILED and its ticks moved.
@@ -2833,7 +2841,8 @@ verify "Process Order" {
 ```
 
 **List<T> (Collections):** the operations are the intrinsic members of §3.12.
-`fold` is the aggregation idiom.
+`sum`, `count`, `min` and `max` are the aggregates; `fold` is the general form
+for an accumulator none of them names.
 
 A list literal preserves one owned element type when all elements agree.
 An `Integer` and a `Decimal` infer `Decimal` in either order. Other known
@@ -2847,7 +2856,10 @@ elements remain untyped, and nested containers do not widen recursively.
 let orders: List<Order> = [Order.Draft, Order.Confirmed]
 let emails = orders.map(o => o.CustomerEmail)
 let draftOrders = orders.filter(o => o.Status == OrderStatus.Draft)
-let totalItems = orders.map(o => o.Items.length).fold(0, acc => n => acc + n)
+let totalItems = orders.sum(o => o.Items.length)
+let largeOrders = orders.count(o => o.Items.length > 10)
+let newest = orders.max(o => o.PlacedAt)   // Returns Option<Order> — None when empty
+let totalWeight = weights.fold(0.0, acc => w => acc + w)  // the general form: a seed and a curried accumulator
 
 // Accessing elements
 let first = orders.head()   // Returns Option<Order>
@@ -2882,8 +2894,8 @@ Built-in runtime scalars are orderable except
 in declaration order. A union orders its variants in declaration order, then
 its payload fields recursively. Every nested field must be orderable. Entities,
 traits, `List`, `Option`, `Map`, and `Result` are not orderable. Analysis reports
-TRULIC2125 at the map key or sort selector and names the first unsupported
-leaf. A generic type is judged with its concrete arguments; a bare type
+TRULIC2125 at the map key or the `sort`, `min` or `max` selector and names the
+first unsupported leaf. A generic type is judged with its concrete arguments; a bare type
 parameter has no ordering constraint and is refused. A map literal accepts a
 key expression because the explicit `Map<K, V>` constructor resolves it as a
 key, not a shape field.
@@ -3000,9 +3012,11 @@ nominally distinct. `distinct` refuses an element type for which §3.7.5 does
 not declare equality.
 
 The one-argument `sort(key)` selector result follows the recursive orderability
-rule in §3.9.6. Analysis reports TRULIC2125 at an unsupported selector. The
-`sort(key, Collation)` overload instead requires a `String` selector and uses
-the supplied linguistic order.
+rule in §3.9.6, and so does the key of `min` and `max`. Analysis reports
+TRULIC2125 at an unsupported selector. The `sort(key, Collation)` overload
+instead requires a `String` selector and uses the supplied linguistic order.
+A `sum` selector must return a number; analysis reports TRULIC2120 at one that
+does not.
 
 A `Zone` written as a `Zone.` path is the one receiver this table does not
 describe. `text` renders a zone. Every other member here is `TRULIC2110` on
@@ -3039,12 +3053,14 @@ An alias is judged by the type it refines, and the intrinsic refusal names both
 gives to all three of `List`, `Map` and `String` walks a sequence, and it works
 on the latter two because a string is a sequence of code units and a map a
 sequence of entries. `length` is the one exception: it COUNTS a sequence into an
-`Integer` rather than walking one. What a walk hands back on those two receivers
-is **a host sequence, not a Trulic value**: `s.map(f)` yields a sequence of code
-units and `m.filter(p)` a sequence of entries, and no Trulic type names either,
-so such a result can be bound with `let` and passed on but cannot be declared as
-a field, a parameter or a return type. Reach for them on a `List`, whose results
-this language can name.
+`Integer` rather than walking one. `take`, `drop` and `reverse` are the other
+exceptions on a `String`: each gives a `String`, counted in code points as
+`length` counts it, so `"UTC".take(1)` is `"U"`. What any other walk hands back
+on those two receivers is **a host sequence, not a Trulic value**: `m.filter(p)`
+yields a sequence of entries, and no Trulic type names it, so such a result can
+be bound with `let` and passed on but cannot be declared as a field, a parameter
+or a return type. Reach for them on a `List`, whose results this language can
+name.
 
 **And a callback over one of them has no Trulic value to match on.** A
 `Map` hands its lambda an ENTRY, which the paragraph above says no Trulic
@@ -3056,6 +3072,15 @@ parameter, qualifies its arms and runs. A `List` callback types from the
 element and was never in question. The sibling code `TRULIC2100` covers a
 variant a subject’s union does not declare; this one covers a subject with
 no union at all.
+
+**`TRULIC2122` refuses ten of these members.** On a `String` it refuses `head`,
+`firstOrNone`, `filter`, `sort`, `map`, `min` and `max`; on a `Map`, `head`,
+`firstOrNone` and `reverse`, on a value and on a path. Each one gives a
+character, an entry or a host sequence of them, or hands a character to its
+callback. The other walks on those two receivers still give a host value or hand
+the callback one, as the paragraphs above say (#1103 records the gap). Over a
+`List`, `head` and `firstOrNone` give an `Option` of the element, so the member
+after one is judged over that `Option`.
 
 <!-- BEGIN GENERATED: intrinsic-members (IntrinsicReferenceTableTests) -->
 
@@ -3070,36 +3095,40 @@ no union at all.
 | `calendarDurationUntil` | Date / DateTime | The span of whole months and left-over days from the receiver to the argument → `CalendarDuration`; the span `plusClamping` takes the receiver to the argument's DATE by — a span carries no time of day, so a `DateTime` round trip keeps the receiver's clock (ADR-0029) |
 | `contains` | Bytes / List / Map / String | Element-membership test (List) / entry-membership test (Map — a key is `containsKey`, §3.9.6) / ordinal substring test (String, §3.1.2) / byte-membership test (Bytes) → `Boolean` |
 | `containsKey` | Map | Key-presence test → `Boolean` |
+| `count` | List / Map / String | Number of elements matching a predicate → `Integer` |
 | `daysUntil` | Date | The count of calendar days from the receiver to the argument → `Integer`; total and exact, negative when the argument is earlier, and the proof tier discharges it (ADR-0029) |
 | `distinct` | List | Keep the first of each element under declared equality (§3.7.5), in first-occurrence order → `List<T>`; written `x.distinct()` |
-| `drop` | Bytes / List / Map / String | Every element, or byte, after the first `n` → the receiver's own type for a `List` and a `Bytes`, a host sequence elsewhere; total — a count past the length keeps none, a non-positive one keeps all |
+| `drop` | Bytes / List / Map / String | Every element, or byte, after the first `n` → the receiver's own type for a `List`, a `Bytes` and a `String` (counted in code points), a host sequence for a `Map`; total — a count past the length keeps none, a non-positive one keeps all |
 | `endsWith` | String | Ordinal suffix test → `Boolean`; an empty suffix matches (§3.1.2) |
 | `every` | List / Map / String | Alias of `all` |
 | `exists` | List / Map / String | Alias of `any` |
-| `filter` | List / Map / String | Keep elements matching a predicate → a sequence |
-| `firstOrNone` | List / Map / String | Alias of `head` |
+| `filter` | List / Map | Keep elements matching a predicate → a sequence |
+| `firstOrNone` | List | Alias of `head` |
 | `flatten` | List | Collapse exactly one level in outer-then-inner order → `List<T>`; terminates by the finite outer and inner lengths |
 | `fold` | List / Map / String | Left fold with a seed → scalar |
 | `forall` | List / Map / String | Alias of `all` |
 | `get` | Bytes / List / Map | Look up an index / key / byte position → `Option<T>` / `Option<V>` / `Option<Byte>` |
-| `head` | List / Map / String | First element → `Option<T>` over a `List`, a host optional elsewhere |
+| `head` | List | First element → `Option<T>` |
 | `in` | Instant | The civil label an instant carries in an explicit `Zone` → `DateTime`; total, and the components then hang off `Date` and `Time` (ADR-0029) |
 | `keys` | Map | The keys, in ascending key order → `List<K>`; string keys by code point (§3.1.2) |
 | `last` | List | Final element → `Option<T>`; an empty list returns `None` |
 | `length` | Bytes / List / Map / String | Code-point count (String, §3.1.2) / element count (List) / entry count (Map) / byte count (Bytes) → `Integer`; written `x.length` or `x.length()` |
-| `map` | List / Map / String | Transform each element → a sequence of results |
+| `map` | List / Map | Transform each element → a sequence of results |
+| `max` | List / Map | The first element with the highest key → `Option<T>` over a `List`, a host optional over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
+| `min` | List / Map | The first element with the lowest key → `Option<T>` over a `List`, a host optional over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
 | `plus` | Date / DateTime | The calendar day a `CalendarDuration` shifts the receiver to → the receiver's own type; months first and days after, and it REJECTS `NoSuchDayInMonth` when the shifted month is shorter than the day the receiver names (ADR-0029) |
 | `plusClamping` | Date / DateTime | The same shift with a missing day taken back to the last day the shifted month has → the receiver's own type; total, so 31 January plus one month is 28 or 29 February (ADR-0029) |
 | `reduce` | List / Map / String | Left fold without a seed → scalar |
 | `remove` | Map | Remove a key from a new map; an absent key returns an equal map and remaining keys keep ascending order |
-| `reverse` | Bytes / List / Map / String | Elements, or bytes, in the opposite order → the receiver's own type for a `List` and a `Bytes`, a host sequence elsewhere; composes with `sort` for descending rank, which a negated key cannot give a `String` or `Date` |
+| `reverse` | Bytes / List / String | Elements, or bytes, in the opposite order → the receiver's own type (a `String` counted in code points); composes with `sort` for descending rank, which a negated key cannot give a `String` or `Date` |
 | `set` | List / Map | Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts |
 | `slice` | String | At most `count` code points from `start` → `String`; both bounds clamp (§3.1.2) |
 | `some` | List / Map / String | Alias of `any` |
-| `sort` | List / Map / String | Stable ascending order by a key selector → a sequence; string keys by code point, while `sort(key, Collation)` uses the supplied linguistic order (§3.1.2, ADR-0034) |
+| `sort` | List / Map | Stable ascending order by a key selector → a sequence; string keys by code point, while `sort(key, Collation)` uses the supplied linguistic order (§3.1.2, ADR-0034) |
 | `split` | String | Split on an ordinal separator; keeps empty parts (§3.1.2). The result is a host string array, which no `List<String>` slot accepts — bind it with `let` or index it (§3.1.2) |
 | `startsWith` | String | Ordinal prefix test → `Boolean`; an empty prefix matches (§3.1.2) |
-| `take` | Bytes / List / Map / String | First `n` elements, or bytes → the receiver's own type for a `List` and a `Bytes`, a host sequence elsewhere; total — a count past the length keeps all of it, a non-positive one keeps none |
+| `sum` | List / Map / String | Total of a numeric selector → `Integer` for a whole-number selector, `Decimal` for a decimal one; an empty sequence totals to zero, and an `Integer` total overflows as `Integer` arithmetic does (§3.11) |
+| `take` | Bytes / List / Map / String | First `n` elements, or bytes → the receiver's own type for a `List`, a `Bytes` and a `String` (counted in code points), a host sequence for a `Map`; total — a count past the length keeps all of it, a non-positive one keeps none |
 | `text` | Any value | Invariant rendering → `String`, a function of the value alone (§3.1.2); written `x.text` or `x.text()` |
 | `toLower` | String | Lowercase mapping under an explicit `Locale` → `String`; a case mapping, not a case fold (§3.1.2) |
 | `toUpper` | String | Uppercase mapping under an explicit `Locale` → `String`; a case mapping, not a case fold (§3.1.2) |
@@ -3113,13 +3142,29 @@ both return the first element as an `Option`.
 `last` has no second alias. `flatten` removes one level and does not add a
 `flatMap` operation. `distinct` uses the explicit call form `x.distinct()`.
 
+**Aggregates.** `sum`, `count`, `min` and `max` each take one selector and
+need no seed. `sum` totals the selector into `Integer` for a whole-number
+selector of any width and into `Decimal` for a decimal one; an alias totals as
+its base, and a selector that returns no number is refused (TRULIC2120). A
+`count` predicate returns `Boolean`, as a `filter` predicate does, and analysis
+reports TRULIC2120 at one that does not, as it does at a call that passes the
+wrong number of arguments to any collection member. An empty sequence sums and
+counts to zero. `min` and `max` return the first
+element whose key is lowest or highest, as `Option<T>`: `None` when the
+sequence is empty, and the first of equal keys in sequence order. The key
+orders as a `sort` key does — a `String` key by code point (§3.1.2) — and
+analysis reports TRULIC2125 at an unorderable key. A `proof` or `conjecture`
+that reaches an aggregate is refused by name, as one that reaches `fold` is
+(§6.9.2).
+
 **Count-driven construction**: `List.Repeat(item, count)` builds a list of `count` copies of `item` (empty for a non-positive count) — the bounded companion to the `[...]` literal when the length is a runtime value, e.g. equal allocation weights. `List.Repeat(item, 0)` also serves as the typed empty seed for a `.fold`, since a bare `[]` cannot infer its element type.
 
 ## 3.13 Iteration (Bounded)
 
 Iteration is expressed through the bounded collection intrinsics (§3.12) —
-`map`, `filter`, `fold`, `reduce`, and the bounded truncations `take`, `drop`
-and `reverse` — which terminate by collection length, plus the compiler-
+`map`, `filter`, `fold`, `reduce`, the aggregates `sum`, `count`, `min` and
+`max`, and the bounded truncations `take`, `drop` and `reverse` — which
+terminate by collection length, plus the compiler-
 controlled folds of `projections` and `transitions`. Unbounded
 `while` loops do not exist, so every iteration is tied to a known size and every
 function provably terminates (§4).
@@ -3128,8 +3173,8 @@ function provably terminates (§4).
 sequence or none of it, and a non-positive count keeps none or all. Neither can
 produce a defect, so both fit the termination argument above with no new proof
 obligation. §3.12's table is the authority on which receivers carry them; on a
-`List` and a `Bytes` the result is the receiver's own type, and on a `String` or
-a `Map` it is a host sequence that no Trulic type names, which §3.12 states.
+`List`, a `Bytes` and a `String` the result is the receiver's own type, and on a
+`Map` it is a host sequence that no Trulic type names, which §3.12 states.
 
 ## 3.14 Projections (Verified Read Models)
 
@@ -4068,7 +4113,7 @@ match evt {                    // evt: Ev
 }
 ```
 
-The arm can never match, so the branch is dead in a way the tiers cannot see through: the verification tier types `amount` from `Other` (an `Integer`, though `Ev.Bumped` carries a `String`) and reports a green `Verified` for an obligation no execution reaches. It is refused with `TRULIC2098` (error, non-overridable), naming the variant, the union it belongs to, and the subject's union. A qualifier naming a shape or an alias rather than a union is left alone.
+The arm can never match, so the branch is dead in a way the tiers cannot see through: the verification tier types `amount` from `Other` (an `Integer`, though `Ev.Bumped` carries a `String`) and reports a green `Verified` for an obligation no execution reaches. It is refused with `TRULIC2098` (error, non-overridable), naming the variant, the union it belongs to, and the subject's union. A qualifier names a union **declaration** in the module that writes it: a module prefix (`L.Other.Bumped`) selects the module, and a type alias names the union it renames. A qualifier naming a shape, or an alias of a type that is not a union, is left alone. A qualifier with no module prefix that names nothing in the module that writes it — the union reached through an imported alias, field or call, its own name not imported — names the union at that position when the names agree. A variant pattern nested in a destructuring pattern is judged the same way, against the declared type of the payload field it sits in, read in the module that declared that field: in `Holds(Inner.Box(r))` and `Holds(Inner.Empty)`, `Inner` must name the union of `Holds`'s field, not merely a union with that name. The nested head is judged only under an outer head that is bare or names the subject's union.
 
 **A pattern from no union at all.** The sibling case is a pattern naming a variant *nothing* declares — a typo, or a variant that was renamed:
 
@@ -4087,7 +4132,7 @@ match s {                      // s: Shape
 
 This arm is equally dead, and codegen lowered the name verbatim, so the author saw only a raw host error over generated code they never wrote. It is refused with `TRULIC2100` (error, non-overridable), naming the pattern and the union it answers to: its own qualifier when it carries one, the subject's union when it is bare. The two codes **partition** the space of patterns the subject's union does not declare — a name some visible union declares is `TRULIC2098`, a name none declares is `TRULIC2100` — so exactly one fires per pattern and neither ever states an ownership claim that is not backed by a declaration.
 
-Both fire only where the subject's union is **positively typed** — the analyzer never infers the subject's union from the arm names. An **alias over a union** does pin: the alias renames the union, so its subject admits exactly that union's variants, and the chain is walked to reach them (the same resolution the value rule below uses). The subject pins through the same propagation the totality rule above uses — a call result by the callee's declared return type, a `let` by its annotation or its initializer's type. Where it genuinely does not pin — an unresolved nested return type, an ambiguous callee, or a `let` whose initializer is itself untypeable — the arm stays undiagnosed and the program reaches the host compiler with the same error the codes exist to replace; for `TRULIC2098` that gap has an extra cost, because the rule is a *gate* rather than a repair and the verification tier still types the bindings from the pattern's own qualifier.
+Both fire only where the subject's union is **positively typed** — the analyzer never infers the subject's union from the arm names. An **alias over a union** does pin: the alias renames the union, so its subject admits exactly that union's variants, and the chain is walked to reach them (the same resolution the value rule below uses). The subject pins through the same propagation the totality rule above uses — a call result by the callee's declared return type, a `let` by its annotation or its initializer's type. Where it genuinely does not pin — an unresolved nested return type, an ambiguous callee, a callee whose return type name means a different declaration in the calling module (`probes/680-unpinned-subject-same-named-qualified-head`), or a `let` whose initializer is itself untypeable — the arm stays undiagnosed and the program reaches the host compiler with the same error the codes exist to replace; for `TRULIC2098` that gap has an extra cost, because the rule is a *gate* rather than a repair and the verification tier still types the bindings from the pattern's own qualifier.
 
 **Identity is the declaration, not the name.** A qualifier resolves in the module that writes it, while an alias-typed subject resolves in the module that declared the alias, so the two can reach *different* unions that share a simple name — a dependency's `Status` reached through an alias, and an unrelated `Status` imported from elsewhere. Both codes compare declaring module plus name, so such an arm is refused rather than mistaken for a match on the subject's own union, and both unions are then written module-qualified: re-qualifying cannot help when the spelling is already right and the declaration is wrong. This reaches a bare pattern as readily as a qualified one: a module can hold only one `Status` in its own vocabulary — a second is refused, `TRULIC2003` against a local declaration and `TRULIC2082` between two imports — but the subject need not come from that vocabulary at all, so a consumer's own `Status` and a dependency's `Status` reached through an imported alias meet in one comparison.
 
@@ -6348,8 +6393,8 @@ segment boundary, whose mechanism is **#810**, and
 `probes/961-check-clause-argument-narrowing` for the unread slot. Both manifests
 key to this pull request. An index into a declared `List<T>` carries `T`.
 Collection callbacks carry the roles in their intrinsic contract: the element,
-the fold seed and element, or the two reduce elements. A collection result keeps
-the receiver, callback result, map key or value, fold seed, reduce element, or
+the fold accumulator and element, or the two reduce elements. A collection result
+keeps the receiver, callback result, map key or value, fold accumulator, reduce element, or
 declared scalar result that its contract selects. A `let`
 or field hop inherits that type, so `let e = xs[0]; e.sort()` and
 `hs[0].Data.sort()` are refused when the declared element reaches `Bytes`. A

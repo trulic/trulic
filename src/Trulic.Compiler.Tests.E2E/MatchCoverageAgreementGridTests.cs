@@ -141,12 +141,11 @@ public class MatchCoverageAgreementGridTests
             // The advised `_` arm is dead code for every Trulic caller.
             ["scalar/String/total-member"] = (Verdict.WarnsButTotal, 688),
 
-            // A nested union's variant set is declined, and the QUALIFIED
-            // spelling says why: it lowers to a constant pattern Roslyn refuses
-            // (CS9135), so crediting it would make check silent over a program
-            // that does not build.
-            ["closure/NestedUnionQualified/Direct/Closed"] = (Verdict.EmitRefused, 688),
-            ["closure/NestedUnionQualified/Direct/OneValueMissing"] = (Verdict.EmitRefused, 688),
+            // A nested union's variant set is declined: the QUALIFIED spelling
+            // now lowers to the variant's type pattern, so the closed set is
+            // total at run time while TRULIC2077 still asks for a fallback.
+            // The missing-value twin agrees.
+            ["closure/NestedUnionQualified/Direct/Closed"] = (Verdict.WarnsButTotal, 696),
 
             // The BARE spelling lowers to `{ V: var X }`, which rebinds the
             // variant name as a C# local, so `Payload(Y)` takes the `X` arm and
@@ -175,8 +174,7 @@ public class MatchCoverageAgreementGridTests
             // The missing-None form has no entry: it compiles through the alias
             // wrapper and both tiers reject the omitted value. The closed twin
             // still hits the separate unreachable-fallback host error.
-            ["closure/NestedUnionQualified/ViaAlias/Closed"] = (Verdict.EmitRefused, 679),
-            ["closure/NestedUnionQualified/ViaAlias/OneValueMissing"] = (Verdict.EmitRefused, 679),
+            ["closure/NestedUnionQualified/ViaAlias/Closed"] = (Verdict.WarnsButTotal, 696),
             // The BARE nested spelling is the one route an alias does NOT
             // refuse: `{ V: var X }` binds whatever the wrapper holds, so it
             // compiles and answers wrongly exactly as the direct spelling does.
@@ -457,7 +455,7 @@ public class MatchCoverageAgreementGridTests
             .OrderBy(k => k, StringComparer.Ordinal));
         Assert.All(KnownDisagreements,
             entry => Assert.Contains(entry.Value.Issue, CitableIssues));
-        Assert.Equal(17, KnownDisagreements.Count);
+        Assert.Equal(15, KnownDisagreements.Count);
     }
 
     /// <summary>
