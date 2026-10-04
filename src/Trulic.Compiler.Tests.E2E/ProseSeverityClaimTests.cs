@@ -273,7 +273,7 @@ public class ProseSeverityClaimTests
             "TRULIC2085", "TRULIC2086", "TRULIC2087", "TRULIC2089", "TRULIC2090", "TRULIC2092",
             "TRULIC2093", "TRULIC2095", "TRULIC2097", "TRULIC2098", "TRULIC2099", "TRULIC2100",
             "TRULIC2101", "TRULIC2102", "TRULIC2103", "TRULIC2105", "TRULIC2106", "TRULIC2118",
-            "TRULIC2119", "TRULIC2120", "TRULIC2122", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC2130", "TRULIC2132", "TRULIC3001", "TRULIC3002", "TRULIC3004", "TRULIC3014",
+            "TRULIC2119", "TRULIC2120", "TRULIC2122", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC2130", "TRULIC2131", "TRULIC2132", "TRULIC3001", "TRULIC3002", "TRULIC3004", "TRULIC3014",
             "TRULIC3017",
         ];
 
@@ -283,37 +283,10 @@ public class ProseSeverityClaimTests
             claimedCodes,
             harvest.Claims.Select(c => c.Code).Distinct(StringComparer.Ordinal)
                 .OrderBy(c => c, StringComparer.Ordinal));
-        // 86 since #897 item 11: the harness-altitude row for
-        // `ConjectureSamplerMatchTests` states that TRULIC2102 is a WARNING,
-        // which is why that suite's gate admits no diagnostic of any severity
-        // rather than filtering on `Error`. It joins the row for
-        // `CallInliningTests` (TRULIC2038 refuses recursion, #897 item 7).
-        // Both are second claims of a code already in the set, and both agree
-        // with the declared severity — `EveryHarvestedClaim_MatchesTheDeclaredSeverity`
-        // holds that half.
-        // 86 until §3.9.6 gained the sentence refusing a variant pattern over a
-        // `Map` callback parameter. The 87th claim is TRULIC2124's severity, and
-        // the severity test below reads it against the declaration.
-        // 87 until §4.8.4 stated that the SMT proof tier refuses decorated
-        // division. The 88th claim is TRULIC2076's severity.
-        // 88 until §3.12 and §4.7.6 recorded TRULIC2003 at the two retained
-        // invalid-declaration boundaries. Both claims match its error severity.
-        // 90 until §3.7.5 recorded the same boundary for hidden declarations.
-        // 91 until §3.3 stated that the compiler refuses an alias cycle. The
-        // 92nd claim is TRULIC2127's severity.
-        // 92 until §2 "Qualified names" stated that TRULIC2002 refuses a module-qualified call
-        // that names no admitted function (#1036). The 93rd claim is its error
-        // severity.
-        // 93 until "Qualified names" stated that TRULIC2130 refuses a Color Color
-        // call with two readings (#1088). The 94th claim is its error severity.
-        // 94 until §3.12 stated that a `sum` selector returning no number is
-        // refused (#750). The 95th claim is TRULIC2120's error severity.
-        // 95 until §3.12 stated that TRULIC2122 refuses a member whose result or
-        // callback element no Trulic type names (#1098). The 96th claim is its
-        // error severity.
-        // 96 until §3.12 stated that TRULIC2132 refuses an intrinsic argument
-        // of the wrong type (#1082). The 97th claim is its error severity.
-        Assert.Equal(97, harvest.Claims.Count());
+        // The exact number of severity sentences the harvest reads, so a
+        // sentence the harvester stops reading fails here even when its code
+        // stays named by another sentence.
+        Assert.Equal(98, harvest.Claims.Count());
         Assert.Equal(10, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 
