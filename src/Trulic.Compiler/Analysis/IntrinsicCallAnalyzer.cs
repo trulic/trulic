@@ -194,6 +194,12 @@ public static class IntrinsicCallAnalyzer
                 CheckCollatedSort(site, analysis, attempt, diagnostics);
             return;
         }
+        if (member.MemberName == "sum" && arguments.Count == 1)
+        {
+            if (!IntrinsicReceivers.WouldRefuse(site.Node, site.Scope, site.Types, analysis))
+                CheckSumSelector(site, analysis, attempt, diagnostics);
+            return;
+        }
         if (named.Count == 0) return;
 
         var receiver = attempt.Receiver;
@@ -293,6 +299,39 @@ public static class IntrinsicCallAnalyzer
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.IntrinsicCallTypeMismatch,
             message,
+            DiagnosticSeverity.Error,
+            site.Node.Location)
+        {
+            Length = end is not null && site.Node.Location.Line == end.Line
+                ? Math.Max(1, end.Column - site.Node.Location.Column)
+                : 1,
+        });
+    }
+
+    /// <summary>
+    /// Refuses a <c>sum</c> whose selector returns no number (#750). The host
+    /// would refuse it too, as a missing overload naming a delegate type; this
+    /// names the selector and what it returns. A selector the binder cannot
+    /// type is left alone, because the decline is not a finding.
+    /// </summary>
+    private static void CheckSumSelector(
+        BoundSite site,
+        ModuleAnalysis analysis,
+        IntrinsicOperations.Attempt attempt,
+        List<Diagnostic> diagnostics)
+    {
+        if (attempt.ResolvedCollectionReceiver?.Element is not { } element
+            || attempt.Arguments[0] is not LambdaExpr selector
+            || ExpressionTypes.CollectionLambdaResult(selector, element, site, analysis) is not { } selected
+            || ExpressionTypes.SumWidth(selected, analysis) is not null)
+        {
+            return;
+        }
+        var end = site.Node.End;
+        diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.IntrinsicCallTypeMismatch,
+            $"`sum` requires a selector that returns a number, and "
+            + $"`{selector.Parameter} => {TrulicExpressionFormatter.Format(selector.Body)}` returns `{selected.Type.Format()}`.",
             DiagnosticSeverity.Error,
             site.Node.Location)
         {

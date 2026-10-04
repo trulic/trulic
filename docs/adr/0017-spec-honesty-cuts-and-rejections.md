@@ -74,8 +74,9 @@ policy for futures.
   set). One post-launch "map story" issue covers literals + constructors +
   `keys`/`values`/`entries` coherently (landed by ADR-0027 except `entries`, #918).
 - Tuple destructuring in `let` (#919).
-- `List.range`; convenience aggregates (`sum`, `min`, `max`, `count`) —
-  `fold` is the idiom meanwhile (#920; #750 questions the aggregate deferral).
+- `List.range` — `fold` is the idiom meanwhile (#920). The convenience
+  aggregates `sum`, `count`, `min` and `max` were deferred here too; #750
+  shipped them as §3.12 members, and only `average` stays out.
 - Physical units (§3.2) — design parked with #368; the dead codes
   TRULIC2017/2018 are deleted. Examples rewrite to **constrained aliases**
   (`type WeightKg: Decimal check value > 0.0`), which is the language's own

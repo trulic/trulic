@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **First-class aggregates `sum`, `count`, `min` and `max` (#750).** The four
+  most common rule operations no longer need a seed and a curried `fold`:
+  `entries.sum(e => e.Spent)`, `entries.count(e => e.Spent > 1.0)`,
+  `entries.min(e => e.Spent)`. `sum` totals into `Integer` for a whole-number
+  selector and `Decimal` for a decimal one, and refuses a selector that returns
+  no number (`TRULIC2120`). `min` and `max` return `Option<T>` — `None` when
+  empty, the first of equal keys — and order the key as `sort` does, with
+  `TRULIC2125` at an unorderable one. §3.12 documents the set; `average` stays
+  out — divide a `sum` by a `count` and state the rounding.
+
 ### Changed
 
 - **A call on a Color Color value with two readings is refused (`TRULIC2130`, #1088).** `Bytes.FromHex("00ff")` over `Bytes: Bytes` called a visible `FromHex(b: Bytes, s: String)` without a diagnostic. A call that both a static member of the value's type and a function taking the value first answer now gets `TRULIC2130`. **Breaking:** write `FromHex(Bytes, "00ff")` for the function, or rename the value.

@@ -34,6 +34,9 @@ internal static class CollectionIntrinsicReceiverGrid
         "length", "length-call", "text", "text-call", "contains", "any",
         "index", "return", "arg", "add", "get", "set", "fold", "head",
         "take", "drop", "reverse", "distinct", "last",
+        // The first-class aggregates (#750): two scalar totals and the two
+        // Option-returning extrema, each over a selector.
+        "sum", "count", "min", "max",
         // The PARENLESS spelling of every zero-argument member. `length` and
         // `text` already carry both; the rest reached the emitter's verbatim
         // member-access fallthrough and emitted C# that does not exist (#729).
@@ -84,6 +87,10 @@ internal static class CollectionIntrinsicReceiverGrid
         "reverse" => ("List<Integer>", "{0}.reverse()", "[3, 2, 1]"),
         "distinct" => ("List<Integer>", "{0}.distinct()", "[1, 2, 3]"),
         "last" => ("Option<Integer>", "{0}.last()", "Some(3)"),
+        "sum" => ("Integer", "{0}.sum(v => v)", "6"),
+        "count" => ("Integer", "{0}.count(v => v > 1)", "2"),
+        "min" => ("Option<Integer>", "{0}.min(v => v)", "Some(1)"),
+        "max" => ("Option<Integer>", "{0}.max(v => v)", "Some(3)"),
         "head-prop" => ("Option<Integer>", "{0}.head", "Some(1)"),
         "firstOrNone-prop" => ("Option<Integer>", "{0}.firstOrNone", "Some(1)"),
         "last-prop" => ("Option<Integer>", "{0}.last", "Some(3)"),

@@ -263,4 +263,33 @@ public sealed class OrderabilityAnalyzerTests
         Assert.False(verdicts["Locale"]);
         Assert.False(verdicts["ExternFault"]);
     }
+    [Theory]
+    [InlineData("min")]
+    [InlineData("max")]
+    public void MinAndMax_RefuseAnUnorderableKey_LikeSort(string member)
+    {
+        var diagnostics = Analyze($$"""
+            module Test.Extremum
+            shape Row { Tags: List<Integer> }
+            pure F(rows: List<Row>): Option<Row> { return rows.{{member}}(row => row.Tags); }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UnorderableKey);
+        Assert.Contains($"`{member}` key `List<Integer>` is not orderable", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(3, diagnostic.Location.Line);
+    }
+
+    [Theory]
+    [InlineData("min")]
+    [InlineData("max")]
+    public void MinAndMax_AcceptAnOrderableKey(string member)
+    {
+        var diagnostics = Analyze($$"""
+            module Test.Extremum
+            shape Row { Name: String }
+            pure F(rows: List<Row>): Option<Row> { return rows.{{member}}(row => row.Name); }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UnorderableKey);
+    }
 }

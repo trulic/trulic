@@ -65,6 +65,7 @@ public static class IntrinsicReceivers
         "map", "filter", "sort",
         "fold", "reduce",
         "any", "exists", "some", "all", "forall", "every",
+        "sum", "count", "min", "max",
         "head", "firstOrNone",
         "take", "drop", "reverse",
         // The element-membership test. A map's ELEMENT is an entry, so
@@ -172,6 +173,10 @@ public static class IntrinsicReceivers
             ["all"] = [new(1, "(e => true)")],
             ["forall"] = [new(1, "(e => true)")],
             ["every"] = [new(1, "(e => true)")],
+            ["sum"] = [new(1, "(e => 1)")],
+            ["count"] = [new(1, "(e => true)")],
+            ["min"] = [new(1, "(e => 1)")],
+            ["max"] = [new(1, "(e => 1)")],
             ["take"] = [new(1, "(1)")],
             ["drop"] = [new(1, "(1)")],
             ["split"] = [new(1, "(\",\")")],

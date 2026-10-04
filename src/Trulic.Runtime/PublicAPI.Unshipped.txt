@@ -317,3 +317,9 @@ static Trulic.Runtime.TrulicBytes.operator !=(Trulic.Runtime.TrulicBytes left, T
 override Trulic.Runtime.TrulicBytes.ToString() -> string!
 Trulic.Runtime.TrulicBytes.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
 static Trulic.Runtime.TrulicString.Length(Trulic.Runtime.TrulicBytes bytes) -> int
+Trulic.Runtime.TrulicAggregate
+static Trulic.Runtime.TrulicAggregate.TrulicSum<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, long>! selector) -> long
+static Trulic.Runtime.TrulicAggregate.TrulicSum<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, decimal>! selector) -> decimal
+static Trulic.Runtime.TrulicAggregate.TrulicCount<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, bool>! predicate) -> long
+static Trulic.Runtime.TrulicAggregate.TrulicMinBy<TSource, TKey>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, TKey>! keySelector) -> Trulic.Runtime.Option<TSource>
+static Trulic.Runtime.TrulicAggregate.TrulicMaxBy<TSource, TKey>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, TKey>! keySelector) -> Trulic.Runtime.Option<TSource>
