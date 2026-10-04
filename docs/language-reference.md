@@ -888,8 +888,14 @@ construction field, an `example` value, a `verify` row input and a transition
 
 Nothing else fits, and two cases are worth naming. `Integer` does **not** fit an
 `Int32` slot: narrowing is never implicit here. A count is an `Integer` too, so
-`s.length`, `xs.length()` and `xs.count(p)` at an `Int32` slot are `TRULIC2115`;
-declare the slot `Integer`. `DateTime` does not fit an
+`s.length`, `xs.length()`, `xs.count(p)` and `s.length + 1` at an `Int32` slot
+are `TRULIC2115`; declare the slot `Integer`. Arithmetic is judged where every
+operand is a number: an integer literal takes the other operand's type, and the
+result is the wider operand. A `fold` accumulates at its seed's type, and an
+integer-literal seed takes the slot the fold fills, as the literal would. With
+no slot it is an `Integer`, or a `Decimal` when the callback gives one. So
+`xs.fold(0, acc => x => acc + x)` over a `List<Int32>` fits an `Int32` slot, and
+over a `List<Integer>` it is `TRULIC2115` there. `DateTime` does not fit an
 `Instant` slot, and that one is the reason this rule is a soundness floor rather
 than a better error message — the host defines an implicit conversion between
 them that reads the machine's zone, so the value COMPILED and its ticks moved.
@@ -6325,8 +6331,8 @@ segment boundary, whose mechanism is **#810**, and
 `probes/961-check-clause-argument-narrowing` for the unread slot. Both manifests
 key to this pull request. An index into a declared `List<T>` carries `T`.
 Collection callbacks carry the roles in their intrinsic contract: the element,
-the fold seed and element, or the two reduce elements. A collection result keeps
-the receiver, callback result, map key or value, fold seed, reduce element, or
+the fold accumulator and element, or the two reduce elements. A collection result
+keeps the receiver, callback result, map key or value, fold accumulator, reduce element, or
 declared scalar result that its contract selects. A `let`
 or field hop inherits that type, so `let e = xs[0]; e.sort()` and
 `hs[0].Data.sort()` are refused when the declared element reaches `Bytes`. A

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
@@ -92,61 +93,141 @@ public class ScalarSlotFitTests
     }
 
     /// <summary>
-    /// An intrinsic that counts gives an <c>Integer</c>, and it lowers to the
-    /// C# type of <c>Integer</c> (#1083). So an <c>Int32</c> slot refuses it as
-    /// it refuses any <c>Integer</c>, at a return, an argument and a variant
-    /// payload, and an <c>Integer</c> slot takes it and runs. The declared
-    /// reading gives an intrinsic no type, so this rule reads the binder there.
+    /// Every intrinsic whose result is an <c>Integer</c>, at an <c>Int32</c>
+    /// and an <c>Integer</c> slot, in each form a value takes there: bare, with
+    /// <c>+ 1</c>, as a call argument, as a variant payload, and in a
+    /// comparison (#1083). The population is
+    /// <see cref="IntrinsicReceiverGridTests.IntegerResults"/>, and each
+    /// <c>List&lt;Integer&gt;</c> row also runs over a <c>List&lt;Int32&gt;</c>,
+    /// where a <c>fold</c> or <c>sum</c> can accumulate at another width.
+    /// <para>
+    /// The oracle is the host, read independently of the rule: the program is
+    /// emitted and compiled whatever analysis says. Analysis refuses with
+    /// TRULIC2115 exactly where the host refuses, and is silent where it
+    /// compiles. So a narrowing reaches no host error, and a program that
+    /// compiles is not refused. The fixtures carry no <c>verify</c> row: the
+    /// question is which slot a value fits, and that is decided before a row
+    /// runs. <see cref="FoldAccumulatorTests"/> runs the values.
+    /// </para>
     /// </summary>
     [Theory]
-    [MemberData(nameof(CountIntoSlotCells))]
-    public void ACountingIntrinsic_FillsAnIntegerSlot_AndNotAnInt32One(
-        string position, string count, string slot)
+    [MemberData(nameof(IntegerResultSlotCells))]
+    public void AnIntegerResult_FitsASlotExactlyWhereTheHostAccepts(string cell, string form, string slot)
     {
-        var body = position switch
+        var (_, receiver, apply, other) = IntegerResultsWithInt32Lists().Single(entry => entry.Cell == cell);
+        var (returns, expression) = form switch
         {
-            "return" => $"return {count};",
-            "argument" => $"return Echo({count});",
-            "payload" => $"return Box.Size({count});",
-            _ => throw new ArgumentOutOfRangeException(nameof(position)),
+            "bare" => (slot, apply),
+            "plus-one" => (slot, $"{apply} + 1"),
+            "argument" => (slot, $"Echo({apply})"),
+            "payload" => ("Box", $"Box.Size({apply})"),
+            "comparison" => ("Boolean", $"{apply} > 0"),
+            _ => throw new ArgumentOutOfRangeException(nameof(form)),
         };
-        var returns = position == "payload" ? "Box" : slot;
-        var expected = position == "payload" ? "Box.Size(2)" : "2";
-        var source = $$"""
+        var module = TrulicParser.Parse($$"""
             module Test.CountSlot
 
             union Box {
               Size(N: {{slot}})
             }
 
-            pure Echo(n: {{slot}}): {{slot}}
-              verify "echo" { (1) == 1 }
-            {
+            pure Echo(n: {{slot}}): {{slot}} {
               return n;
             }
 
-            pure F(xs: List<String>): {{returns}}
-              verify "two" { (["a", "b"]) == {{expected}} }
-            {
-              {{body}}
+            pure F(r: {{receiver}}, other: {{other}}, dur: Duration): {{returns}} {
+              return {{expression}};
             }
-            """;
+            """);
 
-        var outcome = InvariantClassifier.ClassifySources([("M.trulic", source)]);
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error
+                        && d.Code != DiagnosticCodes.MissingHappyPathVerification)
+            .Select(d => d.Code)
+            .ToList();
+        var hostRefuses = HostRefuses(module);
 
-        Assert.Equal(
-            slot == "Int32" ? $"rejected [{DiagnosticCodes.ScalarSlotTypeMismatch}]" : "clean",
-            outcome.Render());
+        if (slot == "Int32" && form != "comparison" && IntegerResultSlotKnownRed.TryGetValue(cell, out var probe))
+        {
+            Assert.True(errors.Count == 0 && hostRefuses,
+                $"`{expression}` over a `{receiver}` is known red (probes/{probe}): analysis silent and "
+                + $"the host refusing. Analysis now gives [{string.Join(", ", errors)}] and the host "
+                + $"{(hostRefuses ? "refuses" : "compiles")} it. Move the entry.");
+            return;
+        }
+
+        Assert.True(
+            errors.SequenceEqual(hostRefuses ? [DiagnosticCodes.ScalarSlotTypeMismatch] : []),
+            $"`{expression}` with `{apply}` over a `{receiver}` at a `{slot}` slot: analysis gives "
+            + $"[{string.Join(", ", errors)}], and the host {(hostRefuses ? "refuses" : "compiles")} it.");
     }
 
-    public static TheoryData<string, string, string> CountIntoSlotCells()
+    /// <summary>
+    /// The cells whose result the binder does not type, so no rule judges them
+    /// at an <c>Int32</c> slot and the host refuses them: <c>count</c> and
+    /// <c>sum</c> over a <c>String</c> or a <c>Map</c>. The binder reads those
+    /// receivers through a <c>List</c> contract, and their element has no Trulic
+    /// type (#1098). Each entry names its probe.
+    /// </summary>
+    private static readonly Dictionary<string, string> IntegerResultSlotKnownRed = new(StringComparer.Ordinal)
+    {
+        ["String.count"] = "1036-a-count-over-a-string-at-an-int32-slot",
+        ["String.sum"] = "1036-a-count-over-a-string-at-an-int32-slot",
+        ["Map.count"] = "1036-a-count-over-a-string-at-an-int32-slot",
+        ["Map.sum"] = "1036-a-count-over-a-string-at-an-int32-slot",
+    };
+
+    [Fact]
+    public void EveryIntegerResultSlotKnownRedEntry_IsACellWithAProbe()
+    {
+        var cells = IntegerResultsWithInt32Lists().Select(entry => entry.Cell).ToHashSet(StringComparer.Ordinal);
+        var probes = System.IO.Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "probes");
+        Assert.All(IntegerResultSlotKnownRed, entry =>
+        {
+            Assert.Contains(entry.Key, cells);
+            Assert.True(System.IO.Directory.Exists(System.IO.Path.Combine(probes, entry.Value)),
+                $"{entry.Key} cites probes/{entry.Value}, which does not exist.");
+        });
+    }
+
+    public static TheoryData<string, string, string> IntegerResultSlotCells()
     {
         var data = new TheoryData<string, string, string>();
-        foreach (var position in new[] { "return", "argument", "payload" })
-        foreach (var count in new[] { "xs.length", "xs.length()", "xs.count(x => x == \"a\")" })
-        foreach (var slot in new[] { "Int32", "Integer" })
-            data.Add(position, count, slot);
+        foreach (var (cell, _, _, _) in IntegerResultsWithInt32Lists())
+        {
+            foreach (var slot in new[] { "Int32", "Integer" })
+                foreach (var form in new[] { "bare", "plus-one", "argument", "payload" })
+                    data.Add(cell, form, slot);
+            data.Add(cell, "comparison", "Integer");
+        }
         return data;
+    }
+
+    private static IEnumerable<(string Cell, string Receiver, string Apply, string Other)> IntegerResultsWithInt32Lists() =>
+        IntrinsicReceiverGridTests.IntegerResults()
+            .Concat(IntrinsicReceiverGridTests.IntegerResults()
+                .Where(entry => entry.Receiver == "List<Integer>")
+                .Select(entry => (entry.Cell.Replace("List.", "List<Int32>.", StringComparison.Ordinal),
+                    "List<Int32>", entry.Apply, entry.Other)));
+
+    [Fact]
+    public void TheIntegerResultSlotAxis_HasEveryRowAndItsInt32Twin() =>
+        Assert.Equal(
+            IntrinsicReceiverGridTests.IntegerResults().Count
+            + IntrinsicReceiverGridTests.IntegerResults().Count(entry => entry.Receiver == "List<Integer>"),
+            IntegerResultsWithInt32Lists().Select(entry => entry.Cell).Distinct(StringComparer.Ordinal).Count());
+
+    private static bool HostRefuses(Ast.ModuleDecl module)
+    {
+        var emitted = CSharpEmitter.Emit(module).ToList();
+        var compilation = Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create(
+            "CountSlot_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(
+                Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        using var stream = new System.IO.MemoryStream();
+        return !compilation.Emit(stream).Success;
     }
 
     /// <summary>

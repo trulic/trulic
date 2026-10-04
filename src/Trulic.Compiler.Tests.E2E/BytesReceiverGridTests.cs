@@ -513,8 +513,17 @@ public sealed class BytesReceiverGridTests
     /// fixture does not parse" is satisfied by any typo, and three cells passed
     /// on one.
     /// </param>
+    /// <param name="Refusal">
+    /// For a <c>not-a-byte-string</c> cell that analysis refuses: the one
+    /// diagnostic, code and whole message. TRULIC2122 when the receiver's own
+    /// type carries no such member; TRULIC2115 when it carries the member and
+    /// the typed result is no <c>Bytes</c> (<c>"ab".take(1)</c> is a
+    /// <c>String</c>, #1084). Null for a cell analysis passes and the host
+    /// refuses.
+    /// </param>
     private sealed record ReceiverKind(
-        string Classification, string Reason, string Fixture, string StopsAt = "");
+        string Classification, string Reason, string Fixture, string StopsAt = "",
+        (string Code, string Message)? Refusal = null);
 
     /// <summary>
     /// Every expression kind the emitter lowers, classified as a receiver of a
@@ -732,7 +741,10 @@ public sealed class BytesReceiverGridTests
                 {
                   return "ab".take(1);
                 }
-                """),
+                """,
+                Refusal: (DiagnosticCodes.ScalarSlotTypeMismatch,
+                    "a `String` cannot fill the `Bytes` slot required here: a `String` is not a "
+                    + "`Bytes`, and this language defines no conversion between them.")),
             ["RoundedDivisionExpr"] = new("not-a-byte-string",
                 "a rounded division answers a `Decimal`, so the receiver is a number. Spelled "
                 + "`a / b rounded HalfUp to n`, as `ExpressionKindTypingConvergenceTests.Kinds` "
@@ -961,24 +973,22 @@ public sealed class BytesReceiverGridTests
             return;
         }
 
-        // A receiver that is not a byte string, and whose OWN type refuses the
-        // member, is TRULIC2122's (#810). A member it carries whose typed
-        // result is no `Bytes` is TRULIC2115's at the `Bytes` slot (#1084:
-        // `"ab".take(1)` is a `String`). Either refusal answers this cell in
-        // full: the byte-string rule stayed silent, asserted above, and the
-        // receiver never reaches the host for the delta below to read.
-        if (cell.Classification == "not-a-byte-string"
-            && errors.Any(d => d.Code is DiagnosticCodes.IntrinsicMemberReceiver
-                or DiagnosticCodes.ScalarSlotTypeMismatch))
+        // A receiver that is not a byte string is refused in analysis when its
+        // own type answers the member: TRULIC2122 or TRULIC2115, named per
+        // cell with the whole message. That refusal answers the cell in full:
+        // the byte-string rule stayed silent, asserted above, and the receiver
+        // never reaches the host for the delta below to read.
+        if (cell.Classification == "not-a-byte-string" && cell.Refusal is { } expected)
         {
-            var refusal = Assert.Single(errors);
-            Assert.Contains(refusal.Code, new[]
-            {
-                DiagnosticCodes.IntrinsicMemberReceiver, DiagnosticCodes.ScalarSlotTypeMismatch,
-            });
+            var only = Assert.Single(errors);
+            Assert.True((only.Code, only.Message) == expected,
+                $"'{kind}' expects {expected.Code} \"{expected.Message}\" and analysis gives "
+                + $"{only.Code} \"{only.Message}\".");
             return;
         }
-
+        Assert.True(errors.Count == 0,
+            $"'{kind}' names no refusal and analysis gives: "
+            + string.Join("; ", errors.Select(d => $"{d.Code} \"{d.Message}\"")));
         Assert.Empty(errors);
 
         // The two remaining classifications differ in WHAT the host refuses,

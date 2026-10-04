@@ -2696,6 +2696,7 @@ public static class ExpressionEmitter
 
     private static string EmitCall(CallExpr call, string? foldSeedWidth = null)
     {
+        foldSeedWidth ??= BoundFoldWidth(call);
         // The compile-time constructors — total, bounded companions to the
         // `[...]` literal (`List.Repeat(item, count)` builds a count-sized list)
         // and the literal-argument-only `Bytes` decoders (runtime/partial
@@ -2895,7 +2896,7 @@ public static class ExpressionEmitter
             var emittedArguments = string.Join(", ", arguments.Select(Emit));
             return TryEmitMemberIntrinsic(
                        target, emittedArguments, arguments,
-                       foldSeedWidth ?? ElementWidth(operation.CollectionReceiver))
+                       foldSeedWidth)
                 ?? throw new InvalidOperationException("Unknown collection operation.");
         }
         var args = arguments.Select((argument, index) =>
@@ -2914,19 +2915,23 @@ public static class ExpressionEmitter
     }
 
     /// <summary>
-    /// The C# width of a list's numeric element type, which a fold's
-    /// integer-literal seed takes where no target gives one. The binder
-    /// resolved the receiver, so a list of <c>Integer</c> accumulates at
-    /// <c>long</c> and a list of <c>Int32</c> at <c>int</c> (#1083).
+    /// The C# width of an untargeted fold's integer-literal seed: the
+    /// accumulator the binder gives the call
+    /// (<see cref="Analysis.Binding.ExpressionTypes.FoldAccumulator"/>), or
+    /// null where it gives none. A targeted fold takes its slot's width in
+    /// <see cref="EmitCoerced"/> instead (#1083).
     /// </summary>
-    private static string? ElementWidth(Analysis.ResolvedBoundCollectionReceiver? receiver) =>
-        receiver?.Element?.Identity is Analysis.BoundTypeIdentity.BuiltIn element
-            ? FoldWidth(element.Name)
+    private static string? BoundFoldWidth(CallExpr call) =>
+        call.Target is MemberAccessExpr or QualifiedIdentifierExpr
+        && call.Arguments.Count == 2
+        && IsIntegerLiteralShaped(call.Arguments[0])
+        && SourceTypeOf(call)?.Identity is Analysis.BoundTypeIdentity.BuiltIn accumulator
+            ? FoldWidth(accumulator.Name)
             : null;
 
     /// <summary>The C# width a fold accumulates at for a built-in numeric
-    /// element, or null for any other type. The same set as the targeted
-    /// width in <see cref="EmitCoerced"/>.</summary>
+    /// scalar, or null for any other type. The same set as the targeted width
+    /// in <see cref="EmitCoerced"/>.</summary>
     private static string? FoldWidth(string typeName) =>
         typeName is "Integer" or "Int64" or "Int32" or "Decimal"
             ? CommonEmitter.MapType(typeName)
@@ -3960,12 +3965,8 @@ public static class ExpressionEmitter
 
     // An integer literal, seen through numeric negation — the same shapes
     // ManifestEmitter.LiteralCastType classifies (322cbf0's precedent).
-    private static bool IsIntegerLiteralShaped(AstNode element) => element switch
-    {
-        LiteralExpr { Kind: LiteralKind.Integer } => true,
-        UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.Integer } } => true,
-        _ => false,
-    };
+    private static bool IsIntegerLiteralShaped(AstNode element) =>
+        Analysis.Binding.ExpressionTypes.IsIntegerLiteralSeed(element);
 
     /// <summary>
     /// Maps a Trulic rounding-mode keyword to its <c>TrulicRounding</c> enum

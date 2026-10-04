@@ -6,6 +6,7 @@
 1032-variant-pattern-over-a-map-callback
 1033-a-map-walked-through-values
 1034-framework-date-name-capture
+1036-a-count-over-a-string-at-an-int32-slot
 1036-a-fold-over-a-string-accumulates-at-int
 1036-a-member-after-an-intrinsic-on-a-path
 1036-color-color-value-of-an-imported-union

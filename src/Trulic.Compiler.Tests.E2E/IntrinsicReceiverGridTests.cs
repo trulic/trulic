@@ -300,7 +300,7 @@ public sealed class IntrinsicReceiverGridTests
     /// <see cref="TheIntegerResults_IncludeEveryCellTheBinderTypesAsAnInteger"/>
     /// holds the carried half to the binder.
     /// </summary>
-    private static IReadOnlyList<(string Cell, string Receiver, string Apply, string Other)> IntegerResults() =>
+    internal static IReadOnlyList<(string Cell, string Receiver, string Apply, string Other)> IntegerResults() =>
     [
         .. Carried.Keys
             .Where(cell => Carried[cell].Result == "Integer")
