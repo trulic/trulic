@@ -14,7 +14,11 @@ pure F(n: Integer): Integer
   check n > 0 rejects E.Bad(1)
   verify "rows" {
     (1) == 1
-    (0) rejects Bad { Code: match true { _ => "text" } }
+    (0) rejects Bad {
+      Code: match true {
+        _ => "text"
+      },
+    }
   }
 {
   return n;
