@@ -15,6 +15,8 @@ public static class IntrinsicCallPolicyFunctions
     ///   <item><description>all intrinsic contracts: &quot;endsWith&quot; == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact(&quot;String&quot;), Arguments: [ArgumentContract.Exact(&quot;String&quot;)], Returns: ResultContract.Exact(&quot;Boolean&quot;), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember(&quot;startsWith&quot;) })</description></item>
     ///   <item><description>all intrinsic contracts: &quot;slice&quot; == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact(&quot;String&quot;), Arguments: [ArgumentContract.Exact(&quot;Integer&quot;), ArgumentContract.Exact(&quot;Integer&quot;)], Returns: ResultContract.Exact(&quot;String&quot;), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })</description></item>
     ///   <item><description>all intrinsic contracts: &quot;last&quot; == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithHead })</description></item>
+    ///   <item><description>all intrinsic contracts: &quot;head&quot; == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember(&quot;last&quot;) })</description></item>
+    ///   <item><description>all intrinsic contracts: &quot;firstOrNone&quot; == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember(&quot;last&quot;) })</description></item>
     ///   <item><description>all intrinsic contracts: &quot;distinct&quot; == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: true, Mutation: MutationContract.ReplaceWithReceiver })</description></item>
     ///   <item><description>all intrinsic contracts: &quot;flatten&quot; == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.NestedListReceiver, Arguments: [], Returns: ResultContract.ListOfNestedElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseResult })</description></item>
     ///   <item><description>all intrinsic contracts: &quot;remove&quot; == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.MapReceiver, Arguments: [ArgumentContract.MapKey], Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })</description></item>
@@ -26,17 +28,19 @@ public static class IntrinsicCallPolicyFunctions
         #line default
         #line default
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
-        #line 111 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 127 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         return name switch
         {
             "startsWith" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 0, SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("endsWith")))),
             "endsWith" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 1, SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("startsWith")))),
             "slice" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 2, SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Integer"), ArgumentContract.Exact("Integer")), Returns: ResultContract.Exact("String"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver))),
             "last" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 3, SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithHead))),
-            "distinct" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 4, SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: true, Mutation: MutationContract.ReplaceWithReceiver))),
-            "flatten" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 5, SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.NestedListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.ListOfNestedElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseResult))),
-            "remove" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 6, SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.MapReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.MapKey), Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver))),
-            _ => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 7, SignatureLookup.Unknown),
+            "head" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 4, SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("last")))),
+            "firstOrNone" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 5, SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("last")))),
+            "distinct" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 6, SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: true, Mutation: MutationContract.ReplaceWithReceiver))),
+            "flatten" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 7, SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.NestedListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(), Returns: ResultContract.ListOfNestedElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseResult))),
+            "remove" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 8, SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.MapReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.MapKey), Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver))),
+            _ => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 9, SignatureLookup.Unknown),
         };
         #line default
     }
@@ -76,7 +80,7 @@ public static class IntrinsicCallPolicyFunctions
         #line default
         #line default
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
-        #line 386 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 418 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         return name switch
         {
             "add" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 0, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false))),
@@ -126,7 +130,7 @@ public static class IntrinsicCallPolicyFunctions
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
         #line default
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "arity", arity);
-        #line 567 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 599 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         return ((global::Trulic.Runtime.TrulicEquality.AreEqual(name, "sort")) && (global::Trulic.Runtime.TrulicEquality.AreEqual(arity, 2)));
         #line default
     }

@@ -132,18 +132,20 @@ public sealed class PathSegmentLoweringTests : IDisposable
 
             shape Subject {
               Label: String
+              Items: List<Integer>
 
               example Sample {
                 Label: "ab"
+                Items: [3, 1]
               }
             }
 
-            pure Same(s: String): Boolean
+            pure Same(s: String, xs: List<Integer>): Boolean
               verify "the path and the value agree" {
-                ("ab") == true
+                ("ab", [3, 1]) == true
               }
             {
-              return Subject.Sample.Label.reverse().length == s.reverse().length && Subject.Sample.Label.head() == s.head();
+              return Subject.Sample.Label.reverse().length == s.reverse().length && Subject.Sample.Items.head().Value == xs.head().Value && Subject.Sample.Items.firstOrNone().Value == xs.firstOrNone().Value;
             }
             """));
     }
@@ -380,6 +382,57 @@ public sealed class PathSegmentLoweringTests : IDisposable
         Assert.Equal("Member 'Missing' is not declared for this value", diagnostic.Message);
         Assert.Equal(14, diagnostic.Location.Line);
         Assert.Equal(column, diagnostic.Location.Column);
+    }
+
+    /// <summary>
+    /// <c>head</c> and <c>firstOrNone</c> over a <c>List</c> give an
+    /// <c>Option</c> of the element (#1081). A rendering, a <c>match</c> and
+    /// <c>.Value</c> after one still lower and run, on a value and on a path.
+    /// </summary>
+    [Fact]
+    public void ATypedHeadResult_StillRendersMatchesAndUnwraps()
+    {
+        AssertRuns(4, ("M.trulic", """
+            module Test.HeadResult
+
+            shape Box {
+              Items: List<Integer>
+
+              example Full {
+                Items: [3, 1]
+              }
+            }
+
+            pure Rendered(xs: List<Integer>): Boolean
+              verify "the rendering of the first item" { ([3, 1]) == true }
+            {
+              return xs.head.text == Box.Full.Items.firstOrNone.text;
+            }
+
+            pure Matched(xs: List<Integer>): Integer
+              verify "a match over the first item" { ([3, 1]) == 3 }
+            {
+              return match xs.head {
+                Some(n) => n
+                None => 0
+              };
+            }
+
+            pure MatchedOnAPath(): Integer
+              verify "a match over the first item on a path" { () == 3 }
+            {
+              return match Box.Full.Items.firstOrNone {
+                Some(n) => n
+                None => 0
+              };
+            }
+
+            pure Unwrapped(xs: List<Integer>): Integer
+              verify "the first item" { ([3, 1]) == 4 }
+            {
+              return xs.head.Value + Box.Full.Items.last.Value;
+            }
+            """));
     }
 
     /// <summary>A contextual capability at the head of a path is the

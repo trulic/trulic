@@ -78,6 +78,31 @@ public static class IntrinsicReceivers
     ];
 
     /// <summary>
+    /// The sequence members a <c>String</c> does not carry: each gives, or
+    /// hands its lambda, a character, which no Trulic type names (Decision
+    /// #1098). TRULIC2122 refuses them.
+    /// </summary>
+    private static readonly string[] UntypedOnAString =
+        ["head", "firstOrNone", "filter", "sort", "map", "min", "max"];
+
+    /// <summary>
+    /// The sequence members a <c>Map</c> does not carry: each gives an entry or
+    /// a host sequence of entries, which no Trulic type names (Decision
+    /// #1098). TRULIC2122 refuses them.
+    /// </summary>
+    private static readonly string[] UntypedOnAMap = ["head", "firstOrNone", "reverse"];
+
+    /// <summary>The sequence members each receiver kind does not carry because
+    /// no Trulic type names their result or their callback element (#1098).
+    /// Published so a grid derives its refusal cells from this table.</summary>
+    internal static IReadOnlyDictionary<string, IReadOnlyList<string>> UntypedSequenceMembers { get; } =
+        new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+        {
+            ["String"] = UntypedOnAString,
+            ["Map"] = UntypedOnAMap,
+        };
+
+    /// <summary>
     /// The rows this file owns. Each is what the emitter's lowering produces
     /// host C# for over that receiver, measured with emit → Roslyn rather than
     /// reasoned about: a <c>Map</c> carries no <c>add</c> because
@@ -95,9 +120,11 @@ public static class IntrinsicReceivers
     /// </summary>
     private static readonly (string Receiver, string[] Members)[] Owned =
     [
-        ("String", ["length", "split", "startsWith", "endsWith", "slice", "toLower", "toUpper", .. SequenceMembers]),
+        ("String", ["length", "split", "startsWith", "endsWith", "slice", "toLower", "toUpper",
+            .. SequenceMembers.Except(UntypedOnAString)]),
         ("List", ["add", "get", "set", "length", "last", "distinct", "flatten", .. SequenceMembers]),
-        ("Map", ["containsKey", "get", "keys", "length", "set", "values", "remove", .. SequenceMembers]),
+        ("Map", ["containsKey", "get", "keys", "length", "set", "values", "remove",
+            .. SequenceMembers.Except(UntypedOnAMap)]),
         // A time value shifted by a `Duration`. The lowering reaches the host's
         // own `Add(TimeSpan)`, so each of these four compiles and runs and the
         // table admits it. A `Date` is absent because a calendar day has no such

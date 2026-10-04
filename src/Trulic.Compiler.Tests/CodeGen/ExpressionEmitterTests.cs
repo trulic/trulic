@@ -53,14 +53,15 @@ public class ExpressionEmitterTests
 
     /// <summary>
     /// The call form of a zero-argument intrinsic at the end of a path lowers
-    /// as its parenless form does, as <c>s.head()</c> does on a value (#1036).
+    /// as its parenless form does, as <c>s.reverse()</c> does on a value
+    /// (#1036). <c>head</c> and <c>firstOrNone</c> have a signature (#1081),
+    /// so they lower from the binder's receiver type, which this altitude does
+    /// not have; <c>PathSegmentLoweringTests</c> runs their call form.
     /// </summary>
     [Theory]
-    [InlineData("Subject.Sample.Label.head")]
-    [InlineData("Subject.Sample.Label.firstOrNone")]
     [InlineData("Subject.Sample.Label.reverse")]
     [InlineData("Subject.Sample.Label.length")]
-    [InlineData("Zone.Utc.text.head")]
+    [InlineData("Zone.Utc.text.reverse")]
     public void TheCallFormOfAZeroArityMemberOnAPath_LowersAsItsParenlessForm(string path)
     {
         static string Normalised(string emitted) =>

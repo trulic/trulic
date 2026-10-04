@@ -2895,6 +2895,7 @@ public static class ExpressionEmitter
             "startsWith" => $"{EmittedTypeNames.TrulicString}.StartsWith({value}, {args[0]})",
             "endsWith" => $"{EmittedTypeNames.TrulicString}.EndsWith({value}, {args[0]})",
             "slice" => $"{EmittedTypeNames.TrulicString}.Slice({value}, {args[0]}, {args[1]})",
+            "head" or "firstOrNone" => EmitOptionWrapped(value, ".First"),
             "last" => EmitOptionWrapped(value, ".Last"),
             "distinct" => $"{value}.Distinct()",
             "remove" => $"{value}.Remove({args[0]})",

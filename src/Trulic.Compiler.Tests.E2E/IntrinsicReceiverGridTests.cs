@@ -99,31 +99,21 @@ public sealed class IntrinsicReceiverGridTests
             [("String", "split")] =
                 "lowers to a host `string[]`, which no `List<String>` slot accepts (CS0029) "
                 + "though §3.12 documents that result — parked for the owner",
-            [("String", "map")] = SequenceResult,
-            [("String", "filter")] = SequenceResult,
-            [("String", "sort")] = SequenceResult,
             [("String", "reduce")] = SequenceResult,
-            [("String", "head")] = SequenceResult,
-            [("String", "firstOrNone")] = SequenceResult,
             [("String", "take")] = SequenceResult,
             [("String", "drop")] = SequenceResult,
             [("String", "reverse")] = SequenceResult,
-            [("String", "min")] = SequenceResult,
-            [("String", "max")] = SequenceResult,
             [("Map", "map")] = SequenceResult,
             [("Map", "filter")] = SequenceResult,
             [("Map", "sort")] = SequenceResult,
             [("Map", "reduce")] = SequenceResult,
-            [("Map", "head")] = SequenceResult,
-            [("Map", "firstOrNone")] = SequenceResult,
             [("Map", "take")] = SequenceResult,
             [("Map", "drop")] = SequenceResult,
-            [("Map", "reverse")] = SequenceResult,
             [("Map", "min")] = SequenceResult,
             [("Map", "max")] = SequenceResult,
         };
 
-    /// <summary>The reason eighteen cells share: the member binds and runs over
+    /// <summary>The reason these cells share: the member binds and runs over
     /// the host's own sequence, and what it gives back — a sequence of code
     /// units or of entries — is a value no Trulic type names, so it can be bound
     /// and passed on and not declared. §3.12 says so beside the table.</summary>
@@ -141,9 +131,6 @@ public sealed class IntrinsicReceiverGridTests
             [("String", "split")] = (Unslotted, "r.split(\",\")"),
             [("String", "toLower")] = ("String", "r.toLower(Locale.Invariant)"),
             [("String", "toUpper")] = ("String", "r.toUpper(Locale.Invariant)"),
-            [("String", "map")] = (Unslotted, "r.map(c => c)"),
-            [("String", "filter")] = (Unslotted, "r.filter(c => true)"),
-            [("String", "sort")] = (Unslotted, "r.sort(c => c)"),
             [("String", "fold")] = ("Integer", "r.fold(0, acc => c => acc)"),
             [("String", "reduce")] = (Unslotted, "r.reduce(acc => c => acc)"),
             [("String", "any")] = ("Boolean", "r.any(c => true)"),
@@ -152,15 +139,11 @@ public sealed class IntrinsicReceiverGridTests
             [("String", "all")] = ("Boolean", "r.all(c => true)"),
             [("String", "forall")] = ("Boolean", "r.forall(c => true)"),
             [("String", "every")] = ("Boolean", "r.every(c => true)"),
-            [("String", "head")] = (Unslotted, "r.head"),
-            [("String", "firstOrNone")] = (Unslotted, "r.firstOrNone"),
             [("String", "take")] = (Unslotted, "r.take(1)"),
             [("String", "drop")] = (Unslotted, "r.drop(1)"),
             [("String", "reverse")] = (Unslotted, "r.reverse"),
             [("String", "sum")] = ("Integer", "r.sum(c => 1)"),
             [("String", "count")] = ("Integer", "r.count(c => true)"),
-            [("String", "min")] = (Unslotted, "r.min(c => 1)"),
-            [("String", "max")] = (Unslotted, "r.max(c => 1)"),
 
             [("Map", "map")] = (Unslotted, "r.map(kv => kv)"),
             [("Map", "filter")] = (Unslotted, "r.filter(kv => true)"),
@@ -173,11 +156,8 @@ public sealed class IntrinsicReceiverGridTests
             [("Map", "all")] = ("Boolean", "r.all(kv => true)"),
             [("Map", "forall")] = ("Boolean", "r.forall(kv => true)"),
             [("Map", "every")] = ("Boolean", "r.every(kv => true)"),
-            [("Map", "head")] = (Unslotted, "r.head"),
-            [("Map", "firstOrNone")] = (Unslotted, "r.firstOrNone"),
             [("Map", "take")] = (Unslotted, "r.take(1)"),
             [("Map", "drop")] = (Unslotted, "r.drop(1)"),
-            [("Map", "reverse")] = (Unslotted, "r.reverse"),
             [("Map", "sum")] = ("Integer", "r.sum(kv => 1)"),
             [("Map", "count")] = ("Integer", "r.count(kv => true)"),
             [("Map", "min")] = (Unslotted, "r.min(kv => 1)"),
@@ -414,11 +394,11 @@ public sealed class IntrinsicReceiverGridTests
         new(StringComparer.Ordinal)
         {
             ["String"] = "'String' carries all, any, contains, count, drop, endsWith "
-                + "and 22 more (the reference lists them).",
+                + "and 15 more (the reference lists them).",
             ["List"] = "'List' carries add, all, any, contains, count, distinct "
                 + "and 22 more (the reference lists them).",
             ["Map"] = "'Map' carries all, any, contains, containsKey, count, drop "
-                + "and 22 more (the reference lists them).",
+                + "and 19 more (the reference lists them).",
             ["Date"] = "'Date' carries Day, DayOfWeek, DayOfYear, Month, Year, calendarDurationUntil "
                 + "and 6 more (the reference lists them).",
             ["DateTime"] = "'DateTime' carries Date, Time, add, at, atEarlier, atLater "
@@ -885,11 +865,9 @@ public sealed class IntrinsicReceiverGridTests
     /// none is a path defect. Two gaps own them:
     /// </para>
     /// <list type="bullet">
-    /// <item><c>probes/1079-a-member-after-head-is-not-judged</c> — the shared
-    /// binder gives the result of <c>head</c> and <c>firstOrNone</c>, and of
-    /// <c>reverse</c> over a <c>String</c> or a <c>Map</c>, no type. So the hop
-    /// after one is judged by no rule, and a hop the result does not carry
-    /// reaches the host.</item>
+    /// <item><c>probes/1079-take-over-a-string</c> — <c>reverse</c> over a
+    /// <c>String</c> gives a host sequence no Trulic type names, so a hop after
+    /// it is judged by no rule (#1084).</item>
     /// <item><c>probes/1079-an-intrinsic-argument-of-the-wrong-type</c> — an
     /// argument of the wrong type to a member the receiver carries passes
     /// analysis: <c>contains(1)</c> over a <c>String</c>, <c>get(0)</c> over a
@@ -902,7 +880,6 @@ public sealed class IntrinsicReceiverGridTests
 
     private static Dictionary<(string, string, string, string), (string, string, string)> BuildKnownRed()
     {
-        const string UntypedResult = "1079-a-member-after-head-is-not-judged";
         const string ArgumentType = "1079-an-intrinsic-argument-of-the-wrong-type";
         var red = new Dictionary<(string, string, string, string), (string, string, string)>();
         void Add(string axis, string kind, string member, string spelling, string host, string issue) =>
@@ -911,21 +888,14 @@ public sealed class IntrinsicReceiverGridTests
         var strings = new[] { ("path", "String") }
             .Concat(ConstructorRoots().Select(root => ("rendered", root.Root)))
             .ToList();
-        foreach (var (axis, kind) in strings.Append(("path", "List")).Append(("path", "Map")))
+        // `reverse` over a `String` stays carried (#1098), and its result is
+        // untyped until it gives a `String` (#1084, PR-H).
+        const string StringResult = "1079-take-over-a-string";
+        foreach (var (axis, kind) in strings)
         {
-            foreach (var member in new[] { "head", "firstOrNone" })
-            {
-                Add(axis, kind, member, "then-length", "CS1503", UntypedResult);
-                Add(axis, kind, member, "then-keys", "CS1061", UntypedResult);
-                Add(axis, kind, member, "then-call", "CS1503", UntypedResult);
-            }
+            Add(axis, kind, "reverse", "then-keys", "CS1061", StringResult);
+            Add(axis, kind, "reverse", "then-value", "CS1061", StringResult);
         }
-        foreach (var (axis, kind) in strings.Append(("path", "Map")))
-        {
-            Add(axis, kind, "reverse", "then-keys", "CS1061", UntypedResult);
-            Add(axis, kind, "reverse", "then-value", "CS1061", UntypedResult);
-        }
-
         foreach (var (axis, kind) in strings)
             Add(axis, kind, "contains", "member", "CS1503", ArgumentType);
         Add("path", "Map", "contains", "member", "CS0411", ArgumentType);
@@ -1105,6 +1075,11 @@ public sealed class IntrinsicReceiverGridTests
     public void ARefusedCell_IsAProgramTheHostRefusesToo(
         string kind, string member, string spelling)
     {
+        // Decision #1098 refuses these on purpose: the host binds them, and no
+        // Trulic type names their result or their callback element.
+        if (IntrinsicReceivers.UntypedSequenceMembers.TryGetValue(kind, out var untyped)
+            && untyped.Contains(member))
+            return;
         foreach (var applied in WaysOfWriting(member, spelling))
         {
             var refusals = HostRefusals(Probe(kind, applied));

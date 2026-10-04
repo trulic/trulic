@@ -547,7 +547,7 @@ public sealed class IntrinsicCallAnalyzerTests
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("TRULIC2122", diagnostic.Code);
         Assert.Equal(
-            "'last' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 22 more (the reference lists them).",
+            "'last' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).",
             diagnostic.Message);
         Assert.Equal(new Ast.SourceLocation(11, 10), diagnostic.Location);
         Assert.Equal(1, diagnostic.Length);
@@ -895,11 +895,11 @@ public sealed class IntrinsicCallAnalyzerTests
     /// carry is TRULIC2122, and a carried one is silent.
     /// </summary>
     [Theory]
-    [InlineData("Subject.Sample.Label.keys", "'keys' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 22 more (the reference lists them).")]
-    [InlineData("Zone.Utc.text.keys", "'keys' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 22 more (the reference lists them).")]
-    [InlineData("Subject.Sample.Label.values.length", "'values' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 22 more (the reference lists them).")]
-    [InlineData("Subject.Sample.Label.head", null)]
-    [InlineData("Subject.Sample.Label.firstOrNone", null)]
+    [InlineData("Subject.Sample.Label.keys", "'keys' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).")]
+    [InlineData("Zone.Utc.text.keys", "'keys' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).")]
+    [InlineData("Subject.Sample.Label.values.length", "'values' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).")]
+    [InlineData("Subject.Sample.Label.head", "'head' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).")]
+    [InlineData("Subject.Sample.Label.firstOrNone", "'firstOrNone' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).")]
     [InlineData("Zone.Utc.text.length", null)]
     public void APathFromADeclarationOrARendering_IsJudgedLikeAValue(string expression, string? message)
     {
@@ -984,7 +984,6 @@ public sealed class IntrinsicCallAnalyzerTests
     }
 
     [Theory]
-    [InlineData("Zone.Utc.text.head.Value")]
     [InlineData("Zone.Utc.text.reverse.length")]
     public void ADeclaredMemberAfterARendering_IsSilent(string expression)
     {

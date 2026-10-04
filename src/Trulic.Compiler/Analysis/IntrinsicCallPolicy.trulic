@@ -81,6 +81,22 @@ pure Lookup(name: String): SignatureLookup
       RequiresDeclaredEquality: false,
       Mutation: MutationContract.ReplaceWithHead,
     })
+    ("head") == SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.ListReceiver,
+      Arguments: [],
+      Returns: ResultContract.OptionOfElement,
+      AllowsProperty: true,
+      RequiresDeclaredEquality: false,
+      Mutation: MutationContract.ReplaceMember("last"),
+    })
+    ("firstOrNone") == SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.ListReceiver,
+      Arguments: [],
+      Returns: ResultContract.OptionOfElement,
+      AllowsProperty: true,
+      RequiresDeclaredEquality: false,
+      Mutation: MutationContract.ReplaceMember("last"),
+    })
     ("distinct") == SignatureLookup.Found(IntrinsicSignature {
       Receiver: ReceiverContract.ListReceiver,
       Arguments: [],
@@ -140,6 +156,22 @@ pure Lookup(name: String): SignatureLookup
       AllowsProperty: true,
       RequiresDeclaredEquality: false,
       Mutation: MutationContract.ReplaceWithHead,
+    })
+    "head" => SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.ListReceiver,
+      Arguments: [],
+      Returns: ResultContract.OptionOfElement,
+      AllowsProperty: true,
+      RequiresDeclaredEquality: false,
+      Mutation: MutationContract.ReplaceMember("last"),
+    })
+    "firstOrNone" => SignatureLookup.Found(IntrinsicSignature {
+      Receiver: ReceiverContract.ListReceiver,
+      Arguments: [],
+      Returns: ResultContract.OptionOfElement,
+      AllowsProperty: true,
+      RequiresDeclaredEquality: false,
+      Mutation: MutationContract.ReplaceMember("last"),
     })
     "distinct" => SignatureLookup.Found(IntrinsicSignature {
       Receiver: ReceiverContract.ListReceiver,
