@@ -192,6 +192,10 @@ public static class ForeignVariantPatternAnalyzer
         {
             case MatchExpr match:
             {
+                foreach (var arm in match.Arms)
+                    CheckValuePaths(
+                        arm.Pattern, match.Subject, site, analysis, symbols, moduleLookup,
+                        consumingModule, Site.MatchArm, diagnostics);
                 var union = SubjectUnionOf(
                     match.Subject, site.Scope, site.Types, site.BoundTypes,
                     analysis, symbols, moduleLookup, consumingModule, injectionScope);
@@ -226,6 +230,10 @@ public static class ForeignVariantPatternAnalyzer
                 {
                     var width = Math.Min(row.Patterns.Count, columns.Count);
                     for (var col = 0; col < width; col++)
+                        CheckValuePaths(
+                            row.Patterns[col], columns[col].Subject, site, analysis, symbols,
+                            moduleLookup, consumingModule, Site.TableRow, diagnostics);
+                    for (var col = 0; col < width; col++)
                         if (columns[col].Union is { } union)
                             CheckPattern(
                                 row.Patterns[col], union, columns[col].Subject, symbols,
@@ -235,6 +243,66 @@ public static class ForeignVariantPatternAnalyzer
             }
         }
     }
+
+    /// <summary>
+    /// Refuse a qualified name at a pattern position whose subject has no
+    /// variants (TRULIC2131, #1080). The positions and their types are
+    /// <see cref="PatternSlots{TSubject}"/>'s: the subject itself, and each
+    /// payload a variant pattern destructures. A position is judged only where
+    /// its type is positively a built-in scalar or a declared shape or entity,
+    /// so an untyped subject, a type parameter and a generic type decline. A
+    /// comparison's operand is a value and not a pattern; this rule does not
+    /// read it.
+    /// </summary>
+    private static void CheckValuePaths(
+        AstNode pattern,
+        AstNode subjectExpr,
+        BoundSite site,
+        ModuleAnalysis analysis,
+        SymbolTable symbols,
+        IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
+        string consumingModule,
+        Site where,
+        List<Diagnostic> diagnostics)
+    {
+        if (ExpressionTypes.ResolveDeclaredType(subjectExpr, site.Scope, analysis) is not { } declared)
+            return;
+        var resolver = new DeclaredTypeSubjects(symbols, moduleLookup, consumingModule);
+        if (resolver.Resolve(declared) is not { } subject)
+            return;
+
+        var slots = new List<PatternSlots<DeclaredTypeSubject>.Slot>();
+        PatternSlots<DeclaredTypeSubject>.Collect(
+            pattern, subject, describes: null, analysis, resolver,
+            new PatternScope(moduleLookup, consumingModule),
+            static node => node is QualifiedIdentifierExpr or BinaryExpr or LiteralExpr or IdentifierExpr,
+            slots);
+
+        foreach (var slot in slots)
+        {
+            if (slot.Node is not QualifiedIdentifierExpr path) continue;
+            if (slot.Subject?.Identity is not { HasVariants: false, TerminalTypeName: { } type }) continue;
+            if (!HasNoVariantsPositively(type, symbols)) continue;
+
+            var position = ReferenceEquals(slot.Node, pattern)
+                ? $"the {(where == Site.MatchArm ? "match subject" : "table input")} "
+                  + $"'{TransitionAnalyzer.DescribeSubject(subjectExpr)}'"
+                : $"the pattern position '{slot.Describes}'";
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.QualifiedPatternOverNonUnion,
+                $"Pattern '{string.Join(".", path.Parts)}' is not a variant of {position}, whose type "
+                + $"'{type}' has no variants. A pattern over an '{type}' is a literal, a comparison "
+                + "or `_`; compare with a value in an `if` instead.",
+                DiagnosticSeverity.Error,
+                path.Location));
+        }
+    }
+
+    /// <summary>A built-in scalar, or a shape or entity the module can see:
+    /// types whose values the host has no constant pattern for.</summary>
+    private static bool HasNoVariantsPositively(string typeName, SymbolTable symbols) =>
+        SymbolTable.BuiltInTypeNames.Contains(typeName)
+        || symbols.ResolveType(typeName)?.Declaration is ShapeDecl or EntityDecl;
 
     /// <summary>
     /// Refuse a variant arm whose subject is a callback lambda parameter the

@@ -1,0 +1,338 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+using Trulic.Verification;
+using Xunit;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// A qualified name in a pattern over a subject that has no variants is
+/// refused (#1080, TRULIC2131). A C# <c>switch</c> pattern takes a constant,
+/// and a Trulic qualified name there is a value or a variant of another union,
+/// so the host refused every such program: CS0150 for a value path, CS1061 for
+/// one with an intrinsic segment, CS0029 for a variant.
+/// <para>
+/// Three axes: the subject type, derived from the built-in type table plus a
+/// declared shape; the pattern spelling; and the pattern position. Each refused
+/// cell also emits the program and asserts the host refuses it, so the rule
+/// never turns away a program that compiles. The language has no or-pattern,
+/// so that position does not exist. The spelling and position axes are
+/// hand-kept: a pattern position the language adds is not crossed here until a
+/// cell names it, and an untested position can refuse a program or miss one
+/// unseen.
+/// </para>
+/// </summary>
+public sealed class ValuePathPatternTests : IDisposable
+{
+    private const string Code = "TRULIC2131";
+
+    private readonly string _root =
+        Path.Combine(Path.GetTempPath(), "trulic-value-path-pattern-" + Guid.NewGuid().ToString("N"));
+
+    public ValuePathPatternTests() => Directory.CreateDirectory(_root);
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, recursive: true); }
+        catch (IOException) { /* best-effort */ }
+        catch (UnauthorizedAccessException) { /* best-effort */ }
+    }
+
+    private const string Header = """
+        module Test.ValuePath
+
+        shape Holder {
+          Count: Integer
+          Label: String
+
+          example Sample {
+            Count: 3
+            Label: "abc"
+          }
+        }
+
+        union Status {
+          Draft
+          Ready(N: Integer)
+        }
+
+        union Wrap {
+          W(V: Integer)
+        }
+
+
+        """;
+
+    /// <summary>The spellings a qualified pattern can take that name no
+    /// variant of the subject: a value path, the same path with an intrinsic
+    /// segment, and a variant of another union.</summary>
+    private static readonly string[] Spellings =
+        ["Holder.Sample.Count", "Holder.Sample.Label.length", "Status.Draft"];
+
+    /// <summary>The built-in types a function cannot take as a parameter, each
+    /// with the reason. Every other built-in is a subject.</summary>
+    private static readonly Dictionary<string, string> NotASubject = new(StringComparer.Ordinal)
+    {
+        ["ExternFault"] = "an extern fault is the error of an extern call, and no parameter declares one",
+        ["Collation"] = "a contextual capability, which no parameter may declare (TRULIC2004)",
+    };
+
+    /// <summary>
+    /// The subject axis: every built-in type with no variants, from
+    /// <see cref="SymbolTable"/>'s table and the variant-domain owner, and a
+    /// declared shape. The built-in unions are the other half and answer to
+    /// TRULIC2098 and TRULIC2100.
+    /// </summary>
+    private static IEnumerable<string> NonUnionSubjects() =>
+        SymbolTable.BuiltInTypeNames
+            .Where(name => !NotASubject.ContainsKey(name))
+            .Where(name => !BuiltInUnions().Contains(name))
+            .Append("Holder")
+            .OrderBy(name => name, StringComparer.Ordinal);
+
+    private static HashSet<string> BuiltInUnions() =>
+        VariantDomains.BuiltInUnionDomains.Concat(VariantDomains.BuiltInErrorDomains)
+            .Select(domain => domain.Name)
+            .ToHashSet(StringComparer.Ordinal);
+
+    public static TheoryData<string, string> SubjectCells()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var subject in NonUnionSubjects())
+            foreach (var spelling in Spellings)
+                data.Add(subject, spelling);
+        return data;
+    }
+
+    [Fact]
+    public void TheSubjectAxis_IsTheBuiltInTableAndAShape()
+    {
+        var builtIns = SymbolTable.BuiltInTypeNames.ToHashSet(StringComparer.Ordinal);
+        Assert.Empty(NotASubject.Keys.Except(builtIns));
+        Assert.Equal(17, NonUnionSubjects().Count());
+    }
+
+    [Theory]
+    [MemberData(nameof(SubjectCells))]
+    public void AQualifiedPatternOverASubjectWithNoVariants_IsRefused(string subject, string spelling)
+    {
+        var source = Header + $$"""
+            pure F(n: {{subject}}): Integer {
+              return match n {
+                {{spelling}} => 1
+                _ => 0
+              };
+            }
+            """;
+
+        AssertRefusedAndHostRefuses(source, subject, spelling);
+    }
+
+    /// <summary>
+    /// The pattern positions over an <c>Integer</c> subject or slot: a
+    /// top-level arm, a <c>table</c> row, and a variant payload in each
+    /// spelling the language writes. The position's type comes from
+    /// <c>Binding/PatternSlots</c>, the owner every slot consumer reads.
+    /// </summary>
+    [Theory]
+    [InlineData("arm", "match n {\n    {0} => 1\n    _ => 0\n  }", "n: Integer")]
+    [InlineData("table-row", "table (n) {\n    ({0}) => 1\n    (_) => 0\n  }", "n: Integer")]
+    [InlineData("payload", "match w {\n    W({0}) => 1\n    _ => 0\n  }", "w: Wrap")]
+    [InlineData("qualified-payload", "match w {\n    Wrap.W({0}) => 1\n    _ => 0\n  }", "w: Wrap")]
+    [InlineData("named-payload", "match w {\n    W { V: {0} } => 1\n    _ => 0\n  }", "w: Wrap")]
+    public void EveryPatternPosition_IsJudged(string position, string template, string parameter)
+    {
+        foreach (var spelling in Spellings)
+        {
+            var source = Header + $$"""
+                pure F({{parameter}}): Integer {
+                  return {{template.Replace("{0}", spelling, StringComparison.Ordinal)}};
+                }
+                """;
+
+            AssertRefusedAndHostRefuses(source, position, spelling);
+        }
+    }
+
+    /// <summary>
+    /// The whole message, so its claims stay true: the pattern, the subject and
+    /// its type, and what a pattern over that type may be.
+    /// </summary>
+    [Fact]
+    public void TheRefusal_NamesThePatternTheSubjectAndTheRemedy()
+    {
+        var source = Header + """
+            pure F(n: Integer): Integer {
+              return match n {
+                Holder.Sample.Count => 1
+                _ => 0
+              };
+            }
+            """;
+        var diagnostic = Assert.Single(Errors(source));
+        var line = 1 + Array.FindIndex(
+            source.Split('\n'), l => l.Contains("Holder.Sample.Count =>", StringComparison.Ordinal));
+
+        Assert.Equal(Code, diagnostic.Code);
+        Assert.Equal(
+            "Pattern 'Holder.Sample.Count' is not a variant of the match subject 'n', whose type "
+            + "'Integer' has no variants. A pattern over an 'Integer' is a literal, a comparison "
+            + "or `_`; compare with a value in an `if` instead.",
+            diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(line, 5), diagnostic.Location);
+    }
+
+    [Fact]
+    public void TheRefusal_IsNonOverridable()
+    {
+        Assert.False(Trulic.Compiler.Config.ConfigSeverityPolicy
+            .ConfigSeverityPolicyFunctions.IsOverridable(2, Code));
+    }
+
+    /// <summary>
+    /// What stays legal, run end to end: a variant over its own union, a
+    /// built-in union, an imported union and a Color Color subject, a literal,
+    /// a wildcard, and a comparison. No diagnostic at any severity, and every
+    /// row verifies.
+    /// </summary>
+    [Theory]
+    [InlineData("s: Status", "Status.Draft", "Status.Draft")]
+    [InlineData("s: Status", "Draft", "Status.Draft")]
+    [InlineData("Status: Status", "Status.Draft", "Status.Draft")]
+    [InlineData("s: DayOfWeek", "DayOfWeek.Monday", "DayOfWeek.Monday")]
+    [InlineData("s: Integer", "3", "3")]
+    [InlineData("s: Integer", "(> 2)", "3")]
+    [InlineData("s: Wrap", "W(3)", "Wrap.W(3)")]
+    [InlineData("s: Wrap", "Wrap.W(3)", "Wrap.W(3)")]
+    public void APatternTheHostLowers_StaysSilentAndRuns(string parameter, string pattern, string input)
+    {
+        var subject = parameter.Split(':')[0];
+        AssertRuns(("M.trulic", Header + $$"""
+            pure F({{parameter}}): Integer
+              verify "matches" {
+                ({{input}}) == 1
+              }
+            {
+              return match {{subject}} {
+                {{pattern}} => 1
+                _ => 0
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void AVariantOfAnImportedUnion_StaysSilentAndRuns()
+    {
+        AssertRuns(
+            ("Lib.trulic", """
+                module Test.Lib
+
+                union Phase {
+                  Open
+                  Closed
+                }
+                """),
+            ("App.trulic", """
+                module Test.App
+
+                import Test.Lib as L
+
+                pure F(p: Phase): Integer
+                  verify "matches" {
+                    (Phase.Open) == 1
+                  }
+                {
+                  return match p {
+                    L.Phase.Open => 1
+                    _ => 0
+                  };
+                }
+                """));
+    }
+
+    /// <summary>
+    /// A position this rule does not type yet: an <c>Option</c> payload. The
+    /// declared-type resolver gives a <c>Some(…)</c> payload no subject, so
+    /// the rule declines, and the host still refuses the program. A fix moves
+    /// this cell.
+    /// </summary>
+    [Fact]
+    public void AnOptionPayload_IsNotJudgedYet()
+    {
+        var source = Header + """
+            pure F(o: Option<Integer>): Integer {
+              return match o {
+                Some(Holder.Sample.Count) => 1
+                _ => 0
+              };
+            }
+            """;
+
+        Assert.DoesNotContain(Errors(source), d => d.Code == Code);
+        Assert.NotEmpty(HostRefusals(TrulicParser.Parse(source)));
+    }
+
+    private void AssertRefusedAndHostRefuses(string source, string described, string spelling)
+    {
+        var errors = Errors(source);
+        Assert.True(errors.Count == 1 && errors[0].Code == Code,
+            $"`{spelling}` at {described}: expected one {Code}, got "
+            + $"[{string.Join(", ", errors.Select(e => $"{e.Code} {e.Message}"))}].");
+
+        var host = HostRefusals(TrulicParser.Parse(source));
+        Assert.True(host.Count > 0,
+            $"`{spelling}` at {described} compiles in the host, so {Code} refuses a working program.");
+    }
+
+    private void AssertRuns(params (string File, string Source)[] modules)
+    {
+        foreach (var (file, source) in modules)
+            File.WriteAllText(Path.Combine(_root, file), source.ReplaceLineEndings("\n"));
+
+        var run = VerifyRunner.Run(_root);
+
+        Assert.Empty(run.Diagnostics);
+        Assert.NotEmpty(run.Results);
+        Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
+    }
+
+    private static List<Diagnostic> Errors(string source) =>
+        SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error
+                        && d.Code != DiagnosticCodes.MissingHappyPathVerification)
+            .ToList();
+
+    /// <summary>The host's error codes for the emitted program. An emitter
+    /// that will not lower a refused program counts as a host refusal.</summary>
+    private static List<string> HostRefusals(Ast.ModuleDecl module)
+    {
+        List<(string HintName, string SourceText)> emitted;
+        try
+        {
+            emitted = CSharpEmitter.Emit(module).ToList();
+        }
+        catch (UnlowerableMemberException)
+        {
+            return ["UnlowerableMember"];
+        }
+        var compilation = CSharpCompilation.Create(
+            "ValuePath_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        using var stream = new MemoryStream();
+        return compilation.Emit(stream).Diagnostics
+            .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+            .Select(d => d.Id)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+    }
+}

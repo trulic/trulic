@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A qualified name in a pattern over a subject with no variants is refused (`TRULIC2131`, #1080).** `match n { Holder.Sample.Count => 1  _ => 0 }` over an `Integer` passed `compile check` and failed in the generated C# (CS0150, CS1061 with an intrinsic segment, CS0029 for a variant of another union). Analysis now names the pattern, the subject and its type. Only programs the host already refused are affected.
 - **Collection calls that only the host refused (#750 review).** A collection
   member called with the wrong number of arguments (`xs.map()`) and a
   predicate that returns no `Boolean` (`rows.filter(row => row.Name)`) now

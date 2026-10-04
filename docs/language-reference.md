@@ -4068,6 +4068,18 @@ Both are checked in every expression an emitter lowers, not only in executable c
 
 The same rule reaches a transition arrow whose target is qualified with a foreign union (`Draft => Other.Active`), reported under the arrow's own code `TRULIC2006`.
 
+**A pattern over a subject with no variants.** A subject whose type has no variants — a built-in scalar such as `Integer`, `String` or `Bytes`, or a shape — takes a literal, a comparison or `_`. A qualified name there is a value or a variant of another union, and neither can match:
+
+```trulic ignore
+match n {                      // n: Integer
+  Holder.Sample.Count => 1     // TRULIC2131 — a value, not a variant
+  Status.Draft => 2            // TRULIC2131 — 'Integer' has no variants
+  _ => 0
+}
+```
+
+It is refused with `TRULIC2131` (error, non-overridable), naming the pattern, the subject and its type. The rule reads a `match` arm, a `table` row, and a variant payload such as `W(Holder.Sample.Count)` over a `W(V: Integer)`. It fires only where the position's type is positively a built-in scalar or a shape or entity; an untyped subject, a type parameter, an `Option` payload and a comparison's operand stay with the host compiler. To compare with a value, write an `if`.
+
 **A value from the wrong union.** The third face of the family is a variant used as a **value** where another union's type is required — an assignability question rather than a pattern one, so it carries its own code:
 
 ```trulic ignore
