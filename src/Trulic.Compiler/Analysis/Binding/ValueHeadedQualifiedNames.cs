@@ -45,17 +45,23 @@ internal static class ValueHeadedQualifiedNames
     /// </summary>
     private static bool KeepsTheStaticReading(
         QualifiedIdentifierExpr qualified, BoundSite site, ModuleAnalysis analysis) =>
-        qualified.Parts.Count >= 2
-        && ColorColorCalls.StaticReading(
-            qualified.Parts[0], qualified.Parts[1],
-            site.Scope.TryGetValue(qualified.Parts[0], out var type) ? type : null,
-            analysis) is ColorColorCalls.StaticMember.Value or ColorColorCalls.StaticMember.Variant;
+        KeepsTheStaticReading(
+            qualified.Parts, site.Scope.TryGetValue(qualified.Parts[0], out var type) ? type : null, analysis);
 
     /// <summary>
     /// The Color Color rule for a path whose head is a value of
-    /// <paramref name="headType"/>. The transition rewrite asks this too, so a
-    /// field path and the binder cannot disagree about which reading applies.
+    /// <paramref name="headType"/>. The transition rewrite asks this too
+    /// (<c>UfcsRewriter.RootsOnTransitionField</c>), so a field path and the
+    /// binder cannot disagree about which reading applies.
     /// </summary>
+    internal static bool KeepsTheStaticReading(
+        IReadOnlyList<string> parts, string? headType, ModuleAnalysis analysis) =>
+        parts.Count >= 2
+        && ColorColorCalls.StaticReading(parts[0], parts[1], headType, analysis)
+            is ColorColorCalls.StaticMember.Value or ColorColorCalls.StaticMember.Variant;
+
+    /// <summary>Whether <paramref name="parts"/> names a variant of the
+    /// head's own union, the variant half of <see cref="ColorColorCalls.StaticReading"/>.</summary>
     internal static bool IsColorColorVariant(
         IReadOnlyList<string> parts, string? headType, ModuleAnalysis analysis) =>
         parts.Count >= 2

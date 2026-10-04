@@ -223,7 +223,7 @@ public sealed class PathSegmentLoweringTests : IDisposable
     private static readonly Dictionary<string, string> BuiltInValueInputs = new(StringComparer.Ordinal)
     {
         ["Bytes"] = "Bytes.FromHex(\"00ff\")",
-        ["Uuid"] = "Uuid.Empty",
+        ["Uuid"] = "Uuid(\"6f9619ff-8b86-d011-b42d-00cf4fc964ff\")",
         ["Zone"] = "Zone.Of(\"Europe/Stockholm\")",
     };
 
@@ -241,6 +241,10 @@ public sealed class PathSegmentLoweringTests : IDisposable
     [Fact]
     public void EveryBuiltInValueHead_HasAnInput()
     {
+        // An input equal to the static value cannot tell a lowering that reads
+        // the parameter from the static one.
+        foreach (var row in ColorColorBuiltInValues())
+            Assert.NotEqual($"{row[0]}.{row[1]}", BuiltInValueInputs[(string)row[0]]);
         Assert.Equal(
             BuiltInValueInputs.Keys.Order(StringComparer.Ordinal),
             ColorColorBuiltInValues().Select(row => (string)row[0]).Distinct().Order(StringComparer.Ordinal));
@@ -337,6 +341,45 @@ public sealed class PathSegmentLoweringTests : IDisposable
         Assert.Equal("TRULIC2123", diagnostic.Code);
         Assert.Equal("Member 'Missing' is not declared for this value", diagnostic.Message);
         Assert.Equal(16, diagnostic.Location.Line);
+    }
+
+    /// <summary>
+    /// A member after an intrinsic whose result the binder cannot type is not
+    /// judged, but a later prefix the binder types again (<c>.text</c> gives a
+    /// <c>String</c>) is: the member after it is refused on a path as on a
+    /// value.
+    /// </summary>
+    [Theory]
+    [InlineData("xs: List<Integer>", "xs.head.Value.text.Missing", 30)]
+    [InlineData("xs: List<Integer>", "Box.Full.Items.head.Value.text.Missing", 42)]
+    [InlineData("s: String", "s.reverse.text.Missing", 26)]
+    [InlineData("s: String", "Box.Full.Label.reverse.text.Missing", 39)]
+    public void AMemberAfterARetypedPrefix_IsRefused(string parameter, string expression, int column)
+    {
+        File.WriteAllText(Path.Combine(_root, "M.trulic"), $$"""
+            module Test.Retyped
+
+            shape Box {
+              Items: List<Integer>
+              Label: String
+
+              example Full {
+                Items: [3, 1]
+                Label: "ab"
+              }
+            }
+
+            pure F({{parameter}}): Integer {
+              let x = {{expression}};
+              return 0;
+            }
+            """.ReplaceLineEndings("\n"));
+
+        var diagnostic = Assert.Single(VerifyRunner.Run(_root).Diagnostics, d => d.Code != "TRULIC3001");
+        Assert.Equal("TRULIC2123", diagnostic.Code);
+        Assert.Equal("Member 'Missing' is not declared for this value", diagnostic.Message);
+        Assert.Equal(14, diagnostic.Location.Line);
+        Assert.Equal(column, diagnostic.Location.Column);
     }
 
     /// <summary>A contextual capability at the head of a path is the
