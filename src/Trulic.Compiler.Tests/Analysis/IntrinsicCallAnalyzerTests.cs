@@ -1120,6 +1120,31 @@ public sealed class IntrinsicCallAnalyzerTests
         Assert.Equal(new Ast.SourceLocation(8, 11), diagnostic.Location);
     }
 
+    /// <summary>
+    /// <c>filter</c> keeps its receiver's type when its callback is wrong, so
+    /// a member after it is still judged, and the TRULIC2120 refusal is the
+    /// only error: it does not cascade into the typed tail.
+    /// </summary>
+    [Fact]
+    public void AFilterWithABadPredicate_DoesNotCascadeIntoItsTail()
+    {
+        var diagnostic = Assert.Single(Errors("""
+            module Test.BadPredicate
+
+            shape Row { Name: String }
+
+            pure F(rows: List<Row>): Integer
+              verify "sample" { ([]) == 0 }
+            {
+              return rows.filter(row => row.Name).length;
+            }
+            """));
+
+        Assert.Equal("TRULIC2120", diagnostic.Code);
+        Assert.Equal("`filter` requires a predicate that returns `Boolean`, and `row => row.Name` returns `String`.", diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(8, 10), diagnostic.Location);
+    }
+
     [Fact]
     public void APredicateMember_AcceptsAnAliasOfBoolean()
     {

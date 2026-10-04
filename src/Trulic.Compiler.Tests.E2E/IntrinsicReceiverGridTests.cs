@@ -886,22 +886,73 @@ public sealed class IntrinsicReceiverGridTests
 
     /// <summary>
     /// Whether the policy states the result of calling <paramref name="member"/>
-    /// on a <paramref name="kind"/>: a named signature for that receiver, or a
-    /// collection operation over a <c>List</c>. The <c>call-then-keys</c>
-    /// spelling crosses these cells only. The results the policy does not
-    /// type are a host sequence or entry on a <c>String</c> or a <c>Map</c>
-    /// (#1103), and the call form of a member without a signature
-    /// (<c>r.text()</c>), which the binder does not type on a value either.
+    /// on a <paramref name="kind"/>: a named signature or a collection
+    /// operation whose receiver contract admits that kind. The
+    /// <c>call-then-keys</c> spelling crosses these cells only. The results
+    /// the policy does not type are a host sequence or entry on a
+    /// <c>String</c> or a <c>Map</c> (#1103), and the call form of a member
+    /// without a row (<c>xs.length()</c>, #1105).
     /// </summary>
     private static bool ThePolicyTypesTheCall(string kind, string member) =>
-        IntrinsicCallSignatures.Named(member).Any(signature => signature.ReceiverKind switch
-        {
-            IntrinsicReceiverKind.Exact => signature.ReceiverType == kind,
-            IntrinsicReceiverKind.Map => kind == "Map",
-            _ => kind == "List",
-        })
-        || kind == "List" && IntrinsicCallSignatures.CollectionOperation(member) is
-            { ReceiverKind: CollectionReceiverKind.List or CollectionReceiverKind.ListOrMap };
+        IntrinsicCallSignatures.Named(member).Any(signature =>
+            SignatureKinds(signature.ReceiverKind, signature.ReceiverType).Contains(kind))
+        || IntrinsicCallSignatures.CollectionOperation(member) is { } operation
+           && CollectionKinds(operation.ReceiverKind).Contains(kind);
+
+    /// <summary>The grid's receiver kinds that a signature's receiver contract
+    /// admits. <see cref="TheReceiverContracts_EachMapToAKind"/> holds every
+    /// value of the enum to an arm.</summary>
+    private static string[] SignatureKinds(IntrinsicReceiverKind receiver, string exact) => receiver switch
+    {
+        IntrinsicReceiverKind.Exact => [exact],
+        IntrinsicReceiverKind.List or IntrinsicReceiverKind.NestedList => ["List"],
+        IntrinsicReceiverKind.Map => ["Map"],
+        _ => throw new ArgumentOutOfRangeException(nameof(receiver), receiver, null),
+    };
+
+    /// <summary>The grid's receiver kinds that a collection operation's
+    /// receiver contract admits.</summary>
+    private static string[] CollectionKinds(CollectionReceiverKind receiver) => receiver switch
+    {
+        CollectionReceiverKind.List => ["List"],
+        CollectionReceiverKind.Map => ["Map"],
+        CollectionReceiverKind.String => ["String"],
+        CollectionReceiverKind.ListOrMap => ["List", "Map"],
+        CollectionReceiverKind.ListOrString => ["List", "String"],
+        _ => throw new ArgumentOutOfRangeException(nameof(receiver), receiver, null),
+    };
+
+    [Fact]
+    public void TheReceiverContracts_EachMapToAKind()
+    {
+        foreach (var receiver in Enum.GetValues<IntrinsicReceiverKind>())
+            Assert.NotEmpty(SignatureKinds(receiver, "String"));
+        foreach (var receiver in Enum.GetValues<CollectionReceiverKind>())
+            Assert.NotEmpty(CollectionKinds(receiver));
+    }
+
+    /// <summary>
+    /// The <c>call-then-keys</c> cells, per receiver kind. A receiver contract
+    /// that the helper above maps to too few kinds drops cells silently, so the
+    /// members are pinned here.
+    /// </summary>
+    [Fact]
+    public void TheCallThenKeysAxis_CrossesEveryCallThePolicyTypes()
+    {
+        var cells = PathSpellingCells()
+            .Where(cell => (string)cell[2] == "call-then-keys")
+            .ToList();
+        var byKind = string.Join("\n", cells
+            .GroupBy(cell => (string)cell[0])
+            .Select(group => group.Key + ": " + string.Join(" ", group.Select(cell => (string)cell[1]))));
+        Assert.Equal(
+            "List: add all any count distinct drop every exists filter firstOrNone flatten fold forall "
+            + "head last map max min reduce reverse set some sort sum take\n"
+            + "Map: keys remove set values\n"
+            + "String: drop endsWith reverse slice split startsWith take",
+            byKind);
+        Assert.Equal(36, cells.Count);
+    }
 
     /// <summary>
     /// Every intrinsic × every receiver kind × every path spelling (#1036 U4).
@@ -1050,6 +1101,7 @@ public sealed class IntrinsicReceiverGridTests
         Add("path", "Map", "contains", "member", "CS0411", ArgumentType);
         Add("path", "Map", "get", "member", "CS1503", ArgumentType);
         Add("path", "Map", "set", "member", "CS1503", ArgumentType);
+        Add("path", "Map", "set", "call-then-keys", "CS1503", ArgumentType);
         foreach (var kind in new[] { "DateTime", "Duration", "Instant", "Time" })
             Add("path", kind, "add", "member", "CS1503", ArgumentType);
         return red;
@@ -1202,7 +1254,7 @@ public sealed class IntrinsicReceiverGridTests
     /// assertion pass on the ARGUMENT — <c>r.add(1)</c> over an <c>Instant</c>
     /// is CS1503 because <c>Add</c> takes a <c>Duration</c>, and the member is
     /// present. So every way the vocabulary gives the member must fail, and
-    /// each failure must be a code from <see cref="MemberAbsence"/>.
+    /// each failure must stand for absence (<see cref="StandsForAbsence"/>).
     /// </para>
     /// <para>
     /// The emitter reads no diagnostics, so a refused program still lowers and
@@ -1248,7 +1300,7 @@ public sealed class IntrinsicReceiverGridTests
                 + "COMPILES, so the rule turns away a working program. The row belongs in "
                 + "`IntrinsicReceivers.Owned` — the table admits what the host accepts, except "
                 + "`IntrinsicReceivers.UntypedSequenceMembers`.");
-            Assert.True(refusals.All(MemberAbsence.Contains),
+            Assert.True(refusals.All(code => StandsForAbsence(code, member)),
                 $"`r.{applied}` over a `{kind}` is refused by TRULIC2122, and the host's "
                 + $"objection is {string.Join(", ", refusals)} rather than a missing member. "
                 + "An argument or arity code means the member IS there and this template is "
@@ -1264,10 +1316,13 @@ public sealed class IntrinsicReceiverGridTests
     /// receiver). CS0030 joins them because three members lower by CASTING the
     /// receiver to <c>string</c>; a receiver that cannot be one has no string
     /// operation, and the failed cast is how the host says so. CS0411 joins
-    /// them because <c>head</c>, <c>firstOrNone</c> and <c>last</c> lower to a
-    /// STATIC generic LINQ call (<c>Enumerable.First(seq)</c>, #1102): over a
-    /// receiver that is no sequence the host cannot infer the element type,
-    /// which is how it says the receiver has no such operation.
+    /// them for the members in
+    /// <see cref="ExpressionEmitter.LoweredBeforeTheirSignature"/> only
+    /// (<see cref="StandsForAbsence"/>): over a receiver that the binder does
+    /// not type, they lower to a STATIC generic LINQ call
+    /// (<c>Enumerable.First(seq)</c>, #1102), and over a receiver that is no
+    /// sequence the host cannot infer the element type. For any other member,
+    /// CS0411 is an argument mismatch on a member that exists.
     /// <para>
     /// CS7036 is deliberately ABSENT: a missing required argument means the
     /// member was found. So is CS0029, which means it was found and returned.
@@ -1280,7 +1335,13 @@ public sealed class IntrinsicReceiverGridTests
     /// </para>
     /// </summary>
     private static readonly HashSet<string> MemberAbsence =
-        new(StringComparer.Ordinal) { "CS1061", "CS1929", "CS1503", "CS0030", "CS0411" };
+        new(StringComparer.Ordinal) { "CS1061", "CS1929", "CS1503", "CS0030" };
+
+    private const string StaticLinqInference = "CS0411";
+
+    private static bool StandsForAbsence(string code, string member) =>
+        MemberAbsence.Contains(code)
+        || code == StaticLinqInference && ExpressionEmitter.LoweredBeforeTheirSignature.Contains(member);
 
     /// <summary>
     /// The cells where the host's objection names an ARGUMENT and the member is
@@ -1317,12 +1378,13 @@ public sealed class IntrinsicReceiverGridTests
             foreach (var applied in WaysOfWriting(member, (string)cell[2]))
             {
                 var refusals = HostRefusals(Probe(kind, applied));
-                if (refusals.All(MemberAbsence.Contains)) drawn.UnionWith(refusals);
+                if (refusals.All(code => StandsForAbsence(code, member))) drawn.UnionWith(refusals);
                 else exemptionsUsed.Add((kind, member));
             }
         }
 
-        var unusedCodes = MemberAbsence.Except(drawn).OrderBy(c => c, StringComparer.Ordinal);
+        var unusedCodes = MemberAbsence.Append(StaticLinqInference).Except(drawn)
+            .OrderBy(c => c, StringComparer.Ordinal);
         Assert.True(!unusedCodes.Any(),
             $"{string.Join(", ", unusedCodes)} stand for a missing member here and no cell "
             + "draws one. A code nothing reaches widens what counts as a proven refusal "

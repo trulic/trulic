@@ -500,6 +500,57 @@ public sealed class PathSegmentLoweringTests : IDisposable
             """));
     }
 
+    /// <summary>
+    /// The binder gives <c>toLower(l)</c>, <c>toUpper(l)</c> and
+    /// <c>text()</c> a <c>String</c> result (#1102), so each member that a
+    /// <c>String</c> carries lowers and runs after them. Untyped, <c>slice</c>
+    /// and <c>startsWith</c> stayed verbatim (CS1061), and <c>.Value</c> after
+    /// a <c>map</c> over them was not declared (TRULIC2123).
+    /// </summary>
+    [Fact]
+    public void AStringACallProduces_RunsItsStringMembers()
+    {
+        AssertRuns(6, ("M.trulic", """
+            module Test.StringCall
+
+            pure Length(s: String): Integer
+              verify "the length" { ("AB") == 2 }
+            {
+              return s.toLower(Locale.Invariant).length;
+            }
+
+            pure Take(s: String): String
+              verify "the first character" { ("AB") == "a" }
+            {
+              return s.toLower(Locale.Invariant).take(1);
+            }
+
+            pure Slice(s: String): String
+              verify "the slice" { ("ab") == "A" }
+            {
+              return s.toUpper(Locale.Invariant).slice(0, 1);
+            }
+
+            pure Starts(s: String): Boolean
+              verify "the prefix" { ("ab") == true }
+            {
+              return s.toUpper(Locale.Invariant).startsWith("A");
+            }
+
+            pure Digits(n: Integer): Integer
+              verify "the digits" { (12) == 2 }
+            {
+              return n.text().length;
+            }
+
+            pure FirstLength(xs: List<String>): Integer
+              verify "the first mapped length" { (["AB"]) == 2 }
+            {
+              return xs.map(x => x.toLower(Locale.Invariant)).head().Value.length;
+            }
+            """));
+    }
+
     /// <summary>A contextual capability at the head of a path is the
     /// host-supplied value, as it is standing alone. The head was written as
     /// the capability's name (CS0103).</summary>

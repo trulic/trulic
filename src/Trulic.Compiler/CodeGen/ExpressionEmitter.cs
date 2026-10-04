@@ -3142,7 +3142,7 @@ public static class ExpressionEmitter
     /// program that compiled before still compiles (#1102). A member that had
     /// its signature first stays verbatim there, and the host refuses it.
     /// </summary>
-    private static readonly HashSet<string> LoweredBeforeTheirSignature =
+    internal static readonly HashSet<string> LoweredBeforeTheirSignature =
         new(StringComparer.Ordinal) { "head", "firstOrNone" };
 
     private static string? TypedIntrinsicName(AstNode target)

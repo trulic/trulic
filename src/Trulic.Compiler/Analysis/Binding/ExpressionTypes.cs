@@ -265,6 +265,12 @@ internal static class ExpressionTypes
                 return analysis.BuiltInType("Boolean", call.Location);
             }
 
+            if (GivesAString(calledMember.MemberName, call.Arguments.Count,
+                    BuiltInBaseName(receiver, analysis)))
+            {
+                return analysis.BuiltInType("String", call.Location);
+            }
+
             if (CollectionIntrinsicBoundResult(
                     call, calledMember, call.Arguments, called: true,
                     scope, types, boundTypes, analysis, binders) is { } collectionResult)
@@ -374,6 +380,21 @@ internal static class ExpressionTypes
             _ => false,
         };
     }
+
+    /// <summary>
+    /// The call forms whose result is a <c>String</c> and that the intrinsic
+    /// policy has no row for: <c>text()</c> on every receiver, as the
+    /// parenless <c>.text</c>, and <c>toLower(l)</c>/<c>toUpper(l)</c> on a
+    /// <c>String</c>. Untyped, a member after them is not judged, and the
+    /// emitter lowers a refused <c>head</c> there (#1102, #1105).
+    /// </summary>
+    private static bool GivesAString(string member, int arity, string? receiverBase) =>
+        (member, arity) switch
+        {
+            ("text", 0) => true,
+            ("toLower" or "toUpper", 1) => receiverBase == "String",
+            _ => false,
+        };
 
     private static bool LegacyBooleanIntrinsicName(string name) =>
         name is "contains" or "containsKey";
@@ -1012,6 +1033,14 @@ internal static class ExpressionTypes
                      && BytesMembers.ScalarResultOf(bytesCall.MemberName) is { } bytesResult
                      && BytesMembers.ReceiverIsAByteString(bytesCall.Object, scope, analysis):
                 return Synthesised(bytesResult, analysis);
+            // A call form whose result is a String and that has no policy
+            // row. Same reason as the byte-string case above: the callee
+            // lookup answers null for a member target.
+            case CallExpr stringCall
+                when BytesMembers.AsMemberPath(stringCall.Target, scope) is { } stringMember
+                     && GivesAString(stringMember.MemberName, stringCall.Arguments.Count,
+                         BaseTypeOf(stringMember.Object, scope, analysis)):
+                return Synthesised("String", analysis);
             case CallExpr call:
                 // The callee's DECLARED return type. Null for anything that is
                 // not a resolvable, non-generic, unambiguous function spelling —
