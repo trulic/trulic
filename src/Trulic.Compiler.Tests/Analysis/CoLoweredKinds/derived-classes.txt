@@ -72,7 +72,7 @@ ExamplesImportAnalyzer — outside
 ExpressionPositionMatchAnalyzer — rows: 2
 ExternModuleAnalyzer — outside
 ExternTaintAnalyzer — rows: 1
-ForeignVariantPatternAnalyzer — rows: 4
+ForeignVariantPatternAnalyzer — rows: 3
 GenericCheckVisibilityAnalyzer — converged
 GuardCapabilityAnalyzer — rows: 4
 IfRejectPreconditionAnalyzer — rows: 3
