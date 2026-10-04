@@ -271,7 +271,7 @@ public class ProseSeverityClaimTests
             "TRULIC2052", "TRULIC2053", "TRULIC2064", "TRULIC2067", "TRULIC2070", "TRULIC2071",
             "TRULIC2072", "TRULIC2073", "TRULIC2076", "TRULIC2077", "TRULIC2079", "TRULIC2082",
             "TRULIC2085", "TRULIC2086", "TRULIC2087", "TRULIC2089", "TRULIC2090", "TRULIC2092",
-            "TRULIC2093", "TRULIC2095", "TRULIC2097", "TRULIC2098", "TRULIC2099", "TRULIC2100",
+            "TRULIC2093", "TRULIC2094", "TRULIC2095", "TRULIC2097", "TRULIC2098", "TRULIC2099", "TRULIC2100",
             "TRULIC2101", "TRULIC2102", "TRULIC2103", "TRULIC2105", "TRULIC2106", "TRULIC2118",
             "TRULIC2119", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC2130", "TRULIC3001", "TRULIC3002", "TRULIC3004", "TRULIC3014",
             "TRULIC3017",
@@ -306,7 +306,10 @@ public class ProseSeverityClaimTests
         // severity.
         // 93 until "Qualified names" stated that TRULIC2130 refuses a Color Color
         // call with two readings (#1088). The 94th claim is its error severity.
-        Assert.Equal(94, harvest.Claims.Count());
+        // 94 until §3.1 stated that a `Some` payload against an alias element
+        // is refused as `a == 0` over an `Age` is (#970). The 95th claim is
+        // TRULIC2094's error severity.
+        Assert.Equal(95, harvest.Claims.Count());
         Assert.Equal(10, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 

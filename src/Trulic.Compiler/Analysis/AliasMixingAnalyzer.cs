@@ -128,8 +128,10 @@ public static class AliasMixingAnalyzer
         diagnostics.Add(AliasBaseComparison(comparison, alias, other));
     }
 
+    // `new Diagnostic(` and not a target-typed `new(`: the prose-severity gate
+    // reads raise sites by the explicit type name.
     private static Diagnostic AliasBaseComparison(BinaryExpr comparison, string alias, string other) =>
-        new(
+        new Diagnostic(
             DiagnosticCodes.AliasBaseComparison,
             $"operator `{comparison.Operator}` compares `{alias}` with its base type `{other}` — " +
             $"the base operand has not passed `{alias}`'s validation, so the comparison crosses " +
