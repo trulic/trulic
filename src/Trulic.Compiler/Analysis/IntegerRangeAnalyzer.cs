@@ -133,21 +133,18 @@ public static class IntegerRangeAnalyzer
         // Thread the check's optional label (#210) so a diagnostic about a
         // labelled check names it (`check 'within-cap' …`) rather than pointing
         // only at a line.
+        // Each comparison is typed against the binder's scope AT that site, so
+        // a lambda parameter or an arm or row binder that shadows a field or
+        // parameter carries its own type, and an untypable binder declines.
         foreach (var check in checks)
-            Walk(check.Condition, scope, context, diagnostics, check.Label);
-    }
-
-    private static void Walk(
-        AstNode? node, IReadOnlyDictionary<string, string> scope, Context context,
-        List<Diagnostic> diagnostics, string? label)
-    {
-        if (node is null) return;
-        if (node is BinaryExpr b && IsComparison(b.Operator))
-            CheckComparison(b, scope, context, diagnostics, label);
-        // Every child is walked, so a comparison nested in an `&&` chain, a
-        // call, a match arm, an `if` or a table is not skipped.
-        foreach (var child in AstWalk.Children(node))
-            Walk(child, scope, context, diagnostics, label);
+        {
+            if (check.Condition is null) continue;
+            var sites = BoundSites.Collect(
+                check.Condition, scope, context.Analysis, System.Array.Empty<PathGuard>(),
+                node => node is BinaryExpr b && IsComparison(b.Operator));
+            foreach (var site in sites)
+                CheckComparison((BinaryExpr)site.Node, site.Scope, context, diagnostics, check.Label);
+        }
     }
 
     private static bool IsComparison(string op) =>
@@ -170,10 +167,11 @@ public static class IntegerRangeAnalyzer
     }
 
     /// <summary>
-    /// A bounded-integer operand: any expression the binder types, through its
-    /// alias chain, to <c>Integer</c>, <c>Int64</c> or <c>Int32</c>. A bare name, a
-    /// dotted field path (<c>Inner.Count</c>) and a member access
-    /// (<c>o.Count</c>) are one question to <see cref="ExpressionTypes.ResolveDeclaredType"/>.
+    /// A bounded-integer operand: a PATH — a bare name, a dotted field path
+    /// (<c>Inner.Count</c>) or a member access (<c>o.Count</c>) — that the binder
+    /// types, through its alias chain, to <c>Integer</c>, <c>Int64</c> or
+    /// <c>Int32</c>. Arithmetic declines: the shared typer types a mixed-width
+    /// sum by its left operand (#1120), and an overflowing sum is not a dead check.
     /// </summary>
     private static bool TryOperand(
         AstNode node, IReadOnlyDictionary<string, string> scope, Context context,
@@ -181,8 +179,8 @@ public static class IntegerRangeAnalyzer
     {
         name = "";
         typeName = "";
-        if (node is LiteralExpr or UnaryExpr) return false;
         var operand = ExpressionTypes.PeelValueAccess(node, scope, context.Analysis);
+        if (operand is not (IdentifierExpr or QualifiedIdentifierExpr or MemberAccessExpr)) return false;
         if (ExpressionTypes.ResolveDeclaredType(operand, scope, context.Analysis) is not { } declared)
             return false;
         var resolved = ResolveBase(declared, context.AliasBase);
