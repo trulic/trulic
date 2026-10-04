@@ -308,7 +308,10 @@ public class ProseSeverityClaimTests
         // call with two readings (#1088). The 94th claim is its error severity.
         // 94 until §3.12 stated that a `sum` selector returning no number is
         // refused (#750). The 95th claim is TRULIC2120's error severity.
-        Assert.Equal(95, harvest.Claims.Count());
+        // 95 until §4.7.6 and the TRULIC2100 paragraph stated that TRULIC2100
+        // refuses a bare name over a subject with no variants (#674). Both
+        // claims match its error severity.
+        Assert.Equal(97, harvest.Claims.Count());
         Assert.Equal(10, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 

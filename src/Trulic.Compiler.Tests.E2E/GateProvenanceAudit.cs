@@ -498,6 +498,11 @@ internal static class GateProvenanceAudit
                 "the corpus comes from samples/bad/ and is crossed against samples/bad/expected/ "
                 + "in both directions",
                 Owner.Filling("samples/bad/ and samples/bad/expected/")),
+            ["BareIdentifierPatternHeadE2ETests"] = new(
+                StatedUnowned, "TheGrids_AreTheFullCrosses",
+                "the legal-head, no-variant type, bare name, site and subject route axes are "
+                + "hand-kept; the legal heads are the §4.7.6 pattern grammar and the types are the "
+                + "ones a parameter can carry, and nothing derives either from the binder"),
             ["BindingSpaceMatrixTests"] = new(
                 NoClaim, "",
                 "the class says it enumerates a product and writes that product as ten separate "

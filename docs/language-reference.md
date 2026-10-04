@@ -3765,6 +3765,15 @@ pure DiscountTier(amount: Money): String {
 }
 ```
 
+**A bare name is a variant, not a binding.** Trulic has no binding pattern. A bare name at the top of an arm or a `table` cell names a variant of the subject's union. Over a subject whose type declares no variants — a built-in such as `Integer`, `String`, `Date`, `Option` or `List`, a shape, an entity, or an alias over one of them — no variant answers the name, so `TRULIC2100` (error, non-overridable) refuses it. Write `_`, a literal or a comparison instead, and read the subject in a guard. A bare name in a payload position, as in `Circle(r)` or `Some(v)`, still binds. Three subjects are not judged: a subject the binder cannot type, and a call that can reject or a `Result` value, whose arms may name the rejection kinds ([#860](https://github.com/trulic/trulic/issues/860)).
+
+```trulic ignore
+match n {                      // n: Integer
+  m => 1                       // TRULIC2100 — 'Integer' declares no variants
+  _ => 0
+}
+```
+
 **Aliased subjects.** A subject typed by a constrained alias is matched in the domain the alias renames. Over a primitive base that means the predicate and literal patterns above compare against the base value; over a **union** base it means the union's variants are the subject's patterns, in every spelling — bare, union-qualified, positional, and named-record — and through a chain of aliases:
 
 ```trulic ignore
@@ -4069,6 +4078,8 @@ match s {                      // s: Shape
 `Other` has to be declared for the second arm to be refused: the qualifier must resolve to a union the module can see, or there is no declaration to read the claim off and the pattern is left to the host compiler.
 
 This arm is equally dead, and codegen lowered the name verbatim, so the author saw only a raw host error over generated code they never wrote. It is refused with `TRULIC2100` (error, non-overridable), naming the pattern and the union it answers to: its own qualifier when it carries one, the subject's union when it is bare. The two codes **partition** the space of patterns the subject's union does not declare — a name some visible union declares is `TRULIC2098`, a name none declares is `TRULIC2100` — so exactly one fires per pattern and neither ever states an ownership claim that is not backed by a declaration.
+
+`TRULIC2100` also refuses a bare name over a subject whose type declares no variants at all, such as an `Integer`, a `String`, an `Option`, a shape or an alias over a primitive. There is no union to answer the name, and Trulic has no binding pattern, so the arm can never match (§4.7.6). The rule does not judge a subject that may be a rejecting call: a call to a function that declares `rejects`, an alias construction, or a member call such as `day.plus(span)`. The binder types such a call by its success type, while its arms may name the rejection kinds ([#860](https://github.com/trulic/trulic/issues/860)). A `Result` value is not judged for the same reason.
 
 Both fire only where the subject's union is **positively typed** — the analyzer never infers the subject's union from the arm names. An **alias over a union** does pin: the alias renames the union, so its subject admits exactly that union's variants, and the chain is walked to reach them (the same resolution the value rule below uses). The subject pins through the same propagation the totality rule above uses — a call result by the callee's declared return type, a `let` by its annotation or its initializer's type. Where it genuinely does not pin — an unresolved nested return type, an ambiguous callee, a callee whose return type name means a different declaration in the calling module (`probes/680-unpinned-subject-same-named-qualified-head`), or a `let` whose initializer is itself untypeable — the arm stays undiagnosed and the program reaches the host compiler with the same error the codes exist to replace; for `TRULIC2098` that gap has an extra cost, because the rule is a *gate* rather than a repair and the verification tier still types the bindings from the pattern's own qualifier.
 

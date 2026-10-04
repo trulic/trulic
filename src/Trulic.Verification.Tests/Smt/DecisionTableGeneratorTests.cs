@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Smt;
 using Xunit;
@@ -3149,6 +3151,46 @@ pure Route(x: Integer, y: Integer): Integer {
         Assert.Equal(VerificationState.Refused, cov.State);
         Assert.Equal(VerificationFailureReason.RefusedOperator, cov.Reason);
     }
+
+    /// <summary>
+    /// A bare name is no catch-all. Over a column's primitive type it names no
+    /// variant, so analysis refuses it (TRULIC2100, #674) and no analysis-clean
+    /// program brings one to the narrowing. Fed one anyway, the later arm's table
+    /// Refuses: reading the name as "every value" excluded every value from the
+    /// `_` arm and reported its table Verified over an empty domain.
+    /// </summary>
+    [Fact]
+    public void MatchArm_BareName_OverATableColumn_IsRefusedByAnalysis()
+    {
+        var refusal = Assert.Single(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(BareNameOverAColumn)]).Diagnostics,
+            d => d.Code == DiagnosticCodes.UnknownVariantPattern);
+        Assert.Equal(DiagnosticSeverity.Error, refusal.Severity);
+        Assert.Equal((8, 5), (refusal.Location.Line, refusal.Location.Column));
+    }
+
+    /// <summary>The generator half of the case above, fed the refused program.</summary>
+    [Fact]
+    public void MatchArm_BareName_OverATableColumn_NeverNarrows()
+    {
+        var cov = Assert.Single(Coverage(RunResults(BareNameOverAColumn)));
+        Assert.Equal(VerificationState.Refused, cov.State);
+    }
+
+    private const string BareNameOverAColumn = @"
+module Test.Tables
+
+type Pct: Integer check value >= 0 rejects Lo(""lo"") check value <= 100 rejects Hi(""hi"")
+
+pure Route(x: Pct): Integer {
+  return match x {
+    m => 0
+    _ => table (x) {
+      (< 50) => 1
+    }
+  };
+}
+";
 
     [Fact]
     public void NestedIfAndMatchPatterns_StackPredicates_IsVerified()

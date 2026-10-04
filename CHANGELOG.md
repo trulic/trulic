@@ -21,6 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A bare name over a subject with no variants is refused (#674).** `match n
+  { m => 1 _ => 0 }` over an `Integer` passed `compile check` and failed in the
+  host compiler (CS0103, or CS0150 when `m` is a parameter): Trulic has no
+  binding pattern, so the name is a variant reference that nothing answers. It
+  is now refused with `TRULIC2100` in `match` arms and `table` cells, over a
+  built-in, a shape, an entity, or an alias over one of them. A subject that
+  may be a rejecting call is not judged (#860). The taint rule no longer binds
+  such a name to the subject's tags, so it cannot hide an outer tagged name.
 - **A qualified pattern head names a union declaration, not a name (#680,
   #696).** `Holds(Inner.Box(r))` over a field of a dependency's `Inner`, written
   in a module with its own `Inner`, compiled and matched the dependency's

@@ -1179,9 +1179,9 @@ public class ValueMatchExhaustivenessTests
         // The arm DESTRUCTURES the subject's own members, which is the route
         // that both reaches this rule and COMPILES. A literal arm is spellable
         // but TRULIC2101 refuses it first, which is what keeps it off this
-        // rule's path; a bare-identifier arm reaches here too but emits an
-        // undefined C# name (#674), so a warning about its run-time behaviour
-        // would describe a program that never runs. The compilable route is
+        // rule's path; TRULIC2100 refuses a bare-identifier arm (#674), so a
+        // warning about its run-time behaviour would describe a program that
+        // never runs. The compilable route is
         // emitted, compiled and EXECUTED in
         // ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow;
         // this rule's claim is only as good as that measurement.

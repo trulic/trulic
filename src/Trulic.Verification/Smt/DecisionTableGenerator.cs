@@ -1399,14 +1399,12 @@ internal static class DecisionTableGenerator
                 "literal; format, `matches`, `startsWith`, ordering, and cross-column comparisons " +
                 "are not modelled");
 
-        // Encode "the subject column matches this arm pattern". A wildcard or a
-        // bare binding identifier is a catch-all (matches every value) → no
-        // constraint; a comparison / literal pattern is the real predicate (via
-        // the same encoder table rows use); anything else the column can't be
-        // predicated on (a variant / constructor pattern over a numeric column)
-        // throws → the table's VC Refuses rather than narrow unsoundly.
+        // Encode "the subject column matches this arm pattern" with the encoder
+        // table rows use. A pattern the column cannot be predicated on throws →
+        // the table's VC Refuses rather than narrow unsoundly. A bare name is no
+        // catch-all: over a column's primitive type it is TRULIC2100 (#674).
         private BoolExpr EncodeSubjectPattern(Column col, AstNode pattern) =>
-            pattern is IdentifierExpr ? _ctx.MkTrue() : EncodePattern(col, pattern);
+            EncodePattern(col, pattern);
 
 
         public BoolExpr Coverage(TableExpr table, IReadOnlyList<Column> columns)
