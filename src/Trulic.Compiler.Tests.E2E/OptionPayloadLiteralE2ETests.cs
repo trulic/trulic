@@ -13,10 +13,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// A <c>Some(&lt;literal&gt;)</c> is the literal one envelope in (#970). The
 /// payload reads as the <c>Option</c> element of the slot it fills or the
 /// operand it is compared with, through the one owner that narrows a bare
-/// literal. Before, the payload took its own host type: <c>Option.Some(0)</c>
-/// is an <c>Option&lt;int&gt;</c>, which no <c>Option&lt;T&gt;</c> converts
-/// to, so a body comparison was CS0411 and a row over an alias element
-/// reported <c>Failed</c> with <c>expected Some(0)</c> / <c>actual Some(0)</c>.
+/// literal.
 /// </summary>
 public class OptionPayloadLiteralE2ETests
 {
