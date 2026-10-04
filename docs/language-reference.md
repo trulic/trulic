@@ -141,8 +141,8 @@ Finance.Common.Rates.Bracket.Low   // full module path
 
 The segments after the head are a type, a variant, or a member, each resolved by
 its own rules; a head that resolves to nothing at all is `TRULIC2002`. A member
-segment reads the same at any position and from any root: `Subject.Sample.Label.head`
-and `Zone.Utc.text.length` lower as `s.head` and `s.text.length` do on a value,
+segment reads the same at any position and from any root: `Subject.Sample.Items.head`
+and `Zone.Utc.text.length` lower as `xs.head` and `s.text.length` do on a value,
 and a member the path's type does not carry is `TRULIC2122`. The bound
 head tells a **member path** from a module-qualified reference —
 `Contact.Email.length` reads identically whether `Contact` is a field or an
@@ -3003,11 +3003,11 @@ sequence of entries. `length` is the one exception: it COUNTS a sequence into an
 `Integer` rather than walking one. `take`, `drop` and `reverse` are the other
 exceptions on a `String`: each gives a `String`, counted in code points as
 `length` counts it, so `"UTC".take(1)` is `"U"`. What any other walk hands back
-on those two receivers is **a host sequence, not a Trulic value**: `s.map(f)`
-yields a sequence of code units and `m.filter(p)` a sequence of entries, and no
-Trulic type names either, so such a result can be bound with `let` and passed on
-but cannot be declared as a field, a parameter or a return type. Reach for them
-on a `List`, whose results this language can name.
+on those two receivers is **a host sequence, not a Trulic value**: `m.filter(p)`
+yields a sequence of entries, and no Trulic type names it, so such a result can
+be bound with `let` and passed on but cannot be declared as a field, a parameter
+or a return type. Reach for them on a `List`, whose results this language can
+name.
 
 **And a callback over one of them has no Trulic value to match on.** A
 `Map` hands its lambda an ENTRY, which the paragraph above says no Trulic
@@ -3019,6 +3019,15 @@ parameter, qualifies its arms and runs. A `List` callback types from the
 element and was never in question. The sibling code `TRULIC2100` covers a
 variant a subject’s union does not declare; this one covers a subject with
 no union at all.
+
+**`TRULIC2122` refuses ten of these members.** On a `String` it refuses `head`,
+`firstOrNone`, `filter`, `sort`, `map`, `min` and `max`; on a `Map`, `head`,
+`firstOrNone` and `reverse`, on a value and on a path. Each one gives a
+character, an entry or a host sequence of them, or hands a character to its
+callback. The other walks on those two receivers still give a host value or hand
+the callback one, as the paragraphs above say (#1103 records the gap). Over a
+`List`, `head` and `firstOrNone` give an `Option` of the element, so the member
+after one is judged over that `Option`.
 
 <!-- BEGIN GENERATED: intrinsic-members (IntrinsicReferenceTableTests) -->
 
@@ -3040,29 +3049,29 @@ no union at all.
 | `endsWith` | String | Ordinal suffix test → `Boolean`; an empty suffix matches (§3.1.2) |
 | `every` | List / Map / String | Alias of `all` |
 | `exists` | List / Map / String | Alias of `any` |
-| `filter` | List / Map / String | Keep elements matching a predicate → a sequence |
-| `firstOrNone` | List / Map / String | Alias of `head` |
+| `filter` | List / Map | Keep elements matching a predicate → a sequence |
+| `firstOrNone` | List | Alias of `head` |
 | `flatten` | List | Collapse exactly one level in outer-then-inner order → `List<T>`; terminates by the finite outer and inner lengths |
 | `fold` | List / Map / String | Left fold with a seed → scalar |
 | `forall` | List / Map / String | Alias of `all` |
 | `get` | Bytes / List / Map | Look up an index / key / byte position → `Option<T>` / `Option<V>` / `Option<Byte>` |
-| `head` | List / Map / String | First element → `Option<T>` over a `List`, a host optional elsewhere |
+| `head` | List | First element → `Option<T>` |
 | `in` | Instant | The civil label an instant carries in an explicit `Zone` → `DateTime`; total, and the components then hang off `Date` and `Time` (ADR-0029) |
 | `keys` | Map | The keys, in ascending key order → `List<K>`; string keys by code point (§3.1.2) |
 | `last` | List | Final element → `Option<T>`; an empty list returns `None` |
 | `length` | Bytes / List / Map / String | Code-point count (String, §3.1.2) / element count (List) / entry count (Map) / byte count (Bytes) → `Integer`; written `x.length` or `x.length()` |
-| `map` | List / Map / String | Transform each element → a sequence of results |
-| `max` | List / Map / String | The first element with the highest key → `Option<T>` over a `List`, a host optional elsewhere; `None` when empty, and the key orders as a `sort` key does (§3.12) |
-| `min` | List / Map / String | The first element with the lowest key → `Option<T>` over a `List`, a host optional elsewhere; `None` when empty, and the key orders as a `sort` key does (§3.12) |
+| `map` | List / Map | Transform each element → a sequence of results |
+| `max` | List / Map | The first element with the highest key → `Option<T>` over a `List`, a host optional over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
+| `min` | List / Map | The first element with the lowest key → `Option<T>` over a `List`, a host optional over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
 | `plus` | Date / DateTime | The calendar day a `CalendarDuration` shifts the receiver to → the receiver's own type; months first and days after, and it REJECTS `NoSuchDayInMonth` when the shifted month is shorter than the day the receiver names (ADR-0029) |
 | `plusClamping` | Date / DateTime | The same shift with a missing day taken back to the last day the shifted month has → the receiver's own type; total, so 31 January plus one month is 28 or 29 February (ADR-0029) |
 | `reduce` | List / Map / String | Left fold without a seed → scalar |
 | `remove` | Map | Remove a key from a new map; an absent key returns an equal map and remaining keys keep ascending order |
-| `reverse` | Bytes / List / Map / String | Elements, or bytes, in the opposite order → the receiver's own type for a `List`, a `Bytes` and a `String` (counted in code points), a host sequence for a `Map`; composes with `sort` for descending rank, which a negated key cannot give a `String` or `Date` |
+| `reverse` | Bytes / List / String | Elements, or bytes, in the opposite order → the receiver's own type (a `String` counted in code points); composes with `sort` for descending rank, which a negated key cannot give a `String` or `Date` |
 | `set` | List / Map | Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts |
 | `slice` | String | At most `count` code points from `start` → `String`; both bounds clamp (§3.1.2) |
 | `some` | List / Map / String | Alias of `any` |
-| `sort` | List / Map / String | Stable ascending order by a key selector → a sequence; string keys by code point, while `sort(key, Collation)` uses the supplied linguistic order (§3.1.2, ADR-0034) |
+| `sort` | List / Map | Stable ascending order by a key selector → a sequence; string keys by code point, while `sort(key, Collation)` uses the supplied linguistic order (§3.1.2, ADR-0034) |
 | `split` | String | Split on an ordinal separator; keeps empty parts (§3.1.2). The result is a host string array, which no `List<String>` slot accepts — bind it with `let` or index it (§3.1.2) |
 | `startsWith` | String | Ordinal prefix test → `Boolean`; an empty prefix matches (§3.1.2) |
 | `sum` | List / Map / String | Total of a numeric selector → `Integer` for a whole-number selector, `Decimal` for a decimal one; an empty sequence totals to zero, and an `Integer` total overflows as `Integer` arithmetic does (§3.11) |

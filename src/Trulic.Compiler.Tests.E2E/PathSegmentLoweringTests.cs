@@ -132,18 +132,20 @@ public sealed class PathSegmentLoweringTests : IDisposable
 
             shape Subject {
               Label: String
+              Items: List<Integer>
 
               example Sample {
                 Label: "ab"
+                Items: [3, 1]
               }
             }
 
-            pure Same(s: String): Boolean
+            pure Same(s: String, xs: List<Integer>): Boolean
               verify "the path and the value agree" {
-                ("ab") == true
+                ("ab", [3, 1]) == true
               }
             {
-              return Subject.Sample.Label.reverse().length == s.reverse().length && Subject.Sample.Label.head() == s.head();
+              return Subject.Sample.Label.reverse().length == s.reverse().length && Subject.Sample.Items.head().Value == xs.head().Value && Subject.Sample.Items.firstOrNone().Value == xs.firstOrNone().Value;
             }
             """));
     }
@@ -380,6 +382,173 @@ public sealed class PathSegmentLoweringTests : IDisposable
         Assert.Equal("Member 'Missing' is not declared for this value", diagnostic.Message);
         Assert.Equal(14, diagnostic.Location.Line);
         Assert.Equal(column, diagnostic.Location.Column);
+    }
+
+    /// <summary>
+    /// <c>head</c> and <c>firstOrNone</c> over a <c>List</c> give an
+    /// <c>Option</c> of the element (#1081). A rendering, a <c>match</c> and
+    /// <c>.Value</c> after one still lower and run, on a value and on a path.
+    /// </summary>
+    [Fact]
+    public void ATypedHeadResult_StillRendersMatchesAndUnwraps()
+    {
+        AssertRuns(4, ("M.trulic", """
+            module Test.HeadResult
+
+            shape Box {
+              Items: List<Integer>
+
+              example Full {
+                Items: [3, 1]
+              }
+            }
+
+            pure Rendered(xs: List<Integer>): Boolean
+              verify "the rendering of the first item" { ([3, 1]) == true }
+            {
+              return xs.head.text == Box.Full.Items.firstOrNone.text;
+            }
+
+            pure Matched(xs: List<Integer>): Integer
+              verify "a match over the first item" { ([3, 1]) == 3 }
+            {
+              return match xs.head {
+                Some(n) => n
+                None => 0
+              };
+            }
+
+            pure MatchedOnAPath(): Integer
+              verify "a match over the first item on a path" { () == 3 }
+            {
+              return match Box.Full.Items.firstOrNone {
+                Some(n) => n
+                None => 0
+              };
+            }
+
+            pure Unwrapped(xs: List<Integer>): Integer
+              verify "the first item" { ([3, 1]) == 4 }
+            {
+              return xs.head.Value + Box.Full.Items.last.Value;
+            }
+            """));
+    }
+
+    /// <summary>
+    /// A user function named like a LINQ member (<c>Last</c>, <c>Any</c>) is
+    /// emitted as an extension method. The lowering of <c>head</c>,
+    /// <c>firstOrNone</c> and <c>last</c> calls LINQ statically, so the user
+    /// function does not capture it (#1102). A user <c>First</c> captured the
+    /// call too, and recursed until the process overflowed its stack, so no
+    /// in-process row can hold that spelling.
+    /// </summary>
+    [Fact]
+    public void AUserFunctionNamedLikeALinqMember_DoesNotCaptureTheLowering()
+    {
+        AssertRuns(4, ("M.trulic", """
+            module Test.Capture
+
+            pure Last(xs: List<Integer>): Integer
+              verify "the user function" { ([7, 2]) == 0 }
+            {
+              return 0;
+            }
+
+            pure Any(xs: List<Integer>): Boolean
+              verify "the user function" { ([7, 2]) == false }
+            {
+              return false;
+            }
+
+            pure TheLast(xs: List<Integer>): Integer
+              verify "the last item" { ([7, 2]) == 2 }
+            {
+              return xs.last.Value;
+            }
+
+            pure TheFirst(xs: List<Integer>): Integer
+              verify "the first item" { ([7, 2]) == 7 }
+            {
+              return xs.head.Value + xs.firstOrNone.Value - 7;
+            }
+            """));
+    }
+
+    /// <summary>
+    /// <c>head</c> and <c>firstOrNone</c> over a sequence the binder cannot
+    /// type (the result of <c>map</c> over a <c>Map</c>) keep the lowering
+    /// they had before they had a signature (#1102).
+    /// </summary>
+    [Fact]
+    public void AHeadOverAnUntypedSequence_KeepsItsLowering()
+    {
+        AssertRuns(2, ("M.trulic", """
+            module Test.Untyped
+
+            pure Head(m: Map<String, Integer>): Integer
+              verify "the first mapped value" { (Map<String, Integer> { "a": 1 }) == 1 }
+            {
+              return m.map(kv => 1).head.Value;
+            }
+
+            pure First(m: Map<String, Integer>): Integer
+              verify "the first mapped value" { (Map<String, Integer> { "a": 1 }) == 1 }
+            {
+              return m.map(kv => 1).firstOrNone.Value;
+            }
+            """));
+    }
+
+    /// <summary>
+    /// The binder gives <c>toLower(l)</c>, <c>toUpper(l)</c> and
+    /// <c>text()</c> a <c>String</c> result (#1102), so each member that a
+    /// <c>String</c> carries lowers and runs after them. Untyped, <c>slice</c>
+    /// and <c>startsWith</c> stayed verbatim (CS1061), and <c>.Value</c> after
+    /// a <c>map</c> over them was not declared (TRULIC2123).
+    /// </summary>
+    [Fact]
+    public void AStringACallProduces_RunsItsStringMembers()
+    {
+        AssertRuns(6, ("M.trulic", """
+            module Test.StringCall
+
+            pure Length(s: String): Integer
+              verify "the length" { ("AB") == 2 }
+            {
+              return s.toLower(Locale.Invariant).length;
+            }
+
+            pure Take(s: String): String
+              verify "the first character" { ("AB") == "a" }
+            {
+              return s.toLower(Locale.Invariant).take(1);
+            }
+
+            pure Slice(s: String): String
+              verify "the slice" { ("ab") == "A" }
+            {
+              return s.toUpper(Locale.Invariant).slice(0, 1);
+            }
+
+            pure Starts(s: String): Boolean
+              verify "the prefix" { ("ab") == true }
+            {
+              return s.toUpper(Locale.Invariant).startsWith("A");
+            }
+
+            pure Digits(n: Integer): Integer
+              verify "the digits" { (12) == 2 }
+            {
+              return n.text().length;
+            }
+
+            pure FirstLength(xs: List<String>): Integer
+              verify "the first mapped length" { (["AB"]) == 2 }
+            {
+              return xs.map(x => x.toLower(Locale.Invariant)).head().Value.length;
+            }
+            """));
     }
 
     /// <summary>A contextual capability at the head of a path is the

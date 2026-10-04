@@ -622,6 +622,24 @@
                 },
                 {
                   "inputs": [
+                    "\"head\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember(\"last\") })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"firstOrNone\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember(\"last\") })"
+                  }
+                },
+                {
+                  "inputs": [
                     "\"distinct\""
                   ],
                   "expected": {

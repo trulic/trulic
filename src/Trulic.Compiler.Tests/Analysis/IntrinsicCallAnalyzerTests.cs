@@ -547,7 +547,7 @@ public sealed class IntrinsicCallAnalyzerTests
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("TRULIC2122", diagnostic.Code);
         Assert.Equal(
-            "'last' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 22 more (the reference lists them).",
+            "'last' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).",
             diagnostic.Message);
         Assert.Equal(new Ast.SourceLocation(11, 10), diagnostic.Location);
         Assert.Equal(1, diagnostic.Length);
@@ -859,7 +859,7 @@ public sealed class IntrinsicCallAnalyzerTests
     [InlineData("Zone.Utc.text.take", "`take` must be called with parentheses: it takes 1 argument, such as `take(1)`.")]
     [InlineData("Zone.Of(\"UTC\").text.take", "`take` must be called with parentheses: it takes 1 argument, such as `take(1)`.")]
     [InlineData("CalendarDuration.Days(1).text.split", "`split` must be called with parentheses: it takes 1 argument, such as `split(\",\")`.")]
-    [InlineData("Zone.Utc.text.reverse.map", "`map` must be called with parentheses: it takes 1 argument, such as `map(e => e)`.")]
+    [InlineData("Zone.Utc.text.reverse.take", "`take` must be called with parentheses: it takes 1 argument, such as `take(1)`.")]
     public void AParenlessIntrinsicThatTakesAnArgument_IsRefused(string expression, string message)
     {
         var diagnostic = Assert.Single(Errors(ParenlessFixture.Replace("{EXPRESSION}", expression)));
@@ -895,11 +895,11 @@ public sealed class IntrinsicCallAnalyzerTests
     /// carry is TRULIC2122, and a carried one is silent.
     /// </summary>
     [Theory]
-    [InlineData("Subject.Sample.Label.keys", "'keys' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 22 more (the reference lists them).")]
-    [InlineData("Zone.Utc.text.keys", "'keys' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 22 more (the reference lists them).")]
-    [InlineData("Subject.Sample.Label.values.length", "'values' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 22 more (the reference lists them).")]
-    [InlineData("Subject.Sample.Label.head", null)]
-    [InlineData("Subject.Sample.Label.firstOrNone", null)]
+    [InlineData("Subject.Sample.Label.keys", "'keys' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).")]
+    [InlineData("Zone.Utc.text.keys", "'keys' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).")]
+    [InlineData("Subject.Sample.Label.values.length", "'values' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).")]
+    [InlineData("Subject.Sample.Label.head", "'head' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).")]
+    [InlineData("Subject.Sample.Label.firstOrNone", "'firstOrNone' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).")]
     [InlineData("Zone.Utc.text.length", null)]
     public void APathFromADeclarationOrARendering_IsJudgedLikeAValue(string expression, string? message)
     {
@@ -984,7 +984,6 @@ public sealed class IntrinsicCallAnalyzerTests
     }
 
     [Theory]
-    [InlineData("Zone.Utc.text.head.Value")]
     [InlineData("Zone.Utc.text.reverse.length")]
     public void ADeclaredMemberAfterARendering_IsSilent(string expression)
     {
@@ -1111,12 +1110,38 @@ public sealed class IntrinsicCallAnalyzerTests
             pure F(rows: List<Row>): Integer
               verify "sample" { ([]) == 0 }
             {
-              return rows.{{member}}(row => row.Name).length;
+              let x = rows.{{member}}(row => row.Name);
+              return 0;
             }
             """));
 
         Assert.Equal("TRULIC2120", diagnostic.Code);
         Assert.Equal($"`{member}` requires a predicate that returns `Boolean`, and `row => row.Name` returns `String`.", diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(8, 11), diagnostic.Location);
+    }
+
+    /// <summary>
+    /// <c>filter</c> keeps its receiver's type when its callback is wrong, so
+    /// a member after it is still judged, and the TRULIC2120 refusal is the
+    /// only error: it does not cascade into the typed tail.
+    /// </summary>
+    [Fact]
+    public void AFilterWithABadPredicate_DoesNotCascadeIntoItsTail()
+    {
+        var diagnostic = Assert.Single(Errors("""
+            module Test.BadPredicate
+
+            shape Row { Name: String }
+
+            pure F(rows: List<Row>): Integer
+              verify "sample" { ([]) == 0 }
+            {
+              return rows.filter(row => row.Name).length;
+            }
+            """));
+
+        Assert.Equal("TRULIC2120", diagnostic.Code);
+        Assert.Equal("`filter` requires a predicate that returns `Boolean`, and `row => row.Name` returns `String`.", diagnostic.Message);
         Assert.Equal(new Ast.SourceLocation(8, 10), diagnostic.Location);
     }
 
