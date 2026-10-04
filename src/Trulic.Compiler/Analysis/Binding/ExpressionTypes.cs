@@ -297,7 +297,8 @@ internal static class ExpressionTypes
                     scope, types, boundTypes, analysis, binders) is { } collectionResult)
                 return collectionResult;
 
-            if (BytesMemberBoundResult(
+            if (BytesMembers.Of(propertyMember.MemberName) is { Arity: 0 }
+                && BytesMemberBoundResult(
                     propertyMember.MemberName, 0,
                     ResolveBoundType(propertyMember.Object, scope, types, boundTypes, analysis, binders),
                     node.Location, analysis)
