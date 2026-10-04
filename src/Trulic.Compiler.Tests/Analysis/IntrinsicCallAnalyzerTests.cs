@@ -859,7 +859,7 @@ public sealed class IntrinsicCallAnalyzerTests
     [InlineData("Zone.Utc.text.take", "`take` must be called with parentheses: it takes 1 argument, such as `take(1)`.")]
     [InlineData("Zone.Of(\"UTC\").text.take", "`take` must be called with parentheses: it takes 1 argument, such as `take(1)`.")]
     [InlineData("CalendarDuration.Days(1).text.split", "`split` must be called with parentheses: it takes 1 argument, such as `split(\",\")`.")]
-    [InlineData("Zone.Utc.text.reverse.map", "`map` must be called with parentheses: it takes 1 argument, such as `map(e => e)`.")]
+    [InlineData("Zone.Utc.text.reverse.take", "`take` must be called with parentheses: it takes 1 argument, such as `take(1)`.")]
     public void AParenlessIntrinsicThatTakesAnArgument_IsRefused(string expression, string message)
     {
         var diagnostic = Assert.Single(Errors(ParenlessFixture.Replace("{EXPRESSION}", expression)));

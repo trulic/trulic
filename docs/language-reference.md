@@ -887,7 +887,15 @@ construction field, an `example` value, a `verify` row input and a transition
 | `Int64`, `Integer` | each other, and `Decimal` |
 
 Nothing else fits, and two cases are worth naming. `Integer` does **not** fit an
-`Int32` slot: narrowing is never implicit here. `DateTime` does not fit an
+`Int32` slot: narrowing is never implicit here. A count is an `Integer` too, so
+`s.length`, `xs.length()`, `xs.count(p)` and `s.length + 1` at an `Int32` slot
+are `TRULIC2115`; declare the slot `Integer`. Arithmetic is judged where every
+operand is a number: an integer literal takes the other operand's type, and the
+result is the wider operand. A `fold` accumulates at its seed's type, and an
+integer-literal seed takes the slot the fold fills, as the literal would. With
+no slot it is an `Integer`, or a `Decimal` when the callback gives one. So
+`xs.fold(0, acc => x => acc + x)` over a `List<Int32>` fits an `Int32` slot, and
+over a `List<Integer>` it is `TRULIC2115` there. `DateTime` does not fit an
 `Instant` slot, and that one is the reason this rule is a soundness floor rather
 than a better error message — the host defines an implicit conversion between
 them that reads the machine's zone, so the value COMPILED and its ticks moved.
@@ -2995,11 +3003,14 @@ An alias is judged by the type it refines, and the intrinsic refusal names both
 gives to all three of `List`, `Map` and `String` walks a sequence, and it works
 on the latter two because a string is a sequence of code units and a map a
 sequence of entries. `length` is the one exception: it COUNTS a sequence into an
-`Integer` rather than walking one. What a walk hands back on those two receivers
-is **a host sequence, not a Trulic value**: `m.filter(p)` yields a sequence of
-entries, and no Trulic type names it, so such a result can be bound with `let`
-and passed on but cannot be declared as a field, a parameter or a return type.
-Reach for them on a `List`, whose results this language can name.
+`Integer` rather than walking one. `take`, `drop` and `reverse` are the other
+exceptions on a `String`: each gives a `String`, counted in code points as
+`length` counts it, so `"UTC".take(1)` is `"U"`. What any other walk hands back
+on those two receivers is **a host sequence, not a Trulic value**: `m.filter(p)`
+yields a sequence of entries, and no Trulic type names it, so such a result can
+be bound with `let` and passed on but cannot be declared as a field, a parameter
+or a return type. Reach for them on a `List`, whose results this language can
+name.
 
 **And a callback over one of them has no Trulic value to match on.** A
 `Map` hands its lambda an ENTRY, which the paragraph above says no Trulic
@@ -3038,7 +3049,7 @@ after one is judged over that `Option`.
 | `count` | List / Map / String | Number of elements matching a predicate → `Integer` |
 | `daysUntil` | Date | The count of calendar days from the receiver to the argument → `Integer`; total and exact, negative when the argument is earlier, and the proof tier discharges it (ADR-0029) |
 | `distinct` | List | Keep the first of each element under declared equality (§3.7.5), in first-occurrence order → `List<T>`; written `x.distinct()` |
-| `drop` | Bytes / List / Map / String | Every element, or byte, after the first `n` → the receiver's own type for a `List` and a `Bytes`, a host sequence elsewhere; total — a count past the length keeps none, a non-positive one keeps all |
+| `drop` | Bytes / List / Map / String | Every element, or byte, after the first `n` → the receiver's own type for a `List`, a `Bytes` and a `String` (counted in code points), a host sequence for a `Map`; total — a count past the length keeps none, a non-positive one keeps all |
 | `endsWith` | String | Ordinal suffix test → `Boolean`; an empty suffix matches (§3.1.2) |
 | `every` | List / Map / String | Alias of `all` |
 | `exists` | List / Map / String | Alias of `any` |
@@ -3060,7 +3071,7 @@ after one is judged over that `Option`.
 | `plusClamping` | Date / DateTime | The same shift with a missing day taken back to the last day the shifted month has → the receiver's own type; total, so 31 January plus one month is 28 or 29 February (ADR-0029) |
 | `reduce` | List / Map / String | Left fold without a seed → scalar |
 | `remove` | Map | Remove a key from a new map; an absent key returns an equal map and remaining keys keep ascending order |
-| `reverse` | Bytes / List / String | Elements, or bytes, in the opposite order → the receiver's own type for a `List` and a `Bytes`, a host sequence elsewhere; composes with `sort` for descending rank, which a negated key cannot give a `String` or `Date` |
+| `reverse` | Bytes / List / String | Elements, or bytes, in the opposite order → the receiver's own type (a `String` counted in code points); composes with `sort` for descending rank, which a negated key cannot give a `String` or `Date` |
 | `set` | List / Map | Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts |
 | `slice` | String | At most `count` code points from `start` → `String`; both bounds clamp (§3.1.2) |
 | `some` | List / Map / String | Alias of `any` |
@@ -3068,7 +3079,7 @@ after one is judged over that `Option`.
 | `split` | String | Split on an ordinal separator; keeps empty parts (§3.1.2). The result is a host string array, which no `List<String>` slot accepts — bind it with `let` or index it (§3.1.2) |
 | `startsWith` | String | Ordinal prefix test → `Boolean`; an empty prefix matches (§3.1.2) |
 | `sum` | List / Map / String | Total of a numeric selector → `Integer` for a whole-number selector, `Decimal` for a decimal one; an empty sequence totals to zero, and an `Integer` total overflows as `Integer` arithmetic does (§3.11) |
-| `take` | Bytes / List / Map / String | First `n` elements, or bytes → the receiver's own type for a `List` and a `Bytes`, a host sequence elsewhere; total — a count past the length keeps all of it, a non-positive one keeps none |
+| `take` | Bytes / List / Map / String | First `n` elements, or bytes → the receiver's own type for a `List`, a `Bytes` and a `String` (counted in code points), a host sequence for a `Map`; total — a count past the length keeps all of it, a non-positive one keeps none |
 | `text` | Any value | Invariant rendering → `String`, a function of the value alone (§3.1.2); written `x.text` or `x.text()` |
 | `toLower` | String | Lowercase mapping under an explicit `Locale` → `String`; a case mapping, not a case fold (§3.1.2) |
 | `toUpper` | String | Uppercase mapping under an explicit `Locale` → `String`; a case mapping, not a case fold (§3.1.2) |
@@ -3113,8 +3124,8 @@ function provably terminates (§4).
 sequence or none of it, and a non-positive count keeps none or all. Neither can
 produce a defect, so both fit the termination argument above with no new proof
 obligation. §3.12's table is the authority on which receivers carry them; on a
-`List` and a `Bytes` the result is the receiver's own type, and on a `String` or
-a `Map` it is a host sequence that no Trulic type names, which §3.12 states.
+`List`, a `Bytes` and a `String` the result is the receiver's own type, and on a
+`Map` it is a host sequence that no Trulic type names, which §3.12 states.
 
 ## 3.14 Projections (Verified Read Models)
 
@@ -6333,8 +6344,8 @@ segment boundary, whose mechanism is **#810**, and
 `probes/961-check-clause-argument-narrowing` for the unread slot. Both manifests
 key to this pull request. An index into a declared `List<T>` carries `T`.
 Collection callbacks carry the roles in their intrinsic contract: the element,
-the fold seed and element, or the two reduce elements. A collection result keeps
-the receiver, callback result, map key or value, fold seed, reduce element, or
+the fold accumulator and element, or the two reduce elements. A collection result
+keeps the receiver, callback result, map key or value, fold accumulator, reduce element, or
 declared scalar result that its contract selects. A `let`
 or field hop inherits that type, so `let e = xs[0]; e.sort()` and
 `hs[0].Data.sort()` are refused when the declared element reaches `Bytes`. A

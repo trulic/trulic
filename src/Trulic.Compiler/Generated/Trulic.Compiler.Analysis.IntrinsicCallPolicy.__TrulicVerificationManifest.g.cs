@@ -318,10 +318,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 249,
+            Line: 250,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 606863973673328802UL,
+            LogicHash: 17648122565003817131UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -348,10 +348,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 256,
+            Line: 257,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 606863973673328802UL,
+            LogicHash: 17648122565003817131UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -378,10 +378,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 263,
+            Line: 264,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 606863973673328802UL,
+            LogicHash: 17648122565003817131UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -408,10 +408,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 270,
+            Line: 271,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 606863973673328802UL,
+            LogicHash: 17648122565003817131UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -438,10 +438,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 277,
+            Line: 278,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 606863973673328802UL,
+            LogicHash: 17648122565003817131UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -449,7 +449,7 @@ internal static class __TrulicVerificationManifest
                 {
                     var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("take");
                     var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.NoCallback, Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.ReceiverResult, AllowsProperty: false));
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListOrStringReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.NoCallback, Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.ReceiverResult, AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -468,10 +468,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 284,
+            Line: 285,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 606863973673328802UL,
+            LogicHash: 17648122565003817131UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -479,7 +479,7 @@ internal static class __TrulicVerificationManifest
                 {
                     var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("drop");
                     var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.NoCallback, Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.ReceiverResult, AllowsProperty: false));
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListOrStringReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.NoCallback, Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.ReceiverResult, AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -498,10 +498,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case7",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 291,
+            Line: 292,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 606863973673328802UL,
+            LogicHash: 17648122565003817131UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -509,7 +509,7 @@ internal static class __TrulicVerificationManifest
                 {
                     var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("reverse");
                     var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListReceiver, Arity: 0, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.NoCallback, Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.ReceiverResult, AllowsProperty: true));
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListOrStringReceiver, Arity: 0, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.NoCallback, Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.ReceiverResult, AllowsProperty: true));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -528,10 +528,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case8",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 298,
+            Line: 299,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 606863973673328802UL,
+            LogicHash: 17648122565003817131UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -558,10 +558,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case9",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 305,
+            Line: 306,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 606863973673328802UL,
+            LogicHash: 17648122565003817131UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -588,10 +588,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case10",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 312,
+            Line: 313,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 606863973673328802UL,
+            LogicHash: 17648122565003817131UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -618,10 +618,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case11",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 319,
+            Line: 320,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 606863973673328802UL,
+            LogicHash: 17648122565003817131UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -648,10 +648,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case12",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 326,
+            Line: 327,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 606863973673328802UL,
+            LogicHash: 17648122565003817131UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -678,10 +678,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case13",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 333,
+            Line: 334,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 606863973673328802UL,
+            LogicHash: 17648122565003817131UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -708,10 +708,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case14",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 340,
+            Line: 341,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 606863973673328802UL,
+            LogicHash: 17648122565003817131UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -738,10 +738,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case15",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 347,
+            Line: 348,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 606863973673328802UL,
+            LogicHash: 17648122565003817131UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -768,10 +768,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case16",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 354,
+            Line: 355,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 606863973673328802UL,
+            LogicHash: 17648122565003817131UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -798,10 +798,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case17",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 361,
+            Line: 362,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 606863973673328802UL,
+            LogicHash: 17648122565003817131UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -828,10 +828,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case18",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 368,
+            Line: 369,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 606863973673328802UL,
+            LogicHash: 17648122565003817131UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -858,10 +858,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case19",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 375,
+            Line: 376,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 606863973673328802UL,
+            LogicHash: 17648122565003817131UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -888,10 +888,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case20",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 382,
+            Line: 383,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 606863973673328802UL,
+            LogicHash: 17648122565003817131UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -918,10 +918,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case21",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 389,
+            Line: 390,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 606863973673328802UL,
+            LogicHash: 17648122565003817131UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -948,10 +948,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case22",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 396,
+            Line: 397,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 606863973673328802UL,
+            LogicHash: 17648122565003817131UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -978,10 +978,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case23",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 403,
+            Line: 404,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 606863973673328802UL,
+            LogicHash: 17648122565003817131UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1008,10 +1008,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case24",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 410,
+            Line: 411,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 606863973673328802UL,
+            LogicHash: 17648122565003817131UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1038,10 +1038,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case25",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 417,
+            Line: 418,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 606863973673328802UL,
+            LogicHash: 17648122565003817131UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1068,7 +1068,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsCollatedSort_only_the_collated_sort_form_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 596,
+            Line: 597,
             Column: 5,
             Block: "only the collated sort form",
             LogicHash: 938984760059559410UL,
@@ -1098,7 +1098,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsCollatedSort_only_the_collated_sort_form_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 597,
+            Line: 598,
             Column: 5,
             Block: "only the collated sort form",
             LogicHash: 938984760059559410UL,
@@ -1128,7 +1128,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsCollatedSort_only_the_collated_sort_form_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 598,
+            Line: 599,
             Column: 5,
             Block: "only the collated sort form",
             LogicHash: 938984760059559410UL,
@@ -1158,7 +1158,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 614,
+            Line: 615,
             Column: 5,
             Block: "every argument-taking member of every kind",
             LogicHash: 7256147478744412601UL,
@@ -1188,7 +1188,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 615,
+            Line: 616,
             Column: 5,
             Block: "every argument-taking member of every kind",
             LogicHash: 7256147478744412601UL,
@@ -1218,7 +1218,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 616,
+            Line: 617,
             Column: 5,
             Block: "every argument-taking member of every kind",
             LogicHash: 7256147478744412601UL,
@@ -1248,7 +1248,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 617,
+            Line: 618,
             Column: 5,
             Block: "every argument-taking member of every kind",
             LogicHash: 7256147478744412601UL,
@@ -1278,7 +1278,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 618,
+            Line: 619,
             Column: 5,
             Block: "every argument-taking member of every kind",
             LogicHash: 7256147478744412601UL,
@@ -1308,7 +1308,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 619,
+            Line: 620,
             Column: 5,
             Block: "every argument-taking member of every kind",
             LogicHash: 7256147478744412601UL,
@@ -1338,7 +1338,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case7",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 620,
+            Line: 621,
             Column: 5,
             Block: "every argument-taking member of every kind",
             LogicHash: 7256147478744412601UL,
@@ -1368,7 +1368,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case8",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 621,
+            Line: 622,
             Column: 5,
             Block: "every argument-taking member of every kind",
             LogicHash: 7256147478744412601UL,
@@ -1398,7 +1398,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case9",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 622,
+            Line: 623,
             Column: 5,
             Block: "every argument-taking member of every kind",
             LogicHash: 7256147478744412601UL,
@@ -1428,7 +1428,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case10",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 623,
+            Line: 624,
             Column: 5,
             Block: "every argument-taking member of every kind",
             LogicHash: 7256147478744412601UL,
@@ -1458,7 +1458,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case11",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 624,
+            Line: 625,
             Column: 5,
             Block: "every argument-taking member of every kind",
             LogicHash: 7256147478744412601UL,
@@ -1488,7 +1488,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case12",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 625,
+            Line: 626,
             Column: 5,
             Block: "every argument-taking member of every kind",
             LogicHash: 7256147478744412601UL,
@@ -1518,7 +1518,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case13",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 626,
+            Line: 627,
             Column: 5,
             Block: "every argument-taking member of every kind",
             LogicHash: 7256147478744412601UL,
@@ -1548,7 +1548,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case14",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 627,
+            Line: 628,
             Column: 5,
             Block: "every argument-taking member of every kind",
             LogicHash: 7256147478744412601UL,
@@ -1578,7 +1578,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case15",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 628,
+            Line: 629,
             Column: 5,
             Block: "every argument-taking member of every kind",
             LogicHash: 7256147478744412601UL,
@@ -1608,7 +1608,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case16",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 629,
+            Line: 630,
             Column: 5,
             Block: "every argument-taking member of every kind",
             LogicHash: 7256147478744412601UL,
@@ -1638,7 +1638,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case17",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 630,
+            Line: 631,
             Column: 5,
             Block: "every argument-taking member of every kind",
             LogicHash: 7256147478744412601UL,
@@ -1668,7 +1668,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case18",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 631,
+            Line: 632,
             Column: 5,
             Block: "every argument-taking member of every kind",
             LogicHash: 7256147478744412601UL,
@@ -1698,7 +1698,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case19",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 632,
+            Line: 633,
             Column: 5,
             Block: "every argument-taking member of every kind",
             LogicHash: 7256147478744412601UL,
@@ -1728,7 +1728,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case20",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 633,
+            Line: 634,
             Column: 5,
             Block: "every argument-taking member of every kind",
             LogicHash: 7256147478744412601UL,
@@ -1758,7 +1758,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case21",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 634,
+            Line: 635,
             Column: 5,
             Block: "every argument-taking member of every kind",
             LogicHash: 7256147478744412601UL,
@@ -1788,7 +1788,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case22",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 635,
+            Line: 636,
             Column: 5,
             Block: "every argument-taking member of every kind",
             LogicHash: 7256147478744412601UL,
@@ -1818,7 +1818,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case23",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 636,
+            Line: 637,
             Column: 5,
             Block: "every argument-taking member of every kind",
             LogicHash: 7256147478744412601UL,
@@ -1848,7 +1848,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case24",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 637,
+            Line: 638,
             Column: 5,
             Block: "every argument-taking member of every kind",
             LogicHash: 7256147478744412601UL,
@@ -1878,7 +1878,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case25",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 638,
+            Line: 639,
             Column: 5,
             Block: "every argument-taking member of every kind",
             LogicHash: 7256147478744412601UL,
@@ -1908,7 +1908,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case26",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 639,
+            Line: 640,
             Column: 5,
             Block: "every argument-taking member of every kind",
             LogicHash: 7256147478744412601UL,
@@ -1938,7 +1938,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case27",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 640,
+            Line: 641,
             Column: 5,
             Block: "every argument-taking member of every kind",
             LogicHash: 7256147478744412601UL,
@@ -1968,7 +1968,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case28",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 641,
+            Line: 642,
             Column: 5,
             Block: "every argument-taking member of every kind",
             LogicHash: 7256147478744412601UL,

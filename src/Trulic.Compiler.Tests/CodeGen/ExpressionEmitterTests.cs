@@ -45,7 +45,7 @@ public class ExpressionEmitterTests
     [InlineData(new[] { "Subject", "Sample", "Label", "length" },
         "global::Trulic.Runtime.TrulicString.Length(Subject.Sample.Label)")]
     [InlineData(new[] { "Subject", "Sample", "Label", "reverse" },
-        "global::Trulic.Runtime.TrulicList.From(Subject.Sample.Label.Reverse())")]
+        "global::Trulic.Runtime.TrulicSequence.Reverse(Subject.Sample.Label)")]
     public void EverySegmentOfAPath_LowersAsAMemberAccess(string[] parts, string expected)
     {
         Assert.Equal(expected, ExpressionEmitter.Emit(new QualifiedIdentifierExpr(parts, new SourceLocation(1, 1))));

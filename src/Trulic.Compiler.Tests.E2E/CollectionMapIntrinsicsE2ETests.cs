@@ -705,7 +705,7 @@ public class CollectionMapIntrinsicsE2ETests
     {
         var asm = CompileToAssembly("""
             module Test.Coll
-            pure Size(items: List<Int32>): Int32
+            pure Size(items: List<Int32>): Integer
             {
               return items.length;
             }
@@ -713,8 +713,8 @@ public class CollectionMapIntrinsicsE2ETests
 
         var method = GetFunction(asm, "Test.Coll", "Size");
 
-        Assert.Equal(0, (int)method.Invoke(null, [TrulicList.Empty<int>()])!);
-        Assert.Equal(3, (int)method.Invoke(null, [TrulicList.Of(1, 2, 3)])!);
+        Assert.Equal(0, (long)method.Invoke(null, [TrulicList.Empty<int>()])!);
+        Assert.Equal(3, (long)method.Invoke(null, [TrulicList.Of(1, 2, 3)])!);
     }
 
     [Fact]
@@ -722,7 +722,7 @@ public class CollectionMapIntrinsicsE2ETests
     {
         var asm = CompileToAssembly("""
             module Test.Coll
-            pure Size(m: Map<String, Int32>): Int32
+            pure Size(m: Map<String, Int32>): Integer
             {
               return m.length;
             }
@@ -730,8 +730,8 @@ public class CollectionMapIntrinsicsE2ETests
 
         var method = GetFunction(asm, "Test.Coll", "Size");
 
-        Assert.Equal(0, (int)method.Invoke(null, [TrulicMap.Empty<string, int>()])!);
-        Assert.Equal(2, (int)method.Invoke(null, [TrulicMap.Of(("a", 1), ("b", 2))])!);
+        Assert.Equal(0, (long)method.Invoke(null, [TrulicMap.Empty<string, int>()])!);
+        Assert.Equal(2, (long)method.Invoke(null, [TrulicMap.Of(("a", 1), ("b", 2))])!);
     }
 
     /// <summary>
@@ -750,18 +750,18 @@ public class CollectionMapIntrinsicsE2ETests
     {
         var asm = CompileToAssembly($$"""
             module Test.Coll
-            pure Direct(items: List<Int32>): Int32
+            pure Direct(items: List<Int32>): Integer
             {
               return {{receiver}}.length;
             }
 
-            pure Bound(items: List<Int32>): Int32
+            pure Bound(items: List<Int32>): Integer
             {
               let ys = {{receiver}};
               return ys.length;
             }
 
-            pure CallForm(items: List<Int32>): Int32
+            pure CallForm(items: List<Int32>): Integer
             {
               return {{receiver}}.length();
             }
@@ -770,7 +770,7 @@ public class CollectionMapIntrinsicsE2ETests
         var input = TrulicList.Of(-1, 2, 3);
 
         foreach (var name in new[] { "Direct", "Bound", "CallForm" })
-            Assert.Equal(expected, (int)GetFunction(asm, "Test.Coll", name).Invoke(null, [input])!);
+            Assert.Equal(expected, (long)GetFunction(asm, "Test.Coll", name).Invoke(null, [input])!);
     }
 
     /// <summary>
@@ -824,27 +824,27 @@ public class CollectionMapIntrinsicsE2ETests
     {
         var asm = CompileToAssembly("""
             module Test.Coll
-            pure ListSize(items: List<Int32>): Int32
+            pure ListSize(items: List<Int32>): Integer
             {
               return items.length();
             }
 
-            pure MapSize(m: Map<String, Int32>): Int32
+            pure MapSize(m: Map<String, Int32>): Integer
             {
               return m.length();
             }
 
-            pure TextSize(s: String): Int32
+            pure TextSize(s: String): Integer
             {
               return s.length();
             }
             """);
 
-        Assert.Equal(3, (int)GetFunction(asm, "Test.Coll", "ListSize")
+        Assert.Equal(3, (long)GetFunction(asm, "Test.Coll", "ListSize")
             .Invoke(null, [TrulicList.Of(1, 2, 3)])!);
-        Assert.Equal(2, (int)GetFunction(asm, "Test.Coll", "MapSize")
+        Assert.Equal(2, (long)GetFunction(asm, "Test.Coll", "MapSize")
             .Invoke(null, [TrulicMap.Of(("a", 1), ("b", 2))])!);
-        Assert.Equal(4, (int)GetFunction(asm, "Test.Coll", "TextSize")
+        Assert.Equal(4, (long)GetFunction(asm, "Test.Coll", "TextSize")
             .Invoke(null, ["café"])!);
     }
 

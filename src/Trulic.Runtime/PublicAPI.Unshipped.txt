@@ -135,10 +135,10 @@ Trulic.Runtime.ValidationError.Message.get -> string?
 override Trulic.Runtime.ValidationError.ToString() -> string!
 Trulic.Runtime.TrulicString
 static Trulic.Runtime.TrulicString.EndsWith(string! value, string! suffix) -> bool
-static Trulic.Runtime.TrulicString.Length(string! value) -> int
-static Trulic.Runtime.TrulicString.Length<T>(T[]! array) -> int
-static Trulic.Runtime.TrulicString.Length<T>(Trulic.Runtime.TrulicList<T> list) -> int
-static Trulic.Runtime.TrulicString.Length<TKey, TValue>(Trulic.Runtime.TrulicMap<TKey, TValue> map) -> int
+static Trulic.Runtime.TrulicString.Length(string! value) -> long
+static Trulic.Runtime.TrulicString.Length<T>(T[]! array) -> long
+static Trulic.Runtime.TrulicString.Length<T>(Trulic.Runtime.TrulicList<T> list) -> long
+static Trulic.Runtime.TrulicString.Length<TKey, TValue>(Trulic.Runtime.TrulicMap<TKey, TValue> map) -> long
 static Trulic.Runtime.TrulicString.Nfc(string! value) -> string!
 static Trulic.Runtime.TrulicString.Slice(string! value, long start, long count) -> string!
 static Trulic.Runtime.TrulicString.StartsWith(string! value, string! prefix) -> bool
@@ -316,10 +316,17 @@ static Trulic.Runtime.TrulicBytes.operator ==(Trulic.Runtime.TrulicBytes left, T
 static Trulic.Runtime.TrulicBytes.operator !=(Trulic.Runtime.TrulicBytes left, Trulic.Runtime.TrulicBytes right) -> bool
 override Trulic.Runtime.TrulicBytes.ToString() -> string!
 Trulic.Runtime.TrulicBytes.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
-static Trulic.Runtime.TrulicString.Length(Trulic.Runtime.TrulicBytes bytes) -> int
+static Trulic.Runtime.TrulicString.Length(Trulic.Runtime.TrulicBytes bytes) -> long
 Trulic.Runtime.TrulicAggregate
 static Trulic.Runtime.TrulicAggregate.TrulicSum<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, long>! selector) -> long
 static Trulic.Runtime.TrulicAggregate.TrulicSum<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, decimal>! selector) -> decimal
 static Trulic.Runtime.TrulicAggregate.TrulicCount<TSource>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, bool>! predicate) -> long
 static Trulic.Runtime.TrulicAggregate.TrulicMinBy<TSource, TKey>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, TKey>! keySelector) -> Trulic.Runtime.Option<TSource>
 static Trulic.Runtime.TrulicAggregate.TrulicMaxBy<TSource, TKey>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, TKey>! keySelector) -> Trulic.Runtime.Option<TSource>
+static Trulic.Runtime.TrulicSequence.Drop(string! value, long count) -> string!
+static Trulic.Runtime.TrulicSequence.Drop<T>(System.Collections.Generic.IEnumerable<T>! source, long count) -> Trulic.Runtime.TrulicList<T>
+static Trulic.Runtime.TrulicSequence.Reverse(string! value) -> string!
+static Trulic.Runtime.TrulicSequence.Reverse<T>(System.Collections.Generic.IEnumerable<T>! source) -> Trulic.Runtime.TrulicList<T>
+static Trulic.Runtime.TrulicSequence.Take(string! value, long count) -> string!
+static Trulic.Runtime.TrulicSequence.Take<T>(System.Collections.Generic.IEnumerable<T>! source, long count) -> Trulic.Runtime.TrulicList<T>
+Trulic.Runtime.TrulicSequence

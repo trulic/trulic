@@ -208,6 +208,7 @@ union CollectionReceiverContract {
   MapReceiver
   StringReceiver
   ListOrMapReceiver
+  ListOrStringReceiver
 }
 
 union CallbackContract {
@@ -275,21 +276,21 @@ pure CollectionOperationOf(name: String): CollectionOperationLookup
       AllowsProperty: false,
     })
     ("take") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.ListReceiver,
+      Receiver: CollectionReceiverContract.ListOrStringReceiver,
       Arity: 1,
       Callback: CallbackContract.NoCallback,
       Returns: CollectionResultContract.ReceiverResult,
       AllowsProperty: false,
     })
     ("drop") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.ListReceiver,
+      Receiver: CollectionReceiverContract.ListOrStringReceiver,
       Arity: 1,
       Callback: CallbackContract.NoCallback,
       Returns: CollectionResultContract.ReceiverResult,
       AllowsProperty: false,
     })
     ("reverse") == CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.ListReceiver,
+      Receiver: CollectionReceiverContract.ListOrStringReceiver,
       Arity: 0,
       Callback: CallbackContract.NoCallback,
       Returns: CollectionResultContract.ReceiverResult,
@@ -447,21 +448,21 @@ pure CollectionOperationOf(name: String): CollectionOperationLookup
       AllowsProperty: false,
     })
     "take" => CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.ListReceiver,
+      Receiver: CollectionReceiverContract.ListOrStringReceiver,
       Arity: 1,
       Callback: CallbackContract.NoCallback,
       Returns: CollectionResultContract.ReceiverResult,
       AllowsProperty: false,
     })
     "drop" => CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.ListReceiver,
+      Receiver: CollectionReceiverContract.ListOrStringReceiver,
       Arity: 1,
       Callback: CallbackContract.NoCallback,
       Returns: CollectionResultContract.ReceiverResult,
       AllowsProperty: false,
     })
     "reverse" => CollectionOperationLookup.Found(CollectionOperationContract {
-      Receiver: CollectionReceiverContract.ListReceiver,
+      Receiver: CollectionReceiverContract.ListOrStringReceiver,
       Arity: 0,
       Callback: CallbackContract.NoCallback,
       Returns: CollectionResultContract.ReceiverResult,
