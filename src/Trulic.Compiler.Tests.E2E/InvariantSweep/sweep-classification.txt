@@ -371,6 +371,7 @@ runtime/TrulicMath | clean
 runtime/TrulicOrdering | clean
 runtime/TrulicRender | clean
 runtime/TrulicRounding | clean
+runtime/TrulicSequence | clean
 runtime/TrulicSort | clean
 runtime/TrulicString | clean
 runtime/TrulicTagAttribute | clean

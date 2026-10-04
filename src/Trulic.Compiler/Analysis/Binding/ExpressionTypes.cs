@@ -542,8 +542,9 @@ internal static class ExpressionTypes
             CollectionResultKind.FoldSeed
                 when contract.ResultArgumentIndex >= 0
                      && contract.ResultArgumentIndex < arguments.Count =>
-                ResolveBoundType(
-                    arguments[contract.ResultArgumentIndex], scope, types, boundTypes, analysis, binders),
+                FoldAccumulator(
+                    arguments, contract, resolved.Element, target: null,
+                    scope, types, boundTypes, analysis, binders),
             CollectionResultKind.ReduceElement when resolved.Element is { } element =>
                 analysis.Relocate(element, node.Location),
             CollectionResultKind.Boolean =>
@@ -604,6 +605,139 @@ internal static class ExpressionTypes
             lambda.Body, lambdaScope, lambdaTypes, lambdaBoundTypes, analysis, lambdaBinders);
     }
 
+    /// <summary>
+    /// The type a <c>fold</c> accumulates at (#1083). The binder owns it, and
+    /// the emitter and TRULIC2115 read it.
+    /// <list type="bullet">
+    /// <item>A seed that is no integer literal gives its own type.</item>
+    /// <item>An integer-literal seed takes the type of the slot the fold fills
+    /// (<paramref name="target"/>), as a bare literal does there.</item>
+    /// <item>With no slot it is an <c>Integer</c>, or a <c>Decimal</c> where the
+    /// callback over an <c>Integer</c> accumulator gives a <c>Decimal</c>.</item>
+    /// </list>
+    /// </summary>
+    internal static BoundType? FoldAccumulator(
+        IReadOnlyList<AstNode> arguments,
+        CollectionOperationContract contract,
+        BoundType? element,
+        BoundType? target,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders)
+    {
+        if (contract.SeedArgumentIndex < 0 || contract.SeedArgumentIndex >= arguments.Count)
+            return null;
+        var seed = arguments[contract.SeedArgumentIndex];
+        if (!IsIntegerLiteralSeed(seed))
+            return ResolveBoundType(seed, scope, types, boundTypes, analysis, binders);
+        if (target is not null)
+            return target;
+        var integer = analysis.BuiltInType("Integer", seed.Location);
+        return FoldCallbackResult(arguments, contract, integer, element, scope, types, boundTypes, analysis, binders)
+            is { Identity: BoundTypeIdentity.BuiltIn { Name: "Decimal" } } wider
+            ? wider
+            : integer;
+    }
+
+    /// <summary>The type a <c>fold</c>'s curried callback gives over
+    /// <paramref name="accumulator"/> and <paramref name="element"/>, or null
+    /// where it does not type.</summary>
+    internal static BoundType? FoldCallbackResult(
+        IReadOnlyList<AstNode> arguments,
+        CollectionOperationContract contract,
+        BoundType accumulator,
+        BoundType? element,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders)
+    {
+        if (contract.CallbackArgumentIndex < 0 || contract.CallbackArgumentIndex >= arguments.Count
+            || arguments[contract.CallbackArgumentIndex] is not LambdaExpr { Body: LambdaExpr inner } outer)
+            return null;
+        var outerScope = scope.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        outerScope[outer.Parameter] = accumulator.Type.Name;
+        var outerTypes = types.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        outerTypes[outer.Parameter] = accumulator.Type;
+        var outerBound = boundTypes?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
+            ?? new Dictionary<string, BoundType>(StringComparer.Ordinal);
+        outerBound[outer.Parameter] = accumulator;
+        var outerBinders = binders is null
+            ? null
+            : new HashSet<string>(binders, StringComparer.Ordinal) { outer.Parameter };
+        return element is null
+            ? null
+            : LambdaBoundResult(inner, element, outerScope, outerTypes, outerBound, analysis, outerBinders);
+    }
+
+    /// <summary>An integer literal, seen through numeric negation: the seed
+    /// shapes that take their type from a slot.</summary>
+    internal static bool IsIntegerLiteralSeed(AstNode node) => node switch
+    {
+        LiteralExpr { Kind: LiteralKind.Integer } => true,
+        UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.Integer } } => true,
+        _ => false,
+    };
+
+    /// <summary>The body of a <c>fold</c>'s curried callback and the scope it
+    /// is read in: the accumulator and the element bound.</summary>
+    internal sealed record FoldCallbackBody(
+        AstNode Body,
+        IReadOnlyDictionary<string, string> Scope,
+        IReadOnlyDictionary<string, TypeRef> Types,
+        IReadOnlyDictionary<string, BoundType> BoundTypes,
+        ISet<string>? Binders);
+
+    /// <summary>
+    /// The callback of a <c>fold</c> call with an integer-literal seed at a slot
+    /// of <paramref name="slotTypeName"/>, read with an accumulator of that type,
+    /// or null where the call is no such fold or its receiver gives no element.
+    /// </summary>
+    internal static FoldCallbackBody? FoldCallbackAtSlot(
+        AstNode node,
+        string slotTypeName,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders)
+    {
+        if (node is not CallExpr call
+            || BytesMembers.AsMemberPath(call.Target, scope) is not { } member
+            || IntrinsicCallSignatures.CollectionOperation(member.MemberName) is not
+                { ResultKind: CollectionResultKind.FoldSeed } contract
+            || !IntrinsicCallSignatures.Accepts(contract, call.Arguments.Count)
+            || contract.SeedArgumentIndex >= call.Arguments.Count
+            || !IsIntegerLiteralSeed(call.Arguments[contract.SeedArgumentIndex])
+            || contract.CallbackArgumentIndex >= call.Arguments.Count
+            || call.Arguments[contract.CallbackArgumentIndex] is not LambdaExpr { Body: LambdaExpr inner } outer)
+            return null;
+        var receiver = ResolveBoundType(member.Object, scope, types, boundTypes, analysis, binders);
+        if ((receiver is null
+                ? null
+                : IntrinsicCallSignatures.ResolveCollectionReceiver(contract, receiver, analysis))?.Element
+            is not { } element)
+            return null;
+        var accumulator = analysis.BuiltInType(slotTypeName, call.Location);
+        var callbackScope = scope.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        var callbackTypes = types.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        var callbackBound = boundTypes?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
+            ?? new Dictionary<string, BoundType>(StringComparer.Ordinal);
+        foreach (var (name, type) in new[] { (outer.Parameter, accumulator), (inner.Parameter, element) })
+        {
+            callbackScope[name] = type.Type.Name;
+            callbackTypes[name] = type.Type;
+            callbackBound[name] = type;
+        }
+        var callbackBinders = binders is null
+            ? null
+            : new HashSet<string>(binders, StringComparer.Ordinal) { outer.Parameter, inner.Parameter };
+        return new FoldCallbackBody(inner.Body, callbackScope, callbackTypes, callbackBound, callbackBinders);
+    }
+
     public static IReadOnlyList<TypeRef?> CollectionLambdaParameterTypes(
         CallExpr call,
         int argumentIndex,
@@ -640,8 +774,9 @@ internal static class ExpressionTypes
             CollectionCallbackKind.Fold
                 when contract.SeedArgumentIndex >= 0
                      && contract.SeedArgumentIndex < call.Arguments.Count
-                     && ResolveBoundType(
-                         call.Arguments[contract.SeedArgumentIndex], scope, types, boundTypes, analysis) is { } seed =>
+                     && FoldAccumulator(
+                         call.Arguments, contract, element, target: null,
+                         scope, types, boundTypes, analysis, binders: null) is { } seed =>
                 [seed, element],
             CollectionCallbackKind.Reduce => [element, element],
             _ => Array.Empty<BoundType?>(),

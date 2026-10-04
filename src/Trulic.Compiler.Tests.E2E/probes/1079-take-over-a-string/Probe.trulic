@@ -1,9 +1,9 @@
 module Probe
 
 rationale {
-  `take` over a String lowers to the collection `TrulicTake`, which gives a
-  sequence of characters, not a String (CS0029 where a String is declared).
-  The path spelling reads the same (review of #1079).
+  `take` over a String gives a String, counted in code points as `length`
+  counts it. The lowering dispatches by the receiver's C# type, so a String
+  keeps its type where a collection gives a list (#1084).
 }
 
 pure FirstLetter(s: String): String

@@ -1103,8 +1103,9 @@ internal static class UfcsRewriter
     /// the transition subject, so the rewrite roots it on <c>self</c>. The head
     /// must be a field that the walk has not shadowed, and the path must not be
     /// the Color Color static reading: <c>Phase.Open</c> over <c>Phase: Phase</c>
-    /// names a variant (docs/language-reference.md, "Qualified names").
-    /// <see cref="Binding.ValueHeadedQualifiedNames.IsColorColorVariant(IReadOnlyList{string}, string?, ModuleAnalysis)"/>
+    /// names a variant, and <c>Bytes.Empty</c> over <c>Bytes: Bytes</c> the
+    /// built-in value (docs/language-reference.md, "Qualified names").
+    /// <see cref="Binding.ValueHeadedQualifiedNames.KeepsTheStaticReading(IReadOnlyList{string}, string?, ModuleAnalysis)"/>
     /// owns that rule for the binder and the emitter.
     /// </summary>
     private static bool RootsOnTransitionField(
@@ -1112,7 +1113,7 @@ internal static class UfcsRewriter
         _transitionFieldRefs is not null
         && _transitionFieldRefs.Contains(parts[0])
         && !(_moduleAnalysis is not null
-            && Binding.ValueHeadedQualifiedNames.IsColorColorVariant(
+            && Binding.ValueHeadedQualifiedNames.KeepsTheStaticReading(
                 parts, scope.TryGetValue(parts[0], out var type) ? type.Name : null, _moduleAnalysis));
 
     private static TransitionArrow RewriteTransitionArrow(

@@ -1178,25 +1178,34 @@ public static class NumericNarrowingAnalyzer
             return;
         if (TargetTypesToItsSlot(value, slotName))
             return;
-        // An ARITHMETIC value is not this rule's, because the binder's answer
-        // for one is a widening GUESS rather than a declared type: with one
-        // operand untypeable, `ResolveDeclaredType` falls back to
-        // `leftBase ?? rightBase`, so `(if (a <= b) { at } else { other }) +
-        // (b - a)` over instants answers `Duration` and an `Instant` return
-        // would be refused on a correct program (measured by
-        // `TemporalDomainTests`' if-fed shift row). What an arithmetic result
-        // may be is TRULIC2107's and TRULIC2076's; the guess is in the cause
-        // list. The decline covers the operators the guess reaches and no
-        // more: a comparison, a logical connective and `!` are `Boolean` for
-        // every operand, which is a determination and not a guess
+        // An ARITHMETIC value is judged only where both operands are
+        // positively numbers. The declared reading GUESSES with one operand
+        // untypeable (`leftBase ?? rightBase`), so `(if (a <= b) { at } else {
+        // other }) + (b - a)` over instants answers `Duration` and an
+        // `Instant` return would be refused on a correct program (measured by
+        // `TemporalDomainTests`' if-fed shift row). `ArithmeticType` reads each
+        // operand alone and declines a guess. A comparison, a logical
+        // connective and `!` are `Boolean` for every operand
         // (`ScalarSlotFitTests.AComparisonOrLogicalValue_IsJudgedHere`).
-        if (Unwrap(value) is BinaryExpr { Operator: "+" or "-" or "*" }
-            or UnaryExpr { Operator: "-" }
-            or RoundedDivisionExpr)
+        string? declared;
+        if (Unwrap(value) is RoundedDivisionExpr)
             return;
-
-        var declared = Binding.ExpressionTypes.ResolveDeclaredType(
-            value, ctx.ScopeAt(value), ctx.Analysis);
+        if (ScalarSlotFit.IsNumeric(slotName)
+            && Binding.ExpressionTypes.FoldCallbackAtSlot(
+                Unwrap(value), slotName, ctx.ScopeAt(value), ctx.TypesAt(value),
+                ctx.BoundTypesAt(value), ctx.Analysis, ctx.BindersAt(value)) is { } callback)
+        {
+            // A fold whose seed is an integer literal accumulates at the slot,
+            // as the literal would, so its callback must fit the slot (#1083).
+            declared = ValueType(callback.Body, new Scopes(
+                callback.Scope, callback.Types, callback.BoundTypes, callback.Binders), ctx);
+            if (declared is null)
+                return;
+        }
+        else
+        {
+            declared = ValueType(value, Scopes.At(value, ctx), ctx);
+        }
         if (declared is null || !IsTheBuiltInItself(declared, ctx))
             return;
 
@@ -1225,6 +1234,110 @@ public static class NumericNarrowingAnalyzer
             + ScalarSlotFit.Remedy(declared, slotName) + ".",
             DiagnosticSeverity.Error,
             value.Location));
+    }
+
+    /// <summary>The binder's scope at a value, or a callback's own.</summary>
+    private sealed record Scopes(
+        IReadOnlyDictionary<string, string> Scope,
+        IReadOnlyDictionary<string, TypeRef> Types,
+        IReadOnlyDictionary<string, BoundType> BoundTypes,
+        ISet<string>? Binders)
+    {
+        public static Scopes At(AstNode node, Context ctx) =>
+            new(ctx.ScopeAt(node), ctx.TypesAt(node), ctx.BoundTypesAt(node), ctx.BindersAt(node));
+    }
+
+    /// <summary>
+    /// The type a value gives at a slot. Arithmetic is
+    /// <see cref="ArithmeticType"/>'s; any other value is its declared type, or
+    /// the binder's for an intrinsic result.
+    /// </summary>
+    private static string? ValueType(AstNode value, Scopes scopes, Context ctx) =>
+        Unwrap(value) is BinaryExpr { Operator: "+" or "-" or "*" } or UnaryExpr { Operator: "-" }
+            ? ArithmeticType(Unwrap(value), scopes, ctx)
+            : Binding.ExpressionTypes.ResolveDeclaredType(value, scopes.Scope, ctx.Analysis!)
+              ?? IntrinsicResultType(value, scopes, ctx);
+
+    /// <summary>
+    /// The numeric type of <c>+ - *</c> or unary <c>-</c> where every operand
+    /// is positively a number, or null. An integer literal takes the other
+    /// operand's type, as the host gives it; two literals are a constant, which
+    /// target-types. The result is the wider operand. The declared reading
+    /// answers the LEFT operand for two whole numbers, and the host widens.
+    /// </summary>
+    private static string? ArithmeticType(AstNode node, Scopes scopes, Context ctx)
+    {
+        const string Literal = "";
+        var type = Operand(node);
+        return string.IsNullOrEmpty(type) ? null : type;
+
+        string? Operand(AstNode operand)
+        {
+            switch (Unwrap(operand))
+            {
+                case LiteralExpr { Kind: LiteralKind.Integer }:
+                    return Literal;
+                case LiteralExpr { Kind: LiteralKind.Decimal }:
+                    return "Decimal";
+                case UnaryExpr { Operator: "-" } negated:
+                    return Operand(negated.Operand);
+                case BinaryExpr { Operator: "+" or "-" or "*" } binary:
+                {
+                    var left = Operand(binary.Left);
+                    var right = Operand(binary.Right);
+                    if (left is null || right is null) return null;
+                    if (left == Literal) return right;
+                    if (right == Literal) return left;
+                    return ScalarSlotFit.Accepts(left, right) ? right
+                        : ScalarSlotFit.Accepts(right, left) ? left
+                        : null;
+                }
+                default:
+                {
+                    var declared = Binding.ExpressionTypes.ResolveDeclaredType(
+                            operand, scopes.Scope, ctx.Analysis!)
+                        ?? IntrinsicResultType(operand, scopes, ctx);
+                    if (declared is null || !ScalarSlotFit.IsNumeric(declared)
+                        || !IsTheBuiltInItself(declared, ctx))
+                        return null;
+                    return string.Equals(declared, "Integer", System.StringComparison.Ordinal)
+                           && BoundToAWholeNumberConstant(operand, ctx)
+                        ? "Int32"
+                        : declared;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The built-in type the binder gives an intrinsic member's result, such as
+    /// <c>Integer</c> for <c>s.length</c> or <c>xs.count(p)</c>, or null. The
+    /// declared reading types no intrinsic, and the emitter lowers each of
+    /// these to the C# type of its result, so the slot rule reads that type
+    /// (#1083).
+    /// </summary>
+    private static string? IntrinsicResultType(AstNode value, Scopes scopes, Context ctx)
+    {
+        var target = Unwrap(value) is CallExpr call ? call.Target : Unwrap(value);
+        var member = target switch
+        {
+            MemberAccessExpr access => access.MemberName,
+            QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[^1],
+            _ => null,
+        };
+        if (member is null || !IntrinsicMemberCalls.IsReserved(member))
+            return null;
+        // The call form of a zero-argument member lowers as its parenless
+        // form, so it is typed as that form (`xs.length()` as `xs.length`).
+        var typed = Unwrap(value) is CallExpr { Arguments.Count: 0 } && IntrinsicMemberCalls.ZeroArgument(member)
+            ? target
+            : Unwrap(value);
+        return Binding.ExpressionTypes.ResolveBoundType(
+                typed, scopes.Scope, scopes.Types, scopes.BoundTypes,
+                ctx.Analysis!, scopes.Binders)?.Identity
+            is BoundTypeIdentity.BuiltIn builtIn
+            ? builtIn.Name
+            : null;
     }
 
     /// <summary>
