@@ -4068,7 +4068,7 @@ Both are checked in every expression an emitter lowers, not only in executable c
 
 The same rule reaches a transition arrow whose target is qualified with a foreign union (`Draft => Other.Active`), reported under the arrow's own code `TRULIC2006`.
 
-**A pattern over a subject with no variants.** A subject whose type has no variants — a built-in scalar such as `Integer`, `String` or `Bytes`, or a shape — takes a literal, a comparison or `_`. A qualified name there is a value or a variant of another union, and neither can match:
+**A pattern over a subject with no variants.** A subject whose type has no variants is a built-in scalar such as `Integer`, `String` or `Bytes`, or a shape or an entity. A scalar takes a literal, a comparison or `_`; a shape or an entity takes only `_`. A qualified name there is a value or a variant of another union, and neither can match:
 
 ```trulic ignore
 match n {                      // n: Integer
@@ -4078,7 +4078,7 @@ match n {                      // n: Integer
 }
 ```
 
-It is refused with `TRULIC2131` (error, non-overridable), naming the pattern, the subject and its type. The rule reads a `match` arm, a `table` row, and a variant payload such as `W(Holder.Sample.Count)` over a `W(V: Integer)`. It fires only where the position's type is positively a built-in scalar or a shape or entity; an untyped subject, a type parameter, an `Option` payload and a comparison's operand stay with the host compiler. To compare with a value, write an `if`.
+It is refused with `TRULIC2131` (error, non-overridable), naming the pattern, the subject and its type. The rule reads a `match` arm, a `table` row, and a variant payload such as `W(Holder.Sample.Count)` over a `W(V: Integer)`. It fires only where the position's type is positively a built-in scalar or a shape or entity; an untyped subject, a type parameter, an `Option` payload and a comparison's operand stay with the host compiler. An alias whose base shape a selective import hides also stays with the host compiler, because the resolver cannot see the base ([#1108](https://github.com/trulic/trulic/issues/1108), `probes/1080-a-value-path-over-an-alias-of-a-hidden-shape`). To compare with a value, write an `if`.
 
 **A value from the wrong union.** The third face of the family is a variant used as a **value** where another union's type is required — an assignability question rather than a pattern one, so it carries its own code:
 

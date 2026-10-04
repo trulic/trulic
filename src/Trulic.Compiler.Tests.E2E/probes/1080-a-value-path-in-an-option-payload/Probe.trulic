@@ -1,0 +1,27 @@
+module Probe
+
+rationale {
+  A value path in a Some payload names no variant, and a C# switch pattern
+  takes a constant. The declared-type resolver gives the payload of an
+  Option no type, so TRULIC2131 does not read it, and the host refuses the
+  emitted pattern (CS0150).
+}
+
+shape Holder {
+  Count: Integer
+
+  example Sample {
+    Count: 1
+  }
+}
+
+pure Classify(o: Option<Integer>): Integer
+  verify "a payload of one" {
+    (Some(1)) == 1
+  }
+{
+  return match o {
+    Some(Holder.Sample.Count) => 1
+    _ => 0
+  };
+}

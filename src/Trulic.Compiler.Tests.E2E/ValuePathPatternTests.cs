@@ -20,7 +20,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// one with an intrinsic segment, CS0029 for a variant.
 /// <para>
 /// Three axes: the subject type, derived from the built-in type table plus a
-/// declared shape; the pattern spelling; and the pattern position. Each refused
+/// declared shape and a declared entity; the pattern spelling; and the pattern position. Each refused
 /// cell also emits the program and asserts the host refuses it, so the rule
 /// never turns away a program that compiles. The language has no or-pattern,
 /// so that position does not exist. The spelling and position axes are
@@ -58,6 +58,11 @@ public sealed class ValuePathPatternTests : IDisposable
           }
         }
 
+        entity Ticket {
+          Id: Uuid
+          N: Integer
+        }
+
         union Status {
           Draft
           Ready(N: Integer)
@@ -86,16 +91,27 @@ public sealed class ValuePathPatternTests : IDisposable
 
     /// <summary>
     /// The subject axis: every built-in type with no variants, from
-    /// <see cref="SymbolTable"/>'s table and the variant-domain owner, and a
-    /// declared shape. The built-in unions are the other half and answer to
-    /// TRULIC2098 and TRULIC2100.
+    /// <see cref="SymbolTable"/>'s table and the variant-domain owner, and the
+    /// declared types of <see cref="Header"/>. The built-in unions are the other
+    /// half and answer to TRULIC2098 and TRULIC2100.
     /// </summary>
     private static IEnumerable<string> NonUnionSubjects() =>
         SymbolTable.BuiltInTypeNames
             .Where(name => !NotASubject.ContainsKey(name))
             .Where(name => !BuiltInUnions().Contains(name))
-            .Append("Holder")
+            .Concat(DeclaredSubjects)
             .OrderBy(name => name, StringComparer.Ordinal);
+
+    /// <summary>The shape and the entity of <see cref="Header"/>. A value of
+    /// either takes no literal and no comparison as a pattern.</summary>
+    private static readonly string[] DeclaredSubjects = ["Holder", "Ticket"];
+
+    /// <summary>The whole TRULIC2131 message over the parameter <c>n</c>.</summary>
+    private static string Message(string spelling, string subject) =>
+        $"Pattern '{spelling}' is not a variant of the match subject 'n', whose type "
+        + $"'{subject}' has no variants. A pattern over a value of type '{subject}' is "
+        + (DeclaredSubjects.Contains(subject) ? "only `_`" : "a literal, a comparison or `_`")
+        + "; compare with a value in an `if` instead.";
 
     private static HashSet<string> BuiltInUnions() =>
         VariantDomains.BuiltInUnionDomains.Concat(VariantDomains.BuiltInErrorDomains)
@@ -112,11 +128,12 @@ public sealed class ValuePathPatternTests : IDisposable
     }
 
     [Fact]
-    public void TheSubjectAxis_IsTheBuiltInTableAndAShape()
+    public void TheSubjectAxis_IsTheBuiltInTableAShapeAndAnEntity()
     {
         var builtIns = SymbolTable.BuiltInTypeNames.ToHashSet(StringComparer.Ordinal);
         Assert.Empty(NotASubject.Keys.Except(builtIns));
-        Assert.Equal(17, NonUnionSubjects().Count());
+        Assert.Empty(DeclaredSubjects.Intersect(builtIns));
+        Assert.Equal(18, NonUnionSubjects().Count());
     }
 
     [Theory]
@@ -132,7 +149,7 @@ public sealed class ValuePathPatternTests : IDisposable
             }
             """;
 
-        AssertRefusedAndHostRefuses(source, subject, spelling);
+        AssertRefusedAndHostRefuses(source, subject, spelling, Message(spelling, subject));
     }
 
     /// <summary>
@@ -183,8 +200,8 @@ public sealed class ValuePathPatternTests : IDisposable
         Assert.Equal(Code, diagnostic.Code);
         Assert.Equal(
             "Pattern 'Holder.Sample.Count' is not a variant of the match subject 'n', whose type "
-            + "'Integer' has no variants. A pattern over an 'Integer' is a literal, a comparison "
-            + "or `_`; compare with a value in an `if` instead.",
+            + "'Integer' has no variants. A pattern over a value of type 'Integer' is a literal, "
+            + "a comparison or `_`; compare with a value in an `if` instead.",
             diagnostic.Message);
         Assert.Equal(new Ast.SourceLocation(line, 5), diagnostic.Location);
     }
@@ -197,16 +214,14 @@ public sealed class ValuePathPatternTests : IDisposable
     }
 
     /// <summary>
-    /// What stays legal, run end to end: a variant over its own union, a
-    /// built-in union, an imported union and a Color Color subject, a literal,
-    /// a wildcard, and a comparison. No diagnostic at any severity, and every
-    /// row verifies.
+    /// What stays legal, run end to end: a variant over its own union and over
+    /// a Color Color subject, a literal, a comparison and a payload pattern. No
+    /// diagnostic at any severity, and every row verifies.
     /// </summary>
     [Theory]
     [InlineData("s: Status", "Status.Draft", "Status.Draft")]
     [InlineData("s: Status", "Draft", "Status.Draft")]
     [InlineData("Status: Status", "Status.Draft", "Status.Draft")]
-    [InlineData("s: DayOfWeek", "DayOfWeek.Monday", "DayOfWeek.Monday")]
     [InlineData("s: Integer", "3", "3")]
     [InlineData("s: Integer", "(> 2)", "3")]
     [InlineData("s: Wrap", "W(3)", "Wrap.W(3)")]
@@ -258,6 +273,39 @@ public sealed class ValuePathPatternTests : IDisposable
                 """));
     }
 
+    /// <summary>A variant of each built-in union over its own union, from the
+    /// variant-domain owner, so a built-in union added there is crossed here.</summary>
+    public static TheoryData<string, string> BuiltInUnionVariants()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var domain in VariantDomains.BuiltInUnionDomains)
+            data.Add(domain.Name, domain.EffectiveVariants[0].Name);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(BuiltInUnionVariants))]
+    public void AVariantOfABuiltInUnion_StaysSilentAndRuns(string union, string variant)
+    {
+        var path = $"{union}.{variant}";
+        AssertRuns(("M.trulic", Header + $$"""
+            pure F(s: {{union}}): Integer
+              verify "matches" {
+                ({{path}}) == 1
+              }
+            {
+              return match s {
+                {{path}} => 1
+                _ => 0
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void TheBuiltInUnionAxis_HasTwoUnions() =>
+        Assert.Equal(2, VariantDomains.BuiltInUnionDomains.Count);
+
     /// <summary>
     /// A position this rule does not type yet: an <c>Option</c> payload. The
     /// declared-type resolver gives a <c>Some(…)</c> payload no subject, so
@@ -280,12 +328,14 @@ public sealed class ValuePathPatternTests : IDisposable
         Assert.NotEmpty(HostRefusals(TrulicParser.Parse(source)));
     }
 
-    private void AssertRefusedAndHostRefuses(string source, string described, string spelling)
+    private void AssertRefusedAndHostRefuses(
+        string source, string described, string spelling, string? message = null)
     {
         var errors = Errors(source);
         Assert.True(errors.Count == 1 && errors[0].Code == Code,
             $"`{spelling}` at {described}: expected one {Code}, got "
             + $"[{string.Join(", ", errors.Select(e => $"{e.Code} {e.Message}"))}].");
+        if (message is not null) Assert.Equal(message, errors[0].Message);
 
         var host = HostRefusals(TrulicParser.Parse(source));
         Assert.True(host.Count > 0,

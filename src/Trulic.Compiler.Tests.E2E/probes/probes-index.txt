@@ -16,6 +16,8 @@
 1079-a-value-path-in-a-pattern
 1079-an-intrinsic-argument-of-the-wrong-type
 1079-take-over-a-string
+1080-a-value-path-in-an-option-payload
+1080-a-value-path-over-an-alias-of-a-hidden-shape
 1092-staged-list-expectation
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier

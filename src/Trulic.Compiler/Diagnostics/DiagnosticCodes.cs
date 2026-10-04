@@ -1682,13 +1682,9 @@ public static class DiagnosticCodes
     public const string ColorColorCallAmbiguity = "TRULIC2130";
 
     /// <summary>
-    /// A qualified name in a pattern position whose subject has no variants
-    /// (#1080): <c>match n { Holder.Sample.Count => … }</c> over an
-    /// <c>Integer</c>. A C# <c>switch</c> pattern takes a constant, and the
-    /// name is a value or a variant of another union, so the host refused
-    /// every such program. <see cref="Analysis.ForeignVariantPatternAnalyzer"/>
-    /// reports it beside <see cref="UnknownVariantPattern"/>, which judges a
-    /// pattern against a union. Hard error, band-2 non-overridable.
+    /// A qualified name in a pattern position whose type has no variants, such
+    /// as <c>Holder.Sample.Count</c> over an <c>Integer</c>: it names a value or
+    /// a variant of another union, and neither can match.
     /// </summary>
     public const string QualifiedPatternOverNonUnion = "TRULIC2131";
 

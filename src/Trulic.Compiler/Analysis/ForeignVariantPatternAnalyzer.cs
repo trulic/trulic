@@ -246,7 +246,7 @@ public static class ForeignVariantPatternAnalyzer
 
     /// <summary>
     /// Refuse a qualified name at a pattern position whose subject has no
-    /// variants (TRULIC2131, #1080). The positions and their types are
+    /// variants (TRULIC2131). The positions and their types are
     /// <see cref="PatternSlots{TSubject}"/>'s: the subject itself, and each
     /// payload a variant pattern destructures. A position is judged only where
     /// its type is positively a built-in scalar or a declared shape or entity,
@@ -282,7 +282,7 @@ public static class ForeignVariantPatternAnalyzer
         {
             if (slot.Node is not QualifiedIdentifierExpr path) continue;
             if (slot.Subject?.Identity is not { HasVariants: false, TerminalTypeName: { } type }) continue;
-            if (!HasNoVariantsPositively(type, symbols)) continue;
+            if (RemedyFor(type, symbols) is not { } remedy) continue;
 
             var position = ReferenceEquals(slot.Node, pattern)
                 ? $"the {(where == Site.MatchArm ? "match subject" : "table input")} "
@@ -291,18 +291,20 @@ public static class ForeignVariantPatternAnalyzer
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.QualifiedPatternOverNonUnion,
                 $"Pattern '{string.Join(".", path.Parts)}' is not a variant of {position}, whose type "
-                + $"'{type}' has no variants. A pattern over an '{type}' is a literal, a comparison "
-                + "or `_`; compare with a value in an `if` instead.",
+                + $"'{type}' has no variants. A pattern over a value of type '{type}' is {remedy}; "
+                + "compare with a value in an `if` instead.",
                 DiagnosticSeverity.Error,
                 path.Location));
         }
     }
 
-    /// <summary>A built-in scalar, or a shape or entity the module can see:
-    /// types whose values the host has no constant pattern for.</summary>
-    private static bool HasNoVariantsPositively(string typeName, SymbolTable symbols) =>
-        SymbolTable.BuiltInTypeNames.Contains(typeName)
-        || symbols.ResolveType(typeName)?.Declaration is ShapeDecl or EntityDecl;
+    /// <summary>The patterns a value of <paramref name="typeName"/> takes, when
+    /// the type positively has no variants: a built-in scalar, or a shape or
+    /// entity the module can see. Null for every other type.</summary>
+    private static string? RemedyFor(string typeName, SymbolTable symbols) =>
+        SymbolTable.BuiltInTypeNames.Contains(typeName) ? "a literal, a comparison or `_`"
+        : symbols.ResolveType(typeName)?.Declaration is ShapeDecl or EntityDecl ? "only `_`"
+        : null;
 
     /// <summary>
     /// Refuse a variant arm whose subject is a callback lambda parameter the
