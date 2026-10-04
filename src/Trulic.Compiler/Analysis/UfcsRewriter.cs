@@ -132,6 +132,17 @@ internal static class UfcsRewriter
     private static ModuleAnalysis? _moduleAnalysis;
 
     /// <summary>
+    /// The union each bare variant value takes from its slot, keyed by the
+    /// location of the variant name (<see cref="TypeChecker.BareVariantValues"/>).
+    /// The rewrite qualifies each one as the author could have: <c>Nothing</c>
+    /// becomes <c>Holder.Nothing</c>. The code-gen path resolves it here; the
+    /// analysis path passes it in, so every later analyzer reads the qualified
+    /// spelling and answers as it does for that spelling.
+    /// </summary>
+    [ThreadStatic]
+    private static IReadOnlyDictionary<SourceLocation, BareVariantValue>? _bareVariantValues;
+
+    /// <summary>
     /// Constrained type aliases visible to the module, mapped to their declared
     /// base type. A decision table's input variable (or a <c>match</c> subject,
     /// per #289) typed by an alias is rewritten to a <c>.Value</c> access so the
@@ -395,8 +406,14 @@ internal static class UfcsRewriter
         IReadOnlyDictionary<(string Alias, string Function), string>? aliasQualifiedFunctionClasses = null,
         IReadOnlyDictionary<string, string>? declaringNamespaces = null,
         bool csharpEmission = false,
-        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null)
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null,
+        IReadOnlyDictionary<SourceLocation, BareVariantValue>? bareVariantValues = null)
     {
+        // Resolved before this rewrite's thread state is set: the resolution
+        // runs the analysis rewrite itself. The analysis path passes its own.
+        _bareVariantValues = bareVariantValues ?? (symbols is null
+            ? TypeChecker.BareVariantValues(module, allModules, moduleLookup, calleeEmits)
+            : null);
         _importedFunctionClasses = importedFunctionClasses;
         _aliasQualifiedFunctionClasses = aliasQualifiedFunctionClasses;
         _declaringNamespaces = declaringNamespaces;
@@ -430,6 +447,7 @@ internal static class UfcsRewriter
             _localFunctionNames = null;
             _qualifyLocalCalls = false;
             _moduleAnalysis = null;
+            _bareVariantValues = null;
         }
     }
 
@@ -1362,6 +1380,11 @@ internal static class UfcsRewriter
                 return path;
             }
 
+            case IdentifierExpr bareVariant when BareVariantUnion(bareVariant) is { } bareUnion:
+                return new QualifiedIdentifierExpr(
+                    [EmittedUnionName(bareUnion.Name, bareUnion.DeclaringModule), bareVariant.Name],
+                    bareVariant.Location) { End = bareVariant.End };
+
             case QualifiedIdentifierExpr aliasVariant
                 when AliasVariantValue(aliasVariant.Parts, scope) is { } domain:
                 return new QualifiedIdentifierExpr(
@@ -1659,9 +1682,16 @@ internal static class UfcsRewriter
             case ConstructExpr construct:
                 var typeParts = construct.Type.Name.Split('.');
                 var aliasVariantDomain = AliasVariantValue(typeParts, scope);
+                var bareConstructUnion = BareVariantUnion(construct);
                 return construct with
                 {
-                    Type = aliasVariantDomain is null
+                    Type = bareConstructUnion is not null
+                        ? construct.Type with
+                        {
+                            Name = $"{EmittedUnionName(bareConstructUnion.Name, bareConstructUnion.DeclaringModule)}"
+                                + $".Variants.{construct.Type.Name}",
+                        }
+                        : aliasVariantDomain is null
                         ? construct.Type
                         : construct.Type with
                         {
@@ -4059,4 +4089,14 @@ internal static class UfcsRewriter
                 return call;
         }
     }
+
+    /// <summary>The union a bare variant value resolved to, or null — see
+    /// <see cref="_bareVariantValues"/>.</summary>
+    private static VariantDomain? BareVariantUnion(AstNode node) =>
+        _bareVariantValues is { Count: > 0 } resolved
+        && TypeChecker.BareVariantSpelling(node) is { } name
+        && resolved.TryGetValue(TypeChecker.BareVariantNameLocation(node), out var value)
+        && string.Equals(value.Variant, name, StringComparison.Ordinal)
+            ? value.Union
+            : null;
 }

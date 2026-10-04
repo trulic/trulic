@@ -1,2 +1,2 @@
-status: invariant-violation CS0103
+status: clean
 issue: #989

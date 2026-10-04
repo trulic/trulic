@@ -78,6 +78,7 @@ public sealed partial class TypeChecker
         _currentModule = module;
         var analysis = _activeAnalysis!;
         var moduleFunctions = RejectionSites.IndexModuleFunctions(module);
+        _bareModuleFunctions = moduleFunctions;
         var bodiedFunctions = module.Declarations
             .OfType<FunctionDecl>()
             .Where(f => f.Body is not null)
@@ -137,6 +138,7 @@ public sealed partial class TypeChecker
 
             foreach (var site in BoundSites.Collect(root, analysis, select))
             {
+                _siteBinders = site.Binders;
                 if (annotatedLets.TryGetValue(site.Node, out var let))
                 {
                     CheckValueAgainst(
@@ -146,6 +148,7 @@ public sealed partial class TypeChecker
                         site.Scope);
                 }
                 CheckValueSite(site, owningFunction, analysis, moduleFunctions);
+                _siteBinders = null;
             }
 
             // An IMPLICIT return — the body's trailing expression statement,
@@ -205,6 +208,8 @@ public sealed partial class TypeChecker
                     break;
             }
         }
+
+        ReportUnresolvedBareVariants(module, analysis);
     }
 
     /// <summary>
@@ -310,6 +315,7 @@ public sealed partial class TypeChecker
 
             foreach (var arrow in entry.Arrows)
             {
+                CheckTransitionTargetPayload(arrow, fields, transitions.TargetField, scope);
                 foreach (var update in arrow.WithUpdates)
                 {
                     var fieldType = ResolveAssignmentPathType(
@@ -415,6 +421,10 @@ public sealed partial class TypeChecker
                         origin: null,
                         unionRule: false);
                 }
+                CheckExpectationBareVariants(
+                    assertion.Expected, ExternContracts.GetSuccessType(fn), $"function '{fn.Name}'",
+                    analysis, moduleFunctions, equalityValueChecked: true,
+                    ExternContracts.GetEffectiveRejects(fn)?.Name);
 
                 foreach (var input in assertion.Inputs)
                 {
@@ -433,6 +443,7 @@ public sealed partial class TypeChecker
         Dictionary<string, FunctionDecl> moduleFunctions)
     {
         var emptyScope = new Dictionary<string, string>(StringComparer.Ordinal);
+        var baseType = alias.BaseType;
         foreach (var assertion in alias.VerifyBlocks.SelectMany(b => b.Assertions))
         {
             foreach (var slot in RowInputSlots.Of(assertion, alias))
@@ -442,9 +453,12 @@ public sealed partial class TypeChecker
 
             if (assertion.Expected.EqualityValue is { } expected)
                 CheckValueFlow(
-                    expected, alias.BaseType,
+                    expected, baseType,
                     $"the expected value of a verify row on type alias '{alias.Name}'",
                     emptyScope, boundNames: null, origin: null, unionRule: false);
+            CheckExpectationBareVariants(
+                assertion.Expected, baseType, $"type alias '{alias.Name}'",
+                analysis, moduleFunctions, equalityValueChecked: true);
 
             foreach (var input in assertion.Inputs)
                 foreach (var site in BoundSites.Collect(
@@ -520,6 +534,11 @@ public sealed partial class TypeChecker
                         continue; // the entry call itself is not a function/variant call
                     CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
                 }
+
+                CheckExpectationBareVariants(
+                    assertion.Expected, TypeRef.Simple(declName), $"'{declName}'",
+                    analysis, moduleFunctions, equalityValueChecked: false,
+                    TransitionRejections.BlockErrorType(transitions));
             }
         }
     }
@@ -543,6 +562,10 @@ public sealed partial class TypeChecker
         {
             foreach (var assertion in block.Assertions)
             {
+                CheckExpectationBareVariants(
+                    assertion.Expected, TypeRef.Simple(proj.Name), $"projection '{proj.Name}'",
+                    analysis, moduleFunctions, equalityValueChecked: false,
+                    proj.Rejects?.Name);
                 if (assertion.Inputs.Count == 0 || assertion.Inputs[0] is not ListExpr events)
                     continue;
                 foreach (var evt in events.Elements)
@@ -564,7 +587,8 @@ public sealed partial class TypeChecker
     /// <c>return</c>, <c>with</c>-update, construction, and calls (function
     /// arguments and positional variant payloads).</summary>
     private static bool IsValuePositionSite(AstNode node) =>
-        node is ReturnStatement or WithExpr or ConstructExpr or CallExpr;
+        node is ReturnStatement or WithExpr or ConstructExpr or CallExpr
+            or BinaryExpr { Operator: "==" or "!=" };
 
     private void CheckValueSite(
         BoundSite site,
@@ -637,6 +661,11 @@ public sealed partial class TypeChecker
 
             case CallExpr call:
                 CheckCall(call, site.Scope, analysis, moduleFunctions);
+                break;
+
+            case BinaryExpr comparison:
+                CheckComparisonOperand(comparison.Left, comparison.Right, site, analysis);
+                CheckComparisonOperand(comparison.Right, comparison.Left, site, analysis);
                 break;
         }
     }
@@ -943,7 +972,8 @@ public sealed partial class TypeChecker
         // alias whose chain ends in a CONTAINER.
         requiredType = ResolveContainerShape(requiredType, origin);
 
-        CheckScalarLiteralText(value, requiredType, position, origin);
+        if (!_bareOnly)
+            CheckScalarLiteralText(value, requiredType, position, origin);
 
         // CONTAINER ELEMENT POSITIONS. The emitter
         // COERCES a literal into its declared ELEMENT type — `EmitCoerced`
@@ -984,7 +1014,14 @@ public sealed partial class TypeChecker
             }
         }
 
-        if (!unionRule)
+        if (BareVariantSpelling(value) is { } bareName
+            && BareVariantOwners(value, bareName, scope, boundNames) is { } bareOwners)
+        {
+            JudgeBareVariant(value, bareName, bareOwners, requiredType, position, scope, boundNames, origin);
+            return;
+        }
+
+        if (!unionRule || _bareOnly)
             return;
 
         var required = ResolveUnionEntry(requiredType.Name, origin);
@@ -1016,13 +1053,33 @@ public sealed partial class TypeChecker
         if (owner.SameAs(required))
             return;
 
+        ReportForeignVariant(value, variantName, [owner], required, position);
+    }
+
+    /// <summary>
+    /// The TRULIC2099 refusal: <paramref name="variantName"/> belongs to
+    /// <paramref name="owners"/> (one for a qualified value; every visible union
+    /// that declares a bare one), and <paramref name="required"/> does not
+    /// declare it.
+    /// </summary>
+    private void ReportForeignVariant(
+        AstNode value,
+        string variantName,
+        List<VariantDomain> owners,
+        VariantDomain required,
+        string position)
+    {
+        var owner = owners[0];
         // Two DIFFERENT unions that share a name need module qualification, or
         // the message reads "is a variant of 'Status', not of 'Status'" and
         // names no fix the author can act on.
-        var nameCollision = string.Equals(owner.Name, required.Name, StringComparison.Ordinal);
-        var ownerLabel = nameCollision && owner.DeclaringModule is not null
-            ? $"{owner.DeclaringModule}.{owner.Name}"
-            : owner.Name;
+        var nameCollision = owners.Any(o => string.Equals(o.Name, required.Name, StringComparison.Ordinal));
+        var ownerLabel = owners.Count > 1
+            ? string.Join(" and ", owners.Select(o => string.Equals(o.Name, required.Name, StringComparison.Ordinal)
+                && o.DeclaringModule is not null ? $"{o.DeclaringModule}.{o.Name}" : o.Name).Select(l => $"'{l}'"))
+            : nameCollision && owner.DeclaringModule is not null
+                ? $"'{owner.DeclaringModule}.{owner.Name}'"
+                : $"'{owner.Name}'";
         var requiredLabel = nameCollision && required.DeclaringModule is not null
             ? $"{required.DeclaringModule}.{required.Name}"
             : required.Name;
@@ -1040,7 +1097,7 @@ public sealed partial class TypeChecker
                 : $"use a variant of '{required.Name}'";
         _diagnostics.Add(new Diagnostic(
             DiagnosticCodes.ForeignUnionVariantValue,
-            $"Value '{variantName}' is a variant of '{ownerLabel}', not of '{requiredLabel}' — the declared " +
+            $"Value '{variantName}' is a variant of {ownerLabel}, not of '{requiredLabel}' — the declared " +
             $"union of {position}. The value can never be a '{requiredLabel}'; {fix}.",
             DiagnosticSeverity.Error,
             value.Location));

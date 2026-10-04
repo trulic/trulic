@@ -21,6 +21,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A bare variant value takes its union from the slot it fills (#1116).**
+  `return Nothing;` and `Holds(3)` passed `compile check` and failed in the
+  host compiler (CS0103). The compiler now qualifies a bare variant from the
+  position it fills: each slot `TRULIC2099` reads, an operand of `==` / `!=`
+  compared with a union-typed value, and the expected side of a verify row. A
+  slot whose union does not declare the variant is `TRULIC2099`, as for the
+  qualified spelling. A position that gives no single union, such as an
+  un-annotated `let`, is the new `TRULIC2132`, which names the unions that
+  declare the variant. A bare named-record construction there compiled before
+  and is now refused. Rename and find-references in the language server follow
+  the same resolution, and a bare event in a projection verify row now credits
+  its handler (§3.5.1).
 - **A bare name over a subject with no variants is refused (#674).** `match n
   { m => 1 _ => 0 }` over an `Integer` passed `compile check` and failed in the
   host compiler (CS0103, or CS0150 when `m` is a parameter): Trulic has no
