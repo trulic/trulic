@@ -617,6 +617,15 @@ public static class IntrinsicReceivers
         // `Holder.Sample.Items.head` — names no declared member, so the
         // declared reading gives nothing. The bound reading types it with the
         // intrinsic's result (#1036).
+        // A map's entry has no name in a name-keyed scope, so only its bound
+        // type says that it is one (#1103).
+        if (ExpressionTypes.ResolveBoundType(receiver, scope, types, null, analysis) is { } bound
+            && ExpressionTypes.ScopeName(bound).Length == 0
+            && bound.Identity is BoundTypeIdentity.BuiltIn { Name: var unnamed }
+            && Judged.Contains(unnamed))
+        {
+            return new Receiver(unnamed, unnamed);
+        }
         var declared = ExpressionTypes.ResolveDeclaredType(receiver, scope, analysis)
             ?? IntrinsicResultName(receiver, scope, types, analysis);
         if (declared is null) return null;

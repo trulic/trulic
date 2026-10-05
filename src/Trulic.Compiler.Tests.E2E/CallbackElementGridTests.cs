@@ -118,10 +118,9 @@ public sealed class CallbackElementGridTests
                 ["plus"] = new("(e + e) == e", true, [DiagnosticCodes.UndefinedScalarArithmetic], null),
                 ["minus"] = new("(e - e) == e", true, [DiagnosticCodes.UndefinedScalarArithmetic], null),
                 ["times"] = new("(e * e) == e", true, [DiagnosticCodes.UndefinedScalarArithmetic], null),
-                // The divisor rule judges the division too: an entry is no number it
-                // can prove non-zero.
-                ["divide"] = new("(e / e) == e", true,
-                    [DiagnosticCodes.DivisionByZeroNotGuarded, DiagnosticCodes.UndefinedScalarArithmetic], null),
+                // An entry is known to be no number, so the divisor guard does
+                // not ask for a proof that it is not zero.
+                ["divide"] = new("(e / e) == e", true, [DiagnosticCodes.UndefinedScalarArithmetic], null),
                 ["keys"] = new("e.keys.length > 0", true, [DiagnosticCodes.IntrinsicMemberReceiver], null),
                 ["Nope"] = new("e.Nope > 0", true, [DiagnosticCodes.UndeclaredMember], null),
             },

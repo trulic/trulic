@@ -1850,7 +1850,7 @@ internal static class UfcsRewriter
         if (_moduleAnalysis is null
             || ExpressionTypes.ResolveMemberPath(
                     call.Target,
-                    scope.ToDictionary(pair => pair.Key, pair => pair.Value.Name, StringComparer.Ordinal),
+                    scope.ToDictionary(pair => pair.Key, pair => ExpressionTypes.ScopeName(pair.Value, _moduleAnalysis!), StringComparer.Ordinal),
                     scope,
                     _moduleAnalysis) is not { } member)
             return none;
@@ -1944,7 +1944,7 @@ internal static class UfcsRewriter
     {
         if (_moduleAnalysis is null) return default;
         var namedScope = scope.ToDictionary(
-            pair => pair.Key, pair => pair.Value.Name, StringComparer.Ordinal);
+            pair => pair.Key, pair => ExpressionTypes.ScopeName(pair.Value, _moduleAnalysis), StringComparer.Ordinal);
         if (!ExpressionTypes.OwnsBoundResult(expr, namedScope)) return default;
         return ResolveOwnedType(expr, scope) with { IsAuthoritative = true };
     }
@@ -1955,7 +1955,7 @@ internal static class UfcsRewriter
     {
         if (_moduleAnalysis is null) return default;
         var namedScope = scope.ToDictionary(
-            pair => pair.Key, pair => pair.Value.Name, StringComparer.Ordinal);
+            pair => pair.Key, pair => ExpressionTypes.ScopeName(pair.Value, _moduleAnalysis), StringComparer.Ordinal);
         var boundTypes = new Dictionary<string, BoundType>(StringComparer.Ordinal);
         foreach (var pair in scope)
             if (_moduleAnalysis.BindType(pair.Value) is { } bound)

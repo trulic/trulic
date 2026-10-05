@@ -477,7 +477,9 @@ internal static class BoundSites
                         Visit(let.Value, local, localTypes, localLets, localInitializers, sites, analysis, blockGuards, select, binders, localInScope, untypedCallbacks);
                         localInScope.Add(let.Name);
                         var inferredTypeRef = ExpressionTypes.InferLetTypeRef(let, local, localTypes, analysis);
-                        var inferred = inferredTypeRef?.Name;
+                        var inferred = inferredTypeRef is null
+                            ? null
+                            : ExpressionTypes.ScopeName(inferredTypeRef, analysis);
                         if (inferred is not null)
                         {
                             local[let.Name] = inferred;
@@ -737,7 +739,7 @@ internal static class BoundSites
         }
         else
         {
-            inner[lambda.Parameter] = parameterType.Name;
+            inner[lambda.Parameter] = ExpressionTypes.ScopeName(parameterType, analysis);
             innerTypes[lambda.Parameter] = parameterType;
         }
         var innerLets = DropLet(lets, lambda.Parameter);
