@@ -264,8 +264,9 @@ public sealed class OptionResultEqualityE2ETests
     /// A value of type <c>Option&lt;Option&lt;Integer&gt;&gt;</c> compared
     /// with <c>Some(Some(4))</c> and <c>Some(None)</c>: the inner
     /// <c>Some</c> and <c>None</c> take the inner element too. The function
-    /// builds the value, so no verify row holds a nested <c>Option</c>. The
-    /// <c>let</c> states the type, because the binder gives <c>Some(e)</c> none.
+    /// builds the value, so no verify row holds a nested <c>Option</c> (#970,
+    /// #1135). The <c>let</c> states the type, because the binder gives
+    /// <c>Some(e)</c> none (#1131).
     /// </summary>
     [Fact]
     public void ANestedOption_ComparedWithANestedSome_CompilesAndRuns() =>
