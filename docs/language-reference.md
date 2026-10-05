@@ -1343,7 +1343,9 @@ is no `String - String`. Every other governed name — `Boolean`, `Bytes`,
 `DayOfWeek`, `Uuid` and `Zone` — carries `==` and `!=` alone. Any other
 operator over two of these names is `TRULIC2117`: a `Uuid` is an identifier
 and has no order, whatever the host defines over a `Guid`, and `Decimal / Uuid`
-names no operation. A temporal operand is `TRULIC2107`'s question, `String + T`
+names no operation. Arithmetic over a `List`, an `Option`, a `Map`, a `Result`
+or a map's entry (§3.12) is `TRULIC2117` too: `+`, `-`, `*`, `/` and `%` take
+scalar operands. A temporal operand is `TRULIC2107`'s question, `String + T`
 is `TRULIC2106`'s and a mismatched equality is `TRULIC2116`'s, so one fault
 keeps one cause. `ScalarArithmeticGridTests` crosses every non-temporal
 governed pair against every operator; `TemporalArithmeticGridTests` holds the

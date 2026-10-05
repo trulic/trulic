@@ -1,20 +1,8 @@
 module Probe
 
-// The SECOND spelling of #881, committed so the fix has to close both:
-// `compile check` accepts this module and the host then refuses it — "The
-// switch expression pattern must be a constant" (CS9135).
-//
-// Sibling probe `881-an-option-payload-loses-bare-variant-qualification`
-// pins the BARE spelling of the same gap. One cause, two host errors: an
-// `Option` payload has no type in the name-keyed scope — `TypeRef.Name` for
-// `Option<T>` is `Option`, so the argument never reaches it — so the inner
-// match cannot re-root its variant patterns against the union that owns them.
-// Written bare, `Idle` emits unqualified and names nothing (CS0103); written
-// qualified, `Sig.Idle` emits as a member access where a pattern belongs
-// (CS9135). A fix that re-roots only one spelling leaves the other.
-//
-// The discriminator is the SUBJECT being an Option arm binder: the same inner
-// match over a parameter, or over a `let`-bound value, is clean.
+// The qualified spelling of `881-an-option-payload-loses-bare-variant-qualification`.
+// The UFCS rewriter types `Some(x)` from the subject's `Option<Sig>`, so the
+// inner match re-roots `Sig.Ready` and `Sig.Idle` as patterns (#1103).
 union Sig {
   Ready(On: Boolean)
   Idle

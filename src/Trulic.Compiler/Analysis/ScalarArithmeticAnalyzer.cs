@@ -147,11 +147,9 @@ public static class ScalarArithmeticAnalyzer
 
     /// <summary>
     /// Arithmetic over a value that is no scalar: a built-in container, or a
-    /// map's entry (#1103). The pair table above reads base type NAMES and
-    /// declines every name that is no governed scalar, so without this rule
-    /// <c>kv + kv</c> reached the host as a sum of two
-    /// <c>KeyValuePair</c> values (CS0019). Both operands must type, and
-    /// <c>String + T</c> stays <see cref="ImplicitRenderingAnalyzer"/>'s.
+    /// map's entry (#1103). The pair table above declines every name that is
+    /// no governed scalar. Both operands must type, and <c>String + T</c>
+    /// stays <see cref="ImplicitRenderingAnalyzer"/>'s.
     /// </summary>
     private static void CheckAggregateOperand(
         BinaryExpr node, BoundSite site, ModuleAnalysis analysis, List<Diagnostic> diagnostics)

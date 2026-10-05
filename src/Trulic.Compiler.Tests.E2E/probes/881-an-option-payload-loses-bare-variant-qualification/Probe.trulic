@@ -1,17 +1,13 @@
 module Probe
 
-// A GAP, committed so it cannot go quiet: `compile check` accepts this module
-// and the host then refuses it — "The name 'Idle' does not exist in the
-// current context" (CS0103).
+// A bare variant pattern in a match over an `Option` payload binder. The
+// UFCS rewriter types `Some(x)` from the subject's `Option<Sig>`, so the
+// inner match names the union that owns `Ready` and `Idle`, and `Idle`
+// lowers qualified (#1103).
 //
-// A bare variant pattern is qualified by reading the subject's type out of the
-// name-keyed scope. An `Option` payload has no type there — `TypeRef.Name` for
-// `Option<T>` is `Option`, so the argument never reaches it — so the inner
-// match cannot name the union that owns `Ready` and `Idle`, and `Idle` emits
-// unqualified. Tracked as #881.
-//
-// The discriminator is the SUBJECT being an Option arm binder: the same inner
-// match over a parameter, or over a `let`-bound value, is clean.
+// Sibling probe `881-an-option-payload-loses-qualified-variant-rooting` pins
+// the qualified spelling. `881-an-alias-over-option-is-untyped` pins the part
+// of #881 that stays open.
 union Sig {
   Ready(On: Boolean)
   Idle
