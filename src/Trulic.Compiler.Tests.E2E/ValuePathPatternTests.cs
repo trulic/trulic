@@ -26,7 +26,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// so that position does not exist. The spelling and position axes are
 /// hand-kept: a pattern position the language adds is not crossed here until a
 /// cell names it, and an untested position can refuse a program or miss one
-/// unseen.
+/// unseen. <see cref="PatternPositionGridTests"/> crosses every position,
+/// the <c>Option</c> payload included, with each kind of subject.
 /// </para>
 /// </summary>
 public sealed class ValuePathPatternTests : IDisposable
@@ -382,31 +383,50 @@ public sealed class ValuePathPatternTests : IDisposable
             """));
     }
 
-    [Fact]
-    public void TheBuiltInUnionAxis_HasTwoUnions() =>
-        Assert.Equal(2, VariantDomains.BuiltInUnionDomains.Count);
-
     /// <summary>
-    /// A position this rule does not type yet: an <c>Option</c> payload. The
-    /// declared-type resolver gives a <c>Some(…)</c> payload no subject, so
-    /// the rule declines, and the host still refuses the program. A fix moves
-    /// this cell.
+    /// A subject that may be a rejecting call is not judged: its arms may name
+    /// the rejection kinds (#860), while the binder types the call by its
+    /// success type. A function call and a member call that rejects are both
+    /// crossed; the binder types the member call as an <c>Instant</c>, so only the
+    /// decline keeps that arm silent. The host error that remains is #860's
+    /// (<c>probes/860-match-handles-a-rejecting-call</c>).
     /// </summary>
     [Fact]
-    public void AnOptionPayload_IsNotJudgedYet()
+    public void ARejectionKindOverARejectingCall_IsNotJudged()
     {
         var source = Header + """
-            pure F(o: Option<Integer>): Integer {
-              return match o {
-                Some(Holder.Sample.Count) => 1
+            error MathError {
+              DivideByZero
+            }
+
+            pure Predecessor(n: Integer): Integer
+              rejects MathError
+              check n > 0 rejects MathError.DivideByZero
+            {
+              return n - 1;
+            }
+
+            pure F(n: Integer): Integer {
+              return match Predecessor(n) {
+                MathError.DivideByZero => 1
+                _ => 0
+              };
+            }
+
+            pure G(local: DateTime, zone: Zone): Integer {
+              return match local.at(zone) {
+                DaylightSavingFault.SkippedByDaylightSaving => 1
                 _ => 0
               };
             }
             """;
 
         Assert.DoesNotContain(Errors(source), d => d.Code == Code);
-        Assert.NotEmpty(HostRefusals(TrulicParser.Parse(source)));
     }
+
+    [Fact]
+    public void TheBuiltInUnionAxis_HasTwoUnions() =>
+        Assert.Equal(2, VariantDomains.BuiltInUnionDomains.Count);
 
     private void AssertRefusedAndHostRefuses(
         string source, string described, string spelling, string? message = null)

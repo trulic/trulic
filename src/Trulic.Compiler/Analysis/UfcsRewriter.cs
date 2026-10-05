@@ -1581,7 +1581,10 @@ internal static class UfcsRewriter
                         {
                             return arm with
                             {
-                                Pattern = QualifyVariantPattern(arm.Pattern, domain),
+                                Pattern = QualifyOptionPattern(
+                                    QualifyVariantPattern(arm.Pattern, domain),
+                                    subjectBoundType
+                                    ?? (subjectType is { } typed ? _moduleAnalysis?.BindType(typed) : null)),
                                 Guard = arm.Guard is null ? null : RewriteExpr(arm.Guard, armScope, functionsByName, typeFieldsByName),
                                 Body = RewriteExpr(arm.Body, armScope, functionsByName, typeFieldsByName),
                             };
@@ -1607,7 +1610,9 @@ internal static class UfcsRewriter
                           && ResolvesToBoolean(subjectType, subjectAlias.Entry),
                     Subject = MaybeUnwrapMatchSubject(
                         match, subject, subjectType, subjectAlias.Entry,
-                        subjectResolution?.AliasHops, domain, arms),
+                        subjectResolution?.AliasHops, domain, arms,
+                        subjectResolution is not null
+                        && _moduleAnalysis?.DeclarationOf(subjectResolution.Base)?.Declaration is EnumDecl),
                     Arms = arms,
                 };
             }
@@ -1621,12 +1626,11 @@ internal static class UfcsRewriter
                 // it renames (#620), exactly as a match subject does. The
                 // column's own `.Value` unwrap is already unconditional in
                 // RewriteTableInputVar, so only the qualification was missing.
-                var columns = table.InputVars
-                    .Select(v =>
-                    {
-                        var t = TryResolveExprType(v, scope, functionsByName, typeFieldsByName);
-                        return ResolveVariantDomain(t, SubjectAliasEntry(t));
-                    })
+                var columnTypes = table.InputVars
+                    .Select(v => TryResolveExprType(v, scope, functionsByName, typeFieldsByName))
+                    .ToList();
+                var columns = columnTypes
+                    .Select(t => ResolveVariantDomain(t, SubjectAliasEntry(t)))
                     .ToList();
                 return table with
                 {
@@ -1659,7 +1663,9 @@ internal static class UfcsRewriter
                                         .Select((p, i) =>
                                         {
                                             var qualified = i < columns.Count
-                                                ? QualifyVariantPattern(p, columns[i])
+                                                ? QualifyOptionPattern(
+                                                    QualifyVariantPattern(p, columns[i]),
+                                                    columnTypes[i] is { } t ? _moduleAnalysis?.BindType(t) : null)
                                                 : p;
                                             return ReferenceEquals(qualified, p)
                                                 ? RewriteExpr(p, rowScope, functionsByName, typeFieldsByName)
@@ -2603,15 +2609,32 @@ internal static class UfcsRewriter
     }
 
     /// <summary>
+    /// Qualifies a top-level <c>Some(…)</c> payload against the <c>Option</c>'s
+    /// type argument, as <see cref="QualifySubPattern(AstNode, BoundType)"/>
+    /// does in a payload; the subject's own alias hops are its unwrap.
+    /// </summary>
+    private static AstNode QualifyOptionPattern(AstNode pattern, BoundType? subject) =>
+        pattern is SomeExpr
+        && subject is not null
+        && _moduleAnalysis?.ResolveBaseType(subject)?.Base is
+            {
+                Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
+                TypeArguments.Count: 1,
+            } option
+            ? QualifySubPattern(pattern, option)
+            : pattern;
+
+    /// <summary>
     /// Qualifies a destructuring sub-pattern (<c>Box { X: r }</c>,
     /// <c>Box(r)</c>, or one inside <c>Some(…)</c>) against
     /// <paramref name="fieldType"/>, the declared type of the payload field it
     /// sits in, bound in the module that declared that field (#627). A bare
     /// name leaf binds and is left alone. A qualified name naming a variant of
     /// the field's union is a nullary variant head and is qualified like one;
-    /// any other qualified name lowers as a constant pattern (#688). A field typed
-    /// through an alias wraps the qualified terminal pattern in the alias
-    /// chain's generated <c>Value</c> property patterns (#679).
+    /// any other qualified name lowers as a constant pattern (#688). On the C#
+    /// path, a field typed through an alias wraps the qualified terminal
+    /// pattern, or a literal, signed literal or comparison in a <c>Some(…)</c>, in the alias
+    /// chain's generated <c>Value</c> property patterns (#679, #1108).
     /// <see cref="Binding.PatternSlots{TSubject}"/> is not reused: it reports
     /// leaf slots, not the interior variant nodes this rewrites, and its scope
     /// condition declines a field union the consumer does not import.
@@ -2637,12 +2660,17 @@ internal static class UfcsRewriter
                     Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
                     TypeArguments.Count: 1,
                 }
-                && some.Value is ConstructExpr or CallExpr or SomeExpr or QualifiedIdentifierExpr =>
+                && (some.Value is ConstructExpr or CallExpr or SomeExpr or QualifiedIdentifierExpr
+                    || PatternNeedsPrimitiveSubject(some.Value)) =>
                 some with { Value = QualifySubPattern(some.Value, resolved.Base.TypeArguments[0]) },
             ConstructExpr or CallExpr or QualifiedIdentifierExpr =>
                 QualifyVariantPattern(subPattern, ResolveVariantDomain(resolved)),
             _ => subPattern,
         };
+        // The `Value` wrap is the shape of the emitted alias record, so only the
+        // C# path writes it; analysis reads the payload as the author wrote it.
+        if (!_csharpEmissionPath)
+            return qualified;
         for (var i = resolved.AliasPath.Count - 2; i >= 0; i--)
         {
             qualified = new ConstructExpr(
@@ -2941,10 +2969,19 @@ internal static class UfcsRewriter
         AliasEntry? subjectAlias,
         int? ownedAliasHops,
         VariantSubjectDomain? domain,
-        IReadOnlyList<MatchArm> qualifiedArms)
+        IReadOnlyList<MatchArm> qualifiedArms,
+        bool overAnEnum)
     {
         if (!_codeGenPath)
             return loweredSubject;
+
+        // An enum member lowers to a host enum constant, which matches the
+        // enum and not the alias record over it.
+        if (overAnEnum && ownedAliasHops is > 0
+            && match.Arms.Any(a => a.Pattern is QualifiedIdentifierExpr))
+        {
+            return UnwrapAlias(loweredSubject, ownedAliasHops.Value, match.Subject.Location);
+        }
 
         if (domain is { AliasHops: > 0 } aliased
             && qualifiedArms.Any(a => NamesVariantOf(a.Pattern, aliased.UnionName)))
