@@ -21,6 +21,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A comparison of an `Option` value with `Some(…)` compiles (#1104).**
+  `xs.last == Some(4)` passed analysis, and the host refused the generated C#
+  (CS0411), because `Some(4)` lowered to an `Option<int>`. Now `Some(…)` takes
+  the `Option` type of the other operand. This applies to every intrinsic with
+  an `Option` result (`last`, `head`, `firstOrNone`, `min`, `max`, `get`), to a
+  function that returns an `Option`, and to an alias element. The binder now
+  types `get` on a `List`, a `Map` and `Bytes`.
+- **A string literal is legal at an intrinsic argument slot of a scalar that it
+  spells (#1115).** `at.add("PT1H")` adds one hour, and
+  `days.contains("2026-01-20")` over a `List<Date>` tests that day. The
+  lowering parses the literal as it does at a `let`. A literal whose text names
+  no value of the scalar stays `TRULIC2132`, and the message now says why.
 - **Four analyzers read a node kind that the emitter lowers with one they
   already read (#690).** A capability that heads a dotted name in a `when`
   guard (`owner == CauseId.text`) now gets `TRULIC2085`, as `Moment.in(z)`

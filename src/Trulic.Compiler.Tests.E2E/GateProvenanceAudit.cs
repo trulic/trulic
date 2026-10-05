@@ -650,6 +650,11 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "one program per receiver kind, its calls read from the policy keyed by kind and "
                 + "member; EveryRowKind_IsCompiled fails on a kind the program does not cover"),
+            ["OptionResultEqualityE2ETests"] = new(
+                NoClaim, "",
+                "the member cells come from the policy's Option result rows and the receiver "
+                + "table, and get is added by hand because the policy has no result row for it; "
+                + "the element types are hand-kept"),
             ["CollectionMapIntrinsicsE2ETests"] = new(
                 NoClaim, "",
                 "one intrinsic per test, each asserting the value it returns"),

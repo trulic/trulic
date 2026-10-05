@@ -122,7 +122,7 @@ internal static class IntrinsicOperations
         var conversions = slots.Select((slot, i) =>
             slot is null || i >= argumentTypes.Count || argumentTypes[i] is not { } value ? null
             : analysis.ConversionFrom(value, slot)
-              ?? (IntrinsicCallSignatures.ConstantSpellsNumericSlot(arguments[i], slot, analysis)
+              ?? (IntrinsicCallSignatures.ConstantSpellsSlot(arguments[i], slot, analysis)
                   ? analysis.ConversionFrom(slot, slot)
                   : null)).ToList();
         return new Attempt(

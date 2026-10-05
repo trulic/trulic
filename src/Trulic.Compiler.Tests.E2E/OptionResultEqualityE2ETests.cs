@@ -1,0 +1,204 @@
+using Trulic.Compiler.Analysis;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// An <c>Option</c> result compared with <c>Some(…)</c> or <c>None</c> compiles
+/// and runs (#1104). <c>Some(4)</c> lowered to an <c>Option&lt;int&gt;</c>, so
+/// <c>TrulicEquality.AreEqual&lt;T&gt;</c> had no single <c>T</c> against an
+/// <c>Option&lt;long&gt;</c> (CS0411). The cells are each intrinsic with an
+/// <c>Option</c> result × each receiver kind that carries it × <c>==</c> and
+/// <c>!=</c> × both operand orders × <c>Some(x)</c> and <c>None</c>, over the
+/// element types. Each function has a row where the value is present and a row
+/// where it is absent, so an equality that always gives one answer fails.
+/// </summary>
+public sealed class OptionResultEqualityE2ETests
+{
+    /// <summary>
+    /// The members with an <c>Option</c> result: the policy's
+    /// <c>OptionOfElement</c> and <c>ElementOption</c> rows, and <c>get</c>,
+    /// which the policy has no result row for (the binder types it).
+    /// </summary>
+    internal static IReadOnlyList<string> OptionMembers() =>
+    [
+        .. IntrinsicMemberCalls.All
+            .Where(member =>
+                IntrinsicCallSignatures.Named(member).Any(signature =>
+                    signature.ResultKind == IntrinsicResultKind.OptionOfElement)
+                || IntrinsicCallSignatures.CollectionOperation(member)?.ResultKind
+                    == CollectionResultKind.ElementOption)
+            .Append("get")
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal),
+    ];
+
+    /// <summary>
+    /// Each (receiver kind, member) the receiver table admits, except the
+    /// cells whose <c>Option</c> holds a map ENTRY: <c>min</c> and <c>max</c>
+    /// over a <c>Map</c>. No Trulic type names an entry yet, so no
+    /// <c>Some(…)</c> can equal one (#1103, which types the entry).
+    /// </summary>
+    internal static IReadOnlyList<(string Kind, string Member)> Cells() =>
+    [
+        .. from member in OptionMembers()
+           from kind in IntrinsicReceivers.CarriersOf(member)
+           where !OfAnEntry(kind, member)
+           select (kind, member),
+    ];
+
+    private static bool OfAnEntry(string kind, string member) => kind == "Map" && member != "get";
+
+    /// <summary>The omitted cells are exactly the two entry cells.</summary>
+    [Fact]
+    public void TheOmittedCells_AreTheMapEntryCells() =>
+        Assert.Equal(
+            ["Map.max", "Map.min"],
+            (from member in OptionMembers()
+             from kind in IntrinsicReceivers.CarriersOf(member)
+             where OfAnEntry(kind, member)
+             select $"{kind}.{member}").Order(StringComparer.Ordinal));
+
+    /// <summary>The element types crossed. <c>Date</c> takes its payload as
+    /// a string literal, so the payload is target-typed too.</summary>
+    private static readonly string[] Elements = ["Integer", "Int32", "Decimal", "String", "Date"];
+
+    /// <summary>The literal of each element type, and the expression that
+    /// names the same value in a verify row.</summary>
+    private static (string Payload, string Value) Literal(string element) => element switch
+    {
+        "Integer" or "Int32" => ("4", "4"),
+        "Decimal" => ("4", "4"),
+        "String" => ("\"a\"", "\"a\""),
+        "Date" => ("\"2026-01-20\"", "Date(\"2026-01-20\")"),
+        "Byte" => ("4", "4"),
+        _ => throw new ArgumentOutOfRangeException(nameof(element), element),
+    };
+
+    /// <summary>The declared receiver, a present and an absent receiver
+    /// value, and the call.</summary>
+    private static (string Declared, string Present, string Absent, string Call) Receiver(
+        string kind, string member, string element)
+    {
+        var value = Literal(element).Value;
+        return kind switch
+        {
+            "List" => ($"List<{element}>", $"[{value}, {value}]", "[]", member switch
+            {
+                "get" => "r.get(0)",
+                "min" or "max" => $"r.{member}(e => 1)",
+                _ => $"r.{member}",
+            }),
+            "Map" => ($"Map<String, {element}>", $"Map<String, {element}> {{ \"a\": {value} }}",
+                $"Map<String, {element}> {{ }}", "r.get(\"a\")"),
+            IntrinsicReceivers.Bytes => ("Bytes", "Bytes.FromHex(\"04\")", "Bytes.FromHex(\"\")", "r.get(0)"),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind),
+        };
+    }
+
+    private static string[] ElementsOf(string kind) =>
+        kind == IntrinsicReceivers.Bytes ? ["Byte"] : Elements;
+
+    public static TheoryData<string, string, string> Instantiations()
+    {
+        var data = new TheoryData<string, string, string>();
+        foreach (var (kind, member) in Cells())
+            foreach (var element in ElementsOf(kind))
+                data.Add(kind, member, element);
+        return data;
+    }
+
+    /// <summary>The policy names five members and <c>get</c> adds a sixth.
+    /// <c>get</c> is the one member three kinds carry.</summary>
+    [Fact]
+    public void TheCells_AreEachOptionMemberOnEachKindThatCarriesIt()
+    {
+        Assert.Equal(
+            ["Bytes.get", "List.firstOrNone", "List.get", "List.head", "List.last", "List.max", "List.min", "Map.get"],
+            Cells().Select(cell => $"{cell.Kind}.{cell.Member}").Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [MemberData(nameof(Instantiations))]
+    public void AComparisonWithSomeOrNone_CompilesAndRuns(string kind, string member, string element)
+    {
+        var (declared, present, absent, call) = Receiver(kind, member, element);
+        var payload = Literal(element).Payload;
+        var functions = new List<string>();
+        var index = 0;
+        foreach (var op in new[] { "==", "!=" })
+        foreach (var someFirst in new[] { false, true })
+        foreach (var operand in new[] { $"Some({payload})", "None" })
+        {
+            var expression = someFirst ? $"{operand} {op} {call}" : $"{call} {op} {operand}";
+            var whenPresent = (operand != "None") == (op == "==");
+            functions.Add($$"""
+                pure F{{index++}}(r: {{declared}}): Boolean
+                  verify "present" { ({{present}}) == {{(whenPresent ? "true" : "false")}} }
+                  verify "absent" { ({{absent}}) == {{(whenPresent ? "false" : "true")}} }
+                {
+                  return {{expression}};
+                }
+                """);
+        }
+
+        BuiltInHeadE2ETests.AssertEveryRowPasses(
+            2 * functions.Count,
+            "module Probe.OptionEquality\n\n" + string.Join("\n\n", functions));
+    }
+
+    /// <summary>A function that returns an <c>Option</c> has the same
+    /// defect and the same lowering, and so does an alias element. The row
+    /// of <c>Last</c> is <c>None</c>, because a <c>Some</c> expectation over
+    /// an alias element is #970's (PR #1112).</summary>
+    [Theory]
+    [InlineData("Integer", "4")]
+    [InlineData("Decimal", "4")]
+    [InlineData("Qty", "4")]
+    [InlineData("Date", "\"2026-01-20\"")]
+    public void AUserFunctionResult_ComparedWithSome_CompilesAndRuns(string element, string payload)
+    {
+        var value = element == "Date" ? "Date(\"2026-01-20\")" : payload;
+        BuiltInHeadE2ETests.AssertEveryRowPasses(4, $$"""
+            module Probe.OptionFunction
+
+            type Qty: Integer
+
+            pure Last(xs: List<{{element}}>): Option<{{element}}>
+              verify "empty" { ([]) == None }
+            {
+              return xs.last;
+            }
+
+            pure Same(xs: List<{{element}}>): Boolean
+              verify "present" { ([{{value}}]) == true }
+              verify "absent" { ([]) == false }
+            {
+              return Last(xs) == Some({{payload}});
+            }
+
+            pure Other(xs: List<{{element}}>): Boolean
+              verify "present" { ([{{value}}]) == false }
+            {
+              return Some({{payload}}) != Last(xs);
+            }
+            """);
+    }
+
+    /// <summary><c>Some(x) == Some(4)</c>: the constant takes the type of
+    /// the other payload.</summary>
+    [Theory]
+    [InlineData("Integer")]
+    [InlineData("Int32")]
+    [InlineData("Decimal")]
+    public void SomeOfAValue_ComparedWithSomeOfAConstant_CompilesAndRuns(string type) =>
+        BuiltInHeadE2ETests.AssertEveryRowPasses(2, $$"""
+            module Probe.SomeAndSome
+
+            pure Same(x: {{type}}): Boolean
+              verify "equal" { (4) == true }
+              verify "different" { (5) == false }
+            {
+              return Some(x) == Some(4);
+            }
+            """);
+}

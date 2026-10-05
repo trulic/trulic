@@ -271,6 +271,12 @@ internal static class ExpressionTypes
                 return analysis.BuiltInType("String", call.Location);
             }
 
+            if (GetResult(calledMember.MemberName, call.Arguments.Count, receiver, analysis, call.Location)
+                is { } got)
+            {
+                return got;
+            }
+
             if (CollectionIntrinsicBoundResult(
                     call, calledMember, call.Arguments, called: true,
                     scope, types, boundTypes, analysis, binders) is { } collectionResult)
@@ -395,6 +401,28 @@ internal static class ExpressionTypes
             ("toLower" or "toUpper", 1) => receiverBase == "String",
             _ => false,
         };
+
+    /// <summary>
+    /// The result of <c>get(i)</c>, which the intrinsic policy has no row for:
+    /// an <c>Option</c> of a list's element, of a map's value, or of a
+    /// <c>Byte</c> (<see cref="BytesMembers"/>). Untyped, a comparison of it
+    /// with <c>Some(…)</c> has no element type to lower with (#1104).
+    /// </summary>
+    private static BoundType? GetResult(
+        string member, int arity, BoundType? receiver, ModuleAnalysis analysis, SourceLocation location)
+    {
+        if (member != "get" || arity != 1 || receiver is null) return null;
+        var resolved = analysis.ResolveBaseType(receiver)?.Base;
+        var element = (resolved?.Identity, resolved?.TypeArguments.Count) switch
+        {
+            (BoundTypeIdentity.BuiltIn { Name: "List" }, 1) => resolved!.TypeArguments[0],
+            (BoundTypeIdentity.BuiltIn { Name: "Map" }, 2) => resolved!.TypeArguments[1],
+            (BoundTypeIdentity.BuiltIn { Name: IntrinsicReceivers.Bytes }, 0) =>
+                analysis.BuiltInType("Byte", location),
+            _ => null,
+        };
+        return element is null ? null : analysis.BuiltInType("Option", [element], location);
+    }
 
     private static bool LegacyBooleanIntrinsicName(string name) =>
         name is "contains" or "containsKey";

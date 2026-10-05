@@ -320,11 +320,12 @@ public static class ExpressionEmitter
         _constructFieldTypes = fieldsByTypeName;
 
     /// <summary>
-    /// The string literals a comparison target-types against its other operand,
-    /// keyed by source location (#794).
+    /// The string literals a comparison target-types against its other operand
+    /// (#794), and those an intrinsic argument slot target-types (#1115),
+    /// keyed by source location.
     /// <c>Analysis.ScalarLiteralOperands.EmitMaps</c> builds it from the
     /// REWRITTEN module, which is the tree this emitter lowers.
-    /// <see cref="EmitBinary"/> reads it.
+    /// <see cref="EmitBinary"/> and <see cref="Emit"/> read it.
     /// <para>
     /// Keyed by location rather than by node. The rewrites between analysis and
     /// emission rebuild nodes, so reference identity does not survive. Two
@@ -1651,6 +1652,10 @@ public static class ExpressionEmitter
     /// <summary>Emits a C# expression from an AST node.</summary>
     public static string Emit(AstNode node) => node switch
     {
+        LiteralExpr { Kind: LiteralKind.String } lit
+            when _literalOperandTypes is { } typed
+                 && typed.TryGetValue(lit.Location, out var scalarType)
+                 && CommonEmitter.EmitStringLiteralScalar(scalarType, EmitLiteral(lit)) is { } scalar => scalar,
         LiteralExpr lit => EmitLiteral(lit),
         IdentifierExpr id => EmitIdentifier(id),
         // A parenless member on a byte string spelled as a bare dotted name —
@@ -2307,17 +2312,18 @@ public static class ExpressionEmitter
 
     private static string EmitBinary(BinaryExpr bin)
     {
-        var left = EmitOperand(bin.Left);
-        var right = EmitOperand(bin.Right);
-        var op = CommonEmitter.MapOperator(bin.Operator);
         // C# has no `==` for an unconstrained type parameter (#738). The
         // helper applies declared equality, and C# infers the operand type
         // from the operands.
         if (bin.Operator is "==" or "!=")
         {
-            var same = $"{CommonEmitter.RuntimeEquality}.AreEqual({left}, {right})";
+            var same = $"{CommonEmitter.RuntimeEquality}.AreEqual("
+                + $"{EmitEqualityOperand(bin.Left, bin.Right)}, {EmitEqualityOperand(bin.Right, bin.Left)})";
             return bin.Operator == "==" ? $"({same})" : $"(!{same})";
         }
+        var left = EmitOperand(bin.Left);
+        var right = EmitOperand(bin.Right);
+        var op = CommonEmitter.MapOperator(bin.Operator);
         // Trulic `/` is real division (Integer / Integer yields a Decimal);
         // cast the left operand so C# does not perform integer division.
         if (bin.Operator == "/")
@@ -2381,6 +2387,48 @@ public static class ExpressionEmitter
 
         return Emit(operand);
     }
+
+    /// <summary>
+    /// An operand of <c>==</c> or <c>!=</c>. A <c>Some(…)</c> takes the
+    /// <c>Option</c> type the binder gives the OTHER operand (#1104): the host
+    /// infers <c>Option&lt;int&gt;</c> from <c>Some(4)</c>, and
+    /// <c>TrulicEquality.AreEqual&lt;T&gt;</c> then has no single <c>T</c>
+    /// against an <c>Option&lt;long&gt;</c>.
+    /// </summary>
+    private static string EmitEqualityOperand(AstNode side, AstNode other)
+    {
+        if (side is not SomeExpr some
+            || _typeAnalysis is not { } analysis
+            || EqualityTarget(other, analysis) is not { } otherType
+            || analysis.ResolveBaseType(otherType)?.Base is not
+                {
+                    Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "Option" },
+                    TypeArguments: [var element],
+                })
+        {
+            return EmitOperand(side);
+        }
+        // An alias element has no host scalar to pin, so the element is
+        // spelled through the alias and the payload is coerced to it.
+        return analysis.ResolveBaseType(element) is { AliasHops: > 0 }
+            ? $"{EmittedTypeNames.Option}.Some<{CommonEmitter.ResolveBoundType(element, BoundTypeNamespace)}>"
+                + $"({EmitCoerced(some.Value, element)})"
+            : EmitCoerced(side, otherType);
+    }
+
+    /// <summary>
+    /// The type the other operand of an equality gives a <c>Some(…)</c>. A
+    /// <c>Some</c> of a value the binder types gives an <c>Option</c> of that
+    /// type. A <c>Some</c> of a constant gives none, because the constant
+    /// takes its type from the other side.
+    /// </summary>
+    private static Analysis.BoundType? EqualityTarget(AstNode other, Analysis.ModuleAnalysis analysis) =>
+        SourceTypeOf(other)
+        ?? (other is SomeExpr { Value: var payload }
+            && !Analysis.NumericNarrowingAnalyzer.IsConstant(payload)
+            && SourceTypeOf(payload) is { } payloadType
+                ? analysis.BuiltInType("Option", [payloadType], other.Location)
+                : null);
 
     /// <summary>
     /// A numeric literal the binder target-typed to a numeric scalar. A

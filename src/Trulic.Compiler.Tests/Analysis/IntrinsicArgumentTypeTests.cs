@@ -14,10 +14,16 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// </summary>
 public sealed class IntrinsicArgumentTypeTests
 {
-    /// <summary>The element and value types the axis crosses.</summary>
-    internal static readonly string[] SlotTypes = ["Integer", "Int32", "Decimal", "String"];
+    /// <summary>The scalars a string literal spells (§3.1), from the
+    /// lowering's own table. A literal fits a slot of one of them (#1115).</summary>
+    internal static readonly string[] LiteralScalars =
+        [.. Trulic.Compiler.CodeGen.CommonEmitter.StringLiteralScalarNames.Order(StringComparer.Ordinal)];
 
-    /// <summary>The key types the axis crosses.</summary>
+    /// <summary>The element and value types the axis crosses.</summary>
+    internal static readonly string[] SlotTypes = ["Integer", "Int32", "Decimal", "String", .. LiteralScalars];
+
+    /// <summary>The key types the axis crosses. A literal scalar is a key
+    /// over one value type, so the map axis does not square.</summary>
     internal static readonly string[] KeyTypes = ["String", "Integer", "Int32"];
 
     /// <summary>The declared types the probe gives each receiver kind. A kind
@@ -29,7 +35,11 @@ public sealed class IntrinsicArgumentTypeTests
     {
         ["String"] = ["String"],
         ["List"] = [.. SlotTypes.Select(element => $"List<{element}>")],
-        ["Map"] = [.. from key in KeyTypes from value in SlotTypes select $"Map<{key}, {value}>"],
+        ["Map"] =
+        [
+            .. from key in KeyTypes from value in SlotTypes select $"Map<{key}, {value}>",
+            .. LiteralScalars.Select(key => $"Map<{key}, Integer>"),
+        ],
         ["Instant"] = ["Instant"],
         ["DateTime"] = ["DateTime"],
         ["Time"] = ["Time"],
@@ -71,6 +81,8 @@ public sealed class IntrinsicArgumentTypeTests
     /// the way <paramref name="writing"/> names.</summary>
     internal static string Fitting(string type, string writing) => (type, writing) switch
     {
+        (_, "variable") when Variable(type) is { } variable => variable,
+        _ when LiteralText(type) is { } text => $"\"{text}\"",
         ("Integer", "literal") or ("Int32", "literal") or ("Decimal", "literal") => "1",
         ("Integer", "negative") or ("Int32", "negative") => "-1",
         ("Decimal", "negative") => "-2.5",
@@ -80,9 +92,38 @@ public sealed class IntrinsicArgumentTypeTests
         ("String", "variable") => "s",
         ("String", _) => "\"a\"",
         ("Locale", _) => "Locale.Invariant",
-        ("Duration", _) => "dur",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type),
     };
+
+    /// <summary>The text of a literal of each scalar a string literal
+    /// spells, or null for another type. A scalar with no entry fails.</summary>
+    internal static string? LiteralText(string type) =>
+        !LiteralScalars.Contains(type) ? null : type switch
+        {
+            "Uuid" => "11111111-1111-1111-1111-111111111111",
+            "Instant" => "2026-01-01T00:00:00Z",
+            "DateTime" => "2026-01-01T09:30:00",
+            "Date" => "2026-01-20",
+            "Time" => "09:30:00",
+            "Duration" => "PT1H",
+            _ => throw new ArgumentOutOfRangeException(nameof(type), type),
+        };
+
+    /// <summary>The parameter of <see cref="Program"/> that has each literal
+    /// scalar type.</summary>
+    internal static string? Variable(string type) => type switch
+    {
+        "Uuid" => "u",
+        "Instant" => "at",
+        "DateTime" => "dt",
+        "Date" => "day",
+        "Time" => "tm",
+        "Duration" => "dur",
+        _ => null,
+    };
+
+    /// <summary>A literal whose text names no value of the scalar.</summary>
+    internal static string MalformedText(string type) => type == "Duration" ? "P1M" : "x";
 
     /// <summary>The arguments that do not fit a slot of
     /// <paramref name="type"/>, each with the type the message names. An
@@ -93,14 +134,16 @@ public sealed class IntrinsicArgumentTypeTests
     {
         "Integer" or "Decimal" => [("\"a\"", "String")],
         "Int32" => [("\"a\"", "String"), ("i", "Integer"), ("2.5", "Decimal")],
-        "Duration" => [("1", "Integer"), ("\"PT1H\"", "String")],
+        _ when LiteralScalars.Contains(type) =>
+            [("1", "Integer"), ($"\"{MalformedText(type)}\"", "String"), ("s", "String")],
         _ => [("1", "Integer")],
     };
 
     internal static string Program(string declared, string call) => $$"""
         module Probe.Arguments
 
-        pure F(r: {{declared}}, dur: Duration, i: Integer, n: Int32, d: Decimal, s: String): Integer {
+        pure F(r: {{declared}}, dur: Duration, i: Integer, n: Int32, d: Decimal, s: String,
+          u: Uuid, at: Instant, dt: DateTime, day: Date, tm: Time): Integer {
           let x = r.{{call}};
           return 0;
         }
@@ -120,7 +163,13 @@ public sealed class IntrinsicArgumentTypeTests
             IntrinsicArgumentKind.Element => $"an element of type `{expected}`{position}",
             _ => $"{ScalarSlotFit.Describe(expected)} argument{position}",
         };
-        return $"`{member}` on {ScalarSlotFit.Describe(kind)} takes {requirement}, and `{wrong}` has type `{wrongType}`.";
+        // A malformed literal of a scalar that a string literal spells: the
+        // text rule's own sentence follows.
+        var reason = wrong.StartsWith('"') && LiteralScalars.Contains(expected)
+            ? " " + ScalarLiteralTextRules.Check(expected, wrong.Trim('"'),
+                $"the argument of `{member}`", new Trulic.Compiler.Ast.SourceLocation(1, 1))!.Message
+            : "";
+        return $"`{member}` on {ScalarSlotFit.Describe(kind)} takes {requirement}, and `{wrong}` has type `{wrongType}`.{reason}";
     }
 
     public static TheoryData<string, string, string, int, int> MismatchCells()
@@ -149,7 +198,7 @@ public sealed class IntrinsicArgumentTypeTests
 
         Assert.Equal(DiagnosticCodes.IntrinsicArgumentType, diagnostic.Code);
         Assert.Equal(MismatchMessage(kind, member, arguments, slot, expected, wrong, wrongType), diagnostic.Message);
-        Assert.Equal(4, diagnostic.Location.Line);
+        Assert.Equal(5, diagnostic.Location.Line);
         var column = "  let x = r.".Length + member.Length + 2
             + written.Take(slot).Sum(text => text.Length + 2);
         Assert.Equal(column, diagnostic.Location.Column);
@@ -208,7 +257,7 @@ public sealed class IntrinsicArgumentTypeTests
             $"`{member}` on {ScalarSlotFit.Describe(kind)} takes {arguments.Count} "
             + $"{(arguments.Count == 1 ? "argument" : "arguments")}, and this call passes {count}.",
             diagnostic.Message);
-        Assert.Equal(4, diagnostic.Location.Line);
+        Assert.Equal(5, diagnostic.Location.Line);
     }
 
     /// <summary>
@@ -274,6 +323,25 @@ public sealed class IntrinsicArgumentTypeTests
             "'contains' is not a member of 'Map'. 'Map' carries all, any, containsKey, count, drop, every "
             + "and 18 more (the reference lists them). A map's entry has no Trulic type, so a map takes no "
             + "'contains'; test a key with 'containsKey'.",
+            diagnostic.Message);
+    }
+
+    /// <summary>
+    /// A <c>Duration</c> literal at a <c>Duration</c> slot is legal (#1115),
+    /// as it is at a <c>let</c>. A calendar span is no <c>Duration</c>, so
+    /// <c>"P1M"</c> stays TRULIC2132, and the message says why.
+    /// </summary>
+    [Fact]
+    public void ACalendarSpanAtADurationSlot_IsRefusedWithTheReason()
+    {
+        Assert.Empty(Errors(Program("Instant", "add(\"PT1H\")")));
+        var diagnostic = Assert.Single(Errors(Program("Instant", "add(\"P1M\")")));
+        Assert.Equal(DiagnosticCodes.IntrinsicArgumentType, diagnostic.Code);
+        Assert.Equal(
+            "`add` on an `Instant` takes a `Duration` argument, and `\"P1M\"` has type `String`. "
+            + "Literal \"P1M\" cannot be a `Duration` — the argument of `add`. A `Duration` is a fixed "
+            + "number of ticks: a year and a month are not fixed lengths — a month is 28, 29, 30 or 31 "
+            + "days depending on where it starts — so write the span in days, hours, minutes or seconds.",
             diagnostic.Message);
     }
 
