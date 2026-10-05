@@ -1,0 +1,26 @@
+module Probe
+
+rationale {
+  A parameter named like a local union, of type Option of that union. The
+  pattern lowers to Status.Variants.Draft, and in C# the name Status binds
+  the parameter and not the type, because the parameter's type is not Status.
+  The host refuses the member access (CS1061). An imported union lowers to a
+  global name and compiles.
+}
+
+union Status {
+  Draft
+  Live
+}
+
+pure Pick(Status: Option<Status>): Integer
+  verify "the draft and the live status" {
+    (Some(Status.Draft)) == 1
+    (Some(Status.Live)) == 0
+  }
+{
+  return match Status {
+    Some(Status.Draft) => 1
+    _ => 0
+  };
+}

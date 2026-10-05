@@ -1,9 +1,8 @@
 module Probe
 
 rationale {
-  The binder types the subject s.length as an Integer, but the declared-type
-  resolver gives an intrinsic result no type. So TRULIC2131 does not read the
-  pattern, and the host refuses the value path as a pattern (CS9135).
+  The binder types the subject s.length as an Integer, which has no variants.
+  A value path is not a variant, so TRULIC2131 refuses the pattern.
 }
 
 shape Holder {

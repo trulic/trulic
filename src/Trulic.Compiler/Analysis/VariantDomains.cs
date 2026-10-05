@@ -302,9 +302,11 @@ internal sealed class ImportBindings
 /// a genuine built-in, or a same-named declaration retained after TRULIC2003.
 /// Two facts in one value because a caller handed only the name cannot recover
 /// the second — in a foreign scope the answer depends on what that module
-/// binds. A name is not an identity (#638, #639).
+/// binds. A name is not an identity (#638, #639). <see cref="Declaration"/>
+/// is the declaration the name binds in that scope, or null for a built-in: a
+/// consumer whose own table cannot see that scope reads its kind here.
 /// </summary>
-internal readonly record struct TerminalType(string Name, bool IsBuiltIn);
+internal readonly record struct TerminalType(string Name, bool IsBuiltIn, AstNode? Declaration = null);
 
 /// <summary>
 /// The single owner of "does this variant name exist / who owns it / what is
@@ -844,7 +846,9 @@ internal static class VariantDomains
                 // A BuiltInMarker means nothing declared the name, so it really
                 // is the built-in; anything else shadows one.
                 if (entry is not null)
-                    terminal = new TerminalType(name, entry.Declaration is BuiltInMarker);
+                    terminal = entry.Declaration is BuiltInMarker
+                        ? new TerminalType(name, IsBuiltIn: true)
+                        : new TerminalType(name, IsBuiltIn: false, entry.Declaration);
                 return (null, null, null);
             },
             stepInDeclaringModule: (name, scopeModuleName) =>
@@ -876,9 +880,11 @@ internal static class VariantDomains
                 // Order is the precedence: a declaration in that scope wins over
                 // a same-named built-in, as SymbolTable.ResolveType orders them
                 // at home. Two branches, so the caller can tell them apart.
-                if (BindsTypeName(owner, name, moduleLookup))
+                if (TypeDeclaringModule(owner, name, moduleLookup) is { } declaring)
                 {
-                    terminal = new TerminalType(name, IsBuiltIn: false);
+                    terminal = new TerminalType(
+                        name, IsBuiltIn: false,
+                        declaring.Declarations.FirstOrDefault(d => DeclaredTypeName(d) == name));
                 }
                 else if (SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true))
                 {
