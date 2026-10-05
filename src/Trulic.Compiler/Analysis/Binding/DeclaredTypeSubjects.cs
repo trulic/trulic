@@ -46,9 +46,23 @@ internal enum TerminalKind
 internal sealed class DeclaredTypeSubjects(
     SymbolTable symbols,
     IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
-    string? consumingModule)
+    string? consumingModule,
+    ModuleAnalysis? analysis = null,
+    VariantDomains.InjectionScope? injectionScope = null)
     : IPatternSubjectResolver<DeclaredTypeSubject>
 {
+    /// <summary>
+    /// The bound answer where the module analysis can bind the position's
+    /// declared type, so an <c>Option</c> payload type carries its type argument
+    /// and a nested <c>Some(…)</c> is typed; the name answer otherwise.
+    /// </summary>
+    public DeclaredTypeSubject? ResolvePosition(TypeRef declaredType) =>
+        analysis is not null && injectionScope is not null
+        && analysis.BindType(declaredType) is { } bound
+        && ResolveBound(bound, analysis, injectionScope) is { } subject
+            ? subject
+            : Resolve(declaredType.Name);
+
     public DeclaredTypeSubject? Resolve(string declaredTypeName)
     {
         if (moduleLookup is null || consumingModule is null)
@@ -80,6 +94,15 @@ internal sealed class DeclaredTypeSubjects(
     /// type. The alias walk and the declaration lookup are
     /// <see cref="ModuleAnalysis"/>'s. A type parameter and a <c>Result</c>
     /// decline; an <c>Option</c> carries the subject of its type argument.
+    /// <para>
+    /// The bare-name rule (TRULIC2100, <c>ForeignVariantPatternAnalyzer.SubjectTypingOf</c>)
+    /// asks a wider question over the same bound type: whether a bare name can
+    /// be a variant at all. An <c>Option</c>, a generic built-in and a generic
+    /// shape declare no variants there. Here they are not judged, because
+    /// TRULIC2131 must also name the patterns the type takes, and
+    /// <see cref="TerminalKind"/> knows them only for a scalar and a
+    /// non-generic shape or entity.
+    /// </para>
     /// </summary>
     public static DeclaredTypeSubject? ResolveBound(
         BoundType bound, ModuleAnalysis analysis, VariantDomains.InjectionScope injectionScope)
@@ -117,7 +140,7 @@ internal sealed class DeclaredTypeSubjects(
 
     /// <summary>The payload subject of an <c>Option</c> subject that
     /// <see cref="ResolveBound"/> typed; a declared type NAME carries no type
-    /// argument, so a subject from <see cref="Resolve"/> declines.</summary>
+    /// argument, so a subject from <see cref="Resolve"/> alone declines.</summary>
     public DeclaredTypeSubject? OptionPayload(DeclaredTypeSubject subject) => subject.OptionPayload;
 
     private static TerminalKind KindOf(string name, bool isBuiltIn, AstNode? declaration) =>

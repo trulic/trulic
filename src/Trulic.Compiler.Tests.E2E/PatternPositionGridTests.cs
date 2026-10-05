@@ -14,17 +14,21 @@ namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// Every pattern position crossed with every kind of subject and every
-/// spelling of a qualified pattern (#1108). A qualified name that is not a
-/// variant of the position's type is refused with TRULIC2131, and the host
-/// refuses the emitted program too. A variant of the position's own union
-/// compiles and runs.
+/// spelling of a pattern (#1108). A qualified name that is not a variant of the
+/// position's type is refused with TRULIC2131. A variant of the position's own
+/// union, and a literal or a comparison over an alias of a number, compile and
+/// run.
 /// <para>
-/// The cell list is derived from the three axes. Two sub-cubes do not exist,
-/// and <see cref="Omitted"/> names them: a <c>table</c> column is a name and
-/// not an intrinsic call, and a variant payload takes its type from the
-/// variant declaration and not from a subject expression. A union subject
-/// takes only its own variant here; a foreign or unknown name over a union is
-/// TRULIC2098 and TRULIC2100, which <c>ForeignVariantPatternTests</c> holds.
+/// The cells are derived from the axes. <see cref="OmissionOf"/> names each
+/// cell the language cannot write, with the reason. A union subject takes only
+/// its own variant here; a foreign or unknown name over a union is TRULIC2098
+/// and TRULIC2100, which <c>ForeignVariantPatternTests</c> holds.
+/// </para>
+/// <para>
+/// A refused cell also asserts that the host refuses the emitted program, so
+/// the rule never turns away a program that compiles. The host code is not
+/// pinned: it depends on the C# type at the position (a constant of that type
+/// is expected, or a conversion to it fails), and not on the Trulic rule.
 /// </para>
 /// </summary>
 public sealed class PatternPositionGridTests : IDisposable
@@ -43,8 +47,8 @@ public sealed class PatternPositionGridTests : IDisposable
         catch (UnauthorizedAccessException) { /* best-effort */ }
     }
 
-    /// <summary>The library: a shape the application never imports, and an
-    /// alias over it that the application imports by name.</summary>
+    /// <summary>The library: a shape the application never imports with an
+    /// alias over it that it does import, and a union with an alias over it.</summary>
     private const string Lib = """
         module Test.Lib
 
@@ -57,12 +61,19 @@ public sealed class PatternPositionGridTests : IDisposable
         }
 
         type Hidden: Kept
+
+        union Phase {
+          Open
+          Closed
+        }
+
+        type Tint: Phase
         """;
 
     private const string AppHeader = """
         module Test.App
 
-        import Test.Lib { Hidden }
+        import Test.Lib { Hidden, Phase, Tint }
 
         shape Holder {
           Count: Integer
@@ -81,121 +92,180 @@ public sealed class PatternPositionGridTests : IDisposable
 
         type Box: Holder
 
+        type Amount: Integer
+
         union Status {
           Draft
           Live
         }
 
+        type Mode: Status
+
 
         """;
 
-    /// <summary>A kind of subject: the type a position declares, the type the
-    /// message names (an alias names its base), and the subject expression
-    /// with its parameters at an arm and at an <c>Option</c> payload, or null
-    /// where the kind takes the position's own parameter.</summary>
+    /// <summary>What a kind of subject is: a type with no variants, which
+    /// refuses a qualified name; a union, which takes its own variant; or an
+    /// alias over a number, which takes a literal and a comparison.</summary>
+    private enum Takes
+    {
+        Refusal,
+        OwnVariant,
+        Literal,
+    }
+
+    /// <summary>A kind of subject: the type a position declares, the type a
+    /// refusal names (an alias names its base), what it takes, the variant a
+    /// union kind spells, and two values for a verify row: one the pattern
+    /// matches and one it does not. A Color Color subject is named like its
+    /// type.</summary>
     private sealed record SubjectKind(
         string Name,
         string Type,
         string MessageType,
-        bool IsUnion = false,
-        (string Parameter, string Expression)? ArmSubject = null,
-        (string Parameter, string Expression)? OptionSubject = null);
+        Takes Takes,
+        string Variant = "",
+        string Matching = "",
+        string Other = "",
+        bool Intrinsic = false,
+        bool ColorColor = false);
 
-    private static readonly SubjectKind[] Kinds =
-    [
-        new("built-in scalar", "Integer", "Integer"),
-        new("shape", "Holder", "Holder"),
-        new("entity", "Ticket", "Ticket"),
-        new("alias with a visible base", "Box", "Holder"),
-        new("alias with a hidden base", "Hidden", "Kept"),
-        new("intrinsic result", "Integer", "Integer",
-            ArmSubject: ("s: String", "s.length"),
-            OptionSubject: ("xs: List<Integer>", "xs.head")),
-        new("union", "Status", "Status", IsUnion: true),
-    ];
+    private static IEnumerable<SubjectKind> Kinds()
+    {
+        yield return new("built-in scalar", "Integer", "Integer", Takes.Refusal);
+        yield return new("shape", "Holder", "Holder", Takes.Refusal);
+        yield return new("entity", "Ticket", "Ticket", Takes.Refusal);
+        yield return new("alias with a visible base", "Box", "Holder", Takes.Refusal);
+        yield return new("alias with a hidden base", "Hidden", "Kept", Takes.Refusal);
+        yield return new("intrinsic result", "Integer", "Integer", Takes.Refusal, Intrinsic: true);
+        yield return new("local union", "Status", "", Takes.OwnVariant,
+            "Status.Draft", "Status.Draft", "Status.Live");
+        yield return new("imported union", "Phase", "", Takes.OwnVariant,
+            "Phase.Open", "Phase.Open", "Phase.Closed");
+        yield return new("Color Color union", "Phase", "", Takes.OwnVariant,
+            "Phase.Open", "Phase.Open", "Phase.Closed", ColorColor: true);
+        yield return new("alias over a union", "Mode", "", Takes.OwnVariant,
+            "Status.Draft", "Mode(Status.Draft)", "Mode(Status.Live)");
+        yield return new("imported alias over an imported union", "Tint", "", Takes.OwnVariant,
+            "Phase.Open", "Tint(Phase.Open)", "Tint(Phase.Closed)");
+        yield return new("intrinsic union result", "Status", "", Takes.OwnVariant,
+            "Status.Draft", "Status.Draft", "Status.Live", Intrinsic: true);
+        foreach (var domain in VariantDomains.BuiltInUnionDomains)
+        {
+            var variant = $"{domain.Name}.{domain.EffectiveVariants[0].Name}";
+            yield return new($"built-in union {domain.Name}", domain.Name, "", Takes.OwnVariant,
+                variant, variant, $"{domain.Name}.{domain.EffectiveVariants[1].Name}");
+        }
+        yield return new("alias over a number", "Amount", "", Takes.Literal,
+            Matching: "Amount(3)", Other: "Amount(1)");
+    }
 
-    /// <summary>A pattern position: its template over the subject
-    /// <c>{s}</c> and the pattern <c>{p}</c>, the parameter that position
-    /// matches over a type <c>{t}</c>, how the message names it, whether it is
-    /// a payload, and how a verify row builds a value that matches.</summary>
+    /// <summary>A pattern position: its template over the subject <c>{s}</c>
+    /// and the pattern <c>{p}</c>, the type of the parameter it matches and of
+    /// the payload <c>V</c> of <c>Slot.S</c> over a kind's type <c>{t}</c>, how
+    /// a refusal names it, whether it is a payload, and how a verify row builds
+    /// a value from <c>{v}</c>.</summary>
     private sealed record Position(
         string Name,
         string Template,
-        string Parameter,
+        string ParameterType,
+        string SlotType,
         string Describes,
         bool AtPayload,
         string Input);
 
     private static readonly Position[] Positions =
     [
-        new("arm", "match {s} {\n    {p} => 1\n    _ => 0\n  }", "n: {t}",
+        new("arm", "match {s} {\n    {p} => 1\n    _ => 0\n  }", "{t}", "{t}",
             "the match subject '{s}'", false, "{v}"),
-        new("table row", "table ({s}) {\n    ({p}) => 1\n    (_) => 0\n  }", "n: {t}",
+        new("table row", "table ({s}) {\n    ({p}) => 1\n    (_) => 0\n  }", "{t}", "{t}",
             "the table input '{s}'", false, "{v}"),
-        new("positional payload", "match {s} {\n    S({p}) => 1\n    _ => 0\n  }", "n: Slot",
+        new("positional payload", "match {s} {\n    S({p}) => 1\n    _ => 0\n  }", "Slot", "{t}",
             "the pattern position 'S(1)'", true, "Slot.S({v})"),
-        new("qualified payload", "match {s} {\n    Slot.S({p}) => 1\n    _ => 0\n  }", "n: Slot",
+        new("qualified payload", "match {s} {\n    Slot.S({p}) => 1\n    _ => 0\n  }", "Slot", "{t}",
             "the pattern position 'S(1)'", true, "Slot.S({v})"),
-        new("named payload", "match {s} {\n    S { V: {p} } => 1\n    _ => 0\n  }", "n: Slot",
+        new("named payload", "match {s} {\n    S { V: {p} } => 1\n    _ => 0\n  }", "Slot", "{t}",
             "the pattern position 'S.V'", true, "Slot.S({v})"),
-        new("Option payload", "match {s} {\n    Some({p}) => 1\n    _ => 0\n  }", "n: Option<{t}>",
+        new("Option payload", "match {s} {\n    Some({p}) => 1\n    _ => 0\n  }", "Option<{t}>", "{t}",
             "the pattern position 'Some(…)'", true, "Some({v})"),
+        new("Option in a payload", "match {s} {\n    S(Some({p})) => 1\n    _ => 0\n  }", "Slot", "Option<{t}>",
+            "the pattern position 'Some(…)'", true, "Slot.S(Some({v}))"),
+        new("payload in an Option", "match {s} {\n    Some(S({p})) => 1\n    _ => 0\n  }", "Option<Slot>", "{t}",
+            "the pattern position 'S(1)'", true, "Some(Slot.S({v}))"),
+        new("Option of an Option", "match {s} {\n    Some(Some({p})) => 1\n    _ => 0\n  }",
+            "Option<Option<{t}>>", "{t}", "the pattern position 'Some(…)'", true, "Some(Some({v}))"),
     ];
 
     /// <summary>The spellings that name no variant of a type with no variants.</summary>
     private static readonly string[] RefusedSpellings =
         ["Holder.Sample.Count", "Holder.Sample.Label.length", "Status.Draft"];
 
-    /// <summary>The spelling of the union kind: its own variant.</summary>
-    private const string OwnVariant = "Status.Draft";
+    /// <summary>The spellings an alias over a number takes.</summary>
+    private static readonly string[] LiteralSpellings = ["3", "> 2"];
 
-    /// <summary>A variant the pattern does not match, for the row that
-    /// takes the wildcard arm.</summary>
-    private const string OtherVariant = "Status.Live";
+    private static bool OverAnOption(Position position) =>
+        position.ParameterType.StartsWith("Option<", StringComparison.Ordinal);
 
-    /// <summary>The cells the language cannot write, each with the reason.</summary>
-    private static readonly Dictionary<(string Position, string Kind), string> Omitted = new()
+    /// <summary>Why the language cannot write a cell, or null when it can.</summary>
+    private static string? OmissionOf(Position position, SubjectKind kind)
     {
-        [("table row", "intrinsic result")] = "a table column is a name, never a call",
-        [("positional payload", "intrinsic result")] = "a payload type comes from the variant declaration",
-        [("qualified payload", "intrinsic result")] = "a payload type comes from the variant declaration",
-        [("named payload", "intrinsic result")] = "a payload type comes from the variant declaration",
-    };
+        if (kind.Intrinsic && position.Name == "table row")
+            return "a table column is a name, never a call";
+        if (kind.Intrinsic && position.Name == "arm" && kind.Takes != Takes.Refusal)
+            return "no intrinsic member without arguments gives a union";
+        if (kind.Intrinsic && position.Name != "arm" && !OverAnOption(position))
+            return "the subject is a union value, and no intrinsic member gives one";
+        if (kind.ColorColor && position.Name == "table row")
+            return "a table column is a lower-case name";
+        if (kind.ColorColor && position.ParameterType == "Slot")
+            return "the subject's type is Slot, so its name cannot name the union";
+        return null;
+    }
 
     private static IEnumerable<(Position Position, SubjectKind Kind)> Cells() =>
         from position in Positions
-        from kind in Kinds
-        where !Omitted.ContainsKey((position.Name, kind.Name))
+        from kind in Kinds()
+        where OmissionOf(position, kind) is null
         select (position, kind);
 
     public static TheoryData<string, string, string> RefusedCells()
     {
         var data = new TheoryData<string, string, string>();
-        foreach (var (position, kind) in Cells().Where(c => !c.Kind.IsUnion))
+        foreach (var (position, kind) in Cells().Where(c => c.Kind.Takes == Takes.Refusal))
             foreach (var spelling in RefusedSpellings)
                 data.Add(position.Name, kind.Name, spelling);
         return data;
     }
 
-    public static TheoryData<string, string> CleanCells()
+    public static TheoryData<string, string, string> CleanCells()
     {
-        var data = new TheoryData<string, string>();
-        foreach (var (position, kind) in Cells().Where(c => c.Kind.IsUnion))
-            data.Add(position.Name, kind.Name);
+        var data = new TheoryData<string, string, string>();
+        foreach (var (position, kind) in Cells())
+        {
+            if (kind.Takes == Takes.OwnVariant)
+                data.Add(position.Name, kind.Name, kind.Variant);
+            else if (kind.Takes == Takes.Literal)
+                foreach (var spelling in LiteralSpellings)
+                    data.Add(position.Name, kind.Name, spelling);
+        }
         return data;
     }
 
     [Fact]
     public void TheGrid_IsTheCrossOfItsAxesLessTheOmittedCells()
     {
-        Assert.All(Omitted.Keys, key =>
-        {
-            Assert.Contains(Positions, p => p.Name == key.Position);
-            Assert.Contains(Kinds, k => k.Name == key.Kind);
-        });
-        Assert.Equal(Positions.Length * Kinds.Length - Omitted.Count, Cells().Count());
-        Assert.Equal(32 * RefusedSpellings.Length, RefusedCells().Count);
-        Assert.Equal(Positions.Length, CleanCells().Count);
+        var kinds = Kinds().ToList();
+        Assert.Equal(kinds.Count, kinds.Select(k => k.Name).Distinct().Count());
+        Assert.Equal(2, VariantDomains.BuiltInUnionDomains.Count);
+        var omitted = (from position in Positions
+                       from kind in kinds
+                       where OmissionOf(position, kind) is not null
+                       select (position.Name, kind.Name)).ToList();
+        Assert.Equal(9 * 15, Positions.Length * kinds.Count);
+        Assert.Equal(16, omitted.Count);
+        Assert.Equal(Positions.Length * kinds.Count - omitted.Count, Cells().Count());
+        Assert.Equal(49 * RefusedSpellings.Length, RefusedCells().Count);
+        Assert.Equal(61 + 9 * LiteralSpellings.Length, CleanCells().Count);
     }
 
     [Theory]
@@ -219,46 +289,58 @@ public sealed class PatternPositionGridTests : IDisposable
 
     [Theory]
     [MemberData(nameof(CleanCells))]
-    public void AVariantOfThePositionsOwnUnion_CompilesAndRuns(string positionName, string kindName)
+    public void APatternOfThePositionsOwnType_CompilesAndRuns(string positionName, string kindName, string spelling)
     {
         var (position, kind) = Cell(positionName, kindName);
         var verify =
-            $"({position.Input.Replace("{v}", OwnVariant, StringComparison.Ordinal)}) == 1\n    "
-            + $"({position.Input.Replace("{v}", OtherVariant, StringComparison.Ordinal)}) == 0";
-        var (source, _) = Program(position, kind, OwnVariant, verify);
+            $"({InputOf(position, kind, kind.Matching)}) == 1\n    "
+            + $"({InputOf(position, kind, kind.Other)}) == 0";
+        var (source, _) = Program(position, kind, spelling, verify);
 
         File.WriteAllText(Path.Combine(_root, "Lib.trulic"), Lib.ReplaceLineEndings("\n"));
         File.WriteAllText(Path.Combine(_root, "App.trulic"), source.ReplaceLineEndings("\n"));
         var run = VerifyRunner.Run(_root);
 
-        Assert.Equal(
-            [],
-            run.Diagnostics.Select(d => $"{d.Code} {d.Message}").ToList());
-        Assert.Equal(2, run.Results.Count);
+        Assert.True(run.Diagnostics.Count == 0,
+            string.Join("\n", run.Diagnostics.Select(d => $"{d.Code} {d.Message}")));
+        Assert.Equal(2, run.Results.Count(row => row.Claim == ModuleVcClaim.None));
         Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
     }
 
     private static (Position, SubjectKind) Cell(string position, string kind) =>
-        (Positions.Single(p => p.Name == position), Kinds.Single(k => k.Name == kind));
+        (Positions.Single(p => p.Name == position), Kinds().Single(k => k.Name == kind));
 
-    /// <summary>The application module for one cell, and the subject text the
-    /// message names.</summary>
+    /// <summary>The verify input for one value. An intrinsic subject over an
+    /// Option is the head of a list, so the input is a list of the value the
+    /// outer <c>Some</c> holds.</summary>
+    private static string InputOf(Position position, SubjectKind kind, string value)
+    {
+        var input = position.Input.Replace("{v}", value, StringComparison.Ordinal);
+        return kind.Intrinsic && OverAnOption(position)
+            ? $"[{input.Substring("Some(".Length, input.Length - "Some(".Length - 1)}]"
+            : input;
+    }
+
+    /// <summary>The application module for one cell, and the subject text a
+    /// refusal names.</summary>
     private static (string Source, string Subject) Program(
         Position position, SubjectKind kind, string spelling, string? verify)
     {
-        var (parameter, subject) = position.Name switch
-        {
-            "arm" when kind.ArmSubject is { } arm => arm,
-            "Option payload" when kind.OptionSubject is { } option => option,
-            _ => (position.Parameter.Replace("{t}", kind.Type, StringComparison.Ordinal), "n"),
-        };
+        var type = position.ParameterType.Replace("{t}", kind.Type, StringComparison.Ordinal);
+        var (parameter, subject) =
+            kind.Intrinsic && position.Name == "arm" ? ("s: String", "s.length")
+            : kind.Intrinsic ? ($"xs: List<{type.Substring("Option<".Length, type.Length - "Option<".Length - 1)}>",
+                "xs.head")
+            : kind.ColorColor ? ($"{kind.Type}: {type}", kind.Type)
+            : ($"n: {type}", "n");
         var body = position.Template
             .Replace("{s}", subject, StringComparison.Ordinal)
             .Replace("{p}", spelling, StringComparison.Ordinal);
         var verifyBlock = verify is null ? "" : $"\n  verify \"matches\" {{\n    {verify}\n  }}";
         var source = AppHeader + $$"""
             union Slot {
-              S(V: {{kind.Type}})
+              S(V: {{position.SlotType.Replace("{t}", kind.Type, StringComparison.Ordinal)}})
+              T
             }
 
             pure F({{parameter}}): Integer{{verifyBlock}}
@@ -269,9 +351,8 @@ public sealed class PatternPositionGridTests : IDisposable
         return (source, subject);
     }
 
-    /// <summary>The ordered numbers take a literal and a comparison; a
-    /// Boolean and a String take a literal; a shape or an entity takes
-    /// neither. A payload also takes a name that binds it.</summary>
+    /// <summary>The ordered numbers take a literal and a comparison; a shape or
+    /// an entity takes neither. A payload also takes a name that binds it.</summary>
     private static string Remedy(string type, bool atPayload)
     {
         var forms = new List<string>();

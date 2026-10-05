@@ -2599,17 +2599,12 @@ internal static class UfcsRewriter
     }
 
     /// <summary>
-    /// Qualifies the payload of a top-level <c>Some(…)</c> pattern against the
-    /// type argument of an <c>Option</c> subject, as
-    /// <see cref="QualifySubPattern(AstNode, BoundType)"/> does for a
-    /// <c>Some(…)</c> inside a payload. The subject's own alias hops are the
-    /// subject's unwrap, so the pattern gets no <c>Value</c> wrap for them.
-    /// Only the C# emission path rewrites it: analysis reads the payload as the
-    /// author wrote it.
+    /// Qualifies a top-level <c>Some(…)</c> payload against the <c>Option</c>'s
+    /// type argument, as <see cref="QualifySubPattern(AstNode, BoundType)"/>
+    /// does in a payload; the subject's own alias hops are its unwrap.
     /// </summary>
     private static AstNode QualifyOptionPattern(AstNode pattern, BoundType? subject) =>
-        _csharpEmissionPath
-        && pattern is SomeExpr
+        pattern is SomeExpr
         && subject is not null
         && _moduleAnalysis?.ResolveBaseType(subject)?.Base is
             {
@@ -2626,9 +2621,10 @@ internal static class UfcsRewriter
     /// sits in, bound in the module that declared that field (#627). A bare
     /// name leaf binds and is left alone. A qualified name naming a variant of
     /// the field's union is a nullary variant head and is qualified like one;
-    /// any other qualified name lowers as a constant pattern (#688). A field typed
-    /// through an alias wraps the qualified terminal pattern in the alias
-    /// chain's generated <c>Value</c> property patterns (#679).
+    /// any other qualified name lowers as a constant pattern (#688). On the C#
+    /// path, a field typed through an alias wraps the qualified terminal
+    /// pattern, or a literal or comparison in a <c>Some(…)</c>, in the alias
+    /// chain's generated <c>Value</c> property patterns (#679, #1108).
     /// <see cref="Binding.PatternSlots{TSubject}"/> is not reused: it reports
     /// leaf slots, not the interior variant nodes this rewrites, and its scope
     /// condition declines a field union the consumer does not import.
@@ -2654,12 +2650,17 @@ internal static class UfcsRewriter
                     Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
                     TypeArguments.Count: 1,
                 }
-                && some.Value is ConstructExpr or CallExpr or SomeExpr or QualifiedIdentifierExpr =>
+                && some.Value is ConstructExpr or CallExpr or SomeExpr or QualifiedIdentifierExpr
+                    or LiteralExpr or BinaryExpr { Operator: ">" or ">=" or "<" or "<=" } =>
                 some with { Value = QualifySubPattern(some.Value, resolved.Base.TypeArguments[0]) },
             ConstructExpr or CallExpr or QualifiedIdentifierExpr =>
                 QualifyVariantPattern(subPattern, ResolveVariantDomain(resolved)),
             _ => subPattern,
         };
+        // The `Value` wrap is the shape of the emitted alias record, so only the
+        // C# path writes it; analysis reads the payload as the author wrote it.
+        if (!_csharpEmissionPath)
+            return qualified;
         for (var i = resolved.AliasPath.Count - 2; i >= 0; i--)
         {
             qualified = new ConstructExpr(

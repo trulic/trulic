@@ -383,6 +383,47 @@ public sealed class ValuePathPatternTests : IDisposable
             """));
     }
 
+    /// <summary>
+    /// A subject that may be a rejecting call is not judged: its arms may name
+    /// the rejection kinds (#860), while the binder types the call by its
+    /// success type. A function call and a member call that rejects are both
+    /// crossed; the binder types the member call as an <c>Instant</c>, so only the
+    /// decline keeps that arm silent. The host error that remains is #860's
+    /// (<c>probes/860-match-handles-a-rejecting-call</c>).
+    /// </summary>
+    [Fact]
+    public void ARejectionKindOverARejectingCall_IsNotJudged()
+    {
+        var source = Header + """
+            error MathError {
+              DivideByZero
+            }
+
+            pure Predecessor(n: Integer): Integer
+              rejects MathError
+              check n > 0 rejects MathError.DivideByZero
+            {
+              return n - 1;
+            }
+
+            pure F(n: Integer): Integer {
+              return match Predecessor(n) {
+                MathError.DivideByZero => 1
+                _ => 0
+              };
+            }
+
+            pure G(local: DateTime, zone: Zone): Integer {
+              return match local.at(zone) {
+                DaylightSavingFault.SkippedByDaylightSaving => 1
+                _ => 0
+              };
+            }
+            """;
+
+        Assert.DoesNotContain(Errors(source), d => d.Code == Code);
+    }
+
     [Fact]
     public void TheBuiltInUnionAxis_HasTwoUnions() =>
         Assert.Equal(2, VariantDomains.BuiltInUnionDomains.Count);

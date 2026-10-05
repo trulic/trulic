@@ -2060,6 +2060,8 @@ public static class TransitionAnalyzer
         public SubjectDomain? Resolve(string declaredTypeName) =>
             DomainOfDeclaredType(declaredTypeName, subject: null, symbols);
 
+        public SubjectDomain? ResolvePosition(TypeRef declaredType) => Resolve(declaredType.Name);
+
         public PatternSubjectIdentity IdentityOf(SubjectDomain subject) =>
             new(subject.VariantNames is not null,
                 subject.UnionName,

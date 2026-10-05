@@ -201,7 +201,7 @@ public static class ForeignVariantPatternAnalyzer
                 foreach (var arm in match.Arms)
                     CheckValuePaths(
                         arm.Pattern, match.Subject, matchSubject, analysis, symbols, moduleLookup,
-                        consumingModule, Site.MatchArm, diagnostics);
+                        consumingModule, injectionScope, Site.MatchArm, diagnostics);
                 var (union, noVariants) = SubjectTypingOf(
                     match.Subject, site.Scope, site.Types, site.BoundTypes,
                     analysis, symbols, moduleLookup, consumingModule, injectionScope);
@@ -248,7 +248,7 @@ public static class ForeignVariantPatternAnalyzer
                     for (var col = 0; col < width; col++)
                         CheckValuePaths(
                             row.Patterns[col], columns[col].Subject, columnSubjects[col], analysis, symbols,
-                            moduleLookup, consumingModule, Site.TableRow, diagnostics);
+                            moduleLookup, consumingModule, injectionScope, Site.TableRow, diagnostics);
                     for (var col = 0; col < width; col++)
                     {
                         if (columns[col].Typing.Union is { } union)
@@ -306,12 +306,14 @@ public static class ForeignVariantPatternAnalyzer
         SymbolTable symbols,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
         string consumingModule,
+        VariantDomains.InjectionScope injectionScope,
         Site where,
         List<Diagnostic> diagnostics)
     {
         if (subject is null)
             return;
-        var resolver = new DeclaredTypeSubjects(symbols, moduleLookup, consumingModule);
+        var resolver = new DeclaredTypeSubjects(
+            symbols, moduleLookup, consumingModule, analysis, injectionScope);
 
         var slots = new List<PatternSlots<DeclaredTypeSubject>.Slot>();
         PatternSlots<DeclaredTypeSubject>.Collect(
