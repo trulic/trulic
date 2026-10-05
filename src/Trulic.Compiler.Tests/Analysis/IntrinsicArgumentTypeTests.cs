@@ -128,16 +128,60 @@ public sealed class IntrinsicArgumentTypeTests
     /// <summary>The arguments that do not fit a slot of
     /// <paramref name="type"/>, each with the type the message names. An
     /// <c>Integer</c> variable and a fractional literal do not fit an
-    /// <c>Int32</c>; a <c>Duration</c> literal is a string at an argument
-    /// (§3.12).</summary>
+    /// <c>Int32</c>. At a slot of a scalar that a string literal spells, a
+    /// malformed literal, a <c>String</c> value and a <c>+</c> of strings do
+    /// not fit: only a bare literal spells the scalar (§3.12), also when the
+    /// parts join to a legal text.</summary>
     internal static (string Text, string Type)[] NotFitting(string type) => type switch
     {
         "Integer" or "Decimal" => [("\"a\"", "String")],
         "Int32" => [("\"a\"", "String"), ("i", "Integer"), ("2.5", "Decimal")],
-        _ when LiteralScalars.Contains(type) =>
-            [("1", "Integer"), ($"\"{MalformedText(type)}\"", "String"), ("s", "String")],
+        _ when LiteralText(type) is { } text =>
+        [
+            ("1", "Integer"), ($"\"{MalformedText(type)}\"", "String"), ("s", "String"),
+            ($"\"{text[..2]}\" + \"{text[2..]}\"", "String"), ("\"x\" + \"y\"", "String"),
+        ],
         _ => [("1", "Integer")],
     };
+
+    /// <summary>
+    /// The sentence the text rule adds for <see cref="MalformedText"/> at a
+    /// slot of each scalar, written here and not read from
+    /// <see cref="ScalarLiteralTextRules.Check"/>.
+    /// </summary>
+    internal static string MalformedSentence(string type, string member)
+    {
+        var at = $"the argument of `{member}`";
+        return type switch
+        {
+            "Duration" =>
+                $"Literal \"P1M\" cannot be a `Duration` — {at}. A `Duration` is a fixed number of ticks: a year "
+                + "and a month are not fixed lengths — a month is 28, 29, 30 or 31 days depending on where it "
+                + "starts — so write the span in days, hours, minutes or seconds.",
+            "Date" => Unreadable("Date", "a calendar day, as in '2026-01-20'", at),
+            "Time" => Unreadable("Time", "a time of day, as in '09:30:00'", at),
+            "Uuid" => Unreadable(
+                "Uuid", "thirty-two hexadecimal digits, as in '11111111-1111-1111-1111-111111111111'", at),
+            "Instant" =>
+                $"Literal \"x\" cannot be an `Instant` — {at}. An `Instant` is one exact instant and takes its "
+                + "offset from the value: it is outside the accepted ISO 8601 instant formats — write a date, "
+                + "a time, and a zone, as in '2026-01-01T00:00:00Z'.",
+            "DateTime" =>
+                $"Literal \"x\" cannot be a `DateTime` — {at}. A `DateTime` is a `Date` and a `Time` with no "
+                + "zone: it is outside the accepted ISO 8601 zoneless formats — write a date and a time with no "
+                + "zone, as in '2026-01-01T09:30:00'.",
+            _ => throw new ArgumentOutOfRangeException(nameof(type), type),
+        };
+    }
+
+    private static string Unreadable(string type, string shape, string at) =>
+        $"Literal \"x\" cannot be a `{type}` — {at}. A `{type}` names {shape}: this text names no such "
+        + "value, and reading it at run time would throw out of a function that declares no rejection.";
+
+    /// <summary>Each scalar a string literal spells has a pinned sentence.</summary>
+    [Fact]
+    public void EveryLiteralScalar_HasAPinnedSentence() =>
+        Assert.All(LiteralScalars, type => Assert.NotEmpty(MalformedSentence(type, "add")));
 
     internal static string Program(string declared, string call) => $$"""
         module Probe.Arguments
@@ -163,13 +207,11 @@ public sealed class IntrinsicArgumentTypeTests
             IntrinsicArgumentKind.Element => $"an element of type `{expected}`{position}",
             _ => $"{ScalarSlotFit.Describe(expected)} argument{position}",
         };
-        // A malformed literal of a scalar that a string literal spells: the
-        // text rule's own sentence follows.
-        var reason = wrong.StartsWith('"') && LiteralScalars.Contains(expected)
-            ? " " + ScalarLiteralTextRules.Check(expected, wrong.Trim('"'),
-                $"the argument of `{member}`", new Trulic.Compiler.Ast.SourceLocation(1, 1))!.Message
-            : "";
-        return $"`{member}` on {ScalarSlotFit.Describe(kind)} takes {requirement}, and `{wrong}` has type `{wrongType}`.{reason}";
+        // A malformed bare literal of a scalar that a string literal spells:
+        // the text is the reason, so the text rule's sentence replaces the type.
+        return wrong == $"\"{MalformedText(expected)}\"" && LiteralScalars.Contains(expected)
+            ? $"`{member}` on {ScalarSlotFit.Describe(kind)} takes {requirement}. {MalformedSentence(expected, member)}"
+            : $"`{member}` on {ScalarSlotFit.Describe(kind)} takes {requirement}, and `{wrong}` has type `{wrongType}`.";
     }
 
     public static TheoryData<string, string, string, int, int> MismatchCells()
@@ -338,7 +380,7 @@ public sealed class IntrinsicArgumentTypeTests
         var diagnostic = Assert.Single(Errors(Program("Instant", "add(\"P1M\")")));
         Assert.Equal(DiagnosticCodes.IntrinsicArgumentType, diagnostic.Code);
         Assert.Equal(
-            "`add` on an `Instant` takes a `Duration` argument, and `\"P1M\"` has type `String`. "
+            "`add` on an `Instant` takes a `Duration` argument. "
             + "Literal \"P1M\" cannot be a `Duration` — the argument of `add`. A `Duration` is a fixed "
             + "number of ticks: a year and a month are not fixed lengths — a month is 28, 29, 30 or 31 "
             + "days depending on where it starts — so write the span in days, hours, minutes or seconds.",

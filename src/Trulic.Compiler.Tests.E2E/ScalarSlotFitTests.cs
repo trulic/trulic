@@ -524,6 +524,40 @@ public class ScalarSlotFitTests
     }
 
     /// <summary>
+    /// A <c>+</c> of string literals is a <c>String</c>, also when the parts
+    /// join to a legal text. Only a bare literal spells a scalar that a string
+    /// literal spells (§3.1), so the <c>let</c> is refused here and not by the
+    /// host (CS0029). At a <c>String</c> slot the same constant is clean.
+    /// </summary>
+    [Theory]
+    [InlineData("Duration", "\"PT\" + \"1H\"", "TBD")]
+    [InlineData("Date", "\"2026-\" + \"01-20\"", "TBD")]
+    [InlineData("Time", "\"09:\" + \"30:00\"", "TBD")]
+    [InlineData("DateTime", "\"2026-01-01\" + \"T09:30:00\"", "TBD")]
+    [InlineData("Instant", "\"2026-01-01T00:00:00\" + \"Z\"", "TBD")]
+    [InlineData("Uuid", "\"11111111-1111-1111-\" + \"1111-111111111111\"", "TBD")]
+    [InlineData("String", "\"PT\" + \"1H\"", null)]
+    public void AConcatenationOfStrings_SpellsOnlyAString(string slotType, string constant, string? message)
+    {
+        var errors = Diagnostics($$"""
+            module Test.ConcatenationSlot
+
+            pure Op(): Boolean
+              verify "the slot" {
+                () == true
+              }
+            {
+              let slot: {{slotType}} = {{constant}};
+              return slot == slot;
+            }
+            """).Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error).ToList();
+
+        Assert.Equal(
+            message is null ? [] : [$"{DiagnosticCodes.ScalarSlotTypeMismatch} 8: {message}"],
+            errors.Select(d => $"{d.Code} {d.Location.Line}: {d.Message}"));
+    }
+
+    /// <summary>
     /// The value's type is the one the EMITTER gives it. An unannotated
     /// <c>let</c> lowers to <c>var</c>, so <c>let n = 1</c> is a C# <c>int</c>
     /// — but the binder's let-inference answers <c>Integer</c>, and reading

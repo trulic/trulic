@@ -58,19 +58,41 @@ public sealed class OptionResultEqualityE2ETests
              where OfAnEntry(kind, member)
              select $"{kind}.{member}").Order(StringComparer.Ordinal));
 
-    /// <summary>The element types crossed. <c>Date</c> takes its payload as
-    /// a string literal, so the payload is target-typed too.</summary>
-    private static readonly string[] Elements = ["Integer", "Int32", "Decimal", "String", "Date"];
+    /// <summary>
+    /// The element kinds crossed: the scalars (<c>Date</c> takes its payload as
+    /// a string literal, so the payload is target-typed too), an alias over a
+    /// scalar, an <c>Option</c> of a scalar, a shape, a union and a
+    /// <c>List</c>. A payload whose emitted type differs from the element type
+    /// fails here; each kind is one more way for that to occur.
+    /// </summary>
+    internal static readonly string[] Elements =
+        ["Integer", "Int32", "Decimal", "String", "Date", "Qty", "Option<Integer>", "P", "Color", "List<Int32>"];
+
+    /// <summary>The declarations the element kinds name.</summary>
+    private const string Declarations = """
+        type Qty: Integer
+
+        shape P {
+          X: Integer
+        }
+
+        union Color {
+          Red
+          Blue
+        }
+        """;
 
     /// <summary>The literal of each element type, and the expression that
     /// names the same value in a verify row.</summary>
     private static (string Payload, string Value) Literal(string element) => element switch
     {
-        "Integer" or "Int32" => ("4", "4"),
-        "Decimal" => ("4", "4"),
+        "Integer" or "Int32" or "Decimal" or "Qty" or "Byte" => ("4", "4"),
         "String" => ("\"a\"", "\"a\""),
         "Date" => ("\"2026-01-20\"", "Date(\"2026-01-20\")"),
-        "Byte" => ("4", "4"),
+        "Option<Integer>" => ("Some(4)", "Some(4)"),
+        "P" => ("P { X: 4 }", "P { X: 4 }"),
+        "Color" => ("Color.Red", "Color.Red"),
+        "List<Int32>" => ("[4]", "[4]"),
         _ => throw new ArgumentOutOfRangeException(nameof(element), element),
     };
 
@@ -143,7 +165,7 @@ public sealed class OptionResultEqualityE2ETests
 
         BuiltInHeadE2ETests.AssertEveryRowPasses(
             2 * functions.Count,
-            "module Probe.OptionEquality\n\n" + string.Join("\n\n", functions));
+            "module Probe.OptionEquality\n\n" + Declarations + "\n\n" + string.Join("\n\n", functions));
     }
 
     /// <summary>A function that returns an <c>Option</c> has the same
@@ -199,6 +221,59 @@ public sealed class OptionResultEqualityE2ETests
               verify "different" { (5) == false }
             {
               return Some(x) == Some(4);
+            }
+            """);
+
+    /// <summary>
+    /// An alias over an <c>Option</c>: <c>Some(…)</c> takes the element of the
+    /// alias's base and then the alias. The element is a scalar, an alias, an
+    /// <c>Option</c> and a <c>List</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("Integer", "4")]
+    [InlineData("Qty", "4")]
+    [InlineData("Option<Integer>", "Some(4)")]
+    [InlineData("List<Int32>", "[4]")]
+    public void AnAliasOverAnOption_ComparedWithSome_CompilesAndRuns(string element, string payload) =>
+        BuiltInHeadE2ETests.AssertEveryRowPasses(3, $$"""
+            module Probe.AliasOverOption
+
+            type Qty: Integer
+
+            type Maybe: Option<{{element}}>
+
+            pure Wrap(xs: List<{{element}}>): Maybe
+              verify "empty" { ([]) == None }
+            {
+              return xs.last;
+            }
+
+            pure Same(xs: List<{{element}}>): Boolean
+              verify "present" { ([{{payload}}]) == true }
+              verify "absent" { ([]) == false }
+            {
+              let m = Wrap(xs);
+              return m == Some({{payload}}) && Some({{payload}}) == m;
+            }
+            """);
+
+    /// <summary>
+    /// A value of type <c>Option&lt;Option&lt;Integer&gt;&gt;</c> compared
+    /// with <c>Some(Some(4))</c> and <c>Some(None)</c>: the inner
+    /// <c>Some</c> and <c>None</c> take the inner element too.
+    /// </summary>
+    [Fact]
+    public void ANestedOption_ComparedWithANestedSome_CompilesAndRuns() =>
+        BuiltInHeadE2ETests.AssertEveryRowPasses(3, """
+            module Probe.NestedOption
+
+            pure Four(xs: List<Option<Integer>>): Boolean
+              verify "present" { ([Some(1), Some(4)]) == true }
+              verify "inner absent" { ([None]) == false }
+              verify "absent" { ([]) == false }
+            {
+              let o = xs.last;
+              return o == Some(Some(4)) && Some(None) != o;
             }
             """);
 }
