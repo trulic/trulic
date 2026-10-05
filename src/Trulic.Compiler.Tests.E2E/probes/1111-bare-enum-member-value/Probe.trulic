@@ -1,17 +1,17 @@
 module Probe.BareEnumMemberValue
 
-// Found by the review of PR #1111 (first-class `enum`, #353) and deferred
-// there. A bare member used as a VALUE, not as a `match` pattern, passes
-// analysis and is emitted unqualified:
+// Found by the review of PR #1111 (first-class `enum`, #353). On that PR's
+// first head a bare member used as a VALUE, not as a `match` pattern, passed
+// analysis and was emitted unqualified:
 //
 //   ERR TRULIC0001: Generated C# compilation failed in
 //     BareEnumMemberValueFunctions.g.cs: The name 'Web' does not exist in
 //     the current context
 //
-// The same program with `union Channel { Web  Store }` fails identically, so
-// the gap belongs to the shared variant-domain binding, not to the enum.
-// `docs/language-reference.md` §3.5.2 states that the bare spelling is a
-// `match` pattern only; a value is `Channel.Web`.
+// The same program with `union Channel { Web  Store }` failed identically:
+// the gap sat in the shared variant-domain binding, which #1117 then fixed
+// by typing a bare variant value from the slot it fills. The enum rides the
+// same fix, so this probe is `clean` and pins that an enum member keeps it.
 
 enum Channel {
   Web

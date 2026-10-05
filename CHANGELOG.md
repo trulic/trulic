@@ -21,6 +21,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Four analyzers read a node kind that the emitter lowers with one they
+  already read (#690).** A capability that heads a dotted name in a `when`
+  guard (`owner == CauseId.text`) now gets `TRULIC2085`, as `Moment.in(z)`
+  does. A field path compared with a literal that its integer type cannot
+  hold (`check Inner.Count < 2147483648`, `check o.Count > 2147483647`) now
+  gets `TRULIC2054`, as a bare field does, and each operand takes the type its
+  own scope gives it, so a lambda parameter or an arm binder that shadows a
+  field no longer gets a false `TRULIC2054`. A guard binder spelled like a
+  capability (`Wrap(CauseId) when CauseId == "x"`) no longer gets a false
+  `TRULIC2085`, and an `if`-reject guard that reads `CauseId.text` no longer gets
+  a precondition advisory. A trait-typed constructor or named-record `table` row
+  binding compared with `==` now gets `TRULIC2079`, and a row or `Some(x)`
+  binding of another type that shadows an outer trait-typed name no longer does
+  (a trait-typed `Some(x)` payload is #1121). The language server
+  refuses to rename an entity when a qualified arm head (`Outcome.Done(ProductId)`),
+  a named-record sub-pattern or a `table` row binds the name of its identity
+  field.
+- **A bare variant value takes its union from the slot it fills (#1116).**
+  `return Nothing;` and `Holds(3)` passed `compile check` and failed in the
+  host compiler (CS0103). The compiler now qualifies a bare variant from the
+  position it fills: each slot `TRULIC2099` reads, an operand of `==` / `!=`
+  compared with a union-typed value, and the expected side of a verify row. A
+  slot whose union does not declare the variant is `TRULIC2099`, as for the
+  qualified spelling. A position that gives no single union, such as an
+  un-annotated `let`, is the new `TRULIC2133`, which names the unions that
+  declare the variant. Two programs that compiled before are now refused: a
+  bare named-record construction in such a position (also as a `fold` seed
+  whose result goes to an un-annotated `let`), which the emitter lowered by the
+  first union that declares the name, and a foreign bare named record on
+  the expected side of a verify row, which compiled and failed the row at run
+  time and is now `TRULIC2099`. Rename and find-references in the language server follow
+  the same resolution, and a bare event in a projection verify row now credits
+  its handler (§3.5.1).
+- **A bare name over a subject with no variants is refused (#674).** `match n
+  { m => 1 _ => 0 }` over an `Integer` passed `compile check` and failed in the
+  host compiler (CS0103, or CS0150 when `m` is a parameter): Trulic has no
+  binding pattern, so the name is a variant reference that nothing answers. It
+  is now refused with `TRULIC2100` in `match` arms and `table` cells, over a
+  built-in, a shape, an entity, or an alias over one of them. A subject that
+  may be a rejecting call, or a `Result` value, is not judged (#860). One
+  spelling compiled before: the subject's own shape or entity name (`Box =>`
+  over a `Box`) lowered to a host type pattern that matched every value. It is
+  now refused too, with a message that says to write `_`. The taint rule no
+  longer binds such a name to the subject's tags, so it cannot hide an outer
+  tagged name.
+- **A qualified name in a pattern over a subject with no variants is refused (`TRULIC2131`, #1080).** `match n { Holder.Sample.Count => 1  _ => 0 }` over an `Integer` passed `compile check` and failed in the generated C# (CS9135, CS1061 with an intrinsic segment, CS0029 for a variant of another union). Analysis now names the pattern, the subject and its type. Only programs the host already refused are affected.
 - **A qualified pattern head names a union declaration, not a name (#680,
   #696).** `Holds(Inner.Box(r))` over a field of a dependency's `Inner`, written
   in a module with its own `Inner`, compiled and matched the dependency's
@@ -41,6 +87,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **An intrinsic argument of the wrong type is refused (`TRULIC2132`, #1082); a `Map` takes no `contains` (#1099).** The dogfooded intrinsic policy states each member's argument types per receiver kind, and `s.contains(1)`, `m.get(0)` over a `Map<String, Integer>` and `at.add(1)` over an `Instant` get `TRULIC2132` instead of a host error. The argument mismatches of `startsWith`, `endsWith`, `slice` and `remove` move from `TRULIC2120` to `TRULIC2132`. An integer literal takes the type of its slot, so `xs.add(1)` over a `List<Int32>` stays legal. A call with another argument count than the policy states, such as `s.contains("a", "b")`, is `TRULIC2120` instead of a host error. **Breaking:** `m.contains(x)` over a `Map` is `TRULIC2122`; test a key with `containsKey`.
 - **`TRULIC2122` refuses ten sequence members on a `String` and a `Map` (#1098).** On a `String`: `head`, `firstOrNone`, `filter`, `sort`, `map`, `min` and `max`. On a `Map`: `head`, `firstOrNone` and `reverse`. Each gave a character, an entry or a host sequence of them, which no Trulic type names, so the member after one reached the host. The other walks on those receivers still give or hand host values (#1103). **Breaking:** on a `Map`, read `keys` or `values`; on a `String`, use `take`, `drop`, `slice` or `length`, or take a `List<String>` parameter. The binder gives the call forms `text()`, `toLower(l)` and `toUpper(l)` a `String` result, so the rule refuses these members after them too, and `slice` and `startsWith` after them now lower. Over a `List`, `head` and `firstOrNone` now give an `Option` of the element, and the member after one is judged (#1081).
 - **A count is an `Integer` everywhere (`TRULIC2115`, #1083).** `length` lowered to a C# `int`, so `xs.map(s => s.length)` as a `List<Integer>` did not compile, and a count at an `Int32` slot compiled by accident. `length` now lowers to the C# type of `Integer`. **Breaking:** `s.length`, `xs.length()`, `xs.count(p)` and `s.length + 1` at an `Int32` slot (a return, an argument or a payload) get `TRULIC2115`; declare the slot `Integer`. `xs.count(p)` there failed in the generated C# before. A `fold` accumulates at the type the binder gives it: an integer-literal seed takes the slot the fold fills, and with no slot it is an `Integer` (or a `Decimal` when the callback gives one), so an `Int32` fold into an `Int32` slot still compiles and a seed past the `Int32` range no longer narrows.
 - **`take`, `drop` and `reverse` over a `String` give a `String` (#1084).** They gave a host sequence of characters, so `s.take(1)` as a `String` did not compile. They now count in code points, as `length` does.
@@ -197,7 +244,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **First-class `enum` declarations (#353).** `enum Channel { Web, Store = 5, Phone as "call_center" }` declares a closed set of constants with no payloads. A member takes an optional `= <integer>` host discriminant, a non-negative integer no larger than `2147483647` (C# numbering otherwise: the first member is `0`, each next one is the previous plus one; a value above the bound, written or implied, is `TRULIC2134`) and an optional `as "<alias>"` wire string. An enum compiles to a C# `enum` plus a `<Name>Boundary` companion whose `Parse`/`ParseDraft` accept the member name, its alias or its declared integer and reject anything else with the new parse code `UnknownEnumValue`, which carries `availableValues` (names and aliases) in `Meta`; `.text` renders the alias where one is declared. `match` over an enum is exhaustive like a union's. A member with a payload is `TRULIC1011`; a duplicate member, discriminant or alias (or an empty alias) is `TRULIC2131`–`TRULIC2133`, a member applied as a call or a record is `TRULIC2135`, and a member named after its enum is `TRULIC2061`. Enums appear in generated Markdown (an `Enums` section) and JSON docs (doc-artifact schema 0.18, a required `enums` array; parse-result schema 0.5), in the LSP outline, hover and completion, in the formatter and the VS Code grammar. Enums are not orderable, and a `transitions` block still keys on a union-typed status field.
+- **First-class `enum` declarations (#353).** `enum Channel { Web, Store = 5, Phone as "call_center" }` declares a closed set of constants with no payloads. A member takes an optional `= <integer>` host discriminant, a non-negative integer no larger than `2147483647` (C# numbering otherwise: the first member is `0`, each next one is the previous plus one; a value above the bound, written or implied, is `TRULIC2137`) and an optional `as "<alias>"` wire string. An enum compiles to a C# `enum` plus a `<Name>Boundary` companion whose `Parse`/`ParseDraft` accept the member name, its alias or its declared integer and reject anything else with the new parse code `UnknownEnumValue`, which carries `availableValues` (names and aliases) in `Meta`; `.text` renders the alias where one is declared. `match` over an enum is exhaustive like a union's. A member with a payload is `TRULIC1011`; a duplicate member, discriminant or alias (or an empty alias) is `TRULIC2134`–`TRULIC2136`, a member applied as a call or a record is `TRULIC2138`, and a member named after its enum is `TRULIC2061`. Enums appear in generated Markdown (an `Enums` section) and JSON docs (doc-artifact schema 0.18, a required `enums` array; parse-result schema 0.5), in the LSP outline, hover and completion, in the formatter and the VS Code grammar. Enums are not orderable, and a `transitions` block still keys on a union-typed status field.
 
 - **A convergence gate over the analyzers, derived from emitter IL
   (`CoLoweredKindConvergenceTests`, #1045).** The gate reads the shipped

@@ -17,6 +17,44 @@ public class IfRejectPreconditionAnalyzerTests
     private static List<Diagnostic> Analyze(string source) =>
         IfRejectPreconditionAnalyzer.Analyze(TrulicParser.Parse(source)).ToList();
 
+    // --- Decline: the condition reads a capability ---
+
+    private static string CapabilityGuard(string condition) => $$"""
+        module Test.Guards
+
+        error E {
+          Bad(Code: Integer)
+        }
+
+        contextual F(n: Integer): Integer
+          rejects E
+          using [CauseId]
+        {
+          if ({{condition}}) {
+            reject E.Bad(1);
+          }
+          return n;
+        }
+        """;
+
+    // A capability is state the precondition cannot see, whether it is read
+    // bare or as the head of a dotted name.
+    [Theory]
+    [InlineData("CauseId != CauseId || n < 0")]
+    [InlineData("CauseId.text == \"x\" || n < 0")]
+    public void ConditionReadingACapability_Declines(string condition)
+    {
+        Assert.Empty(Analyze(CapabilityGuard(condition)));
+    }
+
+    // The control: the same function with a parameter-only condition fires.
+    [Fact]
+    public void ConditionReadingOnlyParameters_InACapabilityScope_Fires()
+    {
+        var d = Assert.Single(Analyze(CapabilityGuard("n > 9 || n < 0")));
+        Assert.Equal(DiagnosticCodes.CompoundIfRejectShouldBePrecondition, d.Code);
+    }
+
     // --- Fire: top-of-function single guard, parameters only (TRULIC6001) ---
 
     [Fact]

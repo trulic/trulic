@@ -6,7 +6,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
 /// Semantic rules of an <c>enum</c> (#353): the closed set must stay closed
-/// (no duplicate member, discriminant or alias — TRULIC2131..2133), the enum
+/// (no duplicate member, discriminant or alias — TRULIC2134..2136), the enum
 /// joins the variant-domain machinery (exhaustive <c>match</c>, qualified and
 /// bare member values, a field type), and it is not orderable.
 /// </summary>

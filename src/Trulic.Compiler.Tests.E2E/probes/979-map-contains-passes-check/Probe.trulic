@@ -1,10 +1,8 @@
 module Probe
 
 // A map's key test is `containsKey`. `contains` is the ELEMENT test, and a
-// map's element is an entry, so a map carries it and the receiver-typed rule
-// admits the pair. What separates this program from the working
-// `m.any(kv => m.contains(kv))` is the ARGUMENT, which that rule does not read,
-// so the host answers this one.
+// map's element is an entry, which no Trulic type names. A map does not carry
+// `contains`, so TRULIC2122 refuses this call and names `containsKey`.
 
 pure Has(m: Map<String, Integer>, k: String): Boolean
   verify "has" { (Map<String, Integer> { "a": 1 }, "a") == true }

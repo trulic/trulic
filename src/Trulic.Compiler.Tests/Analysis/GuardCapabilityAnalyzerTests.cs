@@ -150,6 +150,97 @@ public class GuardCapabilityAnalyzerTests
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.GuardCapabilityAccess);
     }
 
+    // The parser spells `CauseId.text` as one dotted name, not as a member
+    // access over an identifier, so the capability read is the HEAD of a
+    // qualified name. It is the same read and the same refusal.
+    [Fact]
+    public void CapabilityAsTheHeadOfADottedName_InGuard_ProducesTRULIC2085()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Guard
+            union Status { Confirmed(Owner: String), Pending }
+            contextual Describe(s: Status): Integer
+              using [CauseId] {
+              return match s {
+                Confirmed(owner) when owner == CauseId.text => 1
+                _ => 2
+              };
+            }
+            """);
+        var error = Assert.Single(
+            GuardCapabilityAnalyzer.Analyze(module), d => d.Code == DiagnosticCodes.GuardCapabilityAccess);
+        Assert.Contains("'CauseId'", error.Message);
+        Assert.Equal(6, error.Location.Line);
+        Assert.Equal(36, error.Location.Column);
+    }
+
+    // The silence side of the dotted-name read: a dotted name whose head is
+    // not a capability in scope, the capability outside the guard, and a
+    // capability the scope does not hold.
+    [Theory]
+    [InlineData("using [CauseId]", "when s == Status.Pending", "CauseId.text")]
+    [InlineData("using [CauseId]", "when owner == \"x\"", "CauseId.text")]
+    [InlineData("", "when owner == CauseId.text", "\"x\"")]
+    public void DottedNameInGuard_NotACapabilityRead_IsSilent(string usingClause, string guard, string body)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Test.Guard
+            union Status { Confirmed(Owner: String), Pending }
+            contextual Describe(s: Status): String
+              {{usingClause}} {
+              return match s {
+                Confirmed(owner) {{guard}} => {{body}}
+                _ => "other"
+              };
+            }
+            """);
+        Assert.DoesNotContain(
+            GuardCapabilityAnalyzer.Analyze(module), d => d.Code == DiagnosticCodes.GuardCapabilityAccess);
+    }
+
+    // An arm binder spelled like the capability shadows it: the guard reads
+    // the payload, bare or as the head of a dotted name. A dotted name outside
+    // the guard is a body read, not a guard read.
+    [Theory]
+    [InlineData("union Slot { Empty, Wrap(Value: W) }", "Wrap(CauseId) when CauseId.Text == \"x\" => 1")]
+    [InlineData("union Slot { Empty, Wrap(Value: String) }", "Wrap(CauseId) when CauseId == \"x\" => 1")]
+    public void ArmBinderSpelledLikeTheCapability_InGuard_IsSilent(string union, string arm)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Test.Guard
+            shape W { Text: String }
+            {{union}}
+            contextual F(s: Slot): Integer
+              using [CauseId] {
+              return match s {
+                {{arm}}
+                _ => 2
+              };
+            }
+            """);
+        Assert.DoesNotContain(
+            GuardCapabilityAnalyzer.Analyze(module), d => d.Code == DiagnosticCodes.GuardCapabilityAccess);
+    }
+
+    [Fact]
+    public void DottedCapabilityInArmBody_GuardOverOtherValues_IsSilent()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Guard
+            union Status { Confirmed(Owner: String), Pending }
+            shape Cfg { Name: String }
+            contextual F(s: Status, c: Cfg): String
+              using [CauseId] {
+              return match s {
+                Confirmed(owner) when owner == c.Name && s != Status.Pending => CauseId.text
+                _ => "other"
+              };
+            }
+            """);
+        Assert.DoesNotContain(
+            GuardCapabilityAnalyzer.Analyze(module), d => d.Code == DiagnosticCodes.GuardCapabilityAccess);
+    }
+
     [Fact]
     public void CapabilityInGuard_IsNonOverridable()
     {

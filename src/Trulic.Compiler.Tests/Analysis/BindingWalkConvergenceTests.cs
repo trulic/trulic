@@ -356,6 +356,8 @@ public class BindingWalkConvergenceTests
             ["UnaryExpr"] = "negative literal pattern (`-1`) — constrains, never binds",
             ["FieldAssignment"] = "named-destructuring carrier; ConstructExpr's case reads its Value",
             ["MemberAccessExpr"] = "member read in pattern position (`limits.Heavy`) — computes, never binds",
+            // The corpus driver is probes/880-a-list-literal-sub-pattern.
+            ["ListExpr"] = "list literal in pattern position (`Items: [Color.Red]`) — not a pattern form (#880); the emitter writes a construction, never binds",
         };
 
     private static IEnumerable<AstNode> Descend(AstNode node)

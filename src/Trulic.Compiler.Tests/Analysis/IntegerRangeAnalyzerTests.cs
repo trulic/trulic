@@ -135,6 +135,133 @@ shape Counter {
         Assert.Single(d);
     }
 
+    // A field PATH is the same bounded-integer operand as a bare field. The
+    // parser spells `Inner.Count` as a dotted name and `o.Count` as a member
+    // access; the binder types both, so neither spelling escapes the rule.
+    [Theory]
+    [InlineData("Inner.Count < 2147483648")]
+    [InlineData("Inner.Qty > 2147483647")]
+    public void Flags_FieldPathComparison_InAShapeCheck(string condition)
+    {
+        var d = Analyze($@"
+module T
+type Small: Int32
+shape Inner {{
+  Count: Int32
+  Qty: Small
+}}
+shape Outer {{
+  Inner: Inner
+  check {condition} rejects E(""x"")
+}}
+");
+        var hit = Assert.Single(d);
+        Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, hit.Code);
+        Assert.Contains("Int32", hit.Message);
+        Assert.Contains(condition.Split(' ')[0], hit.Message);
+    }
+
+    [Fact]
+    public void Flags_MemberAccessPathComparison_InAFunctionCheck()
+    {
+        var d = Analyze(@"
+module T
+shape Inner {
+  Count: Int32
+}
+pure F(o: Inner): Int32
+  check o.Count > 2147483647 rejects E(""x"")
+{ return o.Count; }
+");
+        var hit = Assert.Single(d);
+        Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, hit.Code);
+        Assert.Contains("o.Count", hit.Message);
+    }
+
+    private static string ScopedModule(string parameters, string condition) => $@"
+module T
+shape Small {{
+  Count: Int32
+}}
+shape Wide {{
+  Count: Integer
+}}
+union WideSlot {{
+  NoWide
+  HoldsWide(Value: Wide)
+}}
+union SmallSlot {{
+  NoSmall
+  HoldsSmall(Value: Small)
+}}
+union IntSlot {{
+  NoInt
+  HoldsInt(Value: Integer)
+}}
+pure F({parameters}): Integer
+  check {condition} rejects E(""x"")
+{{ return 1; }}
+";
+
+    // An operand is typed by the binder's scope at its own site. A lambda
+    // parameter or an arm binder that shadows a parameter carries the type the
+    // binder gives it, not the parameter's, so a live check stays silent.
+    [Theory]
+    [InlineData("Inner: Small, s: WideSlot", "match s { HoldsWide(Inner) => Inner.Count < 3000000000, _ => true }")]
+    [InlineData("o: Small, s: WideSlot", "match s { HoldsWide(o) => o.Count < 3000000000, _ => true }")]
+    [InlineData("o: Small, ws: List<Wide>", "ws.all(o => o.Count < 3000000000)")]
+    [InlineData("n: Int32, ws: List<Integer>", "ws.all(n => n < 3000000000)")]
+    [InlineData("n: Int32, s: IntSlot", "match s { HoldsInt(n) => n < 3000000000, _ => true }")]
+    public void DoesNotFlag_AnOperandAShadowingBinderRetypes(string parameters, string condition)
+    {
+        Assert.Empty(Analyze(ScopedModule(parameters, condition)));
+    }
+
+    // The firing side: the arm binder is the Int32 value, and the outer
+    // parameter of the same name is an Integer one.
+    [Fact]
+    public void Flags_AnArmBinderPath_ThatTheBinderTypesAsInt32()
+    {
+        var d = Analyze(ScopedModule("o: Wide, s: SmallSlot", "match s { HoldsSmall(o) => o.Count < 3000000000, _ => true }"));
+        var hit = Assert.Single(d);
+        Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, hit.Code);
+        Assert.Contains("`o.Count` (type `Int32`", hit.Message);
+    }
+
+    // Only a path is an operand. A sum can overflow, so `n + 1 > MAX` is live,
+    // and the shared typer types a mixed-width sum by its left operand (#1120).
+    [Theory]
+    [InlineData("a: Int32, b: Int64", "a + b > 2147483647")]
+    [InlineData("a: Int32, b: Int64", "b + a > 2147483647")]
+    [InlineData("n: Int32", "n + 1 > 2147483647")]
+    public void DoesNotFlag_AnArithmeticOperand(string parameters, string condition)
+    {
+        Assert.Empty(Analyze(ScopedModule(parameters, condition)));
+    }
+
+    // The silence side of the path rule: an in-range bound, a Decimal field,
+    // and a path the binder cannot type all stay silent.
+    [Theory]
+    [InlineData("Inner.Count < 2147483647")]
+    [InlineData("Inner.Amount < 99999999999999999999999999")]
+    [InlineData("Missing.Count < 2147483648")]
+    [InlineData("Inner.Nope < 2147483648")]
+    public void DoesNotFlag_FieldPath_ThatCanHold_OrDoesNotType(string condition)
+    {
+        var d = Analyze($@"
+module T
+shape Inner {{
+  Count: Int32
+  Amount: Decimal
+}}
+shape Outer {{
+  Inner: Inner
+  check {condition} rejects E(""x"")
+}}
+");
+        Assert.Empty(d);
+    }
+
     [Fact]
     public void Flags_ComparisonNestedInCall()
     {

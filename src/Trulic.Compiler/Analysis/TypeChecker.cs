@@ -626,10 +626,10 @@ public sealed partial class TypeChecker
 
     /// <summary>
     /// An enum's members, discriminants and aliases each form a set (#353):
-    /// a repeated member name (TRULIC2131), a discriminant two members share —
+    /// a repeated member name (TRULIC2134), a discriminant two members share —
     /// written, or implied by the host numbering that continues from the
-    /// previous member (TRULIC2132) — and an alias that repeats another
-    /// member's alias or name (TRULIC2133). Each message names the member so
+    /// previous member (TRULIC2135) — and an alias that repeats another
+    /// member's alias or name (TRULIC2136). Each message names the member so
     /// the author can find it.
     /// </summary>
     private void CheckEnum(EnumDecl en)

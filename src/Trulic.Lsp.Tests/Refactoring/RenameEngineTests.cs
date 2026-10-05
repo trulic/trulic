@@ -778,6 +778,84 @@ public class RenameEngineTests
         Assert.Contains("transition parameter", outcome.Refusal.Message);
     }
 
+    // The binder owns which names a pattern binds (BoundSites.BindersUnder):
+    // a union-qualified arm head and a named-record sub-pattern each bind
+    // `ProductId` as surely as `Done(ProductId)` does.
+    [Theory]
+    [InlineData("(match Phase { Outcome.Pending => true, Outcome.Done(ProductId) => true })")]
+    [InlineData("(match Phase { Pending => true, Done { Payload: ProductId } => true })")]
+    public void Rename_Entity_RefusedWhenIdentityFieldShadowedByAnyPatternBinder(string condition)
+    {
+        var source = $$"""
+            module Rn.PatternShadow
+
+            union Outcome {
+              Pending
+              Done(Payload: Uuid)
+            }
+
+            error MErr {
+              Bad
+            }
+
+            entity Product {
+              ProductId: Uuid
+              Phase: Outcome
+              check {{condition}} rejects MErr.Bad
+            }
+            """;
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///patternshadow.trulic", source);
+
+        // "Product" entity definition at line 12, col 8
+        var outcome = RenameEngine.Rename(workspace, "file:///patternshadow.trulic", 12, 8, "Item");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.RenameConflict, outcome.Refusal.Code);
+        Assert.Contains("ProductId", outcome.Refusal.Message);
+    }
+
+    // A decision-table row binds its payload names as a match arm does. A
+    // column is a lower-case name, so the table reads a transition parameter.
+    [Fact]
+    public void Rename_Entity_RefusedWhenIdentityFieldShadowedByTableRowBinder()
+    {
+        const string tableShadow = """
+            module Rn.TableShadow
+
+            union Outcome {
+              Pending
+              Done(Payload: Uuid)
+            }
+
+            error TErr {
+              Bad
+            }
+
+            entity Product {
+              ProductId: Uuid
+              Phase: Outcome
+              transitions on Phase {
+                Finish(next: Outcome) {
+                  Pending => Done(ProductId)
+                    check (table (next) { (Done(ProductId)) => true, (_) => false }) rejects TErr.Bad
+                }
+              }
+            }
+            """;
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///tableshadow.trulic", tableShadow);
+
+        // "Product" entity definition at line 12, col 8
+        var outcome = RenameEngine.Rename(workspace, "file:///tableshadow.trulic", 12, 8, "Item");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.RenameConflict, outcome.Refusal.Code);
+        Assert.Contains("ProductId", outcome.Refusal.Message);
+    }
+
     [Fact]
     public void Rename_Entity_WithExplicitIdentityClause_DoesNotRenameThatField()
     {

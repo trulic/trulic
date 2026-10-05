@@ -35,7 +35,7 @@ public class IntrinsicReferenceTableTests
                 + "shifted by a `Duration`, lowered to the host's own `Add`, so what "
                 + "happens at the edge of the host type is the host's and no Trulic rule "
                 + "owns it — a `Time` wraps and the other three throw (§3.1)",
-            ["contains"] = "Element-membership test (List) / entry-membership test (Map — a key is `containsKey`, §3.9.6) / ordinal substring test (String, §3.1.2) / byte-membership test (Bytes) → `Boolean`",
+            ["contains"] = "Element-membership test (List) / ordinal substring test (String, §3.1.2) / byte-membership test (Bytes) → `Boolean`; a `Map` tests a key with `containsKey` (§3.9.6)",
             ["startsWith"] = "Ordinal prefix test → `Boolean`; an empty prefix matches (§3.1.2)",
             ["endsWith"] = "Ordinal suffix test → `Boolean`; an empty suffix matches (§3.1.2)",
             ["slice"] = "At most `count` code points from `start` → `String`; both bounds clamp (§3.1.2)",

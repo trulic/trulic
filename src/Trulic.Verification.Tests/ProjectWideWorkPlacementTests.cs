@@ -293,6 +293,11 @@ public class ProjectWideWorkPlacementTests
                 "IntentInferrer.InferEmits",
                 "ManifestEmitter.Emit",
                 "ManifestEmitter.EmitCore",
+                // The bare-variant resolution (#1116) runs the analysis rewrite
+                // and reads the variant-domain index, so it takes the lookup
+                // for the same reason RewriteModule does.
+                "TypeChecker.BareVariantValues",
+                "TypeChecker.HasBareVariantCandidate",
                 "UfcsRewriter.BuildVisibleAliasIndex",
                 "UfcsRewriter.RewriteModule",
                 "UfcsRewriter.RewriteModuleCore",

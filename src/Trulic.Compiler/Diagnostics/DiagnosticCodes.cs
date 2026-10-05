@@ -1577,7 +1577,10 @@ public static class DiagnosticCodes
     /// </summary>
     public const string CallerLacksCalleeCapability = "TRULIC2119";
 
-    /// <summary>An intrinsic call has the wrong receiver, arity, or argument type.</summary>
+    /// <summary>An intrinsic call has the wrong receiver, arity, or call form.
+    /// A member with argument types per receiver kind takes its arity from the
+    /// same policy row (<c>IntrinsicCallPolicy.ArgumentsOf</c>). A wrong
+    /// argument type is <see cref="IntrinsicArgumentType"/>.</summary>
     public const string IntrinsicCallTypeMismatch = "TRULIC2120";
 
     /// <summary>An untargeted list literal has known elements with incompatible owned types.</summary>
@@ -1690,8 +1693,32 @@ public static class DiagnosticCodes
     /// </summary>
     public const string ColorColorCallAmbiguity = "TRULIC2130";
 
+    /// <summary>
+    /// A qualified name in a pattern position whose type has no variants, such
+    /// as <c>Holder.Sample.Count</c> over an <c>Integer</c>: it names a value or
+    /// a variant of another union, and neither can match.
+    /// </summary>
+    public const string QualifiedPatternOverNonUnion = "TRULIC2131";
+
+    /// <summary>
+    /// An argument of an intrinsic call does not fit the type the intrinsic
+    /// takes on that receiver kind (#1082). The dogfooded
+    /// <c>IntrinsicCallPolicy.ArgumentsOf</c>, keyed by receiver kind and
+    /// member, owns the argument types. Hard error, band-2 non-overridable:
+    /// the host refuses the call (CS1503).
+    /// </summary>
+    public const string IntrinsicArgumentType = "TRULIC2132";
+
+    /// <summary>
+    /// A variant written without its union in a value position that gives no
+    /// single union, such as an un-annotated <c>let</c> or an <c>Integer</c>
+    /// position. The emitted C# would name nothing. Hard error, band-2
+    /// non-overridable: no severity knob gives the value a union.
+    /// </summary>
+    public const string BareVariantValueWithoutUnion = "TRULIC2133";
+
     /// <summary>An <c>enum</c> declares the same member name twice (#353).</summary>
-    public const string DuplicateEnumMember = "TRULIC2131";
+    public const string DuplicateEnumMember = "TRULIC2134";
 
     /// <summary>
     /// Two <c>enum</c> members resolve to the same discriminant (#353), written
@@ -1699,21 +1726,21 @@ public static class DiagnosticCodes
     /// member. A C# enum admits the collision and makes the two members one
     /// value, which breaks the closed set.
     /// </summary>
-    public const string DuplicateEnumDiscriminant = "TRULIC2132";
+    public const string DuplicateEnumDiscriminant = "TRULIC2135";
 
     /// <summary>
     /// An <c>enum</c> alias repeats another member's alias or name (#353). The
     /// boundary parser accepts both spellings, so a shared one would make
     /// <c>Parse</c> ambiguous.
     /// </summary>
-    public const string DuplicateEnumAlias = "TRULIC2133";
+    public const string DuplicateEnumAlias = "TRULIC2136";
 
     /// <summary>
     /// An <c>enum</c> member's discriminant, written or implied by the host
     /// numbering, lies outside the emitted C# <c>enum</c>'s <c>int</c> range
     /// (#353). Analysis-clean input must emit compilable C#.
     /// </summary>
-    public const string EnumDiscriminantOutOfRange = "TRULIC2134";
+    public const string EnumDiscriminantOutOfRange = "TRULIC2137";
 
     /// <summary>
     /// An <c>enum</c> member is applied as a constructor, <c>Channel.Web()</c>
@@ -1721,7 +1748,7 @@ public static class DiagnosticCodes
     /// so the only spelling of the value is <c>Channel.Web</c>; the emitted C#
     /// would otherwise invoke an enum field (CS1955).
     /// </summary>
-    public const string EnumMemberApplied = "TRULIC2135";
+    public const string EnumMemberApplied = "TRULIC2138";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

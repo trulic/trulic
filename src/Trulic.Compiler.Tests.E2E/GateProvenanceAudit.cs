@@ -493,11 +493,20 @@ internal static class GateProvenanceAudit
                 "every node of every module under examples/ and stdlib/, walked from the parsed "
                 + "tree rather than from a list of node kinds",
                 Owner.Filling("examples/ and stdlib/")),
+            ["BareVariantValueTests"] = new(
+                StatedUnowned, "TheGrid_HasItsDeclaredSize",
+                "the spelling, slot-route and outcome axes are hand-kept, and the class states "
+                + "that a slot the language adds is not crossed until a route names it"),
             ["BadSamplesDiagnosticTests"] = new(
                 Derived, "NoOrphanedGoldens",
                 "the corpus comes from samples/bad/ and is crossed against samples/bad/expected/ "
                 + "in both directions",
                 Owner.Filling("samples/bad/ and samples/bad/expected/")),
+            ["BareIdentifierPatternHeadE2ETests"] = new(
+                StatedUnowned, "TheGrids_AreTheFullCrosses",
+                "the legal-head, no-variant type, bare name, site and subject route axes are "
+                + "hand-kept; the legal heads are the §4.7.6 pattern grammar and the types are the "
+                + "ones a parameter can carry, and nothing derives either from the binder"),
             ["BindingSpaceMatrixTests"] = new(
                 NoClaim, "",
                 "the class says it enumerates a product and writes that product as ten separate "
@@ -642,6 +651,10 @@ internal static class GateProvenanceAudit
                 + "IntrinsicMemberCalls.All, with the exclusions taken from TemporalMembers "
                 + "rather than spelled here",
                 Owner.Resolving("Trulic.Compiler.Analysis.IntrinsicMemberCalls", "All")),
+            ["IntrinsicArgumentTypeE2ETests"] = new(
+                NoClaim, "",
+                "one program per receiver kind, its calls read from the policy keyed by kind and "
+                + "member; EveryRowKind_IsCompiled fails on a kind the program does not cover"),
             ["CollectionMapIntrinsicsE2ETests"] = new(
                 NoClaim, "",
                 "one intrinsic per test, each asserting the value it returns"),
@@ -1247,6 +1260,13 @@ internal static class GateProvenanceAudit
                 "the roots are the three forms reported by #717, while the binding and "
                 + "resolution axes are hand-kept. The class states that a new root or binder "
                 + "does not enter this issue-bounded cube without an explicit addition"),
+            ["ValuePathPatternTests"] = new(
+                StatedUnowned, "EveryPatternPosition_IsJudged",
+                "the built-in subjects are derived from SymbolTable.BuiltInTypeNames and the "
+                + "variant-domain owner, and the shape and entity subjects are hand-kept; the "
+                + "spelling and position axes are hand-kept and crossed with one subject of each "
+                + "remedy class, and the class states that a new pattern position is not crossed "
+                + "until a cell names it"),
             ["VariantOwnershipRatchetTests"] = new(
                 Unowned, "VariantIndexBuilders_AreExactlyTheAllowListedSites",
                 "the allow list is crossed against a textual sweep, and the sweep's own "

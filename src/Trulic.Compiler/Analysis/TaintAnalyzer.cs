@@ -786,7 +786,7 @@ public static class TaintAnalyzer
         LocalScope locals)
     {
         var scope = new LocalScope(locals);
-        BindArmPattern(arm.Pattern, subject.Tags, subject.DirectTags, subject.TypeName, ctx, scope);
+        BindTopPattern(arm.Pattern, subject.Tags, subject.DirectTags, subject.TypeName, ctx, scope);
         return scope;
     }
 
@@ -816,8 +816,25 @@ public static class TaintAnalyzer
     {
         var scope = new LocalScope(locals);
         for (var i = 0; i < row.Patterns.Count && i < columns.Count; i++)
-            BindArmPattern(row.Patterns[i], columns[i].Tags, columns[i].DirectTags, columns[i].TypeName, ctx, scope);
+            BindTopPattern(row.Patterns[i], columns[i].Tags, columns[i].DirectTags, columns[i].TypeName, ctx, scope);
         return scope;
+    }
+
+    /// <summary>
+    /// Bind a whole arm or cell pattern. A bare name at the top is a variant
+    /// reference and binds nothing (§4.7.6, #611), so a body that reads the same
+    /// name reads the enclosing declaration and keeps its tags.
+    /// </summary>
+    private static void BindTopPattern(
+        AstNode pattern,
+        HashSet<string> subjectTags,
+        HashSet<string> subjectDirect,
+        string? subjectType,
+        TaintContext ctx,
+        LocalScope scope)
+    {
+        if (pattern is not IdentifierExpr)
+            BindArmPattern(pattern, subjectTags, subjectDirect, subjectType, ctx, scope);
     }
 
     /// <summary>
@@ -872,7 +889,7 @@ public static class TaintAnalyzer
     /// <summary>
     /// Bind the variables a match pattern introduces into <paramref name="scope"/>,
     /// recursing through nested patterns so no nesting depth launders taint.
-    /// A catch-all identifier binds the whole subject; <c>Some(p)</c> recurses
+    /// A bare name in a payload position binds the payload; <c>Some(p)</c> recurses
     /// into its payload pattern with the subject's taint; a variant pattern
     /// recurses into each payload position with the subject's taint plus that
     /// field's own declared propagating tags. Literal, comparison, wildcard,
@@ -888,9 +905,8 @@ public static class TaintAnalyzer
     {
         switch (pattern)
         {
-            // Binding: `other => ...` (or a nested payload variable) binds the
-            // matched value; its declared type, when known, is carried through
-            // for precise member-access lookup.
+            // A payload variable binds the matched value; its declared type,
+            // when known, is carried through for precise member-access lookup.
             case IdentifierExpr id when id.Name != "_":
                 scope.Bind(id.Name,
                     new HashSet<string>(subjectTags),

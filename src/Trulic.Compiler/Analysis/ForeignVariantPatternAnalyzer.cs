@@ -22,7 +22,9 @@ namespace Trulic.Compiler.Analysis;
 ///   (TRULIC2100): the pattern names a variant NO union declares — the union it
 ///   answers to (its own qualifier, or the subject's when bare) has no such
 ///   member. The branch is equally dead, and codegen lowered the name verbatim:
-///   CS0103 bare, CS0246 + CS0103 positional, CS0117 union-qualified.</item>
+///   CS0103 bare, CS0246 + CS0103 positional, CS0117 union-qualified. The
+///   same code refuses a bare name over a subject whose type declares no
+///   variants at all (#674); see <see cref="CheckBareName"/>.</item>
 /// </list>
 /// One located diagnostic replaces the host error in both cases, naming the
 /// variant and the union it answers to. The two partition the space — a name
@@ -132,10 +134,12 @@ public static class ForeignVariantPatternAnalyzer
 
         var moduleLookup = UfcsRewriter.BuildModuleLookup(allModules);
         var injectionScope = VariantDomains.InjectionScope.Build(allModules);
+        var functions = RejectionSites.IndexModuleFunctions(module);
+        var conversions = TemporalRejectionSites.Collect(module, analysis).ByNode;
         foreach (var root in roots)
             foreach (var site in BoundSites.Collect(root, analysis, IsPatternSite))
                 CheckSite(site, analysis, symbols, moduleLookup, module.Name,
-                    injectionScope, diagnostics);
+                    injectionScope, functions, conversions, diagnostics);
         return diagnostics;
     }
 
@@ -184,13 +188,19 @@ public static class ForeignVariantPatternAnalyzer
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
         string consumingModule,
         VariantDomains.InjectionScope injectionScope,
+        IReadOnlyDictionary<string, FunctionDecl> functions,
+        IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions,
         List<Diagnostic> diagnostics)
     {
         switch (site.Node)
         {
             case MatchExpr match:
             {
-                var union = SubjectUnionOf(
+                foreach (var arm in match.Arms)
+                    CheckValuePaths(
+                        arm.Pattern, match.Subject, site, analysis, symbols, moduleLookup,
+                        consumingModule, Site.MatchArm, diagnostics);
+                var (union, noVariants) = SubjectTypingOf(
                     match.Subject, site.Scope, site.Types, site.BoundTypes,
                     analysis, symbols, moduleLookup, consumingModule, injectionScope);
                 if (union is null)
@@ -200,6 +210,9 @@ public static class ForeignVariantPatternAnalyzer
                     // not a gap, so a variant arm over it is refused rather than
                     // lowered verbatim (TRULIC2124).
                     CheckUntypedCallback(match, site, diagnostics);
+                    if (noVariants is not null && !MayReject(match.Subject, site.Scope, symbols, functions, conversions))
+                        foreach (var arm in match.Arms)
+                            CheckBareName(arm.Pattern, noVariants, match.Subject, Site.MatchArm, analysis, diagnostics);
                     return;
                 }
                 var subjectText =
@@ -215,10 +228,11 @@ public static class ForeignVariantPatternAnalyzer
             {
                 // Each input var is its own subject: column i's patterns answer
                 // to column i's union, never to a neighbour's.
+                // A column is a name, never a call, so no column can reject.
                 var columns = table.InputVars
                     .Select(v => (
                         Subject: v,
-                        Union: SubjectUnionOf(
+                        Typing: SubjectTypingOf(
                             v, site.Scope, site.Types, site.BoundTypes,
                             analysis, symbols, moduleLookup, consumingModule, injectionScope)))
                     .ToList();
@@ -226,15 +240,113 @@ public static class ForeignVariantPatternAnalyzer
                 {
                     var width = Math.Min(row.Patterns.Count, columns.Count);
                     for (var col = 0; col < width; col++)
-                        if (columns[col].Union is { } union)
+                        CheckValuePaths(
+                            row.Patterns[col], columns[col].Subject, site, analysis, symbols,
+                            moduleLookup, consumingModule, Site.TableRow, diagnostics);
+                    for (var col = 0; col < width; col++)
+                    {
+                        if (columns[col].Typing.Union is { } union)
                             CheckPattern(
                                 row.Patterns[col], union,
                                 $"table input '{TransitionAnalyzer.DescribeSubject(columns[col].Subject)}'",
                                 symbols, analysis, injectionScope, Site.TableRow, diagnostics);
+                        else if (columns[col].Typing.NoVariants is { } noVariants)
+                            CheckBareName(
+                                row.Patterns[col], noVariants, columns[col].Subject, Site.TableRow, analysis,
+                                diagnostics);
+                    }
                 }
                 return;
             }
         }
+    }
+
+    /// <summary>
+    /// Refuse a qualified name at a pattern position whose subject has no
+    /// variants (TRULIC2131). The positions and their types are
+    /// <see cref="PatternSlots{TSubject}"/>'s: the subject itself, and each
+    /// payload a variant pattern destructures. A position is judged only where
+    /// its type is positively a built-in scalar or a declared shape or entity,
+    /// so an untyped subject, a type parameter and a generic type decline. A
+    /// comparison's operand is a value and not a pattern; this rule does not
+    /// read it.
+    /// </summary>
+    private static void CheckValuePaths(
+        AstNode pattern,
+        AstNode subjectExpr,
+        BoundSite site,
+        ModuleAnalysis analysis,
+        SymbolTable symbols,
+        IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
+        string consumingModule,
+        Site where,
+        List<Diagnostic> diagnostics)
+    {
+        if (ExpressionTypes.ResolveDeclaredType(subjectExpr, site.Scope, analysis) is not { } declared)
+            return;
+        var resolver = new DeclaredTypeSubjects(symbols, moduleLookup, consumingModule);
+        if (resolver.Resolve(declared) is not { } subject)
+            return;
+
+        var slots = new List<PatternSlots<DeclaredTypeSubject>.Slot>();
+        PatternSlots<DeclaredTypeSubject>.Collect(
+            pattern, subject, describes: null, analysis, resolver,
+            new PatternScope(moduleLookup, consumingModule),
+            static node => node is QualifiedIdentifierExpr or BinaryExpr or LiteralExpr or IdentifierExpr,
+            slots);
+
+        foreach (var slot in slots)
+        {
+            if (slot.Node is not QualifiedIdentifierExpr path) continue;
+            if (slot.Subject?.Identity is not { HasVariants: false, TerminalTypeName: { } type }) continue;
+            var atTopLevel = ReferenceEquals(slot.Node, pattern);
+            if (RemedyFor(type, atTopLevel, symbols) is not { } remedy) continue;
+
+            var position = atTopLevel
+                ? $"the {(where == Site.MatchArm ? "match subject" : "table input")} "
+                  + $"'{TransitionAnalyzer.DescribeSubject(subjectExpr)}'"
+                : $"the pattern position '{slot.Describes}'";
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.QualifiedPatternOverNonUnion,
+                $"Pattern '{string.Join(".", path.Parts)}' is not a variant of {position}, whose type "
+                + $"'{type}' has no variants. A pattern over a value of type '{type}' is {remedy}; "
+                + "compare with a value in an `if` instead.",
+                DiagnosticSeverity.Error,
+                path.Location));
+        }
+    }
+
+    /// <summary>The patterns a value of <paramref name="typeName"/> takes, when
+    /// the type positively has no variants: a built-in scalar, whose literal and
+    /// comparison remedies are <c>MatchPatternPolicy.RemediesFor</c>'s, or a
+    /// shape or entity the module can see. A payload position also binds a
+    /// name; the top level of an arm does not. Null for every other type.</summary>
+    private static string? RemedyFor(string typeName, bool atTopLevel, SymbolTable symbols)
+    {
+        var forms = new List<string>();
+        if (!atTopLevel) forms.Add("a name that binds it");
+        if (SymbolTable.BuiltInTypeNames.Contains(typeName))
+        {
+            switch (MatchPatternPolicy.MatchPatternPolicyFunctions.RemediesFor(
+                MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType(typeName)))
+            {
+                case MatchPatternPolicy.LiteralRemedy.Variants.LiteralOrComparison:
+                    forms.Add("a literal");
+                    forms.Add("a comparison");
+                    break;
+                case MatchPatternPolicy.LiteralRemedy.Variants.LiteralOnly:
+                    forms.Add("a literal");
+                    break;
+            }
+        }
+        else if (symbols.ResolveType(typeName)?.Declaration is not (ShapeDecl or EntityDecl))
+        {
+            return null;
+        }
+        forms.Add("`_`");
+        return forms.Count == 1
+            ? "only `_`"
+            : string.Join(", ", forms.Take(forms.Count - 1)) + " or " + forms[forms.Count - 1];
     }
 
     /// <summary>
@@ -332,20 +444,139 @@ public static class ForeignVariantPatternAnalyzer
         SymbolTable symbols,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
         string consumingModule,
+        VariantDomains.InjectionScope injectionScope) =>
+        SubjectTypingOf(
+            subject, scope, types, boundTypes, analysis, symbols, moduleLookup, consumingModule,
+            injectionScope).Union;
+
+    /// <summary>
+    /// <see cref="SubjectUnionOf"/>, together with the subject's bound type when
+    /// that type positively declares no variants: its alias chain ends at a
+    /// built-in that is no variant domain, or at a declared shape or entity. A
+    /// type parameter, a trait, or a type the binder cannot follow is neither,
+    /// so both halves are null. A <c>Result</c> is neither too: its arms may
+    /// name the rejection kinds of its error union (#860).
+    /// </summary>
+    private static (VariantDomain? Union, BoundType? NoVariants) SubjectTypingOf(
+        AstNode subject,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType> boundTypes,
+        ModuleAnalysis analysis,
+        SymbolTable symbols,
+        IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
+        string consumingModule,
         VariantDomains.InjectionScope injectionScope)
     {
         var bound = ExpressionTypes.ResolveBoundType(
             subject, scope, types, boundTypes, analysis);
         if (bound is not null)
-            return analysis.VariantDomainOf(bound, injectionScope);
+        {
+            var domain = analysis.VariantDomainOf(bound, injectionScope);
+            if (domain is not null)
+                return (domain, null);
+            var resolved = analysis.ResolveBaseType(bound)?.Base;
+            var declaresNoVariants = resolved?.Identity switch
+            {
+                BoundTypeIdentity.BuiltIn { Name: "Result" } => false,
+                BoundTypeIdentity.BuiltIn => true,
+                BoundTypeIdentity.Declared =>
+                    analysis.DeclarationOf(resolved)?.Declaration is ShapeDecl or EntityDecl,
+                _ => false,
+            };
+            return (null, declaresNoVariants ? bound : null);
+        }
         if (ExpressionTypes.OwnsBoundResult(subject, scope))
-            return null;
+            return (null, null);
 
         var declared = ExpressionTypes.ResolveDeclaredType(subject, scope, analysis);
         return declared is null
-            ? null
-            : VariantDomains.DomainThroughAliases(
-                declared, symbols, moduleLookup, consumingModule);
+            ? (null, null)
+            : (VariantDomains.DomainThroughAliases(
+                declared, symbols, moduleLookup, consumingModule), null);
+    }
+
+    /// <summary>Whether a call is a member call: its target is a member access,
+    /// or a dotted name whose head is a value.</summary>
+    private static bool IsMemberCall(AstNode subject, IReadOnlyDictionary<string, string> scope) =>
+        subject is CallExpr { Target: MemberAccessExpr }
+        || subject is CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 2 } path }
+            && scope.ContainsKey(path.Parts[0]);
+
+    /// <summary>
+    /// Whether a match subject may be a call that rejects. Its arms can then name
+    /// the rejection kinds, which #860 means to be legal, while the binder types the
+    /// call by its success type. The answer comes from the two owners the rejection
+    /// call graph reads: <see cref="RejectionSites"/> for a function, and
+    /// <see cref="TemporalRejectionSites"/> for a member call, so an intrinsic or
+    /// temporal member that does not reject is judged and <c>day.plus(span)</c> is
+    /// not. A call that names no function and no member, such as an alias
+    /// construction, declines.
+    /// </summary>
+    private static bool MayReject(
+        AstNode subject,
+        IReadOnlyDictionary<string, string> scope,
+        SymbolTable symbols,
+        IReadOnlyDictionary<string, FunctionDecl> functions,
+        IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
+    {
+        if (subject is not CallExpr call)
+            return false;
+        if (IsMemberCall(call, scope))
+            return conversions.ContainsKey(call);
+        var (qualifier, name) = call.Target switch
+        {
+            IdentifierExpr id => (null, id.Name),
+            QualifiedIdentifierExpr { Parts.Count: >= 2 } path =>
+                (string.Join(".", path.Parts.Take(path.Parts.Count - 1)), path.Parts[path.Parts.Count - 1]),
+            _ => ((string?)null, (string?)null),
+        };
+        return name is null
+            || RejectionSites.ResolveCallee(qualifier, name, symbols, functions) is not { } callee
+            || ExternContracts.GetEffectiveRejects(callee) is not null;
+    }
+
+    /// <summary>
+    /// Refuses a bare name at the top of a pattern over a subject whose type
+    /// declares no variants (#674). Trulic has no binding pattern (§4.7.6), so
+    /// the name is a variant reference that nothing answers. Only the bare
+    /// <see cref="IdentifierExpr"/> spelling is judged: <c>true</c>,
+    /// <c>false</c>, <c>None</c> and <c>Some(v)</c> are their own nodes, and a
+    /// bare name in a payload position binds.
+    /// </summary>
+    private static void CheckBareName(
+        AstNode pattern,
+        BoundType subjectType,
+        AstNode subject,
+        Site site,
+        ModuleAnalysis analysis,
+        List<Diagnostic> diagnostics)
+    {
+        if (pattern is not IdentifierExpr { Name: not "_" } name)
+            return;
+
+        var (subjectNoun, siteNoun, read) = site == Site.MatchArm
+            ? ("match subject", "arm", "read the subject in a guard")
+            : ("table input", "row", "read the input in the result");
+        var subjectText =
+            $"{subjectNoun} '{TransitionAnalyzer.DescribeSubject(subject)}' has type '{subjectType.Type.Format()}'";
+        var baseName = analysis.ResolveBaseType(subjectType)?.Base.Identity switch
+        {
+            BoundTypeIdentity.Declared declared => declared.Name,
+            BoundTypeIdentity.BuiltIn builtIn => builtIn.Name,
+            _ => null,
+        };
+        // The subject's own type name lowered to a host type pattern, which
+        // matched every value; Trulic has no type pattern, so `_` says the same.
+        var message = string.Equals(name.Name, subjectType.Type.Name, StringComparison.Ordinal)
+                      || string.Equals(name.Name, baseName, StringComparison.Ordinal)
+            ? $"Pattern '{name.Name}' names the type of the {subjectNoun}, not a variant: {subjectText}, " +
+              $"and Trulic has no type pattern. Write `_` to match every value."
+            : $"Pattern '{name.Name}' names no variant: {subjectText}, " +
+              "which declares no variants, and Trulic has no binding pattern. " +
+              $"The {siteNoun} can never match; write `_`, a literal or a comparison, and {read}.";
+        diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.UnknownVariantPattern, message, DiagnosticSeverity.Error, pattern.Location));
     }
 
     private static void CheckPattern(

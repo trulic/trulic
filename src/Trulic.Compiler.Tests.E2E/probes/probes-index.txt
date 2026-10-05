@@ -18,10 +18,17 @@
 1079-a-value-path-in-a-pattern
 1079-an-intrinsic-argument-of-the-wrong-type
 1079-take-over-a-string
+1080-a-value-path-in-an-option-payload
+1080-a-value-path-over-an-alias-of-a-hidden-shape
+1080-a-value-path-over-an-intrinsic-result
+1082-a-duration-literal-at-an-argument
 1092-staged-list-expectation
 1103-a-member-on-a-map-entry-result
 1103-a-member-on-a-string-callback-element
+1109-a-bare-name-over-a-let-from-a-rejecting-call
+1109-a-bare-name-over-an-untyped-intrinsic-call
 1111-bare-enum-member-value
+1118-a-non-constant-rejects-payload-value
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias
@@ -280,6 +287,7 @@
 874-an-option-payload-feeds-a-nested-match
 874-division-in-an-is-expectation-payload
 874-divisor-in-a-self-taking-function
+880-a-list-literal-sub-pattern
 880-a-pattern-minus-needs-a-constant
 880-a-pattern-plus-needs-a-constant
 880-a-pattern-times-needs-a-constant
@@ -343,7 +351,7 @@
 979-taint-with-update-untyped-base
 979-transition-target-payload-unresolved
 979-verify-row-edge-closes-a-cycle
-989-bare-event-head-is-not-credited
+989-bare-event-head-is-credited
 989-bare-head-at-a-foreign-slot
 989-bare-head-at-an-alias-typed-union-slot
 989-bare-head-below-a-payload-root

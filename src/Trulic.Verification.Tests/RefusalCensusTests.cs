@@ -686,9 +686,9 @@ public class RefusalCensusTests
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 118),
+                ("Verified", 148),
+                ("Failed", 4),
                 ("Refused", 4),
-                ("Failed", 2),
                 ("Unverified", 0),
             },
             census.ModuleVcStates
@@ -697,14 +697,18 @@ public class RefusalCensusTests
                 .Select(kv => (kv.Key, kv.Value))
                 .ToArray());
 
-        // Which two, not just how many. A count alone holds while one failing
-        // module is replaced by another, and the two names are what a later
+        // Which ones, not just how many. A count alone holds while one failing
+        // module is replaced by another, and the names are what a later
         // change reads to say no module-VC outcome moved.
         Assert.Equal(
             new[]
             {
                 "src/Trulic.Compiler.Tests.E2E/probes/704-bare-call-foreign-rejecting-namesake/App2.trulic",
                 "src/Trulic.Compiler.Tests.E2E/probes/860-a-rejecting-call-rendered-in-place/Probe.trulic",
+                // Its two error variants are each declared and never produced by
+                // one of the two functions; the qualified spelling fails the same
+                // two rejection VCs.
+                "src/Trulic.Compiler.Tests.E2E/probes/989-bare-head-in-a-generic-payload/Probe.trulic",
             },
             census.FailedModuleVcs.ToArray());
     }

@@ -136,6 +136,12 @@ public class IndexRegistryConvergenceTests
             "field names referenced by the transitions block being lowered", "none",
             "is this bare name a transition subject field", true,
             "a per-lowering scratch set, not a declaration index; one question only"),
+        ["_bareVariantValues"] = new(
+            "the bare variant values of the module being rewritten, keyed by the location of the "
+            + "variant name", "only the values a slot resolved to one union",
+            "which union does this bare variant value name", true,
+            "TypeChecker.BareVariantValues builds it from the type checker's own slot walk; the "
+            + "rewrite only reads it, so the analysis and the code-gen path qualify the same names"),
 
         // ---- RewriteModuleCore locals --------------------------------------
         ["functionsByName"] = new(
