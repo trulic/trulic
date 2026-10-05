@@ -27,6 +27,7 @@
 1103-a-member-on-a-string-callback-element
 1109-a-bare-name-over-a-let-from-a-rejecting-call
 1109-a-bare-name-over-an-untyped-intrinsic-call
+1118-a-non-constant-rejects-payload-value
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias
@@ -285,6 +286,7 @@
 874-an-option-payload-feeds-a-nested-match
 874-division-in-an-is-expectation-payload
 874-divisor-in-a-self-taking-function
+880-a-list-literal-sub-pattern
 880-a-pattern-minus-needs-a-constant
 880-a-pattern-plus-needs-a-constant
 880-a-pattern-times-needs-a-constant

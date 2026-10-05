@@ -2452,8 +2452,11 @@ checks, target payloads and `with` updates, projection `init` blocks and `when`
 handlers, constrained-alias checks, and whole-value `verify` / `proof` /
 `conjecture` row expectations on a trait-returning function. A `let` propagates
 its initializer's type, so aliasing a trait-typed value does not evade it; a
-lambda parameter or match-arm binding that shadows an outer name does not
-falsely trigger it.
+lambda parameter, match-arm binding or decision-table row binding that shadows
+an outer name does not falsely trigger it, and a trait-typed constructor or
+named-record payload binding in an arm or a row is flagged. A trait-typed
+`Some(x)` payload binding is not yet typed, so `x == x` on it is not flagged
+([#1121](https://github.com/trulic/trulic/issues/1121)).
 
 **Proof-tier encoding.** The SMT tier discharges `==` against the same
 algebra. It expands an equality to the operand type's declared equality: a
