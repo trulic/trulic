@@ -110,7 +110,7 @@ public static class SemanticTokensEncoder
     {
         // Keywords
         TokenKind.Module or TokenKind.Import or TokenKind.As or
-        TokenKind.Type or TokenKind.Shape or TokenKind.Entity or TokenKind.Union or
+        TokenKind.Type or TokenKind.Shape or TokenKind.Entity or TokenKind.Union or TokenKind.Enum or
         TokenKind.Trait or TokenKind.Error or TokenKind.Pure or
         TokenKind.Contextual or TokenKind.Extern or TokenKind.Verify or
         TokenKind.Example or TokenKind.Tag or TokenKind.Projection or

@@ -1,0 +1,29 @@
+module Snapshot.Enums
+
+// Pins the host ABI of an `enum` (#353): the C# enum with its declared and
+// implied discriminants and the alias attribute, and the `ChannelBoundary`
+// companion carrying Format, TryParse and the accumulating boundary parsers.
+
+/// Where an order was placed.
+enum Channel {
+  /// Placed in the web shop.
+  Web
+  Store = 5
+  Phone as "call_center"
+}
+
+shape Order {
+  Channel: Channel
+}
+
+pure Label(order: Order): String
+  verify "every channel has a label" {
+    (Order { Channel: Channel.Phone }) == "call_center"
+  }
+{
+  return match order.Channel {
+    Web => "online"
+    Store => "in store"
+    Phone => order.Channel.text
+  };
+}

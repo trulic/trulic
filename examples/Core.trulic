@@ -46,6 +46,37 @@ error MathError {
 }
 
 // -----------------------------------------------------------------------------
+// Enums — closed constant sets, compiled to a host enum
+// -----------------------------------------------------------------------------
+
+/// Where an order was placed. No member carries data, so this is an enum
+/// rather than a union: it compiles to a C# enum with a `ChannelBoundary`
+/// parser that accepts member names, aliases and the declared integers.
+enum Channel {
+  /// Placed in the web shop.
+  Web
+  /// Placed at a till; `5` is the till system's own code.
+  Store = 5
+  /// Placed by phone; `call_center` is the wire string partners send.
+  Phone as "call_center"
+}
+
+/// A label per channel. `.text` renders the alias where one is declared.
+pure ChannelLabel(channel: Channel): String
+  verify "every channel has a label" {
+    (Channel.Web) == "online"
+    (Channel.Store) == "in store"
+    (Channel.Phone) == "call_center"
+  }
+{
+  return match channel {
+    Web => "online"
+    Store => "in store"
+    Phone => channel.text
+  };
+}
+
+// -----------------------------------------------------------------------------
 // State Machine
 // -----------------------------------------------------------------------------
 

@@ -51,6 +51,14 @@ union Envelope<T> {
   Full(Item: T)
 }
 
+/// How a customer pays.
+enum PaymentChannel {
+  /// Paid at the counter.
+  Cash
+  Card = 5
+  BankTransfer as "bank_transfer"
+}
+
 error OrderError {
   /// The lifecycle forbids this move.
   InvalidStateTransition(From: String, To: String)

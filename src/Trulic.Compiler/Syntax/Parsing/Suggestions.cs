@@ -9,7 +9,7 @@ internal static class Suggestions
     /// <summary>Keywords that can start a top-level declaration.</summary>
     internal static readonly string[] DeclarationKeywords =
     [
-        "type", "shape", "entity", "union", "trait", "error",
+        "type", "shape", "entity", "union", "enum", "trait", "error",
         "pure", "contextual", "extern", "public", "tag", "projection",
     ];
 

@@ -43,6 +43,10 @@ public class QualifiedCallHeadConvergenceTests
                 "`Status.Ready(1)` CONSTRUCTS a payload variant. Round 21 classified it from "
                 + "the final segment, so an unrelated emitting `Ready` anywhere in scope wrapped "
                 + "the constructor's containing function in DomainOutcome<T>."),
+            ["EnumDecl"] = new("an enum", true, false,
+                "`Channel.Ready` is a member CONSTANT of a closed set (#353): a value, never a call. "
+                + "Its member names can coincide with an emitting function in scope exactly as a "
+                + "union's variants can, so it takes the same classification."),
             ["ErrorDecl"] = new("an error", true, false,
                 "`Fault.Ready(1)` is the same construction in the rejection domain, and measured "
                 + "the same defect: Result<long, Fault> became Result<DomainOutcome<long>, Fault>."),
@@ -269,6 +273,19 @@ public class QualifiedCallHeadConvergenceTests
                 pure Make(n: Integer): Status
                 {
                   return Status.Ready(n);
+                }
+                """, "Make"),
+            ["EnumDecl"] = ("""
+                module App
+
+                enum Status {
+                  Idle
+                  Ready
+                }
+
+                pure Make(n: Integer): Status
+                {
+                  return Status.Ready;
                 }
                 """, "Make"),
             ["ErrorDecl"] = ("""

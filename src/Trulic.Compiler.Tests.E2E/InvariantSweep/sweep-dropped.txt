@@ -1,5 +1,6 @@
 name/List/alias
 name/List/entity
+name/List/enum
 name/List/error
 name/List/shape
 name/List/tag
@@ -7,6 +8,7 @@ name/List/trait
 name/List/union
 name/Map/alias
 name/Map/entity
+name/Map/enum
 name/Map/error
 name/Map/shape
 name/Map/tag
@@ -14,6 +16,7 @@ name/Map/trait
 name/Map/union
 name/Option/alias
 name/Option/entity
+name/Option/enum
 name/Option/error
 name/Option/shape
 name/Option/tag
@@ -21,6 +24,7 @@ name/Option/trait
 name/Option/union
 name/Result/alias
 name/Result/entity
+name/Result/enum
 name/Result/error
 name/Result/shape
 name/Result/tag

@@ -101,6 +101,10 @@ public static class EmitNamespaceCollisionAnalyzer
                 case UnionDecl union:
                     emitted.Add(new EmittedType(union.Name, module, union.Location));
                     break;
+                case EnumDecl en:
+                    emitted.Add(new EmittedType(en.Name, module, en.Location));
+                    emitted.Add(new EmittedType(EmittedTypeNames.ForEnumBoundary(en.Name), module, en.Location));
+                    break;
                 case ErrorDecl error:
                     emitted.Add(new EmittedType(error.Name, module, error.Location));
                     break;

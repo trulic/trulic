@@ -44,6 +44,8 @@ public class RootSubjectMembersExhaustivenessTests
             [typeof(UnionDecl)] = "declaration",
             [typeof(UnionVariant)] = "declaration member",
             [typeof(ErrorDecl)] = "declaration",
+            [typeof(EnumDecl)] = "declaration",
+            [typeof(EnumMember)] = "declaration member",
             [typeof(FunctionDecl)] = "declaration",
             [typeof(ProjectionDecl)] = "declaration",
             [typeof(TypeAliasDecl)] = "declaration",
@@ -229,6 +231,7 @@ public class RootSubjectMembersExhaustivenessTests
         if (type == typeof(string)) return "x";
         if (type == typeof(bool)) return false;
         if (type == typeof(int)) return 0;
+        if (type == typeof(long?)) return null; // an enum member without a written discriminant
         if (type.IsEnum) return Enum.GetValues(type).GetValue(0);
         if (type == typeof(TypeRef)) return TypeRef.Simple("Foo", Loc);
 
