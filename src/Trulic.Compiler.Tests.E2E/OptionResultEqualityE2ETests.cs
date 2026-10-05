@@ -16,8 +16,9 @@ public sealed class OptionResultEqualityE2ETests
 {
     /// <summary>
     /// The members with an <c>Option</c> result: the policy's
-    /// <c>OptionOfElement</c> and <c>ElementOption</c> rows, and <c>get</c>,
-    /// which the policy has no result row for (the binder types it).
+    /// <c>OptionOfElement</c> and <c>ElementOption</c> rows, the rows keyed by
+    /// kind and member (<c>get</c> on a <c>List</c> and a <c>Map</c>), and the
+    /// <c>Bytes</c> rows whose result is an <c>Option</c>.
     /// </summary>
     internal static IReadOnlyList<string> OptionMembers() =>
     [
@@ -26,8 +27,10 @@ public sealed class OptionResultEqualityE2ETests
                 IntrinsicCallSignatures.Named(member).Any(signature =>
                     signature.ResultKind == IntrinsicResultKind.OptionOfElement)
                 || IntrinsicCallSignatures.CollectionOperation(member)?.ResultKind
-                    == CollectionResultKind.ElementOption)
-            .Append("get")
+                    == CollectionResultKind.ElementOption
+                || IntrinsicReceivers.CarriersOf(member).Any(kind =>
+                    IntrinsicCallSignatures.OptionResultOf(kind, member) is not null)
+                || BytesMembers.Of(member)?.Result.StartsWith("Option<", StringComparison.Ordinal) == true)
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal),
     ];
@@ -129,8 +132,8 @@ public sealed class OptionResultEqualityE2ETests
         return data;
     }
 
-    /// <summary>The policy names five members and <c>get</c> adds a sixth.
-    /// <c>get</c> is the one member three kinds carry.</summary>
+    /// <summary>The policy names five members by name and <c>get</c> by
+    /// kind. <c>get</c> is the one member three kinds carry.</summary>
     [Fact]
     public void TheCells_AreEachOptionMemberOnEachKindThatCarriesIt()
     {
@@ -260,20 +263,29 @@ public sealed class OptionResultEqualityE2ETests
     /// <summary>
     /// A value of type <c>Option&lt;Option&lt;Integer&gt;&gt;</c> compared
     /// with <c>Some(Some(4))</c> and <c>Some(None)</c>: the inner
-    /// <c>Some</c> and <c>None</c> take the inner element too.
+    /// <c>Some</c> and <c>None</c> take the inner element too. The function
+    /// builds the value, so no verify row holds a nested <c>Option</c>. The
+    /// <c>let</c> states the type, because the binder gives <c>Some(e)</c> none.
     /// </summary>
     [Fact]
     public void ANestedOption_ComparedWithANestedSome_CompilesAndRuns() =>
-        BuiltInHeadE2ETests.AssertEveryRowPasses(3, """
+        BuiltInHeadE2ETests.AssertEveryRowPasses(4, """
             module Probe.NestedOption
 
-            pure Four(xs: List<Option<Integer>>): Boolean
-              verify "present" { ([Some(1), Some(4)]) == true }
-              verify "inner absent" { ([None]) == false }
+            pure Four(xs: List<Integer>): Boolean
+              verify "present" { ([1, 4]) == true }
               verify "absent" { ([]) == false }
             {
-              let o = xs.last;
-              return o == Some(Some(4)) && Some(None) != o;
+              let o: Option<Option<Integer>> = Some(xs.last);
+              return o == Some(Some(4)) && Some(Some(4)) == o;
+            }
+
+            pure Empty(xs: List<Integer>): Boolean
+              verify "present" { ([4]) == false }
+              verify "absent" { ([]) == true }
+            {
+              let o: Option<Option<Integer>> = Some(xs.last);
+              return o == Some(None) && Some(None) == o;
             }
             """);
 }

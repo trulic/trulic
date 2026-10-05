@@ -407,11 +407,14 @@ public static class IntrinsicCallAnalyzer
             var start = call.Arguments[i].Location;
             var refusal = IntrinsicCallSignatures.LiteralTextRefusal(
                 call.Arguments[i], slot, analysis, $"the argument of `{member.MemberName}`");
+            // A literal that spells the slot is legal there, so its text is the
+            // reason and its type is not.
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.IntrinsicArgumentType,
-                $"`{member.MemberName}` on {ScalarSlotFit.Describe(kind)} takes {requirement}, and `{written}` has type "
-                    + $"`{argument.Type.Format()}`."
-                    + (refusal is null ? string.Empty : " " + refusal.Message),
+                $"`{member.MemberName}` on {ScalarSlotFit.Describe(kind)} takes {requirement}"
+                    + (refusal is null
+                        ? $", and `{written}` has type `{argument.Type.Format()}`."
+                        : ". " + refusal.Message),
                 DiagnosticSeverity.Error,
                 start)
             {

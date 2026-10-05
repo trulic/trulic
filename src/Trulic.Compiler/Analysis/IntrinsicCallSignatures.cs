@@ -197,8 +197,8 @@ internal static class IntrinsicCallSignatures
 
     /// <summary>
     /// Whether a constant argument takes the type of its slot (§3): an integer
-    /// literal at an <c>Int32</c> element, or a string literal at a
-    /// <c>Duration</c> slot (#1115). The shape rule is
+    /// literal at an <c>Int32</c> element, or a string literal at a slot of a
+    /// scalar that a string literal spells (§3.1, #1115). The shape rule is
     /// <see cref="NumericNarrowingAnalyzer.ConstantSpellsSlot"/>'s, the same
     /// rule a <c>let</c> reads. A string literal must also name a value of the
     /// slot's scalar (<see cref="ScalarLiteralTextRules.Check"/>). The answer
@@ -281,6 +281,20 @@ internal static class IntrinsicCallSignatures
             Policy.ArgumentLookup.Variants.Found found
                 ? found.Value.Select(FromPolicy).ToList()
                 : null;
+
+    /// <summary>
+    /// The receiver type argument whose <c>Option</c> a member gives back
+    /// when the receiver kind decides the result (<c>get</c>), from the policy
+    /// keyed by both: <see cref="IntrinsicArgumentKind.Element"/> or
+    /// <see cref="IntrinsicArgumentKind.MapValue"/>. Null for every other member.
+    /// </summary>
+    public static IntrinsicArgumentKind? OptionResultOf(string kind, string member) =>
+        Policy.IntrinsicCallPolicyFunctions.OptionResultOf(kind, member) switch
+        {
+            Policy.OptionResult.Variants.OfElement => IntrinsicArgumentKind.Element,
+            Policy.OptionResult.Variants.OfMapValue => IntrinsicArgumentKind.MapValue,
+            _ => null,
+        };
 
     private static IntrinsicArgument FromPolicy(Policy.ArgumentContract argument) => argument switch
     {

@@ -530,12 +530,18 @@ public class ScalarSlotFitTests
     /// host (CS0029). At a <c>String</c> slot the same constant is clean.
     /// </summary>
     [Theory]
-    [InlineData("Duration", "\"PT\" + \"1H\"", "TBD")]
-    [InlineData("Date", "\"2026-\" + \"01-20\"", "TBD")]
-    [InlineData("Time", "\"09:\" + \"30:00\"", "TBD")]
-    [InlineData("DateTime", "\"2026-01-01\" + \"T09:30:00\"", "TBD")]
-    [InlineData("Instant", "\"2026-01-01T00:00:00\" + \"Z\"", "TBD")]
-    [InlineData("Uuid", "\"11111111-1111-1111-\" + \"1111-111111111111\"", "TBD")]
+    [InlineData("Duration", "\"PT\" + \"1H\"",
+        "a `String` cannot fill the `Duration` slot required here: a `String` and a `Duration` denote different things, and this language defines no conversion between them.")]
+    [InlineData("Date", "\"2026-\" + \"01-20\"",
+        "a `String` cannot fill the `Date` slot required here: a `String` and a `Date` denote different things, and this language defines no conversion between them.")]
+    [InlineData("Time", "\"09:\" + \"30:00\"",
+        "a `String` cannot fill the `Time` slot required here: a `String` and a `Time` denote different things, and this language defines no conversion between them.")]
+    [InlineData("DateTime", "\"2026-01-01\" + \"T09:30:00\"",
+        "a `String` cannot fill the `DateTime` slot required here: a `String` and a `DateTime` denote different things, and this language defines no conversion between them.")]
+    [InlineData("Instant", "\"2026-01-01T00:00:00\" + \"Z\"",
+        "a `String` cannot fill the `Instant` slot required here: a `String` and an `Instant` denote different things, and this language defines no conversion between them.")]
+    [InlineData("Uuid", "\"11111111-1111-1111-\" + \"1111-111111111111\"",
+        "a `String` cannot fill the `Uuid` slot required here: a `String` is not a `Uuid`, and this language defines no conversion between them.")]
     [InlineData("String", "\"PT\" + \"1H\"", null)]
     public void AConcatenationOfStrings_SpellsOnlyAString(string slotType, string constant, string? message)
     {

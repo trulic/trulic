@@ -403,22 +403,34 @@ internal static class ExpressionTypes
         };
 
     /// <summary>
-    /// The result of <c>get(i)</c>, which the intrinsic policy has no row for:
-    /// an <c>Option</c> of a list's element, of a map's value, or of a
-    /// <c>Byte</c> (<see cref="BytesMembers"/>). Untyped, a comparison of it
-    /// with <c>Some(…)</c> has no element type to lower with (#1104).
+    /// The <c>Option</c> result of <c>get(i)</c>, which the receiver kind
+    /// decides: the policy keyed by kind and member names the element or the
+    /// map value (<see cref="IntrinsicCallSignatures.OptionResultOf"/>), and a
+    /// byte string's row is <see cref="BytesMembers"/>'. Untyped, a comparison
+    /// of it with <c>Some(…)</c> has no element type to lower with (#1104).
     /// </summary>
     private static BoundType? GetResult(
         string member, int arity, BoundType? receiver, ModuleAnalysis analysis, SourceLocation location)
     {
-        if (member != "get" || arity != 1 || receiver is null) return null;
-        var resolved = analysis.ResolveBaseType(receiver)?.Base;
-        var element = (resolved?.Identity, resolved?.TypeArguments.Count) switch
+        if (receiver is null
+            || analysis.ResolveBaseType(receiver)?.Base is not
+                { Identity: BoundTypeIdentity.BuiltIn { Name: var kind } } resolved)
         {
-            (BoundTypeIdentity.BuiltIn { Name: "List" }, 1) => resolved!.TypeArguments[0],
-            (BoundTypeIdentity.BuiltIn { Name: "Map" }, 2) => resolved!.TypeArguments[1],
-            (BoundTypeIdentity.BuiltIn { Name: IntrinsicReceivers.Bytes }, 0) =>
-                analysis.BuiltInType("Byte", location),
+            return null;
+        }
+        if (kind == IntrinsicReceivers.Bytes)
+        {
+            return BytesMembers.Of(member) is { } bytesMember
+                   && bytesMember.Arity == arity
+                   && bytesMember.Result.StartsWith("Option<", System.StringComparison.Ordinal)
+                ? analysis.BindType(global::Trulic.Compiler.Syntax.TrulicParser.ParseTypeRef(bytesMember.Result))
+                : null;
+        }
+        if (IntrinsicCallSignatures.ArgumentsOf(kind, member)?.Count != arity) return null;
+        var element = (IntrinsicCallSignatures.OptionResultOf(kind, member), resolved.TypeArguments.Count) switch
+        {
+            (IntrinsicArgumentKind.Element, 1) => resolved.TypeArguments[0],
+            (IntrinsicArgumentKind.MapValue, 2) => resolved.TypeArguments[1],
             _ => null,
         };
         return element is null ? null : analysis.BuiltInType("Option", [element], location);

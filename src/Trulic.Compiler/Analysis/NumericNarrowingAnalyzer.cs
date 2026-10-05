@@ -1103,11 +1103,18 @@ public static class NumericNarrowingAnalyzer
         };
 
     private static bool TargetTypesToItsSlot(AstNode value, string slotBase) =>
+        TargetTypesToItsSlot(value, slotBase, bare: true);
+
+    /// <summary>Only a BARE string literal spells a scalar of
+    /// <see cref="StringLiteralScalars"/>: a <c>+</c> of strings is a
+    /// <c>String</c>, and the text rule and the lowering read a bare literal
+    /// only.</summary>
+    private static bool TargetTypesToItsSlot(AstNode value, string slotBase, bool bare) =>
         Unwrap(value) switch
         {
             LiteralExpr { Kind: LiteralKind.String } =>
                 string.Equals(slotBase, "String", System.StringComparison.Ordinal)
-                || StringLiteralScalars.Contains(slotBase),
+                || (bare && StringLiteralScalars.Contains(slotBase)),
             // A WHOLE-number constant spells any numeric slot. A fractional one
             // spells only a `Decimal`: `1.50` in an `Int32` slot is a value the
             // slot cannot hold, which is this rule's question rather than a
@@ -1117,9 +1124,10 @@ public static class NumericNarrowingAnalyzer
                 string.Equals(slotBase, "Decimal", System.StringComparison.Ordinal),
             LiteralExpr { Kind: LiteralKind.Boolean } =>
                 string.Equals(slotBase, "Boolean", System.StringComparison.Ordinal),
-            UnaryExpr { Operator: "-" } neg => TargetTypesToItsSlot(neg.Operand, slotBase),
+            UnaryExpr { Operator: "-" } neg => TargetTypesToItsSlot(neg.Operand, slotBase, bare: false),
             BinaryExpr { Operator: "+" or "-" or "*" } b =>
-                TargetTypesToItsSlot(b.Left, slotBase) && TargetTypesToItsSlot(b.Right, slotBase),
+                TargetTypesToItsSlot(b.Left, slotBase, bare: false)
+                && TargetTypesToItsSlot(b.Right, slotBase, bare: false),
             _ => false,
         };
 
@@ -1264,6 +1272,8 @@ public static class NumericNarrowingAnalyzer
     /// operand's type, as the host gives it; two literals are a constant, which
     /// target-types. The result is the wider operand. The declared reading
     /// answers the LEFT operand for two whole numbers, and the host widens.
+    /// A <c>+</c> of string literals is a <c>String</c>: only a bare literal
+    /// target-types to a scalar (<see cref="ConstantSpellsSlot"/>).
     /// </summary>
     private static string? ArithmeticType(AstNode node, Scopes scopes, Context ctx)
     {
@@ -1279,13 +1289,17 @@ public static class NumericNarrowingAnalyzer
                     return Literal;
                 case LiteralExpr { Kind: LiteralKind.Decimal }:
                     return "Decimal";
+                case LiteralExpr { Kind: LiteralKind.String }:
+                    return "String";
                 case UnaryExpr { Operator: "-" } negated:
-                    return Operand(negated.Operand);
+                    return Operand(negated.Operand) is "String" ? null : Operand(negated.Operand);
                 case BinaryExpr { Operator: "+" or "-" or "*" } binary:
                 {
                     var left = Operand(binary.Left);
                     var right = Operand(binary.Right);
                     if (left is null || right is null) return null;
+                    if (left == "String" || right == "String")
+                        return left == "String" && right == "String" && binary.Operator == "+" ? "String" : null;
                     if (left == Literal) return right;
                     if (right == Literal) return left;
                     return ScalarSlotFit.Accepts(left, right) ? right

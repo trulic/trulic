@@ -2395,25 +2395,43 @@ public static class ExpressionEmitter
     /// <c>TrulicEquality.AreEqual&lt;T&gt;</c> then has no single <c>T</c>
     /// against an <c>Option&lt;long&gt;</c>.
     /// </summary>
-    private static string EmitEqualityOperand(AstNode side, AstNode other)
+    private static string EmitEqualityOperand(AstNode side, AstNode other) =>
+        side is SomeExpr some
+        && _typeAnalysis is { } analysis
+        && EqualityTarget(other, analysis) is { } otherType
+        && EmitSomeAt(some, otherType, analysis) is { } emitted
+            ? emitted
+            : EmitOperand(side);
+
+    /// <summary>
+    /// <c>Some(…)</c> at an <c>Option</c> type, which may be an alias over one:
+    /// the payload takes the bound element type for every element shape (an
+    /// inner <c>Some</c> recurses, an inner <c>None</c> is typed), and each
+    /// alias of the path then converts the result. Null when the type is no
+    /// <c>Option</c>.
+    /// </summary>
+    private static string? EmitSomeAt(
+        SomeExpr some, Analysis.BoundType optionType, Analysis.ModuleAnalysis analysis)
     {
-        if (side is not SomeExpr some
-            || _typeAnalysis is not { } analysis
-            || EqualityTarget(other, analysis) is not { } otherType
-            || analysis.ResolveBaseType(otherType)?.Base is not
+        if (analysis.ResolveBaseType(optionType) is not
+            {
+                Base:
                 {
                     Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "Option" },
                     TypeArguments: [var element],
-                })
+                },
+            } resolved)
         {
-            return EmitOperand(side);
+            return null;
         }
-        // An alias element has no host scalar to pin, so the element is
-        // spelled through the alias and the payload is coerced to it.
-        return analysis.ResolveBaseType(element) is { AliasHops: > 0 }
-            ? $"{EmittedTypeNames.Option}.Some<{CommonEmitter.ResolveBoundType(element, BoundTypeNamespace)}>"
-                + $"({EmitCoerced(some.Value, element)})"
-            : EmitCoerced(side, otherType);
+        var payload = some.Value is SomeExpr inner && EmitSomeAt(inner, element, analysis) is { } nested
+            ? nested
+            : EmitCoerced(some.Value, element, typeUntypedNone: true);
+        var converted =
+            $"{EmittedTypeNames.Option}.Some<{CommonEmitter.ResolveBoundType(element, BoundTypeNamespace)}>({payload})";
+        for (var i = resolved.AliasPath.Count - 2; i >= 0; i--)
+            converted = $"({CommonEmitter.ResolveBoundType(resolved.AliasPath[i], BoundTypeNamespace)})({converted})";
+        return converted;
     }
 
     /// <summary>
@@ -2424,11 +2442,34 @@ public static class ExpressionEmitter
     /// </summary>
     private static Analysis.BoundType? EqualityTarget(AstNode other, Analysis.ModuleAnalysis analysis) =>
         SourceTypeOf(other)
+        ?? UnwrappedAliasType(other, analysis)
         ?? (other is SomeExpr { Value: var payload }
             && !Analysis.NumericNarrowingAnalyzer.IsConstant(payload)
             && SourceTypeOf(payload) is { } payloadType
                 ? analysis.BuiltInType("Option", [payloadType], other.Location)
                 : null);
+
+    /// <summary>
+    /// The type of an alias operand after the <c>.Value</c> accesses that
+    /// <c>UfcsRewriter</c> inserts to reach the alias's base: the binder types
+    /// the alias, and each access is one hop of its path. Null for a node that
+    /// is no such access.
+    /// </summary>
+    private static Analysis.BoundType? UnwrappedAliasType(AstNode node, Analysis.ModuleAnalysis analysis)
+    {
+        var hops = 0;
+        while (node is MemberAccessExpr { MemberName: "Value" } access && SourceTypeOf(node) is null)
+        {
+            node = access.Object;
+            hops++;
+        }
+        return hops > 0
+            && SourceTypeOf(node) is { } alias
+            && analysis.ResolveBaseType(alias) is { AliasPath: var path }
+            && hops < path.Count
+                ? path[hops]
+                : null;
+    }
 
     /// <summary>
     /// A numeric literal the binder target-typed to a numeric scalar. A
