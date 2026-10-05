@@ -214,7 +214,15 @@ public static class ForeignVariantPatternAnalyzer
                     CheckUntypedCallback(match, site, diagnostics);
                     if (noVariants is not null && !MayReject(match.Subject, site.Scope, symbols, functions, conversions))
                         foreach (var arm in match.Arms)
+                        {
                             CheckBareName(arm.Pattern, noVariants, match.Subject, Site.MatchArm, analysis, diagnostics);
+                            // An `Option` subject: a variant in its `Some(…)` payload answers to
+                            // the type argument, as one in a variant payload answers to the field.
+                            CheckSubPattern(
+                                arm.Pattern, noVariants,
+                                $"the payload of match subject '{TransitionAnalyzer.DescribeSubject(match.Subject)}'",
+                                symbols, analysis, injectionScope, Site.MatchArm, diagnostics);
+                        }
                     return;
                 }
                 var subjectText =
@@ -257,9 +265,15 @@ public static class ForeignVariantPatternAnalyzer
                                 $"table input '{TransitionAnalyzer.DescribeSubject(columns[col].Subject)}'",
                                 symbols, analysis, injectionScope, Site.TableRow, diagnostics);
                         else if (columns[col].Typing.NoVariants is { } noVariants)
+                        {
                             CheckBareName(
                                 row.Patterns[col], noVariants, columns[col].Subject, Site.TableRow, analysis,
                                 diagnostics);
+                            CheckSubPattern(
+                                row.Patterns[col], noVariants,
+                                $"the payload of table input '{TransitionAnalyzer.DescribeSubject(columns[col].Subject)}'",
+                                symbols, analysis, injectionScope, Site.TableRow, diagnostics);
+                        }
                     }
                 }
                 return;
@@ -325,15 +339,34 @@ public static class ForeignVariantPatternAnalyzer
         foreach (var slot in slots)
         {
             if (slot.Node is not QualifiedIdentifierExpr path) continue;
-            if (slot.Subject is not { Identity: { HasVariants: false, TerminalTypeName: { } type } } typed)
-                continue;
             var atTopLevel = ReferenceEquals(slot.Node, pattern);
-            if (RemedyFor(type, typed.Terminal, atTopLevel) is not { } remedy) continue;
-
             var position = atTopLevel
                 ? $"the {(where == Site.MatchArm ? "match subject" : "table input")} "
                   + $"'{TransitionAnalyzer.DescribeSubject(subjectExpr)}'"
                 : $"the pattern position '{slot.Describes}'";
+
+            // A union or an enum: a qualified name there is a variant, which
+            // TRULIC2098 and TRULIC2100 judge, unless it is a value path.
+            if (slot.Subject?.Identity is { HasVariants: true, UnionName: { } union }
+                && IsValuePath(path, analysis))
+            {
+                var forms = atTopLevel
+                    ? $"a variant of '{union}' or `_`"
+                    : $"a name that binds it, a variant of '{union}' or `_`";
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.QualifiedPatternOverNonUnion,
+                    $"Pattern '{string.Join(".", path.Parts)}' is a value, not a variant of {position}, whose "
+                    + $"type '{union}' has variants. A pattern over a value of type '{union}' is {forms}; "
+                    + "compare with a value in an `if` instead.",
+                    DiagnosticSeverity.Error,
+                    path.Location));
+                continue;
+            }
+
+            if (slot.Subject is not { Identity: { HasVariants: false, TerminalTypeName: { } type } } typed)
+                continue;
+            if (RemedyFor(type, typed.Terminal, atTopLevel) is not { } remedy) continue;
+
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.QualifiedPatternOverNonUnion,
                 $"Pattern '{string.Join(".", path.Parts)}' is not a variant of {position}, whose type "
@@ -343,6 +376,11 @@ public static class ForeignVariantPatternAnalyzer
                 path.Location));
         }
     }
+
+    /// <summary>A path rooted at a declared example (<c>Holder.Sample.Count</c>):
+    /// a value, which no union declares as a variant.</summary>
+    private static bool IsValuePath(QualifiedIdentifierExpr path, ModuleAnalysis analysis) =>
+        path.Parts.Count >= 2 && analysis.ExampleTypeRef(path.Parts[0], path.Parts[1]) is not null;
 
     /// <summary>The patterns a value of <paramref name="typeName"/> takes, when
     /// the type positively has no variants: a built-in scalar, whose literal and

@@ -1610,7 +1610,9 @@ internal static class UfcsRewriter
                           && ResolvesToBoolean(subjectType, subjectAlias.Entry),
                     Subject = MaybeUnwrapMatchSubject(
                         match, subject, subjectType, subjectAlias.Entry,
-                        subjectResolution?.AliasHops, domain, arms),
+                        subjectResolution?.AliasHops, domain, arms,
+                        subjectResolution is not null
+                        && _moduleAnalysis?.DeclarationOf(subjectResolution.Base)?.Declaration is EnumDecl),
                     Arms = arms,
                 };
             }
@@ -2631,7 +2633,7 @@ internal static class UfcsRewriter
     /// the field's union is a nullary variant head and is qualified like one;
     /// any other qualified name lowers as a constant pattern (#688). On the C#
     /// path, a field typed through an alias wraps the qualified terminal
-    /// pattern, or a literal or comparison in a <c>Some(…)</c>, in the alias
+    /// pattern, or a literal, signed literal or comparison in a <c>Some(…)</c>, in the alias
     /// chain's generated <c>Value</c> property patterns (#679, #1108).
     /// <see cref="Binding.PatternSlots{TSubject}"/> is not reused: it reports
     /// leaf slots, not the interior variant nodes this rewrites, and its scope
@@ -2658,8 +2660,8 @@ internal static class UfcsRewriter
                     Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
                     TypeArguments.Count: 1,
                 }
-                && some.Value is ConstructExpr or CallExpr or SomeExpr or QualifiedIdentifierExpr
-                    or LiteralExpr or BinaryExpr { Operator: ">" or ">=" or "<" or "<=" } =>
+                && (some.Value is ConstructExpr or CallExpr or SomeExpr or QualifiedIdentifierExpr
+                    || PatternNeedsPrimitiveSubject(some.Value)) =>
                 some with { Value = QualifySubPattern(some.Value, resolved.Base.TypeArguments[0]) },
             ConstructExpr or CallExpr or QualifiedIdentifierExpr =>
                 QualifyVariantPattern(subPattern, ResolveVariantDomain(resolved)),
@@ -2967,10 +2969,19 @@ internal static class UfcsRewriter
         AliasEntry? subjectAlias,
         int? ownedAliasHops,
         VariantSubjectDomain? domain,
-        IReadOnlyList<MatchArm> qualifiedArms)
+        IReadOnlyList<MatchArm> qualifiedArms,
+        bool overAnEnum)
     {
         if (!_codeGenPath)
             return loweredSubject;
+
+        // An enum member lowers to a host enum constant, which matches the
+        // enum and not the alias record over it.
+        if (overAnEnum && ownedAliasHops is > 0
+            && match.Arms.Any(a => a.Pattern is QualifiedIdentifierExpr))
+        {
+            return UnwrapAlias(loweredSubject, ownedAliasHops.Value, match.Subject.Location);
+        }
 
         if (domain is { AliasHops: > 0 } aliased
             && qualifiedArms.Any(a => NamesVariantOf(a.Pattern, aliased.UnionName)))
