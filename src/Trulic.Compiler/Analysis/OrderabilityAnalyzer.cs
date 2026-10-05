@@ -273,8 +273,8 @@ internal static class OrderabilityAnalyzer
 
     private static bool IsScalar(BoundType type, ModuleAnalysis analysis) =>
         analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn builtIn
-        && !SymbolTable.BuiltInGenericArities.ContainsKey(builtIn.Name)
-        && builtIn.Name is not ("ExternFault" or MapEntry.TypeName);
+        && !ExpressionTypes.IsAggregateBuiltIn(type, analysis)
+        && builtIn.Name != "ExternFault";
 
     private static Diagnostic Diagnostic(string code, string message, AstNode node) =>
         new(code, message, DiagnosticSeverity.Error, node.Location)

@@ -60,7 +60,7 @@ public class MapCallbackSilenceTests : IDisposable
     /// Runs the fixture through the pipeline and asserts it is silent at every
     /// severity and that its row actually ran.
     /// </summary>
-    private void AssertRunsClean(string body)
+    private void AssertRunsClean(string body, int rows = 1)
     {
         File.WriteAllText(
             Path.Combine(_root, "M.trulic"),
@@ -78,8 +78,107 @@ public class MapCallbackSilenceTests : IDisposable
 
         // The row EXECUTED. Emit, Roslyn and the runtime all answered, which is
         // the half an analyzer-only assertion cannot reach.
-        var row = Assert.Single(run.Results);
-        Assert.Equal(VerificationState.Verified, row.State);
+        Assert.Equal(rows, run.Results.Count);
+        Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
+    }
+
+    /// <summary>
+    /// The remedy for a variant arm over an entry: match the entry's VALUE. The
+    /// arms qualify against the value's union, and the program runs (#1103).
+    /// </summary>
+    [Fact]
+    public void MatchingTheEntryValue_RunsClean()
+    {
+        AssertRunsClean("""
+            pure AnyOnline(m: Map<String, Status>): Boolean
+              verify "matches the value" {
+                (Map<String, Status> { "a": Status.Offline, "b": Status.Online }) == true
+              }
+            {
+              return m.any(kv => match kv.Value {
+                Online => true
+                Offline => false
+              });
+            }
+            """);
+    }
+
+    /// <summary>The same remedy over the entry a <c>Some(e)</c> arm binds from
+    /// <c>m.min(…)</c>.</summary>
+    [Fact]
+    public void MatchingTheValueOfAnOptionalEntry_RunsClean()
+    {
+        AssertRunsClean("""
+            pure FirstOnline(m: Map<String, Status>): Boolean
+              verify "the first key's value" {
+                (Map<String, Status> { "b": Status.Offline, "a": Status.Online }) == true
+              }
+            {
+              return match m.min(kv => kv.Key) {
+                Some(e) => match e.Value {
+                  Online => true
+                  Offline => false
+                }
+                None => false
+              };
+            }
+            """);
+    }
+
+    /// <summary>A user function called on a string's element and on an
+    /// entry's key (UFCS) lowers over the typed element (#1103).</summary>
+    [Fact]
+    public void AFunctionCalledOnTheElement_RunsClean()
+    {
+        AssertRunsClean("""
+            pure IsA(c: String): Boolean
+              verify "a" {
+                ("a") == true
+              }
+            {
+              return c == "a";
+            }
+
+            pure AnyA(s: String, m: Map<String, Status>): Boolean
+              verify "both walks" {
+                ("bab", Map<String, Status> { "a": Status.Online }) == true
+              }
+            {
+              return s.any(c => c.IsA()) && m.any(kv => kv.Key.IsA());
+            }
+            """, rows: 2);
+    }
+
+    /// <summary>
+    /// A collated <c>sort</c> over a map orders the entries by the
+    /// collation, not by the map's own key order. Swedish puts <c>Ä</c> after
+    /// <c>Z</c>; English sorts it as <c>A</c>, so <c>Ärla</c> comes before <c>aron</c>. The map's own order is
+    /// ordinal: <c>Zed</c>, <c>aron</c>, <c>Ärla</c>.
+    /// </summary>
+    [Fact]
+    public void ACollatedSortOverAMap_RunsInTheCollationsOrder()
+    {
+        AssertRunsClean("""
+            contextual Sorted(m: Map<String, Integer>): List<String>
+              using [Collation]
+              verify "Swedish" {
+                (Map<String, Integer> { "Zed": 1, "aron": 2, "Ärla": 3 }, "sv-SE") == ["aron", "Zed", "Ärla"]
+              }
+              verify "English" {
+                (Map<String, Integer> { "Zed": 1, "aron": 2, "Ärla": 3 }, "en-US") == ["Ärla", "aron", "Zed"]
+              }
+            {
+              return m.sort(kv => kv.Key, Collation).map(kv => kv.Key);
+            }
+
+            pure Own(m: Map<String, Integer>): List<String>
+              verify "the map's own order" {
+                (Map<String, Integer> { "Zed": 1, "aron": 2, "Ärla": 3 }) == ["Zed", "aron", "Ärla"]
+              }
+            {
+              return m.keys();
+            }
+            """, rows: 3);
     }
 
     /// <summary>

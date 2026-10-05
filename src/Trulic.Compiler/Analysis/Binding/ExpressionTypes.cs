@@ -399,7 +399,16 @@ internal static class ExpressionTypes
     private static bool LegacyBooleanIntrinsicName(string name) =>
         name is "contains" or "containsKey";
 
-    private static string? BuiltInBaseName(BoundType? type, ModuleAnalysis analysis) =>
+    /// <summary>
+    /// Whether <paramref name="type"/> is a built-in value that is no scalar:
+    /// a generic container, or a map's entry (#1103). Arithmetic and the
+    /// relational operators refuse one.
+    /// </summary>
+    internal static bool IsAggregateBuiltIn(BoundType type, ModuleAnalysis analysis) =>
+        analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn builtIn
+        && (SymbolTable.BuiltInGenericArities.ContainsKey(builtIn.Name) || builtIn.Name == MapEntry.TypeName);
+
+    internal static string? BuiltInBaseName(BoundType? type, ModuleAnalysis analysis) =>
         type is not null
         && analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn builtIn
             ? builtIn.Name

@@ -19,6 +19,10 @@ internal static class MapEntry
     /// <summary>The name the type has in a diagnostic.</summary>
     public const string TypeName = "Entry";
 
+    /// <summary>The fields of an entry, in order: the member metadata the
+    /// binder and the language server both read.</summary>
+    public static IReadOnlyList<string> FieldNames { get; } = ["Key", "Value"];
+
     /// <summary>The entry of a map with these key and value types.</summary>
     public static BoundType Of(BoundType key, BoundType value, SourceLocation location, ModuleAnalysis analysis) =>
         analysis.BuiltInType(TypeName, [key, value], location);

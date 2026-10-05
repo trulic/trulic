@@ -43,12 +43,29 @@ public sealed class CallbackElementGridTests
         new KeyValuePair<string, long>("cc", 2),
     ];
 
-    private static readonly Dictionary<string, (string Declared, string Literal, object[] Elements)> Kinds =
+    /// <summary>The entries of a map of union values, in key order. A variant
+    /// stands as its name.</summary>
+    private static readonly object[] StatusMapElements =
+    [
+        new KeyValuePair<string, string>("a", "Online"),
+        new KeyValuePair<string, string>("b", "Online"),
+        new KeyValuePair<string, string>("cc", "Offline"),
+    ];
+
+    /// <summary>
+    /// The receivers crossed: the kind the receiver table carries members on,
+    /// the declared type, its literal and its elements. A map of union values
+    /// is the receiver that can hold a variant match on an entry's field.
+    /// </summary>
+    private static readonly Dictionary<string, (string Receiver, string Declared, string Literal, object[] Elements)> Kinds =
         new(StringComparer.Ordinal)
         {
-            ["String"] = ("String", "\"" + StringInput + "\"", StringElements),
-            ["Map"] = ("Map<String, Integer>",
+            ["String"] = ("String", "String", "\"" + StringInput + "\"", StringElements),
+            ["Map"] = ("Map", "Map<String, Integer>",
                 "Map<String, Integer> { \"b\": 1, \"cc\": 2, \"a\": 3 }", MapElements),
+            ["StatusMap"] = ("Map", "Map<String, Status>",
+                "Map<String, Status> { \"b\": Status.Online, \"cc\": Status.Offline, \"a\": Status.Online }",
+                StatusMapElements),
         };
 
     /// <summary>
@@ -59,6 +76,15 @@ public sealed class CallbackElementGridTests
     private sealed record Probe(
         string Expression, bool IsBoolean, string[] Codes, Func<object, long>? Value);
 
+    private static string Key(object e) => ((KeyValuePair<string, long>)e).Key;
+
+    /// <summary>
+    /// The element axis. It holds the members the binder judges (a scalar
+    /// member, a field, a comparison, an undeclared member, an intrinsic the
+    /// type does not carry), a user function called on the element (UFCS), a
+    /// <c>match</c> on the element and on an entry's field, and arithmetic on
+    /// an entry.
+    /// </summary>
     private static readonly Dictionary<string, Dictionary<string, Probe>> Probes =
         new(StringComparer.Ordinal)
         {
@@ -66,18 +92,39 @@ public sealed class CallbackElementGridTests
             {
                 ["length"] = new("e.length", false, [], e => TrulicString.Length((string)e)),
                 ["comparison"] = new("e == \"a\"", true, [], e => (string)e == "a" ? 1 : 0),
+                ["concatenation"] = new("(e + e).length", false, [], e => 2 * TrulicString.Length((string)e)),
+                ["ufcs"] = new("e.IsA()", true, [], e => (string)e == "a" ? 1 : 0),
+                ["match-literal"] = new("match e {\n      \"a\" => 2\n      _ => 1\n    }", false, [],
+                    e => (string)e == "a" ? 2 : 1),
+                ["match-variant"] = new("match e {\n      Online => 2\n      _ => 1\n    }", false,
+                    [DiagnosticCodes.UnknownVariantPattern], null),
                 ["keys"] = new("e.keys.length > 0", true, [DiagnosticCodes.IntrinsicMemberReceiver], null),
                 ["Key"] = new("e.Key == \"a\"", true, [DiagnosticCodes.UndeclaredMember], null),
             },
             ["Map"] = new(StringComparer.Ordinal)
             {
-                ["Key"] = new("e.Key.length", false, [],
-                    e => TrulicString.Length(((KeyValuePair<string, long>)e).Key)),
+                ["Key"] = new("e.Key.length", false, [], e => TrulicString.Length(Key(e))),
                 ["Value"] = new("e.Value", false, [], e => ((KeyValuePair<string, long>)e).Value),
-                ["comparison"] = new("e.Key == \"b\"", true, [],
-                    e => ((KeyValuePair<string, long>)e).Key == "b" ? 1 : 0),
+                ["comparison"] = new("e.Key == \"b\"", true, [], e => Key(e) == "b" ? 1 : 0),
+                ["ufcs-Key"] = new("e.Key.IsA()", true, [], e => Key(e) == "a" ? 1 : 0),
+                ["plus"] = new("(e + e) == e", true, [DiagnosticCodes.UndefinedScalarArithmetic], null),
+                ["minus"] = new("(e - e) == e", true, [DiagnosticCodes.UndefinedScalarArithmetic], null),
+                ["times"] = new("(e * e) == e", true, [DiagnosticCodes.UndefinedScalarArithmetic], null),
+                // The divisor rule judges the division too: an entry is no number it
+                // can prove non-zero.
+                ["divide"] = new("(e / e) == e", true,
+                    [DiagnosticCodes.DivisionByZeroNotGuarded, DiagnosticCodes.UndefinedScalarArithmetic], null),
                 ["keys"] = new("e.keys.length > 0", true, [DiagnosticCodes.IntrinsicMemberReceiver], null),
                 ["Nope"] = new("e.Nope > 0", true, [DiagnosticCodes.UndeclaredMember], null),
+            },
+            ["StatusMap"] = new(StringComparer.Ordinal)
+            {
+                ["match-Value"] = new("match e.Value {\n      Online => 2\n      Offline => 1\n    }", false, [],
+                    e => ((KeyValuePair<string, string>)e).Value == "Online" ? 2 : 1),
+                ["ufcs-Key"] = new("e.Key.IsA()", true, [],
+                    e => ((KeyValuePair<string, string>)e).Key == "a" ? 1 : 0),
+                ["match-entry"] = new("match e {\n      Online => 2\n      _ => 1\n    }", false,
+                    [DiagnosticCodes.UnknownVariantPattern], null),
             },
         };
 
@@ -153,7 +200,8 @@ public sealed class CallbackElementGridTests
 
     [Fact]
     public void EveryCrossedMember_HasARole() =>
-        Assert.Equal([], Kinds.Keys.SelectMany(CrossedMembers).Distinct().Where(m => !Roles.ContainsKey(m)).ToList());
+        Assert.Equal([], Kinds.Values.SelectMany(kind => CrossedMembers(kind.Receiver)).Distinct()
+            .Where(m => !Roles.ContainsKey(m)).ToList());
 
     /// <summary>The member axis, pinned: a carriage or contract change that
     /// drops a member from the grid fails here.</summary>
@@ -162,14 +210,14 @@ public sealed class CallbackElementGridTests
         Assert.Equal(
             "Map: all any count drop every exists filter fold forall map max min reduce some sort sum take\n"
             + "String: all any count drop every exists fold forall reduce reverse some sum take",
-            string.Join("\n", Kinds.Keys.Order(StringComparer.Ordinal)
+            string.Join("\n", Kinds.Values.Select(kind => kind.Receiver).Distinct().Order(StringComparer.Ordinal)
                 .Select(kind => kind + ": " + string.Join(" ", CrossedMembers(kind)))));
 
     public static TheoryData<string, string, string, string> Cells()
     {
         var data = new TheoryData<string, string, string, string>();
         foreach (var kind in Kinds.Keys.Order(StringComparer.Ordinal))
-            foreach (var member in CrossedMembers(kind))
+            foreach (var member in CrossedMembers(Kinds[kind].Receiver))
                 foreach (var probe in Probes[kind].Keys.Order(StringComparer.Ordinal))
                     foreach (var spelling in new[] { "value", "path" })
                         data.Add(kind, member, probe, spelling);
@@ -179,7 +227,7 @@ public sealed class CallbackElementGridTests
     [Fact]
     public void TheGrid_HasEveryCell() =>
         Assert.Equal(
-            Kinds.Keys.Sum(kind => CrossedMembers(kind).Count() * Probes[kind].Count * 2),
+            Kinds.Keys.Sum(kind => CrossedMembers(Kinds[kind].Receiver).Count() * Probes[kind].Count * 2),
             Cells().Count);
 
     /// <summary>
@@ -191,7 +239,7 @@ public sealed class CallbackElementGridTests
     [MemberData(nameof(Cells))]
     public void AMemberOnTheElement_IsJudgedAndRuns(string kind, string member, string probeName, string spelling)
     {
-        var (declared, literal, elements) = Kinds[kind];
+        var (_, declared, literal, elements) = Kinds[kind];
         var probe = Probes[kind][probeName];
         var receiver = spelling == "value" ? "r" : "Holder.Sample.Value";
         var body = Roles[member].Body
@@ -200,6 +248,15 @@ public sealed class CallbackElementGridTests
             .Replace("Q", BooleanForm(probe), StringComparison.Ordinal);
         var source = $$"""
             module Probe.CallbackElement
+
+            union Status {
+              Online
+              Offline
+            }
+
+            pure IsA(c: String): Boolean {
+              return c == "a";
+            }
 
             shape Holder {
               Value: {{declared}}
@@ -216,25 +273,47 @@ public sealed class CallbackElementGridTests
         // A refused member is refused at each place the body reads the probe.
         var expected = Enumerable.Repeat(probe.Codes, Roles[member].Body.Count(c => c is 'P' or 'Q'))
             .SelectMany(codes => codes)
+            .Order(StringComparer.Ordinal)
             .ToList();
         var module = TrulicParser.Parse(source);
         var codes = SemanticAnalyzer.Analyze([module]).Diagnostics
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
                         && d.Code != DiagnosticCodes.MissingHappyPathVerification)
             .Select(d => d.Code)
+            .Order(StringComparer.Ordinal)
             .ToList();
         Assert.True(codes.SequenceEqual(expected),
             $"`{body}` over a `{declared}`: analysis gives [{string.Join(", ", codes)}], "
             + $"and the element's type gives [{string.Join(", ", expected)}].\n{source}");
         if (probe.Codes.Length > 0) return;
 
-        var function = Compile(module, $"`{body}` over a `{declared}` does not compile")
-            .GetType("Probe.CallbackElement.CallbackElementFunctions")!
+        var assembly = Compile(module, $"`{body}` over a `{declared}` does not compile");
+        var function = assembly.GetType("Probe.CallbackElement.CallbackElementFunctions")!
             .GetMethod("F", BindingFlags.Public | BindingFlags.Static)!;
-        object input = kind == "String"
-            ? StringInput
-            : TrulicMap.Of(("b", 1L), ("cc", 2L), ("a", 3L));
+        object input = kind switch
+        {
+            "String" => StringInput,
+            "Map" => TrulicMap.Of(("b", 1L), ("cc", 2L), ("a", 3L)),
+            _ => StatusMapInput(assembly),
+        };
         Assert.Equal(Roles[member].Oracle(elements, probe), (long)function.Invoke(null, [input])!);
+    }
+
+    /// <summary>The <c>StatusMap</c> input, built from the emitted union.</summary>
+    private static object StatusMapInput(Assembly assembly)
+    {
+        var status = assembly.GetType("Probe.CallbackElement.Status")!;
+        object Variant(string name) =>
+            status.GetField(name, BindingFlags.Public | BindingFlags.Static)?.GetValue(null)
+            ?? status.GetProperty(name, BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+        var pair = typeof(ValueTuple<,>).MakeGenericType(typeof(string), status);
+        var entries = Array.CreateInstance(pair, 3);
+        entries.SetValue(Activator.CreateInstance(pair, "b", Variant("Online")), 0);
+        entries.SetValue(Activator.CreateInstance(pair, "cc", Variant("Offline")), 1);
+        entries.SetValue(Activator.CreateInstance(pair, "a", Variant("Online")), 2);
+        return typeof(TrulicMap).GetMethod(nameof(TrulicMap.Of))!
+            .MakeGenericMethod(typeof(string), status)
+            .Invoke(null, [entries])!;
     }
 
     private static Assembly Compile(Trulic.Compiler.Ast.ModuleDecl module, string because)

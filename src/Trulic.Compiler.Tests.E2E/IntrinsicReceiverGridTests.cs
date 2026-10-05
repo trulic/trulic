@@ -850,9 +850,8 @@ public sealed class IntrinsicReceiverGridTests
     /// on a <paramref name="kind"/>: a named signature or a collection
     /// operation whose receiver contract admits that kind. The
     /// <c>call-then-keys</c> spelling crosses these cells only. The results
-    /// the policy does not type are a host sequence or entry on a
-    /// <c>String</c> or a <c>Map</c> (#1103), and the call form of a member
-    /// without a row (<c>xs.length()</c>, #1105).
+    /// the policy does not type are the call form of a member without a row
+    /// (<c>xs.length()</c>, #1105).
     /// </summary>
     private static bool ThePolicyTypesTheCall(string kind, string member) =>
         IntrinsicCallSignatures.Named(member).Any(signature =>

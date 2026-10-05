@@ -162,10 +162,9 @@ public class IntrinsicReceiverAnalyzerTests
         "'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).";
 
     /// <summary>
-    /// A sequence member whose result or callback element no Trulic type names
-    /// is refused on a <c>String</c> and a <c>Map</c> (Decision #1098): a
-    /// character, an entry, or a host sequence of them. The cells come from
-    /// the receiver table; the population is pinned to the decision.
+    /// The sequence members Decision #1098 refuses on a <c>String</c> and a
+    /// <c>Map</c>. The cells come from the receiver table; the population is
+    /// pinned to the decision.
     /// </summary>
     [Theory]
     [MemberData(nameof(UntypedSequenceCells))]

@@ -67,6 +67,7 @@ public static class ScalarArithmeticAnalyzer
                 {
                     case BinaryExpr binary:
                         CheckBinary(binary, site.Scope, analysis, diagnostics);
+                        CheckAggregateOperand(binary, site, analysis, diagnostics);
                         break;
                     case UnaryExpr unary:
                         CheckNegation(unary, site.Scope, analysis, diagnostics);
@@ -142,6 +143,37 @@ public static class ScalarArithmeticAnalyzer
         }
 
         diagnostics.Add(Refuse($"`{op}` over a `{known}`", Remedy(op, known, known), location));
+    }
+
+    /// <summary>
+    /// Arithmetic over a value that is no scalar: a built-in container, or a
+    /// map's entry (#1103). The pair table above reads base type NAMES and
+    /// declines every name that is no governed scalar, so without this rule
+    /// <c>kv + kv</c> reached the host as a sum of two
+    /// <c>KeyValuePair</c> values (CS0019). Both operands must type, and
+    /// <c>String + T</c> stays <see cref="ImplicitRenderingAnalyzer"/>'s.
+    /// </summary>
+    private static void CheckAggregateOperand(
+        BinaryExpr node, BoundSite site, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+    {
+        if (node.Operator is not ("+" or "-" or "*" or "/" or "%")) return;
+        var left = ExpressionTypes.ResolveBoundType(
+            node.Left, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+        var right = ExpressionTypes.ResolveBoundType(
+            node.Right, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+        if (left is null || right is null) return;
+        var aggregate = ExpressionTypes.IsAggregateBuiltIn(left, analysis) ? left
+            : ExpressionTypes.IsAggregateBuiltIn(right, analysis) ? right
+            : null;
+        if (aggregate is null) return;
+        if (node.Operator == "+"
+            && (ExpressionTypes.BuiltInBaseName(left, analysis) == "String"
+                || ExpressionTypes.BuiltInBaseName(right, analysis) == "String"))
+            return;
+        diagnostics.Add(Refuse(
+            $"`{left.Type.Format()} {node.Operator} {right.Type.Format()}`",
+            $"`{node.Operator}` takes scalar operands, and `{aggregate.Type.Format()}` is not one",
+            node.Location));
     }
 
     private static void CheckRoundedDivision(

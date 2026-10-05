@@ -3089,11 +3089,19 @@ judged as on any `String`: `s.all(c => c != " ")` compares two strings, and
 an entry with two fields: `Key`, of type `K`, and `Value`, of type `V`. A member
 on an entry is judged as on any value of its type, so `kv.Key.length` is legal
 over a `Map<String, Integer>` and `kv.keys` is `TRULIC2122`. An entry is not
-orderable (§3.9.6) and takes no relational operator. An entry declares no
-variants, so a variant arm over one is `TRULIC2100`; match `kv.Value` instead.
-No declaration can write the type `Entry<K, V>`, and no expression builds an
-entry, so a field, a parameter or a return type takes a value read from one.
-A module can still declare its own type named `Entry`. `kv.text` renders
+orderable (§3.9.6) and takes no relational operator, and arithmetic over an
+entry is `TRULIC2117`. An entry declares no variants, so a variant arm over one
+is `TRULIC2100`; match `kv.Value` instead. A user function takes the element
+too: `s.any(c => c.IsA())` and `m.any(kv => kv.Key.IsA())` call `IsA` on a
+`String`.
+
+The type has no spelling yet (#1126 decides one). So a field, a parameter, a
+return type, a `let` annotation and a type argument cannot hold an entry, and
+no expression builds one. A function therefore cannot take or return an entry,
+an `Option` of one or a `List` of them; it reads `kv.Key` or `kv.Value` inside
+the walk and returns that. A diagnostic names the type as `Entry<K, V>` to say
+what the binder found, and that name does not resolve in a declaration. A
+module can still declare its own type named `Entry`. `kv.text` renders
 `key: value`, as a map renders each entry.
 
 ```trulic emit

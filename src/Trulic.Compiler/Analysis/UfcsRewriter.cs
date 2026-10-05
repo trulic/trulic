@@ -1576,7 +1576,7 @@ internal static class UfcsRewriter
                         // { … }`, #602). An unresolvable
                         // binding is bound to the opaque sentinel, never left
                         // bound to an outer (shadowed) type.
-                        var armScope = ArmScope(scope, arm.Pattern, domain);
+                        var armScope = ArmScope(scope, arm.Pattern, domain, subjectType);
                         try
                         {
                             return arm with
@@ -1832,9 +1832,10 @@ internal static class UfcsRewriter
     /// that is the vocabulary this rewrite works in and because the declared
     /// name is what a match must resolve: an element typed
     /// <c>type Level: Status</c> resolves to <c>Status</c> through the alias
-    /// chain in the one place that already does it (#620). The receiver must be
-    /// a one-argument generic; a <c>Map</c> hands its lambda a pair rather than
-    /// an element, so it declines rather than guess.</para>
+    /// chain in the one place that already does it (#620). The binder's
+    /// <see cref="IntrinsicCallSignatures.ResolveCollectionReceiver"/> gives
+    /// it, so a <c>Map</c> hands an entry and a <c>String</c> a
+    /// <c>String</c> here as in analysis.</para>
     /// </remarks>
     private static (int Index, IReadOnlyList<TypeRef> Parameters) CallbackParameterTypes(
         CallExpr call,
@@ -1844,15 +1845,29 @@ internal static class UfcsRewriter
     {
         var none = (-1, (IReadOnlyList<TypeRef>)Array.Empty<TypeRef>());
 
-        if (call.Target is not MemberAccessExpr member) return none;
+        // A receiver rooted in a value and one on a declaration's path are the
+        // same member path to the binder (#1036), so both type the callback.
+        if (_moduleAnalysis is null
+            || ExpressionTypes.ResolveMemberPath(
+                    call.Target,
+                    scope.ToDictionary(pair => pair.Key, pair => pair.Value.Name, StringComparer.Ordinal),
+                    scope,
+                    _moduleAnalysis) is not { } member)
+            return none;
         if (IntrinsicCallSignatures.CollectionOperation(member.MemberName) is not { } contract)
             return none;
         if (!IntrinsicCallSignatures.Accepts(contract, call.Arguments.Count)) return none;
         if (contract.CallbackKind == CollectionCallbackKind.None) return none;
 
-        var receiver = TryResolveExprType(member.Object, scope, functionsByName, typeFieldsByName);
-        if (receiver is not { TypeArgs.Count: 1 }) return none;
-        var element = receiver.TypeArgs[0];
+        // The element is the binder's (#1103): a list's element, a map's
+        // entry and a string's one-code-point `String`, from the one owner
+        // that types a callback parameter for analysis too.
+        if (_moduleAnalysis is null
+            || ResolveOwnedType(member.Object, scope).Type is not { } receiver
+            || IntrinsicCallSignatures.ResolveCollectionReceiver(contract, receiver, _moduleAnalysis)
+                is not { Element: { } boundElement })
+            return none;
+        var element = boundElement.Type;
 
         return contract.CallbackKind switch
         {
@@ -2202,6 +2217,13 @@ internal static class UfcsRewriter
     {
         if (objectType is null)
             return null;
+
+        // A map's entry (#1103), asked of the binder so a module's own `Entry`
+        // keeps its fields.
+        if (_moduleAnalysis?.BindType(objectType) is { } boundObject
+            && _moduleAnalysis.ResolveBaseType(boundObject)?.Base is { } objectBase
+            && MapEntry.FieldOf(objectBase, memberName) is { } entryField)
+            return entryField.Type;
 
         if (_fieldsByTypeRef is not null
             && _fieldsByTypeRef.TryGetValue(objectType, out var ownFields))
@@ -2824,7 +2846,8 @@ internal static class UfcsRewriter
     /// <paramref name="scope"/> itself when the pattern binds nothing.
     /// </summary>
     private static Dictionary<string, TypeRef> ArmScope(
-        Dictionary<string, TypeRef> scope, AstNode pattern, VariantSubjectDomain? domain)
+        Dictionary<string, TypeRef> scope, AstNode pattern, VariantSubjectDomain? domain,
+        TypeRef? subjectType = null)
     {
         var bindsAnything = false;
         foreach (var _ in Binding.ExpressionTypes.ArmBoundNames(pattern))
@@ -2884,7 +2907,9 @@ internal static class UfcsRewriter
             // `Some(x)` is its own node, not a call over `Some`, and this is the
             // third switch over what an arm binds. Its payload type is the
             // subject's type argument, which `MatchArmSubsumption.VariantName`
-            // does not answer for the kind, so the binding takes the sentinel.
+            // does not answer for the kind, so `BinderType` reads it off the
+            // subject's type; a subject with no type leaves the sentinel. So
+            // `Some(e)` over `m.min(f)` binds an entry (#1103).
             // The top-level binder is spelled out rather than left to
             // `BindNested`: that routes through `ArmBoundNames`, which reads a
             // bare `IdentifierExpr` as a pattern that binds nothing, so
@@ -2892,8 +2917,10 @@ internal static class UfcsRewriter
             // enclosing scope, which is the silent under-typing this reader
             // exists to avoid.
             case SomeExpr some:
-                if (some.Value is IdentifierExpr bound) Bind(bound.Name, null);
-                else BindNested(some.Value, null);
+                if (some.Value is IdentifierExpr bound) Bind(bound.Name, BinderType(some, subjectType, bound.Name));
+                else BindNested(some.Value, subjectType is { Name: "Option", TypeArgs.Count: 1 } option
+                    ? option.TypeArgs[0]
+                    : null);
                 break;
         }
         return armScope;
