@@ -1601,6 +1601,7 @@ internal sealed class ModuleAnalysis
     {
         var resolved = ResolveBaseType(type);
         if (resolved is null) return null;
+        if (MapEntry.FieldOf(resolved.Base, memberName) is { } entryField) return entryField;
         var declaration = DeclarationOf(resolved.Base);
         if (declaration is null) return null;
         var (fields, typeParameters) = declaration.Declaration switch

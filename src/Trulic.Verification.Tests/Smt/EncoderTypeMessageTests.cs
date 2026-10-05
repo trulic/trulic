@@ -53,16 +53,31 @@ public sealed class EncoderTypeMessageTests : IDisposable
         Assert.Equal("expected boolean operand, got Integer", error.Message);
     }
 
+    /// <summary>
+    /// Arithmetic over two lists never reaches the encoder: analysis refuses
+    /// it (#1103), so the proof is not run.
+    /// </summary>
+    [Fact]
+    public void ListArithmetic_IsRefusedBeforeTheProof()
+    {
+        var analysis = Analyze(Source("+"));
+
+        var refusal = Assert.Single(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.UndefinedScalarArithmetic, refusal.Code);
+        Assert.Equal(
+            "`List<Integer> + List<Integer>` is not an operation this language defines. "
+            + "`+` takes scalar operands, and `List<Integer>` is not one.",
+            refusal.Message);
+    }
+
     [Theory]
-    [InlineData("+", "expected arithmetic operand, got List")]
     [InlineData("&&", "expected boolean operand, got List")]
     public void ListResults_ReportTheProductionDiagnosticInTrulicVocabulary(
         string @operator,
         string encoderMessage)
     {
         var source = Source(@operator);
-        var module = TrulicParser.Parse(source);
-        var analysis = SemanticAnalyzer.Analyze([module]);
+        var analysis = Analyze(source);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
 
         File.WriteAllText(Path.Combine(_tempDir, "module.trulic"), source);
@@ -98,6 +113,9 @@ public sealed class EncoderTypeMessageTests : IDisposable
                 Assert.Equal("encoder could not translate construct: " + encoderMessage, result.Message);
             });
     }
+
+    private static AnalysisResult Analyze(string source) =>
+        SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
 
     private static string Source(string @operator) => $$"""
         module Test.EncoderType

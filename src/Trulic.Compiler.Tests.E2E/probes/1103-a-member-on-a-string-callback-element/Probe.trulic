@@ -1,10 +1,9 @@
 module Probe
 
 rationale {
-  A callback over a `String` gets a character, a host value no Trulic type
-  names, and a member on it passes analysis. The host refuses `keys` on a
-  `char` (CS1061). #1098 refuses a fixed list of members on a `String`; `any`
-  and its siblings stay outside it (#1103).
+  A callback over a `String` gets a one-code-point `String` (#1103), so a
+  member on it is judged as on any `String`: a `String` carries no `keys`
+  (TRULIC2122).
 }
 
 pure Use(s: String): Boolean

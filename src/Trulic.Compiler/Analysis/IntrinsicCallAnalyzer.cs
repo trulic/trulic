@@ -435,7 +435,7 @@ public static class IntrinsicCallAnalyzer
         string? message = null;
         if (receiver?.Element is not { } element)
         {
-            message = "`sort` with a collation requires a `List` receiver.";
+            message = "`sort` with a collation requires a `List` or a `Map` receiver.";
         }
         else if (attempt.Arguments[0] is not LambdaExpr selector
                  || ExpressionTypes.CollectionLambdaResult(selector, element, site, analysis) is not { } result

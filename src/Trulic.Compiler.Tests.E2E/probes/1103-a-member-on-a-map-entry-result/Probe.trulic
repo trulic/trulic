@@ -1,10 +1,9 @@
 module Probe
 
 rationale {
-  `min` over a `Map` gives an optional host entry, which no Trulic type names,
-  and a member on it passes analysis. The host refuses `keys` on it (CS1061).
-  #1098 refuses a fixed list of members on a `Map`; `min` and its siblings
-  stay outside it (#1103).
+  `min` over a `Map` gives an `Option` of an `Entry<K, V>` (#1103), so a
+  member on it is judged as on any `Option`: an `Option` carries no `keys`
+  (TRULIC2122).
 }
 
 pure Use(m: Map<String, Integer>): Boolean

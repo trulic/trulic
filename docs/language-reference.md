@@ -1344,11 +1344,15 @@ is no `String - String`. Every other governed name — `Boolean`, `Bytes`,
 `DayOfWeek`, `Uuid` and `Zone` — carries `==` and `!=` alone. Any other
 operator over two of these names is `TRULIC2117`: a `Uuid` is an identifier
 and has no order, whatever the host defines over a `Guid`, and `Decimal / Uuid`
-names no operation. A temporal operand is `TRULIC2107`'s question, `String + T`
-is `TRULIC2106`'s and a mismatched equality is `TRULIC2116`'s, so one fault
-keeps one cause. `ScalarArithmeticGridTests` crosses every non-temporal
-governed pair against every operator; `TemporalArithmeticGridTests` holds the
-rest, and the two grids partition the vocabulary.
+names no operation. Arithmetic over a `List`, an `Option`, a `Map`, a `Result`
+or a map's entry (§3.12) is `TRULIC2117` too: `+`, `-`, `*`, `/`, `%` and a
+negation take scalar operands. A temporal operand is `TRULIC2107`'s question,
+`String + T` is `TRULIC2106`'s and a mismatched equality is `TRULIC2116`'s, so
+one fault keeps one cause. `ScalarArithmeticGridTests` crosses every
+non-temporal governed pair against every operator; `TemporalArithmeticGridTests`
+holds the rest, and the two grids partition the vocabulary.
+`AggregateArithmeticGridTests` crosses each aggregate with each operator, each
+partner and both operand orders.
 
 There is no `float` / `double`. `Decimal` is the only fractional type, because
 IEEE 754 cannot be soundly encoded against the narrow SMT tier — admitting it
@@ -2946,9 +2950,9 @@ copy with one key replaced or inserted, and `keys`/`values` read it back as a
 order, so a key and its value stay aligned when read as two projections.
 
 A map's key test is `containsKey`. `contains` is the ELEMENT test, and a map's
-element is an ENTRY, which no Trulic type names, so a `Map` does not carry
-`contains`: `m.contains(k)` is **`TRULIC2122`**, and the message names the
-migration to `containsKey` (#1099).
+element is an `Entry<K, V>` (§3.12), which no expression builds, so a `Map`
+does not carry `contains`: `m.contains(k)` is **`TRULIC2122`**, and the message
+names the migration to `containsKey` (#1099).
 
 Every map key and every one-argument `sort` selector result must be orderable.
 Built-in runtime scalars are orderable except
@@ -2956,7 +2960,8 @@ Built-in runtime scalars are orderable except
 `ExternFault` are also orderless. A shape orders its fields lexicographically
 in declaration order. A union orders its variants in declaration order, then
 its payload fields recursively. Every nested field must be orderable. Entities,
-traits, `List`, `Option`, `Map`, and `Result` are not orderable. Analysis reports
+traits, `List`, `Option`, `Map`, a map's `Entry` (§3.12), and `Result` are not
+orderable. Analysis reports
 TRULIC2125 at the map key or the `sort`, `min` or `max` selector and names the
 first unsupported leaf. A generic type is judged with its concrete arguments; a bare type
 parameter has no ordering constraint and is refused. A map literal accepts a
@@ -3133,37 +3138,76 @@ An alias is judged by the type it refines, and the intrinsic refusal names both
 
 **The sequence members reach past `List`.** Almost every member the table below
 gives to all three of `List`, `Map` and `String` walks a sequence, and it works
-on the latter two because a string is a sequence of code units and a map a
-sequence of entries. `length` is the one exception: it COUNTS a sequence into an
-`Integer` rather than walking one. `take`, `drop` and `reverse` are the other
-exceptions on a `String`: each gives a `String`, counted in code points as
-`length` counts it, so `"UTC".take(1)` is `"U"`. What any other walk hands back
-on those two receivers is **a host sequence, not a Trulic value**: `m.filter(p)`
-yields a sequence of entries, and no Trulic type names it, so such a result can
-be bound with `let` and passed on but cannot be declared as a field, a parameter
-or a return type. Reach for them on a `List`, whose results this language can
-name.
+on the latter two because a string is a sequence of code points and a map a
+sequence of entries, in ascending key order. `length` is the one exception: it
+COUNTS a sequence into an `Integer` rather than walking one. `take`, `drop` and
+`reverse` on a `String` each give a `String`, counted in code points as `length`
+counts it, so `"UTC".take(1)` is `"U"`. On a `Map`, `filter`, `sort`, `take`
+and `drop` give a `List` of entries, `min` and `max` give an `Option` of an
+entry, and `reduce` gives an entry.
 
-**And a callback over one of them has no Trulic value to match on.** A
-`Map` hands its lambda an ENTRY, which the paragraph above says no Trulic
-type names, so a `match` over that parameter answers to no union: a variant
-arm there is refused with **`TRULIC2124`** (error, non-overridable), naming
-the parameter and pointing at `keys()` and `values()`. Those two DO hand a
-callback a Trulic value, so `m.values().any(s => match s { ... })` types its
-parameter, qualifies its arms and runs. A `List` callback types from the
-element and was never in question. The sibling code `TRULIC2100` covers a
-variant a subject’s union does not declare; this one covers a subject with
-no union at all.
+**A string's element is a one-code-point `String`.** A callback over a `String`
+receives each code point as a `String` of length 1, so a surrogate pair is one
+element and `s.count(c => true)` equals `s.length`. A member on the element is
+judged as on any `String`: `s.all(c => c != " ")` compares two strings, and
+`s.any(c => c.keys.length > 0)` is `TRULIC2122`.
 
-**`TRULIC2122` refuses ten of these members.** On a `String` it refuses `head`,
-`firstOrNone`, `filter`, `sort`, `map`, `min` and `max`; on a `Map`, `head`,
-`firstOrNone` and `reverse`, on a value and on a path. Each one gives a
-character, an entry or a host sequence of them, or hands a character to its
-callback. A `Map` takes no `contains` either, because its argument would be an
-entry (#1099). The other walks on those two receivers still give a host value or hand
-the callback one, as the paragraphs above say (#1103 records the gap). Over a
-`List`, `head` and `firstOrNone` give an `Option` of the element, so the member
-after one is judged over that `Option`.
+**A map's element is an `Entry<K, V>`.** A callback over a `Map<K, V>` receives
+an entry with two fields: `Key`, of type `K`, and `Value`, of type `V`. A member
+on an entry is judged as on any value of its type, so `kv.Key.length` is legal
+over a `Map<String, Integer>` and `kv.keys` is `TRULIC2122`. An intrinsic member on
+an entry's field, such as `kv.Value.length` over a `Map<String, Integer>`, is
+not judged yet and reaches the host compiler (#1133). An entry is not
+orderable (§3.9.6) and takes no relational operator, and arithmetic over an
+entry, a negation included, is `TRULIC2117`. An entry declares no variants, so a variant arm over one
+is `TRULIC2100`; match `kv.Value` instead. A user function takes the element
+too: `s.any(c => c.IsA())` and `m.any(kv => kv.Key.IsA())` call `IsA` on a
+`String`.
+
+The type has no spelling yet (#1126 decides one). So a field, a parameter, a
+return type, a `let` annotation and a type argument cannot hold an entry, and
+no expression builds one. A function therefore cannot take or return an entry,
+an `Option` of one or a `List` of them; it reads `kv.Key` or `kv.Value` inside
+the walk and returns that. A diagnostic names the type as `Entry<K, V>` to say
+what the binder found, and that name does not resolve in a declaration. A
+module can still declare or import its own type named `Entry`, and the walks of
+that module keep the built-in entry: `kv.Key` is the map's key, whatever fields
+the module's own `Entry` declares. `kv.text` renders
+`key: value`, as a map renders each entry.
+
+```trulic emit
+module Docs.MapEntries
+
+/// The key of the largest value, or "" for an empty map.
+pure Largest(m: Map<String, Integer>): String
+  verify "the key of the largest value" {
+    (Map<String, Integer> { "a": 3, "b": 7 }) == "b"
+  }
+  verify "an empty map" {
+    (Map<String, Integer> { }) == ""
+  }
+{
+  return match m.max(kv => kv.Value) {
+    Some(kv) => kv.Key
+    None => ""
+  };
+}
+```
+
+**A callback over an untyped receiver has no Trulic value to match on.** When
+no rule types the receiver of a call, its callback parameter has no type, so
+a `match` over that parameter answers to no union: a variant arm there is
+refused with **`TRULIC2124`** (error, non-overridable), naming the parameter.
+The sibling code `TRULIC2100` covers a subject whose type declares no such
+variant, an entry included.
+
+**`TRULIC2122` refuses ten of these members** (Decision #1098). On a `String` it
+refuses `head`, `firstOrNone`, `filter`, `sort`, `map`, `min` and `max`; on a
+`Map`, `head`, `firstOrNone` and `reverse`, on a value and on a path. A `Map`
+takes no `contains` either, because its argument would be an entry, which no
+expression builds; test a key with `containsKey` (#1099). Over a `List`, `head`
+and `firstOrNone` give an `Option` of the element, so the member after one is
+judged over that `Option`.
 
 <!-- BEGIN GENERATED: intrinsic-members (IntrinsicReferenceTableTests) -->
 
@@ -3181,11 +3225,11 @@ after one is judged over that `Option`.
 | `count` | List / Map / String | Number of elements matching a predicate → `Integer` |
 | `daysUntil` | Date | The count of calendar days from the receiver to the argument → `Integer`; total and exact, negative when the argument is earlier, and the proof tier discharges it (ADR-0029) |
 | `distinct` | List | Keep the first of each element under declared equality (§3.7.5), in first-occurrence order → `List<T>`; written `x.distinct()` |
-| `drop` | Bytes / List / Map / String | Every element, or byte, after the first `n` → the receiver's own type for a `List`, a `Bytes` and a `String` (counted in code points), a host sequence for a `Map`; total — a count past the length keeps none, a non-positive one keeps all |
+| `drop` | Bytes / List / Map / String | Every element, or byte, after the first `n` → the receiver's own type for a `List`, a `Bytes` and a `String` (counted in code points), a `List` of entries for a `Map`; total — a count past the length keeps none, a non-positive one keeps all |
 | `endsWith` | String | Ordinal suffix test → `Boolean`; an empty suffix matches (§3.1.2) |
 | `every` | List / Map / String | Alias of `all` |
 | `exists` | List / Map / String | Alias of `any` |
-| `filter` | List / Map | Keep elements matching a predicate → a sequence |
+| `filter` | List / Map | Keep elements matching a predicate → `List<T>`, or a `List` of entries over a `Map` |
 | `firstOrNone` | List | Alias of `head` |
 | `flatten` | List | Collapse exactly one level in outer-then-inner order → `List<T>`; terminates by the finite outer and inner lengths |
 | `fold` | List / Map / String | Left fold with a seed → scalar |
@@ -3196,22 +3240,22 @@ after one is judged over that `Option`.
 | `keys` | Map | The keys, in ascending key order → `List<K>`; string keys by code point (§3.1.2) |
 | `last` | List | Final element → `Option<T>`; an empty list returns `None` |
 | `length` | Bytes / List / Map / String | Code-point count (String, §3.1.2) / element count (List) / entry count (Map) / byte count (Bytes) → `Integer`; written `x.length` or `x.length()` |
-| `map` | List / Map | Transform each element → a sequence of results |
-| `max` | List / Map | The first element with the highest key → `Option<T>` over a `List`, a host optional over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
-| `min` | List / Map | The first element with the lowest key → `Option<T>` over a `List`, a host optional over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
+| `map` | List / Map | Transform each element → `List<R>` of the results |
+| `max` | List / Map | The first element with the highest key → `Option<T>` over a `List`, an `Option` of an entry over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
+| `min` | List / Map | The first element with the lowest key → `Option<T>` over a `List`, an `Option` of an entry over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
 | `plus` | Date / DateTime | The calendar day a `CalendarDuration` shifts the receiver to → the receiver's own type; months first and days after, and it REJECTS `NoSuchDayInMonth` when the shifted month is shorter than the day the receiver names (ADR-0029) |
 | `plusClamping` | Date / DateTime | The same shift with a missing day taken back to the last day the shifted month has → the receiver's own type; total, so 31 January plus one month is 28 or 29 February (ADR-0029) |
-| `reduce` | List / Map / String | Left fold without a seed → scalar |
+| `reduce` | List / Map / String | Left fold without a seed → an element (an entry over a `Map`) |
 | `remove` | Map | Remove a key from a new map; an absent key returns an equal map and remaining keys keep ascending order |
 | `reverse` | Bytes / List / String | Elements, or bytes, in the opposite order → the receiver's own type (a `String` counted in code points); composes with `sort` for descending rank, which a negated key cannot give a `String` or `Date` |
 | `set` | List / Map | Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts |
 | `slice` | String | At most `count` code points from `start` → `String`; both bounds clamp (§3.1.2) |
 | `some` | List / Map / String | Alias of `any` |
-| `sort` | List / Map | Stable ascending order by a key selector → a sequence; string keys by code point, while `sort(key, Collation)` uses the supplied linguistic order (§3.1.2, ADR-0034) |
+| `sort` | List / Map | Stable ascending order by a key selector → `List<T>`, or a `List` of entries over a `Map`; string keys by code point, while `sort(key, Collation)` uses the supplied linguistic order (§3.1.2, ADR-0034) |
 | `split` | String | Split on an ordinal separator; keeps empty parts (§3.1.2). The result is a host string array, which no `List<String>` slot accepts — bind it with `let` or index it (§3.1.2) |
 | `startsWith` | String | Ordinal prefix test → `Boolean`; an empty prefix matches (§3.1.2) |
 | `sum` | List / Map / String | Total of a numeric selector → `Integer` for a whole-number selector, `Decimal` for a decimal one; an empty sequence totals to zero, and an `Integer` total overflows as `Integer` arithmetic does (§3.11) |
-| `take` | Bytes / List / Map / String | First `n` elements, or bytes → the receiver's own type for a `List`, a `Bytes` and a `String` (counted in code points), a host sequence for a `Map`; total — a count past the length keeps all of it, a non-positive one keeps none |
+| `take` | Bytes / List / Map / String | First `n` elements, or bytes → the receiver's own type for a `List`, a `Bytes` and a `String` (counted in code points), a `List` of entries for a `Map`; total — a count past the length keeps all of it, a non-positive one keeps none |
 | `text` | Any value | Invariant rendering → `String`, a function of the value alone (§3.1.2); written `x.text` or `x.text()` |
 | `toLower` | String | Lowercase mapping under an explicit `Locale` → `String`; a case mapping, not a case fold (§3.1.2) |
 | `toUpper` | String | Uppercase mapping under an explicit `Locale` → `String`; a case mapping, not a case fold (§3.1.2) |
@@ -3257,7 +3301,7 @@ sequence or none of it, and a non-positive count keeps none or all. Neither can
 produce a defect, so both fit the termination argument above with no new proof
 obligation. §3.12's table is the authority on which receivers carry them; on a
 `List`, a `Bytes` and a `String` the result is the receiver's own type, and on a
-`Map` it is a host sequence that no Trulic type names, which §3.12 states.
+`Map` it is a `List` of entries, which §3.12 states.
 
 ## 3.14 Projections (Verified Read Models)
 

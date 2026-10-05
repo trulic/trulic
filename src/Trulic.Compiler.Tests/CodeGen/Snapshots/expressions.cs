@@ -73,7 +73,7 @@ public static class ExprSnapshotFunctions
     public static global::Trulic.Runtime.TrulicList<int> Incr(this global::Trulic.Runtime.TrulicList<int> items)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "items", items);
-        return global::Trulic.Runtime.TrulicList.From(items.Select(x => checked(x + 1)));
+        return global::Trulic.Runtime.TrulicList.From(global::Trulic.Runtime.TrulicSequence.Elements(items).Select(x => checked(x + 1)));
     }
 
 }

@@ -329,7 +329,7 @@ public class GateProvenanceAuditTests
         var expected = new SortedDictionary<GateProvenance, int>
         {
             [GateProvenance.NoClaim] = 74,
-            [GateProvenance.Derived] = 36,
+            [GateProvenance.Derived] = 37,
             [GateProvenance.Closed] = 20,
             [GateProvenance.StatedUnowned] = 23,
             [GateProvenance.Unowned] = 27,
@@ -518,7 +518,7 @@ public class GateProvenanceAuditTests
             .GroupBy(row => row.Owner!.Reach)
             .ToDictionary(group => group.Key, group => group.Count());
 
-        Assert.Equal(28, unread.GetValueOrDefault(OwnerReach.Resolved));
+        Assert.Equal(29, unread.GetValueOrDefault(OwnerReach.Resolved));
         Assert.Equal(25, unread.GetValueOrDefault(OwnerReach.Filled));
     }
 

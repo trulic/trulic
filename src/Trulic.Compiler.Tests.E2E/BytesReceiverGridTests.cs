@@ -1042,14 +1042,8 @@ public sealed class BytesReceiverGridTests
         "parameter", "let", "field", "call-result", "alias-chain", "check-clause",
         "lambda-parameter", "index", "let-over-index", "field-over-index", "if-result",
         "match-result", "table-result", "with-result", "qualified-name",
-    ];
-
-    /// <summary>The provenance roots the binder does not type. Baselined, not
-    /// accepted: each cell asserts the emitted C# does NOT compile, so closing
-    /// #810 for a form turns its cell red and moves it to the list above.
-    /// </summary>
-    public static readonly string[] UntypedProvenances =
-    [
+        // A `Some(x)` arm over a subject the binder types, a field here
+        // (#1103).
         "arm-binding",
     ];
 
@@ -1065,27 +1059,18 @@ public sealed class BytesReceiverGridTests
         return data;
     }
 
-    public static TheoryData<string> UntypedProvenanceCells()
-    {
-        var data = new TheoryData<string>();
-        foreach (var name in UntypedProvenances) data.Add(name);
-        return data;
-    }
-
     /// <summary>
-    /// Both halves of the axis, and nothing between them: every form this grid
-    /// names has a fixture, and a form named twice would be classified twice.
-    /// A provenance added to either list with no fixture fails here rather
-    /// than passing silently in whichever half it was put.
+    /// The whole axis: every form this grid names has a fixture, and a form
+    /// named twice would be classified twice. A provenance added with no
+    /// fixture fails here rather than passing silently.
     /// </summary>
     [Fact]
     public void TheProvenanceAxis_ClassifiesEveryFormItCarries()
     {
-        var all = TypedProvenances.Concat(UntypedProvenances).ToList();
+        var all = TypedProvenances.ToList();
 
         Assert.Equal(all.Count, all.Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(15, TypedProvenances.Length);
-        Assert.Single(UntypedProvenances);
+        Assert.Equal(16, TypedProvenances.Length);
         foreach (var provenance in all) Assert.NotNull(ProvenanceFixture(provenance));
     }
 
@@ -1099,22 +1084,6 @@ public sealed class BytesReceiverGridTests
             SemanticAnalyzer.Analyze([module]).Diagnostics,
             d => d.Severity == DiagnosticSeverity.Error);
         CompileOrFail(module, $"A `{provenance}` receiver's member does not compile");
-    }
-
-    [Theory]
-    [MemberData(nameof(UntypedProvenanceCells))]
-    public void AReceiverTheBinderDoesNotType_IsBaselinedAgainstItsOwnIssue(string provenance)
-    {
-        var module = TrulicParser.Parse(ProvenanceFixture(provenance));
-        var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;
-
-        Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        Assert.DoesNotContain(
-            diagnostics, d => d.Code == DiagnosticCodes.BytesMemberReceiver);
-        Assert.False(
-            Compiles(module),
-            $"A `{provenance}` receiver now compiles. Issue #{EmitterFallthroughIssue} is "
-            + "closed for this form: move it to `TypedProvenances`.");
     }
 
     /// <summary>One module per provenance, each spelling a member of a byte

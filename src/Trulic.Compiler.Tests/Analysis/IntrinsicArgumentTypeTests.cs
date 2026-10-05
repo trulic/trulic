@@ -363,7 +363,7 @@ public sealed class IntrinsicArgumentTypeTests
         Assert.Equal(DiagnosticCodes.IntrinsicMemberReceiver, diagnostic.Code);
         Assert.Equal(
             "'contains' is not a member of 'Map'. 'Map' carries all, any, containsKey, count, drop, every "
-            + "and 18 more (the reference lists them). A map's entry has no Trulic type, so a map takes no "
+            + "and 18 more (the reference lists them). A map's element is an entry, which no expression builds, so a map takes no "
             + "'contains'; test a key with 'containsKey'.",
             diagnostic.Message);
     }

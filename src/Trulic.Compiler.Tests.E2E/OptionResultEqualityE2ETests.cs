@@ -38,8 +38,10 @@ public sealed class OptionResultEqualityE2ETests
     /// <summary>
     /// Each (receiver kind, member) the receiver table admits, except the
     /// cells whose <c>Option</c> holds a map ENTRY: <c>min</c> and <c>max</c>
-    /// over a <c>Map</c>. No Trulic type names an entry yet, so no
-    /// <c>Some(…)</c> can equal one (#1103, which types the entry).
+    /// over a <c>Map</c>. No expression builds an entry and no literal spells
+    /// one, so the grid has no payload for them;
+    /// <see cref="AMapEntryOption_ComparedWithSomeOfAWalkedEntry_CompilesAndRuns"/>
+    /// compares them with <c>Some(kv)</c> inside a walk.
     /// </summary>
     internal static IReadOnlyList<(string Kind, string Member)> Cells() =>
     [
@@ -287,6 +289,32 @@ public sealed class OptionResultEqualityE2ETests
             {
               let o: Option<Option<Integer>> = Some(xs.last);
               return o == Some(None) && Some(None) == o;
+            }
+            """);
+
+    /// <summary>
+    /// <c>min</c> and <c>max</c> over a <c>Map</c> give an <c>Option</c> of
+    /// an entry, and only a walk names an entry, so the one <c>Some(…)</c> of
+    /// an entry is <c>Some(kv)</c> inside a callback. It takes the entry's
+    /// host pair (#1125). The grid omits these cells for that reason.
+    /// </summary>
+    [Fact]
+    public void AMapEntryOption_ComparedWithSomeOfAWalkedEntry_CompilesAndRuns() =>
+        BuiltInHeadE2ETests.AssertEveryRowPasses(4, """
+            module Probe.EntryOption
+
+            pure Smallest(m: Map<String, Integer>): Boolean
+              verify "present" { (Map<String, Integer> { "a": 1, "b": 2 }) == true }
+              verify "absent" { (Map<String, Integer> { }) == false }
+            {
+              return m.any(kv => m.min(e => e.Value) == Some(kv) && Some(kv) == m.min(e => e.Value));
+            }
+
+            pure Empty(m: Map<String, Integer>): Boolean
+              verify "present" { (Map<String, Integer> { "a": 1 }) == false }
+              verify "absent" { (Map<String, Integer> { }) == true }
+            {
+              return m.max(e => e.Value) == None && None == m.min(e => e.Key.length);
             }
             """);
 }

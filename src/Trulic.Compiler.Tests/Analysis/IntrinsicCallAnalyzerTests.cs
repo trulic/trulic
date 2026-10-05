@@ -63,23 +63,36 @@ public sealed class IntrinsicCallAnalyzerTests
     }
 
     [Fact]
-    public void CollatedSort_OnAMap_IsTheCallContract()
+    public void CollatedSort_OnAMap_JudgesTheEntrySelector()
     {
         var diagnostic = Assert.Single(Errors("""
             module Test.MapCollatedSort
 
-            contextual Sort(values: Map<String, String>): Map<String, String>
+            contextual Sort(values: Map<String, String>): List<String>
               using [Collation]
-              verify "sample" { (Map<String, String> { }, "sv-SE") == Map<String, String> { } }
+              verify "sample" { (Map<String, String> { }, "sv-SE") == [] }
             {
-              return values.sort(value => value, Collation);
+              return values.sort(value => value, Collation).map(value => value.Key);
             }
             """));
 
         Assert.Equal("TRULIC2120", diagnostic.Code);
-        Assert.Equal("`sort` with a collation requires a `List` receiver.", diagnostic.Message);
+        Assert.Equal("`sort` with a collation requires a selector that returns `String`.", diagnostic.Message);
         Assert.Equal(new Ast.SourceLocation(7, 10), diagnostic.Location);
     }
+
+    [Fact]
+    public void CollatedSort_OnAMap_ByAStringField_IsClean() =>
+        Assert.Empty(Errors("""
+            module Test.MapCollatedSortClean
+
+            contextual Sort(values: Map<String, String>): List<String>
+              using [Collation]
+              verify "sample" { (Map<String, String> { }, "sv-SE") == [] }
+            {
+              return values.sort(value => value.Value, Collation).map(value => value.Key);
+            }
+            """));
 
     [Fact]
     public void Collation_CannotBeAnOrdinaryParameter()
