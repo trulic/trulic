@@ -82,7 +82,7 @@ public class GateProvenanceAuditTests
     /// newlines. One value, and it duplicates no key.
     /// </summary>
     private const string CensusDigest =
-        "06770ff5c674575b0c08355974d4e9b217395bceabd78f91949085be12dc3194";
+        "423797731c20509790df8d9b6028af6c5a74dc87493fa1f954c8e55962c1c847";
 
     /// <summary>
     /// Every test class has a row, and every row names a test class.
@@ -331,7 +331,7 @@ public class GateProvenanceAuditTests
             [GateProvenance.NoClaim] = 73,
             [GateProvenance.Derived] = 37,
             [GateProvenance.Closed] = 20,
-            [GateProvenance.StatedUnowned] = 22,
+            [GateProvenance.StatedUnowned] = 23,
             [GateProvenance.Unowned] = 27,
         };
 

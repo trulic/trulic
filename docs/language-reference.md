@@ -1344,12 +1344,14 @@ is no `String - String`. Every other governed name — `Boolean`, `Bytes`,
 operator over two of these names is `TRULIC2117`: a `Uuid` is an identifier
 and has no order, whatever the host defines over a `Guid`, and `Decimal / Uuid`
 names no operation. Arithmetic over a `List`, an `Option`, a `Map`, a `Result`
-or a map's entry (§3.12) is `TRULIC2117` too: `+`, `-`, `*`, `/` and `%` take
-scalar operands. A temporal operand is `TRULIC2107`'s question, `String + T`
-is `TRULIC2106`'s and a mismatched equality is `TRULIC2116`'s, so one fault
-keeps one cause. `ScalarArithmeticGridTests` crosses every non-temporal
-governed pair against every operator; `TemporalArithmeticGridTests` holds the
-rest, and the two grids partition the vocabulary.
+or a map's entry (§3.12) is `TRULIC2117` too: `+`, `-`, `*`, `/`, `%` and a
+negation take scalar operands. A temporal operand is `TRULIC2107`'s question,
+`String + T` is `TRULIC2106`'s and a mismatched equality is `TRULIC2116`'s, so
+one fault keeps one cause. `ScalarArithmeticGridTests` crosses every
+non-temporal governed pair against every operator; `TemporalArithmeticGridTests`
+holds the rest, and the two grids partition the vocabulary.
+`AggregateArithmeticGridTests` crosses each aggregate with each operator, each
+partner and both operand orders.
 
 There is no `float` / `double`. `Decimal` is the only fractional type, because
 IEEE 754 cannot be soundly encoded against the narrow SMT tier — admitting it
@@ -3150,7 +3152,7 @@ an entry with two fields: `Key`, of type `K`, and `Value`, of type `V`. A member
 on an entry is judged as on any value of its type, so `kv.Key.length` is legal
 over a `Map<String, Integer>` and `kv.keys` is `TRULIC2122`. An entry is not
 orderable (§3.9.6) and takes no relational operator, and arithmetic over an
-entry is `TRULIC2117`. An entry declares no variants, so a variant arm over one
+entry, a negation included, is `TRULIC2117`. An entry declares no variants, so a variant arm over one
 is `TRULIC2100`; match `kv.Value` instead. A user function takes the element
 too: `s.any(c => c.IsA())` and `m.any(kv => kv.Key.IsA())` call `IsA` on a
 `String`.
@@ -3161,7 +3163,9 @@ no expression builds one. A function therefore cannot take or return an entry,
 an `Option` of one or a `List` of them; it reads `kv.Key` or `kv.Value` inside
 the walk and returns that. A diagnostic names the type as `Entry<K, V>` to say
 what the binder found, and that name does not resolve in a declaration. A
-module can still declare its own type named `Entry`. `kv.text` renders
+module can still declare or import its own type named `Entry`, and the walks of
+that module keep the built-in entry: `kv.Key` is the map's key, whatever fields
+the module's own `Entry` declares. `kv.text` renders
 `key: value`, as a map renders each entry.
 
 ```trulic emit
@@ -4277,7 +4281,7 @@ match n {                      // n: Integer
 }
 ```
 
-It is refused with `TRULIC2131` (error, non-overridable), naming the pattern, the subject and its type. The rule reads a `match` arm, a `table` row, and a variant payload such as `W(Holder.Sample.Count)` over a `W(V: Integer)`. It fires only where the position's type is positively a built-in scalar or a shape or entity; an untyped subject, a type parameter, an `Option` payload and a comparison's operand stay with the host compiler. Two more subjects stay with the host compiler, because the declared-type resolver gives them no type ([#1108](https://github.com/trulic/trulic/issues/1108)): an alias whose base shape a selective import hides (`probes/1080-a-value-path-over-an-alias-of-a-hidden-shape`), and an intrinsic result such as `s.length` (`probes/1080-a-value-path-over-an-intrinsic-result`). To compare with a value, write an `if`.
+It is refused with `TRULIC2131` (error, non-overridable), naming the pattern, the subject and its type. The rule reads a `match` arm, a `table` row, a variant payload such as `W(Holder.Sample.Count)` over a `W(V: Integer)`, and an `Option` payload such as `Some(Holder.Sample.Count)` over an `Option<Integer>` (`probes/1080-a-value-path-in-an-option-payload`), at any depth: `S(Some(…))`, `Some(S(…))` and `Some(Some(…))` are judged too. The subject's type is the type the binder gives it, so an intrinsic result such as `s.length` is an `Integer` (`probes/1080-a-value-path-over-an-intrinsic-result`), and an alias is followed to its base even when a selective import hides the base (`probes/1080-a-value-path-over-an-alias-of-a-hidden-shape`). The message names the base. The rule fires only where the position's type is positively a built-in scalar or a shape or entity; an untyped subject, a type parameter, a generic type and a comparison's operand stay with the host compiler. A value path rooted at a declared example, at a position whose type is a union or an enum, is refused with the same code, because a value is not a variant: `Some(Holder.Sample.Count)` over an `Option<Status>`. A path rooted at a parameter or a `let` still reaches the host (#1130). A variant of another union in a `Some(…)` payload is `TRULIC2098`, as it is in a variant payload: `Some(Color.Red)` over an `Option<Status>`. A variant of the payload's own union is a pattern and runs, at the top level of an arm and in an `Option` payload alike: `Some(Status.Draft)` over an `Option<Status>` (`probes/1108-a-variant-in-an-option-payload`). A literal, a signed literal or a comparison in an `Option` payload typed by an alias runs too: `Some(3)` and `Some(-3)` over an `Option<Amount>`, where `type Amount: Integer`. A qualified enum member over an alias of the enum, such as `Channel.Web` over a `type Via: Channel` subject, runs at the top level of an arm; the bare spelling `Web` still reaches the host (#1130). A parameter named like a local union, such as `Status: Option<Status>`, still reaches the host (#1127, `probes/1108-a-parameter-named-like-a-local-union-over-an-option`). `PatternPositionGridTests` crosses each position with each kind of subject. To compare with a value, write an `if`.
 
 **A value from the wrong union.** The third face of the family is a variant used as a **value** where another union's type is required — an assignability question rather than a pattern one, so it carries its own code:
 

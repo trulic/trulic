@@ -831,7 +831,7 @@ internal static class ExpressionTypes
             ?? new Dictionary<string, BoundType>(StringComparer.Ordinal);
         foreach (var (name, type) in new[] { (outer.Parameter, accumulator), (inner.Parameter, element) })
         {
-            callbackScope[name] = type.Type.Name;
+            callbackScope[name] = ScopeName(type);
             callbackTypes[name] = type.Type;
             callbackBound[name] = type;
         }
