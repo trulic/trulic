@@ -686,7 +686,7 @@ public class RefusalCensusTests
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 148),
+                ("Verified", 152),
                 ("Failed", 4),
                 ("Refused", 4),
                 ("Unverified", 0),
