@@ -25,6 +25,7 @@ union ResultContract {
   Exact(TypeName: String)
   ReceiverResult
   OptionOfElement
+  OptionOfMapValue
   ListOfNestedElement
 }
 
@@ -677,5 +678,38 @@ pure ArgumentsOf(kind: String, member: String): ArgumentLookup
     ("Time", "add") => ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
     ("Duration", "add") => ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
     (_, _) => ArgumentLookup.Unknown
+  };
+}
+
+union ResultLookup {
+  Found(Value: ResultContract)
+  Unknown
+}
+
+/// The result of an intrinsic that takes an argument and no callback, keyed
+/// by the receiver kind and the member, where no named signature and no
+/// collection operation states one. A member a kind does not carry is Unknown.
+pure ResultOf(kind: String, member: String): ResultLookup
+  verify "every result the keyed rows state" {
+    ("String", "contains") == ResultLookup.Found(ResultContract.Exact("Boolean"))
+    ("String", "toLower") == ResultLookup.Found(ResultContract.Exact("String"))
+    ("String", "toUpper") == ResultLookup.Found(ResultContract.Exact("String"))
+    ("List", "contains") == ResultLookup.Found(ResultContract.Exact("Boolean"))
+    ("List", "get") == ResultLookup.Found(ResultContract.OptionOfElement)
+    ("Map", "containsKey") == ResultLookup.Found(ResultContract.Exact("Boolean"))
+    ("Map", "get") == ResultLookup.Found(ResultContract.OptionOfMapValue)
+    ("Map", "contains") == ResultLookup.Unknown
+    ("String", "get") == ResultLookup.Unknown
+  }
+{
+  return table (kind, member) {
+    ("String", "contains") => ResultLookup.Found(ResultContract.Exact("Boolean"))
+    ("String", "toLower") => ResultLookup.Found(ResultContract.Exact("String"))
+    ("String", "toUpper") => ResultLookup.Found(ResultContract.Exact("String"))
+    ("List", "contains") => ResultLookup.Found(ResultContract.Exact("Boolean"))
+    ("List", "get") => ResultLookup.Found(ResultContract.OptionOfElement)
+    ("Map", "containsKey") => ResultLookup.Found(ResultContract.Exact("Boolean"))
+    ("Map", "get") => ResultLookup.Found(ResultContract.OptionOfMapValue)
+    (_, _) => ResultLookup.Unknown
   };
 }

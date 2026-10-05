@@ -24,6 +24,7 @@ internal enum IntrinsicResultKind
     Exact,
     Receiver,
     OptionOfElement,
+    OptionOfMapValue,
     ListOfNestedElement,
 }
 
@@ -150,6 +151,8 @@ internal static class IntrinsicCallSignatures
             IntrinsicResultKind.Receiver => analysis.Relocate(receiver.Base, location),
             IntrinsicResultKind.OptionOfElement when receiver.Element is { } element =>
                 analysis.BuiltInType("Option", [element], location),
+            IntrinsicResultKind.OptionOfMapValue when receiver.MapValue is { } value =>
+                analysis.BuiltInType("Option", [value], location),
             IntrinsicResultKind.ListOfNestedElement when receiver.NestedElement is { } element =>
                 analysis.BuiltInType("List", [element], location),
             _ => null,
@@ -247,6 +250,40 @@ internal static class IntrinsicCallSignatures
                 ? found.Value.Select(FromPolicy).ToList()
                 : null;
 
+    /// <summary>
+    /// The result of calling <paramref name="member"/> with
+    /// <paramref name="arity"/> arguments on <paramref name="receiver"/>, from
+    /// the policy keyed by receiver kind and member (<c>ResultOf</c>), or null
+    /// when the policy states none there or the argument count is not the one
+    /// it states.
+    /// </summary>
+    public static BoundType? KeyedResult(
+        BoundType receiver, string member, int arity, SourceLocation location, ModuleAnalysis analysis)
+    {
+        if (analysis.ResolveBaseType(receiver)?.Base is not { Identity: BoundTypeIdentity.BuiltIn kind } baseType
+            || Policy.IntrinsicCallPolicyFunctions.ResultOf(kind.Name, member) is not
+                Policy.ResultLookup.Variants.Found found
+            || ArgumentsOf(kind.Name, member)?.Count != arity)
+            return null;
+        var list = BuiltInArguments(baseType, "List", 1);
+        var map = BuiltInArguments(baseType, "Map", 2);
+        return found.Value switch
+        {
+            Policy.ResultContract.Variants.Exact exact => analysis.BuiltInType(exact.TypeName, location),
+            Policy.ResultContract.Variants.OptionOfElement when list is not null =>
+                analysis.BuiltInType("Option", [list[0]], location),
+            Policy.ResultContract.Variants.OptionOfMapValue when map is not null =>
+                analysis.BuiltInType("Option", [map[1]], location),
+            _ => null,
+        };
+    }
+
+    /// <summary>Whether the keyed results state a result for
+    /// <paramref name="member"/> on some receiver kind.</summary>
+    public static bool HasKeyedResult(string member) =>
+        IntrinsicReceivers.JudgedKinds.Any(kind =>
+            Policy.IntrinsicCallPolicyFunctions.ResultOf(kind, member) is Policy.ResultLookup.Variants.Found);
+
     private static IntrinsicArgument FromPolicy(Policy.ArgumentContract argument) => argument switch
     {
         Policy.ArgumentContract.Variants.Exact exact => new IntrinsicArgument(IntrinsicArgumentKind.Exact, exact.TypeName),
@@ -321,6 +358,7 @@ internal static class IntrinsicCallSignatures
             Policy.ResultContract.Variants.Exact exact => (IntrinsicResultKind.Exact, exact.TypeName),
             Policy.ResultContract.Variants.ReceiverResult => (IntrinsicResultKind.Receiver, (string?)null),
             Policy.ResultContract.Variants.OptionOfElement => (IntrinsicResultKind.OptionOfElement, (string?)null),
+            Policy.ResultContract.Variants.OptionOfMapValue => (IntrinsicResultKind.OptionOfMapValue, (string?)null),
             Policy.ResultContract.Variants.ListOfNestedElement => (IntrinsicResultKind.ListOfNestedElement, (string?)null),
             _ => throw new InvalidOperationException("Unknown intrinsic result contract."),
         };

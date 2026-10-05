@@ -28,6 +28,7 @@
 - **`Exact`(TypeName: String)**
 - **`ReceiverResult`**
 - **`OptionOfElement`**
+- **`OptionOfMapValue`**
 - **`ListOfNestedElement`**
 
 ### `MutationContract`
@@ -89,6 +90,11 @@ for a `Map`.
 ### `ArgumentLookup`
 
 - **`Found`(Value: List<ArgumentContract>)**
+- **`Unknown`**
+
+### `ResultLookup`
+
+- **`Found`(Value: ResultContract)**
 - **`Unknown`**
 
 ## Shapes
@@ -211,4 +217,23 @@ kind does not carry, or one whose argument is a callback, is Unknown.
   - `("Map", "contains")` == ArgumentLookup.Unknown
   - `("List", "map")` == ArgumentLookup.Unknown
   - `("Bytes", "take")` == ArgumentLookup.Unknown
+
+### `pure ResultOf(kind: String, member: String): ResultLookup`
+
+The result of an intrinsic that takes an argument and no callback, keyed
+by the receiver kind and the member, where no named signature and no
+collection operation states one. A member a kind does not carry is Unknown.
+
+**Verified behaviors:**
+
+- **every result the keyed rows state** _[verified]_
+  - `("String", "contains")` == ResultLookup.Found(ResultContract.Exact("Boolean"))
+  - `("String", "toLower")` == ResultLookup.Found(ResultContract.Exact("String"))
+  - `("String", "toUpper")` == ResultLookup.Found(ResultContract.Exact("String"))
+  - `("List", "contains")` == ResultLookup.Found(ResultContract.Exact("Boolean"))
+  - `("List", "get")` == ResultLookup.Found(ResultContract.OptionOfElement)
+  - `("Map", "containsKey")` == ResultLookup.Found(ResultContract.Exact("Boolean"))
+  - `("Map", "get")` == ResultLookup.Found(ResultContract.OptionOfMapValue)
+  - `("Map", "contains")` == ResultLookup.Unknown
+  - `("String", "get")` == ResultLookup.Unknown
 

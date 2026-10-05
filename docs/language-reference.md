@@ -3003,6 +3003,8 @@ specifies both. They are listed here because this table is the whole intrinsic
 member vocabulary, not because they are collection operations. A member with
 arguments requires parentheses. The zero-argument projections accept the
 property and call spellings, except `distinct`, which requires `x.distinct()`.
+The two spellings give the same type, on a value and on a path, so a member
+after `xs.length()` is judged as after `xs.length`.
 A member written without parentheses that needs them is `TRULIC2120` on every
 receiver spelling, and the message names what the member takes: `xs.take`
 takes 1 argument, and `a.daysUntil` takes a `Date`.

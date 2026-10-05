@@ -28,7 +28,7 @@ public static class IntrinsicCallPolicyFunctions
         #line default
         #line default
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
-        #line 129 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 130 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         return name switch
         {
             "startsWith" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 0, SignatureLookup.Found(new IntrinsicSignature(Receiver: ReceiverContract.Exact("String"), Arguments: global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String")), Returns: ResultContract.Exact("Boolean"), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember("endsWith")))),
@@ -80,7 +80,7 @@ public static class IntrinsicCallPolicyFunctions
         #line default
         #line default
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
-        #line 429 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 430 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         return name switch
         {
             "add" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 0, CollectionOperationLookup.Found(new CollectionOperationContract(Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false))),
@@ -130,7 +130,7 @@ public static class IntrinsicCallPolicyFunctions
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
         #line default
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "arity", arity);
-        #line 610 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 611 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         return ((global::Trulic.Runtime.TrulicEquality.AreEqual(name, "sort")) && (global::Trulic.Runtime.TrulicEquality.AreEqual(arity, 2)));
         #line default
     }
@@ -180,7 +180,7 @@ public static class IntrinsicCallPolicyFunctions
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "kind", kind);
         #line default
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "member", member);
-        #line 653 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        #line 654 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
         return (kind, member) switch
         {
             ("String", "contains") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 0, ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("String")))),
@@ -209,6 +209,47 @@ public static class IntrinsicCallPolicyFunctions
             ("Time", "add") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 23, ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Duration")))),
             ("Duration", "add") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 24, ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<ArgumentContract>(ArgumentContract.Exact("Duration")))),
             (_, _) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 25, ArgumentLookup.Unknown),
+        };
+        #line default
+    }
+
+    /// <summary>
+    /// The result of an intrinsic that takes an argument and no callback, keyed
+    /// by the receiver kind and the member, where no named signature and no
+    /// collection operation states one. A member a kind does not carry is Unknown.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>Verified behavior:</strong></para>
+    /// <list type="bullet">
+    ///   <item><description>every result the keyed rows state: (&quot;String&quot;, &quot;contains&quot;) == ResultLookup.Found(ResultContract.Exact(&quot;Boolean&quot;))</description></item>
+    ///   <item><description>every result the keyed rows state: (&quot;String&quot;, &quot;toLower&quot;) == ResultLookup.Found(ResultContract.Exact(&quot;String&quot;))</description></item>
+    ///   <item><description>every result the keyed rows state: (&quot;String&quot;, &quot;toUpper&quot;) == ResultLookup.Found(ResultContract.Exact(&quot;String&quot;))</description></item>
+    ///   <item><description>every result the keyed rows state: (&quot;List&quot;, &quot;contains&quot;) == ResultLookup.Found(ResultContract.Exact(&quot;Boolean&quot;))</description></item>
+    ///   <item><description>every result the keyed rows state: (&quot;List&quot;, &quot;get&quot;) == ResultLookup.Found(ResultContract.OptionOfElement)</description></item>
+    ///   <item><description>every result the keyed rows state: (&quot;Map&quot;, &quot;containsKey&quot;) == ResultLookup.Found(ResultContract.Exact(&quot;Boolean&quot;))</description></item>
+    ///   <item><description>every result the keyed rows state: (&quot;Map&quot;, &quot;get&quot;) == ResultLookup.Found(ResultContract.OptionOfMapValue)</description></item>
+    ///   <item><description>every result the keyed rows state: (&quot;Map&quot;, &quot;contains&quot;) == ResultLookup.Unknown</description></item>
+    ///   <item><description>every result the keyed rows state: (&quot;String&quot;, &quot;get&quot;) == ResultLookup.Unknown</description></item>
+    /// </list>
+    /// </remarks>
+    public static ResultLookup ResultOf(string kind, string member)
+    {
+        #line default
+        #line default
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "kind", kind);
+        #line default
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "member", member);
+        #line 705 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        return (kind, member) switch
+        {
+            ("String", "contains") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 0, ResultLookup.Found(ResultContract.Exact("Boolean"))),
+            ("String", "toLower") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 1, ResultLookup.Found(ResultContract.Exact("String"))),
+            ("String", "toUpper") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 2, ResultLookup.Found(ResultContract.Exact("String"))),
+            ("List", "contains") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 3, ResultLookup.Found(ResultContract.Exact("Boolean"))),
+            ("List", "get") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 4, ResultLookup.Found(ResultContract.OptionOfElement)),
+            ("Map", "containsKey") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 5, ResultLookup.Found(ResultContract.Exact("Boolean"))),
+            ("Map", "get") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 6, ResultLookup.Found(ResultContract.OptionOfMapValue)),
+            (_, _) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 7, ResultLookup.Unknown),
         };
         #line default
     }

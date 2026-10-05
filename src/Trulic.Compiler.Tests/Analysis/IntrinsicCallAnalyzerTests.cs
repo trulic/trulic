@@ -94,6 +94,29 @@ public sealed class IntrinsicCallAnalyzerTests
             }
             """));
 
+    /// <summary>A receiver that is a call result is named as written, with
+    /// each call's arguments elided (#1110).</summary>
+    [Fact]
+    public void ACallResultReceiver_IsNamedAsWritten()
+    {
+        var diagnostic = Assert.Single(Errors("""
+            module Probe.Col
+
+            pure F(xs: List<String>): Integer
+              verify "row" { (["Ab"]) == 0 }
+            {
+              let y = xs.map(x => x.toLower(Locale.Invariant)).head().Value.head();
+              return 0;
+            }
+            """));
+
+        Assert.Equal("TRULIC2120", diagnostic.Code);
+        Assert.Equal(
+            "`head` requires a `List<T>` receiver, and `xs.map(…).head().Value` has type `String`.",
+            diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(6, 11), diagnostic.Location);
+    }
+
     [Fact]
     public void Collation_CannotBeAnOrdinaryParameter()
     {

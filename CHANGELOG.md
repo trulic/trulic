@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A member after an intrinsic call result is judged on every spelling (#1105, #1106).** The call form of a zero-argument member gives what its parenless form gives, so `xs.length().keys`, `r.text().keys` and `d.length().keys` get `TRULIC2122` instead of a host error. `s.contains(x)`, `xs.get(i)`, `m.get(k)` and `d.get(i)` have a result type, which the intrinsic policy states by receiver kind. A call on a path from a declaration's example (`Holder.Sample.Value.plus(c)`, `Holder.Sample.Value.take(1)` over a `Bytes`) and a time component on one (`Holder.Sample.Value.Year`) read as on a value.
+- **`TRULIC2120` names a call-result receiver as written (#1110).** It named one `column`; it now names `xs.map(…).head().Value`.
 - **A `Some(x)` arm over a call subject types its binding (#1103).** `match xs.min(r => r.Score) { Some(e) => e.Score ... }` got a false `TRULIC2123`, because the binder typed the payload only when the subject was a bare name. The binder now types the subject, so the member on `e` is judged over the element.
 - **Four analyzers read a node kind that the emitter lowers with one they
   already read (#690).** A capability that heads a dotted name in a `when`

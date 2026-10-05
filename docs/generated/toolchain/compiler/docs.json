@@ -335,6 +335,9 @@
               "name": "OptionOfElement"
             },
             {
+              "name": "OptionOfMapValue"
+            },
+            {
               "name": "ListOfNestedElement"
             }
           ]
@@ -528,6 +531,23 @@
                 {
                   "name": "Value",
                   "type": "List<ArgumentContract>"
+                }
+              ]
+            },
+            {
+              "name": "Unknown"
+            }
+          ]
+        },
+        {
+          "name": "ResultLookup",
+          "variants": [
+            {
+              "name": "Found",
+              "fields": [
+                {
+                  "name": "Value",
+                  "type": "ResultContract"
                 }
               ]
             },
@@ -1305,6 +1325,120 @@
                   "expected": {
                     "kind": "equality",
                     "value": "ArgumentLookup.Unknown"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "ResultOf",
+          "docs": "The result of an intrinsic that takes an argument and no callback, keyed\nby the receiver kind and the member, where no named signature and no\ncollection operation states one. A member a kind does not carry is Unknown.",
+          "kind": "pure",
+          "returns": "ResultLookup",
+          "params": [
+            {
+              "name": "kind",
+              "type": "String"
+            },
+            {
+              "name": "member",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "every result the keyed rows state",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"String\"",
+                    "\"contains\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ResultLookup.Found(ResultContract.Exact(\"Boolean\"))"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\"",
+                    "\"toLower\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ResultLookup.Found(ResultContract.Exact(\"String\"))"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\"",
+                    "\"toUpper\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ResultLookup.Found(ResultContract.Exact(\"String\"))"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"List\"",
+                    "\"contains\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ResultLookup.Found(ResultContract.Exact(\"Boolean\"))"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"List\"",
+                    "\"get\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ResultLookup.Found(ResultContract.OptionOfElement)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Map\"",
+                    "\"containsKey\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ResultLookup.Found(ResultContract.Exact(\"Boolean\"))"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Map\"",
+                    "\"get\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ResultLookup.Found(ResultContract.OptionOfMapValue)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Map\"",
+                    "\"contains\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ResultLookup.Unknown"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\"",
+                    "\"get\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ResultLookup.Unknown"
                   }
                 }
               ]

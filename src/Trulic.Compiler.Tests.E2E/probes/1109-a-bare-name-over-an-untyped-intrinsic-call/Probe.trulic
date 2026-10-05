@@ -1,10 +1,8 @@
 module Probe.BareNameOverAnUntypedIntrinsicCall
 
-// TRULIC2100 refuses a bare name over a subject with no variants (#674), but
-// only where the binder types the subject. The binder owns the result of an
-// intrinsic call and gives `s.length()` no type, while it types `s.length` as
-// `Integer`. So the rule declines here, and the arm reaches the host as a
-// constant pattern naming nothing (CS0103). PR #1113 found this route; the binder owns the gap (#1109).
+// TRULIC2100 refuses a bare name over a subject with no variants (#674). The
+// binder types the call form `s.length()` as its parenless form, an `Integer`
+// (#1105), so the rule refuses the arm.
 
 pure Pick(s: String): Integer
   verify "the wildcard" {
