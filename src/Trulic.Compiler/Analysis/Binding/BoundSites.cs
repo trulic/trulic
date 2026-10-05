@@ -54,10 +54,9 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// never enter it, because only <see cref="BoundSites.VisitLambda"/> adds to
 /// it. That distinction is the whole reason it exists. A <c>let</c> over an
 /// untypeable initializer is a gap something further out may close; a callback
-/// parameter with no type is a LANGUAGE decision about what the call hands the
-/// lambda — for a <c>Map</c>, a host entry no Trulic type names (§3.9.6) — so
-/// nothing can ever supply it, and a consumer may refuse on that basis
-/// (TRULIC2124).
+/// parameter with no type is one whose call's receiver nothing types, so
+/// nothing inside the lambda can supply it, and a consumer may refuse on that
+/// basis (TRULIC2124).
 /// </para>
 /// <para>
 /// <see cref="Binders"/> is the SYNTACTIC name set in scope AT this position.
@@ -576,9 +575,11 @@ internal static class BoundSites
                 // The subject's declared TypeRef, where the subject is a bare
                 // identifier the root typed: what a `Some(x)` payload is read
                 // from, since the name-keyed scope holds only `Option`.
-                var subjectType = subjectVar is not null && types.TryGetValue(subjectVar, out var declaredSubject)
-                    ? declaredSubject
-                    : null;
+                // Any other subject, such as the call `xs.min(f)`, is typed
+                // by the binder, so `Some(e)` over it types `e` as well.
+                var subjectType = subjectVar is not null
+                    ? types.TryGetValue(subjectVar, out var declaredSubject) ? declaredSubject : null
+                    : ExpressionTypes.ResolveBoundType(m.Subject, scope, types, null, analysis, binders)?.Type;
                 var prior = new List<(AstNode Pattern, AstNode? Guard)>();
                 foreach (var arm in m.Arms)
                 {

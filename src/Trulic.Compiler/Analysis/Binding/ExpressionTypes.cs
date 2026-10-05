@@ -546,6 +546,8 @@ internal static class ExpressionTypes
         {
             CollectionResultKind.Receiver =>
                 analysis.Relocate(resolved.Base, node.Location),
+            CollectionResultKind.Walk =>
+                IntrinsicCallSignatures.WalkResult(resolved, node.Location, analysis),
             CollectionResultKind.LambdaList
                 when resolved.Element is { } element
                      && contract.ResultArgumentIndex >= 0

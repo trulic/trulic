@@ -367,9 +367,11 @@ public static class ForeignVariantPatternAnalyzer
     /// position is refused (TRULIC2050), so there is no position inside a
     /// lambda body where a <c>let</c> can be written.</para>
     /// <para>Why a callback parameter is different from every other untypeable
-    /// subject: the call is what supplies the type, and for a <c>Map</c> the
-    /// language decides there is none to supply (§3.9.6). Nothing further out
-    /// can close it, so silence would only postpone the same CS0103.</para>
+    /// subject: the call is what supplies the type, and a call over an untyped
+    /// receiver supplies none. Nothing further out can close it, so silence
+    /// would only postpone the same CS0103. A callback over a typed <c>Map</c>
+    /// receives an entry (#1103), and TRULIC2100 judges a variant arm over
+    /// it.</para>
     /// <para>Only a BARE name fires it. Trulic has no identifier BINDING
     /// pattern — the non-variant arm grammar is the wildcard, a literal and a
     /// comparison — so a bare name in a pattern IS a variant reference. A
@@ -389,9 +391,8 @@ public static class ForeignVariantPatternAnalyzer
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.VariantPatternOverUntypedCallback,
                 $"Match arm names variant '{variant}', but '{subject.Name}' is a callback parameter "
-                + "with no Trulic type: a `Map` walks as a sequence of host entries, and no Trulic "
-                + "type names one (§3.9.6), so the arm answers to no union. Walk `keys()` or "
-                + "`values()` instead — `m.values().any(v => match v { ... })` types its parameter.",
+                + "with no Trulic type: nothing types the receiver of its call, so the arm answers "
+                + "to no union.",
                 DiagnosticSeverity.Error,
                 arm.Pattern.Location));
         }

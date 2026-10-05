@@ -1,11 +1,8 @@
 module Probe.ArmReceiver
 
-// The receiver is a match arm's payload binding, over a subject the binder
-// cannot type — a field rather than a parameter. The same arm over a
-// parameter subject IS typed and lowers correctly, which is what makes this
-// a provenance axis rather than a fact about `match`. #810 owns the
-// fallthrough that answers a site no rule claims: the general `reverse`
-// lowering, whose overloads take a string or a sequence and no byte string.
+// The receiver is a match arm's payload binding, over a subject that is a
+// field rather than a parameter. The binder types the subject, so `b` is a
+// `Bytes` and its `reverse` lowers as a byte string's (#1103).
 
 shape Holder {
   Maybe: Option<Bytes>

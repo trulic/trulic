@@ -325,6 +325,8 @@ static Trulic.Runtime.TrulicAggregate.TrulicMinBy<TSource, TKey>(this System.Col
 static Trulic.Runtime.TrulicAggregate.TrulicMaxBy<TSource, TKey>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, TKey>! keySelector) -> Trulic.Runtime.Option<TSource>
 static Trulic.Runtime.TrulicSequence.Drop(string! value, long count) -> string!
 static Trulic.Runtime.TrulicSequence.Drop<T>(System.Collections.Generic.IEnumerable<T>! source, long count) -> Trulic.Runtime.TrulicList<T>
+static Trulic.Runtime.TrulicSequence.Elements(string! value) -> System.Collections.Generic.IEnumerable<string!>!
+static Trulic.Runtime.TrulicSequence.Elements<T>(System.Collections.Generic.IEnumerable<T>! source) -> System.Collections.Generic.IEnumerable<T>!
 static Trulic.Runtime.TrulicSequence.Reverse(string! value) -> string!
 static Trulic.Runtime.TrulicSequence.Reverse<T>(System.Collections.Generic.IEnumerable<T>! source) -> Trulic.Runtime.TrulicList<T>
 static Trulic.Runtime.TrulicSequence.Take(string! value, long count) -> string!

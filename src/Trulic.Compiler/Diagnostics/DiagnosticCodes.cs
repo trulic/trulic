@@ -1079,7 +1079,7 @@ public static class DiagnosticCodes
     /// One subject that does not positively type is NOT skipped, and that is
     /// the boundary with <see cref="VariantPatternOverUntypedCallback"/>
     /// (TRULIC2124): a callback lambda parameter the call could not type has no
-    /// Trulic type by decision rather than by omission, so a variant pattern
+    /// Trulic type that anything further out can give it, so a variant pattern
     /// over it answers to no union and is refused there. Every other untypeable
     /// subject stays this code's documented silence.
     /// </para>
@@ -1612,24 +1612,18 @@ public static class DiagnosticCodes
 
     /// <summary>
     /// A <c>match</c> arm names a union VARIANT while its subject is a CALLBACK
-    /// lambda parameter the call could not type — today, a lambda handed to a
-    /// <c>Map</c> member. §3.9.6 settles what such a parameter is: a map walks
-    /// as a sequence of ENTRIES, and "what a walk hands back on those two
-    /// receivers is a host sequence, not a Trulic value — and no Trulic type
-    /// names either". So the parameter has no Trulic type by DECISION rather
-    /// than by omission, and a variant name written against it answers to no
-    /// union at all.
+    /// lambda parameter the call could not type: the call's receiver has no
+    /// Trulic type, so the parameter has none either, and a variant name
+    /// written against it answers to no union at all. A callback over a typed
+    /// <c>Map</c> receives an <c>Entry&lt;K, V&gt;</c> (#1103), which declares
+    /// no variants, so a variant arm there is
+    /// <see cref="UnknownVariantPattern"/> (TRULIC2100).
     /// <para>
     /// The sibling of <see cref="UnknownVariantPattern"/> (TRULIC2100), and the
-    /// two state their boundary once: there the pattern answers to a union that
-    /// does not declare the variant; here it answers to no union. Both lowered
+    /// two state their boundary once: there the pattern answers to a type that
+    /// does not declare the variant; here it answers to no type. Both lowered
     /// the name VERBATIM and both reached Roslyn as CS0103, which is the raw
     /// host error each replaces with a located Trulic one.
-    /// </para>
-    /// <para>
-    /// The remedy is in the message: <c>m.keys()</c> and <c>m.values()</c> hand
-    /// their callback a Trulic value, so
-    /// <c>m.values().any(s =&gt; match s { … })</c> types, lowers and runs.
     /// </para>
     /// <para>
     /// Fires only on a CALLBACK binder (<c>BoundSite.UntypedCallbacks</c>),

@@ -2818,7 +2818,8 @@ public static class ExpressionEmitter
         foreach (var lowering in MemberLowerings)
         {
             if (!target.EndsWith(lowering.Suffix)) continue;
-            var obj = target.Substring(0, target.Length - lowering.Suffix.Length);
+            var obj = CallbackReceiver(
+                lowering, target.Substring(0, target.Length - lowering.Suffix.Length));
             switch (lowering.Route)
             {
                 case MemberLoweringRoute.Native:
@@ -2868,6 +2869,19 @@ public static class ExpressionEmitter
 
         return null;
     }
+
+    /// <summary>
+    /// The sequence a member that hands an element to a callback walks: the
+    /// runtime's <c>Elements</c>, which gives a string's code points as
+    /// one-code-point strings and every other sequence as itself (#1103). The
+    /// overload resolves by the receiver's C# type, so a receiver the binder
+    /// did not type walks the same elements.
+    /// </summary>
+    private static string CallbackReceiver(MemberLowering lowering, string receiver) =>
+        Analysis.IntrinsicCallSignatures.CollectionOperation(lowering.Suffix.Substring(1)) is
+            { CallbackKind: not Analysis.CollectionCallbackKind.None }
+            ? $"{EmittedTypeNames.TrulicSequence}.Elements({receiver})"
+            : receiver;
 
     private static AstNode? IntrinsicReceiverOf(AstNode target) => target switch
     {
@@ -3126,8 +3140,8 @@ public static class ExpressionEmitter
         if (IntrinsicOperationOf(ma) is { } operation)
             return EmitIntrinsicOperation(operation, ma.Object, []);
         // A member with a signature whose receiver the binder cannot type
-        // (`m.map(f).head`, a host sequence) keeps the suffix lowering it had
-        // before the signature existed (#1102).
+        // keeps the suffix lowering it had before the signature existed
+        // (#1102).
         var target = $"{EmitReceiver(ma.Object)}.{ma.MemberName}";
         if (Analysis.IntrinsicCallSignatures.Named(ma.MemberName).Count > 0
             && !LoweredBeforeTheirSignature.Contains(ma.MemberName))
@@ -3138,7 +3152,7 @@ public static class ExpressionEmitter
     /// <summary>
     /// The members that lowered through the suffix table before the policy
     /// gave them a signature (#1081). Over a receiver the binder cannot type
-    /// (<c>m.map(f).head</c>, a host sequence) they keep that lowering, so a
+    /// they keep that lowering, so a
     /// program that compiled before still compiles (#1102). A member that had
     /// its signature first stays verbatim there, and the host refuses it.
     /// </summary>

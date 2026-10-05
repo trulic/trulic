@@ -52,9 +52,9 @@ public static class IntrinsicReceivers
 
     /// <summary>
     /// The members that walk a sequence. A <c>List</c> is what the language
-    /// documents them on, and a <c>String</c> and a <c>Map</c> carry them too
-    /// because both satisfy <c>IEnumerable&lt;T&gt;</c> in the host, so the
-    /// same lowering binds and runs over a code unit or an entry, except
+    /// documents them on, and a <c>String</c> and a <c>Map</c> carry them too:
+    /// a string walks as one-code-point strings and a map as its entries
+    /// (<see cref="MapEntry"/>, #1103), except
     /// <see cref="UntypedSequenceMembers"/>.
     /// <para>
     /// Named once and shared by the three rows, because a member is on this
@@ -71,23 +71,21 @@ public static class IntrinsicReceivers
         "head", "firstOrNone",
         "take", "drop", "reverse",
         // The element-membership test. A map's element is an entry, which no
-        // Trulic type names, so a `Map` does not carry it (#1099).
+        // expression builds, so a `Map` does not carry it (#1099).
         "contains",
     ];
 
     /// <summary>
-    /// The sequence members a <c>String</c> does not carry: each gives, or
-    /// hands its lambda, a character, which no Trulic type names (Decision
-    /// #1098). TRULIC2122 refuses them.
+    /// The sequence members a <c>String</c> does not carry (Decision #1098).
+    /// TRULIC2122 refuses them.
     /// </summary>
     private static readonly string[] UntypedOnAString =
         ["head", "firstOrNone", "filter", "sort", "map", "min", "max"];
 
     /// <summary>
-    /// The sequence members a <c>Map</c> does not carry: each gives an entry or
-    /// a host sequence of entries, which no Trulic type names (Decision
-    /// #1098), or takes an entry as its argument (<c>contains</c>, Decision
-    /// #1099). TRULIC2122 refuses them.
+    /// The sequence members a <c>Map</c> does not carry (Decision #1098), and
+    /// <c>contains</c>, whose argument is an entry, which no expression builds
+    /// (Decision #1099). TRULIC2122 refuses them.
     /// </summary>
     private static readonly string[] UntypedOnAMap = ["head", "firstOrNone", "reverse", "contains"];
 
@@ -98,7 +96,7 @@ public static class IntrinsicReceivers
     private static readonly Dictionary<(string Kind, string Member), string> Migrations = new()
     {
         [("Map", "contains")] =
-            "A map's entry has no Trulic type, so a map takes no 'contains'; test a key with "
+            "A map's element is an entry, which no expression builds, so a map takes no 'contains'; test a key with "
             + "'containsKey'.",
     };
 
@@ -106,9 +104,9 @@ public static class IntrinsicReceivers
     internal static string? MigrationFor(string kind, string member) =>
         Migrations.TryGetValue((kind, member), out var note) ? note : null;
 
-    /// <summary>The sequence members each receiver kind does not carry because
-    /// no Trulic type names their result or their callback element (#1098).
-    /// Published so a grid derives its refusal cells from this table.</summary>
+    /// <summary>The sequence members each receiver kind does not carry
+    /// (Decision #1098). Published so a grid derives its refusal cells from
+    /// this table.</summary>
     internal static IReadOnlyDictionary<string, IReadOnlyList<string>> UntypedSequenceMembers { get; } =
         new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
         {
@@ -129,8 +127,8 @@ public static class IntrinsicReceivers
     /// not refused here, and
     /// <c>IntrinsicReceiverGridTests.ARefusedCell_IsAProgramTheHostRefusesToo</c>
     /// holds that line over every refused cell. §3.12 records what such a
-    /// result is worth on a <c>String</c> or a <c>Map</c> — a host sequence no
-    /// Trulic type names, which binds and passes on but cannot be declared.
+    /// result is on a <c>String</c> or a <c>Map</c>: a one-code-point
+    /// <c>String</c>, an entry, or a <c>List</c> of entries.
     /// </para>
     /// </summary>
     private static readonly (string Receiver, string[] Members)[] Owned =
@@ -263,6 +261,8 @@ public static class IntrinsicReceivers
         "Boolean", "Byte", "CalendarDuration", "DayOfWeek", "Decimal",
         "Int32", "Int64", "Integer", "Locale", "Option", "Result", "Uuid",
         "Zone",
+        // A map's entry (#1103) is read through its fields, `Key` and `Value`.
+        MapEntry.TypeName,
     ];
 
     /// <summary>
