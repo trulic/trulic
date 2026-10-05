@@ -94,8 +94,10 @@ public sealed class IntrinsicCallAnalyzerTests
             }
             """));
 
-    /// <summary>A receiver that is a call result is named as written, with
-    /// each call's arguments elided (#1110).</summary>
+    /// <summary>The program of #1110: a <c>String</c> does not carry
+    /// <c>head</c>, so the receiver rule refuses it (TRULIC2122, #1133).
+    /// <see cref="ACallResultReceiver_IsNamedAsWrittenOnEachShape"/> pins the
+    /// receiver text where TRULIC2120 names it.</summary>
     [Fact]
     public void ACallResultReceiver_IsNamedAsWritten()
     {
@@ -110,11 +112,56 @@ public sealed class IntrinsicCallAnalyzerTests
             }
             """));
 
-        Assert.Equal("TRULIC2120", diagnostic.Code);
+        Assert.Equal("TRULIC2122", diagnostic.Code);
         Assert.Equal(
-            "`head` requires a `List<T>` receiver, and `xs.map(…).head().Value` has type `String`.",
+            "'head' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).",
             diagnostic.Message);
         Assert.Equal(new Ast.SourceLocation(6, 11), diagnostic.Location);
+    }
+
+    /// <summary>
+    /// A call-result receiver is named as written on each shape: a call with
+    /// no argument, a path, a nested call, a call on a path and a call on a
+    /// conditional (#1110).
+    /// </summary>
+    [Theory]
+    [InlineData("xs.head().Value.head()", "xs.head().Value")]
+    [InlineData("Holder.Sample.Xs.get(0).Value.head()", "Holder.Sample.Xs.get(…).Value")]
+    [InlineData("xs.map(x => x).reverse().head().Value.head()", "xs.map(…).reverse().head().Value")]
+    [InlineData("Holder.Sample.Xs.map(x => x).head().Value.head()", "Holder.Sample.Xs.map(…).head().Value")]
+    [InlineData("(if (b) { xs } else { xs }).head().Value.head()", "if (…).head().Value")]
+    public void ACallResultReceiver_IsNamedAsWrittenOnEachShape(string expression, string described)
+    {
+        var diagnostic = Assert.Single(Errors($$"""
+            module Probe.Shapes
+
+            shape Order {
+              Id: Integer
+
+              example One {
+                Id: 1
+              }
+            }
+
+            shape Holder {
+              Xs: List<Order>
+
+              example Sample {
+                Xs: [Order.One]
+              }
+            }
+
+            pure F(xs: List<Order>, b: Boolean): Integer
+              verify "u" { ([Order.One], true) == 0 }
+            {
+              let y = {{expression}};
+              return 0;
+            }
+            """));
+
+        Assert.Equal(
+            ("TRULIC2120", $"`head` requires a `List<T>` receiver, and `{described}` has type `Order`."),
+            (diagnostic.Code, diagnostic.Message));
     }
 
     /// <summary>
@@ -145,7 +192,7 @@ public sealed class IntrinsicCallAnalyzerTests
                 $"TRULIC2122|6:11|{NotOnString}",
                 $"TRULIC2122|7:11|{NotOnString}",
                 $"TRULIC2122|8:11|{NotOnString}",
-                $"TRULIC2122|9:11|{NotOnString}",
+                $"TRULIC2122|9:12|{NotOnString}",
             ],
             errors);
     }
@@ -405,12 +452,14 @@ public sealed class IntrinsicCallAnalyzerTests
             diagnostics,
             receiver =>
             {
-                Assert.Equal("TRULIC2120", receiver.Code);
+                // The receiver rule owns a kind that does not carry the
+                // member, so the fault is TRULIC2122 alone (#1133).
+                Assert.Equal("TRULIC2122", receiver.Code);
                 Assert.Equal(
-                    "`startsWith` requires a `String` receiver, and `if (…)` has type `Integer`.",
+                    "'startsWith' is not a member of 'Integer'. 'Integer' carries no intrinsic member; every value carries 'text'.",
                     receiver.Message);
                 Assert.Equal(new Ast.SourceLocation(6, 11), receiver.Location);
-                Assert.Equal(43, receiver.Length);
+                Assert.Equal(1, receiver.Length);
             },
             argument =>
             {
@@ -780,10 +829,12 @@ public sealed class IntrinsicCallAnalyzerTests
             },
             indexed =>
             {
-                Assert.Equal("TRULIC2120", indexed.Code);
-                Assert.Equal("`last` requires a `List<T>` receiver, and `rows[0]` has type `Integer`.", indexed.Message);
+                // The receiver rule owns a kind that does not carry the
+                // member, so the fault is TRULIC2122 alone (#1133).
+                Assert.Equal("TRULIC2122", indexed.Code);
+                Assert.Equal("'last' is not a member of 'Integer'. 'Integer' carries no intrinsic member; every value carries 'text'.", indexed.Message);
                 Assert.Equal(new Ast.SourceLocation(6, 10), indexed.Location);
-                Assert.Equal(12, indexed.Length);
+                Assert.Equal(1, indexed.Length);
             });
     }
 

@@ -863,7 +863,7 @@ public sealed class IntrinsicReceiverGridTests
 
     /// <summary>The size of the intrinsic vocabulary that the
     /// <c>call-then-keys</c> spelling crosses on each kind.</summary>
-    private const int CallThenKeysMembers = 0;
+    private const int CallThenKeysMembers = 47;
 
     /// <summary>The call-form axis: each kind × each zero-argument member ×
     /// the value and the path, pinned as numbers.</summary>

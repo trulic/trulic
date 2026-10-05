@@ -613,10 +613,6 @@ public static class IntrinsicReceivers
         IReadOnlyDictionary<string, TypeRef> types,
         ModuleAnalysis analysis)
     {
-        // A receiver that ends in a zero-arity intrinsic — `xs.head`,
-        // `Holder.Sample.Items.head` — names no declared member, so the
-        // declared reading gives nothing. The bound reading types it with the
-        // intrinsic's result (#1036).
         // A map's entry has no name in a name-keyed scope, so only its bound
         // type says that it is one (#1103).
         var bound = ExpressionTypes.ResolveBoundType(receiver, scope, types, null, analysis);
@@ -627,63 +623,17 @@ public static class IntrinsicReceivers
         {
             return new Receiver(unnamed, unnamed);
         }
+        // A receiver the declared reading cannot type is typed by its bound
+        // type: an intrinsic result (`xs.head`, #1036), an entry's field
+        // (`kv.Value`, #1133), an `Option`'s `Value` or a conditional.
         var declared = ExpressionTypes.ResolveDeclaredType(receiver, scope, analysis)
-            ?? IntrinsicResultName(receiver, scope, types, analysis)
-            ?? EntryFieldName(receiver, bound, scope, types, analysis);
+            ?? bound?.Type.Name;
         if (declared is null) return null;
         var name = BaseName(declared, analysis);
         return name is not null
                && Judged.Contains(name)
                && !analysis.RebindsBuiltInName(name)
             ? new Receiver(name, Bare(declared))
-            : null;
-    }
-
-    private static string? IntrinsicResultName(
-        AstNode receiver,
-        IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
-        ModuleAnalysis analysis)
-    {
-        var last = receiver switch
-        {
-            MemberAccessExpr member => member.MemberName,
-            QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[^1],
-            // A receiver an intrinsic CALL produces (`xs.head()`,
-            // `s.slice(0, 1)`) is typed the same way (#1102).
-            CallExpr { Target: MemberAccessExpr member } => member.MemberName,
-            CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 2 } path } => path.Parts[^1],
-            _ => null,
-        };
-        if (last is null || !IntrinsicMemberCalls.IsReserved(last)) return null;
-        return ExpressionTypes.ResolveBoundType(receiver, scope, types, null, analysis)?.Type.Name;
-    }
-
-    /// <summary>
-    /// The type name of a field of a map's entry (<c>kv.Value</c>), from its
-    /// bound type. The entry has no name in a name-keyed scope, so the
-    /// declared reading cannot reach its fields (#1133).
-    /// </summary>
-    private static string? EntryFieldName(
-        AstNode receiver,
-        BoundType? bound,
-        IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
-        ModuleAnalysis analysis)
-    {
-        AstNode? owner = receiver switch
-        {
-            MemberAccessExpr member => member.Object,
-            QualifiedIdentifierExpr { Parts.Count: >= 2 } path =>
-                new QualifiedIdentifierExpr([.. path.Parts.Take(path.Parts.Count - 1)], path.Location),
-            _ => null,
-        };
-        if (owner is QualifiedIdentifierExpr { Parts.Count: 1 } single)
-            owner = new IdentifierExpr(single.Parts[0], single.Location);
-        return owner is not null
-               && ExpressionTypes.ResolveBoundType(owner, scope, types, null, analysis)
-                   is { Identity: BoundTypeIdentity.BuiltIn { Name: MapEntry.TypeName } }
-            ? bound?.Type.Name
             : null;
     }
 
