@@ -299,23 +299,12 @@ dotnet run --project src/Trulic.Benchmarks/Trulic.Benchmarks.csproj -c Release -
 
 ## Testing Guidelines
 
-Every feature or change needs both happy-path and error-path tests.
-
-**Error-path tests must verify:**
-- The correct diagnostic code (e.g., `TRULIC1001`, `TRULIC2001`)
-- Error messages mention the offending name so users can locate the issue
-- Error locations (line/column) are populated and accurate
-- All errors are reported, not just the first one
-
-**By area:**
-- **Parser changes** — add negative tests in `NegativeParserTests.cs` for invalid syntax
-- **Analysis/semantic changes** — add tests in the relevant analyzer test class verifying diagnostic code and message
-- **Codegen changes** — verify both the generated output and that invalid inputs are handled
-
-**E2E tests** exercise the full pipeline (Lexer → Parser → SemanticAnalyzer → CSharpEmitter):
-- `EndToEndTests` — verifies no errors and non-empty output; tests cross-module imports and verify/test generation
-- `CodeGenCompilationTests` — feeds emitted C# into Roslyn and asserts it compiles without diagnostics
-- Add E2E tests when introducing a new language feature end-to-end, modifying an example `.trulic` file, or changing codegen
+The test policy lives in [AGENTS.md](AGENTS.md#testing-guidelines). The
+[testing guide](docs/agents/testing.md) holds the checklists this section used
+to repeat: what an error-path test must verify under
+[Probes and diagnostics](docs/agents/testing.md#probes-and-diagnostics), and
+which tests a parser, analysis, codegen, or end-to-end change needs under
+[Pipeline tests](docs/agents/testing.md#pipeline-tests).
 
 ## Diagnostic Codes
 
@@ -401,8 +390,6 @@ manually for the same tag after the secret is added.
 
 ## Analyzer Suppressions
 
-| Scope | Codes | Reason |
-|-------|-------|--------|
-| Runtime | CA1716, CA1715 | `Option` and `Result<T, E>` are intentional domain names |
-| Compiler | CA1305, CA1310, CA1720 | Code gen emits C# source text, not locale-sensitive strings |
-| Test/Benchmark | CA1707, CA1861, CA1822 | Test naming conventions, inline test data, xUnit instance methods |
+Project-scoped suppressions live in `.editorconfig`. The
+[compiler guide](docs/agents/compiler.md#analyzer-suppressions) lists each
+scope, its codes, and the reason; this file no longer repeats the table.
