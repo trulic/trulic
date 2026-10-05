@@ -29,7 +29,12 @@ public sealed class OptionResultEqualityE2ETests
                 || IntrinsicCallSignatures.CollectionOperation(member)?.ResultKind
                     == CollectionResultKind.ElementOption
                 || IntrinsicReceivers.CarriersOf(member).Any(kind =>
-                    IntrinsicCallSignatures.OptionResultOf(kind, member) is not null)
+                    Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf(kind, member)
+                        is Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Variants.Found
+                        {
+                            Value: Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Variants.OptionOfElement
+                                or Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Variants.OptionOfMapValue,
+                        })
                 || BytesMembers.Of(member)?.Result.StartsWith("Option<", StringComparison.Ordinal) == true)
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal),

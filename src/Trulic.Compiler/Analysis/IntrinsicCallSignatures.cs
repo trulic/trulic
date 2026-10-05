@@ -321,22 +321,6 @@ internal static class IntrinsicCallSignatures
         IntrinsicReceivers.JudgedKinds.Any(kind =>
             Policy.IntrinsicCallPolicyFunctions.ResultOf(kind, member) is Policy.ResultLookup.Variants.Found);
 
-    /// <summary>
-    /// The receiver type argument whose <c>Option</c> a member gives back
-    /// when the receiver kind decides the result (<c>get</c>), read from
-    /// <c>ResultOf</c>: <see cref="IntrinsicArgumentKind.Element"/> or
-    /// <see cref="IntrinsicArgumentKind.MapValue"/>. Null for every other member.
-    /// </summary>
-    public static IntrinsicArgumentKind? OptionResultOf(string kind, string member) =>
-        Policy.IntrinsicCallPolicyFunctions.ResultOf(kind, member) switch
-        {
-            Policy.ResultLookup.Variants.Found { Value: Policy.ResultContract.Variants.OptionOfElement } =>
-                IntrinsicArgumentKind.Element,
-            Policy.ResultLookup.Variants.Found { Value: Policy.ResultContract.Variants.OptionOfMapValue } =>
-                IntrinsicArgumentKind.MapValue,
-            _ => null,
-        };
-
     private static IntrinsicArgument FromPolicy(Policy.ArgumentContract argument) => argument switch
     {
         Policy.ArgumentContract.Variants.Exact exact => new IntrinsicArgument(IntrinsicArgumentKind.Exact, exact.TypeName),

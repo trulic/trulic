@@ -1,4 +1,4 @@
-module Probe.BareNameOverAnUntypedIntrinsicCall
+module Probe.BareNameOverAZeroArgumentCallForm
 
 // TRULIC2100 refuses a bare name over a subject with no variants (#674). The
 // binder types the call form `s.length()` as its parenless form, an `Integer`

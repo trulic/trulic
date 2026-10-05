@@ -118,6 +118,39 @@ public sealed class IntrinsicCallAnalyzerTests
     }
 
     /// <summary>
+    /// A receiver that the declared reading cannot type is judged by its bound
+    /// type: an <c>Option</c>'s <c>Value</c>, a call result's <c>Value</c>
+    /// and a conditional (#1133, review of #1137).
+    /// </summary>
+    [Fact]
+    public void AReceiverWithOnlyABoundType_IsJudged()
+    {
+        var errors = Errors("""
+            module Probe.BoundReceivers
+
+            pure F(s: String, xs: List<String>, o: Option<String>): Integer
+              verify "u" { ("a", ["a"], None) == 0 }
+            {
+              let e = xs.map(x => x).head().Value.keys;
+              let h = xs.head().Value.keys;
+              let i = o.Value.keys;
+              let g = (if (s == "a") { s } else { s }).keys;
+              return 0;
+            }
+            """).Select(d => $"{d.Code}|{d.Location.Line}:{d.Location.Column}|{d.Message}");
+
+        const string NotOnString = "'keys' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).";
+        Assert.Equal(
+            [
+                $"TRULIC2122|6:11|{NotOnString}",
+                $"TRULIC2122|7:11|{NotOnString}",
+                $"TRULIC2122|8:11|{NotOnString}",
+                $"TRULIC2122|9:11|{NotOnString}",
+            ],
+            errors);
+    }
+
+    /// <summary>
     /// A member after a call result is judged as after its value: the call
     /// form of a zero-argument member (#1105), a call the policy types by
     /// receiver kind (#1105), a call on a path from an example (#1106), and an
