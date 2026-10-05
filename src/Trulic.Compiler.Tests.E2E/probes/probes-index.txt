@@ -25,9 +25,13 @@
 1092-staged-list-expectation
 1103-a-member-on-a-map-entry-result
 1103-a-member-on-a-string-callback-element
+1108-a-parameter-named-like-a-local-union-over-an-option
+1108-a-variant-in-an-option-payload
 1109-a-bare-name-over-a-let-from-a-rejecting-call
 1109-a-bare-name-over-an-untyped-intrinsic-call
+1111-bare-enum-member-value
 1118-a-non-constant-rejects-payload-value
+1127-a-verify-input-of-the-union-at-an-option-of-its-alias
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias

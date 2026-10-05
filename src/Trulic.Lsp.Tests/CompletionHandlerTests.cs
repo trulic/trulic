@@ -62,6 +62,7 @@ public class CompletionHandlerTests
         Assert.Contains(completions, c => c.Label == "module" && c.Kind == CompKind.Keyword);
         Assert.Contains(completions, c => c.Label == "shape" && c.Kind == CompKind.Keyword);
         Assert.Contains(completions, c => c.Label == "union" && c.Kind == CompKind.Keyword);
+        Assert.Contains(completions, c => c.Label == "enum" && c.Kind == CompKind.Keyword);
         Assert.Contains(completions, c => c.Label == "type" && c.Kind == CompKind.Keyword);
         Assert.Contains(completions, c => c.Label == "pure" && c.Kind == CompKind.Keyword);
         Assert.Contains(completions, c => c.Label == "trait" && c.Kind == CompKind.Keyword);
@@ -609,6 +610,61 @@ public class CompletionHandlerTests
         // Should suggest types (TypePosition context), not function body keywords
         Assert.Contains(completions, c => c.Label == "String" && c.Kind == CompKind.Type);
         Assert.DoesNotContain(completions, c => c.Label == "return" && c.Kind == CompKind.Keyword);
+    }
+
+    // --- A map's entry (#1103) ---
+
+    /// <summary>A callback over a map receives an entry, and completion after
+    /// its parameter offers the two fields <c>MapEntry</c> states.</summary>
+    [Fact]
+    public void Handle_MapCallbackParameter_DotCompletion_OffersTheEntryFields()
+    {
+        var source = """
+            module Test.EntryDot
+
+            pure Use(m: Map<String, Decimal>): Boolean {
+              return m.any(kv => kv.Key == "a");
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///entry.trulic", source);
+        var line = source.Split('\n')[3];
+
+        var completions = CompletionProvider.GetCompletions(
+            workspace, "file:///entry.trulic", 4,
+            line.IndexOf("kv.", StringComparison.Ordinal) + "kv.".Length + 1);
+
+        Assert.Equal(
+            [new CompletionItem("Key", CompKind.Field, "String"), new CompletionItem("Value", CompKind.Field, "Decimal")],
+            completions.Where(completion => completion.Kind == CompKind.Field).ToList());
+    }
+
+    /// <summary>A <c>Some(e)</c> arm over <c>m.min(…)</c> binds an entry, and
+    /// completion after it offers the same two fields.</summary>
+    [Fact]
+    public void Handle_SomeEntryBinding_DotCompletion_OffersTheEntryFields()
+    {
+        var source = """
+            module Test.EntrySome
+
+            pure Use(m: Map<String, Integer>): String {
+              return match m.min(kv => kv.Value) {
+                Some(e) => e.Key
+                None => ""
+              };
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///some.trulic", source);
+        var line = source.Split('\n')[4];
+
+        var completions = CompletionProvider.GetCompletions(
+            workspace, "file:///some.trulic", 5,
+            line.IndexOf("e.", StringComparison.Ordinal) + "e.".Length + 1);
+
+        Assert.Equal(
+            [new CompletionItem("Key", CompKind.Field, "String"), new CompletionItem("Value", CompKind.Field, "Integer")],
+            completions.Where(completion => completion.Kind == CompKind.Field).ToList());
     }
 
     // --- Scope-aware type resolution ---

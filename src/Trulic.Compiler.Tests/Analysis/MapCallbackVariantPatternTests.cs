@@ -119,7 +119,8 @@ public class MapCallbackVariantPatternTests
     }
 
     /// <summary>The arm over the entry's VALUE answers to the value's union,
-    /// so the remedy is clean.</summary>
+    /// so the remedy is clean. <c>MapCallbackSilenceTests.MatchingTheEntryValue_RunsClean</c>
+    /// runs it through emit and the host.</summary>
     [Fact]
     public void AVariantArmOverTheEntryValue_IsClean() =>
         Assert.Empty(Diagnostics(Module("""

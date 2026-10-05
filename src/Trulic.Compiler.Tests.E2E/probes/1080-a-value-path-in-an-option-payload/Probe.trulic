@@ -2,9 +2,8 @@ module Probe
 
 rationale {
   A value path in a Some payload names no variant, and a C# switch pattern
-  takes a constant. The declared-type resolver gives the payload of an
-  Option no type, so TRULIC2131 does not read it, and the host refuses the
-  emitted pattern (CS9135).
+  takes a constant. The payload of an Option<Integer> is an Integer, which
+  has no variants, so TRULIC2131 refuses the pattern.
 }
 
 shape Holder {

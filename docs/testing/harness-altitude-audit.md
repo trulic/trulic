@@ -113,7 +113,7 @@ remediation guidance below is where it is named.
 | `PurityGateTests` | 1 | named | low | Parses only to READ a stdlib module's import list, so the copy step names the files the run needs; every assertion goes through `VerifyRunner.Run` over real stdlib sources and refuses any analysis error |
 | `UnorderableSortRefusalTests` | 1 | named | low | Runs `VerifyRunner.Run` over a directory for every cell, and gates the one below-analysis fixture — the exit it measures is one the language now answers first (#908) |
 | `EncoderTypeContextTests` | 1 | named | low | Same |
-| `EncoderTypeMessageTests` | 1 | named | low | Gates both production message fixtures with `SemanticAnalyzer.Analyze` before `VerifyRunner.Run`; its direct tests use hand-built expressions |
+| `EncoderTypeMessageTests` | 1 | named | low | Gates the production message fixture with `SemanticAnalyzer.Analyze` before `VerifyRunner.Run`, and pins the analysis refusal of list arithmetic; its direct tests use hand-built expressions |
 | `ForallBindingTypeTests` | 1 | named | low | Same |
 | `ImportQualifierSpecificationBlockTests` | 2 | named | low | Same, and the verification-outcome differential is what sees the mis-strip (#593) |
 | `ProofStatusTests` | 1 | named | low | Runs `VerifyRunner.RunFiles` over files on disk |

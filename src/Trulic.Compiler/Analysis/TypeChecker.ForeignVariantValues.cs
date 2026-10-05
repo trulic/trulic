@@ -741,6 +741,11 @@ public sealed partial class TypeChecker
         var variant = owner?.Variant(variantName);
         if (owner is null || variant is null)
             return;
+        if (owner.IsEnum)
+        {
+            ReportEnumMemberApplied(owner.Name, variantName, "a record", construct.Location);
+            return;
+        }
         foreach (var assignment in construct.Assignments)
         {
             if (assignment.Path.Count != 1)
@@ -817,6 +822,11 @@ public sealed partial class TypeChecker
         var variant = owner?.Variant(variantName);
         if (owner is null || variant is null)
             return;
+        if (owner.IsEnum)
+        {
+            ReportEnumMemberApplied(owner.Name, variantName, "a call", call.Location);
+            return;
+        }
         var payloadCount = Math.Min(call.Arguments.Count, variant.Fields.Count);
         for (var i = 0; i < payloadCount; i++)
         {
@@ -1472,6 +1482,7 @@ public sealed partial class TypeChecker
                     ShapeDecl sh => sh.Name,
                     EntityDecl e => e.Name,
                     UnionDecl u => u.Name,
+                    EnumDecl en => en.Name,
                     ErrorDecl er => er.Name,
                     _ => null,
                 };
@@ -1552,6 +1563,19 @@ public sealed partial class TypeChecker
     /// </summary>
     private VariantDomain? ResolveValueOwner(string ownerName) =>
         ResolveValueOwner(ownerName, out _);
+
+    /// <summary>
+    /// An enum member is a constant (#353): <c>Channel.Web()</c> and
+    /// <c>Channel.Web { }</c> are refused here, the one owner of TRULIC2138, so
+    /// the emitter never invokes a C# enum field (CS1955).
+    /// </summary>
+    private void ReportEnumMemberApplied(string owner, string member, string form, SourceLocation location) =>
+        _diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.EnumMemberApplied,
+            $"Enum member '{owner}.{member}' is a constant and cannot be applied as {form}. "
+            + $"An enum member carries no payload; write '{owner}.{member}'.",
+            DiagnosticSeverity.Error,
+            location));
 
     /// <summary>As <see cref="ResolveValueOwner(string)"/>, additionally
     /// reporting the module that DECLARED the union — the origin its variants'

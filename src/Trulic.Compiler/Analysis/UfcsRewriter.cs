@@ -1576,12 +1576,15 @@ internal static class UfcsRewriter
                         // { … }`, #602). An unresolvable
                         // binding is bound to the opaque sentinel, never left
                         // bound to an outer (shadowed) type.
-                        var armScope = ArmScope(scope, arm.Pattern, domain);
+                        var armScope = ArmScope(scope, arm.Pattern, domain, subjectType);
                         try
                         {
                             return arm with
                             {
-                                Pattern = QualifyVariantPattern(arm.Pattern, domain),
+                                Pattern = QualifyOptionPattern(
+                                    QualifyVariantPattern(arm.Pattern, domain),
+                                    subjectBoundType
+                                    ?? (subjectType is { } typed ? _moduleAnalysis?.BindType(typed) : null)),
                                 Guard = arm.Guard is null ? null : RewriteExpr(arm.Guard, armScope, functionsByName, typeFieldsByName),
                                 Body = RewriteExpr(arm.Body, armScope, functionsByName, typeFieldsByName),
                             };
@@ -1607,7 +1610,9 @@ internal static class UfcsRewriter
                           && ResolvesToBoolean(subjectType, subjectAlias.Entry),
                     Subject = MaybeUnwrapMatchSubject(
                         match, subject, subjectType, subjectAlias.Entry,
-                        subjectResolution?.AliasHops, domain, arms),
+                        subjectResolution?.AliasHops, domain, arms,
+                        subjectResolution is not null
+                        && _moduleAnalysis?.DeclarationOf(subjectResolution.Base)?.Declaration is EnumDecl),
                     Arms = arms,
                 };
             }
@@ -1621,12 +1626,11 @@ internal static class UfcsRewriter
                 // it renames (#620), exactly as a match subject does. The
                 // column's own `.Value` unwrap is already unconditional in
                 // RewriteTableInputVar, so only the qualification was missing.
-                var columns = table.InputVars
-                    .Select(v =>
-                    {
-                        var t = TryResolveExprType(v, scope, functionsByName, typeFieldsByName);
-                        return ResolveVariantDomain(t, SubjectAliasEntry(t));
-                    })
+                var columnTypes = table.InputVars
+                    .Select(v => TryResolveExprType(v, scope, functionsByName, typeFieldsByName))
+                    .ToList();
+                var columns = columnTypes
+                    .Select(t => ResolveVariantDomain(t, SubjectAliasEntry(t)))
                     .ToList();
                 return table with
                 {
@@ -1659,7 +1663,9 @@ internal static class UfcsRewriter
                                         .Select((p, i) =>
                                         {
                                             var qualified = i < columns.Count
-                                                ? QualifyVariantPattern(p, columns[i])
+                                                ? QualifyOptionPattern(
+                                                    QualifyVariantPattern(p, columns[i]),
+                                                    columnTypes[i] is { } t ? _moduleAnalysis?.BindType(t) : null)
                                                 : p;
                                             return ReferenceEquals(qualified, p)
                                                 ? RewriteExpr(p, rowScope, functionsByName, typeFieldsByName)
@@ -1832,9 +1838,10 @@ internal static class UfcsRewriter
     /// that is the vocabulary this rewrite works in and because the declared
     /// name is what a match must resolve: an element typed
     /// <c>type Level: Status</c> resolves to <c>Status</c> through the alias
-    /// chain in the one place that already does it (#620). The receiver must be
-    /// a one-argument generic; a <c>Map</c> hands its lambda a pair rather than
-    /// an element, so it declines rather than guess.</para>
+    /// chain in the one place that already does it (#620). The binder's
+    /// <see cref="IntrinsicCallSignatures.ResolveCollectionReceiver"/> gives
+    /// it, so a <c>Map</c> hands an entry and a <c>String</c> a
+    /// <c>String</c> here as in analysis.</para>
     /// </remarks>
     private static (int Index, IReadOnlyList<TypeRef> Parameters) CallbackParameterTypes(
         CallExpr call,
@@ -1844,15 +1851,29 @@ internal static class UfcsRewriter
     {
         var none = (-1, (IReadOnlyList<TypeRef>)Array.Empty<TypeRef>());
 
-        if (call.Target is not MemberAccessExpr member) return none;
+        // A receiver rooted in a value and one on a declaration's path are the
+        // same member path to the binder (#1036), so both type the callback.
+        if (_moduleAnalysis is null
+            || ExpressionTypes.ResolveMemberPath(
+                    call.Target,
+                    scope.ToDictionary(pair => pair.Key, pair => ExpressionTypes.ScopeName(pair.Value, _moduleAnalysis!), StringComparer.Ordinal),
+                    scope,
+                    _moduleAnalysis) is not { } member)
+            return none;
         if (IntrinsicCallSignatures.CollectionOperation(member.MemberName) is not { } contract)
             return none;
         if (!IntrinsicCallSignatures.Accepts(contract, call.Arguments.Count)) return none;
         if (contract.CallbackKind == CollectionCallbackKind.None) return none;
 
-        var receiver = TryResolveExprType(member.Object, scope, functionsByName, typeFieldsByName);
-        if (receiver is not { TypeArgs.Count: 1 }) return none;
-        var element = receiver.TypeArgs[0];
+        // The element is the binder's (#1103): a list's element, a map's
+        // entry and a string's one-code-point `String`, from the one owner
+        // that types a callback parameter for analysis too.
+        if (_moduleAnalysis is null
+            || ResolveOwnedType(member.Object, scope).Type is not { } receiver
+            || IntrinsicCallSignatures.ResolveCollectionReceiver(contract, receiver, _moduleAnalysis)
+                is not { Element: { } boundElement })
+            return none;
+        var element = boundElement.Type;
 
         return contract.CallbackKind switch
         {
@@ -1929,7 +1950,7 @@ internal static class UfcsRewriter
     {
         if (_moduleAnalysis is null) return default;
         var namedScope = scope.ToDictionary(
-            pair => pair.Key, pair => pair.Value.Name, StringComparer.Ordinal);
+            pair => pair.Key, pair => ExpressionTypes.ScopeName(pair.Value, _moduleAnalysis), StringComparer.Ordinal);
         if (!ExpressionTypes.OwnsBoundResult(expr, namedScope)) return default;
         return ResolveOwnedType(expr, scope) with { IsAuthoritative = true };
     }
@@ -1940,7 +1961,7 @@ internal static class UfcsRewriter
     {
         if (_moduleAnalysis is null) return default;
         var namedScope = scope.ToDictionary(
-            pair => pair.Key, pair => pair.Value.Name, StringComparer.Ordinal);
+            pair => pair.Key, pair => ExpressionTypes.ScopeName(pair.Value, _moduleAnalysis), StringComparer.Ordinal);
         var boundTypes = new Dictionary<string, BoundType>(StringComparer.Ordinal);
         foreach (var pair in scope)
             if (_moduleAnalysis.BindType(pair.Value) is { } bound)
@@ -2202,6 +2223,13 @@ internal static class UfcsRewriter
     {
         if (objectType is null)
             return null;
+
+        // A map's entry (#1103), asked of the bound type before any field
+        // index, so a module's own `Entry` cannot answer for it.
+        if (_moduleAnalysis?.BindType(objectType) is { } boundObject
+            && _moduleAnalysis.ResolveBaseType(boundObject)?.Base is { } objectBase
+            && MapEntry.FieldOf(objectBase, memberName) is { } entryField)
+            return entryField.Type;
 
         if (_fieldsByTypeRef is not null
             && _fieldsByTypeRef.TryGetValue(objectType, out var ownFields))
@@ -2516,8 +2544,14 @@ internal static class UfcsRewriter
         var variants = domain.Variants;
         var declaringModule = domain.DeclaringModule;
         var emittedUnion = EmittedUnionName(unionName, declaringModule);
+        // An enum member is a C# constant, `Enum.Member` (#353): there is no
+        // `Variants` holder to route through, and the two-segment spelling is
+        // what a `switch` constant pattern takes.
+        var isEnum = domain.Owner?.IsEnum == true;
         if (pattern is IdentifierExpr id && id.Name != "_" && variants.Contains(id.Name))
-            return new QualifiedIdentifierExpr([emittedUnion, "Variants", id.Name], id.Location);
+            return isEnum
+                ? new QualifiedIdentifierExpr([emittedUnion, id.Name], id.Location)
+                : new QualifiedIdentifierExpr([emittedUnion, "Variants", id.Name], id.Location);
         // A qualified head is re-rooted only when its qualifier names the
         // subject's union DECLARATION in this module (`QualifierNamesOwner`):
         // the owner segment, a type alias of it, or either under a visible
@@ -2530,7 +2564,9 @@ internal static class UfcsRewriter
             && qid.Parts[^2] != "Variants"
             && variants.Contains(qid.Parts[^1])
             && QualifierNamesOwner(qid, unionName, declaringModule))
-            return new QualifiedIdentifierExpr([emittedUnion, "Variants", qid.Parts[^1]], qid.Location);
+            return isEnum
+                ? new QualifiedIdentifierExpr([emittedUnion, qid.Parts[^1]], qid.Location)
+                : new QualifiedIdentifierExpr([emittedUnion, "Variants", qid.Parts[^1]], qid.Location);
         // Named-record destructuring pattern `Variant { … }` / `Union.Variant { … }`
         // (ADR-0013): qualify the construct type to the backing record
         // `Union.Variants.Variant` so it emits as a C# property pattern. The
@@ -2595,15 +2631,32 @@ internal static class UfcsRewriter
     }
 
     /// <summary>
+    /// Qualifies a top-level <c>Some(…)</c> payload against the <c>Option</c>'s
+    /// type argument, as <see cref="QualifySubPattern(AstNode, BoundType)"/>
+    /// does in a payload; the subject's own alias hops are its unwrap.
+    /// </summary>
+    private static AstNode QualifyOptionPattern(AstNode pattern, BoundType? subject) =>
+        pattern is SomeExpr
+        && subject is not null
+        && _moduleAnalysis?.ResolveBaseType(subject)?.Base is
+            {
+                Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
+                TypeArguments.Count: 1,
+            } option
+            ? QualifySubPattern(pattern, option)
+            : pattern;
+
+    /// <summary>
     /// Qualifies a destructuring sub-pattern (<c>Box { X: r }</c>,
     /// <c>Box(r)</c>, or one inside <c>Some(…)</c>) against
     /// <paramref name="fieldType"/>, the declared type of the payload field it
     /// sits in, bound in the module that declared that field (#627). A bare
     /// name leaf binds and is left alone. A qualified name naming a variant of
     /// the field's union is a nullary variant head and is qualified like one;
-    /// any other qualified name lowers as a constant pattern (#688). A field typed
-    /// through an alias wraps the qualified terminal pattern in the alias
-    /// chain's generated <c>Value</c> property patterns (#679).
+    /// any other qualified name lowers as a constant pattern (#688). On the C#
+    /// path, a field typed through an alias wraps the qualified terminal
+    /// pattern, or a literal, signed literal or comparison in a <c>Some(…)</c>, in the alias
+    /// chain's generated <c>Value</c> property patterns (#679, #1108).
     /// <see cref="Binding.PatternSlots{TSubject}"/> is not reused: it reports
     /// leaf slots, not the interior variant nodes this rewrites, and its scope
     /// condition declines a field union the consumer does not import.
@@ -2629,12 +2682,17 @@ internal static class UfcsRewriter
                     Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
                     TypeArguments.Count: 1,
                 }
-                && some.Value is ConstructExpr or CallExpr or SomeExpr or QualifiedIdentifierExpr =>
+                && (some.Value is ConstructExpr or CallExpr or SomeExpr or QualifiedIdentifierExpr
+                    || PatternNeedsPrimitiveSubject(some.Value)) =>
                 some with { Value = QualifySubPattern(some.Value, resolved.Base.TypeArguments[0]) },
             ConstructExpr or CallExpr or QualifiedIdentifierExpr =>
                 QualifyVariantPattern(subPattern, ResolveVariantDomain(resolved)),
             _ => subPattern,
         };
+        // The `Value` wrap is the shape of the emitted alias record, so only the
+        // C# path writes it; analysis reads the payload as the author wrote it.
+        if (!_csharpEmissionPath)
+            return qualified;
         for (var i = resolved.AliasPath.Count - 2; i >= 0; i--)
         {
             qualified = new ConstructExpr(
@@ -2824,7 +2882,8 @@ internal static class UfcsRewriter
     /// <paramref name="scope"/> itself when the pattern binds nothing.
     /// </summary>
     private static Dictionary<string, TypeRef> ArmScope(
-        Dictionary<string, TypeRef> scope, AstNode pattern, VariantSubjectDomain? domain)
+        Dictionary<string, TypeRef> scope, AstNode pattern, VariantSubjectDomain? domain,
+        TypeRef? subjectType = null)
     {
         var bindsAnything = false;
         foreach (var _ in Binding.ExpressionTypes.ArmBoundNames(pattern))
@@ -2884,7 +2943,9 @@ internal static class UfcsRewriter
             // `Some(x)` is its own node, not a call over `Some`, and this is the
             // third switch over what an arm binds. Its payload type is the
             // subject's type argument, which `MatchArmSubsumption.VariantName`
-            // does not answer for the kind, so the binding takes the sentinel.
+            // does not answer for the kind, so `BinderType` reads it off the
+            // subject's type; a subject with no type leaves the sentinel. So
+            // `Some(e)` over `m.min(f)` binds an entry (#1103).
             // The top-level binder is spelled out rather than left to
             // `BindNested`: that routes through `ArmBoundNames`, which reads a
             // bare `IdentifierExpr` as a pattern that binds nothing, so
@@ -2892,8 +2953,10 @@ internal static class UfcsRewriter
             // enclosing scope, which is the silent under-typing this reader
             // exists to avoid.
             case SomeExpr some:
-                if (some.Value is IdentifierExpr bound) Bind(bound.Name, null);
-                else BindNested(some.Value, null);
+                if (some.Value is IdentifierExpr bound) Bind(bound.Name, BinderType(some, subjectType, bound.Name));
+                else BindNested(some.Value, subjectType is { Name: "Option", TypeArgs.Count: 1 } option
+                    ? option.TypeArgs[0]
+                    : null);
                 break;
         }
         return armScope;
@@ -2933,10 +2996,19 @@ internal static class UfcsRewriter
         AliasEntry? subjectAlias,
         int? ownedAliasHops,
         VariantSubjectDomain? domain,
-        IReadOnlyList<MatchArm> qualifiedArms)
+        IReadOnlyList<MatchArm> qualifiedArms,
+        bool overAnEnum)
     {
         if (!_codeGenPath)
             return loweredSubject;
+
+        // An enum member lowers to a host enum constant, which matches the
+        // enum and not the alias record over it.
+        if (overAnEnum && ownedAliasHops is > 0
+            && match.Arms.Any(a => a.Pattern is QualifiedIdentifierExpr))
+        {
+            return UnwrapAlias(loweredSubject, ownedAliasHops.Value, match.Subject.Location);
+        }
 
         if (domain is { AliasHops: > 0 } aliased
             && qualifiedArms.Any(a => NamesVariantOf(a.Pattern, aliased.UnionName)))

@@ -373,7 +373,87 @@ internal static class ExpressionTypes
                    || node is CallExpr && IntrinsicCallSignatures.HasKeyedResult(member.MemberName));
     }
 
-    private static string? BuiltInBaseName(BoundType? type, ModuleAnalysis analysis) =>
+    /// <summary>
+    /// Whether <paramref name="type"/> is a built-in value that is no scalar:
+    /// a generic container, or a map's entry (#1103). Arithmetic and the
+    /// relational operators refuse one.
+    /// </summary>
+    internal static bool IsAggregateBuiltIn(BoundType type, ModuleAnalysis analysis) =>
+        analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn builtIn
+        && (SymbolTable.BuiltInGenericArities.ContainsKey(builtIn.Name) || builtIn.Name == MapEntry.TypeName);
+
+    /// <summary>
+    /// The name an arithmetic table reads for a value of
+    /// <paramref name="type"/> when it is an aggregate: its whole base type,
+    /// such as <c>List&lt;Integer&gt;</c> or <c>Entry&lt;String, Integer&gt;</c>.
+    /// Null for any other type.
+    /// </summary>
+    internal static string? AggregateName(BoundType type, ModuleAnalysis analysis) =>
+        IsAggregateBuiltIn(type, analysis) && analysis.ResolveBaseType(type) is { Base: var baseType }
+            ? baseType.Type.Format()
+            : null;
+
+    /// <summary>
+    /// Whether an arithmetic operand name is an aggregate: a built-in generic
+    /// container (<c>List</c>, or a whole type such as
+    /// <c>List&lt;Integer&gt;</c>), or a map's entry. An entry's name carries
+    /// its type arguments, because a declaration can be named <c>Entry</c>
+    /// and no declaration can be named <c>Entry&lt;K, V&gt;</c>.
+    /// </summary>
+    internal static bool IsAggregateName(string? name)
+    {
+        if (name is null) return false;
+        var open = name.IndexOf('<');
+        var head = open < 0 ? name : name.Substring(0, open);
+        return SymbolTable.BuiltInGenericArities.ContainsKey(head)
+            || open > 0 && head == MapEntry.TypeName;
+    }
+
+    /// <summary>
+    /// The name an arithmetic rule reads for <paramref name="operand"/> at
+    /// <paramref name="site"/>: an aggregate's whole bound type, or else the
+    /// operand's base name. The bound type is the one that names an entry,
+    /// because a name-keyed scope records none (<see cref="ScopeName(BoundType)"/>).
+    /// </summary>
+    internal static string? ArithmeticOperand(AstNode operand, BoundSite site, ModuleAnalysis analysis) =>
+        AggregateOperand(operand, site, analysis) ?? BaseTypeOf(operand, site.Scope, analysis);
+
+    /// <summary>
+    /// The operand pair an arithmetic rule reads at <paramref name="site"/>:
+    /// <see cref="OperandBaseTypes"/>, with an aggregate named as
+    /// <see cref="ArithmeticOperand"/> names it.
+    /// </summary>
+    internal static (string? Left, string? Right) ArithmeticOperands(
+        BinaryExpr node, BoundSite site, ModuleAnalysis analysis)
+    {
+        var (left, right) = OperandBaseTypes(node, site.Scope, analysis);
+        return (AggregateOperand(node.Left, site, analysis) ?? left,
+            AggregateOperand(node.Right, site, analysis) ?? right);
+    }
+
+    private static string? AggregateOperand(AstNode operand, BoundSite site, ModuleAnalysis analysis) =>
+        ResolveBoundType(operand, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is { } bound
+            ? AggregateName(bound, analysis)
+            : null;
+
+    /// <summary>
+    /// The name a name-keyed scope records for a value of
+    /// <paramref name="type"/>. A built-in that no declaration can name, a
+    /// map's entry (#1103), records the empty name: the value is bound there,
+    /// and only its bound type types it. A module's own declaration of that
+    /// name then cannot capture it.
+    /// </summary>
+    internal static string ScopeName(BoundType type) =>
+        type.Identity is BoundTypeIdentity.BuiltIn { Name: var name }
+        && !SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true)
+            ? string.Empty
+            : type.Type.Name;
+
+    /// <inheritdoc cref="ScopeName(BoundType)"/>
+    internal static string ScopeName(TypeRef type, ModuleAnalysis analysis) =>
+        analysis.BindType(type) is { } bound ? ScopeName(bound) : type.Name;
+
+    internal static string? BuiltInBaseName(BoundType? type, ModuleAnalysis analysis) =>
         type is not null
         && analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn builtIn
             ? builtIn.Name
@@ -588,7 +668,7 @@ internal static class ExpressionTypes
         ISet<string>? binders)
     {
         var lambdaScope = scope.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        lambdaScope[lambda.Parameter] = parameterType.Type.Name;
+        lambdaScope[lambda.Parameter] = ScopeName(parameterType);
         var lambdaTypes = types.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
         lambdaTypes[lambda.Parameter] = parameterType.Type;
         var lambdaBoundTypes = boundTypes?.ToDictionary(
@@ -656,7 +736,7 @@ internal static class ExpressionTypes
             || arguments[contract.CallbackArgumentIndex] is not LambdaExpr { Body: LambdaExpr inner } outer)
             return null;
         var outerScope = scope.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        outerScope[outer.Parameter] = accumulator.Type.Name;
+        outerScope[outer.Parameter] = ScopeName(accumulator);
         var outerTypes = types.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
         outerTypes[outer.Parameter] = accumulator.Type;
         var outerBound = boundTypes?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
@@ -725,7 +805,7 @@ internal static class ExpressionTypes
             ?? new Dictionary<string, BoundType>(StringComparer.Ordinal);
         foreach (var (name, type) in new[] { (outer.Parameter, accumulator), (inner.Parameter, element) })
         {
-            callbackScope[name] = type.Type.Name;
+            callbackScope[name] = ScopeName(type);
             callbackTypes[name] = type.Type;
             callbackBound[name] = type;
         }
@@ -1568,15 +1648,29 @@ internal static class ExpressionTypes
     /// type, and <c>Boolean / Decimal</c> as CS0030.
     /// </para>
     /// <para>
+    /// An aggregate (<see cref="IsAggregateName"/>), a built-in container or
+    /// a map's entry, is no scalar. Every arithmetic operator over one is
+    /// refused, against any partner that types (#1103).
+    /// </para>
+    /// <para>
     /// Declined rather than refused, so another rule keeps its one cause: a
     /// temporal operand (<see cref="ClassifyTemporalArithmetic"/>), equality
-    /// (<c>TRULIC2116</c>), and <c>String + T</c> for a non-<c>String</c>
-    /// <c>T</c> (<c>TRULIC2106</c>).
+    /// (<c>TRULIC2116</c>), <c>String + T</c> for a non-<c>String</c>
+    /// <c>T</c> (<c>TRULIC2106</c>), and an ordering over an aggregate
+    /// (<c>TRULIC2126</c>).
     /// </para>
     /// </summary>
     public static ScalarArithmeticFit ClassifyScalarArithmetic(
         string op, string? left, string? right)
     {
+        if (IsAggregateName(left) || IsAggregateName(right))
+        {
+            var declined = left is null || right is null
+                || IsTemporalBase(left) || IsTemporalBase(right)
+                || op is "==" or "!=" || IsOrderingOperator(op)
+                || op == "+" && (left == "String" || right == "String");
+            return new ScalarArithmeticFit(!declined, null);
+        }
         if (!ScalarSlotFit.Governs(left, right))
             return new ScalarArithmeticFit(false, null);
         if (IsTemporalBase(left) || IsTemporalBase(right))
@@ -1632,14 +1726,16 @@ internal static class ExpressionTypes
         || ClassifyScalarArithmetic(op, "String", "String").Result is not null;
 
     /// <summary>
-    /// A governed name that is neither a number nor temporal: one the table
-    /// above refuses every operator over.
+    /// A name the table above refuses every arithmetic operator over, and so
+    /// the negation of: an aggregate, or a governed name that is neither a
+    /// number nor temporal.
     /// </summary>
-    private static bool IsGovernedNonNumeric(string? baseType) =>
-        baseType is not null
-        && ScalarSlotFit.Governs(baseType, baseType)
-        && !ScalarSlotFit.IsNumeric(baseType)
-        && !IsTemporalBase(baseType);
+    internal static bool IsGovernedNonNumeric(string? baseType) =>
+        IsAggregateName(baseType)
+        || baseType is not null
+           && ScalarSlotFit.Governs(baseType, baseType)
+           && !ScalarSlotFit.IsNumeric(baseType)
+           && !IsTemporalBase(baseType);
 
     /// <summary>
     /// Resolve a member of <paramref name="objType"/>. An owner-qualified
@@ -1796,7 +1892,7 @@ internal static class ExpressionTypes
         {
             if (name == "_") return;
             if (declaredType is null && byTypeRef.TryGetValue(name, out var typed))
-                declaredType = typed.Name;
+                declaredType = ScopeName(typed, analysis);
             if (declaredType is not null) armScope[name] = declaredType;
             else armScope.Remove(name);
         }

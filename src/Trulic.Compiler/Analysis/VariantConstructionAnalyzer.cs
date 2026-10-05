@@ -371,6 +371,7 @@ public static class VariantConstructionAnalyzer
                     case ShapeDecl s: names.Add(s.Name); break;
                     case EntityDecl e: names.Add(e.Name); break;
                     case UnionDecl u: names.Add(u.Name); break;
+                    case EnumDecl en: names.Add(en.Name); break;
                     case ErrorDecl er: names.Add(er.Name); break;
                     case TypeAliasDecl a: names.Add(a.Name); break;
                     case TraitDecl t: names.Add(t.Name); break;

@@ -50,9 +50,10 @@ public class VariantOwnershipRatchetTests
         new Dictionary<string, (int, string)>(StringComparer.Ordinal)
         {
             ["src/Trulic.Compiler/Analysis/ModuleAnalysis.cs"] =
-                (4, "raw is right for VISIBILITY only: VisibleUnions/VisibleErrors decide which declarations "
+                (2, "raw is right for VISIBILITY only: VisibleUnions/VisibleErrors decide which declarations "
                     + "are in scope (own + direct selective imports); their variant domains route through "
-                    + "VariantDomains (#613)"),
+                    + "VariantDomains (#613). Ratcheted 4 -> 2 in #353: VisibleUnions yields unions and "
+                    + "enums through one declaration-kind filter instead of two typed enumerations"),
             ["src/Trulic.Compiler/Analysis/IntentInferrer.cs"] =
                 (1, "raw is right: resolves which unions are event unions from emit statements — a union-NAME "
                     + "question over declared unions; errors are not event-eligible and variants are not read. "
@@ -94,7 +95,7 @@ public class VariantOwnershipRatchetTests
 
             // Raw is right — author-facing validation and rendering (#613 table 1).
             ["src/Trulic.Compiler/Analysis/ReservedVariantNameAnalyzer.cs"] =
-                (2, "raw is right: validates the names the author declared"),
+                (3, "raw is right: validates the names the author declared (union, error and enum members)"),
             ["src/Trulic.Compiler/Analysis/TypeChecker.cs"] =
                 (2, "raw is right: checks declared variant fields"),
             // TypeChecker.ForeignVariantValues.cs (#612) is intentionally
@@ -117,7 +118,8 @@ public class VariantOwnershipRatchetTests
             // are derived from raw declarations. Every name-resolution consumer
             // routes through it; a fifth site here is a new derivation to review.
             ["src/Trulic.Compiler/Analysis/VariantDomains.cs"] =
-                (4, "THE variant-domain owner (#613): raw union/error variants enter here, effective domains leave"),
+                (6, "THE variant-domain owner (#613): raw union/error variants enter here, effective domains leave; "
+                    + "an enum's payload-less member view (EnumDecl.Variants, #353) enters the same two switches"),
 
             // Residual raw reads in routed files — each author-facing, none an index.
             ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
@@ -131,11 +133,11 @@ public class VariantOwnershipRatchetTests
                 (1, "raw is right: feeds the DECLARED variants into ExternContracts.GetEffectiveErrorVariantNames "
                     + "— the owner helper's sanctioned input, not a re-derivation"),
             ["src/Trulic.Compiler/Analysis/Mutation/MutationVariantGenerator.cs"] =
-                (2, "raw is right: mutation writes AUTHOR-level source edits, so a rejection-kind/cell-flip "
+                (3, "raw is right: mutation writes AUTHOR-level source edits, so a rejection-kind/cell-flip "
                     + "candidate must be a variant the author could have written — the declared set filters "
                     + "the owner's effective domain (name resolution itself routes through VariantDomains); "
                     + "substituting an injected variant (Unexpected / InvalidState) would derive a program "
-                    + "no source spelling produces"),
+                    + "no source spelling produces; the third site is an enum's declared members (#353)"),
 
             // Outside the compiler pipeline — classified with #613's index landed.
             ["src/Trulic.Lsp/Handlers/DocumentSymbolHandler.cs"] =
@@ -143,8 +145,9 @@ public class VariantOwnershipRatchetTests
             ["src/Trulic.Lsp/Handlers/HoverHandler.cs"] =
                 (2, "raw is right: hover renders the declared source signature"),
             ["src/Trulic.Lsp/Refactoring/SymbolGraph.cs"] =
-                (8, "raw is right: rename rewrites author-written occurrences only — injected variants have no "
-                    + "source spans to rename, so the declared set is exactly the rename domain"),
+                (10, "raw is right: rename rewrites author-written occurrences only — injected variants have no "
+                    + "source spans to rename, so the declared set is exactly the rename domain; two sites read "
+                    + "an enum's declared members the same way (#353)"),
             ["src/Trulic.Verification/Smt/RejectionCompletenessGenerator.cs"] =
                 (2, "raw is right: rejection-producibility obligations cover the variants the author DECLARED on "
                     + "the contract; enumerating injected variants (InvalidState / Unexpected, never produced by "

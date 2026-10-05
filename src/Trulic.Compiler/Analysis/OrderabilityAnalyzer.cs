@@ -62,6 +62,12 @@ internal static class Orderability
                         domain.EffectiveVariants, domain.TypeParameters,
                         resolved, analysis, injectionScope, visiting, classifyArguments);
                 break;
+            case EnumDecl:
+                // Ordinal comparison over enum members is deferred (#353): no
+                // order is defined between a declaration's position and its
+                // discriminant yet, so no ordering is claimed.
+                result = new(false, $"enum `{resolved.Type.Format()}` is not orderable");
+                break;
             case EntityDecl:
                 result = new(false, $"entity `{resolved.Type.Format()}` is not orderable");
                 break;
@@ -273,8 +279,8 @@ internal static class OrderabilityAnalyzer
 
     private static bool IsScalar(BoundType type, ModuleAnalysis analysis) =>
         analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn builtIn
-        && !SymbolTable.BuiltInGenericArities.ContainsKey(builtIn.Name)
-        && builtIn.Name is not ("ExternFault" or MapEntry.TypeName);
+        && !ExpressionTypes.IsAggregateBuiltIn(type, analysis)
+        && builtIn.Name != "ExternFault";
 
     private static Diagnostic Diagnostic(string code, string message, AstNode node) =>
         new(code, message, DiagnosticSeverity.Error, node.Location)

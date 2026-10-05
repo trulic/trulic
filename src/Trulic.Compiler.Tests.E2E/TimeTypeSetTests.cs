@@ -670,6 +670,13 @@ public class TimeTypeSetTests
                 }
                 pure F(u: {T}): Boolean { return u == {T}.Held; }
                 """,
+            ["EnumDecl"] = """
+                enum {T} {
+                  Held
+                  Released
+                }
+                pure F(u: {T}): Boolean { return u == {T}.Held; }
+                """,
             ["ErrorDecl"] = """
                 error {T} { Bad(Text: String) }
                 pure F(t: String): String

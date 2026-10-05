@@ -82,8 +82,11 @@ public static class TemporalArithmeticAnalyzer
                 switch (site.Node)
                 {
                     case BinaryExpr binary:
-                        CheckBinary(binary, site.Scope, analysis, diagnostics);
+                    {
+                        var (left, right) = ExpressionTypes.ArithmeticOperands(binary, site, analysis);
+                        CheckPair(binary, left, right, diagnostics);
                         break;
+                    }
                     case UnaryExpr unary:
                         CheckNegation(unary, site.Scope, analysis, diagnostics);
                         break;
@@ -118,6 +121,12 @@ public static class TemporalArithmeticAnalyzer
         // arrives as the scalar it denotes (#794). Its own String type would
         // name a mixup of two types the author never wrote.
         var (left, right) = ExpressionTypes.OperandBaseTypes(node, scope, analysis);
+        CheckPair(node, left, right, diagnostics);
+    }
+
+    private static void CheckPair(
+        BinaryExpr node, string? left, string? right, List<Diagnostic> diagnostics)
+    {
         var fit = ExpressionTypes.ClassifyTemporalArithmetic(node.Operator, left, right);
         if (!fit.IsTemporal || fit.Result is not null)
         {

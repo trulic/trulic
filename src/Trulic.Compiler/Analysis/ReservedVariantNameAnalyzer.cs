@@ -34,13 +34,18 @@ public static class ReservedVariantNameAnalyzer
                 case ErrorDecl e:
                     (kind, owner, variants) = ("error", e.Name, e.Variants);
                     break;
+                case EnumDecl en:
+                    // An enum (#353) emits a C# `enum`, which has no `Variants`
+                    // holder, so only the self-name rule below applies to it.
+                    (kind, owner, variants) = ("enum", en.Name, en.Variants);
+                    break;
                 default:
                     continue;
             }
 
             foreach (var variant in variants)
             {
-                if (string.Equals(variant.Name, ReservedName, System.StringComparison.Ordinal))
+                if (kind != "enum" && string.Equals(variant.Name, ReservedName, System.StringComparison.Ordinal))
                 {
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.ReservedVariantsHolderName,
@@ -55,9 +60,14 @@ public static class ReservedVariantNameAnalyzer
                 // the static factory member both re-use the name (CS0509/CS0542).
                 if (string.Equals(variant.Name, owner, System.StringComparison.Ordinal))
                 {
+                    // For an enum the member itself is the colliding C# member
+                    // (CS0542): `enum Channel { Channel }` does not compile.
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.SelfNamedVariant,
-                        $"{kind} '{owner}' declares a variant named '{variant.Name}', the same name as the " +
+                        kind == "enum"
+                        ? $"enum '{owner}' declares a member named '{variant.Name}', the same name as the " +
+                          "enum itself; a C# enum member cannot carry the enclosing type's name — rename the member or the enum"
+                        : $"{kind} '{owner}' declares a variant named '{variant.Name}', the same name as the " +
                         $"{kind} itself; the generated backing record and factory member would collide with " +
                         "the enclosing type — rename the variant or the " + kind,
                         DiagnosticSeverity.Error,

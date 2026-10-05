@@ -332,3 +332,7 @@ static Trulic.Runtime.TrulicSequence.Reverse<T>(System.Collections.Generic.IEnum
 static Trulic.Runtime.TrulicSequence.Take(string! value, long count) -> string!
 static Trulic.Runtime.TrulicSequence.Take<T>(System.Collections.Generic.IEnumerable<T>! source, long count) -> Trulic.Runtime.TrulicList<T>
 Trulic.Runtime.TrulicSequence
+Trulic.Runtime.TrulicEnumAliasAttribute
+Trulic.Runtime.TrulicEnumAliasAttribute.TrulicEnumAliasAttribute(string! alias) -> void
+Trulic.Runtime.TrulicEnumAliasAttribute.Alias.get -> string!
+static Trulic.Runtime.TrulicEnumAliasAttribute.TextOf(System.Enum! value) -> string!

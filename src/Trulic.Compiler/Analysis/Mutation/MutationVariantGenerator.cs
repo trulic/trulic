@@ -575,6 +575,8 @@ internal static class MutationVariantGenerator
                 {
                     UnionDecl u when string.Equals(u.Name, domain.Name, StringComparison.Ordinal)
                         => u.Variants,
+                    EnumDecl en when string.Equals(en.Name, domain.Name, StringComparison.Ordinal)
+                        => en.Variants,
                     ErrorDecl e when string.Equals(e.Name, domain.Name, StringComparison.Ordinal)
                         => e.Variants,
                     _ => null,

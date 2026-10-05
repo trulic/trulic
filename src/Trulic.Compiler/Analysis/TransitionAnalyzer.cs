@@ -1562,6 +1562,7 @@ public static class TransitionAnalyzer
             && _moduleLookup.TryGetValue(owner, out var module)
             && module.Declarations.FirstOrDefault(d =>
                 (d is UnionDecl u && string.Equals(u.Name, name, StringComparison.Ordinal))
+                || (d is EnumDecl en && string.Equals(en.Name, name, StringComparison.Ordinal))
                 || (d is ErrorDecl e && string.Equals(e.Name, name, StringComparison.Ordinal)))
                 is { } declaration)
         {
@@ -2060,6 +2061,8 @@ public static class TransitionAnalyzer
         public SubjectDomain? Resolve(string declaredTypeName) =>
             DomainOfDeclaredType(declaredTypeName, subject: null, symbols);
 
+        public SubjectDomain? ResolvePosition(TypeRef declaredType) => Resolve(declaredType.Name);
+
         public PatternSubjectIdentity IdentityOf(SubjectDomain subject) =>
             new(subject.VariantNames is not null,
                 subject.UnionName,
@@ -2496,7 +2499,7 @@ public static class TransitionAnalyzer
             case BoundTypeIdentity.Declared declared:
             {
                 var declaration = analysis.DeclarationOf(resolved.Base)?.Declaration;
-                if (declaration is UnionDecl or ErrorDecl)
+                if (declaration is UnionDecl or EnumDecl or ErrorDecl)
                 {
                     var domain = BoundVariantDomain(declared.Name, declared.ModuleName, symbols);
                     return domain is null

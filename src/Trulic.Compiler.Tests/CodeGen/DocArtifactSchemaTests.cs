@@ -34,7 +34,7 @@ public class DocArtifactSchemaTests
         return JsonSchema.FromText(text);
     }
 
-    private static void AssertConformsToSchema(string json)
+    internal static void AssertConformsToSchema(string json)
     {
         var schema = LoadSchema();
         var node = JsonNode.Parse(json);
@@ -421,6 +421,6 @@ public class DocArtifactSchemaTests
         var version = parsed.RootElement
             .GetProperty("properties")
             .GetProperty("version");
-        Assert.Equal("0.17", version.GetProperty("const").GetString());
+        Assert.Equal("0.18", version.GetProperty("const").GetString());
     }
 }

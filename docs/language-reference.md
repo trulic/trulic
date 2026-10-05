@@ -17,6 +17,7 @@ A pure, contract-driven specification language designed for narrative readabilit
   - [3.3 Constrained Aliases](#33-constrained-aliases-validated-types)
   - [3.4 Standard Library and Boundary Types](#34-standard-library-and-boundary-types)
   - [3.5 Unions](#35-unions-sum-types)
+    - [3.5.2 Enums](#352-enums-closed-constant-sets)
   - [3.6 Shapes](#36-shapes-domain-records)
   - [3.7 Entities](#37-entities-identity-bearing-records)
   - [3.8 Traits](#38-traits-polymorphic-contracts)
@@ -1342,11 +1343,15 @@ is no `String - String`. Every other governed name — `Boolean`, `Bytes`,
 `DayOfWeek`, `Uuid` and `Zone` — carries `==` and `!=` alone. Any other
 operator over two of these names is `TRULIC2117`: a `Uuid` is an identifier
 and has no order, whatever the host defines over a `Guid`, and `Decimal / Uuid`
-names no operation. A temporal operand is `TRULIC2107`'s question, `String + T`
-is `TRULIC2106`'s and a mismatched equality is `TRULIC2116`'s, so one fault
-keeps one cause. `ScalarArithmeticGridTests` crosses every non-temporal
-governed pair against every operator; `TemporalArithmeticGridTests` holds the
-rest, and the two grids partition the vocabulary.
+names no operation. Arithmetic over a `List`, an `Option`, a `Map`, a `Result`
+or a map's entry (§3.12) is `TRULIC2117` too: `+`, `-`, `*`, `/`, `%` and a
+negation take scalar operands. A temporal operand is `TRULIC2107`'s question,
+`String + T` is `TRULIC2106`'s and a mismatched equality is `TRULIC2116`'s, so
+one fault keeps one cause. `ScalarArithmeticGridTests` crosses every
+non-temporal governed pair against every operator; `TemporalArithmeticGridTests`
+holds the rest, and the two grids partition the vocabulary.
+`AggregateArithmeticGridTests` crosses each aggregate with each operator, each
+partner and both operand orders.
 
 There is no `float` / `double`. `Decimal` is the only fractional type, because
 IEEE 754 cannot be soundly encoded against the narrow SMT tier — admitting it
@@ -1921,6 +1926,63 @@ through a field (`Info.Code: 7`). All three are `TRULIC2070`, in the same words,
 because the run pairs each written field with one declared field — a condition
 it cannot pair would be dropped in silence while the row still reported a
 verdict.
+
+### 3.5.2 Enums (Closed Constant Sets)
+
+An `enum` is a closed set of named constants. It is the union whose variants
+carry nothing, given its own keyword so that the host mapping can be a real
+host `enum` (a C# `enum` here) rather than a hierarchy of payload-less classes
+(#353). A `match` over an enum is exhaustive exactly as a `match` over a union
+is. A member value is written `Channel.Web`; the bare spelling `Web` is a
+`match` pattern, and a value where the slot it fills is typed `Channel`
+(a `return`, a field, an argument), as a bare union variant is.
+
+```trulic ignore
+/// Where an order was placed.
+enum Channel {
+  Web
+  Store = 5
+  Phone as "call_center"
+}
+```
+
+- **Syntax**: `enum <Name> { Member [= <integer>] [as "<alias>"] ... }`, one
+  member per line, each with an optional `///` doc comment.
+- **Discriminant** (`= <integer>`): the host value of the member, a
+  non-negative integer no larger than `2147483647` (a C# `int`). Numbering
+  follows the host: the first member is `0` unless written, and every later
+  member is the previous member's value plus one. Writing a value that another
+  member already holds, written or implied, is `TRULIC2135`; a value above the
+  bound, written or implied by the previous member plus one, is `TRULIC2137`.
+- **Alias** (`as "<alias>"`): the wire string for the member. The boundary
+  accepts it, `.text` renders it, and the generated documentation lists it
+  under "Wire string". A member without an alias uses its own name. An alias
+  that collides with another member's name or alias, or is empty, is
+  `TRULIC2136`; a member declared twice is `TRULIC2134`.
+- **No payload.** A member followed by `(` is `TRULIC1011`: a case that carries
+  data is a union variant, so the fix is to declare a `union`. A member is a
+  constant, so applying it as a call or a record, `Channel.Web()` or
+  `Channel.Web {}`, is `TRULIC2138`; the value is written `Channel.Web`.
+- **Not self-named.** A member with the enum's own name is `TRULIC2061`, as a
+  union variant named after its union is: the host enum cannot carry it.
+- **Not orderable.** `<` and `>` over enum values are refused as they are over
+  unions; compare with `==` or `match`.
+- **Not a transition subject.** A `transitions on Field` block (§3.6.1) still
+  keys on a union-typed status field.
+
+**Host mapping and the boundary.** Each enum compiles to a C# `enum` of the
+same name whose members carry the declared discriminants, plus a static
+companion `<Name>Boundary` — a C# `enum` cannot hold members — with the same
+`Parse`, `ParseDraft` and `ParseAt` surface a shape has. The parser accepts a
+JSON string holding the member name or its alias, or a JSON integer holding a
+declared discriminant, and nothing else: an unrecognised string or integer is
+the structural parse code `UnknownEnumValue`, whose `Meta.availableValues`
+lists every accepted name and alias; a value of any other JSON kind is
+`InvalidFormat`. Inside Trulic, `value.text` renders the alias where one is
+declared and the member name otherwise. The host-side escape hatches a C#
+`enum` carries — a cast from an undeclared integer, `default(T)` on an enum
+whose members do not include `0` — are host defects, outside what the
+boundary guarantees.
 
 ## 3.6 Shapes (Domain Records)
 
@@ -3090,12 +3152,24 @@ judged as on any `String`: `s.all(c => c != " ")` compares two strings, and
 **A map's element is an `Entry<K, V>`.** A callback over a `Map<K, V>` receives
 an entry with two fields: `Key`, of type `K`, and `Value`, of type `V`. A member
 on an entry is judged as on any value of its type, so `kv.Key.length` is legal
-over a `Map<String, Integer>` and `kv.keys` is `TRULIC2122`. An entry is not
-orderable (§3.9.6) and takes no relational operator. An entry declares no
-variants, so a variant arm over one is `TRULIC2100`; match `kv.Value` instead.
-No declaration can write the type `Entry<K, V>`, and no expression builds an
-entry, so a field, a parameter or a return type takes a value read from one.
-A module can still declare its own type named `Entry`. `kv.text` renders
+over a `Map<String, Integer>` and `kv.keys` is `TRULIC2122`. An intrinsic member on
+an entry's field, such as `kv.Value.length` over a `Map<String, Integer>`, is
+not judged yet and reaches the host compiler (#1133). An entry is not
+orderable (§3.9.6) and takes no relational operator, and arithmetic over an
+entry, a negation included, is `TRULIC2117`. An entry declares no variants, so a variant arm over one
+is `TRULIC2100`; match `kv.Value` instead. A user function takes the element
+too: `s.any(c => c.IsA())` and `m.any(kv => kv.Key.IsA())` call `IsA` on a
+`String`.
+
+The type has no spelling yet (#1126 decides one). So a field, a parameter, a
+return type, a `let` annotation and a type argument cannot hold an entry, and
+no expression builds one. A function therefore cannot take or return an entry,
+an `Option` of one or a `List` of them; it reads `kv.Key` or `kv.Value` inside
+the walk and returns that. A diagnostic names the type as `Entry<K, V>` to say
+what the binder found, and that name does not resolve in a declaration. A
+module can still declare or import its own type named `Entry`, and the walks of
+that module keep the built-in entry: `kv.Key` is the map's key, whatever fields
+the module's own `Entry` declares. `kv.text` renders
 `key: value`, as a map renders each entry.
 
 ```trulic emit
@@ -3152,7 +3226,7 @@ judged over that `Option`.
 | `endsWith` | String | Ordinal suffix test → `Boolean`; an empty suffix matches (§3.1.2) |
 | `every` | List / Map / String | Alias of `all` |
 | `exists` | List / Map / String | Alias of `any` |
-| `filter` | List / Map | Keep elements matching a predicate → a sequence |
+| `filter` | List / Map | Keep elements matching a predicate → `List<T>`, or a `List` of entries over a `Map` |
 | `firstOrNone` | List | Alias of `head` |
 | `flatten` | List | Collapse exactly one level in outer-then-inner order → `List<T>`; terminates by the finite outer and inner lengths |
 | `fold` | List / Map / String | Left fold with a seed → scalar |
@@ -3163,18 +3237,18 @@ judged over that `Option`.
 | `keys` | Map | The keys, in ascending key order → `List<K>`; string keys by code point (§3.1.2) |
 | `last` | List | Final element → `Option<T>`; an empty list returns `None` |
 | `length` | Bytes / List / Map / String | Code-point count (String, §3.1.2) / element count (List) / entry count (Map) / byte count (Bytes) → `Integer`; written `x.length` or `x.length()` |
-| `map` | List / Map | Transform each element → a sequence of results |
-| `max` | List / Map | The first element with the highest key → `Option<T>` over a `List`, a host optional over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
-| `min` | List / Map | The first element with the lowest key → `Option<T>` over a `List`, a host optional over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
+| `map` | List / Map | Transform each element → `List<R>` of the results |
+| `max` | List / Map | The first element with the highest key → `Option<T>` over a `List`, an `Option` of an entry over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
+| `min` | List / Map | The first element with the lowest key → `Option<T>` over a `List`, an `Option` of an entry over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
 | `plus` | Date / DateTime | The calendar day a `CalendarDuration` shifts the receiver to → the receiver's own type; months first and days after, and it REJECTS `NoSuchDayInMonth` when the shifted month is shorter than the day the receiver names (ADR-0029) |
 | `plusClamping` | Date / DateTime | The same shift with a missing day taken back to the last day the shifted month has → the receiver's own type; total, so 31 January plus one month is 28 or 29 February (ADR-0029) |
-| `reduce` | List / Map / String | Left fold without a seed → scalar |
+| `reduce` | List / Map / String | Left fold without a seed → an element (an entry over a `Map`) |
 | `remove` | Map | Remove a key from a new map; an absent key returns an equal map and remaining keys keep ascending order |
 | `reverse` | Bytes / List / String | Elements, or bytes, in the opposite order → the receiver's own type (a `String` counted in code points); composes with `sort` for descending rank, which a negated key cannot give a `String` or `Date` |
 | `set` | List / Map | Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts |
 | `slice` | String | At most `count` code points from `start` → `String`; both bounds clamp (§3.1.2) |
 | `some` | List / Map / String | Alias of `any` |
-| `sort` | List / Map | Stable ascending order by a key selector → a sequence; string keys by code point, while `sort(key, Collation)` uses the supplied linguistic order (§3.1.2, ADR-0034) |
+| `sort` | List / Map | Stable ascending order by a key selector → `List<T>`, or a `List` of entries over a `Map`; string keys by code point, while `sort(key, Collation)` uses the supplied linguistic order (§3.1.2, ADR-0034) |
 | `split` | String | Split on an ordinal separator; keeps empty parts (§3.1.2). The result is a host string array, which no `List<String>` slot accepts — bind it with `let` or index it (§3.1.2) |
 | `startsWith` | String | Ordinal prefix test → `Boolean`; an empty prefix matches (§3.1.2) |
 | `sum` | List / Map / String | Total of a numeric selector → `Integer` for a whole-number selector, `Decimal` for a decimal one; an empty sequence totals to zero, and an `Integer` total overflows as `Integer` arithmetic does (§3.11) |
@@ -4211,7 +4285,7 @@ match n {                      // n: Integer
 }
 ```
 
-It is refused with `TRULIC2131` (error, non-overridable), naming the pattern, the subject and its type. The rule reads a `match` arm, a `table` row, and a variant payload such as `W(Holder.Sample.Count)` over a `W(V: Integer)`. It fires only where the position's type is positively a built-in scalar or a shape or entity; an untyped subject, a type parameter, an `Option` payload and a comparison's operand stay with the host compiler. Two more subjects stay with the host compiler, because the declared-type resolver gives them no type ([#1108](https://github.com/trulic/trulic/issues/1108)): an alias whose base shape a selective import hides (`probes/1080-a-value-path-over-an-alias-of-a-hidden-shape`), and an intrinsic result such as `s.length` (`probes/1080-a-value-path-over-an-intrinsic-result`). To compare with a value, write an `if`.
+It is refused with `TRULIC2131` (error, non-overridable), naming the pattern, the subject and its type. The rule reads a `match` arm, a `table` row, a variant payload such as `W(Holder.Sample.Count)` over a `W(V: Integer)`, and an `Option` payload such as `Some(Holder.Sample.Count)` over an `Option<Integer>` (`probes/1080-a-value-path-in-an-option-payload`), at any depth: `S(Some(…))`, `Some(S(…))` and `Some(Some(…))` are judged too. The subject's type is the type the binder gives it, so an intrinsic result such as `s.length` is an `Integer` (`probes/1080-a-value-path-over-an-intrinsic-result`), and an alias is followed to its base even when a selective import hides the base (`probes/1080-a-value-path-over-an-alias-of-a-hidden-shape`). The message names the base. The rule fires only where the position's type is positively a built-in scalar or a shape or entity; an untyped subject, a type parameter, a generic type and a comparison's operand stay with the host compiler. A value path rooted at a declared example, at a position whose type is a union or an enum, is refused with the same code, because a value is not a variant: `Some(Holder.Sample.Count)` over an `Option<Status>`. A path rooted at a parameter or a `let` still reaches the host (#1130). A variant of another union in a `Some(…)` payload is `TRULIC2098`, as it is in a variant payload: `Some(Color.Red)` over an `Option<Status>`. A variant of the payload's own union is a pattern and runs, at the top level of an arm and in an `Option` payload alike: `Some(Status.Draft)` over an `Option<Status>` (`probes/1108-a-variant-in-an-option-payload`). A literal, a signed literal or a comparison in an `Option` payload typed by an alias runs too: `Some(3)` and `Some(-3)` over an `Option<Amount>`, where `type Amount: Integer`. A qualified enum member over an alias of the enum, such as `Channel.Web` over a `type Via: Channel` subject, runs at the top level of an arm; the bare spelling `Web` still reaches the host (#1130). A parameter named like a local union, such as `Status: Option<Status>`, still reaches the host (#1127, `probes/1108-a-parameter-named-like-a-local-union-over-an-option`). `PatternPositionGridTests` crosses each position with each kind of subject. To compare with a value, write an `if`.
 
 **A value from the wrong union.** The third face of the family is a variant used as a **value** where another union's type is required — an assignability question rather than a pattern one, so it carries its own code:
 
