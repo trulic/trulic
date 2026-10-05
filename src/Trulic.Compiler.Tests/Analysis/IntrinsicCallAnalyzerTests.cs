@@ -151,12 +151,12 @@ public sealed class IntrinsicCallAnalyzerTests
 
         Assert.Equal(
             [
-                "TRULIC2122|13:11|'keys' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).",
-                "TRULIC2122|14:11|'keys' is not a member of 'Integer'. 'Integer' carries no intrinsic member; every value carries 'text'.",
-                "TRULIC2122|15:11|'keys' is not a member of 'Option'. 'Option' carries no intrinsic member; every value carries 'text'.",
-                "TRULIC2122|16:11|'keys' is not a member of 'Boolean'. 'Boolean' carries no intrinsic member; every value carries 'text'.",
-                "TRULIC2122|17:11|'keys' is not a member of 'Date'. 'Date' carries Day, DayOfWeek, DayOfYear, Month, Year, calendarDurationUntil and 6 more (the reference lists them).",
-                "TRULIC2122|18:25|'length' is not a member of 'Integer'. 'Integer' carries no intrinsic member; every value carries 'text'.",
+                "TRULIC2122|12:11|'keys' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).",
+                "TRULIC2122|13:11|'keys' is not a member of 'Integer'. 'Integer' carries no intrinsic member; every value carries 'text'.",
+                "TRULIC2122|14:11|'keys' is not a member of 'Option'. 'Option' carries no intrinsic member; every value carries 'text'.",
+                "TRULIC2122|15:11|'keys' is not a member of 'Boolean'. 'Boolean' carries no intrinsic member; every value carries 'text'.",
+                "TRULIC2122|16:11|'keys' is not a member of 'Date'. 'Date' carries Day, DayOfWeek, DayOfYear, Month, Year, calendarDurationUntil and 6 more (the reference lists them).",
+                "TRULIC2122|17:25|'length' is not a member of 'Integer'. 'Integer' carries no intrinsic member; every value carries 'text'.",
             ],
             errors);
     }
