@@ -1581,7 +1581,10 @@ internal static class UfcsRewriter
                         {
                             return arm with
                             {
-                                Pattern = QualifyVariantPattern(arm.Pattern, domain),
+                                Pattern = QualifyOptionPattern(
+                                    QualifyVariantPattern(arm.Pattern, domain),
+                                    subjectBoundType
+                                    ?? (subjectType is { } typed ? _moduleAnalysis?.BindType(typed) : null)),
                                 Guard = arm.Guard is null ? null : RewriteExpr(arm.Guard, armScope, functionsByName, typeFieldsByName),
                                 Body = RewriteExpr(arm.Body, armScope, functionsByName, typeFieldsByName),
                             };
@@ -1621,12 +1624,11 @@ internal static class UfcsRewriter
                 // it renames (#620), exactly as a match subject does. The
                 // column's own `.Value` unwrap is already unconditional in
                 // RewriteTableInputVar, so only the qualification was missing.
-                var columns = table.InputVars
-                    .Select(v =>
-                    {
-                        var t = TryResolveExprType(v, scope, functionsByName, typeFieldsByName);
-                        return ResolveVariantDomain(t, SubjectAliasEntry(t));
-                    })
+                var columnTypes = table.InputVars
+                    .Select(v => TryResolveExprType(v, scope, functionsByName, typeFieldsByName))
+                    .ToList();
+                var columns = columnTypes
+                    .Select(t => ResolveVariantDomain(t, SubjectAliasEntry(t)))
                     .ToList();
                 return table with
                 {
@@ -1659,7 +1661,9 @@ internal static class UfcsRewriter
                                         .Select((p, i) =>
                                         {
                                             var qualified = i < columns.Count
-                                                ? QualifyVariantPattern(p, columns[i])
+                                                ? QualifyOptionPattern(
+                                                    QualifyVariantPattern(p, columns[i]),
+                                                    columnTypes[i] is { } t ? _moduleAnalysis?.BindType(t) : null)
                                                 : p;
                                             return ReferenceEquals(qualified, p)
                                                 ? RewriteExpr(p, rowScope, functionsByName, typeFieldsByName)
@@ -2593,6 +2597,27 @@ internal static class UfcsRewriter
         }
         return pattern;
     }
+
+    /// <summary>
+    /// Qualifies the payload of a top-level <c>Some(…)</c> pattern against the
+    /// type argument of an <c>Option</c> subject, as
+    /// <see cref="QualifySubPattern(AstNode, BoundType)"/> does for a
+    /// <c>Some(…)</c> inside a payload. The subject's own alias hops are the
+    /// subject's unwrap, so the pattern gets no <c>Value</c> wrap for them.
+    /// Only the C# emission path rewrites it: analysis reads the payload as the
+    /// author wrote it.
+    /// </summary>
+    private static AstNode QualifyOptionPattern(AstNode pattern, BoundType? subject) =>
+        _csharpEmissionPath
+        && pattern is SomeExpr
+        && subject is not null
+        && _moduleAnalysis?.ResolveBaseType(subject)?.Base is
+            {
+                Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
+                TypeArguments.Count: 1,
+            } option
+            ? QualifySubPattern(pattern, option)
+            : pattern;
 
     /// <summary>
     /// Qualifies a destructuring sub-pattern (<c>Box { X: r }</c>,

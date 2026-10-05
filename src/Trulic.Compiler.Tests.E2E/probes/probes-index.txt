@@ -25,6 +25,7 @@
 1092-staged-list-expectation
 1103-a-member-on-a-map-entry-result
 1103-a-member-on-a-string-callback-element
+1108-a-variant-in-an-option-payload
 1109-a-bare-name-over-a-let-from-a-rejecting-call
 1109-a-bare-name-over-an-untyped-intrinsic-call
 1118-a-non-constant-rejects-payload-value

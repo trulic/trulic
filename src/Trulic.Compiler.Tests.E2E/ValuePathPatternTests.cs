@@ -26,7 +26,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// so that position does not exist. The spelling and position axes are
 /// hand-kept: a pattern position the language adds is not crossed here until a
 /// cell names it, and an untested position can refuse a program or miss one
-/// unseen.
+/// unseen. <see cref="PatternPositionGridTests"/> crosses every position,
+/// the <c>Option</c> payload included, with each kind of subject.
 /// </para>
 /// </summary>
 public sealed class ValuePathPatternTests : IDisposable
@@ -385,28 +386,6 @@ public sealed class ValuePathPatternTests : IDisposable
     [Fact]
     public void TheBuiltInUnionAxis_HasTwoUnions() =>
         Assert.Equal(2, VariantDomains.BuiltInUnionDomains.Count);
-
-    /// <summary>
-    /// A position this rule does not type yet: an <c>Option</c> payload. The
-    /// declared-type resolver gives a <c>Some(…)</c> payload no subject, so
-    /// the rule declines, and the host still refuses the program. A fix moves
-    /// this cell.
-    /// </summary>
-    [Fact]
-    public void AnOptionPayload_IsNotJudgedYet()
-    {
-        var source = Header + """
-            pure F(o: Option<Integer>): Integer {
-              return match o {
-                Some(Holder.Sample.Count) => 1
-                _ => 0
-              };
-            }
-            """;
-
-        Assert.DoesNotContain(Errors(source), d => d.Code == Code);
-        Assert.NotEmpty(HostRefusals(TrulicParser.Parse(source)));
-    }
 
     private void AssertRefusedAndHostRefuses(
         string source, string described, string spelling, string? message = null)

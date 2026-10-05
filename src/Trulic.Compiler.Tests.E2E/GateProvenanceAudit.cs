@@ -975,6 +975,11 @@ internal static class GateProvenanceAudit
             ["PathSegmentLoweringTests"] = new(
                 NoClaim, "",
                 "nine fixtures, each its own program run end to end: one per spelling whose path segment needs the identity of its path to lower, and a parameter spelled like a capability. The set of such spellings is IntrinsicReceiverGridTests' claim; these rows take one of each to execution"),
+            ["PatternPositionGridTests"] = new(
+                StatedUnowned, "TheGrid_IsTheCrossOfItsAxesLessTheOmittedCells",
+                "the position, subject-kind and spelling axes are hand-kept; the cells are "
+                + "derived from them, and the class names each omitted cell with its reason. "
+                + "A new pattern position or kind of subject is not crossed until a value names it"),
             ["PatternTemplatesTests"] = new(
                 Derived, "PatternTemplate_CompilesWithoutAnyDiagnostics",
                 "the templates are read from patterns/, so a new template is gated on the day it "
