@@ -613,21 +613,21 @@ public static class IntrinsicReceivers
         IReadOnlyDictionary<string, TypeRef> types,
         ModuleAnalysis analysis)
     {
-        // A receiver that ends in a zero-arity intrinsic — `xs.head`,
-        // `Holder.Sample.Items.head` — names no declared member, so the
-        // declared reading gives nothing. The bound reading types it with the
-        // intrinsic's result (#1036).
         // A map's entry has no name in a name-keyed scope, so only its bound
         // type says that it is one (#1103).
-        if (ExpressionTypes.ResolveBoundType(receiver, scope, types, null, analysis) is { } bound
+        var bound = ExpressionTypes.ResolveBoundType(receiver, scope, types, null, analysis);
+        if (bound is not null
             && ExpressionTypes.ScopeName(bound).Length == 0
             && bound.Identity is BoundTypeIdentity.BuiltIn { Name: var unnamed }
             && Judged.Contains(unnamed))
         {
             return new Receiver(unnamed, unnamed);
         }
+        // A receiver the declared reading cannot type — an intrinsic result
+        // (`xs.head`, `xs.head()`, #1036, #1102) or an entry's field
+        // (`kv.Value`, #1133) — is typed by the bound reading.
         var declared = ExpressionTypes.ResolveDeclaredType(receiver, scope, analysis)
-            ?? IntrinsicResultName(receiver, scope, types, analysis);
+            ?? bound?.Type.Name;
         if (declared is null) return null;
         var name = BaseName(declared, analysis);
         return name is not null
@@ -635,26 +635,6 @@ public static class IntrinsicReceivers
                && !analysis.RebindsBuiltInName(name)
             ? new Receiver(name, Bare(declared))
             : null;
-    }
-
-    private static string? IntrinsicResultName(
-        AstNode receiver,
-        IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
-        ModuleAnalysis analysis)
-    {
-        var last = receiver switch
-        {
-            MemberAccessExpr member => member.MemberName,
-            QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[^1],
-            // A receiver an intrinsic CALL produces (`xs.head()`,
-            // `s.slice(0, 1)`) is typed the same way (#1102).
-            CallExpr { Target: MemberAccessExpr member } => member.MemberName,
-            CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 2 } path } => path.Parts[^1],
-            _ => null,
-        };
-        if (last is null || !IntrinsicMemberCalls.IsReserved(last)) return null;
-        return ExpressionTypes.ResolveBoundType(receiver, scope, types, null, analysis)?.Type.Name;
     }
 
     /// <summary>

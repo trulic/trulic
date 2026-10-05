@@ -123,6 +123,11 @@ public sealed class CallbackElementGridTests
                 ["divide"] = new("(e / e) == e", true, [DiagnosticCodes.UndefinedScalarArithmetic], null),
                 ["keys"] = new("e.keys.length > 0", true, [DiagnosticCodes.IntrinsicMemberReceiver], null),
                 ["Nope"] = new("e.Nope > 0", true, [DiagnosticCodes.UndeclaredMember], null),
+                // An intrinsic the entry's field does not carry, in both
+                // spellings (#1133).
+                ["Value-length"] = new("e.Value.length > 0", true, [DiagnosticCodes.IntrinsicMemberReceiver], null),
+                ["Value-length-call"] = new("e.Value.length() > 0", true,
+                    [DiagnosticCodes.IntrinsicMemberReceiver], null),
             },
             ["StatusMap"] = new(StringComparer.Ordinal)
             {
