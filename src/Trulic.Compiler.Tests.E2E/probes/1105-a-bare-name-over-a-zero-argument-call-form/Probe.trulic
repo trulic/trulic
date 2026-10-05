@@ -1,0 +1,16 @@
+module Probe.BareNameOverAZeroArgumentCallForm
+
+// TRULIC2100 refuses a bare name over a subject with no variants (#674). The
+// binder types the call form `s.length()` as its parenless form, an `Integer`
+// (#1105), so the rule refuses the arm.
+
+pure Pick(s: String): Integer
+  verify "the wildcard" {
+    ("ab") == 0
+  }
+{
+  return match s.length() {
+    m => 1
+    _ => 0
+  };
+}

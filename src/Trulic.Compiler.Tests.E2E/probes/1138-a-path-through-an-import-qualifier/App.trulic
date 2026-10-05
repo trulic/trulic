@@ -1,0 +1,18 @@
+module Probe.App
+
+import Probe.Lib
+
+rationale {
+  A path that starts with an import qualifier is not typed (#1138). So the
+  member after `length()` is not judged, and the host refuses the generated
+  C#. The unqualified path `Holder.Sample.S.length().keys` is TRULIC2122.
+}
+
+pure Count(): Integer
+  verify "the sample" {
+    () == 0
+  }
+{
+  let k = Probe.Lib.Holder.Sample.S.length().keys;
+  return 0;
+}

@@ -1603,6 +1603,12 @@ internal sealed class ModuleAnalysis
         if (resolved is null) return null;
         if (MapEntry.FieldOf(resolved.Base, memberName) is { } entryField) return entryField;
         var declaration = DeclarationOf(resolved.Base);
+        // A component of a time value (`d.Year`), from the table that owns
+        // them (#1106). A declaration of the same name wins (#795).
+        if (declaration is null
+            && resolved.Base.Identity is BoundTypeIdentity.BuiltIn timeType
+            && TemporalMembers.Of(timeType.Name, memberName) is { Arity: 0 } component)
+            return BuiltInType(component.Result, resolved.Base.Type.Location);
         if (declaration is null) return null;
         var (fields, typeParameters) = declaration.Declaration switch
         {

@@ -259,28 +259,30 @@ internal static class ExpressionTypes
                 if (intrinsicResult is not null) return intrinsicResult;
             }
 
-            if (LegacyBooleanIntrinsicResult(
-                    calledMember.MemberName, call.Arguments.Count, receiver, analysis))
-            {
-                return analysis.BuiltInType("Boolean", call.Location);
-            }
+            if (receiver is not null
+                && IntrinsicCallSignatures.KeyedResult(
+                    receiver, calledMember.MemberName, call.Arguments.Count, call.Location, analysis)
+                    is { } keyedResult)
+                return keyedResult;
 
-            if (GivesAString(calledMember.MemberName, call.Arguments.Count,
-                    BuiltInBaseName(receiver, analysis)))
-            {
-                return analysis.BuiltInType("String", call.Location);
-            }
-
-            if (GetResult(calledMember.MemberName, call.Arguments.Count, receiver, analysis, call.Location)
-                is { } got)
-            {
-                return got;
-            }
+            if (BytesMembers.Of(calledMember.MemberName) is { } bytesMember
+                && bytesMember.Arity == call.Arguments.Count
+                && BytesMembers.ReceiverIsAByteString(calledMember.Object, scope, analysis)
+                && BytesMembers.ResultTypeOf(calledMember.MemberName, call.Location, analysis) is { } bytesResult)
+                return bytesResult;
 
             if (CollectionIntrinsicBoundResult(
                     call, calledMember, call.Arguments, called: true,
                     scope, types, boundTypes, analysis, binders) is { } collectionResult)
                 return collectionResult;
+
+            // The call form of a zero-argument member gives what its parenless
+            // form gives (#1105): `r.text()` is `r.text`, `xs.length()` is
+            // `xs.length`.
+            if (call.Arguments.Count == 0
+                && IntrinsicMemberCalls.ZeroArgument(calledMember.MemberName)
+                && ResolveBoundType(calledMember, scope, types, boundTypes, analysis, binders) is { } parenless)
+                return analysis.Relocate(parenless, call.Location);
         }
 
         if (BytesMembers.AsMemberPath(node, scope) is { } propertyMember)
@@ -368,76 +370,8 @@ internal static class ExpressionTypes
         return member is not null
                && (IntrinsicCallSignatures.Named(member.MemberName).Count > 0
                    || IntrinsicCallSignatures.CollectionOperation(member.MemberName) is not null
-                   || node is CallExpr && LegacyBooleanIntrinsicName(member.MemberName));
+                   || node is CallExpr && IntrinsicCallSignatures.HasKeyedResult(member.MemberName));
     }
-
-    private static bool LegacyBooleanIntrinsicResult(
-        string name,
-        int arity,
-        BoundType? receiver,
-        ModuleAnalysis analysis)
-    {
-        if (arity != 1 || receiver is null) return false;
-        var resolved = analysis.ResolveBaseType(receiver)?.Base;
-        return (name, resolved?.Identity, resolved?.TypeArguments.Count) switch
-        {
-            ("contains", BoundTypeIdentity.BuiltIn { Name: "List" }, 1) => true,
-            ("containsKey", BoundTypeIdentity.BuiltIn { Name: "Map" }, 2) => true,
-            _ => false,
-        };
-    }
-
-    /// <summary>
-    /// The call forms whose result is a <c>String</c> and that the intrinsic
-    /// policy has no row for: <c>text()</c> on every receiver, as the
-    /// parenless <c>.text</c>, and <c>toLower(l)</c>/<c>toUpper(l)</c> on a
-    /// <c>String</c>. Untyped, a member after them is not judged, and the
-    /// emitter lowers a refused <c>head</c> there (#1102, #1105).
-    /// </summary>
-    private static bool GivesAString(string member, int arity, string? receiverBase) =>
-        (member, arity) switch
-        {
-            ("text", 0) => true,
-            ("toLower" or "toUpper", 1) => receiverBase == "String",
-            _ => false,
-        };
-
-    /// <summary>
-    /// The <c>Option</c> result of <c>get(i)</c>, which the receiver kind
-    /// decides: the policy keyed by kind and member names the element or the
-    /// map value (<see cref="IntrinsicCallSignatures.OptionResultOf"/>), and a
-    /// byte string's row is <see cref="BytesMembers"/>'. Untyped, a comparison
-    /// of it with <c>Some(…)</c> has no element type to lower with (#1104).
-    /// </summary>
-    private static BoundType? GetResult(
-        string member, int arity, BoundType? receiver, ModuleAnalysis analysis, SourceLocation location)
-    {
-        if (receiver is null
-            || analysis.ResolveBaseType(receiver)?.Base is not
-                { Identity: BoundTypeIdentity.BuiltIn { Name: var kind } } resolved)
-        {
-            return null;
-        }
-        if (kind == IntrinsicReceivers.Bytes)
-        {
-            return BytesMembers.Of(member) is { } bytesMember
-                   && bytesMember.Arity == arity
-                   && bytesMember.Result.StartsWith("Option<", System.StringComparison.Ordinal)
-                ? analysis.BindType(global::Trulic.Compiler.Syntax.TrulicParser.ParseTypeRef(bytesMember.Result))
-                : null;
-        }
-        if (IntrinsicCallSignatures.ArgumentsOf(kind, member)?.Count != arity) return null;
-        var element = (IntrinsicCallSignatures.OptionResultOf(kind, member), resolved.TypeArguments.Count) switch
-        {
-            (IntrinsicArgumentKind.Element, 1) => resolved.TypeArguments[0],
-            (IntrinsicArgumentKind.MapValue, 2) => resolved.TypeArguments[1],
-            _ => null,
-        };
-        return element is null ? null : analysis.BuiltInType("Option", [element], location);
-    }
-
-    private static bool LegacyBooleanIntrinsicName(string name) =>
-        name is "contains" or "containsKey";
 
     /// <summary>
     /// Whether <paramref name="type"/> is a built-in value that is no scalar:
@@ -1037,12 +971,14 @@ internal static class ExpressionTypes
                     if (q.Parts.Count >= 2
                         && analysis.ExampleTypeRef(q.Parts[0], q.Parts[1]) is { } exampleType)
                     {
+                        var current = exampleType.Name;
                         for (var i = 2; i < q.Parts.Count; i++)
                         {
-                            exampleType = analysis.MemberDeclaredTypeRef(exampleType.Name, q.Parts[i]);
-                            if (exampleType is null) return null;
+                            var next = ResolveMember(current, q.Parts[i], analysis);
+                            if (next is null) return null;
+                            current = next;
                         }
-                        return exampleType.Name;
+                        return current;
                     }
                     // A total compile-time constructor written as a VALUE
                     // parses as a bare qualified name, so the intrinsic CALL
@@ -1075,7 +1011,8 @@ internal static class ExpressionTypes
                      && IntrinsicConstructed(ctor, ctorCall.Arguments.Count, analysis)
                          is { } constructed:
                 return constructed;
-            case CallExpr { Target: QualifiedIdentifierExpr ct } when !scope.ContainsKey(ct.Parts[0]):
+            case CallExpr { Target: QualifiedIdentifierExpr ct }
+                when !scope.ContainsKey(ct.Parts[0]) && !IsMemberCallOnAPath(ct, scope, analysis):
             {
                 // One syntactic shape, two readings: a payload variant
                 // CONSTRUCTION (`Status.Ready(1)`) denotes a value of the
@@ -1138,8 +1075,9 @@ internal static class ExpressionTypes
             // `at.in(zone)` projects an instant onto a civil label, and it is
             // the one member call the time types define (ADR-0029). Ordered
             // before the callee lookup, which answers null for a member target.
-            case CallExpr { Target: MemberAccessExpr projection } call
-                when TemporalMembers.Of(
+            case CallExpr call
+                when BytesMembers.AsMemberPath(call.Target, scope) is { } projection
+                     && TemporalMembers.Of(
                          BaseTypeOf(projection.Object, scope, analysis),
                          projection.MemberName) is { } member
                      && member.Arity == call.Arguments.Count:
@@ -1155,14 +1093,15 @@ internal static class ExpressionTypes
                      && BytesMembers.ScalarResultOf(bytesCall.MemberName) is { } bytesResult
                      && BytesMembers.ReceiverIsAByteString(bytesCall.Object, scope, analysis):
                 return Synthesised(bytesResult, analysis);
-            // A call form whose result is a String and that has no policy
-            // row. Same reason as the byte-string case above: the callee
+            // A call whose result the policy states by receiver kind
+            // (`s.toLower(l)`, `s.contains(x)`), and the call form of a
+            // zero-argument member, which gives what its parenless form gives
+            // (#1105). Same reason as the byte-string case above: the callee
             // lookup answers null for a member target.
-            case CallExpr stringCall
-                when BytesMembers.AsMemberPath(stringCall.Target, scope) is { } stringMember
-                     && GivesAString(stringMember.MemberName, stringCall.Arguments.Count,
-                         BaseTypeOf(stringMember.Object, scope, analysis)):
-                return Synthesised("String", analysis);
+            case CallExpr keyedCall
+                when BytesMembers.AsMemberPath(keyedCall.Target, scope) is { } keyedMember
+                     && KeyedResultName(keyedCall, keyedMember, scope, analysis) is { } keyedResult:
+                return keyedResult;
             case CallExpr call:
                 // The callee's DECLARED return type. Null for anything that is
                 // not a resolvable, non-generic, unambiguous function spelling —
@@ -1325,6 +1264,39 @@ internal static class ExpressionTypes
             return null;
         }
         return analysis.Relocate(terminal, location);
+    }
+
+    /// <summary>
+    /// Whether a dotted call target is a member called on a path: a target of
+    /// three or more parts whose path before the member has a type
+    /// (<c>Holder.Sample.Value.plus(d)</c>). Such a call is neither a variant
+    /// construction nor a qualified function call (#1106).
+    /// </summary>
+    private static bool IsMemberCallOnAPath(
+        QualifiedIdentifierExpr target, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
+        target.Parts.Count >= 3
+        && ResolveDeclaredType(
+            new QualifiedIdentifierExpr([.. target.Parts.Take(target.Parts.Count - 1)], target.Location),
+            scope, analysis) is not null;
+
+    /// <summary>
+    /// The declared type name of a call the policy types by receiver kind, or
+    /// of the call form of a zero-argument member: a scalar name only, so an
+    /// <c>Option</c> result declines here and the bound reading answers it.
+    /// </summary>
+    private static string? KeyedResultName(
+        CallExpr call, MemberAccessExpr member, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+    {
+        if (call.Arguments.Count == 0 && IntrinsicMemberCalls.ZeroArgument(member.MemberName))
+            return ResolveDeclaredType(member, scope, analysis);
+        if (BaseTypeOf(member.Object, scope, analysis) is not { } kind
+            || analysis.BindType(TypeRef.Simple(kind, call.Location)) is not { } receiver)
+            return null;
+        return IntrinsicCallSignatures.KeyedResult(
+                receiver, member.MemberName, call.Arguments.Count, call.Location, analysis)
+            is { Identity: BoundTypeIdentity.BuiltIn { Name: var name }, TypeArguments.Count: 0 }
+            ? Synthesised(name, analysis)
+            : null;
     }
 
     /// <summary>The primitive base of <paramref name="node"/>'s declared type
@@ -1835,6 +1807,8 @@ internal static class ExpressionTypes
         QualifiedIdentifierExpr q => string.Join(".", q.Parts),
         MemberAccessExpr m => $"{DescribeInput(m.Object)}.{m.MemberName}",
         IndexExpr i => $"{DescribeInput(i.Collection)}[{CodeGen.TrulicExpressionFormatter.Format(i.Index)}]",
+        // A call result as written, with its arguments elided (#1110).
+        CallExpr c => $"{DescribeInput(c.Target)}({(c.Arguments.Count == 0 ? "" : "…")})",
         IfExpr => "if (…)",
         MatchExpr => "match …",
         TableExpr => "table (…)",

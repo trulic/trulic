@@ -3066,6 +3066,8 @@ specifies both. They are listed here because this table is the whole intrinsic
 member vocabulary, not because they are collection operations. A member with
 arguments requires parentheses. The zero-argument projections accept the
 property and call spellings, except `distinct`, which requires `x.distinct()`.
+The two spellings give the same type, on a value and on a path, so a member
+after `xs.length()` is judged as after `xs.length`.
 A member written without parentheses that needs them is `TRULIC2120` on every
 receiver spelling, and the message names what the member takes: `xs.take`
 takes 1 argument, and `a.daysUntil` takes a `Date`.
@@ -3100,7 +3102,11 @@ so an intrinsic on one is `TRULIC2122`; any other member is `TRULIC2123`.
 whose type this table does not give it to is **TRULIC2122**, at the call, naming
 the receiver's type and what that type does carry — so `m.add(1)` over a `Map`
 is refused in Trulic vocabulary rather than reaching the host compiler as
-CS1061. **An argument has the type the member takes on that receiver.** A
+CS1061. The rule reads the receiver's type from the binder, so it judges a
+receiver with no declared name too: `o.Value.keys` over an `Option<String>`,
+`xs.head().Value.keys` and `(if (c) { s } else { s }).keys` are `TRULIC2122`.
+A receiver of a type this rule does not judge, such as a shape, stays `TRULIC2120`.
+**An argument has the type the member takes on that receiver.** A
 member that takes an argument and no callback states its argument types per
 receiver kind, and an argument that does not fit them is **`TRULIC2132`**
 (error, non-overridable), naming the member, the receiver kind, the type it
@@ -3155,9 +3161,12 @@ judged as on any `String`: `s.all(c => c != " ")` compares two strings, and
 **A map's element is an `Entry<K, V>`.** A callback over a `Map<K, V>` receives
 an entry with two fields: `Key`, of type `K`, and `Value`, of type `V`. A member
 on an entry is judged as on any value of its type, so `kv.Key.length` is legal
-over a `Map<String, Integer>` and `kv.keys` is `TRULIC2122`. An intrinsic member on
-an entry's field, such as `kv.Value.length` over a `Map<String, Integer>`, is
-not judged yet and reaches the host compiler (#1133). An entry is not
+over a `Map<String, Integer>` and `kv.keys` is `TRULIC2122`. The receiver rule
+judges an entry's field too, so `kv.Value.length` over a
+`Map<String, Integer>` is `TRULIC2122`. The time members and the other rules
+that read a declared type do not judge an entry's field yet: `kv.Value.in(zone)`
+and `kv.Value.plusClamping(…).Month` over a `Map<String, Date>` are not
+judged ([#1136](https://github.com/trulic/trulic/issues/1136)). An entry is not
 orderable (§3.9.6) and takes no relational operator, and arithmetic over an
 entry, a negation included, is `TRULIC2117`. An entry declares no variants, so a variant arm over one
 is `TRULIC2100`; match `kv.Value` instead. A user function takes the element
@@ -4268,7 +4277,7 @@ match s {                      // s: Shape
 
 This arm is equally dead, and codegen lowered the name verbatim, so the author saw only a raw host error over generated code they never wrote. It is refused with `TRULIC2100` (error, non-overridable), naming the pattern and the union it answers to: its own qualifier when it carries one, the subject's union when it is bare. The two codes **partition** the space of patterns the subject's union does not declare — a name some visible union declares is `TRULIC2098`, a name none declares is `TRULIC2100` — so exactly one fires per pattern and neither ever states an ownership claim that is not backed by a declaration.
 
-`TRULIC2100` also refuses a bare name over a subject whose type declares no variants at all, such as an `Integer`, a `String`, an `Option`, a shape or an alias over a primitive. There is no union to answer the name, and Trulic has no binding pattern, so the arm can never match (§4.7.6). The rule does not judge a subject that may be a rejecting call: a call to a function that declares `rejects`, an alias construction, or a member call that rejects, such as `day.plus(span)`. The binder types such a call by its success type, while its arms may name the rejection kinds ([#860](https://github.com/trulic/trulic/issues/860)). A `Result` value is not judged for the same reason. A member call that cannot reject, such as `xs.count(x => x > 0)`, is judged. An intrinsic call that the binder does not type, such as `s.length()`, is not (`probes/1109-a-bare-name-over-an-untyped-intrinsic-call`).
+`TRULIC2100` also refuses a bare name over a subject whose type declares no variants at all, such as an `Integer`, a `String`, an `Option`, a shape or an alias over a primitive. There is no union to answer the name, and Trulic has no binding pattern, so the arm can never match (§4.7.6). The rule does not judge a subject that may be a rejecting call: a call to a function that declares `rejects`, an alias construction, or a member call that rejects, such as `day.plus(span)`. The binder types such a call by its success type, while its arms may name the rejection kinds ([#860](https://github.com/trulic/trulic/issues/860)). A `Result` value is not judged for the same reason. A member call that cannot reject, such as `xs.count(x => x > 0)`, is judged. The call form of a zero-argument member, such as `s.length()`, is judged as its parenless form (`probes/1105-a-bare-name-over-a-zero-argument-call-form`).
 
 Both fire only where the subject's union is **positively typed** — the analyzer never infers the subject's union from the arm names. An **alias over a union** does pin: the alias renames the union, so its subject admits exactly that union's variants, and the chain is walked to reach them (the same resolution the value rule below uses). The subject pins through the same propagation the totality rule above uses — a call result by the callee's declared return type, a `let` by its annotation or its initializer's type. Where it genuinely does not pin — an unresolved nested return type, an ambiguous callee, a callee whose return type name means a different declaration in the calling module (`probes/680-unpinned-subject-same-named-qualified-head`), or a `let` whose initializer is itself untypeable — the arm stays undiagnosed and the program reaches the host compiler with the same error the codes exist to replace; for `TRULIC2098` that gap has an extra cost, because the rule is a *gate* rather than a repair and the verification tier still types the bindings from the pattern's own qualifier.
 

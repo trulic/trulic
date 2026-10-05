@@ -11,6 +11,7 @@ namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 ///   <item><description><c>Exact(TypeName: string)</c></description></item>
 ///   <item><description><c>ReceiverResult</c></description></item>
 ///   <item><description><c>OptionOfElement</c></description></item>
+///   <item><description><c>OptionOfMapValue</c></description></item>
 ///   <item><description><c>ListOfNestedElement</c></description></item>
 /// </list>
 /// </remarks>
@@ -52,6 +53,7 @@ public abstract record ResultContract : global::System.IComparable<ResultContrac
         }
         public sealed record ReceiverResult() : ResultContract;
         public sealed record OptionOfElement() : ResultContract;
+        public sealed record OptionOfMapValue() : ResultContract;
         public sealed record ListOfNestedElement() : ResultContract;
     }
 
@@ -64,7 +66,8 @@ public abstract record ResultContract : global::System.IComparable<ResultContrac
             Variants.Exact _ => 0,
             Variants.ReceiverResult _ => 1,
             Variants.OptionOfElement _ => 2,
-            Variants.ListOfNestedElement _ => 3,
+            Variants.OptionOfMapValue _ => 3,
+            Variants.ListOfNestedElement _ => 4,
             _ => throw new global::System.InvalidOperationException()
         };
         var rightRank = other switch
@@ -72,7 +75,8 @@ public abstract record ResultContract : global::System.IComparable<ResultContrac
             Variants.Exact _ => 0,
             Variants.ReceiverResult _ => 1,
             Variants.OptionOfElement _ => 2,
-            Variants.ListOfNestedElement _ => 3,
+            Variants.OptionOfMapValue _ => 3,
+            Variants.ListOfNestedElement _ => 4,
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
@@ -81,7 +85,8 @@ public abstract record ResultContract : global::System.IComparable<ResultContrac
             (Variants.Exact left, Variants.Exact right) => CompareVariant0(left, right),
             (Variants.ReceiverResult left, Variants.ReceiverResult right) => CompareVariant1(left, right),
             (Variants.OptionOfElement left, Variants.OptionOfElement right) => CompareVariant2(left, right),
-            (Variants.ListOfNestedElement left, Variants.ListOfNestedElement right) => CompareVariant3(left, right),
+            (Variants.OptionOfMapValue left, Variants.OptionOfMapValue right) => CompareVariant3(left, right),
+            (Variants.ListOfNestedElement left, Variants.ListOfNestedElement right) => CompareVariant4(left, right),
             _ => 0
         };
 
@@ -102,7 +107,12 @@ public abstract record ResultContract : global::System.IComparable<ResultContrac
             return 0;
         }
 
-        static int CompareVariant3(Variants.ListOfNestedElement left, Variants.ListOfNestedElement right)
+        static int CompareVariant3(Variants.OptionOfMapValue left, Variants.OptionOfMapValue right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant4(Variants.ListOfNestedElement left, Variants.ListOfNestedElement right)
         {
             return 0;
         }
@@ -111,6 +121,7 @@ public abstract record ResultContract : global::System.IComparable<ResultContrac
     public static ResultContract Exact(string typeName) => new Variants.Exact(typeName);
     public static readonly ResultContract ReceiverResult = new Variants.ReceiverResult();
     public static readonly ResultContract OptionOfElement = new Variants.OptionOfElement();
+    public static readonly ResultContract OptionOfMapValue = new Variants.OptionOfMapValue();
     public static readonly ResultContract ListOfNestedElement = new Variants.ListOfNestedElement();
 
     public static global::Trulic.Runtime.ParseResult<ResultContract> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
@@ -121,7 +132,7 @@ public abstract record ResultContract : global::System.IComparable<ResultContrac
         var errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<ResultContract>(errors); }
         if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Exact, ReceiverResult, OptionOfElement, ListOfNestedElement" })); return global::Trulic.Runtime.ParseResult.Failure<ResultContract>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Exact, ReceiverResult, OptionOfElement, OptionOfMapValue, ListOfNestedElement" })); return global::Trulic.Runtime.ParseResult.Failure<ResultContract>(errors); }
         switch (__tag)
         {
             case "Exact":
@@ -145,12 +156,16 @@ public abstract record ResultContract : global::System.IComparable<ResultContrac
             {
                 return global::Trulic.Runtime.ParseResult.Success<ResultContract>(ResultContract.OptionOfElement);
             }
+            case "OptionOfMapValue":
+            {
+                return global::Trulic.Runtime.ParseResult.Success<ResultContract>(ResultContract.OptionOfMapValue);
+            }
             case "ListOfNestedElement":
             {
                 return global::Trulic.Runtime.ParseResult.Success<ResultContract>(ResultContract.ListOfNestedElement);
             }
             default:
-                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Exact, ReceiverResult, OptionOfElement, ListOfNestedElement" }));
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Exact, ReceiverResult, OptionOfElement, OptionOfMapValue, ListOfNestedElement" }));
                 return global::Trulic.Runtime.ParseResult.Failure<ResultContract>(errors);
         }
     }

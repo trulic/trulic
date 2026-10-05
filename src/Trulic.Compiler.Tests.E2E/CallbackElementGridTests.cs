@@ -51,6 +51,17 @@ public sealed class CallbackElementGridTests
         new KeyValuePair<string, long>("cc", 2),
     ];
 
+    /// <summary>The entries of a map of strings, in key order. The value
+    /// lengths run against the keys.</summary>
+    private static readonly object[] TextMapElements =
+    [
+        new KeyValuePair<string, string>("a", "zzz"),
+        new KeyValuePair<string, string>("b", "x"),
+        new KeyValuePair<string, string>("cc", "yy"),
+    ];
+
+    private static KeyValuePair<string, string> Text(object e) => (KeyValuePair<string, string>)e;
+
     /// <summary>The entries of a map of union values, in key order. A variant
     /// stands as its name.</summary>
     private static readonly object[] StatusMapElements =
@@ -71,6 +82,8 @@ public sealed class CallbackElementGridTests
             ["String"] = ("String", "String", "\"" + StringInput + "\"", StringElements),
             ["Map"] = ("Map", "Map<String, Integer>",
                 "Map<String, Integer> { \"b\": 1, \"cc\": 2, \"a\": 3 }", MapElements),
+            ["TextMap"] = ("Map", "Map<String, String>",
+                "Map<String, String> { \"b\": \"x\", \"cc\": \"yy\", \"a\": \"zzz\" }", TextMapElements),
             ["StatusMap"] = ("Map", "Map<String, Status>",
                 "Map<String, Status> { \"b\": Status.Online, \"cc\": Status.Offline, \"a\": Status.Online }",
                 StatusMapElements),
@@ -123,6 +136,22 @@ public sealed class CallbackElementGridTests
                 ["divide"] = new("(e / e) == e", true, [DiagnosticCodes.UndefinedScalarArithmetic], null),
                 ["keys"] = new("e.keys.length > 0", true, [DiagnosticCodes.IntrinsicMemberReceiver], null),
                 ["Nope"] = new("e.Nope > 0", true, [DiagnosticCodes.UndeclaredMember], null),
+                // An intrinsic the entry's field does not carry, in both
+                // spellings (#1133).
+                ["Value-length"] = new("e.Value.length > 0", true, [DiagnosticCodes.IntrinsicMemberReceiver], null),
+                ["Value-length-call"] = new("e.Value.length() > 0", true,
+                    [DiagnosticCodes.IntrinsicMemberReceiver], null),
+                ["Key-keys"] = new("e.Key.keys.length > 0", true, [DiagnosticCodes.IntrinsicMemberReceiver], null),
+            },
+            // A map of strings, where an intrinsic on either field is legal,
+            // in both spellings (#1133).
+            ["TextMap"] = new(StringComparer.Ordinal)
+            {
+                ["Value-length"] = new("e.Value.length", false, [], e => TrulicString.Length(Text(e).Value)),
+                ["Value-length-call"] = new("e.Value.length()", false, [], e => TrulicString.Length(Text(e).Value)),
+                ["Key-length"] = new("e.Key.length", false, [], e => TrulicString.Length(Text(e).Key)),
+                ["Key-length-call"] = new("e.Key.length()", false, [], e => TrulicString.Length(Text(e).Key)),
+                ["Value-keys"] = new("e.Value.keys.length > 0", true, [DiagnosticCodes.IntrinsicMemberReceiver], null),
             },
             ["StatusMap"] = new(StringComparer.Ordinal)
             {
@@ -329,6 +358,7 @@ public sealed class CallbackElementGridTests
         {
             "String" => StringInput,
             "Map" => TrulicMap.Of(("b", 1L), ("cc", 2L), ("a", 3L)),
+            "TextMap" => TrulicMap.Of(("b", "x"), ("cc", "yy"), ("a", "zzz")),
             _ => StatusMapInput(assembly),
         };
         Assert.Equal(Roles[member].Oracle(elements, probe), (long)function.Invoke(null, [input])!);

@@ -86,6 +86,18 @@ public static class BytesMembers
     public static string? ScalarResultOf(string name) =>
         Of(name) is { } member && member.Result.IndexOf('<') < 0 ? member.Result : null;
 
+    /// <summary>
+    /// The type a member gives back, bound: the scalar, or the
+    /// <c>Option&lt;Byte&gt;</c> that <c>get</c> gives. Null for a name this
+    /// table does not hold.
+    /// </summary>
+    internal static BoundType? ResultTypeOf(string name, SourceLocation location, ModuleAnalysis analysis) =>
+        Of(name) is not { } member ? null
+        : ScalarResultOf(name) is { } scalar ? analysis.BuiltInType(scalar, location)
+        : member.Result == "Option<Byte>"
+            ? analysis.BuiltInType("Option", [analysis.BuiltInType("Byte", location)], location)
+            : null;
+
     private static readonly Dictionary<string, Member> ByName =
         Table.ToDictionary(m => m.Name, StringComparer.Ordinal);
 

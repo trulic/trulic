@@ -28,6 +28,7 @@
 - **`Exact`(TypeName: String)**
 - **`ReceiverResult`**
 - **`OptionOfElement`**
+- **`OptionOfMapValue`**
 - **`ListOfNestedElement`**
 
 ### `MutationContract`
@@ -91,10 +92,9 @@ for a `Map`.
 - **`Found`(Value: List<ArgumentContract>)**
 - **`Unknown`**
 
-### `OptionResult`
+### `ResultLookup`
 
-- **`OfElement`**
-- **`OfMapValue`**
+- **`Found`(Value: ResultContract)**
 - **`Unknown`**
 
 ## Shapes
@@ -218,17 +218,22 @@ kind does not carry, or one whose argument is a callback, is Unknown.
   - `("List", "map")` == ArgumentLookup.Unknown
   - `("Bytes", "take")` == ArgumentLookup.Unknown
 
-### `pure OptionResultOf(kind: String, member: String): OptionResult`
+### `pure ResultOf(kind: String, member: String): ResultLookup`
 
-The `Option` result of a member whose result the receiver kind decides:
-`get` gives an `Option` of a list's element or of a map's value. A byte
-string's members are `BytesMembers`' rows, so `Bytes` is Unknown here.
+The result of an intrinsic that takes an argument and no callback, keyed
+by the receiver kind and the member, where no named signature and no
+collection operation states one. A member a kind does not carry is Unknown.
 
 **Verified behaviors:**
 
-- **get on each collection kind** _[verified]_
-  - `("List", "get")` == OptionResult.OfElement
-  - `("Map", "get")` == OptionResult.OfMapValue
-  - `("Bytes", "get")` == OptionResult.Unknown
-  - `("List", "last")` == OptionResult.Unknown
+- **every result the keyed rows state** _[verified]_
+  - `("String", "contains")` == ResultLookup.Found(ResultContract.Exact("Boolean"))
+  - `("String", "toLower")` == ResultLookup.Found(ResultContract.Exact("String"))
+  - `("String", "toUpper")` == ResultLookup.Found(ResultContract.Exact("String"))
+  - `("List", "contains")` == ResultLookup.Found(ResultContract.Exact("Boolean"))
+  - `("List", "get")` == ResultLookup.Found(ResultContract.OptionOfElement)
+  - `("Map", "containsKey")` == ResultLookup.Found(ResultContract.Exact("Boolean"))
+  - `("Map", "get")` == ResultLookup.Found(ResultContract.OptionOfMapValue)
+  - `("Map", "contains")` == ResultLookup.Unknown
+  - `("String", "get")` == ResultLookup.Unknown
 

@@ -34,7 +34,7 @@ public class SemanticAnalyzerTests
 
         Assert.Equal(new[]
         {
-            "TRULIC2111|Error|5:19|1|`.in` is defined on an `Instant`, and `column` is a `Date`. A `Date`, a `Time` and a `DateTime` carry no zone already, so they need no projection.",
+            "TRULIC2111|Error|5:19|1|`.in` is defined on an `Instant`, and `Shared.Source(…)` is a `Date`. A `Date`, a `Time` and a `DateTime` carry no zone already, so they need no projection.",
             "TRULIC3001|Error|2:1|1|Function 'Source' has no happy-path verification",
             "TRULIC3001|Error|3:1|1|Function 'Broken' has no happy-path verification",
             "TRULIC2053|Error|6:26|1|divisor `divisor` is not guaranteed to be non-zero, so this division can throw at runtime",

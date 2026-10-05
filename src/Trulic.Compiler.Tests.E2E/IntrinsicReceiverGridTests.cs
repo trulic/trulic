@@ -846,84 +846,213 @@ public sealed class IntrinsicReceiverGridTests
     }
 
     /// <summary>
-    /// Whether the policy states the result of calling <paramref name="member"/>
-    /// on a <paramref name="kind"/>: a named signature or a collection
-    /// operation whose receiver contract admits that kind. The
-    /// <c>call-then-keys</c> spelling crosses these cells only. The results
-    /// the policy does not type are the call form of a member without a row
-    /// (<c>xs.length()</c>, #1105).
+    /// The <c>call-then-keys</c> spelling crosses every member on every kind:
+    /// a call result is judged on every receiver, whether or not the policy
+    /// states a signature for it (#1105).
     /// </summary>
-    private static bool ThePolicyTypesTheCall(string kind, string member) =>
-        IntrinsicCallSignatures.Named(member).Any(signature =>
-            SignatureKinds(signature.ReceiverKind, signature.ReceiverType).Contains(kind))
-        || IntrinsicCallSignatures.CollectionOperation(member) is { } operation
-           && CollectionKinds(operation.ReceiverKind).Contains(kind);
-
-    /// <summary>The grid's receiver kinds that a signature's receiver contract
-    /// admits. <see cref="TheReceiverContracts_EachMapToAKind"/> holds every
-    /// value of the enum to an arm.</summary>
-    private static string[] SignatureKinds(IntrinsicReceiverKind receiver, string exact) => receiver switch
-    {
-        IntrinsicReceiverKind.Exact => [exact],
-        IntrinsicReceiverKind.List or IntrinsicReceiverKind.NestedList => ["List"],
-        IntrinsicReceiverKind.Map => ["Map"],
-        _ => throw new ArgumentOutOfRangeException(nameof(receiver), receiver, null),
-    };
-
-    /// <summary>The grid's receiver kinds that a collection operation's
-    /// receiver contract admits.</summary>
-    private static string[] CollectionKinds(CollectionReceiverKind receiver) => receiver switch
-    {
-        CollectionReceiverKind.List => ["List"],
-        CollectionReceiverKind.Map => ["Map"],
-        CollectionReceiverKind.String => ["String"],
-        CollectionReceiverKind.ListOrMap => ["List", "Map"],
-        CollectionReceiverKind.ListOrString => ["List", "String"],
-        CollectionReceiverKind.Sequence => ["List", "Map", "String"],
-        _ => throw new ArgumentOutOfRangeException(nameof(receiver), receiver, null),
-    };
-
+    /// <para>The counts are pinned as numbers too, so a vocabulary change or a
+    /// filter that drops cells fails here.</para>
     [Fact]
-    public void TheReceiverContracts_EachMapToAKind()
+    public void TheCallThenKeysAxis_CrossesEveryMemberOnEveryKind()
     {
-        foreach (var receiver in Enum.GetValues<IntrinsicReceiverKind>())
-            Assert.NotEmpty(SignatureKinds(receiver, "String"));
-        foreach (var receiver in Enum.GetValues<CollectionReceiverKind>())
-            Assert.NotEmpty(CollectionKinds(receiver));
+        var cells = PathSpellingCells().Count(cell => (string)cell[2] == "call-then-keys");
+        Assert.Equal(PathKinds.Count() * IntrinsicMemberCalls.All.Count, cells);
+        Assert.Equal((21, CallThenKeysMembers, 21 * CallThenKeysMembers),
+            (PathKinds.Count(), IntrinsicMemberCalls.All.Count, cells));
+    }
+
+    /// <summary>The size of the intrinsic vocabulary that the
+    /// <c>call-then-keys</c> spelling crosses on each kind.</summary>
+    private const int CallThenKeysMembers = 47;
+
+    /// <summary>The call-form axis: each kind × each zero-argument member ×
+    /// the value and the path, pinned as numbers.</summary>
+    [Fact]
+    public void TheCallFormAxis_HasEveryCell() =>
+        Assert.Equal(
+            (21, 9, 21 * 9 * 2),
+            (PathKinds.Count(), IntrinsicMemberCalls.All.Count(IntrinsicMemberCalls.ZeroArgument),
+                CallFormCells().Count));
+
+    /// <summary>
+    /// The call form of each zero-argument member and its parenless form, on
+    /// every receiver kind, on a value and on a path from a declaration's
+    /// example (#1105, #1106). The members come from
+    /// <see cref="IntrinsicMemberCalls.ZeroArgument"/>.
+    /// </summary>
+    public static TheoryData<string, string, string> CallFormCells()
+    {
+        var data = new TheoryData<string, string, string>();
+        foreach (var kind in PathKinds)
+            foreach (var member in IntrinsicMemberCalls.All
+                         .Where(IntrinsicMemberCalls.ZeroArgument)
+                         .OrderBy(m => m, StringComparer.Ordinal))
+                foreach (var root in new[] { "value", "path" })
+                    data.Add(kind, member, root);
+        return data;
     }
 
     /// <summary>
-    /// The <c>call-then-keys</c> cells, per receiver kind. A receiver contract
-    /// that the helper above maps to too few kinds drops cells silently, so the
-    /// members are pinned here.
+    /// The call form of a zero-argument member reads like its parenless form:
+    /// the member after it gets the same diagnostics, whole message and all,
+    /// and a clean program compiles (#1105).
     /// </summary>
-    [Fact]
-    public void TheCallThenKeysAxis_CrossesEveryCallThePolicyTypes()
+    [Theory]
+    [MemberData(nameof(CallFormCells))]
+    public void TheCallForm_ReadsLikeTheParenlessForm(string kind, string member, string root)
     {
-        var cells = PathSpellingCells()
-            .Where(cell => (string)cell[2] == "call-then-keys")
-            .ToList();
-        var byKind = string.Join("\n", cells
-            .GroupBy(cell => (string)cell[0])
-            .Select(group => group.Key + ": " + string.Join(" ", group.Select(cell => (string)cell[1]))));
-        Assert.Equal(
-            "List: add all any count distinct drop every exists filter firstOrNone flatten fold forall "
-            + "head last map max min reduce reverse set some sort sum take\n"
-            + "Map: all any count drop every exists filter fold forall keys map max min reduce remove "
-            + "set some sort sum take values\n"
-            + "String: all any count drop endsWith every exists fold forall reduce reverse slice some "
-            + "split startsWith sum take",
-            byKind);
-        Assert.Equal(63, cells.Count);
+        var declared = PathDeclared(kind, member);
+        var example = PathExample(kind, member);
+        var receiver = root == "value" ? "r" : "Holder.Sample.Value";
+        var called = PathProgram(declared, example, $"{receiver}.{member}().keys");
+        var parenless = PathProgram(declared, example, $"{receiver}.{member}.keys");
+
+        var calledMessages = Messages(called);
+        Assert.Equal(Messages(parenless), calledMessages);
+        if (calledMessages.Count == 0)
+            Assert.True(HostRefusals(TrulicParser.Parse(called)).Count == 0,
+                $"`{receiver}.{member}().keys` over a `{declared}` passes analysis, and the host refuses it.");
     }
+
+    /// <summary>
+    /// The call form with a legal tail reads like the parenless form with the
+    /// same tail: the same diagnostics, whole message and all. Where analysis
+    /// is clean, both spellings compile (#1105).
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(CallFormCells))]
+    public void TheCallForm_WithALegalTail_ReadsLikeTheParenlessForm(string kind, string member, string root)
+    {
+        var declared = PathDeclared(kind, member);
+        var example = PathExample(kind, member);
+        var receiver = root == "value" ? "r" : "Holder.Sample.Value";
+        var called = PathProgram(declared, example, $"{receiver}.{member}().text.length");
+        var parenless = PathProgram(declared, example, $"{receiver}.{member}.text.length");
+
+        var calledMessages = Messages(called);
+        Assert.Equal(Messages(parenless), calledMessages);
+        if (calledMessages.Count > 0) return;
+        Assert.Equal(
+            ("", ""),
+            (string.Join(" ", HostRefusals(TrulicParser.Parse(called))),
+                string.Join(" ", HostRefusals(TrulicParser.Parse(parenless)))));
+    }
+
+    /// <summary>The legal-tail theory reaches its clean branch: a member a kind
+    /// carries is clean in both spellings.</summary>
+    [Fact]
+    public void TheLegalTail_IsCleanOnACarriedMember() =>
+        Assert.Empty(Messages(PathProgram("String", "\"abc\"", "Holder.Sample.Value.length().text.length")));
+
+    /// <summary>
+    /// The rows of the policy's keyed results (<c>ResultOf</c>): each kind the
+    /// path theory crosses × each member the row states a result for × the
+    /// value and the path. The population is every pair of a kind and a
+    /// member, so a new row adds its cells.
+    /// </summary>
+    public static TheoryData<string, string, string> KeyedResultCells()
+    {
+        var data = new TheoryData<string, string, string>();
+        foreach (var kind in PathKinds)
+            foreach (var member in IntrinsicMemberCalls.All.OrderBy(m => m, StringComparer.Ordinal))
+            {
+                if (KeyedRow(kind, member) is null) continue;
+                foreach (var root in new[] { "value", "path" })
+                    data.Add(kind, member, root);
+            }
+        return data;
+    }
+
+    private static Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract? KeyedRow(string kind, string member) =>
+        Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf(kind, member)
+            is Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Variants.Found found
+            ? found.Value
+            : null;
+
+    [Fact]
+    public void TheKeyedResultAxis_HasEveryRow() =>
+        Assert.Equal(
+            "List.contains List.get Map.containsKey Map.get String.contains String.toLower String.toUpper",
+            string.Join(" ", KeyedResultCells().Where(cell => (string)cell[2] == "value")
+                .Select(cell => $"{cell[0]}.{cell[1]}")));
+
+    /// <summary>
+    /// A member after a keyed call gets the message it gets on a value of the
+    /// type the row states, on the value and on the path (#1105).
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(KeyedResultCells))]
+    public void AKeyedCallResult_IsJudgedAsItsStatedType(string kind, string member, string root)
+    {
+        var declared = Declared[kind];
+        var arguments = string.Join(", ", IntrinsicCallSignatures.ArgumentsOf(kind, member)!.Select(argument =>
+            argument.Kind switch
+            {
+                IntrinsicArgumentKind.Exact => ExampleValue[argument.Type!],
+                IntrinsicArgumentKind.MapKey => "\"a\"",
+                IntrinsicArgumentKind.Element or IntrinsicArgumentKind.MapValue => "1",
+                _ => throw new ArgumentOutOfRangeException(nameof(member)),
+            }));
+        var (stated, statedExample) = KeyedRow(kind, member) switch
+        {
+            Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Variants.Exact exact =>
+                (exact.TypeName, ExampleValue[exact.TypeName]),
+            Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Variants.OptionOfElement
+                or Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Variants.OptionOfMapValue =>
+                ("Option<Integer>", "None"),
+            var other => throw new ArgumentOutOfRangeException(nameof(member), other, null),
+        };
+        var receiver = root == "value" ? "r" : "Holder.Sample.Value";
+
+        var expected = Messages(PathProgram(stated, statedExample, "r.keys"));
+        Assert.NotEmpty(expected);
+        Assert.Equal(expected,
+            Messages(PathProgram(declared, ExampleValue[kind], $"{receiver}.{member}({arguments}).keys")));
+    }
+
+    /// <summary>Every parenless member of the time table, on its receiver,
+    /// from <see cref="TemporalMembers.All"/>.</summary>
+    public static TheoryData<string, string> TimeComponentCells()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var member in TemporalMembers.All.Where(m => m.Arity == 0)
+                     .OrderBy(m => m.Receiver + "." + m.Name, StringComparer.Ordinal))
+            data.Add(member.Receiver, member.Name);
+        return data;
+    }
+
+    /// <summary>
+    /// A component of a time value read on a path from a declaration's example
+    /// reads like the same component on a value: the member after it gets the
+    /// same diagnostics, whole message and all (#1106).
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(TimeComponentCells))]
+    public void ATimeComponentOnAPath_ReadsLikeAValue(string kind, string member)
+    {
+        var onValue = PathProgram(Declared[kind], ExampleValue[kind], $"r.{member}.keys");
+        var onPath = PathProgram(Declared[kind], ExampleValue[kind], $"Holder.Sample.Value.{member}.keys");
+
+        var messages = Messages(onValue);
+        Assert.NotEmpty(messages);
+        Assert.Equal(messages, Messages(onPath));
+    }
+
+    /// <summary>Each error as its code and its whole message, in order.</summary>
+    private static List<string> Messages(string source) =>
+        Analyze(source)
+            .Where(d => d.Severity == DiagnosticSeverity.Error
+                && d.Code != DiagnosticCodes.MissingHappyPathVerification)
+            .Select(d => $"{d.Code} {d.Message}")
+            .OrderBy(m => m, StringComparer.Ordinal)
+            .ToList();
 
     /// <summary>
     /// Every intrinsic × every receiver kind × every path spelling (#1036 U4).
     /// Both vocabularies are derived: the members from
     /// <see cref="IntrinsicMemberCalls.All"/> and the kinds from the tables'
     /// own rows. <see cref="Crossed"/> says which spellings each member
-    /// takes, and <see cref="ThePolicyTypesTheCall"/> which kinds
-    /// the <c>call-then-keys</c> spelling crosses.
+    /// takes.
     /// </summary>
     public static TheoryData<string, string, string> PathSpellingCells()
     {
@@ -933,7 +1062,6 @@ public sealed class IntrinsicReceiverGridTests
                 foreach (var spelling in PathSpellingAxis)
                 {
                     if (!Crossed(member, spelling)) continue;
-                    if (spelling == "call-then-keys" && !ThePolicyTypesTheCall(kind, member)) continue;
                     data.Add(kind, member, spelling);
                 }
         return data;
@@ -992,7 +1120,6 @@ public sealed class IntrinsicReceiverGridTests
                 foreach (var spelling in PathSpellingAxis)
                 {
                     if (!Crossed(member, spelling)) continue;
-                    if (spelling == "call-then-keys" && !ThePolicyTypesTheCall("String", member)) continue;
                     data.Add(root, member, spelling);
                 }
         return data;

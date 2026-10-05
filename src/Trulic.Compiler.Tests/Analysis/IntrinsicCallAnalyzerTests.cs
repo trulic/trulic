@@ -94,6 +94,153 @@ public sealed class IntrinsicCallAnalyzerTests
             }
             """));
 
+    /// <summary>The program of #1110: a <c>String</c> does not carry
+    /// <c>head</c>, so the receiver rule refuses it (TRULIC2122, #1133).
+    /// <see cref="ACallResultReceiver_IsNamedAsWrittenOnEachShape"/> pins the
+    /// receiver text where TRULIC2120 names it.</summary>
+    [Fact]
+    public void ACallResultReceiver_IsNamedAsWritten()
+    {
+        var diagnostic = Assert.Single(Errors("""
+            module Probe.Col
+
+            pure F(xs: List<String>): Integer
+              verify "row" { (["Ab"]) == 0 }
+            {
+              let y = xs.map(x => x.toLower(Locale.Invariant)).head().Value.head();
+              return 0;
+            }
+            """));
+
+        Assert.Equal("TRULIC2122", diagnostic.Code);
+        Assert.Equal(
+            "'head' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).",
+            diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(6, 11), diagnostic.Location);
+    }
+
+    /// <summary>
+    /// A call-result receiver is named as written on each shape: a call with
+    /// no argument, a path, a nested call, a call on a path and a call on a
+    /// conditional (#1110).
+    /// </summary>
+    [Theory]
+    [InlineData("xs.head().Value.head()", "xs.head().Value")]
+    [InlineData("Holder.Sample.Xs.get(0).Value.head()", "Holder.Sample.Xs.get(…).Value")]
+    [InlineData("xs.map(x => x).reverse().head().Value.head()", "xs.map(…).reverse().head().Value")]
+    [InlineData("Holder.Sample.Xs.map(x => x).head().Value.head()", "Holder.Sample.Xs.map(…).head().Value")]
+    [InlineData("(if (b) { xs } else { xs }).head().Value.head()", "if (…).head().Value")]
+    public void ACallResultReceiver_IsNamedAsWrittenOnEachShape(string expression, string described)
+    {
+        var diagnostic = Assert.Single(Errors($$"""
+            module Probe.Shapes
+
+            shape Order {
+              Id: Integer
+
+              example One {
+                Id: 1
+              }
+            }
+
+            shape Holder {
+              Xs: List<Order>
+
+              example Sample {
+                Xs: [Order.One]
+              }
+            }
+
+            pure F(xs: List<Order>, b: Boolean): Integer
+              verify "u" { ([Order.One], true) == 0 }
+            {
+              let y = {{expression}};
+              return 0;
+            }
+            """));
+
+        Assert.Equal(
+            ("TRULIC2120", $"`head` requires a `List<T>` receiver, and `{described}` has type `Order`."),
+            (diagnostic.Code, diagnostic.Message));
+    }
+
+    /// <summary>
+    /// A receiver that the declared reading cannot type is judged by its bound
+    /// type: an <c>Option</c>'s <c>Value</c>, a call result's <c>Value</c>
+    /// and a conditional (#1133, review of #1137).
+    /// </summary>
+    [Fact]
+    public void AReceiverWithOnlyABoundType_IsJudged()
+    {
+        var errors = Errors("""
+            module Probe.BoundReceivers
+
+            pure F(s: String, xs: List<String>, o: Option<String>): Integer
+              verify "u" { ("a", ["a"], None) == 0 }
+            {
+              let e = xs.map(x => x).head().Value.keys;
+              let h = xs.head().Value.keys;
+              let i = o.Value.keys;
+              let g = (if (s == "a") { s } else { s }).keys;
+              return 0;
+            }
+            """).Select(d => $"{d.Code}|{d.Location.Line}:{d.Location.Column}|{d.Message}");
+
+        const string NotOnString = "'keys' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).";
+        Assert.Equal(
+            [
+                $"TRULIC2122|6:11|{NotOnString}",
+                $"TRULIC2122|7:11|{NotOnString}",
+                $"TRULIC2122|8:11|{NotOnString}",
+                $"TRULIC2122|9:12|{NotOnString}",
+            ],
+            errors);
+    }
+
+    /// <summary>
+    /// A member after a call result is judged as after its value: the call
+    /// form of a zero-argument member (#1105), a call the policy types by
+    /// receiver kind (#1105), a call on a path from an example (#1106), and an
+    /// intrinsic on an entry's field (#1133).
+    /// </summary>
+    [Fact]
+    public void AMemberAfterACallResult_IsJudgedOnEverySpelling()
+    {
+        var errors = Errors("""
+            module Probe.CallResult
+
+            shape Holder {
+              Value: Date
+
+              example Sample {
+                Value: "2026-01-01"
+              }
+            }
+
+            pure Use(r: Integer, xs: List<Integer>, s: String, m: Map<String, Integer>): Integer {
+              let a = r.text().keys;
+              let b = xs.length().keys;
+              let c = xs.get(0).keys;
+              let d = s.contains("a").keys;
+              let e = Holder.Sample.Value.plusClamping(CalendarDuration.Months(1)).keys;
+              let f = m.count(kv => kv.Value.length == 1);
+              return 0;
+            }
+            """).Where(d => d.Code != "TRULIC3001")
+            .Select(d => $"{d.Code}|{d.Location.Line}:{d.Location.Column}|{d.Message}");
+
+        Assert.Equal(
+            [
+                "TRULIC2122|12:11|'keys' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).",
+                "TRULIC2122|13:11|'keys' is not a member of 'Integer'. 'Integer' carries no intrinsic member; every value carries 'text'.",
+                "TRULIC2122|14:11|'keys' is not a member of 'Option'. 'Option' carries no intrinsic member; every value carries 'text'.",
+                "TRULIC2122|15:11|'keys' is not a member of 'Boolean'. 'Boolean' carries no intrinsic member; every value carries 'text'.",
+                "TRULIC2122|16:11|'keys' is not a member of 'Date'. 'Date' carries Day, DayOfWeek, DayOfYear, Month, Year, calendarDurationUntil and 6 more (the reference lists them).",
+                "TRULIC2122|17:25|'length' is not a member of 'Integer'. 'Integer' carries no intrinsic member; every value carries 'text'.",
+            ],
+            errors);
+    }
+
     [Fact]
     public void Collation_CannotBeAnOrdinaryParameter()
     {
@@ -305,12 +452,14 @@ public sealed class IntrinsicCallAnalyzerTests
             diagnostics,
             receiver =>
             {
-                Assert.Equal("TRULIC2120", receiver.Code);
+                // The receiver rule owns a kind that does not carry the
+                // member, so the fault is TRULIC2122 alone (#1133).
+                Assert.Equal("TRULIC2122", receiver.Code);
                 Assert.Equal(
-                    "`startsWith` requires a `String` receiver, and `if (…)` has type `Integer`.",
+                    "'startsWith' is not a member of 'Integer'. 'Integer' carries no intrinsic member; every value carries 'text'.",
                     receiver.Message);
                 Assert.Equal(new Ast.SourceLocation(6, 11), receiver.Location);
-                Assert.Equal(43, receiver.Length);
+                Assert.Equal(1, receiver.Length);
             },
             argument =>
             {
@@ -680,10 +829,12 @@ public sealed class IntrinsicCallAnalyzerTests
             },
             indexed =>
             {
-                Assert.Equal("TRULIC2120", indexed.Code);
-                Assert.Equal("`last` requires a `List<T>` receiver, and `rows[0]` has type `Integer`.", indexed.Message);
+                // The receiver rule owns a kind that does not carry the
+                // member, so the fault is TRULIC2122 alone (#1133).
+                Assert.Equal("TRULIC2122", indexed.Code);
+                Assert.Equal("'last' is not a member of 'Integer'. 'Integer' carries no intrinsic member; every value carries 'text'.", indexed.Message);
                 Assert.Equal(new Ast.SourceLocation(6, 10), indexed.Location);
-                Assert.Equal(12, indexed.Length);
+                Assert.Equal(1, indexed.Length);
             });
     }
 
