@@ -3150,7 +3150,9 @@ judged as on any `String`: `s.all(c => c != " ")` compares two strings, and
 **A map's element is an `Entry<K, V>`.** A callback over a `Map<K, V>` receives
 an entry with two fields: `Key`, of type `K`, and `Value`, of type `V`. A member
 on an entry is judged as on any value of its type, so `kv.Key.length` is legal
-over a `Map<String, Integer>` and `kv.keys` is `TRULIC2122`. An entry is not
+over a `Map<String, Integer>` and `kv.keys` is `TRULIC2122`. An intrinsic member on
+an entry's field, such as `kv.Value.length` over a `Map<String, Integer>`, is
+not judged yet and reaches the host compiler (#1133). An entry is not
 orderable (§3.9.6) and takes no relational operator, and arithmetic over an
 entry, a negation included, is `TRULIC2117`. An entry declares no variants, so a variant arm over one
 is `TRULIC2100`; match `kv.Value` instead. A user function takes the element
