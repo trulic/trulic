@@ -3102,7 +3102,11 @@ so an intrinsic on one is `TRULIC2122`; any other member is `TRULIC2123`.
 whose type this table does not give it to is **TRULIC2122**, at the call, naming
 the receiver's type and what that type does carry — so `m.add(1)` over a `Map`
 is refused in Trulic vocabulary rather than reaching the host compiler as
-CS1061. **An argument has the type the member takes on that receiver.** A
+CS1061. The rule reads the receiver's type from the binder, so it judges a
+receiver with no declared name too: `o.Value.keys` over an `Option<String>`,
+`xs.head().Value.keys` and `(if (c) { s } else { s }).keys` are `TRULIC2122`.
+A receiver of a type this rule does not judge, such as a shape, stays `TRULIC2120`.
+**An argument has the type the member takes on that receiver.** A
 member that takes an argument and no callback states its argument types per
 receiver kind, and an argument that does not fit them is **`TRULIC2132`**
 (error, non-overridable), naming the member, the receiver kind, the type it
@@ -3157,9 +3161,12 @@ judged as on any `String`: `s.all(c => c != " ")` compares two strings, and
 **A map's element is an `Entry<K, V>`.** A callback over a `Map<K, V>` receives
 an entry with two fields: `Key`, of type `K`, and `Value`, of type `V`. A member
 on an entry is judged as on any value of its type, so `kv.Key.length` is legal
-over a `Map<String, Integer>` and `kv.keys` is `TRULIC2122`. An intrinsic member on
-an entry's field is judged as on its type, so `kv.Value.length` over a
-`Map<String, Integer>` is `TRULIC2122` too. An entry is not
+over a `Map<String, Integer>` and `kv.keys` is `TRULIC2122`. The receiver rule
+judges an entry's field too, so `kv.Value.length` over a
+`Map<String, Integer>` is `TRULIC2122`. The time members and the other rules
+that read a declared type do not judge an entry's field yet: `kv.Value.in(zone)`
+and `kv.Value.plusClamping(…).Month` over a `Map<String, Date>` are not
+judged ([#1136](https://github.com/trulic/trulic/issues/1136)). An entry is not
 orderable (§3.9.6) and takes no relational operator, and arithmetic over an
 entry, a negation included, is `TRULIC2117`. An entry declares no variants, so a variant arm over one
 is `TRULIC2100`; match `kv.Value` instead. A user function takes the element
