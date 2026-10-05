@@ -17,6 +17,7 @@ A pure, contract-driven specification language designed for narrative readabilit
   - [3.3 Constrained Aliases](#33-constrained-aliases-validated-types)
   - [3.4 Standard Library and Boundary Types](#34-standard-library-and-boundary-types)
   - [3.5 Unions](#35-unions-sum-types)
+    - [3.5.2 Enums](#352-enums-closed-constant-sets)
   - [3.6 Shapes](#36-shapes-domain-records)
   - [3.7 Entities](#37-entities-identity-bearing-records)
   - [3.8 Traits](#38-traits-polymorphic-contracts)
@@ -1922,6 +1923,63 @@ because the run pairs each written field with one declared field — a condition
 it cannot pair would be dropped in silence while the row still reported a
 verdict.
 
+### 3.5.2 Enums (Closed Constant Sets)
+
+An `enum` is a closed set of named constants. It is the union whose variants
+carry nothing, given its own keyword so that the host mapping can be a real
+host `enum` (a C# `enum` here) rather than a hierarchy of payload-less classes
+(#353). A `match` over an enum is exhaustive exactly as a `match` over a union
+is. A member value is written `Channel.Web`; the bare spelling `Web` is a
+`match` pattern, and a value where the slot it fills is typed `Channel`
+(a `return`, a field, an argument), as a bare union variant is.
+
+```trulic ignore
+/// Where an order was placed.
+enum Channel {
+  Web
+  Store = 5
+  Phone as "call_center"
+}
+```
+
+- **Syntax**: `enum <Name> { Member [= <integer>] [as "<alias>"] ... }`, one
+  member per line, each with an optional `///` doc comment.
+- **Discriminant** (`= <integer>`): the host value of the member, a
+  non-negative integer no larger than `2147483647` (a C# `int`). Numbering
+  follows the host: the first member is `0` unless written, and every later
+  member is the previous member's value plus one. Writing a value that another
+  member already holds, written or implied, is `TRULIC2135`; a value above the
+  bound, written or implied by the previous member plus one, is `TRULIC2137`.
+- **Alias** (`as "<alias>"`): the wire string for the member. The boundary
+  accepts it, `.text` renders it, and the generated documentation lists it
+  under "Wire string". A member without an alias uses its own name. An alias
+  that collides with another member's name or alias, or is empty, is
+  `TRULIC2136`; a member declared twice is `TRULIC2134`.
+- **No payload.** A member followed by `(` is `TRULIC1011`: a case that carries
+  data is a union variant, so the fix is to declare a `union`. A member is a
+  constant, so applying it as a call or a record, `Channel.Web()` or
+  `Channel.Web {}`, is `TRULIC2138`; the value is written `Channel.Web`.
+- **Not self-named.** A member with the enum's own name is `TRULIC2061`, as a
+  union variant named after its union is: the host enum cannot carry it.
+- **Not orderable.** `<` and `>` over enum values are refused as they are over
+  unions; compare with `==` or `match`.
+- **Not a transition subject.** A `transitions on Field` block (§3.6.1) still
+  keys on a union-typed status field.
+
+**Host mapping and the boundary.** Each enum compiles to a C# `enum` of the
+same name whose members carry the declared discriminants, plus a static
+companion `<Name>Boundary` — a C# `enum` cannot hold members — with the same
+`Parse`, `ParseDraft` and `ParseAt` surface a shape has. The parser accepts a
+JSON string holding the member name or its alias, or a JSON integer holding a
+declared discriminant, and nothing else: an unrecognised string or integer is
+the structural parse code `UnknownEnumValue`, whose `Meta.availableValues`
+lists every accepted name and alias; a value of any other JSON kind is
+`InvalidFormat`. Inside Trulic, `value.text` renders the alias where one is
+declared and the member name otherwise. The host-side escape hatches a C#
+`enum` carries — a cast from an undeclared integer, `default(T)` on an enum
+whose members do not include `0` — are host defects, outside what the
+boundary guarantees.
+
 ## 3.6 Shapes (Domain Records)
 
 Shapes define invariants via `check` statements that establish domain constraints. Validation is deep, recursive, and fail-fast in the domain core.
@@ -3158,7 +3216,7 @@ judged over that `Option`.
 | `endsWith` | String | Ordinal suffix test → `Boolean`; an empty suffix matches (§3.1.2) |
 | `every` | List / Map / String | Alias of `all` |
 | `exists` | List / Map / String | Alias of `any` |
-| `filter` | List / Map | Keep elements matching a predicate → a sequence |
+| `filter` | List / Map | Keep elements matching a predicate → `List<T>`, or a `List` of entries over a `Map` |
 | `firstOrNone` | List | Alias of `head` |
 | `flatten` | List | Collapse exactly one level in outer-then-inner order → `List<T>`; terminates by the finite outer and inner lengths |
 | `fold` | List / Map / String | Left fold with a seed → scalar |
@@ -3169,18 +3227,18 @@ judged over that `Option`.
 | `keys` | Map | The keys, in ascending key order → `List<K>`; string keys by code point (§3.1.2) |
 | `last` | List | Final element → `Option<T>`; an empty list returns `None` |
 | `length` | Bytes / List / Map / String | Code-point count (String, §3.1.2) / element count (List) / entry count (Map) / byte count (Bytes) → `Integer`; written `x.length` or `x.length()` |
-| `map` | List / Map | Transform each element → a sequence of results |
-| `max` | List / Map | The first element with the highest key → `Option<T>` over a `List`, a host optional over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
-| `min` | List / Map | The first element with the lowest key → `Option<T>` over a `List`, a host optional over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
+| `map` | List / Map | Transform each element → `List<R>` of the results |
+| `max` | List / Map | The first element with the highest key → `Option<T>` over a `List`, an `Option` of an entry over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
+| `min` | List / Map | The first element with the lowest key → `Option<T>` over a `List`, an `Option` of an entry over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
 | `plus` | Date / DateTime | The calendar day a `CalendarDuration` shifts the receiver to → the receiver's own type; months first and days after, and it REJECTS `NoSuchDayInMonth` when the shifted month is shorter than the day the receiver names (ADR-0029) |
 | `plusClamping` | Date / DateTime | The same shift with a missing day taken back to the last day the shifted month has → the receiver's own type; total, so 31 January plus one month is 28 or 29 February (ADR-0029) |
-| `reduce` | List / Map / String | Left fold without a seed → scalar |
+| `reduce` | List / Map / String | Left fold without a seed → an element (an entry over a `Map`) |
 | `remove` | Map | Remove a key from a new map; an absent key returns an equal map and remaining keys keep ascending order |
 | `reverse` | Bytes / List / String | Elements, or bytes, in the opposite order → the receiver's own type (a `String` counted in code points); composes with `sort` for descending rank, which a negated key cannot give a `String` or `Date` |
 | `set` | List / Map | Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts |
 | `slice` | String | At most `count` code points from `start` → `String`; both bounds clamp (§3.1.2) |
 | `some` | List / Map / String | Alias of `any` |
-| `sort` | List / Map | Stable ascending order by a key selector → a sequence; string keys by code point, while `sort(key, Collation)` uses the supplied linguistic order (§3.1.2, ADR-0034) |
+| `sort` | List / Map | Stable ascending order by a key selector → `List<T>`, or a `List` of entries over a `Map`; string keys by code point, while `sort(key, Collation)` uses the supplied linguistic order (§3.1.2, ADR-0034) |
 | `split` | String | Split on an ordinal separator; keeps empty parts (§3.1.2). The result is a host string array, which no `List<String>` slot accepts — bind it with `let` or index it (§3.1.2) |
 | `startsWith` | String | Ordinal prefix test → `Boolean`; an empty prefix matches (§3.1.2) |
 | `sum` | List / Map / String | Total of a numeric selector → `Integer` for a whole-number selector, `Decimal` for a decimal one; an empty sequence totals to zero, and an `Integer` total overflows as `Integer` arithmetic does (§3.11) |

@@ -458,6 +458,9 @@ public static class MoveEngine
             case UnionDecl union:
                 Consider(union.Doc?.Location);
                 break;
+            case EnumDecl en:
+                Consider(en.Doc?.Location);
+                break;
             case ErrorDecl error:
                 Consider(error.Doc?.Location);
                 break;
@@ -478,6 +481,7 @@ public static class MoveEngine
         ShapeDecl shape => shape.Name,
         EntityDecl entity => entity.Name,
         UnionDecl union => union.Name,
+        EnumDecl en => en.Name,
         ErrorDecl error => error.Name,
         TraitDecl trait => trait.Name,
         TypeAliasDecl alias => alias.Name,

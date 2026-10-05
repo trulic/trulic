@@ -40,6 +40,7 @@ Trulic constructs that surface in the document outline.
 - **`Module`**
 - **`Shape`**
 - **`Union`**
+- **`Enum`**
 - **`Error`**
 - **`Trait`**
 - **`Function`**
@@ -48,6 +49,7 @@ Trulic constructs that surface in the document outline.
 - **`Projection`**
 - **`Field`**
 - **`Variant`**
+- **`Member`**
 
 ### `LspSymbolKind`
 
@@ -94,6 +96,7 @@ Event — the protocol has no closer kinds for those three.
   - `OutlineDecl.Module` == LspSymbolKind.Module
   - `OutlineDecl.Shape` == LspSymbolKind.Class
   - `OutlineDecl.Union` == LspSymbolKind.Enum
+  - `OutlineDecl.Enum` == LspSymbolKind.Enum
   - `OutlineDecl.Error` == LspSymbolKind.Enum
   - `OutlineDecl.Trait` == LspSymbolKind.Interface
   - `OutlineDecl.Function` == LspSymbolKind.Function
@@ -102,4 +105,5 @@ Event — the protocol has no closer kinds for those three.
   - `OutlineDecl.Projection` == LspSymbolKind.Event
   - `OutlineDecl.Field` == LspSymbolKind.Field
   - `OutlineDecl.Variant` == LspSymbolKind.EnumMember
+  - `OutlineDecl.Member` == LspSymbolKind.EnumMember
 

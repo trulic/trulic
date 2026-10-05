@@ -2538,8 +2538,14 @@ internal static class UfcsRewriter
         var variants = domain.Variants;
         var declaringModule = domain.DeclaringModule;
         var emittedUnion = EmittedUnionName(unionName, declaringModule);
+        // An enum member is a C# constant, `Enum.Member` (#353): there is no
+        // `Variants` holder to route through, and the two-segment spelling is
+        // what a `switch` constant pattern takes.
+        var isEnum = domain.Owner?.IsEnum == true;
         if (pattern is IdentifierExpr id && id.Name != "_" && variants.Contains(id.Name))
-            return new QualifiedIdentifierExpr([emittedUnion, "Variants", id.Name], id.Location);
+            return isEnum
+                ? new QualifiedIdentifierExpr([emittedUnion, id.Name], id.Location)
+                : new QualifiedIdentifierExpr([emittedUnion, "Variants", id.Name], id.Location);
         // A qualified head is re-rooted only when its qualifier names the
         // subject's union DECLARATION in this module (`QualifierNamesOwner`):
         // the owner segment, a type alias of it, or either under a visible
@@ -2552,7 +2558,9 @@ internal static class UfcsRewriter
             && qid.Parts[^2] != "Variants"
             && variants.Contains(qid.Parts[^1])
             && QualifierNamesOwner(qid, unionName, declaringModule))
-            return new QualifiedIdentifierExpr([emittedUnion, "Variants", qid.Parts[^1]], qid.Location);
+            return isEnum
+                ? new QualifiedIdentifierExpr([emittedUnion, qid.Parts[^1]], qid.Location)
+                : new QualifiedIdentifierExpr([emittedUnion, "Variants", qid.Parts[^1]], qid.Location);
         // Named-record destructuring pattern `Variant { … }` / `Union.Variant { … }`
         // (ADR-0013): qualify the construct type to the backing record
         // `Union.Variants.Variant` so it emits as a C# property pattern. The

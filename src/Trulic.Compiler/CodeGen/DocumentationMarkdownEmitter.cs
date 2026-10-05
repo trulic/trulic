@@ -324,6 +324,10 @@ public static class DocumentationMarkdownEmitter
         if (unions.Count > 0)
             WriteUnionsSection(sb, unions);
 
+        var enums = module.Declarations.OfType<EnumDecl>().ToList();
+        if (enums.Count > 0)
+            WriteEnumsSection(sb, enums);
+
         var errors = module.Declarations.OfType<ErrorDecl>().ToList();
         if (errors.Count > 0)
             WriteErrorsSection(sb, module.Name, errors,
@@ -461,6 +465,32 @@ public static class DocumentationMarkdownEmitter
             sb.Append("### `").Append(WithTypeParams(u.Name, u.TypeParams)).Append("`\n\n");
             WriteDoc(sb, u.Doc);
             WriteVariantList(sb, u.Variants);
+        }
+    }
+
+    /// <summary>
+    /// One table per enum (#353): member, discriminant, wire string, doc. The
+    /// discriminant column shows the host numbering an unwritten member takes,
+    /// so the stored value a reader sees is the one the emitted enum has.
+    /// </summary>
+    private static void WriteEnumsSection(StringBuilder sb, List<EnumDecl> enums)
+    {
+        sb.Append("## Enums\n\n");
+        foreach (var en in enums)
+        {
+            sb.Append("### `").Append(en.Name).Append("`\n\n");
+            WriteDoc(sb, en.Doc);
+            sb.Append("| Member | Value | Wire string | Description |\n");
+            sb.Append("|---|---|---|---|\n");
+            foreach (var (member, value) in en.EffectiveDiscriminants())
+            {
+                sb.Append("| `").Append(member.Name).Append("` | ")
+                  .Append(value.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append(" | `")
+                  .Append(EscapePipe(member.WireString)).Append("` | ")
+                  .Append(member.Doc is null ? "—" : EscapePipe(SummarizeDoc(member.Doc)))
+                  .Append(" |\n");
+            }
+            sb.Append('\n');
         }
     }
 

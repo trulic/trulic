@@ -44,6 +44,15 @@ public static class DiagnosticCodes
     /// </summary>
     public const string NamespaceClauseRemoved = "TRULIC1010";
 
+    /// <summary>
+    /// An <c>enum</c> member carries a payload list (<c>Active(Since: Date)</c>,
+    /// #353). An enum is a closed set of named constants that compiles to a C#
+    /// <c>enum</c>; a case that carries data is a <c>union</c> variant. The
+    /// message names the switch so the author moves the declaration instead of
+    /// the emitted shape flipping silently.
+    /// </summary>
+    public const string EnumMemberPayload = "TRULIC1011";
+
     // Semantic errors (TRULIC2xxx)
     public const string UndefinedType = "TRULIC2001";
     public const string UndefinedSymbol = "TRULIC2002";
@@ -1701,6 +1710,39 @@ public static class DiagnosticCodes
     /// non-overridable: no severity knob gives the value a union.
     /// </summary>
     public const string BareVariantValueWithoutUnion = "TRULIC2133";
+
+    /// <summary>An <c>enum</c> declares the same member name twice (#353).</summary>
+    public const string DuplicateEnumMember = "TRULIC2134";
+
+    /// <summary>
+    /// Two <c>enum</c> members resolve to the same discriminant (#353), written
+    /// or implied by the host numbering that continues from the previous
+    /// member. A C# enum admits the collision and makes the two members one
+    /// value, which breaks the closed set.
+    /// </summary>
+    public const string DuplicateEnumDiscriminant = "TRULIC2135";
+
+    /// <summary>
+    /// An <c>enum</c> alias repeats another member's alias or name (#353). The
+    /// boundary parser accepts both spellings, so a shared one would make
+    /// <c>Parse</c> ambiguous.
+    /// </summary>
+    public const string DuplicateEnumAlias = "TRULIC2136";
+
+    /// <summary>
+    /// An <c>enum</c> member's discriminant, written or implied by the host
+    /// numbering, lies outside the emitted C# <c>enum</c>'s <c>int</c> range
+    /// (#353). Analysis-clean input must emit compilable C#.
+    /// </summary>
+    public const string EnumDiscriminantOutOfRange = "TRULIC2137";
+
+    /// <summary>
+    /// An <c>enum</c> member is applied as a constructor, <c>Channel.Web()</c>
+    /// or <c>Channel.Web { }</c> (#353). A member is a constant with no payload,
+    /// so the only spelling of the value is <c>Channel.Web</c>; the emitted C#
+    /// would otherwise invoke an enum field (CS1955).
+    /// </summary>
+    public const string EnumMemberApplied = "TRULIC2138";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

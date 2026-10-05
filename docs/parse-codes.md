@@ -20,6 +20,7 @@ between versions; `Code` is the handle to branch on.
 | `InvalidLength` | A string or list length is outside the permitted bounds. |
 | `EmptyList` | A required non-empty list is empty. |
 | `UnknownUnionTag` | A union discriminator value matches no declared variant. The `Meta.availableTags` payload lists the legal tags. |
+| `UnknownEnumValue` | An `enum` value — a string or an integer — matches no member name, declared alias, or discriminant (#353). The `Meta.availableValues` payload lists the member names and aliases; discriminants are not listed, because the string spellings are the wire contract. A string is matched against names and aliases only: `"5"` is `UnknownEnumValue` even when `5` is a declared discriminant, because the integer form is for hosts that carry the number as a number. A non-string, non-integer raw value is `InvalidFormat`. |
 | `Invalid<TypeName>` | A typed alias whose dedicated semantics failed — the code matches the alias name (`Email` → `InvalidEmail`, `Url` → `InvalidUrl`). Produced when the alias's `check` rejection kind is named to match. |
 
 ## Mapping a `check` to a code
@@ -52,8 +53,8 @@ string field, so a host switches on the prefix without a second `IsCustom` flag.
 
 ## Structural vs. check-derived codes
 
-`MissingRequired`, `InvalidFormat`, `MissingTimeZone`, `UnknownUnionTag`, and
-`EmptyList` are **structural** — the parser emits them from the shape of the
+`MissingRequired`, `InvalidFormat`, `MissingTimeZone`, `UnknownUnionTag`,
+`UnknownEnumValue`, and `EmptyList` are **structural** — the parser emits them from the shape of the
 input before any user `check` runs. The remaining codes are **check-derived** —
 they come from a `check` predicate's rejection kind via the mapping above. This
 split is what makes the mapping total and deterministic: every failure has

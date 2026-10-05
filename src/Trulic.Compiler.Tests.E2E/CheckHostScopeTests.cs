@@ -502,6 +502,7 @@ public class CheckHostScopeTests
     {
         ["ErrorDecl"] = "error Bad {\n  Nope(Detail: String)\n  Other\n}",
         ["UnionDecl"] = "union Bad {\n  Nope(Detail: String)\n  Other\n}",
+        ["EnumDecl"] = "enum Bad {\n  Nope\n  Other\n}",
         ["ShapeDecl"] = "shape Bad {\n  Other: String\n}",
         ["EntityDecl"] = "entity Bad {\n  Id: String\n  Other: String\n}",
         ["TraitDecl"] = "trait Bad {\n  Other: String\n}",

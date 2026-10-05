@@ -96,6 +96,9 @@ public sealed partial class TypeChecker
                 case UnionDecl u:
                     CheckUnion(u);
                     break;
+                case EnumDecl en:
+                    CheckEnum(en);
+                    break;
                 case ErrorDecl e:
                     CheckError(e);
                     break;
@@ -171,6 +174,7 @@ public sealed partial class TypeChecker
                 ShapeDecl s => s.TypeParams.Count,
                 EntityDecl en => en.TypeParams.Count,
                 UnionDecl u => u.TypeParams.Count,
+                EnumDecl => 0,
                 BuiltInMarker b => SymbolTable.BuiltInGenericArityOf(b.TypeName),
                 _ => 0
             };
@@ -618,6 +622,95 @@ public sealed partial class TypeChecker
 
         foreach (var tp in union.TypeParams)
             _typeParamsInScope.Remove(tp);
+    }
+
+    /// <summary>
+    /// An enum's members, discriminants and aliases each form a set (#353):
+    /// a repeated member name (TRULIC2134), a discriminant two members share —
+    /// written, or implied by the host numbering that continues from the
+    /// previous member (TRULIC2135) — and an alias that repeats another
+    /// member's alias or name (TRULIC2136). Each message names the member so
+    /// the author can find it.
+    /// </summary>
+    private void CheckEnum(EnumDecl en)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        var discriminants = new Dictionary<long, string>();
+        var wireStrings = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (member, value) in en.EffectiveDiscriminants())
+        {
+            if (!names.Add(member.Name))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DuplicateEnumMember,
+                    $"Enum '{en.Name}' declares member '{member.Name}' more than once.",
+                    DiagnosticSeverity.Error,
+                    member.Location));
+            }
+
+            if (value > EnumDecl.MaxDiscriminant)
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.EnumDiscriminantOutOfRange,
+                    $"Enum member '{en.Name}.{member.Name}' has discriminant {value}, which exceeds {EnumDecl.MaxDiscriminant}, "
+                    + "the largest value the host enum can hold."
+                    + (member.Discriminant is null ? " It is implied by the previous member's value plus one." : ""),
+                    DiagnosticSeverity.Error,
+                    member.Location));
+            }
+
+            if (discriminants.TryGetValue(value, out var holder))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DuplicateEnumDiscriminant,
+                    $"Enum member '{en.Name}.{member.Name}' has discriminant {value}, which member '{holder}' already has. "
+                    + "Give one of them a distinct '= <integer>' discriminant.",
+                    DiagnosticSeverity.Error,
+                    member.Location));
+            }
+            else
+            {
+                discriminants[value] = member.Name;
+            }
+        }
+
+        // Second pass over the wire strings, so an alias that repeats a LATER
+        // member's name is reported too.
+        foreach (var member in en.Members)
+            if (!wireStrings.ContainsKey(member.Name))
+                wireStrings[member.Name] = member.Name;
+        foreach (var member in en.Members)
+        {
+            if (member.Alias is null)
+                continue;
+            if (string.IsNullOrWhiteSpace(member.Alias))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DuplicateEnumAlias,
+                    $"Enum member '{en.Name}.{member.Name}' has an empty alias. "
+                    + "An alias is the wire string Parse accepts and .text renders, so it must hold a non-blank value.",
+                    DiagnosticSeverity.Error,
+                    member.Location));
+                continue;
+            }
+            // An alias spelled exactly like its own member adds no second
+            // spelling, so it collides with nothing.
+            if (string.Equals(member.Alias, member.Name, StringComparison.Ordinal))
+                continue;
+            if (wireStrings.TryGetValue(member.Alias, out var holder))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DuplicateEnumAlias,
+                    $"Enum member '{en.Name}.{member.Name}' has alias \"{member.Alias}\", which already names member '{holder}'. "
+                    + "Parse accepts every member name and alias, so each must be distinct.",
+                    DiagnosticSeverity.Error,
+                    member.Location));
+            }
+            else
+            {
+                wireStrings[member.Alias] = member.Name;
+            }
+        }
     }
 
     private void CheckError(ErrorDecl error)

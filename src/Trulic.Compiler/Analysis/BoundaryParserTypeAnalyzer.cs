@@ -115,7 +115,7 @@ public static class BoundaryParserTypeAnalyzer
         }
 
         var declaration = analysis.DeclarationOf(bound);
-        if (declaration?.Declaration is TypeAliasDecl or ShapeDecl or EntityDecl or UnionDecl)
+        if (declaration?.Declaration is TypeAliasDecl or ShapeDecl or EntityDecl or UnionDecl or EnumDecl)
         {
             if (declaration.Arity == 0 || type.TypeArgs.Count == 0) return null;
             foreach (var arg in type.TypeArgs)
@@ -143,7 +143,7 @@ public static class BoundaryParserTypeAnalyzer
         if (bound?.Identity is BoundTypeIdentity.BuiltIn)
             return Scalars.Contains(arg.Name);
         var declaration = bound is null ? null : analysis.DeclarationOf(bound);
-        if (declaration?.Declaration is TypeAliasDecl or ShapeDecl or EntityDecl or UnionDecl)
+        if (declaration?.Declaration is TypeAliasDecl or ShapeDecl or EntityDecl or UnionDecl or EnumDecl)
         {
             if (declaration.Arity == 0 || arg.TypeArgs.Count == 0) return true;
             return arg.TypeArgs.All(inner => IsComposableArg(inner, typeParams, analysis));

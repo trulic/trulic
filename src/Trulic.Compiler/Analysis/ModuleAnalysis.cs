@@ -341,10 +341,10 @@ internal sealed class ModuleAnalysis
     /// (selective-import isolation). Reuses the
     /// <c>UfcsRewriter</c> import-filter idiom, not a new visibility resolver.
     /// </summary>
-    private static IEnumerable<UnionDecl> VisibleUnions(
+    private static IEnumerable<AstNode> VisibleUnions(
         ModuleDecl module, Dictionary<string, ModuleDecl> byName)
     {
-        foreach (var u in module.Declarations.OfType<UnionDecl>())
+        foreach (var u in module.Declarations.Where(IsUnionOrEnum))
             yield return u;
         foreach (var import in module.Imports)
         {
@@ -353,11 +353,15 @@ internal sealed class ModuleAnalysis
             var selected = import.TypeList.Count > 0
                 ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
                 : null; // bare import → all of the source's own unions
-            foreach (var u in source.Declarations.OfType<UnionDecl>())
-                if (selected is null || selected.Contains(u.Name))
+            foreach (var u in source.Declarations.Where(IsUnionOrEnum))
+                if (selected is null || selected.Contains(VariantDomains.DeclaredTypeName(u)!))
                     yield return u;
         }
     }
+
+    // An enum is a payload-less variant domain (#353), so it is indexed
+    // beside the unions wherever a union is.
+    private static bool IsUnionOrEnum(AstNode declaration) => declaration is UnionDecl or EnumDecl;
 
     /// <summary>
     /// The <see cref="ErrorDecl"/>s visible to <paramref name="module"/> — own +
@@ -627,6 +631,7 @@ internal sealed class ModuleAnalysis
                     case ShapeDecl s: declaredAggregates.Add(s.Name); break;
                     case EntityDecl e: declaredAggregates.Add(e.Name); break;
                     case UnionDecl u: declaredNonAggregates.Add(u.Name); break;
+                    case EnumDecl en: declaredNonAggregates.Add(en.Name); break;
                     case ErrorDecl er: declaredNonAggregates.Add(er.Name); break;
                     case TraitDecl t: declaredNonAggregates.Add(t.Name); break;
                     case TypeAliasDecl a: declaredNonAggregates.Add(a.Name); break;
@@ -1539,6 +1544,7 @@ internal sealed class ModuleAnalysis
             ShapeDecl shape => new BoundTypeDeclaration(module, declaration, shape.TypeParams.Count),
             EntityDecl entity => new BoundTypeDeclaration(module, declaration, entity.TypeParams.Count),
             UnionDecl union => new BoundTypeDeclaration(module, declaration, union.TypeParams.Count),
+            EnumDecl => new BoundTypeDeclaration(module, declaration, 0),
             TraitDecl => new BoundTypeDeclaration(module, declaration, 0),
             ErrorDecl => new BoundTypeDeclaration(module, declaration, 0),
             _ => null,
@@ -2365,6 +2371,7 @@ internal sealed class ModuleAnalysis
         ShapeDecl shape => shape.Name,
         EntityDecl entity => entity.Name,
         UnionDecl union => union.Name,
+        EnumDecl en => en.Name,
         ErrorDecl error => error.Name,
         TraitDecl trait => trait.Name,
         _ => null,
