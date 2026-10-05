@@ -30,6 +30,20 @@ Any entity with a monetary total that can be priced.
 - **`Shipped`**
 - **`Cancelled`(Reason: String)**
 
+## Enums
+
+### `Channel`
+
+Where an order was placed. No member carries data, so this is an enum
+rather than a union: it compiles to a C# enum with a `ChannelBoundary`
+parser that accepts member names, aliases and the declared integers.
+
+| Member | Value | Wire string | Description |
+|---|---|---|---|
+| `Web` | 0 | `Web` | Placed in the web shop. |
+| `Store` | 5 | `Store` | Placed at a till; `5` is the till system's own code. |
+| `Phone` | 6 | `call_center` | Placed by phone; `call_center` is the wire string partners send. |
+
 ## Errors
 
 ### `OrderError`
@@ -188,6 +202,17 @@ stateDiagram-v2
   - `Cancel(Order.Draft, "customer request")` is { Status: OrderStatus.Cancelled("customer request") }
 
 ## Functions
+
+### `pure ChannelLabel(channel: Channel): String`
+
+A label per channel. `.text` renders the alias where one is declared.
+
+**Verified behaviors:**
+
+- **every channel has a label** _[verified]_
+  - `Channel.Web` == "online"
+  - `Channel.Store` == "in store"
+  - `Channel.Phone` == "call_center"
 
 ### `pure AddItem(order: Order, item: LineItem): Order`
 

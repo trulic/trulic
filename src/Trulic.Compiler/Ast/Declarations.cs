@@ -123,6 +123,78 @@ public record ErrorDecl(
 ) : AstNode(Location);
 
 // ---------------------------------------------------------------------------
+// Enum  (e.g. enum State { Active = 1  PastDue as "past_due" })
+// ---------------------------------------------------------------------------
+
+/// <summary>
+/// A closed set of named constants (#353). Distinct from <see cref="UnionDecl"/>:
+/// a member never carries a payload, and the declaration compiles to a C#
+/// <c>enum</c>. <see cref="Variants"/> presents the members as payload-less
+/// variants so the variant-domain owner (<c>VariantDomains</c>) and every
+/// consumer behind it reason over one closed-case mechanism.
+/// </summary>
+public record EnumDecl(
+    string Name,
+    IReadOnlyList<EnumMember> Members,
+    DocComment? Doc,
+    SourceLocation Location
+) : AstNode(Location)
+{
+    /// <summary>
+    /// The members as payload-less variants. A projection computed on each
+    /// read, not a cached field: a record's equality and hash cover every
+    /// field, and a lazily filled one would change them after the first read.
+    /// </summary>
+    public IReadOnlyList<UnionVariant> Variants =>
+        Members
+            .Select(m => new UnionVariant(m.Name, Array.Empty<FieldDecl>(), m.Doc, m.Location) { End = m.End })
+            .ToList();
+
+    /// <summary>
+    /// The largest discriminant a member may hold: the emitted C# <c>enum</c>
+    /// has the host's default <c>int</c> underlying type.
+    /// </summary>
+    public const long MaxDiscriminant = int.MaxValue;
+
+    /// <summary>
+    /// Every member with its effective discriminant, in declaration order. The
+    /// single owner of the numbering rule the host applies: a written
+    /// <c>= n</c> is taken as is, and an unwritten one is the previous
+    /// member's value plus one, starting at <c>0</c>. The type checker, the
+    /// boundary parser and both documentation emitters read this list.
+    /// </summary>
+    public IReadOnlyList<(EnumMember Member, long Value)> EffectiveDiscriminants()
+    {
+        var result = new List<(EnumMember, long)>(Members.Count);
+        long next = 0;
+        foreach (var member in Members)
+        {
+            var value = member.Discriminant ?? next;
+            next = value + 1;
+            result.Add((member, value));
+        }
+        return result;
+    }
+}
+
+/// <summary>
+/// One enum member. <see cref="Discriminant"/> is the written <c>= n</c>, or
+/// null when the host numbering applies; <see cref="Alias"/> is the written
+/// <c>as "…"</c> wire string, or null when the member name is the wire string.
+/// </summary>
+public record EnumMember(
+    string Name,
+    long? Discriminant,
+    string? Alias,
+    DocComment? Doc,
+    SourceLocation Location
+) : AstNode(Location)
+{
+    /// <summary>The wire string: the alias when declared, else the member name.</summary>
+    public string WireString => Alias ?? Name;
+}
+
+// ---------------------------------------------------------------------------
 // Trait
 // ---------------------------------------------------------------------------
 

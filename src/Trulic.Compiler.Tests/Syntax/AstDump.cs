@@ -104,6 +104,12 @@ internal static class AstDump
     private static IEnumerable<PropertyInfo> Properties(Type type) =>
         type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Where(p => p.Name is not ("Location" or "End" or "EqualityContract"))
+            // `EnumDecl.Variants` is a derived view over `Members` for the
+            // variant-domain machinery, not syntax; the dump pins `Members`.
+            .Where(p => !(type == typeof(EnumDecl) && p.Name == "Variants"))
+            // `EnumMember.WireString` is `Alias ?? Name`, both of which are
+            // dumped already.
+            .Where(p => !(type == typeof(EnumMember) && p.Name == "WireString"))
             .OrderBy(p => p.MetadataToken);
 
     private static bool IsNodeSequence(IEnumerable seq)

@@ -1,5 +1,5 @@
 {
-  "version": "0.17",
+  "version": "0.18",
   "modules": [
     {
       "name": "Trulic.Compiler.Analysis.CapabilityPolicy",
@@ -10,6 +10,7 @@
       "types": [],
       "traits": [],
       "unions": [],
+      "enums": [],
       "errors": [],
       "shapes": [],
       "entities": [],
@@ -529,6 +530,7 @@
           ]
         }
       ],
+      "enums": [],
       "errors": [],
       "shapes": [
         {
@@ -1370,6 +1372,7 @@
           ]
         }
       ],
+      "enums": [],
       "errors": [],
       "shapes": [],
       "entities": [],
@@ -2247,6 +2250,7 @@
           ]
         }
       ],
+      "enums": [],
       "errors": [],
       "shapes": [],
       "entities": [],
@@ -2486,6 +2490,7 @@
       "types": [],
       "traits": [],
       "unions": [],
+      "enums": [],
       "errors": [],
       "shapes": [],
       "entities": [],
@@ -2963,6 +2968,7 @@
           ]
         }
       ],
+      "enums": [],
       "errors": [],
       "shapes": [],
       "entities": [],

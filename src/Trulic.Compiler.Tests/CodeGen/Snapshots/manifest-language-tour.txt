@@ -19,7 +19,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CanCancel_Draft_and_Confirmed_are_cancellable_Case1",
             SourceFile: "",
-            Line: 120,
+            Line: 128,
             Column: 5,
             Block: "Draft and Confirmed are cancellable",
             LogicHash: 0UL,
@@ -49,7 +49,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CanCancel_Draft_and_Confirmed_are_cancellable_Case2",
             SourceFile: "",
-            Line: 121,
+            Line: 129,
             Column: 5,
             Block: "Draft and Confirmed are cancellable",
             LogicHash: 0UL,
@@ -79,7 +79,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "AnonymizeEmail_declassified_output",
             SourceFile: "",
-            Line: 165,
+            Line: 173,
             Column: 5,
             Block: "declassified output",
             LogicHash: 0UL,
@@ -109,7 +109,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "OrderCount_counts_placements",
             SourceFile: "",
-            Line: 189,
+            Line: 197,
             Column: 5,
             Block: "counts placements",
             LogicHash: 0UL,

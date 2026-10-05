@@ -12,7 +12,7 @@ internal sealed record CheckFailureDescriptor(
     private static readonly HashSet<string> StandardCodes = new(StringComparer.Ordinal)
     {
         "MissingRequired", "InvalidFormat", "OutOfRange", "InvalidLength",
-        "EmptyList", "UnknownUnionTag", "MissingTimeZone",
+        "EmptyList", "UnknownUnionTag", "UnknownEnumValue", "MissingTimeZone",
     };
 
     public static CheckFailureDescriptor Of(

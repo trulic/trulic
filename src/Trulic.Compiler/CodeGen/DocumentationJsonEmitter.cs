@@ -14,7 +14,7 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class DocumentationJsonEmitter
 {
-    internal const string ArtifactVersion = "0.17";
+    internal const string ArtifactVersion = "0.18";
 
     private static readonly JsonWriterOptions WriterOptions = new()
     {
@@ -277,6 +277,12 @@ public static class DocumentationJsonEmitter
         w.WriteStartArray("unions");
         foreach (var u in unions)
             WriteUnion(w, u);
+        w.WriteEndArray();
+
+        // Enums (#353)
+        w.WriteStartArray("enums");
+        foreach (var en in module.Declarations.OfType<EnumDecl>())
+            WriteEnum(w, en);
         w.WriteEndArray();
 
         // Errors
@@ -629,6 +635,31 @@ public static class DocumentationJsonEmitter
         WriteDoc(w, union.Doc);
         WriteTypeParams(w, union.TypeParams);
         WriteVariants(w, union.Variants);
+        w.WriteEndObject();
+    }
+
+    /// <summary>
+    /// An enum with every member's effective discriminant and wire string
+    /// (#353), so a consumer reads the stored value and the boundary spelling
+    /// the emitted code carries without re-deriving the host numbering.
+    /// </summary>
+    private static void WriteEnum(Utf8JsonWriter w, EnumDecl en)
+    {
+        w.WriteStartObject();
+        w.WriteString("name", en.Name);
+        WriteDoc(w, en.Doc);
+        w.WriteStartArray("members");
+        foreach (var (member, value) in en.EffectiveDiscriminants())
+        {
+            w.WriteStartObject();
+            w.WriteString("name", member.Name);
+            WriteDoc(w, member.Doc);
+            w.WriteNumber("value", value);
+            if (member.Alias is not null)
+                w.WriteString("alias", member.Alias);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
         w.WriteEndObject();
     }
 

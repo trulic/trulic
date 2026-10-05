@@ -29,6 +29,7 @@
 1108-a-variant-in-an-option-payload
 1109-a-bare-name-over-a-let-from-a-rejecting-call
 1109-a-bare-name-over-an-untyped-intrinsic-call
+1111-bare-enum-member-value
 1118-a-non-constant-rejects-payload-value
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier

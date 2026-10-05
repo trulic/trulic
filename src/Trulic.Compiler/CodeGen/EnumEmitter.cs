@@ -1,0 +1,95 @@
+using System.Text;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.CodeGen;
+
+/// <summary>
+/// Emits an <c>enum</c> declaration (#353) as a C# <c>enum</c> plus the static
+/// companion <c>{Name}Boundary</c> that carries what a C# enum cannot hold:
+/// the accumulating boundary parsers (<c>Parse</c> / <c>ParseDraft</c> /
+/// <c>ParseAt</c>), the total text conversion <c>Format</c>, and the total
+/// <c>TryParse</c> that answers an <c>Option</c>.
+/// </summary>
+public static class EnumEmitter
+{
+    public static string Emit(EnumDecl decl, ParserEmitter.Registry? parserRegistry = null)
+    {
+        if (decl is null) throw new System.ArgumentNullException(nameof(decl));
+
+        var sb = new StringBuilder();
+        sb.Append(CommonEmitter.EmitXmlDocWithRemarks(decl.Doc, BuildRemarks(decl)));
+        sb.AppendLine($"public enum {decl.Name}");
+        sb.AppendLine("{");
+        foreach (var member in decl.Members)
+        {
+            sb.Append(CommonEmitter.EmitXmlDocWithRemarks(member.Doc, [], "    "));
+            if (member.Alias is not null)
+                sb.AppendLine($"    [{EmittedTypeNames.TrulicEnumAliasAttribute}({Quote(member.Alias)})]");
+            sb.Append("    ").Append(member.Name);
+            if (member.Discriminant is { } discriminant)
+                sb.Append(" = ").Append(discriminant.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            sb.AppendLine(",");
+        }
+        sb.AppendLine("}");
+
+        sb.AppendLine();
+        sb.AppendLine("/// <summary>");
+        sb.AppendLine($"/// Boundary parsers and text conversions for <see cref=\"{decl.Name}\"/>. A C# enum");
+        sb.AppendLine("/// holds no members, so they live beside it.");
+        sb.AppendLine("/// </summary>");
+        sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
+        sb.AppendLine($"public static class {EmittedTypeNames.ForEnumBoundary(decl.Name)}");
+        sb.AppendLine("{");
+        EmitFormat(sb, decl);
+        sb.AppendLine();
+        EmitTryParse(sb, decl);
+        if (parserRegistry is not null)
+        {
+            sb.AppendLine();
+            sb.Append(ParserEmitter.EmitMembers(decl, parserRegistry));
+        }
+        sb.AppendLine("}");
+        return sb.ToString();
+    }
+
+    private static string Quote(string s) => "\"" + CommonEmitter.EscapeStringLiteral(s) + "\"";
+
+    private static void EmitFormat(StringBuilder sb, EnumDecl decl)
+    {
+        sb.AppendLine("    /// <summary>The wire string of <paramref name=\"value\"/>: its declared alias, else its member name.</summary>");
+        sb.AppendLine($"    public static string Format({decl.Name} value) => value switch");
+        sb.AppendLine("    {");
+        foreach (var member in decl.Members)
+            sb.AppendLine($"        {decl.Name}.{member.Name} => {Quote(member.WireString)},");
+        // A value no member declares reaches here only through a host cast,
+        // which the Trulic surface never performs (§3.5.2): a defect, not a
+        // rejection.
+        sb.AppendLine($"        _ => throw new {EmittedFrameworkTypeNames.InvalidOperationException}(");
+        sb.AppendLine($"            $\"Value {{(long)value}} is not a declared member of {decl.Name}.\"),");
+        sb.AppendLine("    };");
+    }
+
+    private static void EmitTryParse(StringBuilder sb, EnumDecl decl)
+    {
+        sb.AppendLine("    /// <summary>The member whose name or alias is <paramref name=\"text\"/>, or <c>None</c>.</summary>");
+        sb.AppendLine($"    public static {EmittedTypeNames.Option}<{decl.Name}> TryParse(string text) => text switch");
+        sb.AppendLine("    {");
+        foreach (var member in decl.Members)
+        {
+            sb.AppendLine($"        {Quote(member.Name)} => {EmittedTypeNames.Option}.Some({decl.Name}.{member.Name}),");
+            if (member.Alias is not null && !string.Equals(member.Alias, member.Name, System.StringComparison.Ordinal))
+                sb.AppendLine($"        {Quote(member.Alias)} => {EmittedTypeNames.Option}.Some({decl.Name}.{member.Name}),");
+        }
+        sb.AppendLine($"        _ => {EmittedTypeNames.Option}.None<{decl.Name}>(),");
+        sb.AppendLine("    };");
+    }
+
+    private static IReadOnlyList<RemarksSection> BuildRemarks(EnumDecl decl) =>
+    [
+        new RemarksBulletSection(
+            "Members",
+            [.. decl.Members.Select(m => new RemarkBullet(
+                m.Alias is null ? m.Name : $"{m.Name} as \"{m.Alias}\"",
+                m.Doc?.Text.Trim().Replace('\n', ' ') ?? ""))]),
+    ];
+}

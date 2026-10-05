@@ -245,6 +245,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **First-class `enum` declarations (#353).** `enum Channel { Web, Store = 5, Phone as "call_center" }` declares a closed set of constants with no payloads. A member takes an optional `= <integer>` host discriminant, a non-negative integer no larger than `2147483647` (C# numbering otherwise: the first member is `0`, each next one is the previous plus one; a value above the bound, written or implied, is `TRULIC2137`) and an optional `as "<alias>"` wire string. An enum compiles to a C# `enum` plus a `<Name>Boundary` companion whose `Parse`/`ParseDraft` accept the member name, its alias or its declared integer and reject anything else with the new parse code `UnknownEnumValue`, which carries `availableValues` (names and aliases) in `Meta`; `.text` renders the alias where one is declared. `match` over an enum is exhaustive like a union's. A member with a payload is `TRULIC1011`; a duplicate member, discriminant or alias (or an empty alias) is `TRULIC2134`–`TRULIC2136`, a member applied as a call or a record is `TRULIC2138`, and a member named after its enum is `TRULIC2061`. Enums appear in generated Markdown (an `Enums` section) and JSON docs (doc-artifact schema 0.18, a required `enums` array; parse-result schema 0.5), in the LSP outline, hover and completion, in the formatter and the VS Code grammar. Enums are not orderable, and a `transitions` block still keys on a union-typed status field.
+
 - **A convergence gate over the analyzers, derived from emitter IL
   (`CoLoweredKindConvergenceTests`, #1045).** The gate reads the shipped
   assembly and derives the CO-LOWERED KIND CLASSES — the node kinds one dispatch

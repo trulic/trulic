@@ -1,5 +1,5 @@
 {
-  "version": "0.17",
+  "version": "0.18",
   "modules": [
     {
       "name": "Standard.Digests",
@@ -89,6 +89,7 @@
       ],
       "traits": [],
       "unions": [],
+      "enums": [],
       "errors": [],
       "shapes": [],
       "entities": [],
@@ -107,6 +108,7 @@
       "types": [],
       "traits": [],
       "unions": [],
+      "enums": [],
       "errors": [
         {
           "name": "EncodingError",
@@ -516,6 +518,7 @@
           ]
         }
       ],
+      "enums": [],
       "errors": [
         {
           "name": "SecurityError",
