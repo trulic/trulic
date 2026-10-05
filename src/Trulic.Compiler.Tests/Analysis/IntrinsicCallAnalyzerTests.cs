@@ -117,6 +117,50 @@ public sealed class IntrinsicCallAnalyzerTests
         Assert.Equal(new Ast.SourceLocation(6, 11), diagnostic.Location);
     }
 
+    /// <summary>
+    /// A member after a call result is judged as after its value: the call
+    /// form of a zero-argument member (#1105), a call the policy types by
+    /// receiver kind (#1105), a call on a path from an example (#1106), and an
+    /// intrinsic on an entry's field (#1133).
+    /// </summary>
+    [Fact]
+    public void AMemberAfterACallResult_IsJudgedOnEverySpelling()
+    {
+        var errors = Errors("""
+            module Probe.CallResult
+
+            shape Holder {
+              Value: Date
+
+              example Sample {
+                Value: "2026-01-01"
+              }
+            }
+
+            pure Use(r: Integer, xs: List<Integer>, s: String, m: Map<String, Integer>): Integer {
+              let a = r.text().keys;
+              let b = xs.length().keys;
+              let c = xs.get(0).keys;
+              let d = s.contains("a").keys;
+              let e = Holder.Sample.Value.plusClamping(CalendarDuration.Months(1)).keys;
+              let f = m.count(kv => kv.Value.length == 1);
+              return 0;
+            }
+            """).Where(d => d.Code != "TRULIC3001")
+            .Select(d => $"{d.Code}|{d.Location.Line}:{d.Location.Column}|{d.Message}");
+
+        Assert.Equal(
+            [
+                "TRULIC2122|13:11|'keys' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).",
+                "TRULIC2122|14:11|'keys' is not a member of 'Integer'. 'Integer' carries no intrinsic member; every value carries 'text'.",
+                "TRULIC2122|15:11|'keys' is not a member of 'Option'. 'Option' carries no intrinsic member; every value carries 'text'.",
+                "TRULIC2122|16:11|'keys' is not a member of 'Boolean'. 'Boolean' carries no intrinsic member; every value carries 'text'.",
+                "TRULIC2122|17:11|'keys' is not a member of 'Date'. 'Date' carries Day, DayOfWeek, DayOfYear, Month, Year, calendarDurationUntil and 6 more (the reference lists them).",
+                "TRULIC2122|18:25|'length' is not a member of 'Integer'. 'Integer' carries no intrinsic member; every value carries 'text'.",
+            ],
+            errors);
+    }
+
     [Fact]
     public void Collation_CannotBeAnOrdinaryParameter()
     {
