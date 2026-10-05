@@ -663,6 +663,12 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "one program per receiver kind, its calls read from the policy keyed by kind and "
                 + "member; EveryRowKind_IsCompiled fails on a kind the program does not cover"),
+            ["OptionResultEqualityE2ETests"] = new(
+                NoClaim, "",
+                "the member cells come from the policy's Option result rows, the rows keyed by "
+                + "kind and member, the Bytes rows and the receiver table; "
+                + "the element kinds (scalar, alias, Option, shape, union, List) are hand-kept, "
+                + "and an alias over an Option is a separate theory"),
             ["CollectionMapIntrinsicsE2ETests"] = new(
                 NoClaim, "",
                 "one intrinsic per test, each asserting the value it returns"),

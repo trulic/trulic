@@ -21,9 +21,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **A member after an intrinsic call result is judged on every spelling (#1105, #1106).** The call form of a zero-argument member gives what its parenless form gives, so `xs.length().keys`, `r.text().keys` and `d.length().keys` get `TRULIC2122` instead of a host error. `s.contains(x)`, `xs.get(i)`, `m.get(k)` and `d.get(i)` have a result type, which the intrinsic policy states by receiver kind. A call on a path from a declaration's example (`Holder.Sample.Value.plus(c)`, `Holder.Sample.Value.take(1)` over a `Bytes`) and a time component on one (`Holder.Sample.Value.Year`) read as on a value.
+- **A member after an intrinsic call result is judged on every spelling (#1105, #1106).** The call form of a zero-argument member gives what its parenless form gives, so `xs.length().keys`, `r.text().keys` and `d.length().keys` get `TRULIC2122` instead of a host error. `s.contains(x)` and `s.toLower(l)` have a result type, which the intrinsic policy states by receiver kind, in the table that also gives the result of `get`. A call on a path from a declaration's example (`Holder.Sample.Value.plus(c)`, `Holder.Sample.Value.take(1)` over a `Bytes`) and a time component on one (`Holder.Sample.Value.Year`) read as on a value.
 - **An intrinsic member on an entry's field is judged (#1133).** `m.count(kv => kv.Value.length == 1)` over a `Map<String, Integer>` is `TRULIC2122`; the host refused it before (CS1503).
 - **`TRULIC2120` names a call-result receiver as written (#1110).** It named one `column`; it now names `xs.map(…).head().Value`.
+- **A comparison of an `Option` value with `Some(…)` compiles (#1104).**
+  `xs.last == Some(4)` passed analysis, and the host refused the generated C#
+  (CS0411), because `Some(4)` lowered to an `Option<int>`. Now `Some(…)` takes
+  the `Option` type of the other operand. This applies to every intrinsic with
+  an `Option` result (`last`, `head`, `firstOrNone`, `min`, `max`, `get`), to a
+  function that returns an `Option`, and to an element of each kind: a scalar,
+  an alias, an `Option` (`Some(Some(4))`), a shape, a union and a `List`. It
+  also applies to an alias over an `Option`. The binder now types `get` on a
+  `List`, a `Map` and `Bytes`.
+- **A string literal is legal at an intrinsic argument slot of a scalar that it
+  spells (#1115).** `at.add("PT1H")` adds one hour, and
+  `days.contains("2026-01-20")` over a `List<Date>` tests that day. The
+  lowering parses the literal as it does at a `let`. A literal whose text names
+  no value of the scalar stays `TRULIC2132`, and the message now says why.
+  Only a bare literal spells the scalar: `at.add("PT" + "1H")` stays
+  `TRULIC2132`, and `let d: Duration = "PT" + "1H"` now gets `TRULIC2115`
+  where the host refused it (CS0029).
 - **A `Some(x)` arm over a call subject types its binding (#1103).** `match xs.min(r => r.Score) { Some(e) => e.Score ... }` got a false `TRULIC2123`, because the binder typed the payload only when the subject was a bare name. The binder now types the subject, so the member on `e` is judged over the element.
 - **Four analyzers read a node kind that the emitter lowers with one they
   already read (#690).** A capability that heads a dotted name in a `when`

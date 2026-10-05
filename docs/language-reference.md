@@ -907,8 +907,9 @@ part the value does not carry and the machine must not supply it.
 
 A bare CONSTANT is not this rule's question, because it target-types: `42` at a
 `Decimal` slot is a number, `-42` at an `Int32` slot is that `Int32`, and
-`"2026-01-20"` at a `Date` slot is that day. What a constant's TEXT may say is
-the rule below. An unannotated `let` over a whole-number constant is the same
+`"2026-01-20"` at a `Date` slot is that day. Only a bare string literal spells
+such a scalar: `"PT" + "1H"` is a `String`, so at a `Duration` slot it is
+`TRULIC2115`. What a constant's TEXT may say is the rule below. An unannotated `let` over a whole-number constant is the same
 answer one binding on: `let n = 1` takes the width the slot states, exactly as
 the constant would have.
 
@@ -3109,10 +3110,14 @@ takes and the type it was given: `s.contains(1)` over a `String` is `` `contains
 on a `String` takes a `String` argument, and `1` has type `Integer` ``. A list
 element, a map key and a map value take the receiver's own type arguments,
 and an integer literal there takes the type of its slot (§3): `xs.add(1)` over
-a `List<Int32>` is legal. A `Duration` literal is not target-typed at an
-argument, because the lowering of an argument does not parse a string, so
-`at.add("PT1H")` is `TRULIC2132`; pass a `Duration` value
-(#1115, `probes/1082-a-duration-literal-at-an-argument`).
+a `List<Int32>` is legal. A string literal at a slot of a scalar that a
+string literal spells (§3.1) takes that scalar, as it does at a `let`:
+`at.add("PT1H")` adds one hour, and `days.contains("2026-01-20")` over a
+`List<Date>` tests that day (#1115,
+`probes/1082-a-duration-literal-at-an-argument`). Only a bare literal spells
+the scalar. A literal whose text names no value of the scalar, such as
+`at.add("P1M")`, a `String` value, and a `+` of string literals, such as
+`at.add("PT" + "1H")`, stay `TRULIC2132` at that slot.
 `add` over an `Instant`, a `DateTime`, a `Time` or a `Duration` takes a
 `Duration` here; a member of the time table (§3.1), such as `in`, has its
 argument judged by **`TRULIC2113`**. Two receivers have their own codes for the same

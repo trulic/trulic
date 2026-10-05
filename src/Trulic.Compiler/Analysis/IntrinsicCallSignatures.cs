@@ -1,4 +1,5 @@
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
 using Policy = Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 
 namespace Trulic.Compiler.Analysis;
@@ -200,16 +201,52 @@ internal static class IntrinsicCallSignatures
             analysis, new SourceLocation(0, 0))).ToList();
 
     /// <summary>
-    /// Whether a constant argument takes the type of a numeric slot (§3): an
-    /// integer literal at an <c>Int32</c> element. The answer is
-    /// <see cref="NumericNarrowingAnalyzer.ConstantSpellsSlot"/>'s. A string
-    /// literal is not target-typed here, because the lowering of an argument
-    /// does not parse one (a <c>Duration</c> literal at <c>add</c>, §3.12).
+    /// Whether a constant argument takes the type of its slot (§3): an integer
+    /// literal at an <c>Int32</c> element, or a string literal at a slot of a
+    /// scalar that a string literal spells (§3.1, #1115). The shape rule is
+    /// <see cref="NumericNarrowingAnalyzer.ConstantSpellsSlot"/>'s, the same
+    /// rule a <c>let</c> reads. A string literal must also name a value of the
+    /// slot's scalar (<see cref="ScalarLiteralTextRules.Check"/>). The answer
+    /// is the one for TRULIC2132 and for the lowering.
     /// </summary>
-    public static bool ConstantSpellsNumericSlot(AstNode argument, BoundType slot, ModuleAnalysis analysis) =>
+    public static bool ConstantSpellsSlot(AstNode argument, BoundType slot, ModuleAnalysis analysis) =>
+        SpelledScalar(argument, slot, analysis) is not null
+        && LiteralTextRefusal(argument, slot, analysis, "the slot") is null;
+
+    /// <summary>
+    /// The built-in scalar a constant argument spells at its slot, or null
+    /// when the shape does not spell the slot.
+    /// </summary>
+    private static string? SpelledScalar(AstNode argument, BoundType slot, ModuleAnalysis analysis) =>
         analysis.ResolveBaseType(slot)?.Base is { Identity: BoundTypeIdentity.BuiltIn slotBase }
-        && ScalarSlotFit.IsNumeric(slotBase.Name)
-        && NumericNarrowingAnalyzer.ConstantSpellsSlot(argument, slotBase.Name);
+        && NumericNarrowingAnalyzer.ConstantSpellsSlot(argument, slotBase.Name)
+            ? slotBase.Name
+            : null;
+
+    /// <summary>
+    /// The refusal for a string literal whose shape spells the slot and whose
+    /// text names no value of it, such as <c>"P1M"</c> at a <c>Duration</c>
+    /// slot. Null for every other argument.
+    /// </summary>
+    public static Diagnostic? LiteralTextRefusal(
+        AstNode argument, BoundType slot, ModuleAnalysis analysis, string position) =>
+        argument is LiteralExpr { Kind: LiteralKind.String } literal
+        && SpelledScalar(argument, slot, analysis) is { } scalar
+            ? ScalarLiteralTextRules.Check(scalar, literal.RawValue, position, literal.Location)
+            : null;
+
+    /// <summary>
+    /// The scalar a string-literal argument lowers to, or null when the
+    /// lowering keeps the literal a <c>String</c>. The emitter parses the
+    /// literal there, as it does at a <c>let</c>.
+    /// </summary>
+    public static string? StringLiteralScalarAt(AstNode argument, BoundType slot, ModuleAnalysis analysis) =>
+        argument is LiteralExpr { Kind: LiteralKind.String }
+        && ConstantSpellsSlot(argument, slot, analysis)
+        && SpelledScalar(argument, slot, analysis) is { } scalar
+        && !string.Equals(scalar, "String", StringComparison.Ordinal)
+            ? scalar
+            : null;
 
     /// <summary>
     /// The type an argument slot takes on a receiver whose element, key and
@@ -283,6 +320,22 @@ internal static class IntrinsicCallSignatures
     public static bool HasKeyedResult(string member) =>
         IntrinsicReceivers.JudgedKinds.Any(kind =>
             Policy.IntrinsicCallPolicyFunctions.ResultOf(kind, member) is Policy.ResultLookup.Variants.Found);
+
+    /// <summary>
+    /// The receiver type argument whose <c>Option</c> a member gives back
+    /// when the receiver kind decides the result (<c>get</c>), read from
+    /// <c>ResultOf</c>: <see cref="IntrinsicArgumentKind.Element"/> or
+    /// <see cref="IntrinsicArgumentKind.MapValue"/>. Null for every other member.
+    /// </summary>
+    public static IntrinsicArgumentKind? OptionResultOf(string kind, string member) =>
+        Policy.IntrinsicCallPolicyFunctions.ResultOf(kind, member) switch
+        {
+            Policy.ResultLookup.Variants.Found { Value: Policy.ResultContract.Variants.OptionOfElement } =>
+                IntrinsicArgumentKind.Element,
+            Policy.ResultLookup.Variants.Found { Value: Policy.ResultContract.Variants.OptionOfMapValue } =>
+                IntrinsicArgumentKind.MapValue,
+            _ => null,
+        };
 
     private static IntrinsicArgument FromPolicy(Policy.ArgumentContract argument) => argument switch
     {
