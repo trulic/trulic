@@ -213,4 +213,35 @@ public static class IntrinsicCallPolicyFunctions
         #line default
     }
 
+    /// <summary>
+    /// The `Option` result of a member whose result the receiver kind decides:
+    /// `get` gives an `Option` of a list&apos;s element or of a map&apos;s value. A byte
+    /// string&apos;s members are `BytesMembers`&apos; rows, so `Bytes` is Unknown here.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>Verified behavior:</strong></para>
+    /// <list type="bullet">
+    ///   <item><description>get on each collection kind: (&quot;List&quot;, &quot;get&quot;) == OptionResult.OfElement</description></item>
+    ///   <item><description>get on each collection kind: (&quot;Map&quot;, &quot;get&quot;) == OptionResult.OfMapValue</description></item>
+    ///   <item><description>get on each collection kind: (&quot;Bytes&quot;, &quot;get&quot;) == OptionResult.Unknown</description></item>
+    ///   <item><description>get on each collection kind: (&quot;List&quot;, &quot;last&quot;) == OptionResult.Unknown</description></item>
+    /// </list>
+    /// </remarks>
+    public static OptionResult OptionResultOf(string kind, string member)
+    {
+        #line default
+        #line default
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "kind", kind);
+        #line default
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "member", member);
+        #line 700 "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic"
+        return (kind, member) switch
+        {
+            ("List", "get") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 0, OptionResult.OfElement),
+            ("Map", "get") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 1, OptionResult.OfMapValue),
+            (_, _) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(5, 2, OptionResult.Unknown),
+        };
+        #line default
+    }
+
 }

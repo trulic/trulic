@@ -679,3 +679,27 @@ pure ArgumentsOf(kind: String, member: String): ArgumentLookup
     (_, _) => ArgumentLookup.Unknown
   };
 }
+
+union OptionResult {
+  OfElement
+  OfMapValue
+  Unknown
+}
+
+/// The `Option` result of a member whose result the receiver kind decides:
+/// `get` gives an `Option` of a list's element or of a map's value. A byte
+/// string's members are `BytesMembers`' rows, so `Bytes` is Unknown here.
+pure OptionResultOf(kind: String, member: String): OptionResult
+  verify "get on each collection kind" {
+    ("List", "get") == OptionResult.OfElement
+    ("Map", "get") == OptionResult.OfMapValue
+    ("Bytes", "get") == OptionResult.Unknown
+    ("List", "last") == OptionResult.Unknown
+  }
+{
+  return table (kind, member) {
+    ("List", "get") => OptionResult.OfElement
+    ("Map", "get") => OptionResult.OfMapValue
+    (_, _) => OptionResult.Unknown
+  };
+}

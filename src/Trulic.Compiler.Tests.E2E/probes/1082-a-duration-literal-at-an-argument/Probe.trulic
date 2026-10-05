@@ -2,9 +2,8 @@ module Probe
 
 rationale {
   A `Duration` literal is a string (§3.1), so `let d: Duration = "PT1H"` is
-  legal. At the argument of `add`, the lowering does not parse the string, and
-  the host refuses it (CS1503, string to TimeSpan). So TRULIC2132 refuses the
-  literal there, and the author passes a `Duration` value.
+  legal. The argument of `add` is a `Duration` slot, so the same literal is
+  legal there, and the lowering parses it as the `let` does.
 }
 
 pure Later(at: Instant): Instant

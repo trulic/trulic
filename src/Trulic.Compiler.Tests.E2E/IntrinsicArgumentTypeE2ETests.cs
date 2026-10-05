@@ -19,14 +19,20 @@ public sealed class IntrinsicArgumentTypeE2ETests
     /// <summary>The element and value types crossed, and the key types. An
     /// integer literal takes the type of its slot, so the <c>Int32</c> and
     /// <c>Decimal</c> instantiations compile a literal there.</summary>
-    private static readonly string[] SlotTypes = ["Integer", "Int32", "Decimal", "String"];
+    private static readonly string[] LiteralScalars =
+        [.. CommonEmitter.StringLiteralScalarNames.Order(StringComparer.Ordinal)];
+    private static readonly string[] SlotTypes = ["Integer", "Int32", "Decimal", "String", .. LiteralScalars];
     private static readonly string[] KeyTypes = ["String", "Integer", "Int32"];
 
     private static readonly Dictionary<string, string[]> Declared = new(StringComparer.Ordinal)
     {
         ["String"] = ["String"],
         ["List"] = [.. SlotTypes.Select(element => $"List<{element}>")],
-        ["Map"] = [.. from key in KeyTypes from value in SlotTypes select $"Map<{key}, {value}>"],
+        ["Map"] =
+        [
+            .. from key in KeyTypes from value in SlotTypes select $"Map<{key}, {value}>",
+            .. LiteralScalars.Select(key => $"Map<{key}, Integer>"),
+        ],
         ["Instant"] = ["Instant"],
         ["DateTime"] = ["DateTime"],
         ["Time"] = ["Time"],
@@ -51,6 +57,8 @@ public sealed class IntrinsicArgumentTypeE2ETests
         };
         return (type, literal) switch
         {
+            (_, true) when LiteralText(type) is { } text => $"\"{text}\"",
+            (_, false) when Variable(type) is { } variable => variable,
             ("Integer" or "Int32", true) => "-1",
             ("Decimal", true) => "1",
             ("Integer", false) => "i",
@@ -59,10 +67,39 @@ public sealed class IntrinsicArgumentTypeE2ETests
             ("String", true) => "\"a\"",
             ("String", false) => "s",
             ("Locale", _) => "Locale.Invariant",
-            ("Duration", _) => "dur",
             _ => throw new ArgumentOutOfRangeException(nameof(argument), type),
         };
     }
+
+    /// <summary>The text of a literal of each scalar a string literal
+    /// spells, or null for another type. A scalar with no entry fails.</summary>
+    private static string? LiteralText(string type) =>
+        !LiteralScalars.Contains(type) ? null : type switch
+        {
+            "Uuid" => "11111111-1111-1111-1111-111111111111",
+            "Instant" => "2026-01-01T00:00:00Z",
+            "DateTime" => "2026-01-01T09:30:00",
+            "Date" => "2026-01-20",
+            "Time" => "09:30:00",
+            "Duration" => "PT1H",
+            _ => throw new ArgumentOutOfRangeException(nameof(type), type),
+        };
+
+    /// <summary>The parameter that has each literal scalar type.</summary>
+    private static string? Variable(string type) => type switch
+    {
+        "Uuid" => "u",
+        "Instant" => "at",
+        "DateTime" => "dt",
+        "Date" => "day",
+        "Time" => "tm",
+        "Duration" => "dur",
+        _ => null,
+    };
+
+    private const string Parameters =
+        "dur: Duration, i: Integer, n: Int32, d: Decimal, s: String, "
+        + "u: Uuid, at: Instant, dt: DateTime, day: Date, tm: Time";
 
     public static TheoryData<string, string, bool> Instantiations()
     {
@@ -90,7 +127,7 @@ public sealed class IntrinsicArgumentTypeE2ETests
         var source = $$"""
             module Probe.Fitting
 
-            pure F(r: {{declared}}, dur: Duration, i: Integer, n: Int32, d: Decimal, s: String): Integer {
+            pure F(r: {{declared}}, {{Parameters}}): Integer {
             {{string.Join("\n", calls)}}
               return 0;
             }
@@ -112,6 +149,93 @@ public sealed class IntrinsicArgumentTypeE2ETests
         using var pe = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "the emitted C# does not compile");
     }
+
+    /// <summary>A value of <paramref name="type"/> in a verify row, equal to
+    /// the fitting literal and to the value <see cref="RowArguments"/> gives
+    /// the parameter of that type.</summary>
+    private static string RowValue(string type) => type switch
+    {
+        "Integer" or "Int32" => "0",
+        "Decimal" => "1",
+        "String" => "\"a\"",
+        _ when LiteralText(type) is { } text => $"{type}(\"{text}\")",
+        _ => throw new ArgumentOutOfRangeException(nameof(type), type),
+    };
+
+    private static string RowArguments =>
+        string.Join(", ", new[] { "Duration", "Integer", "Int32", "Decimal", "String", "Uuid", "Instant", "DateTime", "Date", "Time" }
+            .Select(RowValue));
+
+    private static string ReceiverValue(string declared)
+    {
+        var arguments = TypeArguments(declared);
+        return declared.StartsWith("List<", StringComparison.Ordinal) ? $"[{RowValue(arguments[0])}]"
+            : declared.StartsWith("Map<", StringComparison.Ordinal)
+                ? $"{declared} {{ {RowValue(arguments[0])}: {RowValue(arguments[1])} }}"
+                : RowValue(declared);
+    }
+
+    public static TheoryData<string, string> LiteralSlotInstantiations()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var (kind, declared) in Declared.SelectMany(entry => entry.Value.Select(d => (entry.Key, d))))
+            if (LiteralSlotCalls(kind, declared).Count > 0)
+                data.Add(kind, declared);
+        return data;
+    }
+
+    private static List<(string Member, IReadOnlyList<IntrinsicArgument> Arguments)> LiteralSlotCalls(
+        string kind, string declared) =>
+        [
+            .. IntrinsicMemberCalls.All.Order(StringComparer.Ordinal)
+                .Select(member => (member, arguments: IntrinsicCallSignatures.ArgumentsOf(kind, member)))
+                .Where(row => row.arguments is { } arguments
+                    && arguments.Any(a => LiteralScalars.Contains(SlotTypeOf(a, declared))))
+                .Select(row => (row.member, row.arguments!)),
+        ];
+
+    private static string SlotTypeOf(IntrinsicArgument argument, string declared) => argument.Kind switch
+    {
+        IntrinsicArgumentKind.Exact => argument.Type!,
+        IntrinsicArgumentKind.Element or IntrinsicArgumentKind.MapKey => TypeArguments(declared)[0],
+        IntrinsicArgumentKind.MapValue => TypeArguments(declared)[1],
+        _ => throw new ArgumentOutOfRangeException(nameof(argument)),
+    };
+
+    /// <summary>
+    /// A string literal at a slot of a scalar it spells lowers to the value it
+    /// names (#1115): each call with the literals gives what the same call
+    /// with values of the slot types gives, and the rows run.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(LiteralSlotInstantiations))]
+    public void ALiteralAtAScalarSlot_LowersToTheValueItNames(string kind, string declared)
+    {
+        var functions = LiteralSlotCalls(kind, declared).Select((row, i) =>
+        {
+            // An index of 0, so `set` replaces the one element and the row runs.
+            var literals = string.Join(", ", row.Arguments.Select(a =>
+                SlotTypeOf(a, declared) is "Integer" or "Int32" ? "0" : Fitting(a, declared, literal: true)));
+            var values = string.Join(", ", row.Arguments.Select(a => Fitting(a, declared, literal: false)));
+            return $$"""
+                pure F{{i}}(r: {{declared}}, {{Parameters}}): Boolean
+                  verify "the literal names the value" { ({{ReceiverValue(declared)}}, {{RowArguments}}) == true }
+                {
+                  return r.{{row.Member}}({{literals}}) == r.{{row.Member}}({{values}});
+                }
+                """;
+        }).ToList();
+
+        BuiltInHeadE2ETests.AssertEveryRowPasses(
+            functions.Count, "module Probe.LiteralSlot\n\n" + string.Join("\n\n", functions));
+    }
+
+    /// <summary>The probe that #1115 cites compiles and its row passes.</summary>
+    [Fact]
+    public void TheDurationLiteralProbe_Runs() =>
+        BuiltInHeadE2ETests.AssertEveryRowPasses(1, File.ReadAllText(Path.Combine(
+            GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "probes",
+            "1082-a-duration-literal-at-an-argument", "Probe.trulic")));
 
     /// <summary>Every kind with a policy row is a kind this grid compiles.</summary>
     [Fact]

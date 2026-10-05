@@ -91,6 +91,12 @@ for a `Map`.
 - **`Found`(Value: List<ArgumentContract>)**
 - **`Unknown`**
 
+### `OptionResult`
+
+- **`OfElement`**
+- **`OfMapValue`**
+- **`Unknown`**
+
 ## Shapes
 
 ### `IntrinsicSignature`
@@ -211,4 +217,18 @@ kind does not carry, or one whose argument is a callback, is Unknown.
   - `("Map", "contains")` == ArgumentLookup.Unknown
   - `("List", "map")` == ArgumentLookup.Unknown
   - `("Bytes", "take")` == ArgumentLookup.Unknown
+
+### `pure OptionResultOf(kind: String, member: String): OptionResult`
+
+The `Option` result of a member whose result the receiver kind decides:
+`get` gives an `Option` of a list's element or of a map's value. A byte
+string's members are `BytesMembers`' rows, so `Bytes` is Unknown here.
+
+**Verified behaviors:**
+
+- **get on each collection kind** _[verified]_
+  - `("List", "get")` == OptionResult.OfElement
+  - `("Map", "get")` == OptionResult.OfMapValue
+  - `("Bytes", "get")` == OptionResult.Unknown
+  - `("List", "last")` == OptionResult.Unknown
 

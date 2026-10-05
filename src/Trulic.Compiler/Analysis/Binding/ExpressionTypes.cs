@@ -271,6 +271,12 @@ internal static class ExpressionTypes
                 return analysis.BuiltInType("String", call.Location);
             }
 
+            if (GetResult(calledMember.MemberName, call.Arguments.Count, receiver, analysis, call.Location)
+                is { } got)
+            {
+                return got;
+            }
+
             if (CollectionIntrinsicBoundResult(
                     call, calledMember, call.Arguments, called: true,
                     scope, types, boundTypes, analysis, binders) is { } collectionResult)
@@ -395,6 +401,40 @@ internal static class ExpressionTypes
             ("toLower" or "toUpper", 1) => receiverBase == "String",
             _ => false,
         };
+
+    /// <summary>
+    /// The <c>Option</c> result of <c>get(i)</c>, which the receiver kind
+    /// decides: the policy keyed by kind and member names the element or the
+    /// map value (<see cref="IntrinsicCallSignatures.OptionResultOf"/>), and a
+    /// byte string's row is <see cref="BytesMembers"/>'. Untyped, a comparison
+    /// of it with <c>Some(…)</c> has no element type to lower with (#1104).
+    /// </summary>
+    private static BoundType? GetResult(
+        string member, int arity, BoundType? receiver, ModuleAnalysis analysis, SourceLocation location)
+    {
+        if (receiver is null
+            || analysis.ResolveBaseType(receiver)?.Base is not
+                { Identity: BoundTypeIdentity.BuiltIn { Name: var kind } } resolved)
+        {
+            return null;
+        }
+        if (kind == IntrinsicReceivers.Bytes)
+        {
+            return BytesMembers.Of(member) is { } bytesMember
+                   && bytesMember.Arity == arity
+                   && bytesMember.Result.StartsWith("Option<", System.StringComparison.Ordinal)
+                ? analysis.BindType(global::Trulic.Compiler.Syntax.TrulicParser.ParseTypeRef(bytesMember.Result))
+                : null;
+        }
+        if (IntrinsicCallSignatures.ArgumentsOf(kind, member)?.Count != arity) return null;
+        var element = (IntrinsicCallSignatures.OptionResultOf(kind, member), resolved.TypeArguments.Count) switch
+        {
+            (IntrinsicArgumentKind.Element, 1) => resolved.TypeArguments[0],
+            (IntrinsicArgumentKind.MapValue, 2) => resolved.TypeArguments[1],
+            _ => null,
+        };
+        return element is null ? null : analysis.BuiltInType("Option", [element], location);
+    }
 
     private static bool LegacyBooleanIntrinsicName(string name) =>
         name is "contains" or "containsKey";

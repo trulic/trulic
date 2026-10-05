@@ -328,12 +328,34 @@ public static class IntrinsicCallAnalyzer
     }
 
     /// <summary>
+    /// The string literals an intrinsic argument slot target-types, with the
+    /// scalar each lowers to (#1115). The emitter parses each one, as it does
+    /// at a <c>let</c>.
+    /// </summary>
+    internal static IEnumerable<(LiteralExpr Literal, string TypeName)> TargetTypedArgumentLiterals(
+        ModuleDecl module, ModuleAnalysis analysis)
+    {
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        foreach (var site in BoundSites.CollectMemberOperations(root, analysis, IsCandidate))
+        foreach (var (argument, slot, _) in ArgumentSlots(site, analysis))
+        {
+            if (argument is LiteralExpr literal
+                && IntrinsicCallSignatures.StringLiteralScalarAt(argument, slot, analysis) is { } scalar)
+            {
+                yield return (literal, scalar);
+            }
+        }
+    }
+
+    /// <summary>
     /// Judges the arguments of a call against the policy row keyed by the
     /// receiver's kind and the member (<see cref="IntrinsicCallSignatures.ArgumentsOf"/>).
     /// Another argument count is TRULIC2120. An argument that does not fit its
-    /// slot is TRULIC2132 (#1082); a constant fits a numeric slot that it
-    /// spells (<see cref="IntrinsicCallSignatures.ConstantSpellsNumericSlot"/>). An
-    /// argument the binder cannot type is not judged.
+    /// slot is TRULIC2132 (#1082); a constant fits a slot that it spells
+    /// (<see cref="IntrinsicCallSignatures.ConstantSpellsSlot"/>), so
+    /// <c>at.add("PT1H")</c> is legal (#1115). A string literal whose text
+    /// names no value of the slot stays TRULIC2132, and the message adds why.
+    /// An argument the binder cannot type is not judged.
     /// </summary>
     private static void CheckArgumentTypes(
         BoundSite site, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
@@ -368,7 +390,7 @@ public static class IntrinsicCallAnalyzer
             var argument = ExpressionTypes.ResolveBoundType(
                 call.Arguments[i], site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
             if (slot is null || argument is null || analysis.ValueFitsSlot(argument, slot)) continue;
-            if (IntrinsicCallSignatures.ConstantSpellsNumericSlot(call.Arguments[i], slot, analysis)) continue;
+            if (IntrinsicCallSignatures.ConstantSpellsSlot(call.Arguments[i], slot, analysis)) continue;
 
             var position = expected.Count > 1 ? $" at position {i + 1}" : string.Empty;
             var requirement = expected[i].Kind switch
@@ -383,10 +405,16 @@ public static class IntrinsicCallAnalyzer
                 : TrulicExpressionFormatter.Format(call.Arguments[i]);
             var end = call.Arguments[i].End;
             var start = call.Arguments[i].Location;
+            var refusal = IntrinsicCallSignatures.LiteralTextRefusal(
+                call.Arguments[i], slot, analysis, $"the argument of `{member.MemberName}`");
+            // A literal that spells the slot is legal there, so its text is the
+            // reason and its type is not.
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.IntrinsicArgumentType,
-                $"`{member.MemberName}` on {ScalarSlotFit.Describe(kind)} takes {requirement}, and `{written}` has type "
-                    + $"`{argument.Type.Format()}`.",
+                $"`{member.MemberName}` on {ScalarSlotFit.Describe(kind)} takes {requirement}"
+                    + (refusal is null
+                        ? $", and `{written}` has type `{argument.Type.Format()}`."
+                        : ". " + refusal.Message),
                 DiagnosticSeverity.Error,
                 start)
             {

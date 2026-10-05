@@ -487,6 +487,46 @@ public class ScalarSlotFitTests
     }
 
     /// <summary>
+    /// A <c>+</c> of string literals is a <c>String</c>, also when the parts
+    /// join to a legal text. Only a bare literal spells a scalar that a string
+    /// literal spells (§3.1), so the <c>let</c> is refused here and not by the
+    /// host (CS0029). At a <c>String</c> slot the same constant is clean.
+    /// </summary>
+    [Theory]
+    [InlineData("Duration", "\"PT\" + \"1H\"",
+        "a `String` cannot fill the `Duration` slot required here: a `String` and a `Duration` denote different things, and this language defines no conversion between them.")]
+    [InlineData("Date", "\"2026-\" + \"01-20\"",
+        "a `String` cannot fill the `Date` slot required here: a `String` and a `Date` denote different things, and this language defines no conversion between them.")]
+    [InlineData("Time", "\"09:\" + \"30:00\"",
+        "a `String` cannot fill the `Time` slot required here: a `String` and a `Time` denote different things, and this language defines no conversion between them.")]
+    [InlineData("DateTime", "\"2026-01-01\" + \"T09:30:00\"",
+        "a `String` cannot fill the `DateTime` slot required here: a `String` and a `DateTime` denote different things, and this language defines no conversion between them.")]
+    [InlineData("Instant", "\"2026-01-01T00:00:00\" + \"Z\"",
+        "a `String` cannot fill the `Instant` slot required here: a `String` and an `Instant` denote different things, and this language defines no conversion between them.")]
+    [InlineData("Uuid", "\"11111111-1111-1111-\" + \"1111-111111111111\"",
+        "a `String` cannot fill the `Uuid` slot required here: a `String` is not a `Uuid`, and this language defines no conversion between them.")]
+    [InlineData("String", "\"PT\" + \"1H\"", null)]
+    public void AConcatenationOfStrings_SpellsOnlyAString(string slotType, string constant, string? message)
+    {
+        var errors = Diagnostics($$"""
+            module Test.ConcatenationSlot
+
+            pure Op(): Boolean
+              verify "the slot" {
+                () == true
+              }
+            {
+              let slot: {{slotType}} = {{constant}};
+              return slot == slot;
+            }
+            """).Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error).ToList();
+
+        Assert.Equal(
+            message is null ? [] : [$"{DiagnosticCodes.ScalarSlotTypeMismatch} 8: {message}"],
+            errors.Select(d => $"{d.Code} {d.Location.Line}: {d.Message}"));
+    }
+
+    /// <summary>
     /// The value's type is the one the EMITTER gives it. An unannotated
     /// <c>let</c> lowers to <c>var</c>, so <c>let n = 1</c> is a C# <c>int</c>
     /// — but the binder's let-inference answers <c>Integer</c>, and reading

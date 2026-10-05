@@ -536,6 +536,20 @@
               "name": "Unknown"
             }
           ]
+        },
+        {
+          "name": "OptionResult",
+          "variants": [
+            {
+              "name": "OfElement"
+            },
+            {
+              "name": "OfMapValue"
+            },
+            {
+              "name": "Unknown"
+            }
+          ]
         }
       ],
       "enums": [],
@@ -1307,6 +1321,70 @@
                   "expected": {
                     "kind": "equality",
                     "value": "ArgumentLookup.Unknown"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "OptionResultOf",
+          "docs": "The `Option` result of a member whose result the receiver kind decides:\n`get` gives an `Option` of a list's element or of a map's value. A byte\nstring's members are `BytesMembers`' rows, so `Bytes` is Unknown here.",
+          "kind": "pure",
+          "returns": "OptionResult",
+          "params": [
+            {
+              "name": "kind",
+              "type": "String"
+            },
+            {
+              "name": "member",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "get on each collection kind",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"List\"",
+                    "\"get\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "OptionResult.OfElement"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Map\"",
+                    "\"get\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "OptionResult.OfMapValue"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Bytes\"",
+                    "\"get\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "OptionResult.Unknown"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"List\"",
+                    "\"last\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "OptionResult.Unknown"
                   }
                 }
               ]
