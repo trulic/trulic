@@ -24,6 +24,14 @@ namespace Trulic.Compiler.Tests.E2E;
 /// element axis is <see cref="Probes"/>, and the spelling axis a value and a
 /// path from a declaration's example.
 /// </para>
+/// <para>
+/// The declaration axis is <see cref="EntryDeclarations"/>: a module that
+/// declares or imports its own <c>Entry</c> walks a map as a module that does
+/// not. It is crossed with the map kinds, every member and every probe, on
+/// the value spelling. A <c>String</c> element has no entry to capture, and
+/// the path spelling reaches the same callback parameter, so those cells are
+/// not crossed.
+/// </para>
 /// </summary>
 public sealed class CallbackElementGridTests
 {
@@ -213,21 +221,42 @@ public sealed class CallbackElementGridTests
             string.Join("\n", Kinds.Values.Select(kind => kind.Receiver).Distinct().Order(StringComparer.Ordinal)
                 .Select(kind => kind + ": " + string.Join(" ", CrossedMembers(kind)))));
 
-    public static TheoryData<string, string, string, string> Cells()
+    /// <summary>
+    /// A module's own <c>Entry</c>: none, one with the entry's field names and
+    /// other types, one with other field names, and one that another module
+    /// declares and this module imports. The second element is the
+    /// declaration in the probe module, and the third the imported module.
+    /// </summary>
+    private static readonly Dictionary<string, (string Local, string? Imported)> EntryDeclarations =
+        new(StringComparer.Ordinal)
+        {
+            ["none"] = ("", null),
+            ["same-names"] = ("shape Entry {\n  Key: Integer\n  Value: String\n}\n", null),
+            ["other-names"] = ("shape Entry {\n  Name: String\n}\n", null),
+            ["imported"] = ("", "module Probe.EntryLib\n\nshape Entry {\n  Key: Integer\n  Value: String\n}\n"),
+        };
+
+    public static TheoryData<string, string, string, string, string> Cells()
     {
-        var data = new TheoryData<string, string, string, string>();
+        var data = new TheoryData<string, string, string, string, string>();
         foreach (var kind in Kinds.Keys.Order(StringComparer.Ordinal))
             foreach (var member in CrossedMembers(Kinds[kind].Receiver))
                 foreach (var probe in Probes[kind].Keys.Order(StringComparer.Ordinal))
+                {
                     foreach (var spelling in new[] { "value", "path" })
-                        data.Add(kind, member, probe, spelling);
+                        data.Add(kind, member, probe, spelling, "none");
+                    if (Kinds[kind].Receiver != "Map") continue;
+                    foreach (var entry in EntryDeclarations.Keys.Where(e => e != "none").Order(StringComparer.Ordinal))
+                        data.Add(kind, member, probe, "value", entry);
+                }
         return data;
     }
 
     [Fact]
     public void TheGrid_HasEveryCell() =>
         Assert.Equal(
-            Kinds.Keys.Sum(kind => CrossedMembers(Kinds[kind].Receiver).Count() * Probes[kind].Count * 2),
+            Kinds.Keys.Sum(kind => CrossedMembers(Kinds[kind].Receiver).Count() * Probes[kind].Count
+                * (2 + (Kinds[kind].Receiver == "Map" ? EntryDeclarations.Count - 1 : 0))),
             Cells().Count);
 
     /// <summary>
@@ -237,8 +266,10 @@ public sealed class CallbackElementGridTests
     /// </summary>
     [Theory]
     [MemberData(nameof(Cells))]
-    public void AMemberOnTheElement_IsJudgedAndRuns(string kind, string member, string probeName, string spelling)
+    public void AMemberOnTheElement_IsJudgedAndRuns(
+        string kind, string member, string probeName, string spelling, string entry)
     {
+        var (localEntry, importedEntry) = EntryDeclarations[entry];
         var (_, declared, literal, elements) = Kinds[kind];
         var probe = Probes[kind][probeName];
         var receiver = spelling == "value" ? "r" : "Holder.Sample.Value";
@@ -246,9 +277,11 @@ public sealed class CallbackElementGridTests
             .Replace("R.", receiver + ".", StringComparison.Ordinal)
             .Replace("P", IntegerForm(probe), StringComparison.Ordinal)
             .Replace("Q", BooleanForm(probe), StringComparison.Ordinal);
+        var import = importedEntry is null ? "" : "import Probe.EntryLib\n";
         var source = $$"""
             module Probe.CallbackElement
-
+            {{import}}
+            {{localEntry}}
             union Status {
               Online
               Offline
@@ -276,18 +309,21 @@ public sealed class CallbackElementGridTests
             .Order(StringComparer.Ordinal)
             .ToList();
         var module = TrulicParser.Parse(source);
-        var codes = SemanticAnalyzer.Analyze([module]).Diagnostics
+        List<Trulic.Compiler.Ast.ModuleDecl> modules = importedEntry is null
+            ? [module]
+            : [TrulicParser.Parse(importedEntry), module];
+        var codes = SemanticAnalyzer.Analyze(modules).Diagnostics
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
                         && d.Code != DiagnosticCodes.MissingHappyPathVerification)
             .Select(d => d.Code)
             .Order(StringComparer.Ordinal)
             .ToList();
         Assert.True(codes.SequenceEqual(expected),
-            $"`{body}` over a `{declared}`: analysis gives [{string.Join(", ", codes)}], "
+            $"`{body}` over a `{declared}` (own Entry: {entry}): analysis gives [{string.Join(", ", codes)}], "
             + $"and the element's type gives [{string.Join(", ", expected)}].\n{source}");
         if (probe.Codes.Length > 0) return;
 
-        var assembly = Compile(module, $"`{body}` over a `{declared}` does not compile");
+        var assembly = Compile(modules, $"`{body}` over a `{declared}` (own Entry: {entry}) does not compile");
         var function = assembly.GetType("Probe.CallbackElement.CallbackElementFunctions")!
             .GetMethod("F", BindingFlags.Public | BindingFlags.Static)!;
         object input = kind switch
@@ -316,9 +352,12 @@ public sealed class CallbackElementGridTests
             .Invoke(null, [entries])!;
     }
 
-    private static Assembly Compile(Trulic.Compiler.Ast.ModuleDecl module, string because)
+    private static Assembly Compile(Trulic.Compiler.Ast.ModuleDecl module, string because) =>
+        Compile([module], because);
+
+    private static Assembly Compile(IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> modules, string because)
     {
-        var emitted = CSharpEmitter.Emit(module).ToList();
+        var emitted = modules.SelectMany(module => CSharpEmitter.Emit(module, modules)).ToList();
         var compilation = CSharpCompilation.Create(
             "CallbackElement_" + Guid.NewGuid().ToString("N"),
             emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
