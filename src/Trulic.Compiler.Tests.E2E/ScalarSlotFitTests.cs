@@ -147,47 +147,10 @@ public class ScalarSlotFitTests
             .ToList();
         var hostRefuses = HostRefuses(module);
 
-        if (slot == "Int32" && form != "comparison" && IntegerResultSlotKnownRed.TryGetValue(cell, out var probe))
-        {
-            Assert.True(errors.Count == 0 && hostRefuses,
-                $"`{expression}` over a `{receiver}` is known red (probes/{probe}): analysis silent and "
-                + $"the host refusing. Analysis now gives [{string.Join(", ", errors)}] and the host "
-                + $"{(hostRefuses ? "refuses" : "compiles")} it. Move the entry.");
-            return;
-        }
-
         Assert.True(
             errors.SequenceEqual(hostRefuses ? [DiagnosticCodes.ScalarSlotTypeMismatch] : []),
             $"`{expression}` with `{apply}` over a `{receiver}` at a `{slot}` slot: analysis gives "
             + $"[{string.Join(", ", errors)}], and the host {(hostRefuses ? "refuses" : "compiles")} it.");
-    }
-
-    /// <summary>
-    /// The cells whose result the binder does not type, so no rule judges them
-    /// at an <c>Int32</c> slot and the host refuses them: <c>count</c> and
-    /// <c>sum</c> over a <c>String</c> or a <c>Map</c>. The binder reads those
-    /// receivers through a <c>List</c> contract, and their element has no Trulic
-    /// type (#1103). Each entry names its probe.
-    /// </summary>
-    private static readonly Dictionary<string, string> IntegerResultSlotKnownRed = new(StringComparer.Ordinal)
-    {
-        ["String.count"] = "1036-a-count-over-a-string-at-an-int32-slot",
-        ["String.sum"] = "1036-a-count-over-a-string-at-an-int32-slot",
-        ["Map.count"] = "1036-a-count-over-a-string-at-an-int32-slot",
-        ["Map.sum"] = "1036-a-count-over-a-string-at-an-int32-slot",
-    };
-
-    [Fact]
-    public void EveryIntegerResultSlotKnownRedEntry_IsACellWithAProbe()
-    {
-        var cells = IntegerResultsWithInt32Lists().Select(entry => entry.Cell).ToHashSet(StringComparer.Ordinal);
-        var probes = System.IO.Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "probes");
-        Assert.All(IntegerResultSlotKnownRed, entry =>
-        {
-            Assert.Contains(entry.Key, cells);
-            Assert.True(System.IO.Directory.Exists(System.IO.Path.Combine(probes, entry.Value)),
-                $"{entry.Key} cites probes/{entry.Value}, which does not exist.");
-        });
     }
 
     public static TheoryData<string, string, string> IntegerResultSlotCells()

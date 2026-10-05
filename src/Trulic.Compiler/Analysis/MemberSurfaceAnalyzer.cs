@@ -92,6 +92,10 @@ internal static class MemberSurfaceAnalyzer
         if (member.Object is IdentifierExpr id
             && StateMemberBelongsToAnotherOwner(id.Name, member.MemberName, site, module))
             return null;
+        if (receiver is not null
+            && analysis.ResolveBaseType(receiver) is { Base: var receiverBase }
+            && MapEntry.FieldOf(receiverBase, member.MemberName) is not null)
+            return null;
         if (EmitterUsesMappedBuiltInOwner(receiver, analysis, builtInNamesOwnedInCSharp))
             return (member.MemberName, MemberLocation(member));
         if (ExpressionTypes.ResolveDeclaredTypeRef(member, site.Scope, site.Types, analysis) is not null)

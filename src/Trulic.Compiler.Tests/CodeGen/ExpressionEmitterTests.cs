@@ -1155,7 +1155,7 @@ public class ExpressionEmitterTests
         var emitted = ExpressionEmitter.Emit(
             TrulicParser.ParseExpression("items.fold(0, acc => x => acc + x)"));
 
-        Assert.Equal("items.Aggregate(0, (acc, x) => checked(acc + x))", emitted);
+        Assert.Equal("global::Trulic.Runtime.TrulicSequence.Elements(items).Aggregate(0, (acc, x) => checked(acc + x))", emitted);
     }
 
     [Fact]
@@ -1167,7 +1167,7 @@ public class ExpressionEmitterTests
             TrulicParser.ParseExpression("items.fold(0, acc => x => acc + x)"),
             TypeRef.Simple("Money"));
 
-        Assert.Equal("items.Aggregate(0, (acc, x) => checked(acc + x))", emitted);
+        Assert.Equal("global::Trulic.Runtime.TrulicSequence.Elements(items).Aggregate(0, (acc, x) => checked(acc + x))", emitted);
     }
 
     [Fact]

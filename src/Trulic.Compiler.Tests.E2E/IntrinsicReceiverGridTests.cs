@@ -73,6 +73,8 @@ public sealed class IntrinsicReceiverGridTests
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["Result"] = "an explicit `Result` slot is extern-only (TRULIC2044)",
+            ["Entry"] = "a map's entry is a type no declaration can write (§3.12); "
+                + "CallbackElementGridTests crosses members on one",
         };
 
     /// <summary>
@@ -99,23 +101,20 @@ public sealed class IntrinsicReceiverGridTests
             [("String", "split")] =
                 "lowers to a host `string[]`, which no `List<String>` slot accepts (CS0029) "
                 + "though §3.12 documents that result — parked for the owner",
-            [("String", "reduce")] = SequenceResult,
-            [("Map", "map")] = SequenceResult,
-            [("Map", "filter")] = SequenceResult,
-            [("Map", "sort")] = SequenceResult,
-            [("Map", "reduce")] = SequenceResult,
-            [("Map", "take")] = SequenceResult,
-            [("Map", "drop")] = SequenceResult,
-            [("Map", "min")] = SequenceResult,
-            [("Map", "max")] = SequenceResult,
+            [("Map", "filter")] = EntryResult,
+            [("Map", "sort")] = EntryResult,
+            [("Map", "reduce")] = EntryResult,
+            [("Map", "take")] = EntryResult,
+            [("Map", "drop")] = EntryResult,
+            [("Map", "min")] = EntryResult,
+            [("Map", "max")] = EntryResult,
         };
 
-    /// <summary>The reason these cells share: the member binds and runs over
-    /// the host's own sequence, and what it gives back — a sequence of code
-    /// units or of entries — is a value no Trulic type names, so it can be bound
-    /// and passed on and not declared. §3.12 says so beside the table.</summary>
-    private const string SequenceResult =
-        "the result is a host sequence of code units or of entries, which no Trulic type names";
+    /// <summary>The reason these cells share: what the member gives back is,
+    /// or holds, a map's <c>Entry&lt;K, V&gt;</c>, which the binder types and no
+    /// declaration can write. §3.12 says so beside the table.</summary>
+    private const string EntryResult =
+        "the result is or holds an `Entry<K, V>`, which no declaration can write";
 
     private static readonly IReadOnlyDictionary<(string Kind, string Member), (string Result, string Apply)> Carried =
         new Dictionary<(string, string), (string, string)>()
@@ -129,7 +128,7 @@ public sealed class IntrinsicReceiverGridTests
             [("String", "toLower")] = ("String", "r.toLower(Locale.Invariant)"),
             [("String", "toUpper")] = ("String", "r.toUpper(Locale.Invariant)"),
             [("String", "fold")] = ("Integer", "r.fold(0, acc => c => acc)"),
-            [("String", "reduce")] = (Unslotted, "r.reduce(acc => c => acc)"),
+            [("String", "reduce")] = ("String", "r.reduce(acc => c => acc)"),
             [("String", "any")] = ("Boolean", "r.any(c => true)"),
             [("String", "exists")] = ("Boolean", "r.exists(c => true)"),
             [("String", "some")] = ("Boolean", "r.some(c => true)"),
@@ -142,7 +141,7 @@ public sealed class IntrinsicReceiverGridTests
             [("String", "sum")] = ("Integer", "r.sum(c => 1)"),
             [("String", "count")] = ("Integer", "r.count(c => true)"),
 
-            [("Map", "map")] = (Unslotted, "r.map(kv => kv)"),
+            [("Map", "map")] = ("List<Integer>", "r.map(kv => kv.Value)"),
             [("Map", "filter")] = (Unslotted, "r.filter(kv => true)"),
             [("Map", "sort")] = (Unslotted, "r.sort(kv => 1)"),
             [("Map", "fold")] = ("Integer", "r.fold(0, acc => kv => acc)"),
@@ -348,42 +347,9 @@ public sealed class IntrinsicReceiverGridTests
             SemanticAnalyzer.Analyze([module]).Diagnostics,
             d => d.Severity == DiagnosticSeverity.Error
                  && d.Code != DiagnosticCodes.MissingHappyPathVerification);
-        if (IntegerResultKnownRed.TryGetValue(cell, out var known))
-        {
-            var host = string.Join(" ", HostRefusals(module));
-            Assert.True(host == known.Host,
-                $"`{apply}` over a `{receiver}` is known red ({known.Probe}) with [{known.Host}] and now "
-                + $"gives [{host}]. Move the entry.");
-            return;
-        }
         CompileOrFail(module, $"`{apply}` over a `{receiver}` in a lambda does not build a `List<Integer>`");
     }
 
-    /// <summary>
-    /// The integer-result cells whose C# the host still refuses, each with the
-    /// probe that records it and its exact host errors. A fold over a
-    /// <c>String</c> or a <c>Map</c> accumulates at the seed literal's
-    /// <c>int</c>: the binder gives those receivers no element type, so no
-    /// width reaches the seed.
-    /// </summary>
-    private static readonly Dictionary<string, (string Host, string Probe)> IntegerResultKnownRed = new()
-    {
-        ["String.fold"] = ("CS0029", "1036-a-fold-over-a-string-accumulates-at-int"),
-        ["Map.fold"] = ("CS0029", "1036-a-fold-over-a-string-accumulates-at-int"),
-    };
-
-    [Fact]
-    public void EveryIntegerResultKnownRedEntry_IsACellWithAProbe()
-    {
-        var cells = IntegerResults().Select(entry => entry.Cell).ToHashSet(StringComparer.Ordinal);
-        var probes = Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "probes");
-        Assert.All(IntegerResultKnownRed, entry =>
-        {
-            Assert.Contains(entry.Key, cells);
-            Assert.True(Directory.Exists(Path.Combine(probes, entry.Value.Probe)),
-                $"{entry.Key} cites probes/{entry.Value.Probe}, which does not exist.");
-        });
-    }
 
     /// <summary>
     /// Every carried cell the binder types as an <c>Integer</c> is in the
@@ -884,9 +850,8 @@ public sealed class IntrinsicReceiverGridTests
     /// on a <paramref name="kind"/>: a named signature or a collection
     /// operation whose receiver contract admits that kind. The
     /// <c>call-then-keys</c> spelling crosses these cells only. The results
-    /// the policy does not type are a host sequence or entry on a
-    /// <c>String</c> or a <c>Map</c> (#1103), and the call form of a member
-    /// without a row (<c>xs.length()</c>, #1105).
+    /// the policy does not type are the call form of a member without a row
+    /// (<c>xs.length()</c>, #1105).
     /// </summary>
     private static bool ThePolicyTypesTheCall(string kind, string member) =>
         IntrinsicCallSignatures.Named(member).Any(signature =>
@@ -914,6 +879,7 @@ public sealed class IntrinsicReceiverGridTests
         CollectionReceiverKind.String => ["String"],
         CollectionReceiverKind.ListOrMap => ["List", "Map"],
         CollectionReceiverKind.ListOrString => ["List", "String"],
+        CollectionReceiverKind.Sequence => ["List", "Map", "String"],
         _ => throw new ArgumentOutOfRangeException(nameof(receiver), receiver, null),
     };
 
@@ -943,10 +909,12 @@ public sealed class IntrinsicReceiverGridTests
         Assert.Equal(
             "List: add all any count distinct drop every exists filter firstOrNone flatten fold forall "
             + "head last map max min reduce reverse set some sort sum take\n"
-            + "Map: keys remove set values\n"
-            + "String: drop endsWith reverse slice split startsWith take",
+            + "Map: all any count drop every exists filter fold forall keys map max min reduce remove "
+            + "set some sort sum take values\n"
+            + "String: all any count drop endsWith every exists fold forall reduce reverse slice some "
+            + "split startsWith sum take",
             byKind);
-        Assert.Equal(36, cells.Count);
+        Assert.Equal(63, cells.Count);
     }
 
     /// <summary>

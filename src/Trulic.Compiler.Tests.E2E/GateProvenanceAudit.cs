@@ -627,7 +627,15 @@ internal static class GateProvenanceAudit
                     {
                         ["Result"] = "an explicit `Result` slot is extern-only (TRULIC2044), so "
                             + "no function can take one as a parameter",
+                        ["Entry"] = "a map's entry is a type no declaration can write (§3.12); "
+                            + "CallbackElementGridTests crosses members on one",
                     })),
+            ["CallbackElementGridTests"] = new(
+                Derived, "TheMemberAxis_IsEveryCarriedWalk",
+                "the member axis is IntrinsicMemberCalls.All filtered by IntrinsicReceivers.Carries "
+                + "and the policy's collection contracts, pinned per kind; each clean cell runs and "
+                + "is compared with an oracle over the same elements",
+                Owner.Resolving("Trulic.Compiler.Analysis.IntrinsicMemberCalls", "All")),
             ["MemberCallResolutionE2ETests"] = new(
                 NoClaim, "",
                 "named fixtures, one per call form and Color Color head; each runs its verify "

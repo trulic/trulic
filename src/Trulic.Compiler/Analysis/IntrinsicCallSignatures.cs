@@ -42,6 +42,7 @@ internal enum CollectionReceiverKind
     String,
     ListOrMap,
     ListOrString,
+    Sequence,
 }
 
 internal enum CollectionCallbackKind
@@ -55,6 +56,7 @@ internal enum CollectionCallbackKind
 internal enum CollectionResultKind
 {
     Receiver,
+    Walk,
     LambdaList,
     StringList,
     MapKeys,
@@ -269,22 +271,39 @@ internal static class IntrinsicCallSignatures
         if (resolved is null) return null;
         var list = BuiltInArguments(resolved.Base, "List", 1);
         var map = BuiltInArguments(resolved.Base, "Map", 2);
+        var text = BuiltInArguments(resolved.Base, "String", 0) is not null;
         var matches = contract.ReceiverKind switch
         {
             CollectionReceiverKind.List => list is not null,
             CollectionReceiverKind.Map => map is not null,
-            CollectionReceiverKind.String => BuiltInArguments(resolved.Base, "String", 0) is not null,
+            CollectionReceiverKind.String => text,
             CollectionReceiverKind.ListOrMap => list is not null || map is not null,
-            CollectionReceiverKind.ListOrString =>
-                list is not null || BuiltInArguments(resolved.Base, "String", 0) is not null,
+            CollectionReceiverKind.ListOrString => list is not null || text,
+            CollectionReceiverKind.Sequence => list is not null || map is not null || text,
             _ => false,
         };
-        return matches
-            ? new ResolvedBoundCollectionReceiver(
-                receiver, resolved.Base, resolved.AliasHops,
-                list?[0], map?[0], map?[1])
-            : null;
+        if (!matches) return null;
+        // The element each receiver walks as (#1103): a list's element, a map's
+        // entry, and a string's code point as a one-code-point `String`.
+        var element = list?[0]
+            ?? (map is not null ? MapEntry.Of(map[0], map[1], receiver.Type.Location, analysis) : null)
+            ?? (text ? analysis.BuiltInType("String", receiver.Type.Location) : null);
+        return new ResolvedBoundCollectionReceiver(
+            receiver, resolved.Base, resolved.AliasHops,
+            element, map?[0], map?[1]);
     }
+
+    /// <summary>
+    /// The type a walk that gives its receiver back has: the receiver's base
+    /// for a <c>List</c> and a <c>String</c>, and a <c>List</c> of its entries
+    /// for a <c>Map</c>, which the runtime builds (<c>TrulicSequence</c>,
+    /// <c>TrulicList.From</c>).
+    /// </summary>
+    public static BoundType WalkResult(
+        ResolvedBoundCollectionReceiver receiver, SourceLocation location, ModuleAnalysis analysis) =>
+        receiver.MapKey is not null && receiver.Element is { } entry
+            ? analysis.BuiltInType("List", [entry], location)
+            : analysis.Relocate(receiver.Base, location);
 
     private static IntrinsicCallSignature FromPolicy(string name, Policy.IntrinsicSignature policy)
     {
@@ -340,6 +359,7 @@ internal static class IntrinsicCallSignatures
             Policy.CollectionReceiverContract.Variants.StringReceiver => CollectionReceiverKind.String,
             Policy.CollectionReceiverContract.Variants.ListOrMapReceiver => CollectionReceiverKind.ListOrMap,
             Policy.CollectionReceiverContract.Variants.ListOrStringReceiver => CollectionReceiverKind.ListOrString,
+            Policy.CollectionReceiverContract.Variants.SequenceReceiver => CollectionReceiverKind.Sequence,
             _ => throw new InvalidOperationException("Unknown collection receiver contract."),
         };
         var (callback, callbackIndex, seedIndex) = policy.Callback switch
@@ -358,6 +378,8 @@ internal static class IntrinsicCallSignatures
         {
             Policy.CollectionResultContract.Variants.ReceiverResult =>
                 (CollectionResultKind.Receiver, -1),
+            Policy.CollectionResultContract.Variants.WalkResult =>
+                (CollectionResultKind.Walk, -1),
             Policy.CollectionResultContract.Variants.LambdaList list =>
                 (CollectionResultKind.LambdaList, checked((int)list.ArgumentIndex)),
             Policy.CollectionResultContract.Variants.StringList =>

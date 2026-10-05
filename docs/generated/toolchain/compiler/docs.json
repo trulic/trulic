@@ -382,6 +382,7 @@
         },
         {
           "name": "CollectionReceiverContract",
+          "docs": "A receiver contract of a collection operation. `SequenceReceiver` is a\n`List`, a `Map` or a `String`: each walks as a sequence of its elements\n(an element, an entry, or a one-code-point `String`).",
           "variants": [
             {
               "name": "ListReceiver"
@@ -397,6 +398,9 @@
             },
             {
               "name": "ListOrStringReceiver"
+            },
+            {
+              "name": "SequenceReceiver"
             }
           ]
         },
@@ -441,9 +445,13 @@
         },
         {
           "name": "CollectionResultContract",
+          "docs": "A result contract of a collection operation. `WalkResult` is the\nreceiver's own type for a `List` or a `String`, and a `List` of its entries\nfor a `Map`.",
           "variants": [
             {
               "name": "ReceiverResult"
+            },
+            {
+              "name": "WalkResult"
             },
             {
               "name": "LambdaList",
@@ -742,7 +750,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.WalkResult, AllowsProperty: false })"
                   }
                 },
                 {
@@ -751,7 +759,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.WalkResult, AllowsProperty: false })"
                   }
                 },
                 {
@@ -760,7 +768,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrStringReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.WalkResult, AllowsProperty: false })"
                   }
                 },
                 {
@@ -769,7 +777,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrStringReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.WalkResult, AllowsProperty: false })"
                   }
                 },
                 {
@@ -796,7 +804,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.LambdaList(0), AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.LambdaList(0), AllowsProperty: false })"
                   }
                 },
                 {
@@ -832,7 +840,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 2, Callback: CallbackContract.Fold { SeedIndex: 0, ArgumentIndex: 1 }, Returns: CollectionResultContract.FoldSeed(0), AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 2, Callback: CallbackContract.Fold { SeedIndex: 0, ArgumentIndex: 1 }, Returns: CollectionResultContract.FoldSeed(0), AllowsProperty: false })"
                   }
                 },
                 {
@@ -841,7 +849,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Reduce(0), Returns: CollectionResultContract.ReduceElement, AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Reduce(0), Returns: CollectionResultContract.ReduceElement, AllowsProperty: false })"
                   }
                 },
                 {
@@ -850,7 +858,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
                   }
                 },
                 {
@@ -859,7 +867,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
                   }
                 },
                 {
@@ -868,7 +876,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
                   }
                 },
                 {
@@ -877,7 +885,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
                   }
                 },
                 {
@@ -886,7 +894,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
                   }
                 },
                 {
@@ -895,7 +903,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
                   }
                 },
                 {
@@ -904,7 +912,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.NumericSelector(0), AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.NumericSelector(0), AllowsProperty: false })"
                   }
                 },
                 {
@@ -913,7 +921,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.IntegerResult, AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.IntegerResult, AllowsProperty: false })"
                   }
                 },
                 {
@@ -922,7 +930,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ElementOption, AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ElementOption, AllowsProperty: false })"
                   }
                 },
                 {
@@ -931,7 +939,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ElementOption, AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ElementOption, AllowsProperty: false })"
                   }
                 },
                 {

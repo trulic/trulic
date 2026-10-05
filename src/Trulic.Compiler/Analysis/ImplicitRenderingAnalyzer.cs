@@ -65,7 +65,7 @@ public static class ImplicitRenderingAnalyzer
             foreach (var site in BoundSites.Collect(root, analysis, static n => n is BinaryExpr { Operator: "+" }))
             {
                 if (site.Node is BinaryExpr concat)
-                    Check(concat, site.Scope, analysis, diagnostics);
+                    Check(concat, site, analysis, diagnostics);
             }
         }
 
@@ -74,12 +74,14 @@ public static class ImplicitRenderingAnalyzer
 
     private static void Check(
         BinaryExpr node,
-        IReadOnlyDictionary<string, string> scope,
+        BoundSite site,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
-        var left = BaseTypeOf(node.Left, scope, analysis);
-        var right = BaseTypeOf(node.Right, scope, analysis);
+        // An aggregate is named by its bound type, which is what names a
+        // map's entry (#1103).
+        var left = ExpressionTypes.ArithmeticOperand(node.Left, site, analysis);
+        var right = ExpressionTypes.ArithmeticOperand(node.Right, site, analysis);
         if (left is null || right is null)
             return;
 
@@ -97,18 +99,5 @@ public static class ImplicitRenderingAnalyzer
             "`String`, and state the format where the text is built.",
             DiagnosticSeverity.Error,
             node.Location));
-    }
-
-    /// <summary>
-    /// The declared type of an operand reduced to its primitive base, or null
-    /// when the binder cannot type it. Reducing through the alias chain is what
-    /// makes <c>type Email: String</c> concatenate with a <c>String</c>: an
-    /// alias renames its base, it does not change how the value renders.
-    /// </summary>
-    private static string? BaseTypeOf(
-        AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
-    {
-        var declared = ExpressionTypes.ResolveDeclaredType(node, scope, analysis);
-        return declared is null ? null : analysis.ResolveBaseTypeName(declared);
     }
 }

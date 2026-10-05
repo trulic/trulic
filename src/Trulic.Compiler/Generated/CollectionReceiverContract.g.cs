@@ -5,6 +5,11 @@ using Trulic.Runtime;
 
 namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 
+/// <summary>
+/// A receiver contract of a collection operation. `SequenceReceiver` is a
+/// `List`, a `Map` or a `String`: each walks as a sequence of its elements
+/// (an element, an entry, or a one-code-point `String`).
+/// </summary>
 /// <remarks>
 /// <para><strong>Variants:</strong></para>
 /// <list type="bullet">
@@ -13,6 +18,7 @@ namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 ///   <item><description><c>StringReceiver</c></description></item>
 ///   <item><description><c>ListOrMapReceiver</c></description></item>
 ///   <item><description><c>ListOrStringReceiver</c></description></item>
+///   <item><description><c>SequenceReceiver</c></description></item>
 /// </list>
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
@@ -32,6 +38,7 @@ public abstract record CollectionReceiverContract : global::System.IComparable<C
         public sealed record StringReceiver() : CollectionReceiverContract;
         public sealed record ListOrMapReceiver() : CollectionReceiverContract;
         public sealed record ListOrStringReceiver() : CollectionReceiverContract;
+        public sealed record SequenceReceiver() : CollectionReceiverContract;
     }
 
 
@@ -45,6 +52,7 @@ public abstract record CollectionReceiverContract : global::System.IComparable<C
             Variants.StringReceiver _ => 2,
             Variants.ListOrMapReceiver _ => 3,
             Variants.ListOrStringReceiver _ => 4,
+            Variants.SequenceReceiver _ => 5,
             _ => throw new global::System.InvalidOperationException()
         };
         var rightRank = other switch
@@ -54,6 +62,7 @@ public abstract record CollectionReceiverContract : global::System.IComparable<C
             Variants.StringReceiver _ => 2,
             Variants.ListOrMapReceiver _ => 3,
             Variants.ListOrStringReceiver _ => 4,
+            Variants.SequenceReceiver _ => 5,
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
@@ -64,6 +73,7 @@ public abstract record CollectionReceiverContract : global::System.IComparable<C
             (Variants.StringReceiver left, Variants.StringReceiver right) => CompareVariant2(left, right),
             (Variants.ListOrMapReceiver left, Variants.ListOrMapReceiver right) => CompareVariant3(left, right),
             (Variants.ListOrStringReceiver left, Variants.ListOrStringReceiver right) => CompareVariant4(left, right),
+            (Variants.SequenceReceiver left, Variants.SequenceReceiver right) => CompareVariant5(left, right),
             _ => 0
         };
 
@@ -91,6 +101,11 @@ public abstract record CollectionReceiverContract : global::System.IComparable<C
         {
             return 0;
         }
+
+        static int CompareVariant5(Variants.SequenceReceiver left, Variants.SequenceReceiver right)
+        {
+            return 0;
+        }
     }
 
     public static readonly CollectionReceiverContract ListReceiver = new Variants.ListReceiver();
@@ -98,6 +113,7 @@ public abstract record CollectionReceiverContract : global::System.IComparable<C
     public static readonly CollectionReceiverContract StringReceiver = new Variants.StringReceiver();
     public static readonly CollectionReceiverContract ListOrMapReceiver = new Variants.ListOrMapReceiver();
     public static readonly CollectionReceiverContract ListOrStringReceiver = new Variants.ListOrStringReceiver();
+    public static readonly CollectionReceiverContract SequenceReceiver = new Variants.SequenceReceiver();
 
     public static global::Trulic.Runtime.ParseResult<CollectionReceiverContract> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
     public static global::Trulic.Runtime.ParseResult<CollectionReceiverContract> ParseDraft(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", true);
@@ -107,7 +123,7 @@ public abstract record CollectionReceiverContract : global::System.IComparable<C
         var errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<CollectionReceiverContract>(errors); }
         if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "ListReceiver, MapReceiver, StringReceiver, ListOrMapReceiver, ListOrStringReceiver" })); return global::Trulic.Runtime.ParseResult.Failure<CollectionReceiverContract>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "ListReceiver, MapReceiver, StringReceiver, ListOrMapReceiver, ListOrStringReceiver, SequenceReceiver" })); return global::Trulic.Runtime.ParseResult.Failure<CollectionReceiverContract>(errors); }
         switch (__tag)
         {
             case "ListReceiver":
@@ -130,8 +146,12 @@ public abstract record CollectionReceiverContract : global::System.IComparable<C
             {
                 return global::Trulic.Runtime.ParseResult.Success<CollectionReceiverContract>(CollectionReceiverContract.ListOrStringReceiver);
             }
+            case "SequenceReceiver":
+            {
+                return global::Trulic.Runtime.ParseResult.Success<CollectionReceiverContract>(CollectionReceiverContract.SequenceReceiver);
+            }
             default:
-                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "ListReceiver, MapReceiver, StringReceiver, ListOrMapReceiver, ListOrStringReceiver" }));
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "ListReceiver, MapReceiver, StringReceiver, ListOrMapReceiver, ListOrStringReceiver, SequenceReceiver" }));
                 return global::Trulic.Runtime.ParseResult.Failure<CollectionReceiverContract>(errors);
         }
     }

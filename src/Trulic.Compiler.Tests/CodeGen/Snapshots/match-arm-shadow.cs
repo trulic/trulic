@@ -1106,7 +1106,7 @@ public static class MatchArmShadowFunctions
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "xs", xs);
         return s switch
         {
-            Shape.Variants.Circle { Radius: var r } when global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, xs.Any(r => (r > 5))) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, true),
+            Shape.Variants.Circle { Radius: var r } when global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, global::Trulic.Runtime.TrulicSequence.Elements(xs).Any(r => (r > 5))) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, true),
             _ => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, false),
         };
     }

@@ -295,6 +295,18 @@ public static class CompletionProvider
                     completions.Add(new CompletionItem(field.Name, CompletionItemKind.Field));
             }
 
+            // A map's entry (#1103) has no declaration; its fields are
+            // MapEntry's, the owner the binder reads.
+            if (receiverBoundType is not null
+                && analysis.ResolveBaseType(receiverBoundType)?.Base is { } receiverBase)
+            {
+                foreach (var name in MapEntry.FieldNames)
+                {
+                    if (MapEntry.FieldOf(receiverBase, name) is { } fieldType)
+                        completions.Add(new CompletionItem(name, CompletionItemKind.Field, fieldType.Type.Format()));
+                }
+            }
+
             foreach (var entry in symbolTable.AllFunctions)
             {
                 // UFCS lowering matches the full TypeRef (including generic

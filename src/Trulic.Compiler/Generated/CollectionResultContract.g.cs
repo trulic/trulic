@@ -5,10 +5,16 @@ using Trulic.Runtime;
 
 namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 
+/// <summary>
+/// A result contract of a collection operation. `WalkResult` is the
+/// receiver&apos;s own type for a `List` or a `String`, and a `List` of its entries
+/// for a `Map`.
+/// </summary>
 /// <remarks>
 /// <para><strong>Variants:</strong></para>
 /// <list type="bullet">
 ///   <item><description><c>ReceiverResult</c></description></item>
+///   <item><description><c>WalkResult</c></description></item>
 ///   <item><description><c>LambdaList(ArgumentIndex: long)</c></description></item>
 ///   <item><description><c>StringList</c></description></item>
 ///   <item><description><c>MapKeys</c></description></item>
@@ -34,6 +40,7 @@ public abstract record CollectionResultContract : global::System.IComparable<Col
     public static class Variants
     {
         public sealed record ReceiverResult() : CollectionResultContract;
+        public sealed record WalkResult() : CollectionResultContract;
         public sealed record LambdaList(long ArgumentIndex) : CollectionResultContract
         {
             public bool Equals(LambdaList? other)
@@ -122,47 +129,50 @@ public abstract record CollectionResultContract : global::System.IComparable<Col
         var leftRank = this switch
         {
             Variants.ReceiverResult _ => 0,
-            Variants.LambdaList _ => 1,
-            Variants.StringList _ => 2,
-            Variants.MapKeys _ => 3,
-            Variants.MapValues _ => 4,
-            Variants.FoldSeed _ => 5,
-            Variants.ReduceElement _ => 6,
-            Variants.BooleanResult _ => 7,
-            Variants.IntegerResult _ => 8,
-            Variants.NumericSelector _ => 9,
-            Variants.ElementOption _ => 10,
+            Variants.WalkResult _ => 1,
+            Variants.LambdaList _ => 2,
+            Variants.StringList _ => 3,
+            Variants.MapKeys _ => 4,
+            Variants.MapValues _ => 5,
+            Variants.FoldSeed _ => 6,
+            Variants.ReduceElement _ => 7,
+            Variants.BooleanResult _ => 8,
+            Variants.IntegerResult _ => 9,
+            Variants.NumericSelector _ => 10,
+            Variants.ElementOption _ => 11,
             _ => throw new global::System.InvalidOperationException()
         };
         var rightRank = other switch
         {
             Variants.ReceiverResult _ => 0,
-            Variants.LambdaList _ => 1,
-            Variants.StringList _ => 2,
-            Variants.MapKeys _ => 3,
-            Variants.MapValues _ => 4,
-            Variants.FoldSeed _ => 5,
-            Variants.ReduceElement _ => 6,
-            Variants.BooleanResult _ => 7,
-            Variants.IntegerResult _ => 8,
-            Variants.NumericSelector _ => 9,
-            Variants.ElementOption _ => 10,
+            Variants.WalkResult _ => 1,
+            Variants.LambdaList _ => 2,
+            Variants.StringList _ => 3,
+            Variants.MapKeys _ => 4,
+            Variants.MapValues _ => 5,
+            Variants.FoldSeed _ => 6,
+            Variants.ReduceElement _ => 7,
+            Variants.BooleanResult _ => 8,
+            Variants.IntegerResult _ => 9,
+            Variants.NumericSelector _ => 10,
+            Variants.ElementOption _ => 11,
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
             (Variants.ReceiverResult left, Variants.ReceiverResult right) => CompareVariant0(left, right),
-            (Variants.LambdaList left, Variants.LambdaList right) => CompareVariant1(left, right),
-            (Variants.StringList left, Variants.StringList right) => CompareVariant2(left, right),
-            (Variants.MapKeys left, Variants.MapKeys right) => CompareVariant3(left, right),
-            (Variants.MapValues left, Variants.MapValues right) => CompareVariant4(left, right),
-            (Variants.FoldSeed left, Variants.FoldSeed right) => CompareVariant5(left, right),
-            (Variants.ReduceElement left, Variants.ReduceElement right) => CompareVariant6(left, right),
-            (Variants.BooleanResult left, Variants.BooleanResult right) => CompareVariant7(left, right),
-            (Variants.IntegerResult left, Variants.IntegerResult right) => CompareVariant8(left, right),
-            (Variants.NumericSelector left, Variants.NumericSelector right) => CompareVariant9(left, right),
-            (Variants.ElementOption left, Variants.ElementOption right) => CompareVariant10(left, right),
+            (Variants.WalkResult left, Variants.WalkResult right) => CompareVariant1(left, right),
+            (Variants.LambdaList left, Variants.LambdaList right) => CompareVariant2(left, right),
+            (Variants.StringList left, Variants.StringList right) => CompareVariant3(left, right),
+            (Variants.MapKeys left, Variants.MapKeys right) => CompareVariant4(left, right),
+            (Variants.MapValues left, Variants.MapValues right) => CompareVariant5(left, right),
+            (Variants.FoldSeed left, Variants.FoldSeed right) => CompareVariant6(left, right),
+            (Variants.ReduceElement left, Variants.ReduceElement right) => CompareVariant7(left, right),
+            (Variants.BooleanResult left, Variants.BooleanResult right) => CompareVariant8(left, right),
+            (Variants.IntegerResult left, Variants.IntegerResult right) => CompareVariant9(left, right),
+            (Variants.NumericSelector left, Variants.NumericSelector right) => CompareVariant10(left, right),
+            (Variants.ElementOption left, Variants.ElementOption right) => CompareVariant11(left, right),
             _ => 0
         };
 
@@ -171,64 +181,70 @@ public abstract record CollectionResultContract : global::System.IComparable<Col
             return 0;
         }
 
-        static int CompareVariant1(Variants.LambdaList left, Variants.LambdaList right)
+        static int CompareVariant1(Variants.WalkResult left, Variants.WalkResult right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant2(Variants.LambdaList left, Variants.LambdaList right)
         {
             var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.ArgumentIndex, right.ArgumentIndex);
             if (comparison0 != 0) return comparison0;
             return 0;
         }
 
-        static int CompareVariant2(Variants.StringList left, Variants.StringList right)
+        static int CompareVariant3(Variants.StringList left, Variants.StringList right)
         {
             return 0;
         }
 
-        static int CompareVariant3(Variants.MapKeys left, Variants.MapKeys right)
+        static int CompareVariant4(Variants.MapKeys left, Variants.MapKeys right)
         {
             return 0;
         }
 
-        static int CompareVariant4(Variants.MapValues left, Variants.MapValues right)
+        static int CompareVariant5(Variants.MapValues left, Variants.MapValues right)
         {
             return 0;
         }
 
-        static int CompareVariant5(Variants.FoldSeed left, Variants.FoldSeed right)
-        {
-            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.ArgumentIndex, right.ArgumentIndex);
-            if (comparison0 != 0) return comparison0;
-            return 0;
-        }
-
-        static int CompareVariant6(Variants.ReduceElement left, Variants.ReduceElement right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant7(Variants.BooleanResult left, Variants.BooleanResult right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant8(Variants.IntegerResult left, Variants.IntegerResult right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant9(Variants.NumericSelector left, Variants.NumericSelector right)
+        static int CompareVariant6(Variants.FoldSeed left, Variants.FoldSeed right)
         {
             var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.ArgumentIndex, right.ArgumentIndex);
             if (comparison0 != 0) return comparison0;
             return 0;
         }
 
-        static int CompareVariant10(Variants.ElementOption left, Variants.ElementOption right)
+        static int CompareVariant7(Variants.ReduceElement left, Variants.ReduceElement right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant8(Variants.BooleanResult left, Variants.BooleanResult right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant9(Variants.IntegerResult left, Variants.IntegerResult right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant10(Variants.NumericSelector left, Variants.NumericSelector right)
+        {
+            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.ArgumentIndex, right.ArgumentIndex);
+            if (comparison0 != 0) return comparison0;
+            return 0;
+        }
+
+        static int CompareVariant11(Variants.ElementOption left, Variants.ElementOption right)
         {
             return 0;
         }
     }
 
     public static readonly CollectionResultContract ReceiverResult = new Variants.ReceiverResult();
+    public static readonly CollectionResultContract WalkResult = new Variants.WalkResult();
     public static CollectionResultContract LambdaList(long argumentIndex) => new Variants.LambdaList(argumentIndex);
     public static readonly CollectionResultContract StringList = new Variants.StringList();
     public static readonly CollectionResultContract MapKeys = new Variants.MapKeys();
@@ -248,12 +264,16 @@ public abstract record CollectionResultContract : global::System.IComparable<Col
         var errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<CollectionResultContract>(errors); }
         if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "ReceiverResult, LambdaList, StringList, MapKeys, MapValues, FoldSeed, ReduceElement, BooleanResult, IntegerResult, NumericSelector, ElementOption" })); return global::Trulic.Runtime.ParseResult.Failure<CollectionResultContract>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "ReceiverResult, WalkResult, LambdaList, StringList, MapKeys, MapValues, FoldSeed, ReduceElement, BooleanResult, IntegerResult, NumericSelector, ElementOption" })); return global::Trulic.Runtime.ParseResult.Failure<CollectionResultContract>(errors); }
         switch (__tag)
         {
             case "ReceiverResult":
             {
                 return global::Trulic.Runtime.ParseResult.Success<CollectionResultContract>(CollectionResultContract.ReceiverResult);
+            }
+            case "WalkResult":
+            {
+                return global::Trulic.Runtime.ParseResult.Success<CollectionResultContract>(CollectionResultContract.WalkResult);
             }
             case "LambdaList":
             {
@@ -323,7 +343,7 @@ public abstract record CollectionResultContract : global::System.IComparable<Col
                 return global::Trulic.Runtime.ParseResult.Success<CollectionResultContract>(CollectionResultContract.ElementOption);
             }
             default:
-                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "ReceiverResult, LambdaList, StringList, MapKeys, MapValues, FoldSeed, ReduceElement, BooleanResult, IntegerResult, NumericSelector, ElementOption" }));
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "ReceiverResult, WalkResult, LambdaList, StringList, MapKeys, MapValues, FoldSeed, ReduceElement, BooleanResult, IntegerResult, NumericSelector, ElementOption" }));
                 return global::Trulic.Runtime.ParseResult.Failure<CollectionResultContract>(errors);
         }
     }

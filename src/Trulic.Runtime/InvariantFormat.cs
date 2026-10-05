@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Globalization;
 
 namespace Trulic.Runtime;
@@ -27,6 +28,18 @@ internal static class InvariantFormat
             // default, which §3.1.2 states and scopes.
             IBuiltInVariant => value.GetType().Name,
             IFormattable f => f.ToString(format, provider ?? CultureInfo.InvariantCulture),
+            _ when EntryOf(value) is var (key, entryValue) =>
+                $"{FormatValue(key, format, provider)}: {FormatValue(entryValue, format, provider)}",
             _ => value.ToString() ?? string.Empty,
         };
+
+    /// <summary>The key and value of a map's entry, which renders as the map
+    /// renders it: <c>key: value</c> (#1103). Null for any other value.</summary>
+    private static (object? Key, object? Value)? EntryOf(object value)
+    {
+        var type = value.GetType();
+        if (!type.IsGenericType || type.GetGenericTypeDefinition() != typeof(KeyValuePair<,>))
+            return null;
+        return (type.GetProperty("Key")!.GetValue(value), type.GetProperty("Value")!.GetValue(value));
+    }
 }
