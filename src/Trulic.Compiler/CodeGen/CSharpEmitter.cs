@@ -252,6 +252,7 @@ public static class CSharpEmitter
         }
         CommonEmitter.SetTagTypeNames(tagTypeNames);
         var unions = module.Declarations.OfType<UnionDecl>().ToList();
+        var enums = module.Declarations.OfType<EnumDecl>().ToList();
         // Registry of all visible parseable types so a field whose type is
         // imported still resolves to the right parser (#269/#270).
         var parserModules = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
@@ -336,6 +337,10 @@ public static class CSharpEmitter
             var body = UnionEmitter.EmitUnion(decl, isDomainEvent: eventNames.Contains(qualified), parserRegistry);
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
+
+        // Emit enums (#353): a C# enum plus its Boundary companion.
+        foreach (var decl in enums)
+            yield return ($"{decl.Name}.g.cs", Wrap(EnumEmitter.Emit(decl, parserRegistry)));
 
         // Emit errors (same structure as unions). The effective declaration
         // scans externs across all visible modules — an extern in another
@@ -477,7 +482,7 @@ public static class CSharpEmitter
         // input coercion helpers are emitted once per module that has any
         // parseable type; the DateOnly/TimeOnly helpers ride along only when a
         // parseable type actually uses `Date`/`Time` (netstandard2.0 hosts).
-        var hasParseable = types.Count > 0 || unions.Count > 0 || shapes.Count > 0 || entities.Count > 0;
+        var hasParseable = types.Count > 0 || unions.Count > 0 || enums.Count > 0 || shapes.Count > 0 || entities.Count > 0;
         if (hasParseable)
         {
             var usesDateOrTime =

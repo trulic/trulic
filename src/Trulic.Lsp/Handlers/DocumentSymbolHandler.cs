@@ -69,6 +69,15 @@ public static class DocumentSymbolExtractor
             Children = new Container<DocumentSymbol>(
                 u.Variants.Select(v => VariantSymbol(v)).ToList()),
         },
+        EnumDecl en => new DocumentSymbol
+        {
+            Name = en.Name,
+            Kind = KindFor(OutlineDecl.Enum),
+            Range = ToRange(en.Location),
+            SelectionRange = ToRange(en.Location),
+            Children = new Container<DocumentSymbol>(
+                en.Members.Select(m => MemberSymbol(m)).ToList()),
+        },
         ErrorDecl e => new DocumentSymbol
         {
             Name = e.Name,
@@ -124,6 +133,14 @@ public static class DocumentSymbolExtractor
         Kind = KindFor(OutlineDecl.Field),
         Range = ToRange(f.Location),
         SelectionRange = ToRange(f.Location),
+    };
+
+    private static DocumentSymbol MemberSymbol(EnumMember m) => new()
+    {
+        Name = m.Name,
+        Kind = KindFor(OutlineDecl.Member),
+        Range = ToRange(m.Location),
+        SelectionRange = ToRange(m.Location),
     };
 
     private static DocumentSymbol VariantSymbol(UnionVariant v) => new()

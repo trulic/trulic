@@ -80,13 +80,18 @@ public static class ParserEmitter
             var declaration = bound is null ? null : _analysis.DeclarationOf(bound);
             if (bound is null
                 || declaration is null
-                || declaration.Declaration is not (TypeAliasDecl or ShapeDecl or EntityDecl or UnionDecl))
+                || declaration.Declaration is not (TypeAliasDecl or ShapeDecl or EntityDecl or UnionDecl or EnumDecl))
             {
                 parser = default!;
                 return false;
             }
 
-            parser = new ParserType(declaration.Arity, Render(bound, substituteTypeParameter: null));
+            // A C# enum holds no members, so its parsers live in the companion
+            // class beside it (#353); every other declaration hosts its own.
+            var host = Render(bound, substituteTypeParameter: null);
+            if (declaration.Declaration is EnumDecl)
+                host = EmittedTypeNames.ForEnumBoundary(host);
+            parser = new ParserType(declaration.Arity, host);
             return true;
         }
 
@@ -118,6 +123,7 @@ public static class ParserEmitter
         ShapeDecl s => EmitShapeLike(s.Name, s.TypeParams, s.Fields, s.Checks, registry, genericParameterNames),
         EntityDecl e => EmitShapeLike(e.Name, e.TypeParams, e.Fields, e.Checks, registry, genericParameterNames),
         UnionDecl u => EmitUnion(u, registry),
+        EnumDecl en => EmitEnum(en),
         _ => null,
     };
 
@@ -613,6 +619,61 @@ public static class ParserEmitter
         sb.AppendLine($"                errors.Add(new {EmittedTypeNames.ParseError}(path, \"UnknownUnionTag\", null, new {EmittedFrameworkTypeNames.Dictionary}<string, string> {{ [\"availableTags\"] = {Quote(available)} }}));");
         sb.AppendLine($"                return {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors);");
         sb.AppendLine("        }");
+        sb.AppendLine("    }");
+        return sb.ToString();
+    }
+
+    // -------------------------------------------------------------------------
+    // Enums (#353): one scalar token — a member name, a declared alias, or a
+    // declared discriminant — spliced into the {Name}Boundary companion.
+    // -------------------------------------------------------------------------
+
+    private static string EmitEnum(EnumDecl decl)
+    {
+        var name = decl.Name;
+        var available = string.Join(", ", decl.Members
+            .SelectMany(m => m.Alias is null || string.Equals(m.Alias, m.Name, StringComparison.Ordinal)
+                ? new[] { m.Name }
+                : new[] { m.Name, m.Alias }));
+        var unknown = $"errors.Add(new {EmittedTypeNames.ParseError}(path, \"UnknownEnumValue\", null, new {EmittedFrameworkTypeNames.Dictionary}<string, string> {{ [\"availableValues\"] = {Quote(available)} }})); return {EmittedTypeNames.ParseResult}.Failure<{name}>(errors);";
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{name}> Parse(object? input) => ParseAt(input, \"\", false);");
+        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{name}> ParseDraft(object? input) => ParseAt(input, \"\", true);");
+        sb.AppendLine();
+        sb.AppendLine($"    internal static {EmittedTypeNames.ParseResult}<{name}> ParseAt(object? input, string path, bool draft)");
+        sb.AppendLine("    {");
+        sb.AppendLine($"        var errors = new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.ParseError}>();");
+        sb.AppendLine($"        if (input is null) {{ errors.Add(new {EmittedTypeNames.ParseError}(path, \"MissingRequired\")); return {EmittedTypeNames.ParseResult}.Failure<{name}>(errors); }}");
+        sb.AppendLine($"        if ({EmittedTypeNames.ParseSupportClass}.TryString(input, out var __text))");
+        sb.AppendLine("        {");
+        sb.AppendLine("            switch (__text)");
+        sb.AppendLine("            {");
+        foreach (var member in decl.Members)
+        {
+            sb.AppendLine($"                case {Quote(member.Name)}:");
+            if (member.Alias is not null && !string.Equals(member.Alias, member.Name, StringComparison.Ordinal))
+                sb.AppendLine($"                case {Quote(member.Alias)}:");
+            sb.AppendLine($"                    return {EmittedTypeNames.ParseResult}.Success<{name}>({name}.{member.Name});");
+        }
+        sb.AppendLine("                default:");
+        sb.AppendLine($"                    {unknown}");
+        sb.AppendLine("            }");
+        sb.AppendLine("        }");
+        sb.AppendLine($"        if ({EmittedTypeNames.ParseSupportClass}.TryLong(input, out var __number))");
+        sb.AppendLine("        {");
+        sb.AppendLine("            switch (__number)");
+        sb.AppendLine("            {");
+        foreach (var (member, value) in decl.EffectiveDiscriminants())
+        {
+            sb.AppendLine($"                case {value.ToString(System.Globalization.CultureInfo.InvariantCulture)}:");
+            sb.AppendLine($"                    return {EmittedTypeNames.ParseResult}.Success<{name}>({name}.{member.Name});");
+        }
+        sb.AppendLine("                default:");
+        sb.AppendLine($"                    {unknown}");
+        sb.AppendLine("            }");
+        sb.AppendLine("        }");
+        sb.AppendLine($"        errors.Add(new {EmittedTypeNames.ParseError}(path, \"InvalidFormat\")); return {EmittedTypeNames.ParseResult}.Failure<{name}>(errors);");
         sb.AppendLine("    }");
         return sb.ToString();
     }

@@ -83,6 +83,7 @@ public static class ExternModuleAnalyzer
                         break;
                     case ErrorDecl:
                     case UnionDecl:
+                    case EnumDecl:
                         break;
                     case FunctionDecl fn:
                         diagnostics.Add(NonExternMember(

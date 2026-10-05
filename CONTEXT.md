@@ -55,8 +55,12 @@ A primitive given semantic meaning and validated by a `check` predicate. Always 
 _Avoid_: newtype, branded type, refinement type.
 
 **Union**:
-A closed sum type — mutually exclusive variants, exhaustively matched. Declared with `union Name { Variant1, Variant2(Field: Type) }`.
-_Avoid_: enum, ADT, discriminated union, tagged union.
+A closed sum type — mutually exclusive variants, exhaustively matched. Declared with `union Name { Variant1, Variant2(Field: Type) }`. A union whose variants all carry data, or some of which do, is a union; a set of bare constants is an **enum**.
+_Avoid_: ADT, discriminated union, tagged union.
+
+**Enum**:
+A closed set of named constants, exhaustively matched, compiled to a host `enum`. Declared with `enum Name { Member1, Member2 = 5, Member3 as "wire_string" }`: an optional `= <integer>` fixes the host discriminant, an optional `as "<alias>"` is the wire string the boundary accepts and `.text` renders. A member cannot carry data (TRULIC1011) — a case with a payload is a union variant.
+_Avoid_: enumeration type, flags, constant set.
 
 **Error**:
 A union whose variants represent domain-level rejection kinds. Same syntax as `union`, distinct keyword to signal intent.

@@ -1,5 +1,5 @@
 {
-  "version": "0.17",
+  "version": "0.18",
   "modules": [
     {
       "name": "Trulic.Lsp.LspPolicy",
@@ -72,6 +72,9 @@
               "name": "Union"
             },
             {
+              "name": "Enum"
+            },
+            {
               "name": "Error"
             },
             {
@@ -94,6 +97,9 @@
             },
             {
               "name": "Variant"
+            },
+            {
+              "name": "Member"
             }
           ]
         },
@@ -134,6 +140,7 @@
           ]
         }
       ],
+      "enums": [],
       "errors": [],
       "shapes": [],
       "entities": [],
@@ -257,6 +264,15 @@
                 },
                 {
                   "inputs": [
+                    "OutlineDecl.Enum"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LspSymbolKind.Enum"
+                  }
+                },
+                {
+                  "inputs": [
                     "OutlineDecl.Error"
                   ],
                   "expected": {
@@ -321,6 +337,15 @@
                 {
                   "inputs": [
                     "OutlineDecl.Variant"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LspSymbolKind.EnumMember"
+                  }
+                },
+                {
+                  "inputs": [
+                    "OutlineDecl.Member"
                   ],
                   "expected": {
                     "kind": "equality",

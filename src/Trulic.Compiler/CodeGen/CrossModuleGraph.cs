@@ -109,6 +109,7 @@ internal static class CrossModuleGraph
                 case TypeAliasDecl t: yield return t.Name; break;
                 case TraitDecl tr: yield return tr.Name; break;
                 case UnionDecl u: yield return u.Name; break;
+                case EnumDecl en: yield return en.Name; break;
                 case ErrorDecl e: yield return e.Name; break;
                 case ShapeDecl s: yield return s.Name; break;
                 case EntityDecl en: yield return en.Name; break;

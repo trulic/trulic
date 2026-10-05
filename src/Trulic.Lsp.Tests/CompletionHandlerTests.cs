@@ -62,6 +62,7 @@ public class CompletionHandlerTests
         Assert.Contains(completions, c => c.Label == "module" && c.Kind == CompKind.Keyword);
         Assert.Contains(completions, c => c.Label == "shape" && c.Kind == CompKind.Keyword);
         Assert.Contains(completions, c => c.Label == "union" && c.Kind == CompKind.Keyword);
+        Assert.Contains(completions, c => c.Label == "enum" && c.Kind == CompKind.Keyword);
         Assert.Contains(completions, c => c.Label == "type" && c.Kind == CompKind.Keyword);
         Assert.Contains(completions, c => c.Label == "pure" && c.Kind == CompKind.Keyword);
         Assert.Contains(completions, c => c.Label == "trait" && c.Kind == CompKind.Keyword);

@@ -22,6 +22,15 @@ internal sealed record VariantDomain(
     public IReadOnlyList<string> TypeParameters { get; init; } = [];
 
     /// <summary>
+    /// Whether the declaration is an <c>enum</c> (#353): a closed constant set
+    /// that emits as a C# <c>enum</c>, so its members are constants
+    /// (<c>Owner.Member</c>) rather than backing records under a
+    /// <c>Variants</c> holder. Consumers that spell the emitted form read this
+    /// flag; everything that reasons over the case set does not need to.
+    /// </summary>
+    public bool IsEnum { get; init; }
+
+    /// <summary>
     /// The module that DECLARED this domain, when the producing lookup knew it
     /// (<c>"builtin"</c> for <c>ExternFault</c>). Null only where a caller built
     /// a domain without a module in hand.
@@ -261,6 +270,7 @@ internal sealed class ImportBindings
                 ShapeDecl s => s.Name,
                 EntityDecl e => e.Name,
                 UnionDecl u => u.Name,
+                EnumDecl en => en.Name,
                 ErrorDecl er => er.Name,
                 TraitDecl t => t.Name,
                 TypeAliasDecl a => a.Name,
@@ -509,6 +519,11 @@ internal static class VariantDomains
                 DeclaringModule = entry.ModuleName,
                 TypeParameters = unionDecl.TypeParams,
             },
+            EnumDecl enumDecl => new VariantDomain(enumDecl.Name, IsError: false, enumDecl.Variants)
+            {
+                DeclaringModule = entry.ModuleName,
+                IsEnum = true,
+            },
             ErrorDecl errorDecl => new VariantDomain(
                 errorDecl.Name,
                 IsError: true,
@@ -577,6 +592,11 @@ internal static class VariantDomains
             {
                 DeclaringModule = declaringModule,
                 TypeParameters = u.TypeParams,
+            },
+            EnumDecl en => new VariantDomain(en.Name, IsError: false, en.Variants)
+            {
+                DeclaringModule = declaringModule,
+                IsEnum = true,
             },
             ErrorDecl e => new VariantDomain(
                 e.Name,
@@ -1143,6 +1163,7 @@ internal static class VariantDomains
         ShapeDecl s => s.Name,
         EntityDecl e => e.Name,
         UnionDecl u => u.Name,
+        EnumDecl en => en.Name,
         ErrorDecl er => er.Name,
         TraitDecl t => t.Name,
         TypeAliasDecl a => a.Name,

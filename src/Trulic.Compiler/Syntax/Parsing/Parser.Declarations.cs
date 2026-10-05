@@ -328,6 +328,9 @@ public sealed partial class Parser
             case TokenKind.Union:
                 RequireNoTags(tags, "union");
                 return ParseUnionDecl(doc);
+            case TokenKind.Enum:
+                RequireNoTags(tags, "enum");
+                return ParseEnumDecl(doc);
             case TokenKind.Error:
                 RequireNoTags(tags, "error");
                 return ParseErrorDecl(doc);
@@ -383,7 +386,7 @@ public sealed partial class Parser
         return Error(
             $"expected a declaration, found {DescribeActual(Current)}",
             Current,
-            label: "expected a module-level declaration here (shape, entity, union, error, trait, type, function, tag, or projection)",
+            label: "expected a module-level declaration here (shape, entity, union, enum, error, trait, type, function, tag, or projection)",
             help: help,
             code: DiagnosticCodes.ExpectedDeclaration);
     }
@@ -875,6 +878,98 @@ public sealed partial class Parser
         }
 
         return Spanned(new UnionVariant(name.Value, fields, doc, loc));
+    }
+
+    // -------------------------------------------------------------------------
+    // Enum declarations (#353)
+    // -------------------------------------------------------------------------
+
+    private EnumDecl ParseEnumDecl(DocComment? doc)
+    {
+        var loc = Loc;
+        Advance(); // enum
+
+        var name = Expect(TokenKind.TypeIdentifier, "after `enum` to name it");
+
+        Expect(TokenKind.LBrace, $"to open the body of enum `{name.Value}`",
+            help: $"enum declarations list their members in braces: `enum {name.Value} {{ Active, Closed }}`");
+        SkipNewlines();
+
+        if (Kind == TokenKind.RBrace)
+        {
+            throw Error(
+                $"enum `{name.Value}` must declare at least one member",
+                Current,
+                help: $"add member names inside the braces: `enum {name.Value} {{ Active, Closed }}`");
+        }
+
+        var members = new List<EnumMember> { ParseEnumMember(name.Value) };
+        while (true)
+        {
+            if (!ConsumeMemberSep())
+                break;
+            if (!VariantFollows())
+                break;
+            members.Add(ParseEnumMember(name.Value));
+        }
+
+        SkipNonCode();
+        ExpectTerminator(TokenKind.RBrace, $"to close enum `{name.Value}`");
+        return Spanned(new EnumDecl(name.Value, members, doc, loc));
+    }
+
+    /// <summary>
+    /// One member: <c>Name</c>, then an optional <c>= &lt;integer&gt;</c>
+    /// discriminant and an optional <c>as "…"</c> alias, in that order. A
+    /// payload list is refused with a diagnostic that names the construct to
+    /// switch to (TRULIC1011).
+    /// </summary>
+    private EnumMember ParseEnumMember(string enumName)
+    {
+        var doc = ParseDocComments();
+        var loc = Loc;
+        var name = Expect(TokenKind.TypeIdentifier, "for the member name",
+            help: "enum member names start with an uppercase letter");
+
+        if (Kind == TokenKind.LParen)
+        {
+            throw Error(
+                $"enum member `{name.Value}` cannot carry fields",
+                Current,
+                label: "enums are closed sets of named constants",
+                help: $"a case that carries data is a union variant: `union {enumName} {{ {name.Value}(...) }}`",
+                code: DiagnosticCodes.EnumMemberPayload);
+        }
+
+        long? discriminant = null;
+        if (Kind == TokenKind.Equals)
+        {
+            Advance();
+            var literal = Expect(TokenKind.IntegerLiteral, $"for the discriminant of enum member `{name.Value}`",
+                help: "a discriminant is a whole number: `Active = 1`");
+            if (!long.TryParse(literal.Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+            {
+                throw Error(
+                    $"discriminant `{literal.Value}` of enum member `{name.Value}` is out of range",
+                    literal,
+                    help: $"a discriminant is a whole number no larger than {Ast.EnumDecl.MaxDiscriminant}");
+            }
+            discriminant = parsed;
+        }
+
+        string? alias = null;
+        if (Kind == TokenKind.As)
+        {
+            Advance();
+            // NFC, like every identifier and like the input the boundary
+            // parser normalises before matching, so a non-NFC alias literal
+            // still meets its own wire string.
+            alias = Expect(TokenKind.StringLiteral, $"for the alias of enum member `{name.Value}`",
+                help: "an alias is a string literal: `PastDue as \"past_due\"`").Value
+                .Normalize(System.Text.NormalizationForm.FormC);
+        }
+
+        return Spanned(new EnumMember(name.Value, discriminant, alias, doc, loc));
     }
 
     private FieldDecl ParseVariantField()

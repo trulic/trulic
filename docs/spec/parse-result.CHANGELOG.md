@@ -17,7 +17,19 @@ When the contract changes:
 3. Update `docs/parse-codes.md` if the error-code vocabulary changes.
 4. Add an entry below describing what changed and why.
 
-## 0.4 — 2026-08 (current)
+## 0.5 — 2026-10 (current)
+
+### 2026-10 — `UnknownEnumValue` for `enum` declarations (#353)
+
+Adds one structural code. An `enum` value at the boundary is one scalar: a
+member name, a declared alias (`PastDue as "past_due"`), or a discriminant
+integer. A string or integer that matches none of them is `UnknownEnumValue`
+at the field's path, with `Meta.availableValues` listing the member names and
+aliases. A raw value that is neither a string nor an integer stays
+`InvalidFormat`; an absent required field stays `MissingRequired`. Additive:
+hosts that switch on `Code` gain one case.
+
+## 0.4 — 2026-08
 
 ### 2026-08 — `Instant` and a zoneless `DateTime`; `MissingTimeZone` narrows (#794)
 

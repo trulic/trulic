@@ -712,6 +712,7 @@ public static class LogicHasher
         ShapeDecl s => s.Name,
         EntityDecl e => e.Name,
         UnionDecl u => u.Name,
+        EnumDecl en => en.Name,
         ErrorDecl er => er.Name,
         TraitDecl t => t.Name,
         TypeAliasDecl a => a.Name,

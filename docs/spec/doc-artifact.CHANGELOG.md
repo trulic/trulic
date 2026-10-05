@@ -14,7 +14,14 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.17 — 2026-09 (current)
+## 0.18 — 2026-10 (current)
+
+Modules gain a required `enums` array (#353). Each entry carries the
+declaration's `name`, `docs`, and `members`; each member carries its
+effective `value` (the written discriminant or the host numbering) and,
+when declared, its `alias` wire string.
+
+## 0.17 — 2026-09
 
 Type aliases gain a required `verifications` array with their direct construction rows (#753).
 
