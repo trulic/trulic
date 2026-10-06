@@ -207,16 +207,33 @@ public sealed class AliasElementMixingGridTests
     /// host container of one alias is no container of the other.
     /// <c>probes/1158-a-container-of-aliases-on-one-chain</c> records it; this
     /// change does not move it.
+    /// <para>
+    /// A builder over a declared container passes that container as an
+    /// argument, which is CS1503, against a declared operand or inside
+    /// <c>Some(…)</c>. Every other cell infers no common type, which is CS0411.
+    /// </para>
     /// </summary>
-    private static string? KnownHostFailure(string relation, string left, string right) =>
-        relation.StartsWith("chain", StringComparison.Ordinal) && !Converts(left, right)
-            ? "PENDING"
-            : null;
+    private static string? KnownHostFailure(string relation, string left, string right)
+    {
+        if (!relation.StartsWith("chain", StringComparison.Ordinal) || Converts(left, right)) return null;
+        bool OverDeclared(string form, string other) =>
+            Forms[form].Reading == Reading.BuilderOverDeclared
+            && (Forms[other].Reading == Reading.Declared || Forms[form].Kind == "Nested");
+        return OverDeclared(left, right) || OverDeclared(right, left) ? "CS1503" : "CS0411";
+    }
 
+    /// <summary>Two chain relations over the 22 form pairs that compare: 15 pairs are
+    /// CS0411, and 7 pairs are CS1503.</summary>
     [Fact]
-    public void TheKnownHostFailures_AreCounted() =>
-        Assert.Equal(-1, Cells().Count(row =>
-            KnownHostFailure((string)row[0], (string)row[1], (string)row[2]) is not null));
+    public void TheKnownHostFailures_AreCounted()
+    {
+        var known = Cells()
+            .Select(row => KnownHostFailure((string)row[0], (string)row[1], (string)row[2]))
+            .Where(code => code is not null)
+            .GroupBy(code => code!)
+            .ToDictionary(group => group.Key, group => group.Count());
+        Assert.Equal(new Dictionary<string, int> { ["CS0411"] = 30, ["CS1503"] = 14 }, known);
+    }
 
     /// <summary>
     /// The refusal of one conversion, or none. Only a widening from one alias
@@ -283,10 +300,11 @@ public sealed class AliasElementMixingGridTests
         Assert.True(edge is null, $"`{body}` over {relation} throws over a failing value: {edge?.InnerException?.Message}\n{text}");
     }
 
+    /// <summary>The builder that holds the element directly.</summary>
     private static string Spelled(string form) => Forms[form].Spelling switch
     {
         var s when s.StartsWith("List.Repeat", StringComparison.Ordinal) => "`List.Repeat(…)`",
-        var s when s.StartsWith('[') => "list literal",
+        var s when s.Contains('[', StringComparison.Ordinal) => "list literal",
         _ => "`Some(…)`",
     };
 

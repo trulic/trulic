@@ -456,16 +456,16 @@ public sealed class EntryFieldRuleGridTests
             + "this language defines. An entry of a `Map<String, Price>` is not a `Decimal`, and this "
             + "language defines no conversion between them.",
         ["alias-mix-equality"] =
-            "TRULIC2116: `==` over an entry of a `Map<String, Price>` and a `Decimal` is not an equality "
-            + "this language defines. An entry of a `Map<String, Price>` is not a `Decimal`, and this "
-            + "language defines no conversion between them.",
+            "TRULIC2116: `==` over an entry of a `Map<String, Price>` and a value of type `Money` is not an "
+            + "equality this language defines. An entry of a `Map<String, Price>` is not a value of type "
+            + "`Money`, and this language defines no conversion between them.",
         ["binder-in-Date"] =
             "TRULIC2111: `.in` is defined on an `Instant`, and `kv` is an entry of a `Map<String, "
             + "Instant>`. A `Date`, a `Time` and a `DateTime` carry no zone already, so they need no "
             + "projection. | TRULIC2123: Member 'Date' is not declared for this value",
         ["binder-plusClamping-Month"] =
             "TRULIC2111: `.plusClamping` is defined on a `Date` and a `DateTime`, and `kv` is an entry of a "
-            + "`Map<String, Date>`.  | TRULIC2123: Member 'Month' is not declared for this value",
+            + "`Map<String, Date>`. | TRULIC2123: Member 'Month' is not declared for this value",
         ["bytes-member"] =
             "TRULIC2122: 'take' is not a member of an entry of a 'Map<String, Bytes>'. An entry carries no "
             + "intrinsic member; every value carries 'text'.",
@@ -490,16 +490,18 @@ public sealed class EntryFieldRuleGridTests
             "TRULIC2111: `.in` is defined on an `Instant`, and `kv` is an entry of a `Map<String, Date>`. A "
             + "`Date`, a `Time` and a `DateTime` carry no zone already, so they need no projection.",
         ["members-Year"] =
-            "TRULIC2123: Member 'Year' is not declared for this value",
+            "TRULIC2122: 'Year' is not a member of an entry of a 'Map<String, Date>'. An entry carries only "
+            + "'Key' and 'Value', and every value carries 'text'.",
         ["members-daysUntil"] =
             "TRULIC2111: `.daysUntil` is defined on a `Date`, and `kv` is an entry of a `Map<String, "
             + "Date>`. Two calendar days count the days between them. Subtract two `Instant` values for the "
             + "window between them.",
         ["members-plusClamping-text"] =
             "TRULIC2111: `.plusClamping` is defined on a `Date` and a `DateTime`, and `kv` is an entry of a "
-            + "`Map<String, Date>`. ",
+            + "`Map<String, Date>`.",
         ["members-startOfMonth"] =
-            "TRULIC2123: Member 'startOfMonth' is not declared for this value",
+            "TRULIC2122: 'startOfMonth' is not a member of an entry of a 'Map<String, Date>'. An entry "
+            + "carries only 'Key' and 'Value', and every value carries 'text'.",
         ["narrowing"] =
             "TRULIC2115: an entry of a `Map<String, Integer>` cannot fill the `Int32` slot required here by "
             + "parameter 'n' of function 'Narrow': an entry of a `Map<String, Integer>` is not an `Int32`, "
@@ -509,7 +511,7 @@ public sealed class EntryFieldRuleGridTests
             + "no intrinsic member; every value carries 'text'.",
         ["rejection-plus"] =
             "TRULIC2111: `.plus` is defined on a `Date` and a `DateTime`, and `kv` is an entry of a "
-            + "`Map<String, Date>`. ",
+            + "`Map<String, Date>`.",
         ["render"] =
             "TRULIC2106: `+` over a `String` and an entry of a `Map<String, Integer>` renders it with a "
             + "format the domain never chose. The emitted concatenation calls the host's `ToString()` under "
@@ -558,7 +560,8 @@ public sealed class EntryFieldRuleGridTests
             + "this language defines. `+` takes scalar operands, and an entry of a `Map<String, Instant>` is "
             + "not one.",
         ["with-variant"] =
-            "TRULIC2123: Member 'St' is not declared for this value",
+            "TRULIC2122: 'St' is not a member of an entry of a 'Map<String, Pt>'. An entry carries only 'Key' "
+            + "and 'Value', and every value carries 'text'.",
     };
 
     /// <summary>
