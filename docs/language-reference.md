@@ -2457,14 +2457,18 @@ operand.
   constant payload, as in `Some(4)`, takes its type from the other operand.
   This is the same opacity that makes `==` the one operation a bare type
   parameter supports (§3.9.5): the envelope delegates, it does not redefine.
-- **Two lists of constants.** When no operand of `==` or `!=` gives a list
-  type, as in `[None] == [Some(1)]`, the element types of both sides join.
-  `[None] == [Some(1)]` compares as `List<Option<Integer>>`, and
-  `[1] == [1.5]` as `List<Decimal>`. A part that no element gives a type
-  takes `Integer`: `[] == []` compares as `List<Integer>`, and
-  `[None] == [None]` as `List<Option<Integer>>`. Both are `true`. Two sides
-  whose element types do not join, as in `[1] == [Some(1)]`, still fail in
-  the host (`probes/1036-two-constant-lists-whose-element-types-do-not-join`).
+- **Two lists of constants.** When both operands of `==` or `!=` hold only
+  constants, as in `[None] == [Some(1)]`, the element types of both sides
+  join. A declared operand gives its type instead, as a slot does (§3.9.8).
+  `[None] == [Some(1)]` compares as `List<Option<Integer>>`. A part that no
+  element gives a type takes `Integer`: `[] == []` compares as
+  `List<Integer>`, and `[None] == [None]` as `List<Option<Integer>>`. Both
+  are `true`. A branch of an `if` or an arm of a `match` operand joins with
+  the others. Two numbers join only when their types are the same, as for
+  scalars (`1 == 1.5` is `TRULIC2116`). Two sides whose element types do not
+  join, as in `[1] == [Some(1)]`, `[1] == [1.5]` or `[0] == [None]`, still
+  fail in the host
+  (`probes/1154-two-constant-lists-whose-element-types-do-not-join`).
 - **Alias values.** `x == A(v)` over an `x` of the alias `A` compares two
   values of `A`, at the top level and inside a callback such as
   `o.count(x => x == Mode(Status.Draft))`.

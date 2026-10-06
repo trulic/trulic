@@ -10,7 +10,6 @@
 1036-a-fold-over-a-string-accumulates-at-int
 1036-a-member-after-an-intrinsic-on-a-path
 1036-color-color-value-of-an-imported-union
-1036-two-constant-lists-whose-element-types-do-not-join
 1045-an-out-of-range-integer-literal-reaches-the-host
 1057-same-name-facade-alias
 1076-recursive-option-alias
@@ -47,6 +46,8 @@
 1149-arithmetic-over-a-type-parameter-entry-field
 1150-a-range-literal-inside-a-callback-over-an-entry-field
 1153-an-alias-named-like-a-local-shape-over-an-example-root
+1154-two-constant-lists-whose-element-types-do-not-join
+1155-a-parameter-in-a-construct-expectation
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias

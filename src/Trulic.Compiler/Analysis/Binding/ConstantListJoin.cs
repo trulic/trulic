@@ -4,12 +4,18 @@ using Trulic.Compiler.Ast;
 namespace Trulic.Compiler.Analysis.Binding;
 
 /// <summary>
-/// The list type of an equality between two list builders when no slot and
-/// neither side gives one, as in <c>[None] == [Some(1)]</c> (#1145). The
-/// element types of both sides join; a hole no element fills (<c>[]</c>, the
-/// payload of <c>None</c>) takes <c>Integer</c>. So <c>[None] == [Some(1)]</c>
-/// compares as <c>List&lt;Option&lt;Integer&gt;&gt;</c> and <c>[] == []</c> as
-/// <c>List&lt;Integer&gt;</c>. Language reference §3.7.5 states the rule.
+/// The list type of an equality between two lists of constants, as in
+/// <c>[None] == [Some(1)]</c> (#1145). A declared operand gives the type
+/// instead, so the caller asks this only when both operands hold constants.
+/// The element types of both sides join; a hole no element fills (<c>[]</c>,
+/// the payload of <c>None</c>) takes <c>Integer</c>. So
+/// <c>[None] == [Some(1)]</c> compares as
+/// <c>List&lt;Option&lt;Integer&gt;&gt;</c> and <c>[] == []</c> as
+/// <c>List&lt;Integer&gt;</c>. Two numbers join only when their types are the
+/// same, as the scalar rule for <c>==</c> asks (TRULIC2116), so
+/// <c>[1] == [1.5]</c> gives no type. A branch of an <c>if</c> or an arm of a
+/// <c>match</c> joins with the others. Language reference §3.7.5 states the
+/// rule.
 /// </summary>
 internal static class ConstantListJoin
 {
@@ -63,6 +69,24 @@ internal static class ConstantListJoin
                 }
                 return element is null ? null : new Wrap("List", element);
             }
+            case ExprStatement statement:
+                return ShapeOf(statement.Expression, typeOf);
+            case IfExpr conditional:
+                return ShapeOf(conditional.ThenBranch, typeOf) is { } thenShape
+                    && ShapeOf(conditional.ElseBranch, typeOf) is { } elseShape
+                    ? Join(thenShape, elseShape)
+                    : null;
+            case MatchExpr match:
+            {
+                Shape? joined = new Hole();
+                foreach (var arm in match.Arms)
+                {
+                    if (joined is null || ShapeOf(arm.Body, typeOf) is not { } armShape)
+                        return null;
+                    joined = Join(joined, armShape);
+                }
+                return joined;
+            }
             case CallExpr { Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] }, Arguments.Count: 2 } repeat:
                 return ShapeOf(repeat.Arguments[0], typeOf) is { } repeated ? new Wrap("List", repeated) : null;
             default:
@@ -80,18 +104,10 @@ internal static class ConstantListJoin
         (Hole, _) => right,
         (_, Hole) => left,
         (Known a, Known b) when ModuleAnalysis.SameType(a.Type, b.Type) => a,
-        (Known a, Known b) when IsWholeOrDecimal(a.Type) && IsWholeOrDecimal(b.Type) =>
-            IsDecimal(a.Type) ? a : b,
         (Wrap a, Wrap b) when a.Name == b.Name && Join(a.Argument, b.Argument) is { } argument =>
             new Wrap(a.Name, argument),
         _ => null,
     };
-
-    private static bool IsWholeOrDecimal(BoundType type) =>
-        type.Identity is BoundTypeIdentity.BuiltIn { Name: "Integer" or "Decimal" };
-
-    private static bool IsDecimal(BoundType type) =>
-        type.Identity is BoundTypeIdentity.BuiltIn { Name: "Decimal" };
 
     private static BoundType Fill(Shape shape, SourceLocation location, ModuleAnalysis analysis) => shape switch
     {

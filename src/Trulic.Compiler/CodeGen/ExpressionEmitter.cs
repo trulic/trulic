@@ -778,18 +778,51 @@ public static class ExpressionEmitter
     {
         var inputs = new List<string>();
         var hasAliasLanding = false;
+        // The condition under which the branch now emitted is selected. An
+        // authored value in a branch is evaluated only when its branch is.
+        string? selected = null;
 
         string Stage(string expression)
         {
             var name = inputPrefix + inputs.Count;
-            inputs.Add(expression);
+            inputs.Add(selected is null ? expression : $"({selected} ? {expression} : default)");
             return name;
+        }
+
+        string Branch(string condition, AstNode branch, TypeRef? target)
+        {
+            var outer = selected;
+            selected = outer is null ? condition : $"({outer} && {condition})";
+            var lifted = Value(branch is ExprStatement statement ? statement.Expression : branch, target);
+            selected = outer;
+            return lifted;
         }
 
         string Value(AstNode value, TypeRef? target)
         {
             if (value is ConstructExpr nested)
                 return EmitConstruct(nested, Value);
+            // A list in a branch: the condition is authored and staged, and
+            // only the selected branch is evaluated and converted.
+            if (value is IfExpr conditional && target is not null && IsListBuilder(conditional))
+            {
+                var condition = Stage(Emit(conditional.Condition));
+                var thenValue = Branch(condition, conditional.ThenBranch, target);
+                var elseValue = Branch($"!{condition}", conditional.ElseBranch, target);
+                return $"({condition} ? {thenValue} : {elseValue})";
+            }
+            if (value is MatchExpr match && target is not null && IsListBuilder(match)
+                && match.Arms.All(arm => !BindsAName(arm.Pattern)))
+            {
+                var arm = Stage(EmitArmSelector(match));
+                var arms = LiveArms(match)
+                    .Select(live => (live.Index, Value: Branch($"{arm} == {live.Index}", live.Arm.Body, target)))
+                    .ToList();
+                var chosen = $"throw new {EmittedFrameworkTypeNames.InvalidOperationException}(\"Non-exhaustive match\")";
+                for (var i = arms.Count - 1; i >= 0; i--)
+                    chosen = $"({arm} == {arms[i].Index} ? {arms[i].Value} : {chosen})";
+                return chosen;
+            }
             if (target is not null
                 && _typeAnalysis is { } analysis
                 && analysis.BindType(target) is { } bound
@@ -889,6 +922,20 @@ public static class ExpressionEmitter
             }
         }
         return hasAliasLanding ? new StagedConstructExpectation(inputs, lifted) : null;
+    }
+
+    /// <summary>Whether a pattern binds a name in a payload position, which an
+    /// arm body may read.</summary>
+    private static bool BindsAName(AstNode pattern) =>
+        pattern is CallExpr or ConstructExpr or SomeExpr;
+
+    /// <summary>The index of the arm a <c>match</c> selects, or -1.</summary>
+    private static string EmitArmSelector(MatchExpr match)
+    {
+        var arms = LiveArms(match).Select(live =>
+            $"{EmitPattern(live.Arm.Pattern)}{(live.Arm.Guard is null ? "" : $" when {EmitGuard(live.Arm.Guard)}")} => {live.Index}");
+        var fallback = Analysis.MatchArmSubsumption.ExhaustsEmittedSwitch(match) ? "" : ", _ => -1";
+        return $"({Emit(match.Subject)} switch {{ {string.Join(", ", arms)}{fallback} }})";
     }
 
     /// <summary>The declared payload of a union / error variant: its owning
@@ -2546,7 +2593,7 @@ public static class ExpressionEmitter
     /// which operand asks. A declared operand gives its type. Between two
     /// builders, one over a declared value gives its type before one over
     /// constants, whose integer literal the binder types <c>Integer</c>. When
-    /// neither gives a type, the element types join
+    /// both hold only constants, the element types join
     /// (<see cref="Analysis.Binding.ConstantListJoin"/>). Null when the
     /// operands give no one type.
     /// </summary>
@@ -2556,25 +2603,29 @@ public static class ExpressionEmitter
             return null;
         if (!IsListBuilder(other))
             return EqualityTarget(other, analysis);
+        if (IsConstantBuilder(side) && IsConstantBuilder(other))
+            return Analysis.Binding.ConstantListJoin.Join(side, other, SourceTypeOf, analysis);
         var sideType = SourceTypeOf(side);
         var otherType = SourceTypeOf(other);
         var sideDeclared = sideType is not null && !IsConstantBuilder(side);
         var otherDeclared = otherType is not null && !IsConstantBuilder(other);
         if (sideDeclared != otherDeclared)
             return sideDeclared ? sideType : otherType;
-        if (sideType is not null && otherType is not null && Analysis.ModuleAnalysis.SameType(sideType, otherType))
-            return sideType;
-        if ((sideType is null) != (otherType is null))
+        if (sideType is null || otherType is null)
             return sideType ?? otherType;
-        return Analysis.Binding.ConstantListJoin.Join(side, other, SourceTypeOf, analysis);
+        return Analysis.ModuleAnalysis.SameType(sideType, otherType) ? sideType : null;
     }
 
     /// <summary>Whether a list builder holds only constants: literals,
-    /// <c>None</c>, <c>Some</c> of a constant, and lists of those.</summary>
+    /// <c>None</c>, <c>Some</c> of a constant, and lists of those. An
+    /// <c>if</c> or a <c>match</c> does when each branch does.</summary>
     private static bool IsConstantBuilder(AstNode node) => node switch
     {
         ListExpr list => list.Elements.All(IsConstantElement),
         CallExpr call when IsListRepeat(call) => IsConstantElement(call.Arguments[0]),
+        IfExpr conditional => IsConstantBuilder(conditional.ThenBranch) && IsConstantBuilder(conditional.ElseBranch),
+        MatchExpr match => match.Arms.All(arm => IsConstantBuilder(arm.Body)),
+        ExprStatement statement => IsConstantBuilder(statement.Expression),
         _ => false,
     };
 

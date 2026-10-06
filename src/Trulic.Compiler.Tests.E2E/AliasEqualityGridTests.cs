@@ -15,7 +15,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public sealed class AliasEqualityGridTests
 {
-    /// <summary>The bases: the type, a value <c>v</c> and another value <c>w</c>.</summary>
+    /// <summary>The bases: the type, a value <c>v</c> and another value
+    /// <c>w</c>. The base <c>rejecting</c> is an alias with a check, whose
+    /// call can reject.</summary>
     private static readonly Dictionary<string, (string Base, string V, string W)> Bases =
         new(StringComparer.Ordinal)
         {
@@ -23,6 +25,7 @@ public sealed class AliasEqualityGridTests
             ["Integer"] = ("Integer", "7", "8"),
             ["String"] = ("String", "\"a\"", "\"b\""),
             ["shape"] = ("P", "P { X: 1 }", "P { X: 2 }"),
+            ["rejecting"] = ("Integer\n  check value > 0 rejects InvalidPositive(\"must be positive\")", "7", "8"),
         };
 
     private static readonly string[] Positions = ["top", "walk"];
@@ -44,7 +47,7 @@ public sealed class AliasEqualityGridTests
 
     [Fact]
     public void TheGrid_CrossesEveryAxis() =>
-        Assert.Equal(4 * 2 * 2 * 2, Cells().Count);
+        Assert.Equal(5 * 2 * 2 * 2, Cells().Count);
 
     [Theory]
     [MemberData(nameof(Cells))]

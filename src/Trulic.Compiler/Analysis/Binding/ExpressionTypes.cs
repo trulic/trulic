@@ -398,12 +398,26 @@ internal static class ExpressionTypes
                 path.Location) { End = path.End }
             : null;
 
+    /// <summary>
+    /// Whether the bound reading answers the type of <paramref name="node"/>
+    /// for a consumer that also has a reading of its own. With
+    /// <paramref name="analysis"/>, it also claims a call of an alias that does
+    /// not reject: <c>A(v)</c> is a value of <c>A</c> (#1141).
+    /// </summary>
     public static bool OwnsBoundResult(
         AstNode node,
-        IReadOnlyDictionary<string, string> scope)
+        IReadOnlyDictionary<string, string> scope,
+        ModuleAnalysis? analysis = null)
     {
         if (node is IfExpr or MatchExpr or TableExpr or WithExpr
             or BinaryExpr or UnaryExpr or ListExpr) return true;
+        if (analysis is not null
+            && node is CallExpr aliasCall
+            && analysis.AliasCall(aliasCall.Target, new HashSet<string>(scope.Keys, StringComparer.Ordinal)) is { } plan
+            && ModuleAnalysis.SameType(plan.ResultType, plan.AliasType))
+        {
+            return true;
+        }
         var target = node is CallExpr call ? call.Target : node;
         var member = BytesMembers.AsMemberPath(target, scope);
         return member is not null

@@ -2011,7 +2011,7 @@ internal static class UfcsRewriter
         if (_moduleAnalysis is null) return default;
         var namedScope = scope.ToDictionary(
             pair => pair.Key, pair => ExpressionTypes.ScopeName(pair.Value, _moduleAnalysis), StringComparer.Ordinal);
-        if (!ExpressionTypes.OwnsBoundResult(expr, namedScope)) return default;
+        if (!ExpressionTypes.OwnsBoundResult(expr, namedScope, _moduleAnalysis)) return default;
         return ResolveOwnedType(expr, scope) with { IsAuthoritative = true };
     }
 
@@ -2087,13 +2087,6 @@ internal static class UfcsRewriter
                          projection.MemberName) is { } component
                      && component.Arity == projectionCall.Arguments.Count:
                 return new TypeRef(component.Result, [], projectionCall.Location);
-            // `A(v)` is a value of the alias `A`, so `x == A(v)` over an `A`
-            // compares two alias values and unwraps neither (#1141).
-            case CallExpr aliasCall
-                when _moduleAnalysis?.AliasCall(aliasCall.Target, new HashSet<string>(scope.Keys, StringComparer.Ordinal))
-                    is { } aliasPlan
-                    && ModuleAnalysis.SameType(aliasPlan.ResultType, aliasPlan.AliasType):
-                return aliasPlan.AliasType.Type;
             case CallExpr call when call.Target is IdentifierExpr id && functionsByName.TryGetValue(id.Name, out var function):
                 return CallResultType(function);
             // A UFCS-spelled call the rewrite did NOT lower. Purity is the
