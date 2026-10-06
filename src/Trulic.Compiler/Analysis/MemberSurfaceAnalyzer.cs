@@ -156,6 +156,10 @@ internal static class MemberSurfaceAnalyzer
                 path, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is not null)
             return null;
         if (valueHead
+            && ValueHeadedQualifiedNames.IsColorColorVariant(
+                path.Parts, ValueHeadedQualifiedNames.HeadType(site, path.Parts[0]), analysis))
+            return null;
+        if (valueHead
             && ValueHeadHasDeclarationType(path, site, analysis)
             && ExpressionTypes.ResolveDeclaredTypeRef(
                 path,
@@ -185,8 +189,7 @@ internal static class MemberSurfaceAnalyzer
                 // answers the call too is TRULIC2130's.
                 if (count == 2
                     && ColorColorCalls.StaticReading(
-                        path.Parts[0], member,
-                        site.Scope.TryGetValue(path.Parts[0], out var headType) ? headType : null,
+                        path.Parts[0], member, ValueHeadedQualifiedNames.HeadType(site, path.Parts[0]),
                         analysis) != ColorColorCalls.StaticMember.None)
                     return null;
                 var function = symbols.ResolveFunction(member)?.Declaration as FunctionDecl;

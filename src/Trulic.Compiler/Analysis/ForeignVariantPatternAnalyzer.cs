@@ -200,7 +200,7 @@ public static class ForeignVariantPatternAnalyzer
                     match.Subject, site, analysis, symbols, functions, conversions, injectionScope);
                 foreach (var arm in match.Arms)
                     CheckValuePaths(
-                        arm.Pattern, match.Subject, matchSubject, analysis, symbols, moduleLookup,
+                        arm.Pattern, match.Subject, matchSubject, site.Binders, analysis, symbols, moduleLookup,
                         consumingModule, injectionScope, Site.MatchArm, diagnostics);
                 var (union, noVariants) = SubjectTypingOf(
                     match.Subject, site.Scope, site.Types, site.BoundTypes,
@@ -255,8 +255,8 @@ public static class ForeignVariantPatternAnalyzer
                     var width = Math.Min(row.Patterns.Count, columns.Count);
                     for (var col = 0; col < width; col++)
                         CheckValuePaths(
-                            row.Patterns[col], columns[col].Subject, columnSubjects[col], analysis, symbols,
-                            moduleLookup, consumingModule, injectionScope, Site.TableRow, diagnostics);
+                            row.Patterns[col], columns[col].Subject, columnSubjects[col], site.Binders, analysis,
+                            symbols, moduleLookup, consumingModule, injectionScope, Site.TableRow, diagnostics);
                     for (var col = 0; col < width; col++)
                     {
                         if (columns[col].Typing.Union is { } union)
@@ -316,6 +316,7 @@ public static class ForeignVariantPatternAnalyzer
         AstNode pattern,
         AstNode subjectExpr,
         DeclaredTypeSubject? subject,
+        ISet<string> binders,
         ModuleAnalysis analysis,
         SymbolTable symbols,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
@@ -333,12 +334,21 @@ public static class ForeignVariantPatternAnalyzer
         PatternSlots<DeclaredTypeSubject>.Collect(
             pattern, subject, describes: null, analysis, resolver,
             new PatternScope(moduleLookup, consumingModule),
-            static node => node is QualifiedIdentifierExpr or BinaryExpr or LiteralExpr or IdentifierExpr,
+            static node => node is QualifiedIdentifierExpr or MemberAccessExpr or BinaryExpr or LiteralExpr
+                or IdentifierExpr,
             slots);
 
         foreach (var slot in slots)
         {
-            if (slot.Node is not QualifiedIdentifierExpr path) continue;
+            var (text, isValue) = slot.Node switch
+            {
+                QualifiedIdentifierExpr qualified => (
+                    string.Join(".", qualified.Parts),
+                    IsValuePath(qualified, binders, analysis, injectionScope)),
+                MemberAccessExpr member when MemberPathText(member, binders) is { } memberText => (memberText, true),
+                _ => ((string?)null, false),
+            };
+            if (text is null) continue;
             var atTopLevel = ReferenceEquals(slot.Node, pattern);
             var position = atTopLevel
                 ? $"the {(where == Site.MatchArm ? "match subject" : "table input")} "
@@ -347,19 +357,18 @@ public static class ForeignVariantPatternAnalyzer
 
             // A union or an enum: a qualified name there is a variant, which
             // TRULIC2098 and TRULIC2100 judge, unless it is a value path.
-            if (slot.Subject?.Identity is { HasVariants: true, UnionName: { } union }
-                && IsValuePath(path, analysis))
+            if (slot.Subject?.Identity is { HasVariants: true, UnionName: { } union } && isValue)
             {
                 var forms = atTopLevel
                     ? $"a variant of '{union}' or `_`"
                     : $"a name that binds it, a variant of '{union}' or `_`";
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.QualifiedPatternOverNonUnion,
-                    $"Pattern '{string.Join(".", path.Parts)}' is a value, not a variant of {position}, whose "
+                    $"Pattern '{text}' is a value, not a variant of {position}, whose "
                     + $"type '{union}' has variants. A pattern over a value of type '{union}' is {forms}; "
                     + "compare with a value in an `if` instead.",
                     DiagnosticSeverity.Error,
-                    path.Location));
+                    slot.Node.Location));
                 continue;
             }
 
@@ -369,18 +378,42 @@ public static class ForeignVariantPatternAnalyzer
 
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.QualifiedPatternOverNonUnion,
-                $"Pattern '{string.Join(".", path.Parts)}' is not a variant of {position}, whose type "
+                $"Pattern '{text}' is not a variant of {position}, whose type "
                 + $"'{type}' has no variants. A pattern over a value of type '{type}' is {remedy}; "
                 + "compare with a value in an `if` instead.",
                 DiagnosticSeverity.Error,
-                path.Location));
+                slot.Node.Location));
         }
     }
 
-    /// <summary>A path rooted at a declared example (<c>Holder.Sample.Count</c>):
-    /// a value, which no union declares as a variant.</summary>
-    private static bool IsValuePath(QualifiedIdentifierExpr path, ModuleAnalysis analysis) =>
-        path.Parts.Count >= 2 && analysis.ExampleTypeRef(path.Parts[0], path.Parts[1]) is not null;
+    /// <summary>The text of a member path rooted at a name bound at the match,
+    /// such as <c>h.St</c> over a parameter <c>h</c>, or null for any other
+    /// member access.</summary>
+    private static string? MemberPathText(MemberAccessExpr member, ISet<string> binders) =>
+        member.Object switch
+        {
+            IdentifierExpr root when binders.Contains(root.Name) => $"{root.Name}.{member.MemberName}",
+            MemberAccessExpr inner when MemberPathText(inner, binders) is { } prefix =>
+                $"{prefix}.{member.MemberName}",
+            _ => null,
+        };
+
+    /// <summary>A path that is a value, which no union declares as a variant:
+    /// one rooted at a declared example (<c>Holder.Sample.Count</c>), or at a
+    /// name bound at the match, such as a parameter or a <c>let</c>
+    /// (<c>h.St</c>, #1130). A path whose qualifier names a union or an enum
+    /// is that union's variant even under a value of the same name, as the
+    /// rewriter reads it, and TRULIC2098 and TRULIC2100 judge it.</summary>
+    private static bool IsValuePath(
+        QualifiedIdentifierExpr path,
+        ISet<string> binders,
+        ModuleAnalysis analysis,
+        VariantDomains.InjectionScope injectionScope) =>
+        path.Parts.Count >= 2
+        && (analysis.ExampleTypeRef(path.Parts[0], path.Parts[1]) is not null
+            || binders.Contains(path.Parts[0])
+            && (analysis.BindPatternQualifier(path) is not { } qualifier
+                || analysis.VariantDomainOf(qualifier, injectionScope) is null));
 
     /// <summary>The patterns a value of <paramref name="typeName"/> takes, when
     /// the type positively has no variants: a built-in scalar, whose literal and
@@ -794,6 +827,22 @@ public static class ForeignVariantPatternAnalyzer
                 when analysis.VariantDomainOf(fieldType, injectionScope) is { } union:
                 CheckPattern(
                     subPattern, union, fieldText, symbols, analysis, injectionScope, site, diagnostics);
+                break;
+            // A shape or entity destructure: each field answers to its declared
+            // type, as a variant payload field does (#1130).
+            case ConstructExpr ctor
+                when analysis.ResolveBaseType(fieldType)?.Base is
+                     {
+                         Identity: BoundTypeIdentity.Declared declared,
+                     } aggregate
+                     && string.Equals(ctor.Type.Name, declared.Name, StringComparison.Ordinal)
+                     && analysis.DeclarationOf(aggregate)?.Declaration is ShapeDecl or EntityDecl:
+                foreach (var assignment in ctor.Assignments)
+                    if (assignment.Path.Count == 1
+                        && analysis.MemberTypeOf(aggregate, assignment.Path[0]) is { } memberType)
+                        CheckSubPattern(
+                            assignment.Value, memberType, $"field '{assignment.Path[0]}' of '{declared.Name}'",
+                            symbols, analysis, injectionScope, site, diagnostics);
                 break;
         }
     }

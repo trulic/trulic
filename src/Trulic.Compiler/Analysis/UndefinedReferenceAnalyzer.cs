@@ -243,6 +243,8 @@ public static class UndefinedReferenceAnalyzer
                 var typed = site.Scope.TryGetValue(head, out var type);
                 if (builtInHeads.Contains(new(target.Location, target.End, head))
                     || typed && analysis.VisibleUnionDeclaresVariant(type!, member)
+                    || Binding.ValueHeadedQualifiedNames.IsColorColorVariant(
+                        target.Parts, Binding.ValueHeadedQualifiedNames.HeadType(site, head), analysis)
                     || typed && root.Scope.TryGetValue(head, out var entryType)
                         && entryType == type && captured.Contains((head, type!)))
                     continue;

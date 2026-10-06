@@ -29,16 +29,16 @@ internal static class ColorColorCalls
     /// <paramref name="headType"/>, or <see cref="StaticMember.None"/> when the
     /// value is not Color Color or its type carries no such member.</summary>
     internal static StaticMember StaticReading(
-        string head, string member, string? headType, ModuleAnalysis analysis)
+        string head, string member, TypeRef? headType, ModuleAnalysis analysis)
     {
-        if (headType != head) return StaticMember.None;
+        if (ValueHeadedQualifiedNames.IsColorColorVariant([head, member], headType, analysis))
+            return StaticMember.Variant;
+        if (headType?.Name != head) return StaticMember.None;
         if (ExpressionEmitter.IntrinsicValueDenotes(head, member) is not null
             || BuiltInConstructors.Named(head, member) is { IsValue: true })
             return StaticMember.Value;
-        if (ExpressionEmitter.IntrinsicConstructorNames.Contains((head, member)))
-            return StaticMember.Constructor;
-        return ValueHeadedQualifiedNames.IsColorColorVariant([head, member], headType, analysis)
-            ? StaticMember.Variant
+        return ExpressionEmitter.IntrinsicConstructorNames.Contains((head, member))
+            ? StaticMember.Constructor
             : StaticMember.None;
     }
 
@@ -61,7 +61,7 @@ internal static class ColorColorCalls
         QualifiedIdentifierExpr target, TypeRef? headType, ModuleAnalysis analysis)
     {
         if (target.Parts.Count != 2 || headType is null) return StaticMember.None;
-        var reading = StaticReading(target.Parts[0], target.Parts[1], headType.Name, analysis);
+        var reading = StaticReading(target.Parts[0], target.Parts[1], headType, analysis);
         return reading != StaticMember.None && FunctionReading(target.Parts[1], headType, analysis)
             ? reading
             : StaticMember.None;

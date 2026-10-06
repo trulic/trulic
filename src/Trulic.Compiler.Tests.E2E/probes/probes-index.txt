@@ -31,7 +31,13 @@
 1109-a-bare-name-over-a-let-from-a-rejecting-call
 1111-bare-enum-member-value
 1118-a-non-constant-rejects-payload-value
+1127-a-foreign-variant-in-a-verify-input
 1127-a-verify-input-of-the-union-at-an-option-of-its-alias
+1130-a-bare-enum-member-over-an-alias-of-the-enum
+1130-a-foreign-variant-in-a-shape-destructure
+1130-a-path-rooted-at-a-parameter-over-a-union
+1130-an-own-variant-in-a-shape-destructure
+1134-a-bare-variant-in-an-option-payload
 1138-a-path-through-an-import-qualifier
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier

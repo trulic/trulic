@@ -1690,8 +1690,10 @@ public static class DiagnosticCodes
     /// <summary>
     /// A qualified name in a pattern position whose type has no variants, such
     /// as <c>Holder.Sample.Count</c> over an <c>Integer</c>: it names a value or
-    /// a variant of another union, and neither can match. The same code refuses
-    /// a value path at a union or enum position (#1108).
+    /// a variant of another union, and neither can match. A member path rooted
+    /// at a parameter or a <c>let</c>, such as <c>h.Count</c>, is refused the same
+    /// way. The same code refuses a value path at a union or enum position
+    /// (#1108, #1130).
     /// </summary>
     public const string QualifiedPatternOverNonUnion = "TRULIC2131";
 

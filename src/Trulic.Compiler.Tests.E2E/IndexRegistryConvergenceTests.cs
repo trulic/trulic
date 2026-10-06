@@ -112,6 +112,12 @@ public class IndexRegistryConvergenceTests
             "which emitted C# namespace owns a resolved imported union pattern", true,
             "the map is derived once by CSharpEmitter through EmitNamespaceResolver and shared with "
             + "ExpressionEmitter; semantic rewrites do not receive it"),
+        ["_patternValueNames"] = new(
+            "the rewrite scope of the match or table whose patterns are being qualified",
+            "none — every value name in that scope",
+            "does a value of this union's name hide the union from a C# name lookup", true,
+            "set and restored around one pattern's qualification only, so a nested match reads "
+            + "its own scope; a hit only widens the emitted union name to its global form (#1127)"),
         ["_unionVariants"] = new(
             "unions visible to the emitter", "none",
             "which variants does this union name", true,

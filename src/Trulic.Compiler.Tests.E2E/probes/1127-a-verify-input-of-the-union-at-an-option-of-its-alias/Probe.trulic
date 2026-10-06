@@ -2,9 +2,9 @@ module Probe
 
 rationale {
   A verify input Some(Status.Draft) at a parameter of type Option<Mode>,
-  where Mode is an alias over Status. The manifest passes an Option<Status>
-  where the function takes an Option<Mode>, and the host refuses the
-  argument (CS1503). Some(Mode(Status.Draft)) compiles.
+  where Mode is an alias over Status. The value lands at the alias inside
+  the Some, as Status.Draft lands at a parameter of type Mode. The manifest
+  passed an Option<Status>, and the host refused the argument (CS1503).
 }
 
 union Status {

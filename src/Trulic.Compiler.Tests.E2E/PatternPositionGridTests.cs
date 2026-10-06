@@ -14,16 +14,17 @@ namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// Every pattern position crossed with every kind of subject and every
-/// spelling of a pattern (#1108). A qualified name that is not a variant of the
-/// position's type is refused with TRULIC2131. A variant of the position's own
-/// union, and a literal or a comparison over an alias of a number, compile and
-/// run.
+/// spelling of a pattern (#1108, #1130, #1134). A qualified name that is not a
+/// variant of the position's type is refused with TRULIC2131. A variant of the
+/// position's own union or enum, qualified or bare, and a literal or a
+/// comparison over an alias of a number, compile and run.
 /// <para>
 /// The cells are derived from the axes. <see cref="OmissionOf"/> names each
 /// cell the language cannot write, with the reason. A union or enum subject
 /// takes its own variant; a variant of another union there is TRULIC2098, and a
 /// value path there is TRULIC2131, at every position, the <c>Some(…)</c>
-/// payloads included.
+/// payloads and the field of a shape destructure included. A value path is
+/// rooted at a declared example or at a parameter.
 /// </para>
 /// <para>
 /// A refused cell also asserts that the host refuses the emitted program, so
@@ -144,7 +145,12 @@ public sealed class PatternPositionGridTests : IDisposable
         string Other = "",
         bool Intrinsic = false,
         bool ColorColor = false,
-        string Foreign = "Color.Red");
+        string Foreign = "Color.Red")
+    {
+        /// <summary>The variant without its union: a bare name at a payload
+        /// position whose type declares it names that variant.</summary>
+        public string Bare => Variant[(Variant.LastIndexOf('.') + 1)..];
+    }
 
     private static IEnumerable<SubjectKind> Kinds()
     {
@@ -160,6 +166,8 @@ public sealed class PatternPositionGridTests : IDisposable
             "Phase.Open", "Phase.Open", "Phase.Closed", Foreign: "Status.Draft");
         yield return new("Color Color union", "Phase", "Phase", Takes.OwnVariant,
             "Phase.Open", "Phase.Open", "Phase.Closed", ColorColor: true, Foreign: "Status.Draft");
+        yield return new("Color Color local union", "Status", "Status", Takes.OwnVariant,
+            "Status.Draft", "Status.Draft", "Status.Live", ColorColor: true);
         yield return new("alias over a union", "Mode", "Status", Takes.OwnVariant,
             "Status.Draft", "Mode(Status.Draft)", "Mode(Status.Live)");
         yield return new("imported alias over an imported union", "Tint", "Phase", Takes.OwnVariant,
@@ -215,6 +223,8 @@ public sealed class PatternPositionGridTests : IDisposable
         new("Option of an Option", "match {s} {\n    Some(Some({p})) => 1\n    _ => 0\n  }",
             "Option<Option<{t}>>", "{t}", "the pattern position 'Some(…)'", true, "Some(Some({v}))",
             SomePayload),
+        new("shape destructure", "match {s} {\n    Hold { V: {p} } => 1\n    _ => 0\n  }", "Hold", "{t}",
+            "the pattern position 'Hold.V'", true, "Hold { V: {v} }", "field 'V' of 'Hold'"),
     ];
 
     /// <summary>How TRULIC2098 names a variant payload field, and the payload
@@ -223,9 +233,13 @@ public sealed class PatternPositionGridTests : IDisposable
 
     private const string SomePayload = "the payload of match subject '{s}'";
 
+    /// <summary>A value path rooted at a parameter: <c>h</c> is a
+    /// <c>Hold</c>, whose field <c>V</c> has the type of the slot.</summary>
+    private const string ParameterPath = "h.V";
+
     /// <summary>The spellings that name no variant of a type with no variants.</summary>
     private static readonly string[] RefusedSpellings =
-        ["Holder.Sample.Count", "Holder.Sample.Label.length", "Status.Draft"];
+        ["Holder.Sample.Count", "Holder.Sample.Label.length", "Status.Draft", ParameterPath];
 
     /// <summary>The spellings an alias over a number takes, each with a value
     /// it matches and one it does not. A signed literal is a unary node. A
@@ -238,8 +252,10 @@ public sealed class PatternPositionGridTests : IDisposable
         ("-3", "Amount(-3)", "Amount(1)"),
     ];
 
-    /// <summary>The value path a union or enum position refuses.</summary>
+    /// <summary>The value paths a union or enum position refuses.</summary>
     private const string ValuePath = "Holder.Sample.Count";
+
+    private static readonly string[] ValuePaths = [ValuePath, ParameterPath];
 
     private static bool OverAnOption(Position position) =>
         position.ParameterType.StartsWith("Option<", StringComparison.Ordinal);
@@ -255,8 +271,8 @@ public sealed class PatternPositionGridTests : IDisposable
             return "the subject is a union value, and no intrinsic member gives one";
         if (kind.ColorColor && position.Name == "table row")
             return "a table column is a lower-case name";
-        if (kind.ColorColor && position.ParameterType == "Slot")
-            return "the subject's type is Slot, so its name cannot name the union";
+        if (kind.ColorColor && position.ParameterType is "Slot" or "Hold")
+            return "the subject's type is Slot or Hold, so its name cannot name the union";
         return null;
     }
 
@@ -283,7 +299,8 @@ public sealed class PatternPositionGridTests : IDisposable
         foreach (var (position, kind) in Cells().Where(c => c.Kind.Takes == Takes.OwnVariant))
         {
             data.Add(position.Name, kind.Name, kind.Foreign);
-            data.Add(position.Name, kind.Name, ValuePath);
+            foreach (var path in ValuePaths)
+                data.Add(position.Name, kind.Name, path);
         }
         return data;
     }
@@ -294,7 +311,10 @@ public sealed class PatternPositionGridTests : IDisposable
         foreach (var (position, kind) in Cells())
         {
             if (kind.Takes == Takes.OwnVariant)
+            {
                 data.Add(position.Name, kind.Name, kind.Variant);
+                data.Add(position.Name, kind.Name, kind.Bare);
+            }
             else if (kind.Takes == Takes.Literal)
                 foreach (var literal in LiteralSpellings)
                     data.Add(position.Name, kind.Name, literal.Spelling);
@@ -312,12 +332,12 @@ public sealed class PatternPositionGridTests : IDisposable
                        from kind in kinds
                        where OmissionOf(position, kind) is not null
                        select (position.Name, kind.Name)).ToList();
-        Assert.Equal(9 * 17, Positions.Length * kinds.Count);
-        Assert.Equal(16, omitted.Count);
+        Assert.Equal(10 * 18, Positions.Length * kinds.Count);
+        Assert.Equal(25, omitted.Count);
         Assert.Equal(Positions.Length * kinds.Count - omitted.Count, Cells().Count());
-        Assert.Equal(49 * RefusedSpellings.Length, RefusedCells().Count);
-        Assert.Equal(79 * 2, RefusedVariantDomainCells().Count);
-        Assert.Equal(79 + 9 * LiteralSpellings.Length, CleanCells().Count);
+        Assert.Equal(54 * RefusedSpellings.Length, RefusedCells().Count);
+        Assert.Equal(91 * (1 + ValuePaths.Length), RefusedVariantDomainCells().Count);
+        Assert.Equal(91 * 2 + 10 * LiteralSpellings.Length, CleanCells().Count);
     }
 
     [Theory]
@@ -356,7 +376,7 @@ public sealed class PatternPositionGridTests : IDisposable
         var union = kind.MessageType;
 
         string expected;
-        if (spelling == ValuePath)
+        if (ValuePaths.Contains(spelling))
         {
             var described = position.Describes.Replace("{s}", subject, StringComparison.Ordinal);
             var forms = position.AtPayload
@@ -431,6 +451,8 @@ public sealed class PatternPositionGridTests : IDisposable
                 "xs.head")
             : kind.ColorColor ? ($"{kind.Type}: {type}", kind.Type)
             : ($"n: {type}", "n");
+        if (spelling == ParameterPath)
+            parameter += ", h: Hold";
         var body = position.Template
             .Replace("{s}", subject, StringComparison.Ordinal)
             .Replace("{p}", spelling, StringComparison.Ordinal);
@@ -439,6 +461,10 @@ public sealed class PatternPositionGridTests : IDisposable
             union Slot {
               S(V: {{position.SlotType.Replace("{t}", kind.Type, StringComparison.Ordinal)}})
               T
+            }
+
+            shape Hold {
+              V: {{position.SlotType.Replace("{t}", kind.Type, StringComparison.Ordinal)}}
             }
 
             pure F({{parameter}}): Integer{{verifyBlock}}

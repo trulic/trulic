@@ -45,8 +45,15 @@ internal static class ValueHeadedQualifiedNames
     /// </summary>
     private static bool KeepsTheStaticReading(
         QualifiedIdentifierExpr qualified, BoundSite site, ModuleAnalysis analysis) =>
-        KeepsTheStaticReading(
-            qualified.Parts, site.Scope.TryGetValue(qualified.Parts[0], out var type) ? type : null, analysis);
+        KeepsTheStaticReading(qualified.Parts, HeadType(site, qualified.Parts[0]), analysis);
+
+    /// <summary>The declared type of the value <paramref name="head"/> names at
+    /// <paramref name="site"/>, with its type arguments where the site carries
+    /// them.</summary>
+    internal static TypeRef? HeadType(BoundSite site, string head) =>
+        site.Types.TryGetValue(head, out var typed) ? typed
+        : site.Scope.TryGetValue(head, out var name) ? TypeRef.Simple(name)
+        : null;
 
     /// <summary>
     /// The Color Color rule for a path whose head is a value of
@@ -55,16 +62,23 @@ internal static class ValueHeadedQualifiedNames
     /// binder cannot disagree about which reading applies.
     /// </summary>
     internal static bool KeepsTheStaticReading(
-        IReadOnlyList<string> parts, string? headType, ModuleAnalysis analysis) =>
+        IReadOnlyList<string> parts, TypeRef? headType, ModuleAnalysis analysis) =>
         parts.Count >= 2
         && ColorColorCalls.StaticReading(parts[0], parts[1], headType, analysis)
             is ColorColorCalls.StaticMember.Value or ColorColorCalls.StaticMember.Variant;
 
     /// <summary>Whether <paramref name="parts"/> names a variant of the
-    /// head's own union, the variant half of <see cref="ColorColorCalls.StaticReading"/>.</summary>
+    /// head's own union, the variant half of <see cref="ColorColorCalls.StaticReading"/>.
+    /// The value's type is that union, or a type that wraps it, such as
+    /// <c>Status: Option&lt;Status&gt;</c> or <c>Status: List&lt;Status&gt;</c>
+    /// (#1127).</summary>
     internal static bool IsColorColorVariant(
-        IReadOnlyList<string> parts, string? headType, ModuleAnalysis analysis) =>
+        IReadOnlyList<string> parts, TypeRef? headType, ModuleAnalysis analysis) =>
         parts.Count >= 2
-        && headType == parts[0]
-        && analysis.VisibleUnionDeclaresVariant(headType, parts[1]);
+        && headType is not null
+        && NamesOrWraps(headType, parts[0])
+        && analysis.VisibleUnionDeclaresVariant(parts[0], parts[1]);
+
+    private static bool NamesOrWraps(TypeRef type, string name) =>
+        type.Name == name || type.TypeArgs.Any(argument => NamesOrWraps(argument, name));
 }
