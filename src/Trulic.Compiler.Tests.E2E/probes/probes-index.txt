@@ -33,6 +33,9 @@
 1118-a-non-constant-rejects-payload-value
 1127-a-verify-input-of-the-union-at-an-option-of-its-alias
 1138-a-path-through-an-import-qualifier
+1144-an-option-of-integer-at-an-option-of-int32-slot
+1144-an-option-ordered-against-some-of-a-constant
+1144-arithmetic-over-a-type-parameter-entry-field
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias

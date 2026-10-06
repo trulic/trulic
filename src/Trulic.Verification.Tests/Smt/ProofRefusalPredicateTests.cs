@@ -1432,4 +1432,41 @@ pure F(x: Decimal, n: Decimal): Decimal
         Assert.Equal(ProofRefusalPredicate.Kind.ExternTaint, refusal!.RefusalKind);
         Assert.Equal("Lib.Crypto.Hash", refusal.ExternFqn);
     }
+    // ----------------------------------------------------------------------
+    // A rounded division over a map entry's field (#1144 review). The
+    // predicate reads the operand's base through the owner's bound-type
+    // fallback, so the exact whole-number form is the floor it accepts and
+    // every other form refuses for its own reason.
+    // ----------------------------------------------------------------------
+
+    private static string MapDivision(string type, string division) => $$"""
+module Test.MapDivision
+
+pure Thirds(m: Map<String, {{type}}>): {{type}}
+  verify "a third of nine" { (Map<String, {{type}}> { "a": 9 }) == 3 }
+  proof "the sum of thirds is not negative" forall (m) {
+    (m) >= 0
+  }
+{
+  return m.sum(kv => {{division}});
+}
+""";
+
+    [Theory]
+    [InlineData("Integer", "kv.Value / 3 rounded Floor to 0", null)]
+    [InlineData("Integer", "kv.Value / 3 rounded HalfUp to 0",
+        "`rounded HalfUp to 0` over `Integer` is not encoded. Z3's `Int` theory carries the FLOOR division, "
+        + "so `rounded Floor to 0` is the spelling this tier discharges")]
+    [InlineData("Decimal", "kv.Value / 3 rounded Floor to 0",
+        "`rounded Floor to 0` over `Decimal` is not exact under the Decimal→Real encoding")]
+    public void ARoundedDivisionOverAnEntryField_IsJudgedByItsOperandType(
+        string type, string division, string? reason)
+    {
+        var source = MapDivision(type, division);
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code} {d.Message}"));
+        var actual = Check(source)?.Reason;
+        Assert.True(actual == reason, $"The refusal is now: {actual ?? "(none)"}");
+    }
 }

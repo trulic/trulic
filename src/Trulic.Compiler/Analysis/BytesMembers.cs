@@ -214,7 +214,7 @@ public static class BytesMembers
     internal static bool ReceiverIsAByteString(
         AstNode receiver, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
-        var declared = ExpressionTypes.ResolveDeclaredType(receiver, scope, analysis);
+        var declared = ExpressionTypes.TypeNameOf(receiver, scope, analysis);
         return declared is not null && AliasHops(declared, analysis) >= 0;
     }
 

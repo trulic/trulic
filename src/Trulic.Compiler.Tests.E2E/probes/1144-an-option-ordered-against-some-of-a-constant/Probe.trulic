@@ -1,0 +1,16 @@
+module Probe.App
+
+rationale {
+  `let o = Some(x)` is an `Option<Integer>` (#1131). An `Option` is not
+  orderable, but the constant side `Some(5)` has no type, so TRULIC2126
+  declines and the host refuses `<`.
+}
+
+pure Less(x: Integer): Boolean
+  verify "four" {
+    (4) == true
+  }
+{
+  let o = Some(x);
+  return o < Some(5);
+}

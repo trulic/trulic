@@ -79,8 +79,12 @@ public static class AliasMixingAnalyzer
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
-        var left = ExpressionTypes.ResolveDeclaredType(comparison.Left, scope, analysis);
-        var right = ExpressionTypes.ResolveDeclaredType(comparison.Right, scope, analysis);
+        // A list literal and a `Some(…)` take the type of the other operand,
+        // alias and all (#1104), so they mix nothing even where the binder
+        // types them.
+        if (comparison.Left is ListExpr or SomeExpr || comparison.Right is ListExpr or SomeExpr) return;
+        var left = ExpressionTypes.TypeNameOf(comparison.Left, scope, analysis);
+        var right = ExpressionTypes.TypeNameOf(comparison.Right, scope, analysis);
         if (left is null || right is null) return;
         if (string.Equals(left, right, System.StringComparison.Ordinal)) return;
 
@@ -155,7 +159,7 @@ public static class AliasMixingAnalyzer
 
         for (var i = 0; i < call.Arguments.Count; i++)
         {
-            var argType = ExpressionTypes.ResolveDeclaredType(call.Arguments[i], scope, analysis);
+            var argType = ExpressionTypes.TypeNameOf(call.Arguments[i], scope, analysis);
             if (argType is null) continue;
             var param = callee.Params[i];
             var paramType = param.Type.Name;

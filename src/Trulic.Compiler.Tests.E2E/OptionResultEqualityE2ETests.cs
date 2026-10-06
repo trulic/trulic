@@ -358,6 +358,30 @@ public sealed class OptionResultEqualityE2ETests
     }
 
     /// <summary>
+    /// <c>Some(e)</c> of an arithmetic payload lowers at the element type the
+    /// binder gives it, so a <c>let</c> of it compares with <c>Some(4)</c>
+    /// (#1144 review). Over an <c>Int32</c> the host would infer
+    /// <c>Option&lt;int&gt;</c> from the payload.
+    /// </summary>
+    [Theory]
+    [InlineData("Integer")]
+    [InlineData("Int32")]
+    [InlineData("Int64")]
+    [InlineData("Decimal")]
+    public void SomeOfAnArithmeticPayload_BoundByALet_ComparesAndRuns(string type) =>
+        BuiltInHeadE2ETests.AssertEveryRowPasses(2, $$"""
+            module Probe.SomeArithmetic
+
+            pure Same(x: {{type}}): Boolean
+              verify "equal" { (3) == true }
+              verify "different" { (4) == false }
+            {
+              let o = Some(1 + x);
+              return o == Some(4) && Some(4) == o;
+            }
+            """);
+
+    /// <summary>
     /// <c>min</c> and <c>max</c> over a <c>Map</c> give an <c>Option</c> of
     /// an entry, and only a walk names an entry, so the one <c>Some(…)</c> of
     /// an entry is <c>Some(kv)</c> inside a callback. It takes the entry's
