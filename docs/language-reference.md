@@ -2998,6 +2998,10 @@ not by method-style factories:
 - `Option<T>` — `Some(value)` and `None`.
 - `List<T>` — the `[...]` literal (`[a, b, c]`, `[]`). `List.Repeat(item, count)`
   builds a list of `count` copies when the length is a runtime value (§3.12).
+  In a slot with a declared type, the slot gives `T`: a `let` annotation, a
+  parameter, a return type, a verify row value, or the other operand of `==`.
+  So `[None]` is a `List<Option<Integer>>` in such a slot, and
+  `List.Repeat(0, 4)` is a `List<Integer>`.
 - `Result<T, E>` — bodied functions never construct `Result` directly; a `rejects`
   clause and a plain success return produce it (an explicit `Result<...>` return is
   extern-only, `TRULIC2044`). Only an `extern`'s host implementation builds the
