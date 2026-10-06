@@ -1639,15 +1639,17 @@ public static class ExpressionEmitter
                 list.Elements.Select(e => EmitCoerced(e, elementType, typeUntypedNone: true)));
             return $"{EmittedTypeNames.TrulicList}.Of<{elementCs}>({elements})";
         }
-        if (value is CallExpr call
-            && call.Target is QualifiedIdentifierExpr { Parts: ["List", "Repeat"] }
-            && IntrinsicConstructorFor(call) is not null)
+        if (value is CallExpr call && IsListRepeat(call))
         {
             var item = EmitCoerced(call.Arguments[0], elementType, typeUntypedNone: true);
             return $"{EmittedTypeNames.TrulicList}.Repeat<{elementCs}>({item}, {Emit(call.Arguments[1])})";
         }
         return null;
     }
+
+    private static bool IsListRepeat(AstNode node) =>
+        node is CallExpr { Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] } } call
+        && IntrinsicConstructorFor(call) is not null;
 
     /// <summary>
     /// Whether <paramref name="node"/>'s own kind is one that <see cref="Emit"/>
@@ -2426,7 +2428,22 @@ public static class ExpressionEmitter
         && EqualityTarget(other, analysis) is { } otherType
         && EmitSomeAt(some, otherType, analysis) is { } emitted
             ? emitted
-            : EmitOperand(side);
+            : EmitListAt(side, other) ?? EmitOperand(side);
+
+    /// <summary>
+    /// A list literal or <c>List.Repeat</c> operand of an equality, at the list
+    /// type the binder gives the OTHER operand, through the owner every
+    /// declared slot uses (<see cref="EmitListForElement"/>). Null for any
+    /// other operand or when the other type is no list.
+    /// </summary>
+    private static string? EmitListAt(AstNode side, AstNode other) =>
+        (side is ListExpr || IsListRepeat(side))
+        && _typeAnalysis is { } analysis
+        && EqualityTarget(other, analysis) is { } otherType
+        && analysis.ResolveBaseType(otherType) is
+            { Base.Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "List" } }
+            ? EmitCoerced(side, otherType, typeUntypedNone: true)
+            : null;
 
     /// <summary>
     /// <c>Some(…)</c> at an <c>Option</c> type, which may be an alias over one:

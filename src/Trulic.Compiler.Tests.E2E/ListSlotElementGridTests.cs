@@ -99,6 +99,21 @@ public sealed class ListSlotElementGridTests
                   return Length({{list}}) + n;
                 }
                 """,
+            ["verify-expectation"] = (element, list, _) => $$"""
+                pure F(n: Integer): List<{{element}}>
+                  verify "cell" { (0) == {{list}} }
+                {
+                  return {{list}};
+                }
+                """,
+            ["comparison"] = (element, list, length) => $$"""
+                pure F(n: Integer): Boolean
+                  verify "cell" { (0) == true }
+                {
+                  let xs: List<{{element}}> = {{list}};
+                  return {{list}} == xs && xs == {{list}} && xs.length == {{length}} + n;
+                }
+                """,
         };
 
     public static TheoryData<string, string, string> Cells()
@@ -113,7 +128,7 @@ public sealed class ListSlotElementGridTests
 
     [Fact]
     public void TheGrid_CrossesEveryAxis() =>
-        Assert.Equal(5 * 4 * 7, Cells().Count);
+        Assert.Equal(5 * 6 * 7, Cells().Count);
 
     [Theory]
     [MemberData(nameof(Cells))]
