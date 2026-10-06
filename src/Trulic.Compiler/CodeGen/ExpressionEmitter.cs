@@ -1574,19 +1574,22 @@ public static class ExpressionEmitter
     /// types need no conversion.
     /// </summary>
     private static string? EmitOptionPayloadConversion(AstNode value, Analysis.BoundType target) =>
-        SourceTypeOf(value) is { } source
-            ? PayloadConversion(Emit(value), source, target, depth: 0)
+        SourceTypeOf(value) is { } source && PayloadConversion(source, target, depth: 0) is { } convert
+            ? convert(Emit(value))
             : null;
 
-    private static string? PayloadConversion(
-        string value, Analysis.BoundType source, Analysis.BoundType target, int depth)
+    /// <summary>The conversion as a function of the emitted value, decided
+    /// from the types alone, so the value is emitted once and only when a
+    /// conversion applies.</summary>
+    private static Func<string, string>? PayloadConversion(
+        Analysis.BoundType source, Analysis.BoundType target, int depth)
     {
         if (OptionPayloadOf(source) is not { } sourcePayload || OptionPayloadOf(target) is not { } targetPayload)
             return null;
         var name = $"__payload{depth}";
         var inner = NumericPayloadConversion(name, sourcePayload, targetPayload)
-            ?? PayloadConversion(name, sourcePayload, targetPayload, depth + 1);
-        return inner is null ? null : $"({value}).Map({name} => {inner})";
+            ?? PayloadConversion(sourcePayload, targetPayload, depth + 1)?.Invoke(name);
+        return inner is null ? null : value => $"({value}).Map({name} => {inner})";
     }
 
     private static Analysis.BoundType? OptionPayloadOf(Analysis.BoundType type) =>
@@ -2563,12 +2566,7 @@ public static class ExpressionEmitter
             ? null
             : SourceTypeOf(node)
               ?? UnwrappedAliasType(node, analysis)
-              ?? (node switch
-              {
-                  LiteralExpr literal => LiteralType(literal, analysis),
-                  UnaryExpr { Operator: "-", Operand: LiteralExpr negated } => LiteralType(negated, analysis),
-                  _ => null,
-              });
+              ?? (node is LiteralExpr literal ? LiteralType(literal, analysis) : null);
 
     private static Analysis.BoundType? LiteralType(LiteralExpr literal, Analysis.ModuleAnalysis analysis) =>
         Analysis.Binding.ExpressionTypes.ResolveBoundType(
