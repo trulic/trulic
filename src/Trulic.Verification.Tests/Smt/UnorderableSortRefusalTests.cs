@@ -448,9 +448,9 @@ public class UnorderableSortRefusalTests : IDisposable
         var result = Single(run, "ordering");
         Assert.Equal(VerificationState.Refused, result.State);
         Assert.Equal(VerificationFailureReason.RefusedOperator, result.Reason);
-        var sort = aliased && other == "p" ? "a `MaybeInt`" : "an `Option`";
+        // The encoder names the base of an alias, so every cell names `Option`.
         Assert.Equal(
-            $"this tier cannot state `{op}` over {sort}: the sort it encodes carries no ordering",
+            $"this tier cannot state `{op}` over an `Option`: the sort it encodes carries no ordering",
             result.Message);
     }
 

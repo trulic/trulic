@@ -4038,14 +4038,6 @@ public static class ExpressionEmitter
         LiveArms(match).All(a => AlwaysExits(a.Arm.Body));
 
     /// <summary>
-    /// Lowers an if-expression to a C# conditional. Under branch tracking it
-    /// is a decision point like any other (#42): one branch ID, outcome
-    /// 1 = then, 0 = else — matching the if-statement convention — with each
-    /// side's value wrapped in recording. Without this, a row exercising only
-    /// one side would be indistinguishable in the trace fingerprint and the
-    /// untaken side would be invisible to source coverage.
-    /// </summary>
-    /// <summary>
     /// The <c>Option</c> slot the <c>if</c> or <c>match</c> being emitted
     /// fills, set by <see cref="EmitCoerced(AstNode, TypeRef?, bool)"/> for
     /// that one node (#1147). Each branch value then lands at the slot, as the
@@ -4093,6 +4085,14 @@ public static class ExpressionEmitter
         }
     }
 
+    /// <summary>
+    /// Lowers an if-expression to a C# conditional. Under branch tracking it
+    /// is a decision point like any other (#42): one branch ID, outcome
+    /// 1 = then, 0 = else — matching the if-statement convention — with each
+    /// side's value wrapped in recording. Without this, a row exercising only
+    /// one side would be indistinguishable in the trace fingerprint and the
+    /// untaken side would be invisible to source coverage.
+    /// </summary>
     private static string EmitIfExpr(IfExpr ife)
     {
         var slot = TakeBranchSlot();
