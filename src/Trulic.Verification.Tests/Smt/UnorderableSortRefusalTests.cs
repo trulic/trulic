@@ -410,26 +410,33 @@ public class UnorderableSortRefusalTests : IDisposable
 
     /// <summary>
     /// An ordering over two <c>Option</c> values is legal (#1148), and this
-    /// tier encodes no order for an <c>Option</c>. Each operator and each
-    /// operand spelling, in the function body and in a <c>where</c> clause, is
-    /// <c>Refused</c> with the ordering reason: never <c>Verified</c>, and
-    /// never an encoder error. The claim is false, so a tier that encoded the
-    /// ordering wrongly and proved it would read <c>Verified</c> here.
+    /// tier encodes no order for an <c>Option</c>. Each operator, with a
+    /// <c>Some(5)</c>, a <c>None</c> or a typed operand, over an
+    /// <c>Option</c> and over an alias of one, in the function body and in a
+    /// <c>where</c> clause, is <c>Refused</c> with the ordering reason: never
+    /// <c>Verified</c>, and never an encoder error. The claim is false, so a
+    /// tier that encoded the ordering wrongly and proved it would read
+    /// <c>Verified</c> here. A <c>Some</c> or <c>None</c> operand is refused
+    /// by <c>ProofRefusalPredicate</c> and a typed one by the encoder, and the
+    /// two give one message.
     /// </summary>
     [Theory]
     [MemberData(nameof(OptionOrderings))]
-    public void AnOptionOrdering_IsRefusedByTheTier(string op, string other, bool inWhere)
+    public void AnOptionOrdering_IsRefusedByTheTier(string op, string other, bool inWhere, bool aliased)
     {
+        var type = aliased ? "MaybeInt" : "Option<Integer>";
         var comparison = $"o {op} {other}";
         var proof = inWhere
-            ? $"proof \"ordering\" forall (o) where {comparison} {{\n    (o) == false\n  }}"
-            : "proof \"ordering\" forall (o) {\n    (o) == false\n  }";
+            ? $"proof \"ordering\" forall (o, p) where {comparison} {{\n    (o, p) == false\n  }}"
+            : "proof \"ordering\" forall (o, p) {\n    (o, p) == false\n  }";
         var run = Run($$"""
             module Test.Ordering
 
-            pure Cmp(o: Option<Integer>): Boolean
+            type MaybeInt: Option<Integer>
+
+            pure Cmp(o: {{type}}, p: {{type}}): Boolean
               verify "none" {
-                (None) == {{(inWhere || NoneHolds(op, other == "None") ? "true" : "false")}}
+                (None, None) == {{(inWhere || NoneHolds(op, other != "Some(5)") ? "true" : "false")}}
               }
               {{proof}}
             {
@@ -441,11 +448,15 @@ public class UnorderableSortRefusalTests : IDisposable
         var result = Single(run, "ordering");
         Assert.Equal(VerificationState.Refused, result.State);
         Assert.Equal(VerificationFailureReason.RefusedOperator, result.Reason);
-        Assert.Contains("`Option`", result.Message, StringComparison.Ordinal);
+        var sort = aliased && other == "p" ? "a `MaybeInt`" : "an `Option`";
+        Assert.Equal(
+            $"this tier cannot state `{op}` over {sort}: the sort it encodes carries no ordering",
+            result.Message);
     }
 
-    /// <summary>Whether <c>None op other</c> holds: <c>None</c> is below every
-    /// <c>Some</c> and equal to <c>None</c>.</summary>
+    /// <summary>Whether <c>None op other</c> holds when the other side is
+    /// <c>None</c> or not: <c>None</c> is below every <c>Some</c> and equal to
+    /// <c>None</c>.</summary>
     private static bool NoneHolds(string op, bool otherIsNone) => op switch
     {
         "<" => !otherIsNone,
@@ -454,13 +465,14 @@ public class UnorderableSortRefusalTests : IDisposable
         _ => otherIsNone,
     };
 
-    public static TheoryData<string, string, bool> OptionOrderings()
+    public static TheoryData<string, string, bool, bool> OptionOrderings()
     {
-        var data = new TheoryData<string, string, bool>();
+        var data = new TheoryData<string, string, bool, bool>();
         foreach (var op in new[] { "<", "<=", ">", ">=" })
-            foreach (var other in new[] { "Some(5)", "None" })
+            foreach (var other in new[] { "Some(5)", "None", "p" })
                 foreach (var inWhere in new[] { false, true })
-                    data.Add(op, other, inWhere);
+                    foreach (var aliased in new[] { false, true })
+                        data.Add(op, other, inWhere, aliased);
         return data;
     }
 

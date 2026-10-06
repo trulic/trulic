@@ -134,6 +134,7 @@ internal static class MatchArmSubsumption
     {
         var sawTrue = false;
         var sawFalse = false;
+        List<AstNode>? optionPatterns = null;
         for (var i = 0; i < match.Arms.Count; i++)
         {
             var arm = match.Arms[i];
@@ -144,6 +145,15 @@ internal static class MatchArmSubsumption
 
             if (ExpressionTypes.IsWildcard(arm.Pattern))
                 return i;
+
+            // Option arms that close the Option layer by layer close the match,
+            // as the host switch sees, so a later arm is unreachable there.
+            if (arm.Pattern is SomeExpr or NoneExpr)
+            {
+                (optionPatterns ??= []).Add(arm.Pattern);
+                if (ClosesOptionLayers(optionPatterns, top: true))
+                    return i;
+            }
 
             if (subjectIsBoolean && arm.Pattern is LiteralExpr { Kind: LiteralKind.Boolean } lit)
             {
@@ -418,7 +428,7 @@ internal static class MatchArmSubsumption
                 case SomeExpr { Value: IdentifierExpr }:
                     _totalSome = true;
                     break;
-                case SomeExpr { Value: SomeExpr or NoneExpr or ConstructExpr }:
+                case SomeExpr { Value: SomeExpr or NoneExpr or ConstructExpr { OptionAliasWrap: true } }:
                     HasNestedOption = true;
                     break;
                 case NoneExpr:
@@ -721,10 +731,10 @@ internal static class MatchArmSubsumption
         var payloads = new List<AstNode>();
         foreach (var written in patterns)
         {
-            // `A { Value: p }` is the alias wrap the rewriter writes; a field
-            // pattern leaves every other field open, so it matches what `p` does.
+            // The rewriter marks the `Value` wrap of an alias over an Option;
+            // a variant or shape destructure is never peeled.
             var pattern = written;
-            while (!top && pattern is ConstructExpr { Assignments: [{ Path: ["Value"] } wrapped] })
+            while (!top && pattern is ConstructExpr { OptionAliasWrap: true, Assignments: [{ Path: ["Value"] } wrapped] })
                 pattern = wrapped.Value;
             switch (pattern)
             {

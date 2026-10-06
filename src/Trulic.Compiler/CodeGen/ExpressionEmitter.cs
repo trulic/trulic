@@ -257,9 +257,10 @@ public static class ExpressionEmitter
     /// target-typed instead, preserving exactly the typing the
     /// uninstrumented expression had.
     /// </summary>
-    private static string EmitRecordedOutcome(int branchId, int outcomeId, AstNode body)
+    private static string EmitRecordedOutcome(
+        int branchId, int outcomeId, AstNode body, Analysis.BoundType? slot = null)
     {
-        var emitted = Emit(body);
+        var emitted = EmitBranchValue(body, slot);
         if (!_emitBranchTracking) return emitted;
         // Belt and braces: the AST predicate catches composite typeless
         // shapes (an if-expression whose both sides are None), the emitted-
@@ -1474,7 +1475,8 @@ public static class ExpressionEmitter
         }
         if (targetType is not null
             && _typeAnalysis?.BindType(targetType) is { } payloadSlot
-            && EmitOptionPayloadConversion(value, payloadSlot) is { } payloadConverted)
+            && (EmitOptionPayloadConversion(value, payloadSlot) ?? EmitBranchesAtSlot(value, payloadSlot))
+                is { } payloadConverted)
         {
             return payloadConverted;
         }
@@ -1537,8 +1539,11 @@ public static class ExpressionEmitter
     {
         if (IsListBuilder(value) && EmitListAtSlot(value, target) is { } list)
             return list;
-        if (EmitOptionPayloadConversion(value, target) is { } payloadConverted)
+        if ((EmitOptionPayloadConversion(value, target) ?? EmitBranchesAtSlot(value, target))
+            is { } payloadConverted)
+        {
             return payloadConverted;
+        }
         if (_typeAnalysis is { } analysis
             && SourceTypeOf(value) is { } source
             && analysis.ConversionFrom(source, target) is { } conversion
@@ -2709,9 +2714,14 @@ public static class ExpressionEmitter
         {
             return null;
         }
+        // A payload of another number converts as an `Option` payload does at a
+        // slot (#1147): `Some(n)` over an `Integer` in a `List<Option<Int32>>`.
         var payload = some.Value is SomeExpr inner && EmitSomeAt(inner, element, analysis) is { } nested
             ? nested
-            : EmitCoerced(some.Value, element, typeUntypedNone: true);
+            : SourceTypeOf(some.Value) is { } payloadType
+              && NumericPayloadConversion("", payloadType, element) is not null
+                ? NumericPayloadConversion(Emit(some.Value), payloadType, element)!
+                : EmitCoerced(some.Value, element, typeUntypedNone: true);
         var converted =
             $"{EmittedTypeNames.Option}.Some<{CommonEmitter.ResolveBoundType(element, BoundTypeNamespace)}>({payload})";
         for (var i = resolved.AliasPath.Count - 2; i >= 0; i--)
@@ -4035,10 +4045,59 @@ public static class ExpressionEmitter
     /// one side would be indistinguishable in the trace fingerprint and the
     /// untaken side would be invisible to source coverage.
     /// </summary>
+    /// <summary>
+    /// The <c>Option</c> slot the <c>if</c> or <c>match</c> being emitted
+    /// fills, set by <see cref="EmitCoerced(AstNode, TypeRef?, bool)"/> for
+    /// that one node (#1147). Each branch value then lands at the slot, as the
+    /// value would without the branch; the condition and the subject do not.
+    /// </summary>
+    [System.ThreadStatic]
+    private static Analysis.BoundType? _branchSlot;
+
+    /// <summary>Takes the pending branch slot, so no nested node reads it.</summary>
+    private static Analysis.BoundType? TakeBranchSlot()
+    {
+        var slot = _branchSlot;
+        _branchSlot = null;
+        return slot;
+    }
+
+    /// <summary>A branch value, at the branch slot when there is one.</summary>
+    private static string EmitBranchValue(AstNode body, Analysis.BoundType? slot) =>
+        slot is null
+            ? Emit(body)
+            : EmitCoerced(body is ExprStatement { Expression: var inner } ? inner : body, slot);
+
+    /// <summary>
+    /// An <c>if</c> or <c>match</c> value at an <c>Option</c> slot: each
+    /// branch takes the slot, so a branch of another payload number converts
+    /// and a <c>None</c> branch takes the slot's type. Null for any other
+    /// value or slot.
+    /// </summary>
+    private static string? EmitBranchesAtSlot(AstNode value, Analysis.BoundType target)
+    {
+        if (value is not (IfExpr or MatchExpr)
+            || OptionPayloadOf(target) is null
+            || SourceTypeOf(value) is { } source && Analysis.ModuleAnalysis.SameType(source, target))
+        {
+            return null;
+        }
+        _branchSlot = target;
+        try
+        {
+            return Emit(value);
+        }
+        finally
+        {
+            _branchSlot = null;
+        }
+    }
+
     private static string EmitIfExpr(IfExpr ife)
     {
+        var slot = TakeBranchSlot();
         if (!_emitBranchTracking)
-            return $"({Emit(ife.Condition)} ? {Emit(ife.ThenBranch)} : {Emit(ife.ElseBranch)})";
+            return $"({Emit(ife.Condition)} ? {EmitBranchValue(ife.ThenBranch, slot)} : {EmitBranchValue(ife.ElseBranch, slot)})";
 
         // Allocated before emitting children so nested decisions get larger
         // IDs, same as the if-statement and match lowerings.
@@ -4049,13 +4108,14 @@ public static class ExpressionEmitter
             new BranchOutcome(0, ife.ElseBranch.Location, ife.ElseBranch.End),
         ]));
         var condition = Emit(ife.Condition);
-        var thenValue = EmitRecordedOutcome(branchId, 1, ife.ThenBranch);
-        var elseValue = EmitRecordedOutcome(branchId, 0, ife.ElseBranch);
+        var thenValue = EmitRecordedOutcome(branchId, 1, ife.ThenBranch, slot);
+        var elseValue = EmitRecordedOutcome(branchId, 0, ife.ElseBranch, slot);
         return $"({condition} ? {thenValue} : {elseValue})";
     }
 
     private static string EmitMatch(MatchExpr match)
     {
+        var slot = TakeBranchSlot();
         // #42 branch instrumentation: one branch ID per match, outcome =
         // arm index. Allocated before subject emission so nested
         // branching inside the subject gets larger IDs in walker order.
@@ -4073,7 +4133,7 @@ public static class ExpressionEmitter
             var guard = hasGuard ? $" when {EmitGuard(arm.Guard!)}" : "";
             // Inject recording inline via WithBranch<T> so the switch
             // expression's type inference still works on the arm result.
-            var recordedBody = EmitRecordedOutcome(matchBranchId, armIndex, arm.Body);
+            var recordedBody = EmitRecordedOutcome(matchBranchId, armIndex, arm.Body, slot);
             sb.AppendLine($"            {pattern}{guard} => {recordedBody},");
         }
         // Only synthesise the non-exhaustive fallback when the emitted arms do

@@ -683,6 +683,24 @@ public static class NumericNarrowingAnalyzer
             case ListExpr list when !ctx.DirectListTargets.Contains(list):
                 ReportUntargetedListConflict(list, ctx);
                 break;
+            case WithExpr with
+                when ctx.Analysis is { } withAnalysis
+                     && Binding.ExpressionTypes.TypeNameOf(with.Base, ctx.ScopeAt(with), withAnalysis) is { } baseName
+                     && FieldsOf(baseName, ctx) is { } withFields:
+            {
+                // A `with` update writes a field slot of the base's type, as a
+                // construction field does (#1147).
+                foreach (var assignment in with.Assignments.OfType<FieldAssignment>())
+                {
+                    if (assignment.Path.Count == 1
+                        && withFields.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field
+                        && ctx.TypeScope.MemberTypeMeansTheSame(baseName, field.Type.Name))
+                    {
+                        CheckValue(assignment.Value, field.Type, ctx, $"field '{field.Name}' of '{baseName}'");
+                    }
+                }
+                break;
+            }
             case ConstructExpr construct:
             {
                 // A projection's `init { … }` parses to a ConstructExpr over the
@@ -1260,11 +1278,26 @@ public static class NumericNarrowingAnalyzer
         AstNode value, TypeRef requiredType, Context ctx, string? source)
     {
         var scopes = Scopes.At(value, ctx);
+        if (ctx.Analysis!.BindType(requiredType) is not { } slotType)
+            return;
+        var where = source is null ? "here" : $"here by {source}";
         if (Binding.ExpressionTypes.ResolveBoundType(
                 Unwrap(value), scopes.Scope, scopes.Types, scopes.BoundTypes, ctx.Analysis!, scopes.Binders)
-            is not { } valueType
-            || ctx.Analysis!.BindType(requiredType) is not { } slotType)
+            is not { } valueType)
         {
+            // A `Some` of a constant has no type of its own: its constant takes
+            // the payload slot's type, by the rule a bare constant follows.
+            if (Unwrap(value) is SomeExpr some
+                && ConstantPayloadMismatch(some, slotType, scopes, ctx) is { } mismatch)
+            {
+                ctx.Diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.ScalarSlotTypeMismatch,
+                    $"`{CodeGen.TrulicExpressionFormatter.Format(some)}` cannot fill the "
+                    + $"`{slotType.Type.Format()}` slot required {where}: "
+                    + ScalarSlotFit.PayloadRemedy(mismatch.ValueBase, mismatch.SlotBase) + ".",
+                    DiagnosticSeverity.Error,
+                    value.Location));
+            }
             return;
         }
         var valuePayload = valueType;
@@ -1283,7 +1316,6 @@ public static class NumericNarrowingAnalyzer
             return;
         }
 
-        var where = source is null ? "here" : $"here by {source}";
         ctx.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.ScalarSlotTypeMismatch,
             $"{ScalarSlotFit.DescribeCapitalised(valueType.Type.Format())} cannot fill the "
@@ -1291,6 +1323,31 @@ public static class NumericNarrowingAnalyzer
             + ScalarSlotFit.PayloadRemedy(valueBase, slotBase) + ".",
             DiagnosticSeverity.Error,
             value.Location));
+    }
+
+    /// <summary>
+    /// The constant inside <c>Some</c> layers that does not spell its payload
+    /// slot (#1147): <c>Some(1.5)</c> at an <c>Option&lt;Int32&gt;</c> slot.
+    /// A layer that holds a typed value, or a slot that is no built-in scalar,
+    /// declines.
+    /// </summary>
+    private static (string ValueBase, string SlotBase)? ConstantPayloadMismatch(
+        SomeExpr some, BoundType slot, Scopes scopes, Context ctx)
+    {
+        if (OptionPayload(slot) is not { } payload)
+            return null;
+        if (some.Value is SomeExpr inner)
+            return ConstantPayloadMismatch(inner, payload, scopes, ctx);
+        if (!IsConstant(some.Value)
+            || payload is not { Identity: BoundTypeIdentity.BuiltIn { Name: var slotBase }, TypeArguments.Count: 0 }
+            || !IsTheBuiltInItself(slotBase, ctx)
+            || TargetTypesToItsSlot(some.Value, slotBase))
+        {
+            return null;
+        }
+        return ValueType(some.Value, scopes, ctx) is { } valueBase && ScalarSlotFit.Governs(valueBase, slotBase)
+            ? (valueBase, slotBase)
+            : null;
     }
 
     private static BoundType? OptionPayload(BoundType type) =>

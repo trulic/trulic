@@ -2773,7 +2773,7 @@ internal static class UfcsRewriter
         {
             Assignments = ctor.Assignments
                 .Select(a => a.Path.Count == 1
-                             && (a.Value is ConstructExpr or CallExpr or SomeExpr or QualifiedIdentifierExpr
+                             && (a.Value is ConstructExpr or CallExpr or SomeExpr or NoneExpr or QualifiedIdentifierExpr
                                  || PatternNeedsPrimitiveSubject(a.Value))
                              && analysis.MemberTypeOf(aggregate, a.Path[0]) is { } fieldType
                     ? a with { Value = QualifySubPattern(a.Value, fieldType) }
@@ -2883,12 +2883,13 @@ internal static class UfcsRewriter
         // C# path writes it; analysis reads the payload as the author wrote it.
         if (!_csharpEmissionPath)
             return qualified;
+        var overOption = resolved.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" };
         for (var i = resolved.AliasPath.Count - 2; i >= 0; i--)
         {
             qualified = new ConstructExpr(
                 resolved.AliasPath[i].Type,
                 [new FieldAssignment(["Value"], qualified, subPattern.Location)],
-                subPattern.Location) { End = subPattern.End };
+                subPattern.Location) { End = subPattern.End, OptionAliasWrap = overOption };
         }
         return qualified;
     }

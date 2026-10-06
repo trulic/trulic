@@ -43,6 +43,24 @@ internal static class ClaimRowComparison
         return AliasMixingAnalyzer.OwnsDistinctAliasComparison(left, right, analysis);
     }
 
+    /// <summary>
+    /// The declared types of the names <see cref="Scope"/> binds, the row
+    /// subject's whole success type included, so a rule that needs a type's
+    /// arguments (an <c>Option</c> payload) reads them.
+    /// </summary>
+    public static Dictionary<string, TypeRef> Types(
+        TypeRef success,
+        IReadOnlyList<ForallBinding> bindings,
+        FunctionDecl owner,
+        ClaimKind? kind)
+    {
+        var types = kind is { } claim
+            ? ExpressionRootEnumerator.ClaimScope(bindings, owner, claim).Types
+            : new Dictionary<string, TypeRef>(System.StringComparer.Ordinal);
+        types[SubjectBinding] = success;
+        return types;
+    }
+
     public static Dictionary<string, string> Scope(
         string success,
         IReadOnlyList<ForallBinding> bindings,

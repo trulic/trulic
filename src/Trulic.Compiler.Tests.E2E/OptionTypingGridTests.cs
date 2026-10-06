@@ -72,6 +72,73 @@ public sealed class OptionTypingGridTests
     private static readonly Dictionary<string, (Func<string, string, string> Body, Func<string, string, string> Input)> Positions =
         new(StringComparer.Ordinal)
         {
+            ["if"] = ((s, value) => $$"""
+                pure F(h: H): {{s}}
+                @ROWS@
+                {
+                  return if (h.X == h.X) { {{value}} } else { None };
+                }
+                """, (example, _) => $"H.{example}"),
+            ["match"] = ((s, value) => $$"""
+                pure F(h: H): {{s}}
+                @ROWS@
+                {
+                  return match h.X == h.X {
+                    true => {{value}}
+                    false => None
+                  };
+                }
+                """, (example, _) => $"H.{example}"),
+            ["list"] = ((s, value) => $$"""
+                pure F(h: H): List<{{s}}>
+                @ROWS@
+                {
+                  return [{{value}}];
+                }
+                """, (example, _) => $"H.{example}"),
+            ["with"] = ((s, value) => $$"""
+                shape G {
+                  O: {{s}}
+                }
+
+                pure F(h: H): {{s}}
+                @ROWS@
+                {
+                  let g = G { O: None };
+                  let changed = g with { O: {{value}} };
+                  return changed.O;
+                }
+                """, (example, _) => $"H.{example}"),
+            // The example of a shape is built when the shape is first read, so an
+            // overflow there fails that shape's initialiser. The `Big` example
+            // has a shape of its own, so it cannot fail the other rows.
+            ["example"] = ((s, value) => $$"""
+                shape G {
+                  O: {{s}}
+
+                  example Small {
+                    O: {{value.Replace("h.", "H.Small.", StringComparison.Ordinal)}}
+                  }
+
+                  example Empty {
+                    O: {{value.Replace("h.", "H.Empty.", StringComparison.Ordinal)}}
+                  }
+                }
+
+                shape GBig {
+                  O: {{s}}
+
+                  example Big {
+                    O: {{value.Replace("h.", "H.Big.", StringComparison.Ordinal)}}
+                  }
+                }
+
+                pure F(o: {{s}}): {{s}}
+                @ROWS@
+                {
+                  return o;
+                }
+                """, (example, _) => example == "Big" ? "GBig.Big.O" : $"G.{example}.O"),
             ["let"] = ((s, value) => $$"""
                 pure F(h: H): {{s}}
                 @ROWS@
@@ -145,11 +212,12 @@ public sealed class OptionTypingGridTests
         var (body, input) = Positions[position];
         var s = $"Option<{slot}>";
         var read = spelling == "value" ? "h.O" : "Some(h.X)";
+        Func<string, string> wrap = position == "list" ? e => $"[{e}]" : e => e;
         var rows = $$"""
-              verify "small" { ({{input("Small", spelling)}}) == Some(7) }
-              verify "big" { ({{input("Big", spelling)}}) == {{(CheckedNarrowings.Contains(pair) ? "None" : $"Some({big})")}} }
-              verify "empty" { ({{input("Empty", spelling)}}) == {{(spelling == "value" ? "None" : "Some(0)")}} }
-              verify "wrong" { ({{input("Small", spelling)}}) == Some(8) }
+              verify "small" { ({{input("Small", spelling)}}) == {{wrap("Some(7)")}} }
+              verify "big" { ({{input("Big", spelling)}}) == {{wrap(CheckedNarrowings.Contains(pair) ? "None" : $"Some({big})")}} }
+              verify "empty" { ({{input("Empty", spelling)}}) == {{wrap(spelling == "value" ? "None" : "Some(0)")}} }
+              verify "wrong" { ({{input("Small", spelling)}}) == {{wrap("Some(8)")}} }
             """;
         var module = $$"""
             module Probe.OptionSlot
@@ -179,17 +247,20 @@ public sealed class OptionTypingGridTests
 
         if (RefusedNarrowings.Contains(pair))
         {
-            // A verify row is a slot of its own, so each of the four rows is refused.
-            var slots = position == "verify-row" ? 4 : 1;
+            // A verify row is a slot of its own, so each of the four rows is
+            // refused, and so is each of the three examples.
+            var slots = position switch { "verify-row" => 4, "example" => 3, _ => 1 };
             Assert.Equal(
                 Enumerable.Repeat(DiagnosticCodes.ScalarSlotTypeMismatch, slots),
                 AnalysisErrors([module]).Select(d => d.Code));
             return;
         }
 
-        var bigResult = CheckedNarrowings.Contains(pair)
-            ? "big: Unverified Arithmetic operation resulted in an overflow."
-            : "big: Pass";
+        var bigResult = !CheckedNarrowings.Contains(pair)
+            ? "big: Pass"
+            : position == "example"
+                ? "big: Unverified The type initializer for 'Probe.OptionSlot.GBig' threw an exception."
+                : "big: Unverified Arithmetic operation resulted in an overflow.";
         Assert.Equal(["small: Pass", bigResult, "empty: Pass", "wrong: Fail"], RunRows([module]));
     }
 
@@ -366,6 +437,7 @@ public sealed class OptionTypingGridTests
         data.Add("Option<List<Integer>>", "Option<List<Integer>>", "typed-typed");
         data.Add("Option<Integer>", "Option<Int32>", "typed-typed");
         data.Add("Option<Integer>", "Integer", "typed-typed");
+        data.Add("Integer", "Option<Integer>", "typed-typed");
         return data;
     }
 
@@ -397,6 +469,106 @@ public sealed class OptionTypingGridTests
             pure F({{parameters}}): Boolean
             {
               return {{comparison}};
+            }
+            """;
+        Assert.Equal([DiagnosticCodes.NonScalarRelationalOperand], AnalysisErrors([module]).Select(d => d.Code));
+    }
+
+    /// <summary>
+    /// A <c>Some</c> or <c>None</c> with no type of its own takes the other
+    /// operand's type only when its payload fits it, and only beside an
+    /// <c>Option</c>. Each other spelling is <c>TRULIC2126</c>, on either side.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(RefusedConstantOrderings))]
+    public void AConstantOperandThatDoesNotFit_IsRefused(string left, string right)
+    {
+        var module = $$"""
+            module Probe.OptionOrder
+
+            pure F(a: Option<Integer>, n: Integer): Boolean
+            {
+              return {{left}} < {{right}};
+            }
+            """;
+        Assert.Equal([DiagnosticCodes.NonScalarRelationalOperand], AnalysisErrors([module]).Select(d => d.Code));
+    }
+
+    public static TheoryData<string, string> RefusedConstantOrderings()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var (typed, constant) in new[]
+                 {
+                     ("a", "Some(\"x\")"), ("a", "Some(1.5)"), ("a", "Some(true)"), ("a", "Some(Some(1))"),
+                     ("n", "Some(1)"), ("n", "None"),
+                 })
+        {
+            data.Add(typed, constant);
+            data.Add(constant, typed);
+        }
+        data.Add("None", "None");
+        data.Add("Some(None)", "None");
+        data.Add("None", "Some(None)");
+        data.Add("Some(1)", "Some(1.5)");
+        return data;
+    }
+
+    /// <summary>Constants that fit the other operand still order, on either
+    /// side.</summary>
+    [Theory]
+    [InlineData("a < Some(-1)", "false")]
+    [InlineData("Some(-1) < a", "true")]
+    [InlineData("Some(Some(1)) < b", "false")]
+    [InlineData("b < Some(None)", "false")]
+    [InlineData("Some(1) < Some(2)", "true")]
+    [InlineData("None < Some(2)", "true")]
+    public void AConstantOperandThatFits_Orders(string comparison, string expected)
+    {
+        var module = $$"""
+            module Probe.OptionOrder
+
+            pure F(a: Option<Integer>, b: Option<Option<Integer>>): Boolean
+              verify "row" { (Some(0), Some(None)) == {{expected}} }
+              verify "wrong" { (Some(0), Some(None)) == {{(expected == "true" ? "false" : "true")}} }
+            {
+              return {{comparison}};
+            }
+            """;
+        Assert.Equal(["row: Pass", "wrong: Fail"], RunRows([module]));
+    }
+
+    /// <summary>
+    /// A verify row that orders its result reads the whole result type, so an
+    /// <c>Option</c> row follows the rule a body comparison follows.
+    /// </summary>
+    [Fact]
+    public void AnOrderingRow_OverAnOptionResult_Orders()
+    {
+        var module = """
+            module Probe.OptionOrder
+
+            pure Next(n: Integer): Option<Integer>
+              verify "row" { (1) < Next(2) }
+              verify "none" { (0) > None }
+            {
+              return Some(n);
+            }
+            """;
+        Assert.Equal(["row: Pass", "none: Pass"], RunRows([module]));
+    }
+
+    /// <summary>The same row over an <c>Option</c> of a payload with no order
+    /// is refused.</summary>
+    [Fact]
+    public void AnOrderingRow_OverAnOptionOfAPayloadWithNoOrder_IsRefused()
+    {
+        var module = """
+            module Probe.OptionOrder
+
+            pure Keep(o: Option<Bytes>): Option<Bytes>
+              verify "row" { (None) <= None }
+            {
+              return o;
             }
             """;
         Assert.Equal([DiagnosticCodes.NonScalarRelationalOperand], AnalysisErrors([module]).Select(d => d.Code));
@@ -523,6 +695,198 @@ public sealed class OptionTypingGridTests
             RunRows([module]));
     }
 
+    /// <summary>
+    /// An <c>Option</c> arm set that does not close the subject keeps the
+    /// fallback: a missing variant, a variant destructure whose field is named
+    /// <c>Value</c> (the shape of the alias wrap, which closure must not read
+    /// through), and a nested set without <c>Some(None)</c>. The row that no
+    /// arm matches reports the fallback's message, never the host's
+    /// "Non-exhaustive switch expression".
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(IncompleteCells))]
+    public void AnIncompleteOptionArmSet_KeepsTheFallback(string subject, string form)
+    {
+        var (type, nested) = IncompleteSubjects[subject];
+        string Wrap(string payload) => nested ? $"Some(Some({payload}))" : $"Some({payload})";
+        var (arms, matched, unmatched) = form switch
+        {
+            "missing-variant" => (
+                $"{Wrap("U.A { Value: v }")} => v\n    None => 0",
+                Wrap("U.A(4)"),
+                Wrap("U.C")),
+            "value-field" => (
+                $"{Wrap("U.A { Value: v }")} => v\n    {Wrap("U.C")} => 0\n    None => 0",
+                Wrap("U.A(4)"),
+                Wrap("U.B(3)")),
+            _ => (
+                "Some(Some(_)) => 4\n    None => 0",
+                Wrap("U.A(4)"),
+                "Some(None)"),
+        };
+        if (nested && form != "missing-inner-none")
+            arms += "\n    Some(None) => 0";
+        var module = $$"""
+            module Probe.OptionAlias
+
+            union U {
+              A(Value: Integer)
+              B(Value: Integer)
+              C
+            }
+
+            type MU: Option<U>
+
+            pure F(m: {{type}}): Integer
+              verify "matched" { ({{matched}}) == 4 }
+              verify "unmatched" { ({{unmatched}}) == 0 }
+            {
+              return match m {
+                {{arms.Replace("\n", "\n    ", StringComparison.Ordinal)}}
+              };
+            }
+            """;
+        Assert.Equal(["matched: Pass", "unmatched: Unverified Non-exhaustive match"], RunRows([module]));
+    }
+
+    private static readonly Dictionary<string, (string Type, bool Nested)> IncompleteSubjects =
+        new(StringComparer.Ordinal)
+        {
+            ["option"] = ("Option<U>", false),
+            ["alias"] = ("MU", false),
+            ["nested"] = ("Option<Option<U>>", true),
+            ["alias-in-payload"] = ("Option<MU>", true),
+        };
+
+    public static TheoryData<string, string> IncompleteCells()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var (subject, (_, nested)) in IncompleteSubjects)
+        {
+            data.Add(subject, "missing-variant");
+            data.Add(subject, "value-field");
+            if (nested)
+                data.Add(subject, "missing-inner-none");
+        }
+        return data;
+    }
+
+    /// <summary>
+    /// A wildcard after a closed nested set is unreachable. Analysis says so
+    /// (TRULIC2049, a warning), and the emitter drops the arm, so the host
+    /// never sees it.
+    /// </summary>
+    [Fact]
+    public void AWildcardAfterAClosedNestedSet_IsUnreachable()
+    {
+        var module = """
+            module Probe.OptionAlias
+
+            pure F(m: Option<Option<Integer>>): Integer
+              verify "some" { (Some(Some(4))) == 4 }
+              verify "inner" { (Some(None)) == 1 }
+              verify "none" { (None) == 0 }
+            {
+              return match m {
+                Some(Some(x)) => x
+                Some(None) => 1
+                None => 0
+                _ => 9
+              };
+            }
+            """;
+        var warning = Assert.Single(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(module)]).Diagnostics,
+            d => d.Code == DiagnosticCodes.UnreachableMatchArm);
+        Assert.Equal(
+            "Match arm 4 is unreachable because arms 1-3 already cover every Option value",
+            warning.Message);
+        Assert.Equal(["some: Pass", "inner: Pass", "none: Pass"], RunRows([module]));
+    }
+
+    /// <summary>A <c>Some</c> or <c>None</c> pattern on a field typed by an
+    /// alias of an <c>Option</c>, inside a shape destructure, tests the
+    /// <c>Option</c> the alias wraps.</summary>
+    [Fact]
+    public void AnOptionPatternOnAnAliasTypedField_MatchesTheBaseOption()
+    {
+        var module = """
+            module Probe.OptionAlias
+
+            type M: Option<Integer>
+
+            shape H {
+              O: M
+
+              example Five {
+                O: Some(5)
+              }
+
+              example Empty {
+                O: None
+              }
+            }
+
+            pure F(h: H): Integer
+              verify "some" { (H.Five) == 5 }
+              verify "none" { (H.Empty) == 0 }
+              verify "wrong" { (H.Five) == 0 }
+            {
+              return match h {
+                H { O: Some(v) } => v
+                H { O: None } => 0
+                _ => 9
+              };
+            }
+            """;
+        Assert.Equal(["some: Pass", "none: Pass", "wrong: Fail"], RunRows([module]));
+    }
+
+    /// <summary>
+    /// A <c>Some</c> of a constant that does not spell its payload slot is
+    /// <c>TRULIC2115</c>, one layer down or two.
+    /// </summary>
+    [Theory]
+    [InlineData("Option<Int32>", "Some(1.5)", "a `Decimal` payload would lose its fraction in an `Int32` payload, and only a whole-number payload narrows with a check. Declare the payload as an `Int32`, or widen the slot")]
+    [InlineData("Option<Option<Int32>>", "Some(Some(1.5))", "a `Decimal` payload would lose its fraction in an `Int32` payload, and only a whole-number payload narrows with a check. Declare the payload as an `Int32`, or widen the slot")]
+    [InlineData("Option<Int32>", "Some(\"x\")", "a `String` is not an `Int32`, and this language defines no conversion between them")]
+    public void AConstantPayloadThatDoesNotSpellItsSlot_IsRefused(string slot, string value, string remedy)
+    {
+        var module = $$"""
+            module Probe.OptionSlot
+
+            pure F(n: Integer): {{slot}}
+            {
+              return {{value}};
+            }
+            """;
+        var diagnostic = Assert.Single(AnalysisErrors([module]));
+        Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, diagnostic.Code);
+        Assert.Equal($"`{value}` cannot fill the `{slot}` slot required here: {remedy}.", diagnostic.Message);
+    }
+
+    /// <summary>A <c>Some</c> of a constant that spells its payload slot still
+    /// target-types.</summary>
+    [Theory]
+    [InlineData("Option<Int32>", "Some(-4)", "Some(-4)")]
+    [InlineData("Option<Decimal>", "Some(4)", "Some(4.0)")]
+    [InlineData("Option<Option<Int32>>", "Some(Some(4))", "Some(Some(4))")]
+    [InlineData("Option<Date>", "Some(\"2026-01-01\")", "Some(\"2026-01-01\")")]
+    public void AConstantPayloadThatSpellsItsSlot_TargetTypes(string slot, string value, string expected)
+    {
+        var module = $$"""
+            module Probe.OptionSlot
+
+            pure F(n: Integer): {{slot}}
+              verify "row" { (0) == {{expected}} }
+              verify "wrong" { (0) == None }
+            {
+              return {{value}};
+            }
+            """;
+        Assert.Equal(["row: Pass", "wrong: Fail"], RunRows([module]));
+    }
+
     // ---------------------------------------------------------------------
     // The axes.
     // ---------------------------------------------------------------------
@@ -544,9 +908,9 @@ public sealed class OptionTypingGridTests
             CommonEmitter.HostMappedScalarNames.Order(StringComparer.Ordinal).ToList(),
             OrderedPayloads.Keys.Concat(UnorderedPayloads).Order(StringComparer.Ordinal).ToList());
 
-        Assert.Equal(16 * 5 * 2, PayloadCells().Count);
+        Assert.Equal(16 * 10 * 2, PayloadCells().Count);
         Assert.Equal(10 * 5, OrderingCells().Count);
-        Assert.Equal(6 * 3 + 6, RefusedOrderings().Count);
+        Assert.Equal(6 * 3 + 7, RefusedOrderings().Count);
         Assert.Equal(5 * 3 * 2, PatternCells().Count);
     }
 

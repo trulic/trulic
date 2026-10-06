@@ -186,41 +186,42 @@ internal static class OrderabilityAnalyzer
     internal static void CheckRelation(
         BinaryExpr comparison,
         IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
         if (!ExpressionTypes.IsOrderingOperator(comparison.Operator)) return;
-        var types = new Dictionary<string, TypeRef>();
-        var (leftBound, rightBound) = OptionOrdering.OperandTypes(
-            comparison.Left, comparison.Right,
-            node => ExpressionTypes.ResolveDeclaredTypeRef(node, scope, types, analysis) is { } declared
-                ? analysis.BindType(declared)
-                : null,
-            analysis);
-        if (Refusal(comparison, leftBound, rightBound, analysis) is { } refusal)
+        if (Refusal(
+                comparison,
+                node => ExpressionTypes.ResolveBoundType(node, scope, types, null, analysis),
+                analysis) is { } refusal)
+        {
             diagnostics.Add(refusal);
+        }
     }
 
     /// <summary>
-    /// The <c>TRULIC2126</c> refusal of an ordering over the two operand
-    /// types, or null when the ordering is defined or an operand has no type.
-    /// Two scalars order. An <c>Option</c> orders by <see cref="OptionOrdering"/>.
+    /// The <c>TRULIC2126</c> refusal of an ordering, or null when the ordering
+    /// is defined or an operand has no type. An ordering with an <c>Option</c>
+    /// operand is <see cref="OptionOrdering.Judge"/>'s. Two scalars order.
     /// </summary>
     private static Diagnostic? Refusal(
-        BinaryExpr comparison, BoundType? left, BoundType? right, ModuleAnalysis analysis)
+        BinaryExpr comparison, Func<AstNode, BoundType?> typeOf, ModuleAnalysis analysis)
     {
-        if (left is null || right is null) return null;
-        if (OptionOrdering.IsOption(left, analysis) || OptionOrdering.IsOption(right, analysis))
+        if (OptionOrdering.Judge(comparison.Left, comparison.Right, typeOf, analysis) is { } judgement)
         {
-            return OptionOrdering.Refusal(left, right, analysis) is { } reason
+            return judgement.Reason is { } reason
                 ? Diagnostic(
                     DiagnosticCodes.NonScalarRelationalOperand,
                     $"`{comparison.Operator}` orders two `Option` values only when they hold one payload "
-                    + $"type that orders. {ScalarSlotFit.Capitalised(MapEntry.Spell(left))} and "
-                    + $"{MapEntry.Spell(right)} do not: {reason}.",
+                    + $"type that orders. {ScalarSlotFit.Capitalised(judgement.Left)} and "
+                    + $"{judgement.Right} do not: {reason}.",
                     comparison)
                 : null;
         }
+        var left = typeOf(comparison.Left);
+        var right = typeOf(comparison.Right);
+        if (left is null || right is null) return null;
         if (IsScalar(left, analysis) && IsScalar(right, analysis)) return null;
         return Diagnostic(
             DiagnosticCodes.NonScalarRelationalOperand,
@@ -294,13 +295,14 @@ internal static class OrderabilityAnalyzer
                      node => node is BinaryExpr binary && ExpressionTypes.IsOrderingOperator(binary.Operator)))
         {
             var comparison = (BinaryExpr)site.Node;
-            var (left, right) = OptionOrdering.OperandTypes(
-                comparison.Left, comparison.Right,
-                node => ExpressionTypes.ResolveBoundType(
-                    node, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders),
-                analysis);
-            if (Refusal(comparison, left, right, analysis) is { } refusal)
+            if (Refusal(
+                    comparison,
+                    node => ExpressionTypes.ResolveBoundType(
+                        node, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders),
+                    analysis) is { } refusal)
+            {
                 diagnostics.Add(refusal);
+            }
         }
     }
 

@@ -920,13 +920,20 @@ total alternatives. The conversion is never implicit, because the zone is the
 part the value does not carry and the machine must not supply it.
 
 **An `Option` slot judges its payload one layer down (#1147).** An `Option` of
-a number fills an `Option` slot of another number at each position above. A
+a number fills an `Option` slot of another number at each position above. The
+slot also reaches each branch of an `if` or a `match` at the slot and each
+element of a list literal in a `List<Option<T>>` slot, so
+`return if (c) { Some(n) } else { None }` converts the `Some` branch. A
 payload the table above fits converts. A whole-number payload that the slot
 cannot always hold also converts: an `Option<Integer>` or an `Option<Int64>`
 fills an `Option<Int32>` slot, the payload narrows at run time, and a value out
 of the `Int32` range throws the overflow defect a guarded operator throws
 (§3.11). `None` passes unchanged. A `Decimal` payload at a whole-number payload
 slot is `TRULIC2115`, because the conversion would drop its fraction. A
+`Some` of a constant is judged as the bare constant is, so `Some(1.5)` at an
+`Option<Int32>` slot is `TRULIC2115` and `Some(-4)` is that `Int32`. An
+`example` value builds when the shape is first read, so an overflow there fails
+every row that reads the shape. A
 nested `Option` is judged layer by layer, and any other payload pair of
 built-in scalars is `TRULIC2115` as the bare pair is. A bare `Integer` at an
 `Int32` slot stays `TRULIC2115`: only the payload of an `Option` narrows.
@@ -3067,7 +3074,12 @@ Trulic enforces a **Null-Free Fortress**. `null` is illegal in Trulic logic.
 every `Some`, and two `Some` values order by their payloads. A nested `Option`
 orders by the same rule, one layer at a time. `Some(5)` and `None` take the
 type of the other operand, so `o < Some(5)` over an `Option<Integer>` orders two
-`Option<Integer>` values. A payload orders when `a < b` over two values of it
+`Option<Integer>` values. The constant must spell that payload, as a constant
+at a slot does: `o < Some(1.5)` and `o < Some("x")` are `TRULIC2126`. With no
+typed operand, `Some(1) < Some(2)` orders two `Option<Integer>` values, and an
+ordering that gives no payload type at all, such as `None < None`, is
+`TRULIC2126`. A `Some(…)` or `None` beside a value that is no `Option` is
+`TRULIC2126` too. A payload orders when `a < b` over two values of it
 is defined: a number, a `String`, `Instant`, `Duration`, `Date`, `Time` and
 `DateTime`, or an alias of one. Each other ordering of an `Option` is
 `TRULIC2126`, and the message names the reason: a payload with no order (such
@@ -3096,7 +3108,9 @@ over a value typed by an alias of an `Option`, or by a chain of aliases, tests
 the base `Option`. This is also true in a nested payload: over an
 `Option<MaybeStatus>`, `Some(Some(Status.Draft))` matches. `Some(Some(_))`,
 `Some(None)` and `None` together match every value of an
-`Option<Option<T>>`.
+`Option<Option<T>>`, and an arm after them is unreachable (`TRULIC2049`). A
+destructure of a variant whose field is named `Value` is not such a layer:
+`Some(A { Value: v })` matches only the variant `A`.
 
 **Note**: See section 3.9 for comprehensive details on `Option<T>` as part of the generic type system.
 
