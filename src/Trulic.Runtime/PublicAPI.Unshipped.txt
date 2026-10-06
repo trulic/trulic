@@ -11,6 +11,11 @@ Trulic.Runtime.Option<T>.GetOrElse(System.Func<T>! fallback) -> T
 Trulic.Runtime.Option<T>.Fold<TResult>(TResult ifNone, System.Func<T, TResult>! fold) -> TResult
 Trulic.Runtime.Result<T, E>.MapError<EResult>(System.Func<E, EResult>! mapError) -> Trulic.Runtime.Result<T, EResult>
 Trulic.Runtime.Option<T>.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Trulic.Runtime.Option<T>.CompareTo(Trulic.Runtime.Option<T> other) -> int
+static Trulic.Runtime.Option<T>.operator <(Trulic.Runtime.Option<T> left, Trulic.Runtime.Option<T> right) -> bool
+static Trulic.Runtime.Option<T>.operator <=(Trulic.Runtime.Option<T> left, Trulic.Runtime.Option<T> right) -> bool
+static Trulic.Runtime.Option<T>.operator >(Trulic.Runtime.Option<T> left, Trulic.Runtime.Option<T> right) -> bool
+static Trulic.Runtime.Option<T>.operator >=(Trulic.Runtime.Option<T> left, Trulic.Runtime.Option<T> right) -> bool
 Trulic.Runtime.Result<T, E>.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
 Trulic.Runtime.TrulicList<T>.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
 Trulic.Runtime.TrulicMap<TKey, TValue>.ToString(string? format, System.IFormatProvider? formatProvider) -> string!

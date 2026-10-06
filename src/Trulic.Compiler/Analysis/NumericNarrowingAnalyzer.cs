@@ -1182,6 +1182,11 @@ public static class NumericNarrowingAnalyzer
         // #630). A wrong answer there would be a false non-overridable error on
         // a legal program, so an alias-typed slot declines instead.
         var slotName = requiredType.Name;
+        if (requiredType is { Name: "Option", TypeArgs.Count: 1 } && !ctx.VisibleAliases.Shadows(slotName))
+        {
+            ReportIfOptionPayloadMismatch(value, requiredType, ctx, source);
+            return;
+        }
         if (!IsTheBuiltInItself(slotName, ctx))
             return;
         if (TargetTypesToItsSlot(value, slotName))
@@ -1243,6 +1248,55 @@ public static class NumericNarrowingAnalyzer
             DiagnosticSeverity.Error,
             value.Location));
     }
+
+    /// <summary>
+    /// The slot rule one <c>Option</c> layer down (#1147): a value of an
+    /// <c>Option</c> of one built-in scalar at an <c>Option</c> slot of another
+    /// is judged by <see cref="ScalarSlotFit.PayloadAccepts"/>, layer by layer
+    /// through nested <c>Option</c> types. An alias on either side declines,
+    /// as the scalar rule does.
+    /// </summary>
+    private static void ReportIfOptionPayloadMismatch(
+        AstNode value, TypeRef requiredType, Context ctx, string? source)
+    {
+        var scopes = Scopes.At(value, ctx);
+        if (Binding.ExpressionTypes.ResolveBoundType(
+                Unwrap(value), scopes.Scope, scopes.Types, scopes.BoundTypes, ctx.Analysis!, scopes.Binders)
+            is not { } valueType
+            || ctx.Analysis!.BindType(requiredType) is not { } slotType)
+        {
+            return;
+        }
+        var valuePayload = valueType;
+        var slotPayload = slotType;
+        while (OptionPayload(valuePayload) is { } innerValue && OptionPayload(slotPayload) is { } innerSlot)
+        {
+            valuePayload = innerValue;
+            slotPayload = innerSlot;
+        }
+        if (valuePayload is not { Identity: BoundTypeIdentity.BuiltIn { Name: var valueBase }, TypeArguments.Count: 0 }
+            || slotPayload is not { Identity: BoundTypeIdentity.BuiltIn { Name: var slotBase }, TypeArguments.Count: 0 }
+            || !IsTheBuiltInItself(valueBase, ctx)
+            || !IsTheBuiltInItself(slotBase, ctx)
+            || ScalarSlotFit.PayloadAccepts(valueBase, slotBase))
+        {
+            return;
+        }
+
+        var where = source is null ? "here" : $"here by {source}";
+        ctx.Diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.ScalarSlotTypeMismatch,
+            $"{ScalarSlotFit.DescribeCapitalised(valueType.Type.Format())} cannot fill the "
+            + $"`{slotType.Type.Format()}` slot required {where}: "
+            + ScalarSlotFit.PayloadRemedy(valueBase, slotBase) + ".",
+            DiagnosticSeverity.Error,
+            value.Location));
+    }
+
+    private static BoundType? OptionPayload(BoundType type) =>
+        type is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var payload] }
+            ? payload
+            : null;
 
     /// <summary>The binder's scope at a value, or a callback's own.</summary>
     private sealed record Scopes(

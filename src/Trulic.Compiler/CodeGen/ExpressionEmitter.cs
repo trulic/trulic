@@ -1473,6 +1473,12 @@ public static class ExpressionEmitter
             return list;
         }
         if (targetType is not null
+            && _typeAnalysis?.BindType(targetType) is { } payloadSlot
+            && EmitOptionPayloadConversion(value, payloadSlot) is { } payloadConverted)
+        {
+            return payloadConverted;
+        }
+        if (targetType is not null
             && _typeAnalysis is { } analysis
             && analysis.BindType(targetType) is { } target
             && SourceTypeOf(value) is { } source
@@ -1531,6 +1537,8 @@ public static class ExpressionEmitter
     {
         if (IsListBuilder(value) && EmitListAtSlot(value, target) is { } list)
             return list;
+        if (EmitOptionPayloadConversion(value, target) is { } payloadConverted)
+            return payloadConverted;
         if (_typeAnalysis is { } analysis
             && SourceTypeOf(value) is { } source
             && analysis.ConversionFrom(source, target) is { } conversion
@@ -1554,6 +1562,56 @@ public static class ExpressionEmitter
             return converted;
         }
         return EmitCoercedCore(value, target.Type, typeUntypedNone);
+    }
+
+    /// <summary>
+    /// An <c>Option</c> of one number at an <c>Option</c> slot of another
+    /// (#1147): the payload converts inside <c>Map</c>, one layer for each
+    /// nested <c>Option</c>. The cast is <c>checked</c>, so a payload out of
+    /// the slot's range throws the overflow a guarded operator throws, and
+    /// <c>None</c> passes unchanged. Analysis admits the pair through
+    /// <see cref="Analysis.ScalarSlotFit.PayloadAccepts"/>. Null when the two
+    /// types need no conversion.
+    /// </summary>
+    private static string? EmitOptionPayloadConversion(AstNode value, Analysis.BoundType target) =>
+        SourceTypeOf(value) is { } source
+            ? PayloadConversion(Emit(value), source, target, depth: 0)
+            : null;
+
+    private static string? PayloadConversion(
+        string value, Analysis.BoundType source, Analysis.BoundType target, int depth)
+    {
+        if (OptionPayloadOf(source) is not { } sourcePayload || OptionPayloadOf(target) is not { } targetPayload)
+            return null;
+        var name = $"__payload{depth}";
+        var inner = NumericPayloadConversion(name, sourcePayload, targetPayload)
+            ?? PayloadConversion(name, sourcePayload, targetPayload, depth + 1);
+        return inner is null ? null : $"({value}).Map({name} => {inner})";
+    }
+
+    private static Analysis.BoundType? OptionPayloadOf(Analysis.BoundType type) =>
+        type is
+        {
+            Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "Option" },
+            TypeArguments: [var payload],
+        }
+            ? payload
+            : null;
+
+    private static string? NumericPayloadConversion(
+        string value, Analysis.BoundType source, Analysis.BoundType target)
+    {
+        if (source is not { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: var from }, TypeArguments.Count: 0 }
+            || target is not { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: var to }, TypeArguments.Count: 0 }
+            || !Analysis.ScalarSlotFit.IsNumeric(from)
+            || !Analysis.ScalarSlotFit.IsNumeric(to))
+        {
+            return null;
+        }
+        var hostTarget = CommonEmitter.MapType(to);
+        return string.Equals(CommonEmitter.MapType(from), hostTarget, StringComparison.Ordinal)
+            ? null
+            : $"checked(({hostTarget})({value}))";
     }
 
     private static Analysis.BoundType? SourceTypeOf(AstNode value)
@@ -1596,6 +1654,16 @@ public static class ExpressionEmitter
             && CommonEmitter.MapType(scalarElement.Name) != scalarElement.Name)
         {
             return $"{EmittedTypeNames.Option}.Some<{CommonEmitter.ResolveType(scalarElement)}>({EmitCoerced(someValue.Value, scalarElement)})";
+        }
+        // An `Option` element: each layer takes its type, so `Some(None)` and
+        // `Some(Some(4))` at an `Option<Option<Integer>>` slot compile.
+        if (value is SomeExpr nestedSome
+            && targetType is { Name: "Option", TypeArgs: [{ Name: "Option" }] }
+            && _typeAnalysis is { } nestedAnalysis
+            && nestedAnalysis.BindType(targetType) is { } nestedTarget
+            && EmitSomeAt(nestedSome, nestedTarget, nestedAnalysis) is { } nestedEmitted)
+        {
+            return nestedEmitted;
         }
         // An alias element lands inside the `Some`, as the value lands at a slot
         // of the alias itself: C# converts neither `Option<T>` to `Option<A>`
@@ -2430,6 +2498,8 @@ public static class ExpressionEmitter
                 + $"{EmitEqualityOperand(bin.Left, bin.Right)}, {EmitEqualityOperand(bin.Right, bin.Left)})";
             return bin.Operator == "==" ? $"({same})" : $"(!{same})";
         }
+        if (EmitOptionOrdering(bin) is { } optionOrdering)
+            return optionOrdering;
         var left = EmitOperand(bin.Left);
         var right = EmitOperand(bin.Right);
         var op = CommonEmitter.MapOperator(bin.Operator);
@@ -2457,6 +2527,56 @@ public static class ExpressionEmitter
             return FormatTemporal(ordering, left, right);
         return $"({left} {op} {right})";
     }
+
+    /// <summary>
+    /// An ordering over two <c>Option</c> values (#1148): both operands take
+    /// the type <see cref="Analysis.OptionOrdering.SharedType"/> gives, and the
+    /// comparison goes through the ordering seam. Null when no operand is an
+    /// <c>Option</c>.
+    /// </summary>
+    private static string? EmitOptionOrdering(BinaryExpr bin)
+    {
+        if (bin.Operator is not ("<" or "<=" or ">" or ">=")
+            || _typeAnalysis is not { } analysis
+            || Analysis.OptionOrdering.SharedType(bin.Left, bin.Right, OrderingOperandType, analysis) is not { } shared
+            || analysis.ResolveBaseType(shared)?.Base is not { } option)
+        {
+            return null;
+        }
+        string Operand(AstNode node) => node switch
+        {
+            SomeExpr some when EmitSomeAt(some, option, analysis) is { } typed => typed,
+            NoneExpr => "default",
+            _ => UnwrapAlias(
+                Emit(node),
+                OrderingOperandType(node) is { } type ? analysis.ResolveBaseType(type)?.AliasHops ?? 0 : 0),
+        };
+        var call = CommonEmitter.OrderingCall(
+            CommonEmitter.ResolveBoundType(option, BoundTypeNamespace), Operand(bin.Left), Operand(bin.Right));
+        return $"({call} {bin.Operator} 0)";
+    }
+
+    /// <summary>The type of an ordering operand: the binder's, the base an
+    /// alias unwrap reaches, or a literal's own.</summary>
+    private static Analysis.BoundType? OrderingOperandType(AstNode node) =>
+        _typeAnalysis is not { } analysis
+            ? null
+            : SourceTypeOf(node)
+              ?? UnwrappedAliasType(node, analysis)
+              ?? (node switch
+              {
+                  LiteralExpr literal => LiteralType(literal, analysis),
+                  UnaryExpr { Operator: "-", Operand: LiteralExpr negated } => LiteralType(negated, analysis),
+                  _ => null,
+              });
+
+    private static Analysis.BoundType? LiteralType(LiteralExpr literal, Analysis.ModuleAnalysis analysis) =>
+        Analysis.Binding.ExpressionTypes.ResolveBoundType(
+            literal,
+            new Dictionary<string, string>(),
+            new Dictionary<string, TypeRef>(),
+            null,
+            analysis);
 
     /// <summary>
     /// An operand, with a target-typed literal lowered to the scalar it

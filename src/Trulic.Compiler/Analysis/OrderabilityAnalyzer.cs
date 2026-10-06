@@ -190,20 +190,43 @@ internal static class OrderabilityAnalyzer
         List<Diagnostic> diagnostics)
     {
         if (!ExpressionTypes.IsOrderingOperator(comparison.Operator)) return;
-        var left = ExpressionTypes.ResolveDeclaredTypeRef(comparison.Left, scope,
-            new Dictionary<string, TypeRef>(), analysis);
-        var right = ExpressionTypes.ResolveDeclaredTypeRef(comparison.Right, scope,
-            new Dictionary<string, TypeRef>(), analysis);
-        if (left is null || right is null) return;
-        var leftBound = analysis.BindType(left);
-        var rightBound = analysis.BindType(right);
-        if (leftBound is null || rightBound is null || IsScalar(leftBound, analysis) && IsScalar(rightBound, analysis))
-            return;
-        diagnostics.Add(Diagnostic(
+        var types = new Dictionary<string, TypeRef>();
+        var (leftBound, rightBound) = OptionOrdering.OperandTypes(
+            comparison.Left, comparison.Right,
+            node => ExpressionTypes.ResolveDeclaredTypeRef(node, scope, types, analysis) is { } declared
+                ? analysis.BindType(declared)
+                : null,
+            analysis);
+        if (Refusal(comparison, leftBound, rightBound, analysis) is { } refusal)
+            diagnostics.Add(refusal);
+    }
+
+    /// <summary>
+    /// The <c>TRULIC2126</c> refusal of an ordering over the two operand
+    /// types, or null when the ordering is defined or an operand has no type.
+    /// Two scalars order. An <c>Option</c> orders by <see cref="OptionOrdering"/>.
+    /// </summary>
+    private static Diagnostic? Refusal(
+        BinaryExpr comparison, BoundType? left, BoundType? right, ModuleAnalysis analysis)
+    {
+        if (left is null || right is null) return null;
+        if (OptionOrdering.IsOption(left, analysis) || OptionOrdering.IsOption(right, analysis))
+        {
+            return OptionOrdering.Refusal(left, right, analysis) is { } reason
+                ? Diagnostic(
+                    DiagnosticCodes.NonScalarRelationalOperand,
+                    $"`{comparison.Operator}` orders two `Option` values only when they hold one payload "
+                    + $"type that orders. {ScalarSlotFit.Capitalised(MapEntry.Spell(left))} and "
+                    + $"{MapEntry.Spell(right)} do not: {reason}.",
+                    comparison)
+                : null;
+        }
+        if (IsScalar(left, analysis) && IsScalar(right, analysis)) return null;
+        return Diagnostic(
             DiagnosticCodes.NonScalarRelationalOperand,
             $"`{comparison.Operator}` requires scalar operands. "
-            + $"{ScalarSlotFit.Capitalised(MapEntry.Spell(leftBound))} and {MapEntry.Spell(rightBound)} are not a scalar pair.",
-            comparison));
+            + $"{ScalarSlotFit.Capitalised(MapEntry.Spell(left))} and {MapEntry.Spell(right)} are not a scalar pair.",
+            comparison);
     }
 
     private static void CheckMapTypes(
@@ -271,16 +294,13 @@ internal static class OrderabilityAnalyzer
                      node => node is BinaryExpr binary && ExpressionTypes.IsOrderingOperator(binary.Operator)))
         {
             var comparison = (BinaryExpr)site.Node;
-            var left = ExpressionTypes.ResolveBoundType(
-                comparison.Left, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
-            var right = ExpressionTypes.ResolveBoundType(
-                comparison.Right, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
-            if (left is null || right is null || IsScalar(left, analysis) && IsScalar(right, analysis)) continue;
-            diagnostics.Add(Diagnostic(
-                DiagnosticCodes.NonScalarRelationalOperand,
-                $"`{comparison.Operator}` requires scalar operands. "
-                + $"{ScalarSlotFit.Capitalised(MapEntry.Spell(left))} and {MapEntry.Spell(right)} are not a scalar pair.",
-                comparison));
+            var (left, right) = OptionOrdering.OperandTypes(
+                comparison.Left, comparison.Right,
+                node => ExpressionTypes.ResolveBoundType(
+                    node, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders),
+                analysis);
+            if (Refusal(comparison, left, right, analysis) is { } refusal)
+                diagnostics.Add(refusal);
         }
     }
 

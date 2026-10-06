@@ -3,7 +3,7 @@ using System.Globalization;
 
 namespace Trulic.Runtime;
 
-public readonly struct Option<T> : IEquatable<Option<T>>, IFormattable
+public readonly struct Option<T> : IEquatable<Option<T>>, IComparable<Option<T>>, IComparable, IFormattable
 {
     private readonly T _value;
     private readonly bool _isSome;
@@ -110,6 +110,30 @@ public readonly struct Option<T> : IEquatable<Option<T>>, IFormattable
 
     public static bool operator ==(Option<T> left, Option<T> right) => left.Equals(right);
     public static bool operator !=(Option<T> left, Option<T> right) => !left.Equals(right);
+
+    /// <summary>
+    /// The order of two options (language reference §3.10): <c>None</c> is below
+    /// every <c>Some</c>, and two <c>Some</c> values order by their payloads
+    /// through <see cref="TrulicOrdering.Compare{T}"/>. Analysis admits the
+    /// comparison only over a payload type that orders (TRULIC2126).
+    /// </summary>
+    public int CompareTo(Option<T> other)
+    {
+        if (!_isSome) return other._isSome ? -1 : 0;
+        if (!other._isSome) return 1;
+        return TrulicOrdering.Compare(_value, other._value);
+    }
+
+    int IComparable.CompareTo(object? obj) => obj switch
+    {
+        Option<T> other => CompareTo(other),
+        _ => throw new ArgumentException($"An Option<{typeof(T).Name}> orders only against another.", nameof(obj)),
+    };
+
+    public static bool operator <(Option<T> left, Option<T> right) => left.CompareTo(right) < 0;
+    public static bool operator <=(Option<T> left, Option<T> right) => left.CompareTo(right) <= 0;
+    public static bool operator >(Option<T> left, Option<T> right) => left.CompareTo(right) > 0;
+    public static bool operator >=(Option<T> left, Option<T> right) => left.CompareTo(right) >= 0;
 
     /// <summary>
     /// Invariant-culture rendering (#471): a wrapped decimal renders as
