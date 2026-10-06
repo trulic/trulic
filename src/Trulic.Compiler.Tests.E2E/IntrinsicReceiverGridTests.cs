@@ -1128,8 +1128,10 @@ public sealed class IntrinsicReceiverGridTests
 
     /// <summary>
     /// A path whose root goes through an import qualifier or an import alias
-    /// reads like a value of the same type (#1138): the same Trulic
-    /// diagnostics, and where analysis is clean both spellings compile.
+    /// reads like the unqualified path (#1138): the same Trulic diagnostics,
+    /// whole message and all, with the root spelled as the unqualified path
+    /// spells it. Where analysis is clean both spellings compile, unless
+    /// <see cref="KnownRed"/> names the cell on the <c>qualified:</c> axis.
     /// </summary>
     [Theory]
     [MemberData(nameof(QualifiedPathCells))]
@@ -1141,29 +1143,73 @@ public sealed class IntrinsicReceiverGridTests
         var written = Spelling(member, spelling);
         var described = $"`{qualifier}.Holder.Sample.Value.{written}` over a `{kind}`";
 
-        var valueCodes = Codes(PathProgram(declared, example, $"r.{written}"));
+        var asPath = PathProgram(declared, example, $"Holder.Sample.Value.{written}");
         var qualified = QualifiedProgram(declared, example, $"{qualifier}.Holder.Sample.Value.{written}");
-        var qualifiedCodes = QualifiedCodes(qualified);
-        Assert.True(valueCodes.SequenceEqual(qualifiedCodes),
-            $"{described}: the value spelling gives [{string.Join(", ", valueCodes)}], "
-            + $"the qualified path gives [{string.Join(", ", qualifiedCodes)}].");
-        if (qualifiedCodes.Count > 0) return;
+        var pathMessages = Messages(asPath);
+        var qualifiedMessages = QualifiedMessages(qualified)
+            .Select(m => m.Replace($"{qualifier}.Holder.", "Holder.", StringComparison.Ordinal))
+            .OrderBy(m => m, StringComparer.Ordinal)
+            .ToList();
+        Assert.True(pathMessages.SequenceEqual(qualifiedMessages),
+            $"{described}: the path gives\n  {string.Join("\n  ", pathMessages)}\n"
+            + $"and the qualified path gives\n  {string.Join("\n  ", qualifiedMessages)}");
+        var cell = ("qualified:" + qualifier, kind, member, spelling);
+        if (qualifiedMessages.Count > 0)
+        {
+            Assert.False(KnownRed.ContainsKey(cell), $"{described} is refused in analysis; remove it from KnownRed.");
+            return;
+        }
+        var path = string.Join(" ", HostRefusals(TrulicParser.Parse(asPath)));
         var refusals = string.Join(" ", HostRefusals(qualified));
-        Assert.True(refusals.Length == 0, $"{described} passes analysis, and the host refuses it: [{refusals}].");
+        if (KnownRed.TryGetValue(cell, out var known))
+        {
+            Assert.True(known.Value == path && known.Path == refusals,
+                $"{described} is known red ({known.Issue}) with path [{known.Value}] and qualified path "
+                + $"[{known.Path}], and now gives [{path}] and [{refusals}]. Move the entry.");
+            return;
+        }
+        Assert.True(path.Length == 0 && refusals.Length == 0,
+            $"{described} passes analysis, and the host refuses it: path [{path}], qualified [{refusals}].");
     }
 
     /// <summary>
     /// The rewriter types a qualified path too: as the receiver of a user
-    /// function called on it, and as a <c>match</c> subject over a union
-    /// field. Each qualifier runs to the value the bare root gives.
+    /// function called on it, as a chain of user functions, and as a
+    /// <c>match</c> subject over a union field. The roots are the bare root,
+    /// the three qualified roots and a parameter. Each cell runs, and gives
+    /// the value the expression computes over the sample.
+    /// <para>
+    /// A chain lowers each call to a call of the function, and every call in
+    /// it starts where the chain starts. Without each call's own end, two of
+    /// them had one span, and analysis crashed on a duplicate site key (#1152
+    /// review).
+    /// </para>
     /// </summary>
-    [Theory]
-    [InlineData("Holder.Sample")]
-    [InlineData("L.Holder.Sample")]
-    [InlineData("PathLib.Holder.Sample")]
-    [InlineData("Probe.PathLib.Holder.Sample")]
-    public void AQualifiedPath_IsAUfcsReceiverAndAMatchSubject(string root)
+    public static TheoryData<string, string> UfcsCells()
     {
+        var data = new TheoryData<string, string>();
+        foreach (var root in new[] { "Holder.Sample", "L.Holder.Sample", "PathLib.Holder.Sample",
+                     "Probe.PathLib.Holder.Sample", "h" })
+            foreach (var shape in UfcsShapes.Keys.Order(StringComparer.Ordinal))
+                data.Add(root, shape);
+        return data;
+    }
+
+    /// <summary>The expressions over the root, and the length of the text
+    /// each gives over the sample's <c>"ab"</c>.</summary>
+    private static readonly Dictionary<string, (string Expression, long Length)> UfcsShapes =
+        new(StringComparer.Ordinal)
+        {
+            ["member-then-function"] = ("R.Name.Twice()", 4),
+            ["function-then-function"] = ("R.NameOf().Twice()", 4),
+            ["member-then-two-functions"] = ("R.Name.Twice().Twice()", 8),
+        };
+
+    [Theory]
+    [MemberData(nameof(UfcsCells))]
+    public void AQualifiedPath_IsAUfcsReceiverAndAMatchSubject(string root, string shape)
+    {
+        var (expression, length) = UfcsShapes[shape];
         var modules = new[]
         {
             TrulicParser.Parse($$"""
@@ -1175,14 +1221,20 @@ public sealed class IntrinsicReceiverGridTests
                   return s + s;
                 }
 
-                pure F(): Integer
-                  verify "the sample" { () == 4 }
-                {
-                  let rendered = {{root}}.Name.Twice();
+                pure NameOf(h: Holder): String {
+                  return h.Name;
+                }
+
+                pure F(h: Holder): Integer {
+                  let rendered = {{expression.Replace("R", root, StringComparison.Ordinal)}};
                   return match {{root}}.State {
                     Online => rendered.length
                     Offline => 0
                   };
+                }
+
+                pure Run(): Integer {
+                  return F(Holder.Sample);
                 }
                 """),
             TrulicParser.Parse("""
@@ -1204,8 +1256,26 @@ public sealed class IntrinsicReceiverGridTests
                 }
                 """),
         };
-        Assert.Empty(QualifiedCodes(modules));
-        Assert.Empty(HostRefusals(modules));
+        Assert.Empty(QualifiedMessages(modules));
+        Assert.Equal(length, RunOf(modules));
+    }
+
+    /// <summary>Compiles the modules and runs <c>Run</c> of the first.</summary>
+    private static long RunOf(IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> modules)
+    {
+        var emitted = modules.SelectMany(module => CSharpEmitter.Emit(module, modules)).ToList();
+        var compilation = CSharpCompilation.Create(
+            "IntrinsicGrid_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(
+                Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        using var peStream = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, peStream, emitted, "the program does not compile");
+        return (long)System.Reflection.Assembly.Load(peStream.ToArray())
+            .GetType("Probe.PathRoot.PathRootFunctions")!
+            .GetMethod("Run", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)!
+            .Invoke(null, [])!;
     }
 
     /// <summary>The program of <see cref="PathProgram"/> with the holder in
@@ -1236,11 +1306,11 @@ public sealed class IntrinsicReceiverGridTests
             """),
     ];
 
-    private static List<string> QualifiedCodes(IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> modules) =>
+    private static List<string> QualifiedMessages(IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> modules) =>
         SemanticAnalyzer.Analyze(modules).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error
                 && d.Code != DiagnosticCodes.MissingHappyPathVerification)
-            .Select(d => d.Code)
+            .Select(d => $"{d.Code} {d.Message}")
             .OrderBy(c => c, StringComparer.Ordinal)
             .ToList();
 
@@ -1415,6 +1485,8 @@ public sealed class IntrinsicReceiverGridTests
     {
         var cells = PathSpellingCells().Select(row => ("path", (string)row[0], (string)row[1], (string)row[2]))
             .Concat(ConstructorRootCells().Select(row => ("rendered", (string)row[0], (string)row[1], (string)row[2])))
+            .Concat(QualifiedPathCells().Select(row =>
+                ("qualified:" + (string)row[3], (string)row[0], (string)row[1], (string)row[2])))
             .ToHashSet();
         var probes = Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests.E2E", "probes");
         Assert.All(KnownRed, entry =>

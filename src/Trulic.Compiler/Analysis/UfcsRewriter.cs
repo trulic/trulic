@@ -1434,7 +1434,7 @@ internal static class UfcsRewriter
                     .ToList();
 
                 if (target is MemberAccessExpr memberAccess &&
-                    TryRewriteUfcsCall(memberAccess, arguments, scope, functionsByName, typeFieldsByName, out var rewrittenCall))
+                    TryRewriteUfcsCall(call, memberAccess, arguments, scope, functionsByName, typeFieldsByName, out var rewrittenCall))
                 {
                     return rewrittenCall is CallExpr ufcsCall ? QualifyCrossModuleCall(ufcsCall, scope) : rewrittenCall;
                 }
@@ -1486,6 +1486,7 @@ internal static class UfcsRewriter
                     }
 
                     if (TryRewriteUfcsCall(
+                            call,
                             new MemberAccessExpr(receiver, qualifiedTarget.Parts[^1], qualifiedTarget.Location),
                             arguments, scope, functionsByName, typeFieldsByName, out var qualifiedUfcs))
                     {
@@ -1949,6 +1950,7 @@ internal static class UfcsRewriter
     }
 
     private static bool TryRewriteUfcsCall(
+        CallExpr written,
         MemberAccessExpr memberAccess,
         List<AstNode> arguments,
         Dictionary<string, TypeRef> scope,
@@ -1990,7 +1992,13 @@ internal static class UfcsRewriter
 
         var rewrittenArguments = new List<AstNode>(arguments.Count + 1) { memberAccess.Object };
         rewrittenArguments.AddRange(arguments);
-        rewritten = new CallExpr(new IdentifierExpr(function.Name, memberAccess.Location), rewrittenArguments, memberAccess.Location);
+        // The lowered call keeps the written call's span. Every call in a chain
+        // starts where the chain starts, so the end is what tells two of them
+        // apart for a consumer that keys a site on its span.
+        rewritten = new CallExpr(new IdentifierExpr(function.Name, memberAccess.Location), rewrittenArguments, written.Location)
+        {
+            End = written.End,
+        };
         return true;
     }
 
@@ -2352,7 +2360,10 @@ internal static class UfcsRewriter
             current = exampleRoot.Type;
             next = exampleRoot.Length;
         }
-        else if (_exampleTypes is not null
+        // `ExampleRoot` owns the root, and its decline stands. The name-keyed
+        // table answers only where no analysis was built.
+        else if (_moduleAnalysis is null
+            && _exampleTypes is not null
             && _exampleTypes.TryGetValue($"{path.Parts[0]}.{path.Parts[1]}", out var exampleType))
         {
             current = exampleType;

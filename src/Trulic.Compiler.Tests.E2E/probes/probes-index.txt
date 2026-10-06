@@ -45,6 +45,7 @@
 1148-an-option-ordered-against-some-of-a-constant
 1149-arithmetic-over-a-type-parameter-entry-field
 1150-a-range-literal-inside-a-callback-over-an-entry-field
+1153-an-alias-named-like-a-local-shape-over-an-example-root
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias

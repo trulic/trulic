@@ -145,14 +145,14 @@ its own rules; a head that resolves to nothing at all is `TRULIC2002`. A member
 segment reads the same at any position and from any root: `Subject.Sample.Items.head`
 and `Zone.Utc.text.length` lower as `xs.head` and `s.text.length` do on a value,
 and a member the path's type does not carry is `TRULIC2122`. A root that names
-a declared example reads the same through any of the three import spellings:
-`R.Holder.Sample.Items.head`, `Rates.Holder.Sample.Items.head` and
+a declared example reads the same through any of the three import spellings
+(#1138). `R.Holder.Sample.Items.head`, `Rates.Holder.Sample.Items.head` and
 `Finance.Common.Rates.Holder.Sample.Items.head` type, judge and lower as
-`Holder.Sample.Items.head` does, and so does a user function called on one
-(#1138). The bound
-head tells a **member path** from a module-qualified reference —
-`Contact.Email.length` reads identically whether `Contact` is a field or an
-imported module. A parameter, lambda parameter, or match payload with that name
+`Holder.Sample.Items.head` does. A user function called on such a path, or a
+chain of them such as `R.Holder.Sample.Name.Twice().Twice()` for a user
+function `Twice`, reads as it does on a value. The bound head tells a **member path** from a module-qualified
+reference — `Contact.Email.length` reads identically whether `Contact` is a
+field or an imported module. A parameter, lambda parameter, or match payload with that name
 takes the value-headed reading. A member that its bound type does not declare is
 `TRULIC2123`. If the value has the same declared type as its name, the established
 `Color Color` form such as `Tier: Tier` retains the static `Tier.Gold` reading.
