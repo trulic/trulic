@@ -167,11 +167,13 @@ public class MatchCoverageAgreementGridTests
             // Primitive alias sub-patterns now emit through their base value.
             // The closed relational and cross forms retain the coverage
             // owner's existing inability to credit a complete constrained set.
+            // The Option closure now reads through the alias wrapper at emission
+            // (#1146), so its closed form is total at run time while TRULIC2077
+            // still asks for a fallback, as the Boolean one is.
             ["closure/Boolean/ViaAlias/Closed"] = (Verdict.WarnsButTotal, 696),
-            ["closure/Option/ViaAlias/Closed"] = (Verdict.EmitRefused, 679),
+            ["closure/Option/ViaAlias/Closed"] = (Verdict.WarnsButTotal, 696),
             // The missing-None form has no entry: it compiles through the alias
-            // wrapper and both tiers reject the omitted value. The closed twin
-            // still hits the separate unreachable-fallback host error.
+            // wrapper and both tiers reject the omitted value.
             ["closure/NestedUnionQualified/ViaAlias/Closed"] = (Verdict.WarnsButTotal, 696),
             ["closure/NestedUnionBare/ViaAlias/Closed"] = (Verdict.WarnsButTotal, 696),
             ["closure/Relational/ViaAlias/Closed"] = (Verdict.WarnsButTotal, 696),
@@ -183,7 +185,7 @@ public class MatchCoverageAgreementGridTests
     /// because no accessor in this tree lists open issues; what the gate can
     /// take is that a cell never cites a number nobody chose.
     /// </summary>
-    private static readonly int[] CitableIssues = [679, 688, 696];
+    private static readonly int[] CitableIssues = [688, 696];
 
     // -----------------------------------------------------------------------
     // The population, and what bounds it

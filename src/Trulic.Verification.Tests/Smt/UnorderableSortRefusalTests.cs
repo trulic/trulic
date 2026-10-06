@@ -409,11 +409,6 @@ public class UnorderableSortRefusalTests : IDisposable
     }
 
     /// <summary>
-    /// The fixture is a program `compile check` accepts, so the tier really is
-    /// the tier that answers. The TRULIC3 band is the verdict the caller asserts,
-    /// not an analysis error.
-    /// </summary>
-    /// <summary>
     /// An ordering over two <c>Option</c> values is legal (#1148), and this
     /// tier encodes no order for an <c>Option</c>. Each operator and each
     /// operand spelling, in the function body and in a <c>where</c> clause, is
@@ -469,6 +464,11 @@ public class UnorderableSortRefusalTests : IDisposable
         return data;
     }
 
+    /// <summary>
+    /// The fixture is a program `compile check` accepts, so the tier really is
+    /// the tier that answers. The TRULIC3 band is the verdict the caller asserts,
+    /// not an analysis error.
+    /// </summary>
     private static void AssertAnalysisClean(VerifyRun run) =>
         Assert.DoesNotContain(
             run.Diagnostics,
