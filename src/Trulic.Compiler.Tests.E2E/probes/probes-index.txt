@@ -39,7 +39,7 @@
 1130-an-own-variant-in-a-shape-destructure
 1134-a-bare-variant-in-an-option-payload
 1138-a-path-through-an-import-qualifier
-1142-a-some-pattern-over-an-alias-of-an-option
+1146-a-some-pattern-over-an-alias-of-an-option
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias

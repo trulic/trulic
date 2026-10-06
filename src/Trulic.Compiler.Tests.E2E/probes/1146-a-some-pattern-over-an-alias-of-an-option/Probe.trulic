@@ -4,7 +4,7 @@ rationale {
   A Some pattern over a subject typed by an alias of an Option. Analysis
   accepts the arm, and the host refuses the generated C#: the subject is
   not unwrapped to the Option, so the alias record has no IsSome. Found in
-  the review of #1142 and not fixed there.
+  the review of #1142 and tracked in #1146.
 }
 
 union Status {
