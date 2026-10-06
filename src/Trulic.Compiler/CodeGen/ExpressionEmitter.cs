@@ -756,7 +756,9 @@ public static class ExpressionEmitter
             return null;
         }
         return (
-            EmitCoercedCore(value, resolved.Base.Type, typeUntypedNone: true),
+            IsListBuilder(value) && EmitListAtSlot(value, resolved.Base) is { } list
+                ? list
+                : EmitCoercedCore(value, resolved.Base.Type, typeUntypedNone: true),
             CommonEmitter.ResolveBoundType(bound, BoundTypeNamespace));
     }
 
@@ -792,26 +794,19 @@ public static class ExpressionEmitter
                 && analysis.BindType(target) is { } bound
                 && analysis.ResolveBaseType(bound) is { } resolved)
             {
-                if (value is ListExpr list
+                if (IsListBuilder(value)
                     && resolved.Base is
                     {
                         Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "List" },
-                        TypeArguments.Count: 1,
-                    } listType)
-                {
-                    var element = listType.TypeArguments[0];
-                    var elementType = element.Type;
-                    var elementCs = CommonEmitter.ResolveBoundType(
-                        element, BoundTypeNamespace);
-                    var elements = string.Join(", ",
-                        list.Elements.Select(element => Value(element, elementType)));
-                    var lifted = $"{EmittedTypeNames.TrulicList}.Of<{elementCs}>({elements})";
-                    if (resolved.AliasHops > 0)
-                    {
-                        hasAliasLanding = true;
-                        lifted = RewrapAlias(lifted, resolved);
+                        TypeArguments: [var listElement],
                     }
-                    return lifted;
+                    && EmitListAtSlot(
+                        value, bound,
+                        node => Value(node, listElement.Type),
+                        node => Stage(Emit(node))) is { } liftedList)
+                {
+                    hasAliasLanding |= resolved.AliasHops > 0;
+                    return liftedList;
                 }
 
                 if (value is SomeExpr some
@@ -1471,6 +1466,13 @@ public static class ExpressionEmitter
     public static string EmitCoerced(AstNode value, TypeRef? targetType, bool typeUntypedNone = false)
     {
         if (targetType is not null
+            && IsListBuilder(value)
+            && _typeAnalysis?.BindType(targetType) is { } listSlot
+            && EmitListAtSlot(value, listSlot) is { } list)
+        {
+            return list;
+        }
+        if (targetType is not null
             && _typeAnalysis is { } analysis
             && analysis.BindType(targetType) is { } target
             && SourceTypeOf(value) is { } source
@@ -1527,6 +1529,8 @@ public static class ExpressionEmitter
     private static string EmitCoerced(
         AstNode value, Analysis.BoundType target, bool typeUntypedNone = false)
     {
+        if (IsListBuilder(value) && EmitListAtSlot(value, target) is { } list)
+            return list;
         if (_typeAnalysis is { } analysis
             && SourceTypeOf(value) is { } source
             && analysis.ConversionFrom(source, target) is { } conversion
@@ -1578,7 +1582,7 @@ public static class ExpressionEmitter
         // the bare `default`, which C# target-types with full trait-context
         // resolution this method does not have.
         if (typeUntypedNone && targetType is not null && IsUntypedNone(value))
-            return $"default({CommonEmitter.ResolveType(targetType)})";
+            return TypedNone(value, CommonEmitter.ResolveType(targetType));
         // `Some(x)` infers its element type from the emitted argument, which
         // for an integer literal is `int` — not the `long`/`decimal` the
         // declared target carries. A boxed Option<int> never equals an
@@ -1599,7 +1603,7 @@ public static class ExpressionEmitter
         if (targetType is { Name: "Bytes" } && value is ListExpr list)
             return $"{EmittedTypeNames.TrulicBytes}.From(new byte[] {{ {string.Join(", ", list.Elements.Select(Emit))} }})";
         if (targetType is { Name: "List", TypeArgs.Count: 1 }
-            && EmitListForElement(value, targetType.TypeArgs[0]) is { } typedList)
+            && EmitListForElement(value, new ListElement(null, targetType.TypeArgs[0])) is { } typedList)
         {
             return typedList;
         }
@@ -1622,30 +1626,96 @@ public static class ExpressionEmitter
     }
 
     /// <summary>
+    /// The element type of a list slot: the bound type where the module
+    /// analysis gives one, so that a foreign element keeps its declaration,
+    /// and the written type otherwise.
+    /// </summary>
+    private readonly record struct ListElement(Analysis.BoundType? Bound, TypeRef Type)
+    {
+        public string Render() => Bound is { } bound
+            ? CommonEmitter.ResolveBoundType(bound, BoundTypeNamespace)
+            : CommonEmitter.ResolveType(Type);
+    }
+
+    /// <summary>
+    /// A list literal or <c>List.Repeat</c> at a slot of a list type, which
+    /// may be an alias over one: the owner builds the base list, and each
+    /// alias of the path then converts it. Null when the slot is no list.
+    /// </summary>
+    private static string? EmitListAtSlot(
+        AstNode value,
+        Analysis.BoundType slot,
+        Func<AstNode, string>? emitElement = null,
+        Func<AstNode, string>? emitCount = null)
+    {
+        if (_typeAnalysis?.ResolveBaseType(slot) is not
+            {
+                Base:
+                {
+                    Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "List" },
+                    TypeArguments: [var element],
+                },
+            } resolved)
+        {
+            return null;
+        }
+        var list = EmitListForElement(value, new ListElement(element, element.Type), emitElement, emitCount);
+        return list is not null && resolved.AliasHops > 0 ? RewrapAlias(list, resolved) : list;
+    }
+
+    /// <summary>
     /// The one owner of a list built in a slot whose element type is declared:
     /// the <c>[...]</c> literal and <c>List.Repeat(item, count)</c>. The C#
     /// type argument and each element come from the slot, not from the elements,
     /// so <c>[None]</c> and <c>List.Repeat(0, 4)</c> take the slot's width.
-    /// A <c>None</c> element is written <c>default(T)</c>: a bare <c>default</c>
-    /// as the only argument of <c>Of&lt;T&gt;(params T[])</c> binds to the
-    /// array and gives a null array. Returns null for any other value.
+    /// A <c>None</c> element is typed (<see cref="TypedNone"/>): a bare
+    /// <c>default</c> as the only argument of <c>Of&lt;T&gt;(params T[])</c>
+    /// binds to the array and gives a null array. A caller that stages its
+    /// leaves passes its own element and count emitters. Returns null for any
+    /// other value.
     /// </summary>
-    private static string? EmitListForElement(AstNode value, TypeRef elementType)
+    private static string? EmitListForElement(
+        AstNode value,
+        ListElement element,
+        Func<AstNode, string>? emitElement = null,
+        Func<AstNode, string>? emitCount = null)
     {
-        var elementCs = CommonEmitter.ResolveType(elementType);
+        emitElement ??= node => EmitListElement(node, element);
+        emitCount ??= Emit;
+        var elementCs = element.Render();
         if (value is ListExpr list)
-        {
-            var elements = string.Join(", ",
-                list.Elements.Select(e => EmitCoerced(e, elementType, typeUntypedNone: true)));
-            return $"{EmittedTypeNames.TrulicList}.Of<{elementCs}>({elements})";
-        }
+            return $"{EmittedTypeNames.TrulicList}.Of<{elementCs}>({string.Join(", ", list.Elements.Select(emitElement))})";
         if (value is CallExpr call && IsListRepeat(call))
-        {
-            var item = EmitCoerced(call.Arguments[0], elementType, typeUntypedNone: true);
-            return $"{EmittedTypeNames.TrulicList}.Repeat<{elementCs}>({item}, {Emit(call.Arguments[1])})";
-        }
+            return $"{EmittedTypeNames.TrulicList}.Repeat<{elementCs}>({emitElement(call.Arguments[0])}, {emitCount(call.Arguments[1])})";
         return null;
     }
+
+    /// <summary>One element of a list at its slot's element type.</summary>
+    private static string EmitListElement(AstNode node, ListElement element)
+    {
+        if (IsUntypedNone(node))
+            return TypedNone(node, element.Render());
+        if (element.Bound is not { } bound)
+            return EmitCoerced(node, element.Type, typeUntypedNone: true);
+        if (node is SomeExpr some
+            && _typeAnalysis is { } analysis
+            && EmitSomeAt(some, bound, analysis) is { } typedSome)
+        {
+            return typedSome;
+        }
+        return EmitCoerced(node, bound, typeUntypedNone: true);
+    }
+
+    /// <summary>
+    /// A typeless <c>None</c> value at the C# type <paramref name="csType"/>. A
+    /// bare <c>None</c> is <c>default(T)</c>. An <c>if</c> whose branches are
+    /// both <c>None</c> keeps its condition and its branch recording, and the
+    /// cast gives the conditional its type.
+    /// </summary>
+    private static string TypedNone(AstNode value, string csType) =>
+        value is IfExpr ? $"(({csType})({Emit(value)}))" : $"default({csType})";
+
+    private static bool IsListBuilder(AstNode node) => node is ListExpr || IsListRepeat(node);
 
     private static bool IsListRepeat(AstNode node) =>
         node is CallExpr { Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] } } call
@@ -2428,22 +2498,52 @@ public static class ExpressionEmitter
         && EqualityTarget(other, analysis) is { } otherType
         && EmitSomeAt(some, otherType, analysis) is { } emitted
             ? emitted
-            : EmitListAt(side, other) ?? EmitOperand(side);
+            : IsListBuilder(side)
+              && ComparisonListType(side, other) is { } listType
+              && EmitListAtSlot(side, listType) is { } list
+                ? list
+                : EmitOperand(side);
 
     /// <summary>
-    /// A list literal or <c>List.Repeat</c> operand of an equality, at the list
-    /// type the binder gives the OTHER operand, through the owner every
-    /// declared slot uses (<see cref="EmitListForElement"/>). Null for any
-    /// other operand or when the other type is no list.
+    /// The ONE list type both operands of an equality take when one of them is
+    /// a list literal or <c>List.Repeat</c>, through the owner every declared
+    /// slot uses (<see cref="EmitListAtSlot"/>). The answer does not depend on
+    /// which operand asks. A declared operand gives its type. Between two
+    /// builders, one over a declared value gives its type before one over
+    /// constants, whose integer literal the binder types <c>Integer</c>. Null
+    /// when the operands give no one type.
     /// </summary>
-    private static string? EmitListAt(AstNode side, AstNode other) =>
-        (side is ListExpr || IsListRepeat(side))
-        && _typeAnalysis is { } analysis
-        && EqualityTarget(other, analysis) is { } otherType
-        && analysis.ResolveBaseType(otherType) is
-            { Base.Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "List" } }
-            ? EmitCoerced(side, otherType, typeUntypedNone: true)
-            : null;
+    private static Analysis.BoundType? ComparisonListType(AstNode side, AstNode other)
+    {
+        if (_typeAnalysis is not { } analysis)
+            return null;
+        if (!IsListBuilder(other))
+            return EqualityTarget(other, analysis);
+        var sideType = SourceTypeOf(side);
+        var otherType = SourceTypeOf(other);
+        var sideDeclared = sideType is not null && !IsConstantBuilder(side);
+        var otherDeclared = otherType is not null && !IsConstantBuilder(other);
+        if (sideDeclared != otherDeclared)
+            return sideDeclared ? sideType : otherType;
+        if (sideType is null || otherType is null)
+            return sideType ?? otherType;
+        return Analysis.ModuleAnalysis.SameType(sideType, otherType) ? sideType : null;
+    }
+
+    /// <summary>Whether a list builder holds only constants: literals,
+    /// <c>None</c>, <c>Some</c> of a constant, and lists of those.</summary>
+    private static bool IsConstantBuilder(AstNode node) => node switch
+    {
+        ListExpr list => list.Elements.All(IsConstantElement),
+        CallExpr call when IsListRepeat(call) => IsConstantElement(call.Arguments[0]),
+        _ => false,
+    };
+
+    private static bool IsConstantElement(AstNode node) =>
+        IsUntypedNone(node)
+        || Analysis.NumericNarrowingAnalyzer.IsConstant(node)
+        || node is SomeExpr some && IsConstantElement(some.Value)
+        || IsListBuilder(node) && IsConstantBuilder(node);
 
     /// <summary>
     /// <c>Some(…)</c> at an <c>Option</c> type, which may be an alias over one:
@@ -2912,7 +3012,13 @@ public static class ExpressionEmitter
                 argument => EmitCoerced(argument, aliasCall.ParameterType)));
             return $"{target}({aliasArgs})";
         }
-        var args = string.Join(", ", call.Arguments.Select(Emit));
+        var args = call.Target switch
+        {
+            MemberAccessExpr member => EmitMemberArguments(member.Object, member.MemberName, call.Arguments),
+            QualifiedIdentifierExpr { Parts.Count: >= 2 } path when IntrinsicReceiverOf(path) is { } pathReceiver
+                => EmitMemberArguments(pathReceiver, path.Parts[^1], call.Arguments),
+            _ => string.Join(", ", call.Arguments.Select(Emit)),
+        };
 
         if (TypedIntrinsicName(call.Target) is { } typed && !LoweredBeforeTheirSignature.Contains(typed))
             return EmitDeclaredCall(call, target, args);
@@ -3037,7 +3143,7 @@ public static class ExpressionEmitter
         if (operation.Signature is null)
         {
             var target = value + "." + operation.Name;
-            var emittedArguments = string.Join(", ", arguments.Select(Emit));
+            var emittedArguments = EmitMemberArguments(receiver, operation.Name, arguments);
             return TryEmitMemberIntrinsic(
                        target, emittedArguments, arguments,
                        foldSeedWidth)
@@ -3057,6 +3163,46 @@ public static class ExpressionEmitter
             "flatten" => EmitFlatten(value, operation.ElementAliasHops),
             _ => throw new InvalidOperationException("Unknown intrinsic operation."),
         };
+    }
+
+    /// <summary>
+    /// The arguments of a member call. A list literal or <c>List.Repeat</c> at
+    /// an argument whose type the receiver gives (<see cref="ElementArgumentSlot"/>)
+    /// takes that type through the list owner; every other argument emits as
+    /// written.
+    /// </summary>
+    private static string EmitMemberArguments(AstNode receiver, string member, IReadOnlyList<AstNode> arguments) =>
+        string.Join(", ", arguments.Select((argument, index) =>
+            IsListBuilder(argument)
+            && ElementArgumentSlot(receiver, member, index) is { } slot
+            && EmitListAtSlot(argument, slot) is { } list
+                ? list
+                : Emit(argument)));
+
+    /// <summary>
+    /// The type of argument <paramref name="index"/> of <paramref name="member"/>
+    /// on a list or map receiver, from the policy keyed by receiver kind and
+    /// member: the element, key or value type of the receiver. Null where the
+    /// binder does not type the receiver or the policy states no slot.
+    /// </summary>
+    private static Analysis.BoundType? ElementArgumentSlot(AstNode receiver, string member, int index)
+    {
+        if (_typeAnalysis is not { } analysis
+            || SourceTypeOf(receiver) is not { } receiverType
+            || analysis.ResolveBaseType(receiverType)?.Base is not
+                { Identity: Analysis.BoundTypeIdentity.BuiltIn kind, TypeArguments: var typeArguments }
+            || Analysis.IntrinsicCallSignatures.ArgumentsOf(kind.Name, member) is not { } slots
+            || index >= slots.Count)
+        {
+            return null;
+        }
+        return Analysis.IntrinsicCallSignatures.ArgumentSlot(
+            slots[index],
+            kind.Name == "List" && typeArguments.Count == 1 ? typeArguments[0] : null,
+            kind.Name == "Map" && typeArguments.Count == 2 ? typeArguments[0] : null,
+            kind.Name == "Map" && typeArguments.Count == 2 ? typeArguments[1] : null,
+            analysis,
+            receiver.Location);
     }
 
     /// <summary>

@@ -2999,7 +2999,9 @@ not by method-style factories:
 - `List<T>` — the `[...]` literal (`[a, b, c]`, `[]`). `List.Repeat(item, count)`
   builds a list of `count` copies when the length is a runtime value (§3.12).
   In a slot with a declared type, the slot gives `T`: a `let` annotation, a
-  parameter, a return type, a verify row value, or the other operand of `==`.
+  parameter, a return type, a verify row value, a field, an element argument
+  of an intrinsic such as `add`, or the other operand of `==`. The slot type
+  can be an alias over a `List`.
   So `[None]` is a `List<Option<Integer>>` in such a slot, and
   `List.Repeat(0, 4)` is a `List<Integer>`.
 - `Result<T, E>` — bodied functions never construct `Result` directly; a `rejects`
