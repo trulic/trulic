@@ -630,6 +630,12 @@ internal static class GateProvenanceAudit
                         ["Entry"] = "a map's entry is a type no declaration can write (§3.12); "
                             + "CallbackElementGridTests crosses members on one",
                     })),
+            ["ListSlotElementGridTests"] = new(
+                StatedUnowned, "TheGrid_CrossesEveryAxis",
+                "the numeric element types come from HostMappedScalarNames filtered by "
+                + "ScalarSlotFit.IsNumeric; the spelling, position, slot and other element axes are "
+                + "hand-kept, and the class states that a member the language adds is not crossed "
+                + "until an axis names it"),
             ["CallbackElementGridTests"] = new(
                 Derived, "TheMemberAxis_IsEveryCarriedWalk",
                 "the member axis is IntrinsicMemberCalls.All filtered by IntrinsicReceivers.Carries "

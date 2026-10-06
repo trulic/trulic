@@ -129,7 +129,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("TrulicList.Repeat(1.0m, n)", code);
+        Assert.Contains("TrulicList.Repeat<decimal>(1.0m, n)", code);
     }
 
     [Fact]
