@@ -1,0 +1,14 @@
+module Probe.App
+
+rationale {
+  An equality of an `Option<Integer>` with `Some("x")`. The constant takes the
+  type of the other operand, and no rule judges its payload, so the host
+  refuses the generated C#. The ordering twin is TRULIC2126 since #1148; the
+  equality rule does not own it. Found in the review of #1161.
+}
+
+pure Same(a: Option<Integer>): Boolean
+  verify "none" { (None) == false }
+{
+  return a == Some("x");
+}

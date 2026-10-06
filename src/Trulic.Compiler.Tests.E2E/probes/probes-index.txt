@@ -47,6 +47,7 @@
 1150-a-range-literal-inside-a-callback-over-an-entry-field
 1153-an-alias-named-like-a-local-shape-over-an-example-root
 1160-a-whole-number-constant-out-of-the-range-of-an-int32-slot
+1161-an-option-equality-with-a-constant-that-does-not-fit
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias
