@@ -144,7 +144,12 @@ The segments after the head are a type, a variant, or a member, each resolved by
 its own rules; a head that resolves to nothing at all is `TRULIC2002`. A member
 segment reads the same at any position and from any root: `Subject.Sample.Items.head`
 and `Zone.Utc.text.length` lower as `xs.head` and `s.text.length` do on a value,
-and a member the path's type does not carry is `TRULIC2122`. The bound
+and a member the path's type does not carry is `TRULIC2122`. A root that names
+a declared example reads the same through any of the three import spellings:
+`R.Holder.Sample.Items.head`, `Rates.Holder.Sample.Items.head` and
+`Finance.Common.Rates.Holder.Sample.Items.head` type, judge and lower as
+`Holder.Sample.Items.head` does, and so does a user function called on one
+(#1138). The bound
 head tells a **member path** from a module-qualified reference —
 `Contact.Email.length` reads identically whether `Contact` is a field or an
 imported module. A parameter, lambda parameter, or match payload with that name
