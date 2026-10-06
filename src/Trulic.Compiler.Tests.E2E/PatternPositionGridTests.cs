@@ -322,6 +322,29 @@ public sealed class PatternPositionGridTests : IDisposable
         return data;
     }
 
+    /// <summary>A bare name a payload position does not declare: a plain
+    /// name, and a variant of another union. Each binds (#1134).</summary>
+    private const string Binding = "x";
+
+    /// <summary>The variant of another union a kind's position does not
+    /// declare, written bare.</summary>
+    private static string ForeignBare(SubjectKind kind) =>
+        kind.Takes == Takes.Literal ? "Red" : kind.Foreign[(kind.Foreign.LastIndexOf('.') + 1)..];
+
+    /// <summary>A payload position of a kind that has input values, crossed
+    /// with a bare name the position's type does not declare. The kinds that
+    /// refuse a qualified name carry no input values, so they are not crossed.</summary>
+    public static TheoryData<string, string, string> BindingCells()
+    {
+        var data = new TheoryData<string, string, string>();
+        foreach (var (position, kind) in Cells().Where(c => c.Position.AtPayload && c.Kind.Takes != Takes.Refusal))
+        {
+            data.Add(position.Name, kind.Name, Binding);
+            data.Add(position.Name, kind.Name, ForeignBare(kind));
+        }
+        return data;
+    }
+
     [Fact]
     public void TheGrid_IsTheCrossOfItsAxesLessTheOmittedCells()
     {
@@ -338,6 +361,7 @@ public sealed class PatternPositionGridTests : IDisposable
         Assert.Equal(54 * RefusedSpellings.Length, RefusedCells().Count);
         Assert.Equal(91 * (1 + ValuePaths.Length), RefusedVariantDomainCells().Count);
         Assert.Equal(91 * 2 + 10 * LiteralSpellings.Length, CleanCells().Count);
+        Assert.Equal((73 + 8) * 2, BindingCells().Count);
     }
 
     [Theory]
@@ -413,6 +437,34 @@ public sealed class PatternPositionGridTests : IDisposable
         var verify =
             $"({InputOf(position, kind, matching)}) == 1\n    "
             + $"({InputOf(position, kind, other)}) == 0";
+        var (source, _) = Program(position, kind, spelling, verify);
+
+        File.WriteAllText(Path.Combine(_root, "Lib.trulic"), Lib.ReplaceLineEndings("\n"));
+        File.WriteAllText(Path.Combine(_root, "App.trulic"), source.ReplaceLineEndings("\n"));
+        var run = VerifyRunner.Run(_root);
+
+        Assert.True(run.Diagnostics.Count == 0,
+            string.Join("\n", run.Diagnostics.Select(d => $"{d.Code} {d.Message}")));
+        Assert.Equal(2, run.Results.Count(row => row.Claim == ModuleVcClaim.None));
+        Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
+    }
+
+    /// <summary>
+    /// A bare name that the type of a payload position does not declare binds,
+    /// so the arm matches both values: a plain name, and a variant of another
+    /// union. Only a name the position's type declares is that variant.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(BindingCells))]
+    public void ABareNameThePositionDoesNotDeclare_Binds(string positionName, string kindName, string spelling)
+    {
+        var (position, kind) = Cell(positionName, kindName);
+        var (matching, other) = kind.Takes == Takes.Literal
+            ? (LiteralSpellings[0].Matching, LiteralSpellings[0].Other)
+            : (kind.Matching, kind.Other);
+        var verify =
+            $"({InputOf(position, kind, matching)}) == 1\n    "
+            + $"({InputOf(position, kind, other)}) == 1";
         var (source, _) = Program(position, kind, spelling, verify);
 
         File.WriteAllText(Path.Combine(_root, "Lib.trulic"), Lib.ReplaceLineEndings("\n"));

@@ -273,6 +273,11 @@ internal static class UfcsRewriter
     [ThreadStatic]
     private static IReadOnlyDictionary<string, TypeRef>? _patternValueNames;
 
+    /// <summary>The bare payload names that name a variant, from
+    /// <see cref="Binding.BarePayloadVariants"/>, keyed by location.</summary>
+    [ThreadStatic]
+    private static IReadOnlyDictionary<SourceLocation, VariantDomain>? _barePayloadVariants;
+
     /// <summary>
     /// Shape field names that an unqualified identifier inside the current
     /// transition entry should resolve to — rewritten to <c>self.&lt;field&gt;</c>
@@ -454,6 +459,7 @@ internal static class UfcsRewriter
             _qualifyLocalCalls = false;
             _moduleAnalysis = null;
             _bareVariantValues = null;
+            _barePayloadVariants = null;
         }
     }
 
@@ -470,6 +476,8 @@ internal static class UfcsRewriter
         if (!analysisModules.Any(candidate => ReferenceEquals(candidate, module)))
             analysisModules.Insert(0, module);
         _moduleAnalysis = ModuleAnalysis.Build(module, analysisModules);
+        _barePayloadVariants = Binding.BarePayloadVariants.Collect(
+            module, _moduleAnalysis, moduleLookup ?? BuildModuleLookup(analysisModules));
 
         // Every function this module can CALL, whatever its kind — one
         // derivation, two questions.
@@ -1592,7 +1600,7 @@ internal static class UfcsRewriter
                         // bound to an outer (shadowed) type.
                         var subjectBound = subjectBoundType
                             ?? (subjectType is { } typed ? _moduleAnalysis?.BindType(typed) : null);
-                        var pattern = NameBarePayloadVariants(arm.Pattern, subjectBound);
+                        var pattern = NameBarePayloadVariants(arm.Pattern);
                         var armScope = ArmScope(scope, pattern, domain, subjectType);
                         try
                         {
@@ -1673,7 +1681,7 @@ internal static class UfcsRewriter
                             // type, matching the emitted single-tuple pattern.
                             var rowPatterns = row.Patterns
                                 .Select((p, i) => i < columns.Count
-                                    ? NameBarePayloadVariants(p, columnBounds[i])
+                                    ? NameBarePayloadVariants(p)
                                     : p)
                                 .ToList();
                             var rowScope = scope;
@@ -2740,114 +2748,55 @@ internal static class UfcsRewriter
     }
 
     /// <summary>
-    /// Writes the union into a bare name at a payload position whose declared
-    /// type is a union or an enum that declares the name: a <c>Some(…)</c>
-    /// payload, a variant payload and the field of a shape destructure, at any
-    /// depth (#1134). The name is then that variant, as its qualified spelling
-    /// is, on the analysis and the code-gen path. Any other bare name in a
-    /// payload binds. A bare name at the top of an arm answers to the subject
-    /// and is not rewritten here.
+    /// Writes the union into each bare payload name that
+    /// <see cref="Binding.BarePayloadVariants"/> resolved to a variant of its
+    /// position's type (#1134), so the name reads as its qualified spelling on
+    /// the analysis and the code-gen path. The walk only finds the nodes the
+    /// map names; the binder decided every position.
     /// </summary>
-    private static AstNode NameBarePayloadVariants(AstNode pattern, BoundType? subject) =>
-        subject is null || _moduleAnalysis is null || pattern is not (SomeExpr or CallExpr or ConstructExpr)
-            ? pattern
-            : new PayloadNamer(_moduleAnalysis).Name(pattern, subject);
+    private static AstNode NameBarePayloadVariants(AstNode pattern) =>
+        _barePayloadVariants is { Count: > 0 } ? NamePayloads(pattern, atTop: true) : pattern;
 
-    /// <summary>The walk <see cref="NameBarePayloadVariants"/> runs. It
-    /// returns the node it was given when no name in it changes.</summary>
-    private sealed class PayloadNamer(ModuleAnalysis analysis)
+    private static AstNode NamePayloads(AstNode node, bool atTop)
     {
-        private VariantDomains.InjectionScope? _injectionScope;
-
-        private VariantDomain? PositionDomain(BoundType type) =>
-            analysis.VariantDomainOf(type, _injectionScope ??= analysis.VariantInjectionScope());
-
-        public AstNode Name(AstNode pattern, BoundType type)
+        switch (node)
         {
-            if (analysis.ResolveBaseType(type)?.Base is not { } resolved)
-                return pattern;
-            switch (pattern)
-            {
-                case SomeExpr some
-                    when resolved is
-                    {
-                        Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
-                        TypeArguments.Count: 1,
-                    }:
-                {
-                    var value = At(some.Value, resolved.TypeArguments[0]);
-                    return ReferenceEquals(value, some.Value) ? some : some with { Value = value };
-                }
-                case CallExpr or ConstructExpr when PositionDomain(type) is { } domain:
-                {
-                    if (MatchArmSubsumption.VariantName(pattern) is not { } variant
-                        || ExpressionTypes.PatternUnionOwner(pattern) is not null
-                        && !analysis.PatternQualifierNames(pattern, domain.Name, domain.DeclaringModule)
-                        || domain.PayloadOf(variant) is not { } payload)
-                    {
-                        return pattern;
-                    }
-                    if (pattern is CallExpr call)
-                    {
-                        var arguments = call.Arguments
-                            .Select((argument, i) => i < payload.Count
-                                ? At(argument, analysis.BindType(payload[i].Type))
-                                : argument)
-                            .ToList();
-                        return SameNodes(arguments, call.Arguments)
-                            ? call
-                            : call with { Arguments = arguments };
-                    }
-                    return Fields((ConstructExpr)pattern, name =>
-                        payload.FirstOrDefault(f => string.Equals(f.Name, name, StringComparison.Ordinal))
-                            is { } field
-                            ? analysis.BindType(field.Type)
-                            : null);
-                }
-                case ConstructExpr ctor
-                    when resolved.Identity is BoundTypeIdentity.Declared declared
-                         && string.Equals(ctor.Type.Name, declared.Name, StringComparison.Ordinal)
-                         && analysis.DeclarationOf(resolved)?.Declaration is ShapeDecl or EntityDecl:
-                    return Fields(ctor, name => analysis.MemberTypeOf(resolved, name));
-                default:
-                    return pattern;
-            }
-        }
-
-        private ConstructExpr Fields(ConstructExpr ctor, Func<string, BoundType?> fieldType)
-        {
-            var assignments = ctor.Assignments
-                .Select(a => a.Path.Count == 1 && At(a.Value, fieldType(a.Path[0])) is var value
-                             && !ReferenceEquals(value, a.Value)
-                    ? a with { Value = value }
-                    : a)
-                .ToList();
-            return SameNodes(assignments, ctor.Assignments)
-                ? ctor
-                : ctor with { Assignments = assignments };
-        }
-
-        private static bool SameNodes<T>(IReadOnlyList<T> left, IReadOnlyList<T> right)
-            where T : AstNode
-        {
-            for (var i = 0; i < left.Count; i++)
-                if (!ReferenceEquals(left[i], right[i]))
-                    return false;
-            return true;
-        }
-
-        private AstNode At(AstNode subPattern, BoundType? type)
-        {
-            if (type is null)
-                return subPattern;
-            if (subPattern is IdentifierExpr { Name: not "_" } id
-                && PositionDomain(type) is { } domain
-                && domain.Declares(id.Name))
-            {
+            case IdentifierExpr id
+                when !atTop
+                     && _barePayloadVariants!.TryGetValue(id.Location, out var domain)
+                     && domain.Declares(id.Name):
                 return new QualifiedIdentifierExpr([domain.Name, id.Name], id.Location) { End = id.End };
+            case SomeExpr some:
+            {
+                var value = NamePayloads(some.Value, atTop: false);
+                return ReferenceEquals(value, some.Value) ? some : some with { Value = value };
             }
-            return Name(subPattern, type);
+            case CallExpr call:
+            {
+                var arguments = call.Arguments.Select(argument => NamePayloads(argument, atTop: false)).ToList();
+                return SameNodes(arguments, call.Arguments) ? call : call with { Arguments = arguments };
+            }
+            case ConstructExpr ctor:
+            {
+                var assignments = ctor.Assignments
+                    .Select(a => NamePayloads(a.Value, atTop: false) is var value && !ReferenceEquals(value, a.Value)
+                        ? a with { Value = value }
+                        : a)
+                    .ToList();
+                return SameNodes(assignments, ctor.Assignments) ? ctor : ctor with { Assignments = assignments };
+            }
+            default:
+                return node;
         }
+    }
+
+    private static bool SameNodes<T>(IReadOnlyList<T> left, IReadOnlyList<T> right)
+        where T : AstNode
+    {
+        for (var i = 0; i < left.Count; i++)
+            if (!ReferenceEquals(left[i], right[i]))
+                return false;
+        return true;
     }
 
     /// <summary>

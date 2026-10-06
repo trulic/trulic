@@ -121,6 +121,14 @@ internal static class MemberSurfaceAnalyzer
         IReadOnlyDictionary<string, IReadOnlyCollection<string>> importedTypesByQualifier)
     {
         var valueHead = site.Scope.ContainsKey(path.Parts[0]) || site.Binders.Contains(path.Parts[0]);
+        // A Color Color variant, and the two readings of a wrapper's member,
+        // which TRULIC2130 refuses.
+        if (valueHead
+            && (ColorColorCalls.VariantAndWrapperMember(
+                    path.Parts, ValueHeadedQualifiedNames.HeadType(site, path.Parts[0]), analysis)
+                || ValueHeadedQualifiedNames.IsColorColorVariant(
+                    path.Parts, ValueHeadedQualifiedNames.HeadType(site, path.Parts[0]), analysis)))
+            return null;
         var firstValueCount = 1;
         if (!valueHead)
         {
@@ -154,10 +162,6 @@ internal static class MemberSurfaceAnalyzer
             return refusal;
         if (ExpressionTypes.ResolveBoundType(
                 path, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is not null)
-            return null;
-        if (valueHead
-            && ValueHeadedQualifiedNames.IsColorColorVariant(
-                path.Parts, ValueHeadedQualifiedNames.HeadType(site, path.Parts[0]), analysis))
             return null;
         if (valueHead
             && ValueHeadHasDeclarationType(path, site, analysis)

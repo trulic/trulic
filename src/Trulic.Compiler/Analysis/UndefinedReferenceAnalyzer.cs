@@ -108,6 +108,7 @@ public static class UndefinedReferenceAnalyzer
         RefuseBareBuiltInCalls(module, analysis, context);
         RefuseUnansweredQualifiedCalls(module, analysis, context);
         RefuseTwoReadingsInClaims(module, analysis, context);
+        RefuseVariantAndWrapperMember(module, analysis, context);
 
         // The verify rows, `example` values and `@Tag(…)` arguments an emitter
         // lowers (#616, #600). An unresolvable name reaches Roslyn from here
@@ -245,6 +246,8 @@ public static class UndefinedReferenceAnalyzer
                     || typed && analysis.VisibleUnionDeclaresVariant(type!, member)
                     || Binding.ValueHeadedQualifiedNames.IsColorColorVariant(
                         target.Parts, Binding.ValueHeadedQualifiedNames.HeadType(site, head), analysis)
+                    || Binding.ColorColorCalls.VariantAndWrapperMember(
+                        target.Parts, Binding.ValueHeadedQualifiedNames.HeadType(site, head), analysis)
                     || typed && root.Scope.TryGetValue(head, out var entryType)
                         && entryType == type && captured.Contains((head, type!)))
                     continue;
@@ -287,6 +290,44 @@ public static class UndefinedReferenceAnalyzer
         {
             if (TwoReadings(site, analysis) is { } ambiguity)
                 context.Diagnostics.Add(ambiguity);
+        }
+    }
+
+    /// <summary>
+    /// TRULIC2130 for a path on a value whose type wraps the union it is named
+    /// like, where the value's type answers the member too (#1127):
+    /// <c>Status.Value</c> over <c>Status: Option&lt;Status&gt;</c> with a
+    /// variant <c>Value</c>. Read in bodies and in claim rows alike; a pattern
+    /// is not an evaluated position, and there the qualifier names the union.
+    /// </summary>
+    private static void RefuseVariantAndWrapperMember(
+        ModuleDecl module, ModuleAnalysis analysis, Context context)
+    {
+        var reported = new HashSet<SourceLocation>();
+        foreach (var root in Binding.ExpressionRootEnumerator.EmittedRoots(module)
+                     .Concat(Binding.ExpressionRootEnumerator.ClaimValueRoots(module)))
+        foreach (var site in Binding.BoundSites.CollectEvaluated(
+                     root,
+                     analysis,
+                     static node => node is QualifiedIdentifierExpr { Parts.Count: 2 }
+                         or CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: 2 } }))
+        {
+            var path = site.Node as QualifiedIdentifierExpr
+                       ?? (QualifiedIdentifierExpr)((CallExpr)site.Node).Target;
+            var (head, member) = (path.Parts[0], path.Parts[1]);
+            if (!site.Binders.Contains(head)) continue;
+            var headType = Binding.ValueHeadedQualifiedNames.HeadType(site, head);
+            if (!Binding.ColorColorCalls.VariantAndWrapperMember(path.Parts, headType, analysis)
+                || !reported.Add(path.Location))
+                continue;
+            context.Diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ColorColorCallAmbiguity,
+                $"'{head}.{member}' has two readings: the variant '{member}' of '{head}', and the "
+                    + $"member '{member}' of the value '{head}' of type '{headType!.Format()}'. Rename "
+                    + $"the value: then '{head}.{member}' reads the variant, and the new name reads "
+                    + "the member.",
+                DiagnosticSeverity.Error,
+                path.Location));
         }
     }
 

@@ -149,6 +149,14 @@ public class IndexRegistryConvergenceTests
             "TypeChecker.BareVariantValues builds it from the type checker's own slot walk; the "
             + "rewrite only reads it, so the analysis and the code-gen path qualify the same names"),
 
+        ["_barePayloadVariants"] = new(
+            "the match and table patterns of this module, keyed by the location of a bare payload name",
+            "names whose payload position's type declares them as a variant",
+            "which union does this bare payload name name", true,
+            "Binding.BarePayloadVariants builds it through PatternSlots over the binder's subject; "
+            + "the rewrite only reads it, so the analysis and the code-gen path name the same "
+            + "variants (#1134)"),
+
         // ---- RewriteModuleCore locals --------------------------------------
         ["functionsByName"] = new(
             "module + direct imports, type list honoured", "none — every visible function, any kind",
@@ -270,7 +278,9 @@ public class IndexRegistryConvergenceTests
     /// </para>
     /// </summary>
     [Theory]
-    [InlineData("RewriteModuleCore", 13)]
+    // 15: #1134 added the bare payload variant map and, for a caller with no
+    // module set, the module lookup its symbol table imports from.
+    [InlineData("RewriteModuleCore", 15)]
     [InlineData("InferEmits", 6)]
     public void TheIndexAcquisitionCount_MatchesTheRegistry(string method, int registered)
     {

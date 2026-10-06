@@ -209,18 +209,37 @@ public sealed class ColorColorCallE2ETests
     /// <summary>
     /// A value whose type wraps the union it is named like reads a variant of
     /// that union, as a value of the union's own type does (#1127): in a value,
-    /// in a call to a variant with a payload, in a callback and in a pattern.
+    /// in a call to a variant with a payload, in a callback and in a pattern,
+    /// and through an alias over the wrapper or in its type argument.
     /// C# reads the name as the value, so the union lowers to its global name.
     /// </summary>
     [Fact]
     public void AValueThatWrapsItsUnion_ReadsTheVariant()
     {
-        BuiltInHeadE2ETests.AssertEveryRowPasses(8, """
+        BuiltInHeadE2ETests.AssertEveryRowPasses(10, """
             module Test.Wrap
 
             union Status {
               Draft
               Ready(Level: Integer)
+            }
+
+            type MaybeStatus: Option<Status>
+
+            pure InAlias(Status: MaybeStatus): Status
+              verify "an alias over a wrapper" {
+                (MaybeStatus(None)) == Status.Ready(2)
+              }
+            {
+              return Status.Ready(2);
+            }
+
+            pure InAliasArgument(Status: List<MaybeStatus>): Status
+              verify "an alias in a type argument" {
+                ([]) == Status.Draft
+              }
+            {
+              return Status.Draft;
             }
 
             pure InOption(Status: Option<Status>): Boolean

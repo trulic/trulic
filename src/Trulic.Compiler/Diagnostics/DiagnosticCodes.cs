@@ -1681,7 +1681,10 @@ public static class DiagnosticCodes
     /// <summary>
     /// A call on a Color Color value (<c>Bytes: Bytes</c>) has two readings: a
     /// static member of the value's type and a function that takes the value
-    /// first (#1088). <see cref="Analysis.Binding.ColorColorCalls"/> owns the
+    /// first (#1088). A path on a value whose type wraps the union it is named
+    /// like has two readings when that type answers the member too: a variant
+    /// and the member (<c>Status.Value</c> over <c>Status: Option&lt;Status&gt;</c>,
+    /// #1127). <see cref="Analysis.Binding.ColorColorCalls"/> owns the
     /// answer. Hard error, band-2 non-overridable: no severity knob picks a
     /// reading.
     /// </summary>

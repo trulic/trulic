@@ -192,6 +192,7 @@ public static class ForeignVariantPatternAnalyzer
         IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions,
         List<Diagnostic> diagnostics)
     {
+        var patternScope = new PatternScope(moduleLookup, consumingModule);
         switch (site.Node)
         {
             case MatchExpr match:
@@ -221,7 +222,7 @@ public static class ForeignVariantPatternAnalyzer
                             CheckSubPattern(
                                 arm.Pattern, noVariants,
                                 $"the payload of match subject '{TransitionAnalyzer.DescribeSubject(match.Subject)}'",
-                                symbols, analysis, injectionScope, Site.MatchArm, diagnostics);
+                                symbols, analysis, injectionScope, patternScope, Site.MatchArm, diagnostics);
                         }
                     return;
                 }
@@ -229,7 +230,7 @@ public static class ForeignVariantPatternAnalyzer
                     $"match subject '{TransitionAnalyzer.DescribeSubject(match.Subject)}'";
                 foreach (var arm in match.Arms)
                     CheckPattern(
-                        arm.Pattern, union, subjectText, symbols, analysis, injectionScope,
+                        arm.Pattern, union, subjectText, symbols, analysis, injectionScope, patternScope,
                         Site.MatchArm, diagnostics);
                 return;
             }
@@ -263,7 +264,7 @@ public static class ForeignVariantPatternAnalyzer
                             CheckPattern(
                                 row.Patterns[col], union,
                                 $"table input '{TransitionAnalyzer.DescribeSubject(columns[col].Subject)}'",
-                                symbols, analysis, injectionScope, Site.TableRow, diagnostics);
+                                symbols, analysis, injectionScope, patternScope, Site.TableRow, diagnostics);
                         else if (columns[col].Typing.NoVariants is { } noVariants)
                         {
                             CheckBareName(
@@ -272,7 +273,7 @@ public static class ForeignVariantPatternAnalyzer
                             CheckSubPattern(
                                 row.Patterns[col], noVariants,
                                 $"the payload of table input '{TransitionAnalyzer.DescribeSubject(columns[col].Subject)}'",
-                                symbols, analysis, injectionScope, Site.TableRow, diagnostics);
+                                symbols, analysis, injectionScope, patternScope, Site.TableRow, diagnostics);
                         }
                     }
                 }
@@ -613,7 +614,7 @@ public static class ForeignVariantPatternAnalyzer
     /// not. A call that names no function and no member, such as an alias
     /// construction, declines.
     /// </summary>
-    private static bool MayReject(
+    internal static bool MayReject(
         AstNode subject,
         IReadOnlyDictionary<string, string> scope,
         SymbolTable symbols,
@@ -686,6 +687,7 @@ public static class ForeignVariantPatternAnalyzer
         SymbolTable symbols,
         ModuleAnalysis analysis,
         VariantDomains.InjectionScope injectionScope,
+        PatternScope patternScope,
         Site site,
         List<Diagnostic> diagnostics)
     {
@@ -707,7 +709,7 @@ public static class ForeignVariantPatternAnalyzer
                 || analysis.PatternQualifierNames(pattern, subjectUnion.Name, subjectUnion.DeclaringModule);
             if (namesSubjectUnion && subjectUnion.PayloadOf(variant) is { } payload)
                 CheckSubPatterns(
-                    pattern, variant, payload, symbols, analysis, injectionScope, site, diagnostics);
+                    pattern, variant, payload, symbols, analysis, injectionScope, patternScope, site, diagnostics);
             return;
         }
 
@@ -775,6 +777,7 @@ public static class ForeignVariantPatternAnalyzer
         SymbolTable symbols,
         ModuleAnalysis analysis,
         VariantDomains.InjectionScope injectionScope,
+        PatternScope patternScope,
         Site site,
         List<Diagnostic> diagnostics)
     {
@@ -783,7 +786,7 @@ public static class ForeignVariantPatternAnalyzer
             if (field is not null && analysis.BindType(field.Type) is { } fieldType)
                 CheckSubPattern(
                     subPattern, fieldType, $"payload field '{field.Name}' of '{variant}'",
-                    symbols, analysis, injectionScope, site, diagnostics);
+                    symbols, analysis, injectionScope, patternScope, site, diagnostics);
         }
 
         switch (pattern)
@@ -808,6 +811,7 @@ public static class ForeignVariantPatternAnalyzer
         SymbolTable symbols,
         ModuleAnalysis analysis,
         VariantDomains.InjectionScope injectionScope,
+        PatternScope patternScope,
         Site site,
         List<Diagnostic> diagnostics)
     {
@@ -821,28 +825,34 @@ public static class ForeignVariantPatternAnalyzer
                 } option:
                 CheckSubPattern(
                     some.Value, option.TypeArguments[0], fieldText,
-                    symbols, analysis, injectionScope, site, diagnostics);
+                    symbols, analysis, injectionScope, patternScope, site, diagnostics);
                 break;
             case ConstructExpr or CallExpr or QualifiedIdentifierExpr
                 when analysis.VariantDomainOf(fieldType, injectionScope) is { } union:
                 CheckPattern(
-                    subPattern, union, fieldText, symbols, analysis, injectionScope, site, diagnostics);
+                    subPattern, union, fieldText, symbols, analysis, injectionScope, patternScope, site, diagnostics);
                 break;
             // A shape or entity destructure: each field answers to its declared
-            // type, as a variant payload field does (#1130).
+            // type, as a variant payload field does (#1130). The shared walk
+            // decides the head, the owner and the scope of each field.
             case ConstructExpr ctor
-                when analysis.ResolveBaseType(fieldType)?.Base is
-                     {
-                         Identity: BoundTypeIdentity.Declared declared,
-                     } aggregate
-                     && string.Equals(ctor.Type.Name, declared.Name, StringComparison.Ordinal)
-                     && analysis.DeclarationOf(aggregate)?.Declaration is ShapeDecl or EntityDecl:
-                foreach (var assignment in ctor.Assignments)
-                    if (assignment.Path.Count == 1
-                        && analysis.MemberTypeOf(aggregate, assignment.Path[0]) is { } memberType)
-                        CheckSubPattern(
-                            assignment.Value, memberType, $"field '{assignment.Path[0]}' of '{declared.Name}'",
-                            symbols, analysis, injectionScope, site, diagnostics);
+                when DeclaredTypeSubjects.ResolveBound(fieldType, analysis, injectionScope)
+                    is { Terminal: TerminalKind.Aggregate } aggregate:
+                var slots = new List<PatternSlots<DeclaredTypeSubject>.Slot>();
+                PatternSlots<DeclaredTypeSubject>.Collect(
+                    ctor, aggregate, describes: null, analysis,
+                    new DeclaredTypeSubjects(
+                        symbols, patternScope.ModuleLookup, patternScope.ConsumingModule, analysis, injectionScope),
+                    patternScope, node => !ReferenceEquals(node, ctor), slots);
+                foreach (var slot in slots)
+                {
+                    if (slot.Subject?.Bound is not { } memberType || slot.Describes is not { } describes)
+                        continue;
+                    var dot = describes.LastIndexOf('.');
+                    CheckSubPattern(
+                        slot.Node, memberType, $"field '{describes[(dot + 1)..]}' of '{describes[..dot]}'",
+                        symbols, analysis, injectionScope, patternScope, site, diagnostics);
+                }
                 break;
         }
     }
