@@ -122,7 +122,7 @@ public sealed class AliasElementMixingGridTests
     /// The cells on one chain that two declared operands or two forms compare:
     /// analysis passes them, as it passes <c>Cheap == Price</c>, and the
     /// generated C# fails, because a host container of one alias is no
-    /// container of the other. <c>probes/1151-a-container-of-aliases-on-one-chain</c>
+    /// container of the other. <c>probes/1158-a-container-of-aliases-on-one-chain</c>
     /// records it; this change does not move it.
     /// </summary>
     private static string? KnownHostFailure(string relation, string left, string right) =>

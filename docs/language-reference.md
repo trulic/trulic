@@ -1806,7 +1806,7 @@ the type system keeps aliases apart even when they share a base.
   legal unless the two are distinct aliases: `Some(m) == o` over an
   `Option<Price>` is TRULIC2093. Two aliases on one chain stay unrefused inside
   a container, and the host refuses that comparison
-  (`probes/1151-a-container-of-aliases-on-one-chain`).
+  (`probes/1158-a-container-of-aliases-on-one-chain`, #1158).
 
 The unwrap spelling is `.Value`: every constrained alias exposes its
 validated base value as `Value`.

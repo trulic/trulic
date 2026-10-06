@@ -4,7 +4,7 @@ rationale {
   Two aliases on one chain compare as bare operands (`Cheap == Price` runs),
   and alias mixing does not refuse them inside a container either (#1151).
   A `List<Cheap>` is no `List<Price>` in the generated C#, so the equality of
-  the two lists fails in the host. Found in the work on #1151; not fixed there.
+  the two lists fails in the host. Found in the work on #1151; tracked in #1158.
 }
 
 type Price: Decimal
