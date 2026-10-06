@@ -2465,10 +2465,14 @@ operand.
   `List<Integer>`, and `[None] == [None]` as `List<Option<Integer>>`. Both
   are `true`. A branch of an `if` or an arm of a `match` operand joins with
   the others. Two numbers join only when their types are the same, as for
-  scalars (`1 == 1.5` is `TRULIC2116`). Two sides whose element types do not
-  join, as in `[1] == [Some(1)]`, `[1] == [1.5]` or `[0] == [None]`, still
-  fail in the host
-  (`probes/1154-two-constant-lists-whose-element-types-do-not-join`).
+  scalars (`1 == 1.5` is `TRULIC2116`). Two lists of constants whose element
+  types do not join, as in `[1] == [Some(1)]`, `[1] == [1.5]` or
+  `[0] == [None]`, still fail in the host
+  (`probes/1154-two-constant-lists-whose-element-types-do-not-join`). A
+  declared operand is different: `[a] == [None]` over an `Integer` takes
+  `List<Integer>`, `None` runs as `0`, and the comparison gives `true` for
+  `a = 0`, as `a == None` does
+  (`probes/1167-none-compared-with-a-non-option-runs-as-the-default`, #1167).
 - **Alias values.** `x == A(v)` over an `x` of the alias `A` compares two
   values of `A`, at the top level and inside a callback such as
   `o.count(x => x == Mode(Status.Draft))`.

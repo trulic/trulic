@@ -47,7 +47,8 @@
 1150-a-range-literal-inside-a-callback-over-an-entry-field
 1153-an-alias-named-like-a-local-shape-over-an-example-root
 1154-two-constant-lists-whose-element-types-do-not-join
-1155-a-parameter-in-a-construct-expectation
+1164-a-parameter-in-a-construct-expectation
+1167-none-compared-with-a-non-option-runs-as-the-default
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias

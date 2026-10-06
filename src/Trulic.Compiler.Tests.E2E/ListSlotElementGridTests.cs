@@ -474,24 +474,26 @@ public sealed class ListSlotElementGridTests
     }
 
     /// <summary>
-    /// Two lists whose element types do not join never run to a value (#1154).
+    /// These pairs of lists whose element types do not join do not run (#1154).
+    /// A declared operand against <c>[None]</c> runs as the default instead
+    /// (<c>probes/1167-none-compared-with-a-non-option-runs-as-the-default</c>).
     /// A declared operand gives its type and does not widen, so <c>[a] == [b]</c>
     /// over an <c>Integer</c> and a <c>Decimal</c> does not join either, as
     /// <c>a == b</c> is TRULIC2116. Analysis accepts each pair, and the host
     /// refuses the emitted C#. Each pair runs in both orders.
     /// </summary>
     [Theory]
-    [InlineData("[0]", "[None]", "CS0411")]
-    [InlineData("[None]", "[0]", "CS0411")]
-    [InlineData("[1]", "[Some(1)]", "CS0411")]
-    [InlineData("[Some(1)]", "[1]", "CS0411")]
-    [InlineData("[1]", "[1.5]", "CS0411")]
-    [InlineData("[1.5]", "[1]", "CS0411")]
-    [InlineData("[[1]]", "[[], [1.5]]", "CS0411")]
-    [InlineData("[[], [1.5]]", "[[1]]", "CS0411")]
-    [InlineData("[a]", "[b]", "CS0411")]
-    [InlineData("[b]", "[a]", "CS0411")]
-    public void TwoListsThatDoNotJoin_DoNotRun(string left, string right, string errors)
+    [InlineData("[0]", "[None]", "TrulicList.Of<T>(params T[])")]
+    [InlineData("[None]", "[0]", "TrulicList.Of<T>(params T[])")]
+    [InlineData("[1]", "[Some(1)]", "TrulicEquality.AreEqual<T>(T?, T?)")]
+    [InlineData("[Some(1)]", "[1]", "TrulicEquality.AreEqual<T>(T?, T?)")]
+    [InlineData("[1]", "[1.5]", "TrulicEquality.AreEqual<T>(T?, T?)")]
+    [InlineData("[1.5]", "[1]", "TrulicEquality.AreEqual<T>(T?, T?)")]
+    [InlineData("[[1]]", "[[], [1.5]]", "TrulicList.Of<T>(params T[])")]
+    [InlineData("[[], [1.5]]", "[[1]]", "TrulicList.Of<T>(params T[])")]
+    [InlineData("[a]", "[b]", "TrulicEquality.AreEqual<T>(T?, T?)")]
+    [InlineData("[b]", "[a]", "TrulicEquality.AreEqual<T>(T?, T?)")]
+    public void TwoListsThatDoNotJoin_DoNotRun(string left, string right, string method)
     {
         var module = $$"""
             module Probe.ListSlot
@@ -502,7 +504,9 @@ public sealed class ListSlotElementGridTests
               return {{left}} == {{right}};
             }
             """;
-        Assert.Equal(errors, string.Join(" ", HostErrors([module])));
+        Assert.Equal(
+            [$"CS0411: The type arguments for method '{method}' cannot be inferred from the usage. Try specifying the type arguments explicitly."],
+            HostErrors([module]));
     }
 
     /// <summary>The scalar rule the list join follows: an <c>Integer</c>
@@ -520,11 +524,10 @@ public sealed class ListSlotElementGridTests
             }
             """)]);
         Assert.Equal(
-            ["TRULIC2116"],
+            ["TRULIC2116: `Integer == Decimal` is not an equality this language defines. An `Integer` and a `Decimal` are different declared types, and this language compares only identical ones. The numeric widenings apply where a value fills a slot, not at an equality. Bring both sides to one type first — a `let` takes an annotation — then compare."],
             analysis.Diagnostics
                 .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
-                .Select(d => d.Code)
-                .Distinct()
+                .Select(d => $"{d.Code}: {d.Message}")
                 .ToList());
     }
 
@@ -630,8 +633,8 @@ public sealed class ListSlotElementGridTests
             RunRows([module], withActual: false));
     }
 
-    /// <summary>The distinct host error codes of a program that analysis
-    /// accepts, sorted.</summary>
+    /// <summary>Each host error of a program that analysis accepts, as
+    /// <c>code: message</c>, sorted.</summary>
     private static List<string> HostErrors(IReadOnlyList<string> sources)
     {
         var analysis = SemanticAnalyzer.Analyze([.. sources.Select(TrulicParser.Parse)]);
@@ -651,9 +654,8 @@ public sealed class ListSlotElementGridTests
             new CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
         return [.. compilation.GetDiagnostics()
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
-            .Select(d => d.Id)
-            .Distinct()
-            .OrderBy(id => id, StringComparer.Ordinal)];
+            .Select(d => $"{d.Id}: {d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}")
+            .OrderBy(line => line, StringComparer.Ordinal)];
     }
 
     internal static List<string> RunRows(IReadOnlyList<string> sources, bool withActual)
