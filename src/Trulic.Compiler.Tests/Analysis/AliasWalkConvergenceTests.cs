@@ -215,15 +215,16 @@ public class AliasWalkConvergenceTests
                     + "answers for (#724). Neither can end at a variant domain, so neither is a "
                     + "first-family walk: a union is not a container and not a primitive"),
             ["src/Trulic.Compiler/Analysis/UfcsRewriter.cs"] =
-                (3, 6, "routes its ONE walk through the owner and keeps none of its own. The three "
+                (3, 7, "routes its ONE walk through the owner and keeps none of its own. The three "
                     + "BaseType mentions are not traversals: two build a single scope level "
                     + "(BuildAliasScope's visible map and its poison-on-conflict comparison) and "
-                    + "one binds `value` in an alias check clause. Of the six domain lookups, "
-                    + "four are unrelated to aliases (a variant payload's type, the construction "
+                    + "one binds `value` in an alias check clause. Of the seven domain lookups, "
+                    + "five are unrelated to aliases (a variant payload's type, the construction "
                     + "position's owner segment, and VariantValueUnionType's single-hop DomainOf — "
                     + "a variant-VALUE head like `Channel.RowFailure` is checked against the "
                     + "visible domain index directly and never walks a chain; an alias-named head "
-                    + "declines — plus an owned built-in match subject's payload domain) and two "
+                    + "declines — plus an owned built-in match subject's payload domain, and the "
+                    + "union a Color Color head names, read by its own name with no chain (#1127)) and two "
                     + "are the chain's ENDPOINTS — the direct union hit, and the "
                     + "terminal name resolved in AliasEntry.UltimateOwner's scope"),
             ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =

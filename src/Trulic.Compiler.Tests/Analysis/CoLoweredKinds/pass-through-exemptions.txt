@@ -21,7 +21,6 @@ ExpressionPositionMatchAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | an
 ExpressionPositionMatchAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | a table row result parses as an expression, never a block, so only a match arm can hold a non-expression body
 ForeignVariantPatternAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | the rule judges arm and row patterns; an arm-body wrapper holds none
 ForeignVariantPatternAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | the rule judges arm and row patterns; an if holds none
-ForeignVariantPatternAnalyzer | ExpressionEmitter.EmitCoercedCore | ListExpr SomeExpr | Some(...) is a sub-pattern form and a list literal is not one; #880 owns a list literal in a pattern
 GuardCapabilityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | the rule judges a match arm's when guard; an arm-body wrapper has none
 GuardCapabilityAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | the read is the head of a reference; a comparison holds the head as a child
 GuardCapabilityAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | the rule judges a match arm's when guard; an if has none
@@ -32,4 +31,3 @@ TraitEqualityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr 
 TraitEqualityAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | a match arm binds names and an if binds none; the walk enters it through AstWalk.Children
 TransitionAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | the match rules judge arms and patterns; an arm-body wrapper holds neither
 TransitionAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | the match rules judge arms and patterns; an if holds neither
-TransitionAnalyzer | ExpressionEmitter.EmitCoercedCore | ListExpr SomeExpr | Some(...) is a sub-pattern form and a list literal is not one; #880 owns a list literal in a pattern

@@ -454,6 +454,47 @@ public sealed class ColorColorCallTests
         Assert.StartsWith("TRULIC2", DiagnosticCodes.ColorColorCallAmbiguity, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A value whose type wraps the union it is named like reads the variant
+    /// (#1127), unless that type answers the member too: <c>Value</c> on an
+    /// <c>Option</c>, through an alias as well, or a field of a generic shape.
+    /// Then the path has two readings and TRULIC2130 refuses it, once.
+    /// </summary>
+    [Theory]
+    [InlineData(
+        "pure Inner(Status: Option<Status>): Status {\n  return Status.Value;\n}",
+        "Status.Value", "Value", "Option<Status>", 14, 10)]
+    [InlineData(
+        "type MaybeStatus: Option<Status>\n\npure Inner(Status: MaybeStatus): Status {\n  return Status.Value;\n}",
+        "Status.Value", "Value", "MaybeStatus", 16, 10)]
+    [InlineData(
+        "pure Outer(Status: Box<Status>): Status {\n  return Status.Draft;\n}",
+        "Status.Draft", "Draft", "Box<Status>", 14, 10)]
+    public void AWrapperThatAnswersTheMember_IsRefusedOnce(
+        string function, string path, string member, string type, int line, int column)
+    {
+        var errors = Errors($$"""
+            module Test.Wrapper
+
+            union Status {
+              Value
+              Draft
+              Other
+            }
+
+            shape Box<T> {
+              Draft: T
+            }
+
+            {{function}}
+            """, "module Test.Empty");
+        Assert.Equal(
+            [$"TRULIC2130 {line}:{column} '{path}' has two readings: the variant '{member}' of 'Status', "
+             + $"and the member '{member}' of the value 'Status' of type '{type}'. Rename the value: "
+             + $"then '{path}' reads the variant, and the new name reads the member."],
+            errors.Select(e => $"{e.Code} {e.Location.Line}:{e.Location.Column} {e.Message}").ToList());
+    }
+
     private static List<Diagnostic> Errors(string app, string lib) =>
         SemanticAnalyzer.Analyze([TrulicParser.Parse(app), TrulicParser.Parse(lib)]).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error && d.Code != "TRULIC3001")

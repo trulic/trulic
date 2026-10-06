@@ -9,12 +9,17 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// domain model. <see cref="Terminal"/> says what a type with no variants is,
 /// read from its declaration where the name binds, so a base that an import
 /// hides from the consumer still has a kind. <see cref="OptionPayload"/> is
-/// the subject of an <c>Option</c>'s type argument.
+/// the subject of an <c>Option</c>'s type argument. <see cref="Domain"/> is the
+/// variant domain of a union or enum subject, and <see cref="Bound"/> the bound
+/// type a subject from <see cref="DeclaredTypeSubjects.ResolveBound"/> was read
+/// from.
 /// </summary>
 internal sealed record DeclaredTypeSubject(
     PatternSubjectIdentity Identity,
     TerminalKind Terminal = TerminalKind.Other,
-    DeclaredTypeSubject? OptionPayload = null);
+    DeclaredTypeSubject? OptionPayload = null,
+    VariantDomain? Domain = null,
+    BoundType? Bound = null);
 
 /// <summary>What a terminal type with no variants is.</summary>
 internal enum TerminalKind
@@ -108,9 +113,17 @@ internal sealed class DeclaredTypeSubjects(
         BoundType bound, ModuleAnalysis analysis, VariantDomains.InjectionScope injectionScope)
     {
         if (analysis.VariantDomainOf(bound, injectionScope) is { } domain)
-            return Union(domain);
+            return Union(domain) with { Bound = bound };
         if (analysis.ResolveBaseType(bound)?.Base is not { } resolved)
             return null;
+        return ResolveTerminal(resolved, analysis, injectionScope) is { } subject
+            ? subject with { Bound = bound }
+            : null;
+    }
+
+    private static DeclaredTypeSubject? ResolveTerminal(
+        BoundType resolved, ModuleAnalysis analysis, VariantDomains.InjectionScope injectionScope)
+    {
         switch (resolved.Identity)
         {
             case BoundTypeIdentity.BuiltIn { Name: "Option" } when resolved.TypeArguments.Count == 1:
@@ -155,7 +168,8 @@ internal sealed class DeclaredTypeSubjects(
             HasVariants: true,
             UnionName: domain.Name,
             UnionDeclaringModule: domain.DeclaringModule,
-            TerminalTypeName: null));
+            TerminalTypeName: null),
+            Domain: domain);
 
     private static DeclaredTypeSubject Terminal(string name, TerminalKind kind) =>
         new(new PatternSubjectIdentity(

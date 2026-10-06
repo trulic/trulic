@@ -29,18 +29,47 @@ internal static class ColorColorCalls
     /// <paramref name="headType"/>, or <see cref="StaticMember.None"/> when the
     /// value is not Color Color or its type carries no such member.</summary>
     internal static StaticMember StaticReading(
-        string head, string member, string? headType, ModuleAnalysis analysis)
+        string head, string member, TypeRef? headType, ModuleAnalysis analysis)
     {
-        if (headType != head) return StaticMember.None;
+        if (ValueHeadedQualifiedNames.IsColorColorVariant([head, member], headType, analysis))
+            return StaticMember.Variant;
+        if (headType?.Name != head) return StaticMember.None;
         if (ExpressionEmitter.IntrinsicValueDenotes(head, member) is not null
             || BuiltInConstructors.Named(head, member) is { IsValue: true })
             return StaticMember.Value;
-        if (ExpressionEmitter.IntrinsicConstructorNames.Contains((head, member)))
-            return StaticMember.Constructor;
-        return ValueHeadedQualifiedNames.IsColorColorVariant([head, member], headType, analysis)
-            ? StaticMember.Variant
+        return ExpressionEmitter.IntrinsicConstructorNames.Contains((head, member))
+            ? StaticMember.Constructor
             : StaticMember.None;
     }
+
+    /// <summary>
+    /// Whether a value of <paramref name="headType"/>, which wraps the union
+    /// <paramref name="head"/> names, answers <paramref name="member"/> itself:
+    /// <c>Value</c> on an <c>Option</c>, or a field of a generic shape. The
+    /// binder types the member access, so this reads what the value reading
+    /// would give. Then <c>head.member</c> has two readings (TRULIC2130).
+    /// </summary>
+    internal static bool WrapperMember(string head, string member, TypeRef headType, ModuleAnalysis analysis)
+    {
+        if (analysis.BindType(headType) is not { } bound) return false;
+        var access = new MemberAccessExpr(new IdentifierExpr(head, headType.Location), member, headType.Location);
+        return ExpressionTypes.ResolveBoundType(
+            access,
+            new Dictionary<string, string>(StringComparer.Ordinal) { [head] = headType.Name },
+            new Dictionary<string, TypeRef>(StringComparer.Ordinal) { [head] = headType },
+            new Dictionary<string, BoundType>(StringComparer.Ordinal) { [head] = bound },
+            analysis) is not null;
+    }
+
+    /// <summary>Whether <c>head.member</c> on a value of
+    /// <paramref name="headType"/> reads both a variant of the union it wraps
+    /// and a member of the value's own type.</summary>
+    internal static bool VariantAndWrapperMember(
+        IReadOnlyList<string> parts, TypeRef? headType, ModuleAnalysis analysis) =>
+        parts.Count == 2
+        && ValueHeadedQualifiedNames.WrapsItsUnion(parts, headType, analysis)
+            == ValueHeadedQualifiedNames.Wrapping.Wrapper
+        && WrapperMember(parts[0], parts[1], headType!, analysis);
 
     /// <summary>Whether the bare call <c>member(value, …)</c> names a function
     /// that takes a receiver (<see cref="ModuleAnalysis.TakesAReceiver"/>; an
@@ -61,7 +90,7 @@ internal static class ColorColorCalls
         QualifiedIdentifierExpr target, TypeRef? headType, ModuleAnalysis analysis)
     {
         if (target.Parts.Count != 2 || headType is null) return StaticMember.None;
-        var reading = StaticReading(target.Parts[0], target.Parts[1], headType.Name, analysis);
+        var reading = StaticReading(target.Parts[0], target.Parts[1], headType, analysis);
         return reading != StaticMember.None && FunctionReading(target.Parts[1], headType, analysis)
             ? reading
             : StaticMember.None;

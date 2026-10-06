@@ -944,4 +944,63 @@ public class ForeignVariantPatternTests
         Assert.Contains("'OtherFault'", diag.Message, StringComparison.Ordinal);
         Assert.Contains("'EvFault'", diag.Message, StringComparison.Ordinal);
     }
+
+    // -----------------------------------------------------------------------
+    // #1130: a value path rooted at a name bound at the match
+    // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// A path rooted at a <c>let</c> or a parameter, at any depth, is a value
+    /// and TRULIC2131 refuses it. A path whose qualifier names a union stays a
+    /// variant under a value of that name (Color Color), and is silent.
+    /// </summary>
+    [Fact]
+    public void APathRootedAtABoundName_IsAValue_AndAUnionQualifierIsAVariant()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Paths
+            union Status {
+              Draft
+              Live
+            }
+            shape Inner {
+              St: Status
+            }
+            shape Outer {
+              In: Inner
+            }
+            pure FromLet(c: Status): Integer {
+              let h = Inner { St: Status.Live };
+              return match c {
+                h.St => 1
+                _ => 0
+              };
+            }
+            pure FromParameter(c: Status, o: Outer): Integer {
+              return match c {
+                o.In.St => 1
+                _ => 0
+              };
+            }
+            pure ColorColor(Status: Option<Status>): Integer {
+              return match Status {
+                Some(Status.Draft) => 1
+                _ => 0
+              };
+            }
+            """);
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error
+                        && d.Code != DiagnosticCodes.MissingHappyPathVerification)
+            .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}")
+            .ToList();
+        const string Tail = "whose type 'Status' has variants. A pattern over a value of type 'Status' is "
+                            + "a variant of 'Status' or `_`; compare with a value in an `if` instead.";
+        Assert.Equal(
+            [
+                $"TRULIC2131 15:5 Pattern 'h.St' is a value, not a variant of the match subject 'c', {Tail}",
+                $"TRULIC2131 21:5 Pattern 'o.In.St' is a value, not a variant of the match subject 'c', {Tail}",
+            ],
+            errors);
+    }
 }

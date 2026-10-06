@@ -121,6 +121,14 @@ internal static class MemberSurfaceAnalyzer
         IReadOnlyDictionary<string, IReadOnlyCollection<string>> importedTypesByQualifier)
     {
         var valueHead = site.Scope.ContainsKey(path.Parts[0]) || site.Binders.Contains(path.Parts[0]);
+        // A Color Color variant, and the two readings of a wrapper's member,
+        // which TRULIC2130 refuses.
+        if (valueHead
+            && (ColorColorCalls.VariantAndWrapperMember(
+                    path.Parts, ValueHeadedQualifiedNames.HeadType(site, path.Parts[0]), analysis)
+                || ValueHeadedQualifiedNames.IsColorColorVariant(
+                    path.Parts, ValueHeadedQualifiedNames.HeadType(site, path.Parts[0]), analysis)))
+            return null;
         var firstValueCount = 1;
         if (!valueHead)
         {
@@ -185,8 +193,7 @@ internal static class MemberSurfaceAnalyzer
                 // answers the call too is TRULIC2130's.
                 if (count == 2
                     && ColorColorCalls.StaticReading(
-                        path.Parts[0], member,
-                        site.Scope.TryGetValue(path.Parts[0], out var headType) ? headType : null,
+                        path.Parts[0], member, ValueHeadedQualifiedNames.HeadType(site, path.Parts[0]),
                         analysis) != ColorColorCalls.StaticMember.None)
                     return null;
                 var function = symbols.ResolveFunction(member)?.Declaration as FunctionDecl;

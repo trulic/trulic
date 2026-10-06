@@ -64,6 +64,10 @@ public static class AliasMixingAnalyzer
         return diagnostics;
     }
 
+    private static bool TakesTheOtherSide(AstNode operand) =>
+        operand is ListExpr or SomeExpr
+            or CallExpr { Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] } };
+
     /// <summary>
     /// Classifies a typed <c>==</c>/<c>!=</c> against the §3.3 lattice: same
     /// declared type and base-only comparisons pass; two aliases pass only when
@@ -79,10 +83,10 @@ public static class AliasMixingAnalyzer
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
-        // A list literal and a `Some(…)` take the type of the other operand,
-        // alias and all (#1104), so they mix nothing even where the binder
-        // types them.
-        if (comparison.Left is ListExpr or SomeExpr || comparison.Right is ListExpr or SomeExpr) return;
+        // A list literal, `List.Repeat(…)` and a `Some(…)` take the type of
+        // the other operand, alias and all (#1104, #1140), so they mix nothing
+        // even where the binder types them.
+        if (TakesTheOtherSide(comparison.Left) || TakesTheOtherSide(comparison.Right)) return;
         var left = ExpressionTypes.TypeNameOf(comparison.Left, scope, analysis);
         var right = ExpressionTypes.TypeNameOf(comparison.Right, scope, analysis);
         if (left is null || right is null) return;
