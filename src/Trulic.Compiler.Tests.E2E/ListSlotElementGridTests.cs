@@ -387,7 +387,7 @@ public sealed class ListSlotElementGridTests
             ["nested"] =
             [
                 ("[]", ""), ("[[]]", "[]"), ("[[], []]", "[],[]"), ("List.Repeat([], 2)", "[],[]"),
-                ("[[None]]", "[N]"), ("[[Some(1)]]", "[S1]"), ("[[1]]", "[1]"),
+                ("[[None]]", "[N]"), ("[[Some(1)]]", "[S1]"), ("[[None, Some(2)]]", "[N,S2]"),
             ],
         };
 

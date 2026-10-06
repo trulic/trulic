@@ -10,6 +10,7 @@
 1036-a-fold-over-a-string-accumulates-at-int
 1036-a-member-after-an-intrinsic-on-a-path
 1036-color-color-value-of-an-imported-union
+1036-two-constant-lists-whose-element-types-do-not-join
 1045-an-out-of-range-integer-literal-reaches-the-host
 1057-same-name-facade-alias
 1076-recursive-option-alias

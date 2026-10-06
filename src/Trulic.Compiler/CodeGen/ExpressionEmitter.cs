@@ -257,9 +257,10 @@ public static class ExpressionEmitter
     /// target-typed instead, preserving exactly the typing the
     /// uninstrumented expression had.
     /// </summary>
-    private static string EmitRecordedOutcome(int branchId, int outcomeId, AstNode body)
+    private static string EmitRecordedOutcome(
+        int branchId, int outcomeId, AstNode body, Func<AstNode, string>? emitBody = null)
     {
-        var emitted = Emit(body);
+        var emitted = (emitBody ?? Emit)(body);
         if (!_emitBranchTracking) return emitted;
         // Belt and braces: the AST predicate catches composite typeless
         // shapes (an if-expression whose both sides are None), the emitted-
@@ -1671,6 +1672,16 @@ public static class ExpressionEmitter
         {
             return null;
         }
+        // Each branch takes the slot, so a branch that is an alias value or a
+        // list of another spelling lands as it does alone (#1139).
+        if (value is IfExpr or MatchExpr)
+        {
+            if (emitElement is not null || emitCount is not null)
+                return null;
+            string Branch(AstNode branch) =>
+                EmitCoerced(branch is ExprStatement statement ? statement.Expression : branch, slot);
+            return value is IfExpr conditional ? EmitIfExpr(conditional, Branch) : EmitMatch((MatchExpr)value, Branch);
+        }
         var list = EmitListForElement(value, new ListElement(element, element.Type), emitElement, emitCount);
         return list is not null && resolved.AliasHops > 0 ? RewrapAlias(list, resolved) : list;
     }
@@ -1727,7 +1738,19 @@ public static class ExpressionEmitter
     private static string TypedNone(AstNode value, string csType) =>
         value is IfExpr ? $"(({csType})({Emit(value)}))" : $"default({csType})";
 
-    private static bool IsListBuilder(AstNode node) => node is ListExpr || IsListRepeat(node);
+    /// <summary>
+    /// A list literal, a <c>List.Repeat</c>, or an <c>if</c> or <c>match</c>
+    /// with one of them in a branch at any depth: the values that take the
+    /// list type of their slot (<see cref="EmitListAtSlot"/>).
+    /// </summary>
+    private static bool IsListBuilder(AstNode node) => node switch
+    {
+        ListExpr => true,
+        IfExpr conditional => IsListBuilder(conditional.ThenBranch) || IsListBuilder(conditional.ElseBranch),
+        MatchExpr match => match.Arms.Any(arm => IsListBuilder(arm.Body)),
+        ExprStatement statement => IsListBuilder(statement.Expression),
+        _ => IsListRepeat(node),
+    };
 
     private static bool IsListRepeat(AstNode node) =>
         node is CallExpr { Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] } } call
@@ -2522,8 +2545,10 @@ public static class ExpressionEmitter
     /// slot uses (<see cref="EmitListAtSlot"/>). The answer does not depend on
     /// which operand asks. A declared operand gives its type. Between two
     /// builders, one over a declared value gives its type before one over
-    /// constants, whose integer literal the binder types <c>Integer</c>. Null
-    /// when the operands give no one type.
+    /// constants, whose integer literal the binder types <c>Integer</c>. When
+    /// neither gives a type, the element types join
+    /// (<see cref="Analysis.Binding.ConstantListJoin"/>). Null when the
+    /// operands give no one type.
     /// </summary>
     private static Analysis.BoundType? ComparisonListType(AstNode side, AstNode other)
     {
@@ -2537,9 +2562,11 @@ public static class ExpressionEmitter
         var otherDeclared = otherType is not null && !IsConstantBuilder(other);
         if (sideDeclared != otherDeclared)
             return sideDeclared ? sideType : otherType;
-        if (sideType is null || otherType is null)
+        if (sideType is not null && otherType is not null && Analysis.ModuleAnalysis.SameType(sideType, otherType))
+            return sideType;
+        if ((sideType is null) != (otherType is null))
             return sideType ?? otherType;
-        return Analysis.ModuleAnalysis.SameType(sideType, otherType) ? sideType : null;
+        return Analysis.Binding.ConstantListJoin.Join(side, other, SourceTypeOf, analysis);
     }
 
     /// <summary>Whether a list builder holds only constants: literals,
@@ -3917,10 +3944,11 @@ public static class ExpressionEmitter
     /// one side would be indistinguishable in the trace fingerprint and the
     /// untaken side would be invisible to source coverage.
     /// </summary>
-    private static string EmitIfExpr(IfExpr ife)
+    private static string EmitIfExpr(IfExpr ife, Func<AstNode, string>? emitBranch = null)
     {
+        emitBranch ??= Emit;
         if (!_emitBranchTracking)
-            return $"({Emit(ife.Condition)} ? {Emit(ife.ThenBranch)} : {Emit(ife.ElseBranch)})";
+            return $"({Emit(ife.Condition)} ? {emitBranch(ife.ThenBranch)} : {emitBranch(ife.ElseBranch)})";
 
         // Allocated before emitting children so nested decisions get larger
         // IDs, same as the if-statement and match lowerings.
@@ -3931,12 +3959,12 @@ public static class ExpressionEmitter
             new BranchOutcome(0, ife.ElseBranch.Location, ife.ElseBranch.End),
         ]));
         var condition = Emit(ife.Condition);
-        var thenValue = EmitRecordedOutcome(branchId, 1, ife.ThenBranch);
-        var elseValue = EmitRecordedOutcome(branchId, 0, ife.ElseBranch);
+        var thenValue = EmitRecordedOutcome(branchId, 1, ife.ThenBranch, emitBranch);
+        var elseValue = EmitRecordedOutcome(branchId, 0, ife.ElseBranch, emitBranch);
         return $"({condition} ? {thenValue} : {elseValue})";
     }
 
-    private static string EmitMatch(MatchExpr match)
+    private static string EmitMatch(MatchExpr match, Func<AstNode, string>? emitArm = null)
     {
         // #42 branch instrumentation: one branch ID per match, outcome =
         // arm index. Allocated before subject emission so nested
@@ -3955,7 +3983,7 @@ public static class ExpressionEmitter
             var guard = hasGuard ? $" when {EmitGuard(arm.Guard!)}" : "";
             // Inject recording inline via WithBranch<T> so the switch
             // expression's type inference still works on the arm result.
-            var recordedBody = EmitRecordedOutcome(matchBranchId, armIndex, arm.Body);
+            var recordedBody = EmitRecordedOutcome(matchBranchId, armIndex, arm.Body, emitArm);
             sb.AppendLine($"            {pattern}{guard} => {recordedBody},");
         }
         // Only synthesise the non-exhaustive fallback when the emitted arms do
