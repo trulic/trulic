@@ -112,6 +112,12 @@ public class IndexRegistryConvergenceTests
             "which emitted C# namespace owns a resolved imported union pattern", true,
             "the map is derived once by CSharpEmitter through EmitNamespaceResolver and shared with "
             + "ExpressionEmitter; semantic rewrites do not receive it"),
+        ["_patternValueNames"] = new(
+            "the rewrite scope of the match or table whose patterns are being qualified",
+            "none — every value name in that scope",
+            "does a value of this union's name hide the union from a C# name lookup", true,
+            "set and restored around one pattern's qualification only, so a nested match reads "
+            + "its own scope; a hit only widens the emitted union name to its global form (#1127)"),
         ["_unionVariants"] = new(
             "unions visible to the emitter", "none",
             "which variants does this union name", true,
@@ -142,6 +148,14 @@ public class IndexRegistryConvergenceTests
             "which union does this bare variant value name", true,
             "TypeChecker.BareVariantValues builds it from the type checker's own slot walk; the "
             + "rewrite only reads it, so the analysis and the code-gen path qualify the same names"),
+
+        ["_barePayloadVariants"] = new(
+            "the match and table patterns of this module, keyed by the location of a bare payload name",
+            "names whose payload position's type declares them as a variant",
+            "which union does this bare payload name name", true,
+            "Binding.BarePayloadVariants builds it through PatternSlots over the binder's subject; "
+            + "the rewrite only reads it, so the analysis and the code-gen path name the same "
+            + "variants (#1134)"),
 
         // ---- RewriteModuleCore locals --------------------------------------
         ["functionsByName"] = new(
@@ -264,7 +278,9 @@ public class IndexRegistryConvergenceTests
     /// </para>
     /// </summary>
     [Theory]
-    [InlineData("RewriteModuleCore", 13)]
+    // 15: #1134 added the bare payload variant map and, for a caller with no
+    // module set, the module lookup its symbol table imports from.
+    [InlineData("RewriteModuleCore", 15)]
     [InlineData("InferEmits", 6)]
     public void TheIndexAcquisitionCount_MatchesTheRegistry(string method, int registered)
     {

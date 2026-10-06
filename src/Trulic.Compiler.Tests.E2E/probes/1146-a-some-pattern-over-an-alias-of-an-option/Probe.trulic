@@ -1,0 +1,27 @@
+module Probe
+
+rationale {
+  A Some pattern over a subject typed by an alias of an Option. Analysis
+  accepts the arm, and the host refuses the generated C#: the subject is
+  not unwrapped to the Option, so the alias record has no IsSome. Found in
+  the review of #1142 and tracked in #1146.
+}
+
+union Status {
+  Draft
+  Live
+}
+
+type MaybeStatus: Option<Status>
+
+pure Pick(m: MaybeStatus): Integer
+  verify "the draft and the live status" {
+    (MaybeStatus(Some(Status.Draft))) == 1
+    (MaybeStatus(Some(Status.Live))) == 0
+  }
+{
+  return match m {
+    Some(Status.Draft) => 1
+    _ => 0
+  };
+}
