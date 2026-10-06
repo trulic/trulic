@@ -85,13 +85,13 @@ internal readonly record struct BoundAliasCall(
 /// positional pattern (<c>Circle(r)</c>) and a named one
 /// (<c>Circle { Radius: r }</c>) name the same field.
 /// </remarks>
+internal sealed record EffectiveVariant(string Name, IReadOnlyList<string> PayloadFields);
+
 /// <summary>One reading of the root of a path as an example: the example's
 /// type, the segments the root spans, and the import spelling and declaring
 /// module of a qualified root (both null for the bare root).</summary>
 internal readonly record struct ExampleRootReading(
     TypeRef Type, int Length, string? Qualifier, string? DeclaringModule);
-
-internal sealed record EffectiveVariant(string Name, IReadOnlyList<string> PayloadFields);
 
 /// <summary>
 /// Cached per-module name/type resolution over the raw AST: functions and

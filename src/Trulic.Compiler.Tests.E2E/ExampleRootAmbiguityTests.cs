@@ -19,6 +19,11 @@ namespace Trulic.Compiler.Tests.E2E;
 /// position axis is a value (<c>return</c>) and a pattern (a <c>match</c> arm
 /// over a union), where a value path is <c>TRULIC2131</c> (#1130).
 /// </para>
+/// <para>
+/// The namesake and position axes are hand-kept, not derived. A new way to
+/// declare a reading, or a new position that reads an example root, is not
+/// crossed here until an axis names it.
+/// </para>
 /// </summary>
 public sealed class ExampleRootAmbiguityTests
 {
