@@ -1,0 +1,19 @@
+module Probe.App
+
+rationale {
+  A verify row's expectation runs without the function's parameters. The
+  field value `n` names the parameter of `Make`, analysis accepts it, and the
+  host does not find `n` in the manifest.
+}
+
+shape Holder {
+  V: Integer
+}
+
+pure Make(n: Integer): Holder
+  verify "a parameter in a field of the expectation" {
+    (1) == Holder { V: n }
+  }
+{
+  return Holder { V: n };
+}

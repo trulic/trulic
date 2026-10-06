@@ -2457,6 +2457,25 @@ operand.
   constant payload, as in `Some(4)`, takes its type from the other operand.
   This is the same opacity that makes `==` the one operation a bare type
   parameter supports (§3.9.5): the envelope delegates, it does not redefine.
+- **Two lists of constants.** When both operands of `==` or `!=` hold only
+  constants, as in `[None] == [Some(1)]`, the element types of both sides
+  join. A declared operand gives its type instead, as a slot does (§3.9.8).
+  `[None] == [Some(1)]` compares as `List<Option<Integer>>`. A part that no
+  element gives a type takes `Integer`: `[] == []` compares as
+  `List<Integer>`, and `[None] == [None]` as `List<Option<Integer>>`. Both
+  are `true`. A branch of an `if` or an arm of a `match` operand joins with
+  the others. Two numbers join only when their types are the same, as for
+  scalars (`1 == 1.5` is `TRULIC2116`). Two lists of constants whose element
+  types do not join, as in `[1] == [Some(1)]`, `[1] == [1.5]` or
+  `[0] == [None]`, still fail in the host
+  (`probes/1154-two-constant-lists-whose-element-types-do-not-join`). A
+  declared operand is different: `[a] == [None]` over an `Integer` takes
+  `List<Integer>`, `None` runs as `0`, and the comparison gives `true` for
+  `a = 0`, as `a == None` does
+  (`probes/1167-none-compared-with-a-non-option-runs-as-the-default`, #1167).
+- **Alias values.** `x == A(v)` over an `x` of the alias `A` compares two
+  values of `A`, at the top level and inside a callback such as
+  `o.count(x => x == Mode(Status.Draft))`.
 - **Union variants.** Two values of the same payload-free variant are equal
   (`Draft == Draft`). Payload-bearing variants compare per payload field by
   its declared equality — `Paid(x) == Paid(y)` exactly when `x` equals `y`
@@ -3018,7 +3037,10 @@ not by method-style factories:
   In a slot with a declared type, the slot gives `T`: a `let` annotation, a
   parameter, a return type, a verify row value, a field, an element argument
   of an intrinsic such as `add`, or the other operand of `==`. The slot type
-  can be an alias over a `List`.
+  can be an alias over a `List`. Each branch of an `if` and each arm of a
+  `match` in such a slot takes the slot type too, so
+  `if (c) { xs } else { [] }` at a `List<Integer>` return compiles.
+  When neither operand of `==` gives a type, §3.7.5 gives the rule.
   So `[None]` is a `List<Option<Integer>>` in such a slot, and
   `List.Repeat(0, 4)` is a `List<Integer>`.
 - `Result<T, E>` — bodied functions never construct `Result` directly; a `rejects`

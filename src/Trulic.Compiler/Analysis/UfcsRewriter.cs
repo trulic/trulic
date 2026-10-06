@@ -2011,7 +2011,7 @@ internal static class UfcsRewriter
         if (_moduleAnalysis is null) return default;
         var namedScope = scope.ToDictionary(
             pair => pair.Key, pair => ExpressionTypes.ScopeName(pair.Value, _moduleAnalysis), StringComparer.Ordinal);
-        if (!ExpressionTypes.OwnsBoundResult(expr, namedScope)) return default;
+        if (!ExpressionTypes.OwnsBoundResult(expr, namedScope, _moduleAnalysis)) return default;
         return ResolveOwnedType(expr, scope) with { IsAuthoritative = true };
     }
 
