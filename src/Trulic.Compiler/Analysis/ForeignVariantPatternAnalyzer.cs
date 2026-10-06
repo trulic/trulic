@@ -590,7 +590,7 @@ public static class ForeignVariantPatternAnalyzer
         if (ExpressionTypes.OwnsBoundResult(subject, scope))
             return (null, null);
 
-        var declared = ExpressionTypes.ResolveDeclaredType(subject, scope, analysis);
+        var declared = ExpressionTypes.TypeNameOf(subject, scope, analysis);
         return declared is null
             ? (null, null)
             : (VariantDomains.DomainThroughAliases(
@@ -660,7 +660,7 @@ public static class ForeignVariantPatternAnalyzer
             ? ("match subject", "arm", "read the subject in a guard")
             : ("table input", "row", "read the input in the result");
         var subjectText =
-            $"{subjectNoun} '{TransitionAnalyzer.DescribeSubject(subject)}' has type '{subjectType.Type.Format()}'";
+            $"{subjectNoun} '{TransitionAnalyzer.DescribeSubject(subject)}' {MapEntry.TypeClause(subjectType, '\'')}";
         var baseName = analysis.ResolveBaseType(subjectType)?.Base.Identity switch
         {
             BoundTypeIdentity.Declared declared => declared.Name,

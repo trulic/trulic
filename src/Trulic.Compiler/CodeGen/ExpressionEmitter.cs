@@ -1827,7 +1827,7 @@ public static class ExpressionEmitter
         MatchExpr match => EmitMatch(match),
         TableExpr table => EmitTable(table),
         ConstructExpr ctor => EmitConstruct(ctor),
-        SomeExpr some => $"{EmittedTypeNames.Option}.Some({Emit(some.Value)})",
+        SomeExpr some => EmitSome(some),
         NoneExpr => "default",
         IfExpr ife => EmitIfExpr(ife),
         ListExpr list => EmitList(list),
@@ -2556,6 +2556,19 @@ public static class ExpressionEmitter
         || Analysis.NumericNarrowingAnalyzer.IsConstant(node)
         || node is SomeExpr some && IsConstantElement(some.Value)
         || IsListBuilder(node) && IsConstantBuilder(node);
+
+    /// <summary>
+    /// A <c>Some(…)</c>. One the binder types takes that type, so its payload
+    /// lowers at the element type, as beside an equality (#1131).
+    /// </summary>
+    private static string EmitSome(SomeExpr some) =>
+        _typeAnalysis is { } analysis
+        && _expressionTypes is { } expressionTypes
+        && expressionTypes.TryGetValue(
+            new Analysis.Binding.ExpressionTypes.ExpressionSite(some.Location, some.End), out var type)
+        && EmitSomeAt(some, type, analysis) is { } typed
+            ? typed
+            : $"{EmittedTypeNames.Option}.Some({Emit(some.Value)})";
 
     /// <summary>
     /// <c>Some(…)</c> at an <c>Option</c> type, which may be an alias over one:

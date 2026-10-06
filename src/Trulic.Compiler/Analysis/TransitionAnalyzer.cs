@@ -2908,7 +2908,7 @@ public static class TransitionAnalyzer
         IReadOnlyDictionary<string, string> binderScope)
     {
         var node = Binding.ExpressionTypes.PeelValueAccess(subject, binderScope, analysis);
-        return Binding.ExpressionTypes.ResolveDeclaredType(node, binderScope, analysis);
+        return Binding.ExpressionTypes.TypeNameOf(node, binderScope, analysis);
     }
 
     /// <summary>

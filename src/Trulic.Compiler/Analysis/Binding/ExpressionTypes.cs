@@ -181,6 +181,16 @@ internal static class ExpressionTypes
         if (node is ConstructExpr construct)
             return analysis.BindType(construct.Type);
 
+        // `Some(e)` is an `Option` of the type of `e` (#1131). A constant
+        // payload gives none: it takes its type from where it is read, as
+        // `Some(4)` beside an `Option<Int32>` does.
+        if (node is SomeExpr some
+            && !NumericNarrowingAnalyzer.IsConstant(some.Value)
+            && ResolveBoundType(some.Value, scope, types, boundTypes, analysis, binders) is { } payload)
+        {
+            return analysis.BuiltInType("Option", [payload], some.Location);
+        }
+
         // List.Repeat(value, count) is the typed empty-list seed used by folds.
         // Its element type is the value's owned type; the constructor analyzer
         // owns the arity and count-slot diagnostics.
@@ -259,6 +269,10 @@ internal static class ExpressionTypes
                 if (intrinsicResult is not null) return intrinsicResult;
             }
 
+            if (TemporalResult(receiver, calledMember.MemberName, call.Arguments.Count, call.Location, analysis)
+                is { } temporalResult)
+                return temporalResult;
+
             if (receiver is not null
                 && IntrinsicCallSignatures.KeyedResult(
                     receiver, calledMember.MemberName, call.Arguments.Count, call.Location, analysis)
@@ -301,6 +315,14 @@ internal static class ExpressionTypes
                 if (intrinsicResult is not null) return intrinsicResult;
             }
 
+            // Asked only for a name a time type carries, so the receiver is
+            // not typed a second time on every other path.
+            if (TemporalMembers.ReceiversCarrying(propertyMember.MemberName).Count > 0
+                && TemporalResult(
+                    ResolveBoundType(propertyMember.Object, scope, types, boundTypes, analysis, binders),
+                    propertyMember.MemberName, 0, node.Location, analysis) is { } temporalComponent)
+                return temporalComponent;
+
             if (CollectionIntrinsicBoundResult(
                     node, propertyMember, Array.Empty<AstNode>(), called: false,
                     scope, types, boundTypes, analysis, binders) is { } collectionResult)
@@ -342,6 +364,23 @@ internal static class ExpressionTypes
             ? ResolveBoundType(lastMember, scope, types, boundTypes, analysis, binders)
             : null;
     }
+
+    /// <summary>
+    /// The result of a time member (<see cref="TemporalMembers"/>) on a
+    /// receiver of bound type <paramref name="receiver"/>, so the bound
+    /// reading types <c>d.plusClamping(span)</c> and <c>d.Year</c> without a
+    /// declared name for <c>d</c>. A member that can reject, a member a
+    /// declaration owns and a result the module rebinds give none.
+    /// </summary>
+    private static BoundType? TemporalResult(
+        BoundType? receiver, string member, int arity, SourceLocation location, ModuleAnalysis analysis) =>
+        receiver is not null
+        && TemporalMembers.Of(BuiltInBaseName(receiver, analysis), member) is { Rejects: null } temporal
+        && temporal.Arity == arity
+        && analysis.MemberDeclaredTypeName(receiver.Type.Name, member) is null
+        && !analysis.RebindsBuiltInName(temporal.Result)
+            ? analysis.BuiltInType(temporal.Result, location)
+            : null;
 
     /// <summary>
     /// A dotted name with an intrinsic after its head, read as a member access
@@ -1299,14 +1338,61 @@ internal static class ExpressionTypes
             : null;
     }
 
-    /// <summary>The primitive base of <paramref name="node"/>'s declared type
-    /// (alias chain resolved), or null when untypeable.</summary>
+    /// <summary>
+    /// The primitive base of <paramref name="node"/>'s declared type (alias
+    /// chain resolved), or null when untypeable.
+    /// <para>
+    /// A node the declared reading cannot type is typed by its bound type
+    /// where the scope carries one (<see cref="TypedScope"/>): a map entry's
+    /// field (<c>kv.Value</c>), an intrinsic result, a conditional. A map's
+    /// entry has no name in a name-keyed scope, so without this every rule
+    /// that reads the base let a member on <c>kv.Value</c> through to the host
+    /// (#1136).
+    /// </para>
+    /// </summary>
     public static string? BaseTypeOf(
         AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
-        var t = ResolveDeclaredType(node, scope, analysis);
-        return t is null ? null : analysis.ResolveBaseTypeName(t);
+        if (ResolveDeclaredType(node, scope, analysis) is { } declared)
+            return analysis.ResolveBaseTypeName(declared);
+        // The base is read off the bound type itself, so a same-named
+        // declaration in this module cannot answer for it.
+        return BoundTypeOf(node, scope, analysis) is { } bound
+               && analysis.ResolveBaseType(bound)?.Base is { } resolved
+            ? NameHere(resolved, node, analysis)
+            : null;
     }
+
+    /// <summary>The declared type name of <paramref name="node"/>, or the
+    /// name of its bound type where the declared reading has none and that
+    /// name binds the same type here. A rule that reads a declared name asks
+    /// here, so it judges a receiver with no declared type as a value
+    /// (#1136).</summary>
+    internal static string? TypeNameOf(
+        AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
+        ResolveDeclaredType(node, scope, analysis)
+        ?? (BoundTypeOf(node, scope, analysis) is { } bound ? NameHere(bound, node, analysis) : null);
+
+    /// <summary><paramref name="node"/>'s bound type, or null when the scope
+    /// carries no bound types or the node has none. The bound reading takes
+    /// the plain names, so it does not ask this again.</summary>
+    private static BoundType? BoundTypeOf(
+        AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
+        scope is TypedScope typed
+            ? ResolveBoundType(node, typed.Names, typed.Types, typed.BoundTypes, analysis, typed.Binders)
+            : null;
+
+    /// <summary>The name a name-keyed scope records for
+    /// <paramref name="type"/>, or null when it has none or when the name
+    /// binds another type here: an imported alias whose name a local
+    /// declaration also takes declines rather than read as the local
+    /// one.</summary>
+    internal static string? NameHere(BoundType type, AstNode node, ModuleAnalysis analysis) =>
+        ScopeName(type) is { Length: > 0 } name
+        && analysis.BindType(TypeRef.Simple(name, node.Location)) is { } here
+        && here.Identity == type.Identity
+            ? name
+            : null;
 
     // Whether a base primitive is Real-sorted, so arithmetic widening picks it
     // over an Integer operand. A declared Decimal-backed alias reaches this as

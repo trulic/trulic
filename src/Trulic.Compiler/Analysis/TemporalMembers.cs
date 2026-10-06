@@ -290,7 +290,9 @@ public static class TemporalMembers
         {
             MemberAccessExpr member => member,
             QualifiedIdentifierExpr { Parts.Count: >= 2 } path => ExpressionTypes.ResolveMemberPath(
-                path, scope, new Dictionary<string, TypeRef>(StringComparer.Ordinal), analysis),
+                path, scope,
+                scope is TypedScope typed ? typed.Types : new Dictionary<string, TypeRef>(StringComparer.Ordinal),
+                analysis),
             _ => null,
         };
 
@@ -341,7 +343,12 @@ public static class TemporalMembers
                         current = member.Result;
                         continue;
                     }
-                    var next = ExpressionTypes.ResolveMember(current, path.Parts[i], analysis);
+                    // A head the scope records with no type name, a map's
+                    // entry, is typed by its bound type (#1136).
+                    var next = ExpressionTypes.ResolveMember(current, path.Parts[i], analysis)
+                        ?? ExpressionTypes.TypeNameOf(
+                            new QualifiedIdentifierExpr([.. path.Parts.Take(i + 1)], path.Location),
+                            scope, analysis);
                     if (next is null) return;
                     current = next;
                 }

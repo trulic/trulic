@@ -1,0 +1,17 @@
+module Probe.App
+
+rationale {
+  An entry field of a type parameter is typed `T` by the bound reading, and
+  arithmetic over it reaches the host. `Item + 1` over a field `Item: T` is
+  TRULIC2089.
+}
+
+shape Bag<T> {
+  Items: Map<String, T>
+
+  check Items.all(kv => kv.Value + 1 == kv.Value) rejects Bad
+}
+
+error BagFault {
+  Bad
+}

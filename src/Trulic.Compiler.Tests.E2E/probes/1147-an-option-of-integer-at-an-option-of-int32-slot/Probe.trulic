@@ -1,0 +1,16 @@
+module Probe.App
+
+rationale {
+  `Some(n)` has the type `Option<Integer>` (#1131), and the slot is an
+  `Option<Int32>`. The slot rule does not judge an `Option` payload, so the
+  host refuses the narrowing.
+}
+
+pure Wrap(n: Integer): Option<Int32>
+  verify "one" {
+    (1) == Some(1)
+  }
+{
+  let o: Option<Int32> = Some(n);
+  return o;
+}

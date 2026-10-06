@@ -1,0 +1,18 @@
+module Probe.App
+
+rationale {
+  The bounded-integer range rule (TRULIC2054) does not walk into a callback,
+  so a literal outside the `Int32` range of an entry field is not refused
+  (#1150). `check Count < 3000000000` over a field `Count: Int32` is
+  TRULIC2054; a `List<Int32>` element misses the rule too.
+}
+
+error E {
+  Bad
+}
+
+shape S {
+  Counts: Map<String, Int32>
+
+  check Counts.all(kv => kv.Value < 3000000000) rejects E.Bad
+}

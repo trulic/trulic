@@ -64,6 +64,10 @@ public static class AliasMixingAnalyzer
         return diagnostics;
     }
 
+    private static bool TakesTheOtherSide(AstNode operand) =>
+        operand is ListExpr or SomeExpr
+            or CallExpr { Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] } };
+
     /// <summary>
     /// Classifies a typed <c>==</c>/<c>!=</c> against the §3.3 lattice: same
     /// declared type and base-only comparisons pass; two aliases pass only when
@@ -79,8 +83,12 @@ public static class AliasMixingAnalyzer
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
-        var left = ExpressionTypes.ResolveDeclaredType(comparison.Left, scope, analysis);
-        var right = ExpressionTypes.ResolveDeclaredType(comparison.Right, scope, analysis);
+        // A list literal, `List.Repeat(…)` and a `Some(…)` take the type of
+        // the other operand, alias and all (#1104, #1140), so they mix nothing
+        // even where the binder types them.
+        if (TakesTheOtherSide(comparison.Left) || TakesTheOtherSide(comparison.Right)) return;
+        var left = ExpressionTypes.TypeNameOf(comparison.Left, scope, analysis);
+        var right = ExpressionTypes.TypeNameOf(comparison.Right, scope, analysis);
         if (left is null || right is null) return;
         if (string.Equals(left, right, System.StringComparison.Ordinal)) return;
 
@@ -155,7 +163,7 @@ public static class AliasMixingAnalyzer
 
         for (var i = 0; i < call.Arguments.Count; i++)
         {
-            var argType = ExpressionTypes.ResolveDeclaredType(call.Arguments[i], scope, analysis);
+            var argType = ExpressionTypes.TypeNameOf(call.Arguments[i], scope, analysis);
             if (argType is null) continue;
             var param = callee.Params[i];
             var paramType = param.Type.Name;

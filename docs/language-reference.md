@@ -2446,9 +2446,12 @@ operand.
   (§3.9.5) derive equality from their type arguments' declared equality:
   `Some(a) == Some(b)` exactly when `a == b` under `a`'s declared equality;
   `None == None`; `Ok`/`Error` compare payloads the same way and never equal
-  each other. This is the same opacity that makes `==` the one operation a
-  bare type parameter supports (§3.9.5): the envelope delegates, it does not
-  redefine.
+  each other. `Some(e)` of a value has the type `Option<T>`, where `T` is the
+  type of `e`, so `let o = Some(xs.last)` over a `List<Option<Integer>>` is an
+  `Option<Option<Integer>>`, and `o == Some(Some(4))` compiles (#1131). A
+  constant payload, as in `Some(4)`, takes its type from the other operand.
+  This is the same opacity that makes `==` the one operation a bare type
+  parameter supports (§3.9.5): the envelope delegates, it does not redefine.
 - **Union variants.** Two values of the same payload-free variant are equal
   (`Draft == Draft`). Payload-bearing variants compare per payload field by
   its declared equality — `Paid(x) == Paid(y)` exactly when `x` equals `y`
@@ -2959,7 +2962,7 @@ copy with one key replaced or inserted, and `keys`/`values` read it back as a
 order, so a key and its value stay aligned when read as two projections.
 
 A map's key test is `containsKey`. `contains` is the ELEMENT test, and a map's
-element is an `Entry<K, V>` (§3.12), which no expression builds, so a `Map`
+element is an entry (§3.12), which no expression builds, so a `Map`
 does not carry `contains`: `m.contains(k)` is **`TRULIC2122`**, and the message
 names the migration to `containsKey` (#1099).
 
@@ -2969,7 +2972,7 @@ Built-in runtime scalars are orderable except
 `ExternFault` are also orderless. A shape orders its fields lexicographically
 in declaration order. A union orders its variants in declaration order, then
 its payload fields recursively. Every nested field must be orderable. Entities,
-traits, `List`, `Option`, `Map`, a map's `Entry` (§3.12), and `Result` are not
+traits, `List`, `Option`, `Map`, a map's entry (§3.12), and `Result` are not
 orderable. Analysis reports
 TRULIC2125 at the map key or the `sort`, `min` or `max` selector and names the
 first unsupported leaf. A generic type is judged with its concrete arguments; a bare type
@@ -3173,28 +3176,35 @@ element and `s.count(c => true)` equals `s.length`. A member on the element is
 judged as on any `String`: `s.all(c => c != " ")` compares two strings, and
 `s.any(c => c.keys.length > 0)` is `TRULIC2122`.
 
-**A map's element is an `Entry<K, V>`.** A callback over a `Map<K, V>` receives
+**A map's element is an entry.** A callback over a `Map<K, V>` receives
 an entry with two fields: `Key`, of type `K`, and `Value`, of type `V`. A member
 on an entry is judged as on any value of its type, so `kv.Key.length` is legal
-over a `Map<String, Integer>` and `kv.keys` is `TRULIC2122`. The receiver rule
-judges an entry's field too, so `kv.Value.length` over a
-`Map<String, Integer>` is `TRULIC2122`. The time members and the other rules
-that read a declared type do not judge an entry's field yet: `kv.Value.in(zone)`
-and `kv.Value.plusClamping(…).Month` over a `Map<String, Date>` are not
-judged ([#1136](https://github.com/trulic/trulic/issues/1136)). An entry is not
+over a `Map<String, Integer>` and `kv.keys` is `TRULIC2122`. A rule that
+judges or lowers a value judges an entry's field as a value of the field's
+type (#1136), with two exceptions: the bounded-integer range rule
+(`TRULIC2054`) does not look inside a callback (#1150), and arithmetic over a
+field of a type parameter is not `TRULIC2089` (#1149). Over a `Map<String, Date>`, `kv.Value.in(zone)` is `TRULIC2111`,
+`kv.Value + 1` is `TRULIC2107`, and
+`kv.Value.plusClamping(CalendarDuration.Months(1)).Month` is an `Integer`.
+Over a `Map<String, String>`, `kv.Value < "c"` orders two strings. A decision
+table over an entry field declines its proof obligation. An entry is not
 orderable (§3.9.6) and takes no relational operator, and arithmetic over an
-entry, a negation included, is `TRULIC2117`. An entry declares no variants, so a variant arm over one
-is `TRULIC2100`; match `kv.Value` instead. A user function takes the element
+entry, a negation included, is `TRULIC2117`. An entry declares no variants, so
+a variant arm over one is `TRULIC2100`; match `kv.Value` instead. A user function takes the element
 too: `s.any(c => c.IsA())` and `m.any(kv => kv.Key.IsA())` call `IsA` on a
 `String`.
 
-The type has no spelling yet (#1126 decides one). So a field, a parameter, a
-return type, a `let` annotation and a type argument cannot hold an entry, and
-no expression builds one. A function therefore cannot take or return an entry,
+**No program can name the entry type** (#1126). No declaration, field,
+parameter, return type, `let` annotation or type argument can name it, and no
+expression builds one. A function therefore cannot take or return an entry,
 an `Option` of one or a `List` of them; it reads `kv.Key` or `kv.Value` inside
-the walk and returns that. A diagnostic names the type as `Entry<K, V>` to say
-what the binder found, and that name does not resolve in a declaration. A
-module can still declare or import its own type named `Entry`, and the walks of
+the walk and returns that. A diagnostic that names an entry describes it in
+words, and never writes a type the program cannot write: "an entry of a
+`Map<String, Integer>`", "an `Option` of an entry of a `Map<String, Integer>`"
+or "a `List` of entries of a `Map<String, Integer>`". So `kv + 1` over a
+`Map<String, Integer>` is `TRULIC2117`: "`+` over an entry of a
+`Map<String, Integer>` and an `Integer` is not an operation this language
+defines". A module can still declare or import its own type named `Entry`, and the walks of
 that module keep the built-in entry: `kv.Key` is the map's key, whatever fields
 the module's own `Entry` declares. `kv.text` renders
 `key: value`, as a map renders each entry.

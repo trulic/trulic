@@ -181,7 +181,7 @@ public static class IntegerRangeAnalyzer
         typeName = "";
         var operand = ExpressionTypes.PeelValueAccess(node, scope, context.Analysis);
         if (operand is not (IdentifierExpr or QualifiedIdentifierExpr or MemberAccessExpr)) return false;
-        if (ExpressionTypes.ResolveDeclaredType(operand, scope, context.Analysis) is not { } declared)
+        if (ExpressionTypes.TypeNameOf(operand, scope, context.Analysis) is not { } declared)
             return false;
         var resolved = ResolveBase(declared, context.AliasBase);
         if (!IsBoundedInteger(resolved)) return false;

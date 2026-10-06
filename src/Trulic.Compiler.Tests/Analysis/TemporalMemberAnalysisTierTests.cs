@@ -64,7 +64,9 @@ public class TemporalMemberAnalysisTierTests
         {
             "5:55|Instant|Zone",
             "6:52|Date|Zone",
-            "8:55|?|Zone",
+            // A UFCS call result has no declared type; its bound type is an
+            // `Instant` (#1136).
+            "8:55|Instant|Zone",
             "9:84|Instant|Zone",
             "10:61|Instant|Date",
             "11:88|Instant|Zone",

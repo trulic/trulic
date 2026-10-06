@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis;
@@ -29,6 +32,92 @@ internal static class MapEntry
     /// <summary>The entry of a map with these key and value types.</summary>
     public static BoundType Of(BoundType key, BoundType value, SourceLocation location, ModuleAnalysis analysis) =>
         analysis.BuiltInType(TypeName, [key, value], location);
+
+    /// <summary>Whether <paramref name="type"/> is the built-in entry.</summary>
+    public static bool Is(BoundType type) =>
+        type is { Identity: BoundTypeIdentity.BuiltIn { Name: TypeName }, TypeArguments.Count: 2 };
+
+    /// <summary>
+    /// How a diagnostic names <paramref name="type"/> when it is or holds an
+    /// entry. No declaration can write the type (§3.12), so a diagnostic
+    /// describes it in words: "an entry of a `Map&lt;String, Integer&gt;`",
+    /// "an `Option` of an entry of a `Map&lt;String, Integer&gt;`" and
+    /// "a `List` of entries of a `Map&lt;String, Integer&gt;`". Null for a
+    /// type that holds no entry, which a diagnostic writes as it is spelled.
+    /// <paramref name="quote"/> is the mark the message puts round a type.
+    /// </summary>
+    public static string? Describe(BoundType type, char quote = '`') =>
+        Describe(type, Is, t => t.Type.Name, t => t.TypeArguments, t => t.Type.Format(), quote);
+
+    /// <summary>
+    /// <see cref="Describe(BoundType, char)"/> for a type an arithmetic rule
+    /// names by text (<see cref="Binding.ExpressionTypes.AggregateName"/>),
+    /// where the built-in entry is written <c>Entry&lt;K, V&gt;</c>. Null for
+    /// a name that holds no entry.
+    /// </summary>
+    public static string? DescribeName(string name, char quote = '`')
+    {
+        if (name.IndexOf(TypeName + "<", StringComparison.Ordinal) < 0) return null;
+        TypeRef parsed;
+        try
+        {
+            parsed = Syntax.TrulicParser.ParseTypeRef(name);
+        }
+        catch (Syntax.ParseException)
+        {
+            return null;
+        }
+        return Describe(parsed, t => t.Name == TypeName && t.TypeArgs.Count == 2, t => t.Name,
+            t => t.TypeArgs, t => t.Format(), quote);
+    }
+
+    /// <summary>The words for <paramref name="type"/>, or the type in
+    /// quotes when it holds no entry.</summary>
+    public static string Spell(BoundType type, char quote = '`') =>
+        Describe(type, quote) ?? $"{quote}{type.Type.Format()}{quote}";
+
+    /// <summary>The words for a type named by text, or the name in quotes
+    /// when it holds no entry.</summary>
+    public static string SpellName(string name, char quote = '`') =>
+        DescribeName(name, quote) ?? $"{quote}{name}{quote}";
+
+    /// <summary>What a diagnostic says a value of <paramref name="type"/>
+    /// is: "has type `T`", or "is an entry of a `Map&lt;K, V&gt;`" for a type
+    /// that holds an entry.</summary>
+    public static string TypeClause(BoundType type, char quote = '`') =>
+        Describe(type, quote) is { } entry ? $"is {entry}" : $"has type {quote}{type.Type.Format()}{quote}";
+
+    /// <summary>The type a slot takes: "of type `T`", or "that is an entry
+    /// of a `Map&lt;K, V&gt;`".</summary>
+    public static string SlotClause(BoundType type) =>
+        Describe(type) is { } entry ? $"that is {entry}" : $"of type `{type.Type.Format()}`";
+
+    private static string? Describe<T>(
+        T type, Func<T, bool> isEntry, Func<T, string> name, Func<T, IReadOnlyList<T>> arguments,
+        Func<T, string> format, char quote)
+    {
+        if (isEntry(type))
+            return $"an entry of a {MapOf(type)}";
+        if (!Holds(type)) return null;
+        var head = name(type);
+        if (head == "List" && arguments(type) is [var element] && isEntry(element))
+            return $"a {quote}List{quote} of entries of a {MapOf(element)}";
+        var parts = string.Join(" and ", arguments(type).Select(argument =>
+            Describe(argument, isEntry, name, arguments, format, quote) ?? $"{quote}{format(argument)}{quote}"));
+        // An `Option` and a `List` are what a walk over a map gives back; any
+        // other container takes the article-free form.
+        return head switch
+        {
+            "Option" => $"an {quote}Option{quote} of {parts}",
+            "List" => $"a {quote}List{quote} of {parts}",
+            _ => $"a value of type {quote}{head}{quote} of {parts}",
+        };
+
+        bool Holds(T t) => isEntry(t) || arguments(t).Any(Holds);
+
+        string MapOf(T entry) =>
+            $"{quote}Map<{string.Join(", ", arguments(entry).Select(format))}>{quote}";
+    }
 
     /// <summary>The type of the field <paramref name="member"/> on an entry,
     /// or null when <paramref name="type"/> is no entry or has no such

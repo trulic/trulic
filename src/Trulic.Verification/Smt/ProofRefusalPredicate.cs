@@ -227,19 +227,12 @@ public static class ProofRefusalPredicate
                 {
                     var rd = (RoundedDivisionExpr)site.Node;
                     found[Key(rd)] = (
-                        BaseTypeOf(rd.Left, site.Scope, analysis),
-                        BaseTypeOf(rd.Right, site.Scope, analysis));
+                        ExpressionTypes.BaseTypeOf(rd.Left, site.Scope, analysis),
+                        ExpressionTypes.BaseTypeOf(rd.Right, site.Scope, analysis));
                 }
             }
             return found;
         });
-
-    private static string? BaseTypeOf(
-        AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
-    {
-        var declared = ExpressionTypes.ResolveDeclaredType(node, scope, analysis);
-        return declared is null ? null : analysis.ResolveBaseTypeName(declared);
-    }
 
     private sealed class Walker
     {

@@ -38,8 +38,8 @@ internal static class ClaimRowComparison
         if (HasTargetTypedLiteralComparand(assertion, analysis)) return false;
         if (kind is not null) return true;
         var comparison = Lower(assertion);
-        var left = ExpressionTypes.ResolveDeclaredType(comparison.Left, scope, analysis);
-        var right = ExpressionTypes.ResolveDeclaredType(comparison.Right, scope, analysis);
+        var left = ExpressionTypes.TypeNameOf(comparison.Left, scope, analysis);
+        var right = ExpressionTypes.TypeNameOf(comparison.Right, scope, analysis);
         return AliasMixingAnalyzer.OwnsDistinctAliasComparison(left, right, analysis);
     }
 

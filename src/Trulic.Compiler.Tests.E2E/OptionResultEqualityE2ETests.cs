@@ -272,8 +272,9 @@ public sealed class OptionResultEqualityE2ETests
     /// with <c>Some(Some(4))</c> and <c>Some(None)</c>: the inner
     /// <c>Some</c> and <c>None</c> take the inner element too. The function
     /// builds the value, so no verify row holds a nested <c>Option</c> (#970,
-    /// #1135). The <c>let</c> states the type, because the binder gives
-    /// <c>Some(e)</c> none (#1131).
+    /// #1135). The <c>let</c> states the type here;
+    /// <see cref="SomeOfAValue_BoundByALetWithoutAType_ComparesAndRuns"/>
+    /// leaves it out.
     /// </summary>
     [Fact]
     public void ANestedOption_ComparedWithANestedSome_CompilesAndRuns() =>
@@ -294,6 +295,89 @@ public sealed class OptionResultEqualityE2ETests
             {
               let o: Option<Option<Integer>> = Some(xs.last);
               return o == Some(None) && Some(None) == o;
+            }
+            """);
+
+    public static TheoryData<string> ElementKinds() => new(Elements);
+
+    /// <summary>
+    /// <c>Some(e)</c> of a value has the type <c>Option&lt;T&gt;</c>, where
+    /// <c>T</c> is the type of <c>e</c> (#1131). A <c>let</c> without a type
+    /// takes it, and the <c>let</c> then compares with <c>Some(…)</c> by
+    /// <c>==</c> and <c>!=</c>, in both operand orders. The cells are each
+    /// element kind, a <c>Some</c> of a parameter and a <c>Some</c> of an
+    /// intrinsic result, which is an <c>Option</c> itself.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ElementKinds))]
+    public void SomeOfAValue_BoundByALetWithoutAType_ComparesAndRuns(string element)
+    {
+        var (payload, value) = Literal(element);
+        BuiltInHeadE2ETests.AssertEveryRowPasses(7, $$"""
+            module Probe.SomeOfAValue
+
+            {{Declarations}}
+
+            pure Same(x: {{element}}): Boolean
+              verify "equal" { ({{value}}) == true }
+            {
+              let o = Some(x);
+              return o == Some({{payload}}) && Some({{payload}}) == o;
+            }
+
+            pure Other(x: {{element}}): Boolean
+              verify "equal" { ({{value}}) == false }
+            {
+              let o = Some(x);
+              return o != Some({{payload}}) || Some({{payload}}) != o;
+            }
+
+            pure Nested(xs: List<{{element}}>): Boolean
+              verify "present" { ([{{value}}]) == true }
+              verify "absent" { ([]) == false }
+            {
+              let o = Some(xs.last);
+              return o == Some(Some({{payload}})) && Some(Some({{payload}})) == o;
+            }
+
+            pure NestedOther(xs: List<{{element}}>): Boolean
+              verify "present" { ([{{value}}]) == false }
+              verify "absent" { ([]) == true }
+            {
+              let o = Some(xs.last);
+              return o != Some(Some({{payload}})) || Some(Some({{payload}})) != o;
+            }
+
+            pure NestedNone(xs: List<{{element}}>): Boolean
+              verify "absent" { ([]) == true }
+            {
+              let o = Some(xs.last);
+              return o == Some(None) && None != o;
+            }
+            """);
+    }
+
+    /// <summary>
+    /// <c>Some(e)</c> of an arithmetic payload lowers at the element type the
+    /// binder gives it, so a <c>let</c> of it compares with <c>Some(4)</c>
+    /// (#1144 review). Over an <c>Int32</c> the host would infer
+    /// <c>Option&lt;int&gt;</c> from the payload.
+    /// </summary>
+    [Theory]
+    [InlineData("Integer")]
+    [InlineData("Int32")]
+    [InlineData("Int64")]
+    [InlineData("Decimal")]
+    public void SomeOfAnArithmeticPayload_BoundByALet_ComparesAndRuns(string type) =>
+        BuiltInHeadE2ETests.AssertEveryRowPasses(2, $$"""
+            module Probe.SomeArithmetic
+
+            pure Same(x: {{type}}): Boolean
+              verify "equal" { (3) == true }
+              verify "different" { (4) == false }
+            {
+              let o = Some(1 + x);
+              return o == Some(4) && Some(4) == o;
             }
             """);
 

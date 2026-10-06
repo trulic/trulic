@@ -888,7 +888,7 @@ public static class NumericNarrowingAnalyzer
         if (ctx.Analysis is null)
             return;
 
-        var subjectType = ExpressionTypes.ResolveDeclaredType(subject, scope, ctx.Analysis);
+        var subjectType = ExpressionTypes.TypeNameOf(subject, scope, ctx.Analysis);
         if (subjectType is null)
             return;
 
@@ -1263,7 +1263,7 @@ public static class NumericNarrowingAnalyzer
     private static string? ValueType(AstNode value, Scopes scopes, Context ctx) =>
         Unwrap(value) is BinaryExpr { Operator: "+" or "-" or "*" } or UnaryExpr { Operator: "-" }
             ? ArithmeticType(Unwrap(value), scopes, ctx)
-            : Binding.ExpressionTypes.ResolveDeclaredType(value, scopes.Scope, ctx.Analysis!)
+            : Binding.ExpressionTypes.TypeNameOf(value, scopes.Scope, ctx.Analysis!)
               ?? IntrinsicResultType(value, scopes, ctx);
 
     /// <summary>
@@ -1308,7 +1308,7 @@ public static class NumericNarrowingAnalyzer
                 }
                 default:
                 {
-                    var declared = Binding.ExpressionTypes.ResolveDeclaredType(
+                    var declared = Binding.ExpressionTypes.TypeNameOf(
                             operand, scopes.Scope, ctx.Analysis!)
                         ?? IntrinsicResultType(operand, scopes, ctx);
                     if (declared is null || !ScalarSlotFit.IsNumeric(declared)

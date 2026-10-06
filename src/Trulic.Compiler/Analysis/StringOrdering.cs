@@ -91,19 +91,19 @@ public static class StringOrdering
         AstNode operand, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
         if (operand is LiteralExpr { Kind: LiteralKind.String }) return true;
-        if (ExpressionTypes.ResolveDeclaredType(operand, scope, analysis) == "String") return true;
+        if (ExpressionTypes.TypeNameOf(operand, scope, analysis) == "String") return true;
 
         var hops = 0;
         var node = operand;
         while (node is MemberAccessExpr { MemberName: "Value" } unwrap)
         {
-            var objectType = ExpressionTypes.ResolveDeclaredType(unwrap.Object, scope, analysis);
+            var objectType = ExpressionTypes.TypeNameOf(unwrap.Object, scope, analysis);
             if (objectType is not null && !analysis.IsAliasName(objectType)) break;
             node = unwrap.Object;
             hops++;
         }
         if (hops == 0) return false;
-        return ExpressionTypes.ResolveDeclaredType(node, scope, analysis) is { } declared
+        return ExpressionTypes.TypeNameOf(node, scope, analysis) is { } declared
             && analysis.IsAliasName(declared)
             && analysis.ResolveBaseTypeName(declared, hops) == "String";
     }

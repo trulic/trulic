@@ -29,21 +29,28 @@ public class AggregateArithmeticGridTests
 {
     /// <summary>
     /// The operand kinds: how a value of the kind is spelled in the fixture,
-    /// and the type a diagnostic names. <see cref="TheAggregateKinds_AreEveryBuiltInGenericAndTheEntry"/>
+    /// the type a diagnostic names, and the words it uses for the kind beside
+    /// an entry. An entry's type has no spelling (§3.12), so a message
+    /// describes it, and the other operand of its pair, in words (#1126). <see cref="TheAggregateKinds_AreEveryBuiltInGenericAndTheEntry"/>
     /// crosses the aggregate half against the symbol table.
     /// </summary>
-    private static readonly Dictionary<string, (string Spelling, string Type, bool Aggregate)> Kinds =
+    private static readonly Dictionary<string, (string Spelling, string Type, bool Aggregate, string Prose)> Kinds =
         new(StringComparer.Ordinal)
         {
-            ["Entry"] = ("kv", "Entry<String, Integer>", true),
-            ["List"] = ("xs", "List<Integer>", true),
-            ["Map"] = ("m", "Map<String, Integer>", true),
-            ["Option"] = ("o", "Option<Integer>", true),
-            ["Result"] = ("r", "Result<Integer, Fault>", true),
-            ["StringElement"] = ("c", "String", false),
-            ["Integer"] = ("2", "Integer", false),
-            ["Duration"] = ("d", "Duration", false),
+            ["Entry"] = ("kv", "", true, "an entry of a `Map<String, Integer>`"),
+            ["List"] = ("xs", "List<Integer>", true, "a value of type `List<Integer>`"),
+            ["Map"] = ("m", "Map<String, Integer>", true, "a value of type `Map<String, Integer>`"),
+            ["Option"] = ("o", "Option<Integer>", true, "a value of type `Option<Integer>`"),
+            ["Result"] = ("r", "Result<Integer, Fault>", true, "a value of type `Result<Integer, Fault>`"),
+            ["StringElement"] = ("c", "String", false, "a `String`"),
+            ["Integer"] = ("2", "Integer", false, "an `Integer`"),
+            ["Duration"] = ("d", "Duration", false, "a `Duration`"),
         };
+
+    /// <summary>The kind as a message names it alone: its type in quotes,
+    /// or its words for an entry.</summary>
+    private static string Named(string kind) =>
+        kind == "Entry" ? Kinds[kind].Prose : $"`{Kinds[kind].Type}`";
 
     private static readonly string[] Operators = ["+", "-", "*", "/"];
 
@@ -103,16 +110,17 @@ public class AggregateArithmeticGridTests
     private static string? Negation(string kind)
     {
         var type = Kinds[kind].Type;
+        var negation = kind == "Entry" ? $"`-` over {Kinds[kind].Prose}" : $"`-{type}`";
         if (Kinds[kind].Aggregate)
-            return $"{DiagnosticCodes.UndefinedScalarArithmetic} `-{type}` is not an operation this language "
-                + $"defines. `-` takes a scalar operand, and `{type}` is not one.";
+            return $"{DiagnosticCodes.UndefinedScalarArithmetic} {negation} is not an operation this language "
+                + $"defines. `-` takes a scalar operand, and {Named(kind)} is not one.";
         return kind switch
         {
             "Integer" => null,
             "StringElement" => $"{DiagnosticCodes.UndefinedScalarArithmetic} `-String` is not an operation "
                 + "this language defines. A `String` is not a quantity, so it has no sign to flip.",
             _ => $"{DiagnosticCodes.UndefinedTemporalArithmetic} `-Duration` is not an operation this "
-                + "language defines. a window is not signed here. Subtract the shorter `Duration` from "
+                + "language defines. A window is not signed here. Subtract the shorter `Duration` from "
                 + "the longer one.",
         };
     }
@@ -121,7 +129,9 @@ public class AggregateArithmeticGridTests
     private static string Binary(string left, string op, string right)
     {
         var (leftType, rightType) = (Kinds[left].Type, Kinds[right].Type);
-        var operation = $"`{leftType} {op} {rightType}` is not an operation this language defines.";
+        var operation = (left == "Entry" || right == "Entry"
+            ? $"`{op}` over {Kinds[left].Prose} and {Kinds[right].Prose}"
+            : $"`{leftType} {op} {rightType}`") + " is not an operation this language defines.";
         if (left == "Duration" || right == "Duration")
         {
             var remedy = op switch
@@ -137,14 +147,18 @@ public class AggregateArithmeticGridTests
         }
         if (op == "+" && (left == "StringElement" || right == "StringElement"))
         {
-            var rendered = left == "StringElement" ? rightType : leftType;
-            return $"{DiagnosticCodes.ImplicitRendering} `String + {rendered}` renders the `{rendered}` with a "
+            var renderedKind = left == "StringElement" ? right : left;
+            var rendered = Kinds[renderedKind].Type;
+            var renders = renderedKind == "Entry"
+                ? $"`+` over a `String` and {Kinds[renderedKind].Prose} renders it"
+                : $"`String + {rendered}` renders the `{rendered}`";
+            return $"{DiagnosticCodes.ImplicitRendering} {renders} with a "
                 + "format the domain never chose. The emitted concatenation calls the host's `ToString()` "
                 + "under the ambient culture, so one value produces different text on different machines. "
                 + "Concatenate `String` with `String`, and state the format where the text is built.";
         }
-        var aggregate = Kinds[left].Aggregate ? leftType : rightType;
+        var aggregate = Kinds[left].Aggregate ? left : right;
         return $"{DiagnosticCodes.UndefinedScalarArithmetic} {operation} `{op}` takes scalar operands, "
-            + $"and `{aggregate}` is not one.";
+            + $"and {Named(aggregate)} is not one.";
     }
 }

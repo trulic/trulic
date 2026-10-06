@@ -700,7 +700,12 @@ public sealed class BytesReceiverGridTests
                 {
                   return Some(d).take(1);
                 }
-                """),
+                """,
+                // `Some(d)` is an `Option<Bytes>` (#1131), so the receiver rule
+                // answers for it.
+                Refusal: (DiagnosticCodes.IntrinsicMemberReceiver,
+                    "'take' is not a member of 'Option'. 'Option' carries no intrinsic member; every "
+                    + "value carries 'text'.")),
             ["NoneExpr"] = new("not-a-byte-string",
                 "an empty `Option`, whatever the slot around it declares; the same reason its "
                 + "`Some` sibling carries none of a byte string's members.",
