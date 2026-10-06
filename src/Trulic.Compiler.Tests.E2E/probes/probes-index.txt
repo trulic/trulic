@@ -32,6 +32,7 @@
 1111-bare-enum-member-value
 1118-a-non-constant-rejects-payload-value
 1127-a-verify-input-of-the-union-at-an-option-of-its-alias
+1138-a-path-through-an-import-alias
 1138-a-path-through-an-import-qualifier
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
