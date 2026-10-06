@@ -178,8 +178,9 @@ public static class ScalarEqualityAnalyzer
         BinaryExpr node, BoundSite site, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
         // An arithmetic operand is typed by a guess when one of its own
-        // operands has no type, and the arithmetic rules judge it.
-        if (node.Left is BinaryExpr || node.Right is BinaryExpr) return;
+        // operands has no type, and the arithmetic rules judge it. A
+        // comparison or a logical operator gives a `Boolean`.
+        if (IsArithmetic(node.Left) || IsArithmetic(node.Right)) return;
         var left = Operand(node.Left);
         var right = Operand(node.Right);
         if (left is null || right is null) return;
@@ -188,12 +189,28 @@ public static class ScalarEqualityAnalyzer
         var scalar = leftAggregate ? right : left;
         if (!ScalarSlotFit.Governs(scalar, scalar)) return;
 
+        // The message names an alias the author wrote, such as `Money` or
+        // `Tags`, not its base.
+        left = AliasName(node.Left) ?? left;
+        right = AliasName(node.Right) ?? right;
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.MismatchedScalarEquality,
             $"{ScalarSlotFit.Operation(node.Operator, left, right)} is not an equality this language "
             + "defines. " + ScalarSlotFit.Capitalised(ScalarSlotFit.EqualityRemedy(left, right)) + ".",
             DiagnosticSeverity.Error,
             node.Location));
+
+        string? AliasName(AstNode operand) =>
+            ExpressionTypes.ResolveBoundType(
+                operand, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is
+            { Identity: BoundTypeIdentity.Declared } bound
+            && ExpressionTypes.NameHere(bound, operand, analysis) is { } name
+            && analysis.IsAliasName(name)
+                ? name
+                : null;
+
+        static bool IsArithmetic(AstNode operand) =>
+            operand is BinaryExpr { Operator: "+" or "-" or "*" or "/" or "%" };
 
         string? Operand(AstNode operand) => operand switch
         {

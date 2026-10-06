@@ -371,8 +371,10 @@ type Price: Decimal
     /// <summary>
     /// A comparison inside a callback is judged at the bound type of its
     /// operand: an entry field and the element of a <c>List</c>, over a
-    /// <c>Map</c>, a <c>List</c> and a <c>String</c>, in a nested callback, and
-    /// on each check surface (#1150).
+    /// <c>Map</c> and a <c>List</c>, a field read in a callback over a
+    /// <c>String</c>, a nested callback, and each check surface (#1150). The
+    /// parameter of a callback over a <c>String</c> is no <c>Int32</c>, so no
+    /// row compares it.
     /// </summary>
     [Theory]
     [InlineData("shape S {\n  Counts: Map<String, Int32>\n  check Counts.all(kv => kv.Value < 3000000000) rejects E.Bad\n}", "kv.Value")]

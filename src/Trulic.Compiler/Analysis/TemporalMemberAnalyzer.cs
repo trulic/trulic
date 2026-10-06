@@ -89,8 +89,8 @@ public static class TemporalMemberAnalyzer
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.TemporalMemberReceiver,
                 $"`.{name}` is defined on {Carriers(name)}, and `{subject}` is "
-                + $"{ScalarSlotFit.Describe(receiver)}. "
-                + Remedy(name),
+                + $"{ScalarSlotFit.Describe(receiver)}."
+                + (Remedy(name) is { Length: > 0 } remedy ? " " + remedy : ""),
                 DiagnosticSeverity.Error,
                 call.Location));
             return;

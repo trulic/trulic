@@ -341,6 +341,11 @@ public static class ForeignVariantPatternAnalyzer
 
         foreach (var slot in slots)
         {
+            if (slot.Node is LiteralExpr literal)
+            {
+                ReportLiteralOverAggregate(literal, slot, pattern, subjectExpr, where, diagnostics);
+                continue;
+            }
             var (text, isValue) = slot.Node switch
             {
                 QualifiedIdentifierExpr qualified => (
@@ -389,6 +394,40 @@ public static class ForeignVariantPatternAnalyzer
                 DiagnosticSeverity.Error,
                 slot.Node.Location));
         }
+    }
+
+    /// <summary>
+    /// A literal at a position whose type is a shape, an entity or a map's
+    /// entry can never match, and the host refuses its case label
+    /// (TRULIC2101). A position of a built-in scalar is
+    /// <c>TransitionAnalyzer</c>'s, which reads the scalar classes.
+    /// </summary>
+    private static void ReportLiteralOverAggregate(
+        LiteralExpr literal,
+        PatternSlots<DeclaredTypeSubject>.Slot slot,
+        AstNode pattern,
+        AstNode subjectExpr,
+        Site where,
+        List<Diagnostic> diagnostics)
+    {
+        if (slot.Subject is not { Identity: { HasVariants: false, TerminalTypeName: { } type }, Terminal: TerminalKind.Aggregate } typed)
+            return;
+        var atTopLevel = ReferenceEquals(slot.Node, pattern);
+        if (RemedyFor(type, typed.Terminal, atTopLevel) is not { } remedy) return;
+        var position = atTopLevel
+            ? $"the {(where == Site.MatchArm ? "match subject" : "table input")} "
+              + $"'{TransitionAnalyzer.DescribeSubject(subjectExpr)}'"
+            : $"the pattern position '{slot.Describes}'";
+        var (subjectType, over) = typed.Bound is { } bound && MapEntry.Describe(bound, '\'') is { } entry
+            ? ($"is {entry}", "an entry")
+            : ($"has type '{type}'", $"a value of type '{type}'");
+        diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.LiteralPatternTypeMismatch,
+            $"Pattern '{literal.RawValue}' is {(literal.Kind is LiteralKind.Integer ? "an" : "a")} {literal.Kind} literal, and {position} {subjectType}, "
+            + $"which no literal spells, so the {(where == Site.MatchArm ? "arm" : "row")} can never match. "
+            + $"A pattern over {over} is {remedy}; compare with a value in an `if` instead.",
+            DiagnosticSeverity.Error,
+            literal.Location));
     }
 
     /// <summary>The text of a member path rooted at a name bound at the match,

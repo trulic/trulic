@@ -933,7 +933,10 @@ rule** — `Sku` in a `Quantity` slot is a host error, not a `TRULIC2115` — an
 is a shape, a union and a generic parameter. A collection, or a map's entry, at
 a slot of a built-in scalar or of an alias over one is `TRULIC2115` (#1143): it
 is no scalar, so the alias hazard below cannot make the answer wrong.
-`return m.filter(kv => true)` from an `Integer` function is one.
+`return m.filter(kv => true)` and `return xs` from an `Integer` function are
+two. `Some(x)`, `List.Repeat(x, 1)` and a list literal are containers too, so
+`return Some(x)` is `TRULIC2115`. Only a list literal at a `Bytes` slot takes
+the slot's type: a list of bytes is a `Bytes`.
 
 That alias limit is deliberate and it is a gap. Resolving an alias here would
 mean unfolding its chain, and the resolver that does so answers in the CONSUMING
@@ -965,7 +968,10 @@ The rule answers only where both sides ARE a governed built-in scalar. An
 untyped operand, a shape, a union, a generic envelope, or a name with no ABI
 row declines — over-fire is expensive for an error nothing can suppress. A
 collection or a map's entry against a governed scalar is `TRULIC2116` too
-(#1143): `xs == 1` over a `List<Integer>`, and `kv == 1` over an entry. Two
+(#1143): `xs == 1` over a `List<Integer>`, `kv == 1` over an entry, and
+`xs.head == 1`, because `head` gives an `Option<Integer>`. Write
+`xs.head == Some(1)`. A comparison or a logical operand is a `Boolean`, so
+`xs == (a && b)` is `TRULIC2116` as well. Two
 sibling aliases keep `TRULIC2093`, which already says the sharper thing about
 them.
 
@@ -1798,14 +1804,25 @@ the type system keeps aliases apart even when they share a base.
   validation. Spell the intent: `email.Value == someString`, or widen first
   (`let raw: String = email;`).
 - **The element of a container is judged too** (#1151). The element type of a
-  `List` and the payload type of an `Option` meet as two operands do, at any
-  depth: `List<Price> == List<Money>` and `Some(p) == Some(m)` are TRULIC2093,
-  and `Option<Price> == Option<Decimal>` is TRULIC2094. A list literal,
-  `List.Repeat(…)` and `Some(…)` take the type of the other operand, so against
-  a declared operand their elements convert to its element type. That is
-  legal unless the two are distinct aliases: `Some(m) == o` over an
-  `Option<Price>` is TRULIC2093. Two aliases on one chain stay unrefused inside
-  a container, and the host refuses that comparison
+  `List`, the payload type of an `Option`, and the key and value types of a
+  `Map` meet as two operands do, at any depth: `List<Price> == List<Money>`
+  and `Some(p) == Some(m)` are TRULIC2093, and `Option<Price> ==
+  Option<Decimal>` is TRULIC2094. An alias over a container, such as
+  `type Wrapped: Option<Money>`, is read through its base after its own name
+  is judged. A list literal, `List.Repeat(…)` and `Some(…)` take the type of
+  the other operand, so against a declared operand each element they hold
+  directly converts to its element type. Only a widening to an alias on the
+  element's own chain, such as `Cheap` to `Price`, is legal. Two distinct
+  aliases are TRULIC2093: `Some(m) == o` over an `Option<Price>`. A narrowing
+  runs the target's check and can throw, so `Some(d) == o` with `d: Decimal`
+  and `[p] == cs` over a `List<Cheap>` are TRULIC2094. A widening to the base
+  crosses the boundary as `p == d` does, so `[p] == ds` over a `List<Decimal>`
+  is TRULIC2094 too. A constant, signed or computed, takes the element type
+  and is not judged: `Some(p) == Some(1.0 + 0.5)` runs. A declared container
+  inside a builder is not converted, so `Some(xs) == o` with
+  `xs: List<Price>` and `o: Option<List<Decimal>>` compares `Price` with
+  `Decimal` (TRULIC2094). Two aliases on one chain stay unrefused where no
+  conversion happens, and the host refuses that comparison
   (`probes/1158-a-container-of-aliases-on-one-chain`, #1158).
 
 The unwrap spelling is `.Value`: every constrained alias exposes its
@@ -3209,7 +3226,8 @@ callback (#1150), and arithmetic over a field of a type parameter is
 `TRULIC2089` (#1149). The whole entry is no value of either field's type
 (#1143): at a scalar slot it is `TRULIC2115`, against a scalar at `==` it is
 `TRULIC2116`, and a time member on it, or with it as the argument, is
-`TRULIC2111` or `TRULIC2113`. Over a `Map<String, Date>`, `kv.Value.in(zone)` is `TRULIC2111`,
+`TRULIC2111` or `TRULIC2113`. A member other than `Key` and `Value`, such as
+`kv.Year`, is `TRULIC2122`, and a literal arm over it is `TRULIC2101`. Over a `Map<String, Date>`, `kv.Value.in(zone)` is `TRULIC2111`,
 `kv.Value + 1` is `TRULIC2107`, and
 `kv.Value.plusClamping(CalendarDuration.Months(1)).Month` is an `Integer`.
 Over a `Map<String, String>`, `kv.Value < "c"` orders two strings. A decision
@@ -4209,6 +4227,8 @@ match n {              // n: Integer
 ```
 
 Both sides are read, never inferred: the subject contributes the type its alias chain terminates at, and the arm contributes its lexed literal kind.
+
+No literal spells a shape, an entity or a map's entry, so a literal arm over one is `TRULIC2101` too, at the top level of an arm and at a payload position: `match kv { 1 => … }` over an entry of a `Map<String, Integer>` is one (#1143). The pattern over such a value is `_`, or a destructure of a shape.
 
 The same rule reads a literal inside a `Some(…)` arm against the `Option`'s type argument, because `Some(p)` lowers to a property pattern over the payload: `Some(true)` over an `Option<Integer>` is `TRULIC2101`, and `Some(1)` is legal. A decision-table cell reads it the same way. A `Some(…)` one level down, inside a variant payload or a field pattern, is not typed yet (`probes/680-a-literal-in-a-nested-option-payload`).
 

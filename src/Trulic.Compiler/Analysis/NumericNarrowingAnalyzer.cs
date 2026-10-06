@@ -1266,17 +1266,27 @@ public static class NumericNarrowingAnalyzer
     /// scalar either.
     /// </summary>
     private static string? AggregateValue(AstNode value, TypeRef slot, Context ctx) =>
-        // A list literal, `List.Repeat(…)` and `Some(…)` take the type of their
-        // slot: a byte list literal is a `Bytes` (`probes/722-byte-list-literal-argument`).
-        Unwrap(value) is not (ListExpr or SomeExpr
-            or CallExpr { Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] } })
-        && ctx.Analysis!.BindType(slot) is { } slotType
+        ctx.Analysis!.BindType(slot) is { } slotType
         && ctx.Analysis.ResolveBaseType(slotType)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: var slotBase }
         && ScalarSlotFit.Governs(slotBase, slotBase)
+        // Only a list literal takes a scalar slot's type: a byte list literal
+        // is a `Bytes` (`probes/722-byte-list-literal-argument`).
+        && !(Unwrap(value) is ListExpr && slotBase == "Bytes")
         && Binding.ExpressionTypes.ResolveBoundType(
             value, ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value), ctx.Analysis,
             ctx.BindersAt(value)) is { } bound
-            ? Binding.ExpressionTypes.AggregateName(bound, ctx.Analysis)
+        && Binding.ExpressionTypes.AggregateName(bound, ctx.Analysis) is { } aggregate
+            ? AliasNameOf(bound, value, ctx) ?? aggregate
+            : null;
+
+    /// <summary>The alias a value is declared as, such as <c>Tags</c> over a
+    /// <c>List&lt;String&gt;</c>, so that a message names the type the author
+    /// wrote.</summary>
+    private static string? AliasNameOf(BoundType bound, AstNode value, Context ctx) =>
+        bound.Identity is BoundTypeIdentity.Declared
+        && Binding.ExpressionTypes.NameHere(bound, value, ctx.Analysis!) is { } name
+        && ctx.Analysis!.IsAliasName(name)
+            ? name
             : null;
 
     /// <summary>The binder's scope at a value, or a callback's own.</summary>

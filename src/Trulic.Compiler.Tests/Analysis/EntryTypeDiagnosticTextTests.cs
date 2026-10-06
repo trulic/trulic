@@ -115,6 +115,15 @@ public sealed class EntryTypeDiagnosticTextTests
             $"TRULIC2113 `.daysUntil` takes a `Date`, and `kv` is an entry of a {Map}." },
         { "return m.count(kv => at.in(kv) == at.in(Zone.Utc));",
             $"TRULIC2113 `.in` takes a `Zone`, and `kv` is an entry of a {Map}." },
+        // TRULIC2122: a member that is no field of a whole entry.
+        { "return m.count(kv => kv.Year == 1);",
+            "TRULIC2122 'Year' is not a member of an entry of a 'Map<String, Integer>'. An entry carries only "
+            + "'Key' and 'Value', and every value carries 'text'." },
+        // TRULIC2101: a literal arm over a whole entry.
+        { "return m.count(kv => match kv {\n    1 => true\n    _ => false\n  });",
+            "TRULIC2101 Pattern '1' is an Integer literal, and the match subject 'kv' is an entry of a "
+            + "'Map<String, Integer>', which no literal spells, so the arm can never match. A pattern over an "
+            + "entry is only `_`; compare with a value in an `if` instead." },
         // TRULIC2131: a qualified variant arm over an entry.
         { "return m.count(kv => match kv {\n    Color.Red => true\n    _ => false\n  });",
             "TRULIC2131 Pattern 'Color.Red' is not a variant of the match subject 'kv', which is an entry of "
@@ -151,7 +160,7 @@ public sealed class EntryTypeDiagnosticTextTests
                         && d.Code != DiagnosticCodes.MissingHappyPathVerification)
             .Select(d => d.Code + " " + d.Message)
             .ToList();
-        Assert.Equal([expected], errors);
+        Assert.True(errors.SequenceEqual([expected]), "gives\n<<" + string.Join(">>\n<<", errors) + ">>");
     }
 
     /// <summary>No pinned message writes the entry's type, and every message
@@ -162,11 +171,125 @@ public sealed class EntryTypeDiagnosticTextTests
         var cells = Cells().Select(row => (string)row[1]).ToList();
         Assert.DoesNotContain(cells, message => message.Contains("Entry", StringComparison.Ordinal));
         Assert.Equal(
-            ["TRULIC2100", "TRULIC2106", "TRULIC2107", "TRULIC2111", "TRULIC2113", "TRULIC2115", "TRULIC2116",
+            ["TRULIC2100", "TRULIC2101", "TRULIC2106", "TRULIC2107", "TRULIC2111", "TRULIC2113", "TRULIC2115", "TRULIC2116",
                 "TRULIC2117", "TRULIC2120", "TRULIC2122", "TRULIC2125", "TRULIC2126", "TRULIC2131", "TRULIC2132"],
             cells.Select(message => message[..message.IndexOf(' ', StringComparison.Ordinal)]).Distinct()
                 .Order(StringComparer.Ordinal));
     }
+    /// <summary>
+    /// A container, a map's entry, and a builder that makes one, at a scalar
+    /// slot (<c>TRULIC2115</c>) and beside a scalar at <c>==</c>
+    /// (<c>TRULIC2116</c>), with each kind of scalar operand (#1143). A
+    /// builder fills no scalar slot, and only a list literal at a <c>Bytes</c>
+    /// slot takes the slot's type. A comparison or a logical operator gives a
+    /// <c>Boolean</c>, in each operand order. The message names an alias as
+    /// the program writes it.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(AggregateCells))]
+    public void AnAggregateBesideAScalar_IsRefusedWhole(string body, string expected)
+    {
+        var source = $$"""
+            module Probe.AggregateText
+
+            type Tags: List<String>
+
+            type Money: Decimal
+
+            pure G(n: Integer): Integer {
+              return n;
+            }
+
+            pure Cost(): Money {
+              return 1.5;
+            }
+
+            pure F(m: Map<String, Integer>, xs: List<Integer>, o: Option<Integer>, t: Tags, a: Boolean, b: Boolean, n: Integer): Integer {
+              {{body}}
+            }
+            """;
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error
+                        && d.Code != DiagnosticCodes.MissingHappyPathVerification)
+            .Select(d => d.Code + " " + d.Message)
+            .ToList();
+        Assert.True(errors.SequenceEqual([expected]), "gives\n<<" + string.Join(">>\n<<", errors) + ">>");
+    }
+
+    /// <summary>The body of <c>F</c> and the one error it gives.</summary>
+    public static TheoryData<string, string> AggregateCells() => new()
+    {
+        // A List and an Option beside an `Integer` at `==`, and the common
+        // `xs.head == 1`.
+        { "return if (xs == 1) { 1 } else { 0 };", 
+            "TRULIC2116 `List<Integer> == Integer` is not an equality this language defines. A value of type "
+            + "`List<Integer>` is not an `Integer`, and this language defines no conversion between them." },
+        { "return if (o != 1) { 1 } else { 0 };", 
+            "TRULIC2116 `Option<Integer> != Integer` is not an equality this language defines. A value of "
+            + "type `Option<Integer>` is not an `Integer`, and this language defines no conversion between "
+            + "them." },
+        { "return if (xs.head == 1) { 1 } else { 0 };", 
+            "TRULIC2116 `Option<Integer> == Integer` is not an equality this language defines. A value of "
+            + "type `Option<Integer>` is not an `Integer`, and this language defines no conversion between "
+            + "them." },
+        // A List and an Option at an `Integer` slot.
+        { "return xs;", 
+            "TRULIC2115 a value of type `List<Integer>` cannot fill the `Integer` slot required here: a value "
+            + "of type `List<Integer>` is not an `Integer`, and this language defines no conversion between "
+            + "them." },
+        { "return G(o);", 
+            "TRULIC2115 a value of type `Option<Integer>` cannot fill the `Integer` slot required here by "
+            + "parameter 'n' of function 'G': a value of type `Option<Integer>` is not an `Integer`, and this "
+            + "language defines no conversion between them." },
+        // A builder at a scalar slot: a return and an argument.
+        { "return Some(n);", 
+            "TRULIC2115 a value of type `Option<Integer>` cannot fill the `Integer` slot required here: a "
+            + "value of type `Option<Integer>` is not an `Integer`, and this language defines no conversion "
+            + "between them." },
+        { "return List.Repeat(n, 1);", 
+            "TRULIC2115 a value of type `List<Integer>` cannot fill the `Integer` slot required here: a value "
+            + "of type `List<Integer>` is not an `Integer`, and this language defines no conversion between "
+            + "them." },
+        { "return [n];", 
+            "TRULIC2115 a value of type `List<Integer>` cannot fill the `Integer` slot required here: a value "
+            + "of type `List<Integer>` is not an `Integer`, and this language defines no conversion between "
+            + "them." },
+        { "return m.count(kv => G(Some(kv)) == 1);", 
+            "TRULIC2115 an `Option` of an entry of a `Map<String, Integer>` cannot fill the `Integer` slot "
+            + "required here by parameter 'n' of function 'G': an `Option` of an entry of a `Map<String, "
+            + "Integer>` is not an `Integer`, and this language defines no conversion between them." },
+        { "return m.count(kv => G([kv]) == 1);", 
+            "TRULIC2115 a `List` of entries of a `Map<String, Integer>` cannot fill the `Integer` slot "
+            + "required here by parameter 'n' of function 'G': a `List` of entries of a `Map<String, Integer>` "
+            + "is not an `Integer`, and this language defines no conversion between them." },
+        // A comparison and a logical operand, in both orders.
+        { "return if (xs == (a && b)) { 1 } else { 0 };", 
+            "TRULIC2116 `List<Integer> == Boolean` is not an equality this language defines. A value of type "
+            + "`List<Integer>` is not a `Boolean`, and this language defines no conversion between them." },
+        { "return if ((a || b) == xs) { 1 } else { 0 };", 
+            "TRULIC2116 `Boolean == List<Integer>` is not an equality this language defines. A `Boolean` is "
+            + "not a value of type `List<Integer>`, and this language defines no conversion between them." },
+        { "return m.count(kv => kv == (n < 3));", 
+            "TRULIC2116 `==` over an entry of a `Map<String, Integer>` and a `Boolean` is not an equality "
+            + "this language defines. An entry of a `Map<String, Integer>` is not a `Boolean`, and this "
+            + "language defines no conversion between them." },
+        { "return m.count(kv => (n < 3) != kv);", 
+            "TRULIC2116 `!=` over a `Boolean` and an entry of a `Map<String, Integer>` is not an equality "
+            + "this language defines. A `Boolean` is not an entry of a `Map<String, Integer>`, and this "
+            + "language defines no conversion between them." },
+        // An alias over a container, and an alias operand beside an entry.
+        { "return t;", 
+            "TRULIC2115 a value of type `Tags` cannot fill the `Integer` slot required here: a value of type "
+            + "`Tags` is not an `Integer`, and this language defines no conversion between them." },
+        { "return if (t == \"a\") { 1 } else { 0 };", 
+            "TRULIC2116 `Tags == String` is not an equality this language defines. A value of type `Tags` is "
+            + "not a `String`, and this language defines no conversion between them." },
+        { "return m.count(kv => kv == Cost());", 
+            "TRULIC2116 `==` over an entry of a `Map<String, Integer>` and a value of type `Money` is not an "
+            + "equality this language defines. An entry of a `Map<String, Integer>` is not a value of type "
+            + "`Money`, and this language defines no conversion between them." },
+    };
+
     /// <summary>
     /// A module's own generic <c>Entry&lt;A, B&gt;</c> is written as the
     /// program writes it, and the built-in entry of a walk in the same module
@@ -200,6 +323,6 @@ public sealed class EntryTypeDiagnosticTextTests
                         && d.Code != DiagnosticCodes.MissingHappyPathVerification)
             .Select(d => d.Code + " " + d.Message)
             .ToList();
-        Assert.Equal([expected], errors);
+        Assert.True(errors.SequenceEqual([expected]), "gives\n<<" + string.Join(">>\n<<", errors) + ">>");
     }
 }
