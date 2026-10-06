@@ -2445,9 +2445,9 @@ operand.
   each other. `Some(e)` of a value has the type `Option<T>`, where `T` is the
   type of `e`, so `let o = Some(xs.last)` over a `List<Option<Integer>>` is an
   `Option<Option<Integer>>`, and `o == Some(Some(4))` compiles (#1131). A
-  constant payload, as in `Some(4)`, takes its type from the other operand. This is the same opacity that makes `==` the one operation a
-  bare type parameter supports (§3.9.5): the envelope delegates, it does not
-  redefine.
+  constant payload, as in `Some(4)`, takes its type from the other operand.
+  This is the same opacity that makes `==` the one operation a bare type
+  parameter supports (§3.9.5): the envelope delegates, it does not redefine.
 - **Union variants.** Two values of the same payload-free variant are equal
   (`Draft == Draft`). Payload-bearing variants compare per payload field by
   its declared equality — `Paid(x) == Paid(y)` exactly when `x` equals `y`
@@ -3169,14 +3169,16 @@ judged as on any `String`: `s.all(c => c != " ")` compares two strings, and
 **A map's element is an entry.** A callback over a `Map<K, V>` receives
 an entry with two fields: `Key`, of type `K`, and `Value`, of type `V`. A member
 on an entry is judged as on any value of its type, so `kv.Key.length` is legal
-over a `Map<String, Integer>` and `kv.keys` is `TRULIC2122`. Every rule judges
-an entry's field as a value of the field's type. Over a `Map<String, Date>`,
-`kv.Value.in(zone)` is `TRULIC2111`, `kv.Value + 1` is `TRULIC2107`, and
-`kv.Value.plusClamping(CalendarDuration.Months(1)).Month` is an `Integer`
-(#1136). An entry is not
+over a `Map<String, Integer>` and `kv.keys` is `TRULIC2122`. Every rule that
+judges or lowers a value judges an entry's field as a value of the field's
+type (#1136). Over a `Map<String, Date>`, `kv.Value.in(zone)` is `TRULIC2111`,
+`kv.Value + 1` is `TRULIC2107`, and
+`kv.Value.plusClamping(CalendarDuration.Months(1)).Month` is an `Integer`.
+Over a `Map<String, String>`, `kv.Value < "c"` orders two strings. A decision
+table over an entry field declines its proof obligation. An entry is not
 orderable (§3.9.6) and takes no relational operator, and arithmetic over an
-entry, a negation included, is `TRULIC2117`. An entry declares no variants, so a variant arm over one
-is `TRULIC2100`; match `kv.Value` instead. A user function takes the element
+entry, a negation included, is `TRULIC2117`. An entry declares no variants, so
+a variant arm over one is `TRULIC2100`; match `kv.Value` instead. A user function takes the element
 too: `s.any(c => c.IsA())` and `m.any(kv => kv.Key.IsA())` call `IsA` on a
 `String`.
 

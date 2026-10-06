@@ -44,7 +44,60 @@ public sealed class EntryFieldRuleGridTests
         ["Instant"] = "Instant(\"2026-01-01T00:30:00Z\")",
         ["Integer"] = "1",
         ["String"] = "\"b\"",
+        ["Int32"] = "1",
+        ["Price"] = "1.5",
+        ["Status"] = "Status.Online",
+        ["Bytes"] = "Bytes.FromHex(\"0102\")",
+        ["Pt"] = "Pt { St: Status.Online }",
     };
+
+    // A conditional at a parameter slot places each branch there, and the
+    // narrowing rule refuses each branch, so the `narrowing` template skips
+    // the conditional receiver: two diagnostics for two branches are not one
+    // fault twice.
+
+    /// <summary>The field types a map literal cannot key: a byte string is
+    /// not orderable, and a construction is no key spelling. Their templates
+    /// skip the <c>kv.Key</c> receiver.</summary>
+    private static readonly HashSet<string> Unkeyed = new(StringComparer.Ordinal) { "Bytes", "Pt" };
+
+    /// <summary>The declarations every probe module carries, for the
+    /// templates over an alias, a union and a shape.</summary>
+    private const string Declarations = """
+        type Price: Decimal
+
+        type Money: Decimal
+
+        union Status {
+          Online
+          Offline
+        }
+
+        union Color {
+          Red
+          Blue
+        }
+
+        shape Pt {
+          St: Status
+        }
+
+        pure Cost(): Money {
+          return 1.5;
+        }
+
+        pure Plain(): Decimal {
+          return 1.5;
+        }
+
+        pure Spend(x: Money): Boolean {
+          return true;
+        }
+
+        pure Narrow(n: Int32): Boolean {
+          return n > 0;
+        }
+        """;
 
     /// <summary>One template: the reader it exercises, the field type, the
     /// Boolean expression over <c>X</c>, and the code it is refused with, or
@@ -109,6 +162,25 @@ public sealed class EntryFieldRuleGridTests
         // A literal that takes the other operand's type.
         ["literal-date"] = new("ScalarLiteralOperands", "Date", "X == \"2026-01-31\"", null),
         ["literal-decimal"] = new("ScalarLiteralOperands", "Decimal", "X > 1", null),
+        // The readers of the declared NAME (#1144 review): each judges or
+        // lowers a value through `TypeNameOf`.
+        ["string-order"] = new("StringOrdering", "String", "X < \"c\"", null),
+        ["alias-mix-equality"] = new("AliasMixingAnalyzer", "Price", "X == Cost()",
+            DiagnosticCodes.DistinctAliasMixing),
+        ["alias-mix-decimal"] = new("ScalarEqualityAnalyzer", "Price", "X == Plain()",
+            DiagnosticCodes.AliasBaseComparison),
+        ["alias-mix-argument"] = new("AliasMixingAnalyzer", "Price", "Spend(X)",
+            DiagnosticCodes.DistinctAliasMixing),
+        ["narrowing"] = new("NumericNarrowingAnalyzer", "Integer", "Narrow(X)",
+            DiagnosticCodes.ScalarSlotTypeMismatch),
+        ["foreign-variant"] = new("ForeignVariantPatternAnalyzer", "Status",
+            "match X {\n      Color.Red => true\n      _ => false\n    }", DiagnosticCodes.ForeignUnionVariantPattern),
+        ["bytes-member"] = new("BytesMembers", "Bytes", "X.take(1).length == 1", null),
+        ["with-variant"] = new("TypeChecker.ForeignVariantValues", "Pt",
+            "(X with { St: Color.Red }).St == Status.Online",
+            DiagnosticCodes.ForeignUnionVariantValue),
+        ["receiver-rule"] = new("IntrinsicReceivers", "Integer", "X.keys.length > 0",
+            DiagnosticCodes.IntrinsicMemberReceiver),
     };
 
     /// <summary>
@@ -123,7 +195,22 @@ public sealed class EntryFieldRuleGridTests
         ["MutationVariantGenerator"] = "mutation variants, no diagnostic or lowering",
         // A rounded division over an entry field is a proof refusal, which a
         // Verification.Tests fixture owns.
-        ["ProofRefusalPredicate"] = "proof tier",
+        ["ProofRefusalPredicate"] = "proof tier; ProofRefusalPredicateTests holds map fields",
+        // The walk itself: a table column and a match subject read the plain
+        // scope the walk is building, which carries no bound types yet.
+        ["BoundSites"] = "the binder's own walk, over the scope it is building",
+        // A verify row holds no walk, so it holds no receiver without a
+        // declared type.
+        ["ClaimRowComparison"] = "a verify row, which holds no walk",
+        // A table over a receiver with no declared type yields no VC, which
+        // is the safe direction; typing it moves VCs and their fingerprints.
+        ["DecisionTableGenerator"] = "proof tier: the table declines",
+        // A `check` clause holds no walk.
+        ["IntegerRangeAnalyzer"] = "a check clause, which holds no walk",
+        // A match subject's domain is read from its bound type first; the
+        // name is the flat-scope fallback. ForeignVariantPatternAnalyzer's
+        // template crosses a match subject.
+        ["TransitionAnalyzer"] = "reads the bound type before the name",
     };
 
     /// <summary>
@@ -159,6 +246,8 @@ public sealed class EntryFieldRuleGridTests
         return $$"""
             module Probe.{{module}}
 
+            {{Declarations}}
+
             pure F({{parameter}}): Boolean {
               {{body.Replace("T", expression, StringComparison.Ordinal)}}
             }
@@ -177,7 +266,8 @@ public sealed class EntryFieldRuleGridTests
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
                         && d.Code != DiagnosticCodes.MissingHappyPathVerification)
             .Select(d => $"{d.Code}: {d.Message.Replace(spelled, "probe", StringComparison.Ordinal)
-                .Replace("if (…)", "probe", StringComparison.Ordinal)}")
+                .Replace("if (…)", "probe", StringComparison.Ordinal)
+                .Replace("if (true) { probe } else { probe }", "probe", StringComparison.Ordinal)}")
             .Order(StringComparer.Ordinal)
             .ToList();
 
@@ -186,13 +276,15 @@ public sealed class EntryFieldRuleGridTests
         var data = new TheoryData<string, string>();
         foreach (var template in Templates.Keys.Order(StringComparer.Ordinal))
             foreach (var receiver in EntryFields)
-                data.Add(template, receiver);
+                if ((receiver != "Key" || !Unkeyed.Contains(Templates[template].Type))
+                    && (receiver != "conditional" || template != "narrowing"))
+                    data.Add(template, receiver);
         return data;
     }
 
     [Fact]
     public void TheGrid_HasEveryCell() =>
-        Assert.Equal(22 * 4, Cells().Count);
+        Assert.Equal(31 * 4 - 3, Cells().Count);
 
     /// <summary>
     /// The rule axis is every file that reads the declared base, found by a
@@ -203,8 +295,11 @@ public sealed class EntryFieldRuleGridTests
     public void EveryReaderOfTheDeclaredBase_HasACell()
     {
         var root = GoldenFile.RepoRoot();
+        // The cause of #1136 is the name-keyed declared reading, so a reader
+        // of either the base or the declared name is in the population.
         var call = new Regex(
-            @"\b(ExpressionTypes\.)?(BaseTypeOf|OperandBaseTypes|ArithmeticOperands?|TargetTypedLiteralOperand)\(",
+            @"\b(ExpressionTypes\.)?(BaseTypeOf|OperandBaseTypes|ArithmeticOperands?|TargetTypedLiteralOperand"
+            + @"|ResolveDeclaredType|TypeNameOf)\(",
             RegexOptions.CultureInvariant);
         var readers = new[] { "Trulic.Compiler", "Trulic.Verification", "Trulic.Lsp", "Trulic.Cli" }
             .SelectMany(project => Directory.EnumerateFiles(
@@ -216,8 +311,12 @@ public sealed class EntryFieldRuleGridTests
                 && call.Matches(line).Any(m => m.Groups[1].Success
                     || Path.GetFileName(path) == "ExpressionTypes.cs")))
             .Select(Path.GetFileNameWithoutExtension)
+            .Select(name => name!)
             .Order(StringComparer.Ordinal)
             .ToList();
+        // The population is pinned as a number, so a reader that leaves the
+        // scan fails here as well as one that joins it.
+        Assert.Equal(24, readers.Count);
         Assert.Equal(
             Templates.Values.Select(t => t.Reader).Concat(Omitted.Keys).Distinct().Order(StringComparer.Ordinal),
             readers);
@@ -267,11 +366,27 @@ public sealed class EntryFieldRuleGridTests
 
     private static readonly string[] PinnedRefusals =
     [
+        "alias-mix-argument TRULIC2093: argument 1 of `Spend` has type `Price`, but parameter `x` is "
+            + "declared `Money` — distinct constrained aliases never coerce to each other",
+        "alias-mix-decimal TRULIC2094: operator `==` compares `Price` with its base type `Decimal` — the "
+            + "base operand has not passed `Price`'s validation, so the comparison crosses the alias's nominal "
+            + "boundary",
+        "alias-mix-equality TRULIC2093: operator `==` mixes distinct constrained aliases `Price` and "
+            + "`Money` — sibling aliases are nominally distinct even when they share a base type, so comparing "
+            + "them defeats the distinction the aliases exist to create",
         "equality TRULIC2116: `String == Integer` is not an equality this language defines. A `String` "
             + "is not an `Integer`, and this language defines no conversion between them.",
+        "foreign-variant TRULIC2098: Pattern 'Red' is a variant of 'Color', not of 'Status' — the "
+            + "declared union of match subject 'probe'. The arm can never match; name a variant of 'Status' or "
+            + "remove it.",
         "member-rule-argument TRULIC2113: `.in` takes a `Zone`, and `probe` is an `Integer`.",
         "member-rule-receiver TRULIC2111: `.in` is defined on an `Instant`, and `probe` is a `Date`. A "
             + "`Date`, a `Time` and a `DateTime` carry no zone already, so they need no projection.",
+        "narrowing TRULIC2115: an `Integer` cannot fill the `Int32` slot required here by parameter 'n' "
+            + "of function 'Narrow': an `Integer` holds values an `Int32` cannot. Narrowing is never implicit "
+            + "here — declare the value as an `Int32` (a `let` takes an annotation), or widen the slot.",
+        "receiver-rule TRULIC2122: 'keys' is not a member of 'Integer'. 'Integer' carries no intrinsic "
+            + "member; every value carries 'text'.",
         "rejection-plus TRULIC2027: Function 'F' calls `.plus(CalendarDuration)` on a `Date`, which "
             + "rejects 'CalendarShiftFault', but 'F' does not declare a rejects clause. "
             + "`.plusClamping(CalendarDuration)` is total",
@@ -292,11 +407,75 @@ public sealed class EntryFieldRuleGridTests
         "temporal-plus TRULIC2107: `Instant + Integer` is not an operation this language defines. The "
             + "defined operations are `Instant + Duration`, `Instant - Duration`, `Duration + Duration`, "
             + "`Duration - Duration`, `Instant - Instant` and `Duration * Integer`.",
+        "with-variant TRULIC2099: Value 'Red' is a variant of 'Color', not of 'Status' — the declared "
+            + "union of field 'St' of 'Pt'. The value can never be a 'Status'; use a variant of 'Status'.",
     ];
 
-    private static bool RunOf(Trulic.Compiler.Ast.ModuleDecl module, string name)
+    /// <summary>
+    /// The base of an entry field comes from its bound type, not from its name
+    /// read in this module (#1144 review). <c>Shared.Quantity</c> is an
+    /// <c>Integer</c>; this module declares its own <c>Quantity</c> over a
+    /// <c>String</c> and imports only <c>Box</c> and <c>Make</c>.
+    /// <c>kv.Value + 1</c> is <c>Integer</c> arithmetic and runs.
+    /// </summary>
+    [Fact]
+    public void AnEntryFieldOfAnImportedAlias_IsNotReadAsALocalNamesake()
     {
-        var emitted = CSharpEmitter.Emit(module, [module]).ToList();
+        var shared = TrulicParser.Parse("""
+            module Probe.Shared
+
+            type Quantity: Integer
+
+            shape Box {
+              Items: Map<String, Quantity>
+            }
+
+            pure Make(): Box {
+              return Box { Items: Map<String, Quantity> { "a": 1 } };
+            }
+            """);
+        var app = TrulicParser.Parse("""
+            module Probe.Collision
+
+            import Probe.Shared { Box, Make }
+
+            type Quantity: String
+
+            pure Run(): Boolean {
+              return Make().Items.any(kv => kv.Value + 1 == 2);
+            }
+            """);
+        List<Trulic.Compiler.Ast.ModuleDecl> modules = [shared, app];
+        var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
+                        && d.Code != DiagnosticCodes.MissingHappyPathVerification)
+            .Select(d => $"{d.Code} {d.Message}")
+            .ToList();
+        Assert.Empty(errors);
+        Assert.True(RunOf(modules, "Collision"));
+    }
+
+    /// <summary>
+    /// A time member called on a receiver with no declared type, in an
+    /// unannotated <c>let</c> or a <c>Some(…)</c>: the bound reading types the
+    /// result, so it compares with <c>Some("2026-02-28")</c> and runs (#1144
+    /// review). The receivers are a conditional and an entry field.
+    /// </summary>
+    [Theory]
+    [InlineData("let d = Date(\"2026-01-31\");\n  let o = Some((if (true) { d } else { d }).plusClamping(CalendarDuration.Months(1)));\n  return o == Some(\"2026-02-28\");")]
+    [InlineData("let m = Map<String, Date> { \"a\": Date(\"2026-01-31\") };\n  return m.any(kv => Some(kv.Value.plusClamping(CalendarDuration.Months(1))) == Some(\"2026-02-28\"));")]
+    public void ATimeMemberResultWithNoDeclaredReceiver_IsTyped(string body)
+    {
+        var module = TrulicParser.Parse($"module Probe.TimeResult\n\npure Run(): Boolean {{\n  {body}\n}}\n");
+        Assert.Empty(Errors(module, "probe"));
+        Assert.True(RunOf(module, "TimeResult"));
+    }
+
+    private static bool RunOf(Trulic.Compiler.Ast.ModuleDecl module, string name) => RunOf([module], name);
+
+    private static bool RunOf(IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> modules, string name)
+    {
+        var emitted = modules.SelectMany(module => CSharpEmitter.Emit(module, modules)).ToList();
         var compilation = CSharpCompilation.Create(
             "EntryField_" + Guid.NewGuid().ToString("N"),
             emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),

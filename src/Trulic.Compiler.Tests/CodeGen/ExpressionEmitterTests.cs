@@ -318,7 +318,9 @@ public class ExpressionEmitterTests
     {
         var code = EmitFunction("return Some(x);");
 
-        Assert.Contains("Option.Some(", code);
+        // `Some(x)` over an `Integer` has the bound type `Option<Integer>`,
+        // so it lowers at the element type (#1131).
+        Assert.Contains("Option.Some<long>(x)", code);
     }
 
     [Fact]

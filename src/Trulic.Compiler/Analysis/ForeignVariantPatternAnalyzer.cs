@@ -556,7 +556,7 @@ public static class ForeignVariantPatternAnalyzer
         if (ExpressionTypes.OwnsBoundResult(subject, scope))
             return (null, null);
 
-        var declared = ExpressionTypes.ResolveDeclaredType(subject, scope, analysis);
+        var declared = ExpressionTypes.TypeNameOf(subject, scope, analysis);
         return declared is null
             ? (null, null)
             : (VariantDomains.DomainThroughAliases(

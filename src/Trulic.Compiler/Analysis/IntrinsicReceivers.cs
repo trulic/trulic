@@ -628,8 +628,8 @@ public static class IntrinsicReceivers
         // A receiver the declared reading cannot type is typed by its bound
         // type: an intrinsic result (`xs.head`, #1036), an entry's field
         // (`kv.Value`, #1133), an `Option`'s `Value` or a conditional.
-        var declared = ExpressionTypes.ResolveDeclaredType(receiver, scope, analysis)
-            ?? bound?.Type.Name;
+        var declared = ExpressionTypes.TypeNameOf(receiver, scope, analysis)
+            ?? (bound is null ? null : ExpressionTypes.NameHere(bound, receiver, analysis));
         if (declared is null) return null;
         var name = BaseName(declared, analysis);
         return name is not null

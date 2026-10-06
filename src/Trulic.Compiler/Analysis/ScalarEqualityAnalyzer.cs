@@ -126,8 +126,8 @@ public static class ScalarEqualityAnalyzer
         bool checkAliasOwner = false)
     {
         var (left, right) = ExpressionTypes.OperandBaseTypes(node, scope, analysis);
-        var leftDeclared = ExpressionTypes.ResolveDeclaredType(node.Left, scope, analysis);
-        var rightDeclared = ExpressionTypes.ResolveDeclaredType(node.Right, scope, analysis);
+        var leftDeclared = ExpressionTypes.TypeNameOf(node.Left, scope, analysis);
+        var rightDeclared = ExpressionTypes.TypeNameOf(node.Right, scope, analysis);
         if (checkAliasOwner)
             AliasMixingAnalyzer.CheckComparison(node, scope, analysis, diagnostics);
         CheckPair(

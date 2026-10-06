@@ -621,7 +621,7 @@ public sealed partial class TypeChecker
             {
                 // The base must positively type (binder resolution over the
                 // threaded scope); an unresolvable base declines every field.
-                var baseType = ExpressionTypes.ResolveDeclaredType(with.Base, site.Scope, analysis);
+                var baseType = ExpressionTypes.TypeNameOf(with.Base, site.Scope, analysis);
                 if (baseType is null)
                     return;
                 foreach (var assignment in with.Assignments)
