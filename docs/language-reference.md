@@ -150,7 +150,14 @@ a declared example reads the same through any of the three import spellings
 `Finance.Common.Rates.Holder.Sample.Items.head` type, judge and lower as
 `Holder.Sample.Items.head` does. A user function called on such a path, or a
 chain of them such as `R.Holder.Sample.Name.Twice().Twice()` for a user
-function `Twice`, reads as it does on a value. The bound head tells a **member path** from a module-qualified
+function `Twice`, reads as it does on a value.
+A type named like an import spelling can declare an example named like the
+next segment. Then the root has two readings, and **`TRULIC2130`** refuses the
+path, in a value and in a pattern: under `import Probe.Lib as Wrap`,
+`Wrap.Holder.Sample.S` with a local `shape Wrap` that declares
+`example Holder` (#1153). Rename the import alias or the type. When only one
+of the two examples exists, the path reads that one.
+The bound head tells a **member path** from a module-qualified
 reference — `Contact.Email.length` reads identically whether `Contact` is a
 field or an imported module. A parameter, lambda parameter, or match payload with that name
 takes the value-headed reading. A member that its bound type does not declare is

@@ -109,6 +109,7 @@ public static class UndefinedReferenceAnalyzer
         RefuseUnansweredQualifiedCalls(module, analysis, context);
         RefuseTwoReadingsInClaims(module, analysis, context);
         RefuseVariantAndWrapperMember(module, analysis, context);
+        RefuseTwoExampleRoots(module, analysis, context);
 
         // The verify rows, `example` values and `@Tag(…)` arguments an emitter
         // lowers (#616, #600). An unresolvable name reaches Roslyn from here
@@ -330,6 +331,61 @@ public static class UndefinedReferenceAnalyzer
                 path.Location));
         }
     }
+
+    /// <summary>
+    /// TRULIC2130 for a path whose root names an example in two ways (#1153):
+    /// <c>Wrap.Holder.Sample.S</c> with a type <c>Wrap</c> that declares an
+    /// example <c>Holder</c>, under <c>import Probe.Lib as Wrap</c> whose
+    /// <c>Holder</c> declares an example <c>Sample</c>.
+    /// <see cref="ModuleAnalysis.ExampleRootReadings"/> owns the readings. Read
+    /// in every root, in a value and in a pattern; a head bound at the site
+    /// is a value and roots no example.
+    /// </summary>
+    private static void RefuseTwoExampleRoots(
+        ModuleDecl module, ModuleAnalysis analysis, Context context)
+    {
+        var reported = new HashSet<SourceLocation>();
+        foreach (var root in Binding.ExpressionRootEnumerator.Enumerate(module))
+        foreach (var site in Binding.BoundSites.Collect(
+                     root, analysis, static node => node is QualifiedIdentifierExpr { Parts.Count: >= 3 }
+                         or MatchExpr or TableExpr))
+        foreach (var path in site.Node is QualifiedIdentifierExpr qualified
+                     ? Enumerable.Repeat(qualified, 1)
+                     : AstWalk.PatternChildren(site.Node).SelectMany(QualifiedNamesIn))
+        {
+            if (site.Binders.Contains(path.Parts[0])
+                || analysis.ExampleRootReadings(path.Parts) is not { Count: >= 2 } readings
+                || !reported.Add(path.Location))
+                continue;
+            var described = readings.Select(reading =>
+            {
+                var spelled = string.Join(".", path.Parts.Take(reading.Length));
+                var (type, example) = (path.Parts[reading.Length - 2], path.Parts[reading.Length - 1]);
+                return reading.Qualifier is null
+                    ? $"'{spelled}' is the example '{example}' of the type '{type}'"
+                    : $"'{spelled}' is the example '{example}' of the type '{type}' in the module "
+                        + $"'{reading.DeclaringModule}'";
+            });
+            var renames = readings.Select(reading =>
+                reading.Qualifier is null ? $"the type '{path.Parts[0]}'"
+                : analysis.IsImportAlias(reading.Qualifier) ? $"the import alias '{reading.Qualifier}'"
+                : $"the type '{path.Parts[reading.Length - 2]}' in the module '{reading.DeclaringModule}'");
+            var count = readings.Count == 2 ? "two" : readings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            context.Diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ColorColorCallAmbiguity,
+                $"'{string.Join(".", path.Parts)}' has {count} readings: {string.Join(", and ", described)}. "
+                    + $"Rename {string.Join(" or ", renames)}.",
+                DiagnosticSeverity.Error,
+                path.Location));
+        }
+    }
+
+    /// <summary>The qualified names under a pattern, at any depth.</summary>
+    private static IEnumerable<QualifiedIdentifierExpr> QualifiedNamesIn(AstNode node) =>
+        (node is QualifiedIdentifierExpr qualified
+                ? Enumerable.Repeat(qualified, 1)
+                : Enumerable.Empty<QualifiedIdentifierExpr>())
+            .Concat(AstWalk.Children(node).SelectMany(QualifiedNamesIn));
 
     /// <summary>TRULIC2130 for a call site whose value head has two readings,
     /// or null. The fix names the function's own count: the value alone, or

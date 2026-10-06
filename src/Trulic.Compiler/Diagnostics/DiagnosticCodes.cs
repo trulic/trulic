@@ -1685,6 +1685,10 @@ public static class DiagnosticCodes
     /// like has two readings when that type answers the member too: a variant
     /// and the member (<c>Status.Value</c> over <c>Status: Option&lt;Status&gt;</c>,
     /// #1127). <see cref="Analysis.Binding.ColorColorCalls"/> owns the
+    /// answer. A path whose root names an example through a type and through
+    /// an import spelling of the same name has two readings too
+    /// (<c>Wrap.Holder.Sample.S</c>, #1153);
+    /// <see cref="Analysis.ModuleAnalysis.ExampleRootReadings"/> owns that
     /// answer. Hard error, band-2 non-overridable: no severity knob picks a
     /// reading.
     /// </summary>
