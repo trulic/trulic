@@ -64,6 +64,10 @@ public static class AliasMixingAnalyzer
         return diagnostics;
     }
 
+    private static bool TakesTheOtherSide(AstNode operand) =>
+        operand is ListExpr or SomeExpr
+            or CallExpr { Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] } };
+
     /// <summary>
     /// Classifies a typed <c>==</c>/<c>!=</c> against the §3.3 lattice: same
     /// declared type and base-only comparisons pass; two aliases pass only when
@@ -73,10 +77,6 @@ public static class AliasMixingAnalyzer
     /// An alias against an UNRELATED non-alias type is left to the future full
     /// type checker: it is a plain type error, not an alias-coercion hazard.
     /// </summary>
-    private static bool TakesTheOtherSide(AstNode operand) =>
-        operand is ListExpr or SomeExpr
-            or CallExpr { Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] } };
-
     internal static void CheckComparison(
         BinaryExpr comparison,
         IReadOnlyDictionary<string, string> scope,
