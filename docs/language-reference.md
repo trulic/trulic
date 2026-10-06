@@ -3164,9 +3164,11 @@ judged as on any `String`: `s.all(c => c != " ")` compares two strings, and
 **A map's element is an entry.** A callback over a `Map<K, V>` receives
 an entry with two fields: `Key`, of type `K`, and `Value`, of type `V`. A member
 on an entry is judged as on any value of its type, so `kv.Key.length` is legal
-over a `Map<String, Integer>` and `kv.keys` is `TRULIC2122`. Every rule that
+over a `Map<String, Integer>` and `kv.keys` is `TRULIC2122`. A rule that
 judges or lowers a value judges an entry's field as a value of the field's
-type (#1136). Over a `Map<String, Date>`, `kv.Value.in(zone)` is `TRULIC2111`,
+type (#1136), with two exceptions: the bounded-integer range rule
+(`TRULIC2054`) does not look inside a callback (#1150), and arithmetic over a
+field of a type parameter is not `TRULIC2089` (#1149). Over a `Map<String, Date>`, `kv.Value.in(zone)` is `TRULIC2111`,
 `kv.Value + 1` is `TRULIC2107`, and
 `kv.Value.plusClamping(CalendarDuration.Months(1)).Month` is an `Integer`.
 Over a `Map<String, String>`, `kv.Value < "c"` orders two strings. A decision
