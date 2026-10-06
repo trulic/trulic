@@ -1598,13 +1598,10 @@ public static class ExpressionEmitter
         // reads never escapes `TrulicBytes.From`.
         if (targetType is { Name: "Bytes" } && value is ListExpr list)
             return $"{EmittedTypeNames.TrulicBytes}.From(new byte[] {{ {string.Join(", ", list.Elements.Select(Emit))} }})";
-        if (targetType is { Name: "List", TypeArgs.Count: 1 } && value is ListExpr typedList)
+        if (targetType is { Name: "List", TypeArgs.Count: 1 }
+            && EmitListForElement(value, targetType.TypeArgs[0]) is { } typedList)
         {
-            var elementType = targetType.TypeArgs[0];
-            var elementCs = CommonEmitter.ResolveType(elementType);
-            var elements = string.Join(", ",
-                typedList.Elements.Select(e => EmitCoerced(e, elementType)));
-            return $"{EmittedTypeNames.TrulicList}.Of<{elementCs}>({elements})";
+            return typedList;
         }
         // Fold seed width — the scalar sibling of the list-literal pin in
         // EmitList. A seeded fold whose seed is a bare integer literal emits
@@ -1622,6 +1619,34 @@ public static class ExpressionEmitter
             return EmitCall(call, foldSeedWidth: CommonEmitter.MapType(targetType.Name));
         }
         return Emit(value);
+    }
+
+    /// <summary>
+    /// The one owner of a list built in a slot whose element type is declared:
+    /// the <c>[...]</c> literal and <c>List.Repeat(item, count)</c>. The C#
+    /// type argument and each element come from the slot, not from the elements,
+    /// so <c>[None]</c> and <c>List.Repeat(0, 4)</c> take the slot's width.
+    /// A <c>None</c> element is written <c>default(T)</c>: a bare <c>default</c>
+    /// as the only argument of <c>Of&lt;T&gt;(params T[])</c> binds to the
+    /// array and gives a null array. Returns null for any other value.
+    /// </summary>
+    private static string? EmitListForElement(AstNode value, TypeRef elementType)
+    {
+        var elementCs = CommonEmitter.ResolveType(elementType);
+        if (value is ListExpr list)
+        {
+            var elements = string.Join(", ",
+                list.Elements.Select(e => EmitCoerced(e, elementType, typeUntypedNone: true)));
+            return $"{EmittedTypeNames.TrulicList}.Of<{elementCs}>({elements})";
+        }
+        if (value is CallExpr call
+            && call.Target is QualifiedIdentifierExpr { Parts: ["List", "Repeat"] }
+            && IntrinsicConstructorFor(call) is not null)
+        {
+            var item = EmitCoerced(call.Arguments[0], elementType, typeUntypedNone: true);
+            return $"{EmittedTypeNames.TrulicList}.Repeat<{elementCs}>({item}, {Emit(call.Arguments[1])})";
+        }
+        return null;
     }
 
     /// <summary>
