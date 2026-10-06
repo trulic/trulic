@@ -1995,6 +1995,32 @@ internal sealed class ModuleAnalysis
             && !_ambiguousFieldAliases.Contains(fieldType.Name)
                 ? fieldType : null;
 
+    /// <summary>
+    /// The example a dotted name's root names, and how many segments the root
+    /// spans: <c>Holder.Sample</c> (two), or the same root after an import
+    /// qualifier: <c>L.Holder.Sample</c> or <c>Probe.Lib.Holder.Sample</c>,
+    /// through any spelling <see cref="ImportBindings.QualifiersOf"/> binds
+    /// (#1138). Null when no prefix of <paramref name="parts"/> names an
+    /// example. A consumer that walks a path from an example asks here, so
+    /// the qualified root and the bare root type alike.
+    /// </summary>
+    public (TypeRef Type, int Length)? ExampleRoot(IReadOnlyList<string> parts)
+    {
+        if (parts.Count >= 2 && ExampleTypeRef(parts[0], parts[1]) is { } bare)
+            return (bare, 2);
+        for (var length = 1; length + 2 <= parts.Count; length++)
+        {
+            var prefix = string.Join(".", parts.Take(length));
+            _importBindings ??= ImportBindings.For(_module, _moduleLookup);
+            if (_importBindings.Bind(prefix, parts[length]) is not null
+                && ExampleTypeRef(parts[length], parts[length + 1]) is { } qualified)
+            {
+                return (qualified, length + 2);
+            }
+        }
+        return null;
+    }
+
     public TypeRef? ExampleTypeRef(string typeName, string exampleName) =>
         _exampleTypes.TryGetValue($"{typeName}.{exampleName}", out var type)
             && !_ambiguousAggregates.Contains(typeName)

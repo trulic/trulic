@@ -380,7 +380,7 @@ public static class ForeignVariantPatternAnalyzer
     /// <summary>A path rooted at a declared example (<c>Holder.Sample.Count</c>):
     /// a value, which no union declares as a variant.</summary>
     private static bool IsValuePath(QualifiedIdentifierExpr path, ModuleAnalysis analysis) =>
-        path.Parts.Count >= 2 && analysis.ExampleTypeRef(path.Parts[0], path.Parts[1]) is not null;
+        analysis.ExampleRoot(path.Parts) is not null;
 
     /// <summary>The patterns a value of <paramref name="typeName"/> takes, when
     /// the type positively has no variants: a built-in scalar, whose literal and

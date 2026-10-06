@@ -1450,9 +1450,19 @@ internal static class UfcsRewriter
                     // class has no name for (CS0103). The member-access spelling
                     // never had this hole: its receiver arrives already
                     // rewritten.
-                    AstNode receiver = new IdentifierExpr(qualifiedTarget.Parts[0], qualifiedTarget.Location);
-                    for (var i = 1; i < qualifiedTarget.Parts.Count - 1; i++)
-                        receiver = new MemberAccessExpr(receiver, qualifiedTarget.Parts[i], qualifiedTarget.Location);
+                    // A receiver rooted at a declared example, bare or through an
+                    // import qualifier (`L.Holder.Sample.Name`), stays one dotted
+                    // path: its head names a type, not a value (#1138).
+                    var prefix = qualifiedTarget.Parts.Take(qualifiedTarget.Parts.Count - 1).ToList();
+                    AstNode receiver = !scope.ContainsKey(prefix[0])
+                                       && _moduleAnalysis?.ExampleRoot(prefix) is not null
+                        ? new QualifiedIdentifierExpr(prefix, qualifiedTarget.Location)
+                        : new IdentifierExpr(qualifiedTarget.Parts[0], qualifiedTarget.Location);
+                    if (receiver is IdentifierExpr)
+                    {
+                        for (var i = 1; i < qualifiedTarget.Parts.Count - 1; i++)
+                            receiver = new MemberAccessExpr(receiver, qualifiedTarget.Parts[i], qualifiedTarget.Location);
+                    }
 
                     if (TryRewriteUfcsCall(
                             new MemberAccessExpr(receiver, qualifiedTarget.Parts[^1], qualifiedTarget.Location),
@@ -2294,6 +2304,11 @@ internal static class UfcsRewriter
         {
             current = bound;
             next = 1;
+        }
+        else if (_moduleAnalysis?.ExampleRoot(path.Parts) is { } exampleRoot)
+        {
+            current = exampleRoot.Type;
+            next = exampleRoot.Length;
         }
         else if (_exampleTypes is not null
             && _exampleTypes.TryGetValue($"{path.Parts[0]}.{path.Parts[1]}", out var exampleType))

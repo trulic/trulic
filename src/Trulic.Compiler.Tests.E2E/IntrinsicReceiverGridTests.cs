@@ -1152,6 +1152,62 @@ public sealed class IntrinsicReceiverGridTests
         Assert.True(refusals.Length == 0, $"{described} passes analysis, and the host refuses it: [{refusals}].");
     }
 
+    /// <summary>
+    /// The rewriter types a qualified path too: as the receiver of a user
+    /// function called on it, and as a <c>match</c> subject over a union
+    /// field. Each qualifier runs to the value the bare root gives.
+    /// </summary>
+    [Theory]
+    [InlineData("Holder.Sample")]
+    [InlineData("L.Holder.Sample")]
+    [InlineData("PathLib.Holder.Sample")]
+    [InlineData("Probe.PathLib.Holder.Sample")]
+    public void AQualifiedPath_IsAUfcsReceiverAndAMatchSubject(string root)
+    {
+        var modules = new[]
+        {
+            TrulicParser.Parse($$"""
+                module Probe.PathRoot
+
+                {{RootImport}}
+
+                pure Twice(s: String): String {
+                  return s + s;
+                }
+
+                pure F(): Integer
+                  verify "the sample" { () == 4 }
+                {
+                  let rendered = {{root}}.Name.Twice();
+                  return match {{root}}.State {
+                    Online => rendered.length
+                    Offline => 0
+                  };
+                }
+                """),
+            TrulicParser.Parse("""
+                module Probe.PathLib
+
+                union State {
+                  Online
+                  Offline
+                }
+
+                shape Holder {
+                  Name: String
+                  State: State
+
+                  example Sample {
+                    Name: "ab"
+                    State: State.Online
+                  }
+                }
+                """),
+        };
+        Assert.Empty(QualifiedCodes(modules));
+        Assert.Empty(HostRefusals(modules));
+    }
+
     /// <summary>The program of <see cref="PathProgram"/> with the holder in
     /// an imported module: the importing module first.</summary>
     private static IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> QualifiedProgram(
