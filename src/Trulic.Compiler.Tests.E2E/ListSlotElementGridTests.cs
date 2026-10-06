@@ -24,6 +24,12 @@ namespace Trulic.Compiler.Tests.E2E;
 /// and <c>List.Repeat(None, 3)</c>. A <c>None</c> element is legal only in a
 /// list of an <c>Option</c>, so the other element types use a value.
 /// </para>
+/// <para>
+/// The three axes are hand-kept, and no owner derives them. A slot, a
+/// spelling or an element type that the language adds is not crossed until
+/// an axis here names it. <see cref="TheGrid_CrossesEveryAxis"/> pins the size
+/// of the cross, so an axis member that goes away fails.
+/// </para>
 /// </summary>
 public sealed class ListSlotElementGridTests
 {
