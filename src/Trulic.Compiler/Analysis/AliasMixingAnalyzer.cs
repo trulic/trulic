@@ -73,16 +73,20 @@ public static class AliasMixingAnalyzer
     /// An alias against an UNRELATED non-alias type is left to the future full
     /// type checker: it is a plain type error, not an alias-coercion hazard.
     /// </summary>
+    private static bool TakesTheOtherSide(AstNode operand) =>
+        operand is ListExpr or SomeExpr
+            or CallExpr { Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] } };
+
     internal static void CheckComparison(
         BinaryExpr comparison,
         IReadOnlyDictionary<string, string> scope,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
-        // A list literal and a `Some(…)` take the type of the other operand,
-        // alias and all (#1104), so they mix nothing even where the binder
-        // types them.
-        if (comparison.Left is ListExpr or SomeExpr || comparison.Right is ListExpr or SomeExpr) return;
+        // A list literal, `List.Repeat(…)` and a `Some(…)` take the type of
+        // the other operand, alias and all (#1104, #1140), so they mix nothing
+        // even where the binder types them.
+        if (TakesTheOtherSide(comparison.Left) || TakesTheOtherSide(comparison.Right)) return;
         var left = ExpressionTypes.TypeNameOf(comparison.Left, scope, analysis);
         var right = ExpressionTypes.TypeNameOf(comparison.Right, scope, analysis);
         if (left is null || right is null) return;
