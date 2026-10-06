@@ -411,7 +411,7 @@ public static class ForeignVariantPatternAnalyzer
         ModuleAnalysis analysis,
         VariantDomains.InjectionScope injectionScope) =>
         path.Parts.Count >= 2
-        && (analysis.ExampleTypeRef(path.Parts[0], path.Parts[1]) is not null
+        && (analysis.ExampleRoot(path.Parts) is not null
             || binders.Contains(path.Parts[0])
             && (analysis.BindPatternQualifier(path) is not { } qualifier
                 || analysis.VariantDomainOf(qualifier, injectionScope) is null));

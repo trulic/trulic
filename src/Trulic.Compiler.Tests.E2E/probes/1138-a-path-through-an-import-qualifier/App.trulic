@@ -3,9 +3,11 @@ module Probe.App
 import Probe.Lib
 
 rationale {
-  A path that starts with an import qualifier is not typed (#1138). So the
-  member after `length()` is not judged, and the host refuses the generated
-  C#. The unqualified path `Holder.Sample.S.length().keys` is TRULIC2122.
+  A path that starts with an import qualifier types as the unqualified path
+  does (#1138). `Probe.Lib.Holder.Sample.S.length()` is an `Integer`, and an
+  `Integer` carries no `keys`, so the program is TRULIC2122, as
+  `Holder.Sample.S.length().keys` is. Before #1138 the path had no type, and
+  the host refused the generated C# (CS1061).
 }
 
 pure Count(): Integer

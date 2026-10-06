@@ -1434,7 +1434,7 @@ internal static class UfcsRewriter
                     .ToList();
 
                 if (target is MemberAccessExpr memberAccess &&
-                    TryRewriteUfcsCall(memberAccess, arguments, scope, functionsByName, typeFieldsByName, out var rewrittenCall))
+                    TryRewriteUfcsCall(call, memberAccess, arguments, scope, functionsByName, typeFieldsByName, out var rewrittenCall))
                 {
                     return rewrittenCall is CallExpr ufcsCall ? QualifyCrossModuleCall(ufcsCall, scope) : rewrittenCall;
                 }
@@ -1471,11 +1471,22 @@ internal static class UfcsRewriter
                     // class has no name for (CS0103). The member-access spelling
                     // never had this hole: its receiver arrives already
                     // rewritten.
-                    AstNode receiver = new IdentifierExpr(qualifiedTarget.Parts[0], qualifiedTarget.Location);
-                    for (var i = 1; i < qualifiedTarget.Parts.Count - 1; i++)
-                        receiver = new MemberAccessExpr(receiver, qualifiedTarget.Parts[i], qualifiedTarget.Location);
+                    // A receiver rooted at a declared example, bare or through an
+                    // import qualifier (`L.Holder.Sample.Name`), stays one dotted
+                    // path: its head names a type, not a value (#1138).
+                    var prefix = qualifiedTarget.Parts.Take(qualifiedTarget.Parts.Count - 1).ToList();
+                    AstNode receiver = !scope.ContainsKey(prefix[0])
+                                       && _moduleAnalysis?.ExampleRoot(prefix) is not null
+                        ? new QualifiedIdentifierExpr(prefix, qualifiedTarget.Location)
+                        : new IdentifierExpr(qualifiedTarget.Parts[0], qualifiedTarget.Location);
+                    if (receiver is IdentifierExpr)
+                    {
+                        for (var i = 1; i < qualifiedTarget.Parts.Count - 1; i++)
+                            receiver = new MemberAccessExpr(receiver, qualifiedTarget.Parts[i], qualifiedTarget.Location);
+                    }
 
                     if (TryRewriteUfcsCall(
+                            call,
                             new MemberAccessExpr(receiver, qualifiedTarget.Parts[^1], qualifiedTarget.Location),
                             arguments, scope, functionsByName, typeFieldsByName, out var qualifiedUfcs))
                     {
@@ -1939,6 +1950,7 @@ internal static class UfcsRewriter
     }
 
     private static bool TryRewriteUfcsCall(
+        CallExpr written,
         MemberAccessExpr memberAccess,
         List<AstNode> arguments,
         Dictionary<string, TypeRef> scope,
@@ -1980,7 +1992,13 @@ internal static class UfcsRewriter
 
         var rewrittenArguments = new List<AstNode>(arguments.Count + 1) { memberAccess.Object };
         rewrittenArguments.AddRange(arguments);
-        rewritten = new CallExpr(new IdentifierExpr(function.Name, memberAccess.Location), rewrittenArguments, memberAccess.Location);
+        // The lowered call keeps the written call's span. Every call in a chain
+        // starts where the chain starts, so the end is what tells two of them
+        // apart for a consumer that keys a site on its span.
+        rewritten = new CallExpr(new IdentifierExpr(function.Name, memberAccess.Location), rewrittenArguments, written.Location)
+        {
+            End = written.End,
+        };
         return true;
     }
 
@@ -2337,7 +2355,15 @@ internal static class UfcsRewriter
             current = bound;
             next = 1;
         }
-        else if (_exampleTypes is not null
+        else if (_moduleAnalysis?.ExampleRoot(path.Parts) is { } exampleRoot)
+        {
+            current = exampleRoot.Type;
+            next = exampleRoot.Length;
+        }
+        // `ExampleRoot` owns the root, and its decline stands. The name-keyed
+        // table answers only where no analysis was built.
+        else if (_moduleAnalysis is null
+            && _exampleTypes is not null
             && _exampleTypes.TryGetValue($"{path.Parts[0]}.{path.Parts[1]}", out var exampleType))
         {
             current = exampleType;

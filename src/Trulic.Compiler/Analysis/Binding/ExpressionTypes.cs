@@ -70,11 +70,11 @@ internal static class ExpressionTypes
         if (node is QualifiedIdentifierExpr { Parts.Count: >= 2 } examplePath
             && !scope.ContainsKey(examplePath.Parts[0])
             && binders?.Contains(examplePath.Parts[0]) != true
-            && analysis.ExampleTypeRef(examplePath.Parts[0], examplePath.Parts[1]) is { } exampleType
-            && analysis.BindType(exampleType) is { } exampleBound)
+            && analysis.ExampleRoot(examplePath.Parts) is { } exampleRoot
+            && analysis.BindType(exampleRoot.Type) is { } exampleBound)
         {
             var current = exampleBound;
-            for (var i = 2; i < examplePath.Parts.Count; i++)
+            for (var i = exampleRoot.Length; i < examplePath.Parts.Count; i++)
             {
                 var memberType = analysis.MemberTypeOf(current, examplePath.Parts[i]);
                 if (memberType is null)
@@ -1007,11 +1007,10 @@ internal static class ExpressionTypes
                     return Synthesised("String", analysis);
                 if (!scope.TryGetValue(q.Parts[0], out var cur))
                 {
-                    if (q.Parts.Count >= 2
-                        && analysis.ExampleTypeRef(q.Parts[0], q.Parts[1]) is { } exampleType)
+                    if (analysis.ExampleRoot(q.Parts) is { } exampleRoot)
                     {
-                        var current = exampleType.Name;
-                        for (var i = 2; i < q.Parts.Count; i++)
+                        var current = exampleRoot.Type.Name;
+                        for (var i = exampleRoot.Length; i < q.Parts.Count; i++)
                         {
                             var next = ResolveMember(current, q.Parts[i], analysis);
                             if (next is null) return null;
