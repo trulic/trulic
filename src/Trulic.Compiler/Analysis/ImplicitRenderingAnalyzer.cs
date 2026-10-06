@@ -91,9 +91,12 @@ public static class ImplicitRenderingAnalyzer
             return;
 
         var rendered = leftIsText ? right : left;
+        var operation = MapEntry.DescribeName(rendered) is { } entry
+            ? $"`+` over a `String` and {entry} renders it"
+            : $"`String + {rendered}` renders the `{rendered}`";
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.ImplicitRendering,
-            $"`String + {rendered}` renders the `{rendered}` with a format the domain never chose. " +
+            $"{operation} with a format the domain never chose. " +
             "The emitted concatenation calls the host's `ToString()` under the ambient culture, so " +
             "one value produces different text on different machines. Concatenate `String` with " +
             "`String`, and state the format where the text is built.",

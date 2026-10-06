@@ -246,7 +246,7 @@ public static class IntrinsicCallAnalyzer
         if (receiver is not null && resolvedReceiver is null)
         {
             Add($"`{signature.Name}` requires a `{signature.ReceiverType}` receiver, and "
-                + $"`{ExpressionTypes.DescribeInput(member.Object)}` has type `{receiver.Type.Format()}`.");
+                + $"`{ExpressionTypes.DescribeInput(member.Object)}` {MapEntry.TypeClause(receiver)}.");
             return;
         }
 
@@ -254,7 +254,7 @@ public static class IntrinsicCallAnalyzer
             && resolvedReceiver.Element is { } element
             && !analysis.HasDeclaredEquality(element))
         {
-            Add($"`{signature.Name}` requires an element type with declared equality, and `{element.Type.Format()}` has none.");
+            Add($"`{signature.Name}` requires an element type with declared equality, and {MapEntry.Spell(element)} has none.");
             return;
         }
 
@@ -395,9 +395,11 @@ public static class IntrinsicCallAnalyzer
             var position = expected.Count > 1 ? $" at position {i + 1}" : string.Empty;
             var requirement = expected[i].Kind switch
             {
-                IntrinsicArgumentKind.MapKey => $"a key of type `{slot.Type.Format()}`{position}",
-                IntrinsicArgumentKind.MapValue => $"a value of type `{slot.Type.Format()}`{position}",
-                IntrinsicArgumentKind.Element => $"an element of type `{slot.Type.Format()}`{position}",
+                IntrinsicArgumentKind.MapKey => $"a key {MapEntry.SlotClause(slot)}{position}",
+                IntrinsicArgumentKind.MapValue => $"a value {MapEntry.SlotClause(slot)}{position}",
+                IntrinsicArgumentKind.Element => MapEntry.Describe(slot) is { } entry
+                    ? entry + position
+                    : $"an element of type `{slot.Type.Format()}`{position}",
                 _ => $"{ScalarSlotFit.Describe(slot.Type.Name)} argument{position}",
             };
             var written = call.Arguments[i] is IfExpr or MatchExpr or TableExpr
@@ -413,7 +415,7 @@ public static class IntrinsicCallAnalyzer
                 DiagnosticCodes.IntrinsicArgumentType,
                 $"`{member.MemberName}` on {ScalarSlotFit.Describe(kind)} takes {requirement}"
                     + (refusal is null
-                        ? $", and `{written}` has type `{argument.Type.Format()}`."
+                        ? $", and `{written}` {MapEntry.TypeClause(argument)}."
                         : ". " + refusal.Message),
                 DiagnosticSeverity.Error,
                 start)
@@ -503,7 +505,7 @@ public static class IntrinsicCallAnalyzer
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.IntrinsicCallTypeMismatch,
             $"`{name}` requires {requirement}, and "
-            + $"`{callback.Parameter} => {TrulicExpressionFormatter.Format(callback.Body)}` returns `{returned.Type.Format()}`.",
+            + $"`{callback.Parameter} => {TrulicExpressionFormatter.Format(callback.Body)}` returns {MapEntry.Spell(returned)}.",
             DiagnosticSeverity.Error,
             site.Node.Location)
         {

@@ -636,6 +636,12 @@ internal static class GateProvenanceAudit
                 + "and the policy's collection contracts, pinned per kind; each clean cell runs and "
                 + "is compared with an oracle over the same elements",
                 Owner.Resolving("Trulic.Compiler.Analysis.IntrinsicMemberCalls", "All")),
+            ["EntryFieldRuleGridTests"] = new(
+                Derived, "EveryReaderOfTheDeclaredBase_HasACell",
+                "the rule axis is a scan of the compiler sources for the readers of the declared "
+                + "base, each with a template or a named omission; a parameter of the field's type "
+                + "is the oracle each receiver is compared with, and each clean cell runs",
+                Owner.Filling("the sources of Trulic.Compiler, Trulic.Verification, Trulic.Lsp and Trulic.Cli")),
             ["MemberCallResolutionE2ETests"] = new(
                 NoClaim, "",
                 "named fixtures, one per call form and Color Color head; each runs its verify "

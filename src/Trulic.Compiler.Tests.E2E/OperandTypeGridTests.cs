@@ -1047,6 +1047,10 @@ public class OperandTypeGridTests
     /// </summary>
     private sealed record Decline(string Because, string? CoveredBy);
 
+    private static readonly Decline BoundFallback = new(
+        "typed only by the bound reading, after the declared reading declines (#1136)",
+        nameof(EntryFieldRuleGridTests));
+
     private static readonly Dictionary<string, Decline> FeedDeclines = new(StringComparer.Ordinal)
     {
         ["BinaryExpr"] = new("a COMPUTED value, not a routed one; this grid's operator cells "
@@ -1059,6 +1063,21 @@ public class OperandTypeGridTests
         // Not "an aggregate hop": a construction's own type is the name the
         // author wrote, which is not a scalar pair question. Its scalar
         // LANDING SITES are crossed, as positions rather than as a feed.
+        // The kinds below reach the owner only through the bound-type fallback
+        // of `BaseTypeOf` (#1136), which types an operand the declared reading
+        // cannot. The fallback is one route whatever the kind, and the entry
+        // field grid crosses it, with a conditional receiver among its
+        // receivers, against every rule that reads the base.
+        ["ExprStatement"] = BoundFallback,
+        ["IfExpr"] = BoundFallback,
+        ["IndexExpr"] = BoundFallback,
+        ["LambdaExpr"] = BoundFallback,
+        ["ListExpr"] = BoundFallback,
+        ["MatchExpr"] = BoundFallback,
+        ["SomeExpr"] = BoundFallback,
+        ["TableExpr"] = BoundFallback,
+        ["WithExpr"] = BoundFallback,
+
         ["ConstructExpr"] = new("an aggregate VALUE — its own type is the written name, and its "
             + "scalar landing sites are crossed by the `construction-field` and `example-value` "
             + "positions rather than as a route", CoveredBy: null),

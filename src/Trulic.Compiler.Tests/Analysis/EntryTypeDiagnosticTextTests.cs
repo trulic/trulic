@@ -1,0 +1,113 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+/// <summary>
+/// No declaration can write a map's entry type (#1126, §3.12), so a diagnostic
+/// that names one describes it in words: "an entry of a
+/// <c>Map&lt;String, Integer&gt;</c>". Each cell is one message that names an
+/// entry, an <c>Option</c> of one or a <c>List</c> of them, pinned whole.
+/// </summary>
+public sealed class EntryTypeDiagnosticTextTests
+{
+    private const string Map = "`Map<String, Integer>`";
+
+    /// <summary>The body of <c>F</c> and the one error it gives.</summary>
+    public static TheoryData<string, string> Cells() => new()
+    {
+        // TRULIC2117: arithmetic over an entry, a List of entries, and a negation.
+        { "return m.count(kv => kv + 1 > 0);",
+            $"TRULIC2117 `+` over an entry of a {Map} and an `Integer` is not an operation this language "
+            + $"defines. `+` takes scalar operands, and an entry of a {Map} is not one." },
+        { "return m.count(kv => 1 * kv > 0);",
+            $"TRULIC2117 `*` over an `Integer` and an entry of a {Map} is not an operation this language "
+            + $"defines. `*` takes scalar operands, and an entry of a {Map} is not one." },
+        { "return m.count(kv => -kv == kv);",
+            $"TRULIC2117 `-` over an entry of a {Map} is not an operation this language defines. "
+            + $"`-` takes a scalar operand, and an entry of a {Map} is not one." },
+        { "return m.filter(kv => true) + 1;",
+            $"TRULIC2117 `+` over a `List` of entries of a {Map} and an `Integer` is not an operation this "
+            + $"language defines. `+` takes scalar operands, and a `List` of entries of a {Map} is not one." },
+        // TRULIC2107: an entry beside a window.
+        { "return m.count(kv => kv + d == d);",
+            $"TRULIC2107 `+` over an entry of a {Map} and a `Duration` is not an operation this language "
+            + "defines. The defined operations are `Instant + Duration`, `Instant - Duration`, "
+            + "`Duration + Duration`, `Duration - Duration`, `Instant - Instant` and `Duration * Integer`." },
+        // TRULIC2106: an entry rendered into a String.
+        { "return m.count(kv => \"a\" + kv == \"b\");",
+            $"TRULIC2106 `+` over a `String` and an entry of a {Map} renders it with a format the "
+            + "domain never chose. The emitted concatenation calls the host's `ToString()` under the ambient "
+            + "culture, so one value produces different text on different machines. Concatenate `String` "
+            + "with `String`, and state the format where the text is built." },
+        // TRULIC2100: a variant arm over an entry and over an Option of one.
+        { "return m.count(kv => match kv {\n    Foo => true\n    _ => false\n  });",
+            "TRULIC2100 Pattern 'Foo' names no variant: match subject 'kv' is an entry of a "
+            + "'Map<String, Integer>', which declares no variants, and Trulic has no binding pattern. The "
+            + "arm can never match; write `_`, a literal or a comparison, and read the subject in a guard." },
+        // TRULIC2125: an entry as a sort key and as a max key.
+        { "return m.sort(kv => kv).length;",
+            $"TRULIC2125 The sort key is an entry of a {Map}, and an entry is not orderable." },
+        { "return match m.filter(kv => true).max(kv => kv) {\n    Some(e) => 1\n    None => 0\n  };",
+            $"TRULIC2125 The `max` key is an entry of a {Map}, and an entry is not orderable." },
+        // TRULIC2126: an entry beside a relational operator.
+        { "return m.count(kv => kv < kv);",
+            $"TRULIC2126 `<` requires scalar operands. An entry of a {Map} and an entry of a {Map} are not "
+            + "a scalar pair." },
+        // TRULIC2132: an entry as the slot, as the argument, and an Option of one as the argument.
+        { "return if (m.filter(kv => true).contains(1)) { 1 } else { 0 };",
+            $"TRULIC2132 `contains` on a value of type `List` takes an entry of a {Map}, and `1` has type "
+            + "`Integer`." },
+        { "return m.count(kv => xs.contains(kv));",
+            "TRULIC2132 `contains` on a value of type `List` takes an element of type `Integer`, and `kv` "
+            + $"is an entry of a {Map}." },
+        { "return m.set(m.max(kv => kv.Value), 1).length;",
+            "TRULIC2132 `set` on a value of type `Map` takes a key of type `String` at position 1, and "
+            + $"`m.max(kv => kv.Value)` is an `Option` of an entry of a {Map}." },
+        // TRULIC2120: a callback that returns an entry.
+        { "return m.filter(kv => kv).length;",
+            "TRULIC2120 `filter` requires a predicate that returns `Boolean`, and `kv => kv` returns an "
+            + $"entry of a {Map}." },
+        { "return m.filter(kv => true).sum(kv => kv);",
+            "TRULIC2120 `sum` requires a selector that returns a number, and `kv => kv` returns an entry "
+            + $"of a {Map}." },
+        // TRULIC2122: a member an entry does not carry.
+        { "return m.count(kv => kv.keys.length > 0);",
+            "TRULIC2122 'keys' is not a member of an entry of a 'Map<String, Integer>'. An entry carries "
+            + "no intrinsic member; every value carries 'text'." },
+    };
+
+    [Theory]
+    [MemberData(nameof(Cells))]
+    public void AMessageThatNamesAnEntry_DescribesIt(string body, string expected)
+    {
+        var source = $$"""
+            module Probe.EntryText
+
+            pure F(m: Map<String, Integer>, xs: List<Integer>, d: Duration): Integer {
+              {{body}}
+            }
+            """;
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error
+                        && d.Code != DiagnosticCodes.MissingHappyPathVerification)
+            .Select(d => d.Code + " " + d.Message)
+            .ToList();
+        Assert.Equal([expected], errors);
+    }
+
+    /// <summary>No pinned message writes the entry's type, and every message
+    /// family that can name an entry has a cell.</summary>
+    [Fact]
+    public void TheCells_WriteNoEntryType_AndCoverEachFamily()
+    {
+        var cells = Cells().Select(row => (string)row[1]).ToList();
+        Assert.DoesNotContain(cells, message => message.Contains("Entry", StringComparison.Ordinal));
+        Assert.Equal(
+            ["TRULIC2100", "TRULIC2106", "TRULIC2107", "TRULIC2117", "TRULIC2120", "TRULIC2122", "TRULIC2125",
+                "TRULIC2126", "TRULIC2132"],
+            cells.Select(message => message[..message.IndexOf(' ', StringComparison.Ordinal)]).Distinct()
+                .Order(StringComparer.Ordinal));
+    }
+}

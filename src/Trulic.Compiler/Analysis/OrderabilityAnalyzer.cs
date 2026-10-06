@@ -34,7 +34,9 @@ internal static class Orderability
         {
             return BuiltInOrderable(builtIn.Name)
                 ? OrderabilityResult.Orderable
-                : new(false, $"`{builtIn.Name}` is not orderable");
+                : new(false, builtIn.Name == MapEntry.TypeName
+                    ? "an entry is not orderable"
+                    : $"`{builtIn.Name}` is not orderable");
         }
 
         var visitKey = VisitKey(resolved, analysis, injectionScope, classifyArguments);
@@ -199,7 +201,8 @@ internal static class OrderabilityAnalyzer
             return;
         diagnostics.Add(Diagnostic(
             DiagnosticCodes.NonScalarRelationalOperand,
-            $"`{comparison.Operator}` requires scalar operands. `{left.Format()}` and `{right.Format()}` are not a scalar pair.",
+            $"`{comparison.Operator}` requires scalar operands. "
+            + $"{ScalarSlotFit.Capitalised(MapEntry.Spell(leftBound))} and {MapEntry.Spell(rightBound)} are not a scalar pair.",
             comparison));
     }
 
@@ -248,11 +251,14 @@ internal static class OrderabilityAnalyzer
                 continue;
             var result = Orderability.Of(key, analysis);
             if (result.IsOrderable) continue;
+            var label = attempt.Member.MemberName == "sort" ? "sort key" : $"`{attempt.Member.MemberName}` key";
             diagnostics.Add(Diagnostic(
                 DiagnosticCodes.UnorderableKey,
-                attempt.Member.MemberName == "sort"
-                    ? $"Sort key `{key.Type.Format()}` is not orderable: {result.Reason}."
-                    : $"`{attempt.Member.MemberName}` key `{key.Type.Format()}` is not orderable: {result.Reason}.",
+                MapEntry.Describe(key) is { } entry
+                    ? $"The {label} is {entry}, and {result.Reason}."
+                    : attempt.Member.MemberName == "sort"
+                        ? $"Sort key `{key.Type.Format()}` is not orderable: {result.Reason}."
+                        : $"{label} `{key.Type.Format()}` is not orderable: {result.Reason}.",
                 selector));
         }
     }
@@ -272,7 +278,8 @@ internal static class OrderabilityAnalyzer
             if (left is null || right is null || IsScalar(left, analysis) && IsScalar(right, analysis)) continue;
             diagnostics.Add(Diagnostic(
                 DiagnosticCodes.NonScalarRelationalOperand,
-                $"`{comparison.Operator}` requires scalar operands. `{left.Type.Format()}` and `{right.Type.Format()}` are not a scalar pair.",
+                $"`{comparison.Operator}` requires scalar operands. "
+                + $"{ScalarSlotFit.Capitalised(MapEntry.Spell(left))} and {MapEntry.Spell(right)} are not a scalar pair.",
                 comparison));
         }
     }

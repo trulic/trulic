@@ -135,7 +135,7 @@ public static class TemporalArithmeticAnalyzer
         }
 
         diagnostics.Add(Refuse(
-            $"`{left} {node.Operator} {right}`", Remedy(node.Operator, left!, right!), node.Location));
+            ScalarSlotFit.Operation(node.Operator, left!, right!), Remedy(node.Operator, left!, right!), node.Location));
     }
 
     /// <summary>
@@ -159,7 +159,8 @@ public static class TemporalArithmeticAnalyzer
             return;
         }
 
-        diagnostics.Add(Refuse($"`{op}` over a `{known}`", Remedy(op, known, known), location));
+        diagnostics.Add(Refuse(
+            $"`{op}` over {MapEntry.DescribeName(known) ?? $"a `{known}`"}", Remedy(op, known, known), location));
     }
 
     private static void CheckNegation(
@@ -168,7 +169,7 @@ public static class TemporalArithmeticAnalyzer
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
-        var operand = BaseTypeOf(node.Operand, scope, analysis);
+        var operand = ExpressionTypes.BaseTypeOf(node.Operand, scope, analysis);
         if (!ExpressionTypes.IsTemporalBase(operand))
             return;
 
@@ -205,20 +206,20 @@ public static class TemporalArithmeticAnalyzer
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
-        var left = BaseTypeOf(node.Left, scope, analysis);
-        var right = BaseTypeOf(node.Right, scope, analysis);
+        var left = ExpressionTypes.BaseTypeOf(node.Left, scope, analysis);
+        var right = ExpressionTypes.BaseTypeOf(node.Right, scope, analysis);
         var fit = ExpressionTypes.ClassifyTemporalArithmetic("/", left, right);
         if (!fit.IsTemporal || fit.Result is not null)
             return;
 
         diagnostics.Add(Refuse(
-            $"`{left} / {right}`", Remedy("/", left!, right!), node.Location));
+            ScalarSlotFit.Operation("/", left!, right!), Remedy("/", left!, right!), node.Location));
     }
 
     private static Diagnostic Refuse(string operation, string remedy, SourceLocation location) =>
         new(
             DiagnosticCodes.UndefinedTemporalArithmetic,
-            $"{operation} is not an operation this language defines. {remedy}.",
+            $"{operation} is not an operation this language defines. {ScalarSlotFit.Capitalised(remedy)}.",
             DiagnosticSeverity.Error,
             location);
 
@@ -426,11 +427,4 @@ public static class TemporalArithmeticAnalyzer
             + $"are not on one scale. Compare two `{temporal}` values";
     }
 
-
-    private static string? BaseTypeOf(
-        AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
-    {
-        var declared = ExpressionTypes.ResolveDeclaredType(node, scope, analysis);
-        return declared is null ? null : analysis.ResolveBaseTypeName(declared);
-    }
 }

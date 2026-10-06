@@ -621,7 +621,9 @@ public static class IntrinsicReceivers
             && bound.Identity is BoundTypeIdentity.BuiltIn { Name: var unnamed }
             && Judged.Contains(unnamed))
         {
-            return new Receiver(unnamed, unnamed);
+            // The author wrote no name for it, so the message describes the
+            // whole type (#1126).
+            return new Receiver(unnamed, bound.Type.Format());
         }
         // A receiver the declared reading cannot type is typed by its bound
         // type: an intrinsic result (`xs.head`, #1036), an entry's field

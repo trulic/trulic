@@ -175,10 +175,28 @@ public static class ScalarSlotFit
     /// pronounce, and <c>a value of type `User`</c> for one it cannot. The
     /// second form takes its article from "value", so nothing has to be
     /// guessed about a name whose sound is unknown, and it reads in every
-    /// position the first one does.
+    /// position the first one does. A name that holds a map's entry is
+    /// described in words, because no declaration can write the entry's type
+    /// (<see cref="MapEntry.DescribeName"/>).
     /// </summary>
     public static string Describe(string name) =>
-        ArticleFor(name) is { } article ? $"{article} `{name}`" : $"a value of type `{name}`";
+        MapEntry.DescribeName(name)
+        ?? (ArticleFor(name) is { } article ? $"{article} `{name}`" : $"a value of type `{name}`");
+
+    /// <summary>
+    /// The operation an arithmetic refusal names: <c>`L op R`</c> in the type
+    /// names, or <c>`op` over</c> the two described in words where one holds a
+    /// map's entry (§3.12).
+    /// </summary>
+    public static string Operation(string op, string left, string right) =>
+        MapEntry.DescribeName(left) is null && MapEntry.DescribeName(right) is null
+            ? $"`{left} {op} {right}`"
+            : $"`{op}` over {Describe(left)} and {Describe(right)}";
+
+    /// <summary>The negation an arithmetic refusal names, as
+    /// <see cref="Operation"/> names a pair.</summary>
+    public static string Negation(string operand) =>
+        MapEntry.DescribeName(operand) is { } entry ? $"`-` over {entry}" : $"`-{operand}`";
 
     /// <summary>
     /// <see cref="Describe"/> at the start of a sentence.

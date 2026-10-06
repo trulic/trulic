@@ -327,10 +327,14 @@ internal static class BoundSites
             foreach (var pair in types)
                 if (analysis.BindType(pair.Value) is { } bound)
                     boundTypes[pair.Key] = bound;
+            var siteTypes = new Dictionary<string, TypeRef>(types, StringComparer.Ordinal);
+            var siteBinders = new HashSet<string>(inScope, StringComparer.Ordinal);
             sites.Add(new BoundSite(
                 node,
-                new Dictionary<string, string>(scope, StringComparer.Ordinal),
-                new Dictionary<string, TypeRef>(types, StringComparer.Ordinal),
+                new TypedScope(
+                    new Dictionary<string, string>(scope, StringComparer.Ordinal),
+                    siteTypes, boundTypes, siteBinders),
+                siteTypes,
                 boundTypes,
                 guards,
                 lets.Where(pair => types.ContainsKey(pair.Key))
@@ -340,7 +344,7 @@ internal static class BoundSites
                 // stamps the real (post-normalization) root on every site
                 // before returning, so no consumer ever observes this.
                 node,
-                new HashSet<string>(inScope, StringComparer.Ordinal),
+                siteBinders,
                 new HashSet<string>(untypedCallbacks, StringComparer.Ordinal)));
         }
         switch (node)

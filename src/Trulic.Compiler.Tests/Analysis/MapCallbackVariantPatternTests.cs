@@ -71,7 +71,7 @@ public class MapCallbackVariantPatternTests
         Assert.All(errors, d => Assert.Equal(DiagnosticCodes.UnknownVariantPattern, d.Code));
         Assert.Equal(2, errors.Count);
         Assert.Equal(
-            "Pattern 'Online' names no variant: match subject 'kv' has type 'Entry<String, Status>', "
+            "Pattern 'Online' names no variant: match subject 'kv' is an entry of a 'Map<String, Status>', "
             + "which declares no variants, and Trulic has no binding pattern. The arm can never match; "
             + "write `_`, a literal or a comparison, and read the subject in a guard.",
             errors[0].Message);

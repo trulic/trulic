@@ -152,7 +152,8 @@ public static class ScalarArithmeticAnalyzer
             return;
         }
 
-        diagnostics.Add(Refuse($"`{op}` over a `{known}`", Remedy(op, known, known), location));
+        diagnostics.Add(Refuse(
+            $"`{op}` over {MapEntry.DescribeName(known) ?? $"a `{known}`"}", Remedy(op, known, known), location));
     }
 
     private static void Check(
@@ -165,7 +166,7 @@ public static class ScalarArithmeticAnalyzer
             return;
         }
 
-        diagnostics.Add(Refuse($"`{left} {op} {right}`", Remedy(op, left!, right!), location));
+        diagnostics.Add(Refuse(ScalarSlotFit.Operation(op, left!, right!), Remedy(op, left!, right!), location));
     }
 
     private static void CheckNegation(
@@ -175,9 +176,9 @@ public static class ScalarArithmeticAnalyzer
         if (!ExpressionTypes.IsGovernedNonNumeric(operand)) return;
 
         diagnostics.Add(Refuse(
-            $"`-{operand}`",
+            ScalarSlotFit.Negation(operand!),
             ExpressionTypes.IsAggregateName(operand)
-                ? $"`-` takes a scalar operand, and `{operand}` is not one"
+                ? $"`-` takes a scalar operand, and {MapEntry.SpellName(operand!)} is not one"
                 : $"{ScalarSlotFit.DescribeCapitalised(operand!)} is not a quantity, so it has no sign to flip",
             node.Location));
     }
@@ -200,7 +201,7 @@ public static class ScalarArithmeticAnalyzer
         if (ExpressionTypes.IsAggregateName(left) || ExpressionTypes.IsAggregateName(right))
         {
             return $"`{op}` takes scalar operands, and "
-                + $"`{(ExpressionTypes.IsAggregateName(left) ? left : right)}` is not one";
+                + $"{MapEntry.SpellName(ExpressionTypes.IsAggregateName(left) ? left : right)} is not one";
         }
 
         var leftNumber = ScalarSlotFit.IsNumeric(left);
