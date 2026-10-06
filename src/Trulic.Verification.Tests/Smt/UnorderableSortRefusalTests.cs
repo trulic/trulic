@@ -413,6 +413,62 @@ public class UnorderableSortRefusalTests : IDisposable
     /// the tier that answers. The TRULIC3 band is the verdict the caller asserts,
     /// not an analysis error.
     /// </summary>
+    /// <summary>
+    /// An ordering over two <c>Option</c> values is legal (#1148), and this
+    /// tier encodes no order for an <c>Option</c>. Each operator and each
+    /// operand spelling, in the function body and in a <c>where</c> clause, is
+    /// <c>Refused</c> with the ordering reason: never <c>Verified</c>, and
+    /// never an encoder error. The claim is false, so a tier that encoded the
+    /// ordering wrongly and proved it would read <c>Verified</c> here.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(OptionOrderings))]
+    public void AnOptionOrdering_IsRefusedByTheTier(string op, string other, bool inWhere)
+    {
+        var comparison = $"o {op} {other}";
+        var proof = inWhere
+            ? $"proof \"ordering\" forall (o) where {comparison} {{\n    (o) == false\n  }}"
+            : "proof \"ordering\" forall (o) {\n    (o) == false\n  }";
+        var run = Run($$"""
+            module Test.Ordering
+
+            pure Cmp(o: Option<Integer>): Boolean
+              verify "none" {
+                (None) == {{(inWhere || NoneHolds(op, other == "None") ? "true" : "false")}}
+              }
+              {{proof}}
+            {
+              return {{(inWhere ? "true" : comparison)}};
+            }
+            """);
+
+        AssertAnalysisClean(run);
+        var result = Single(run, "ordering");
+        Assert.Equal(VerificationState.Refused, result.State);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, result.Reason);
+        Assert.Contains("`Option`", result.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>Whether <c>None op other</c> holds: <c>None</c> is below every
+    /// <c>Some</c> and equal to <c>None</c>.</summary>
+    private static bool NoneHolds(string op, bool otherIsNone) => op switch
+    {
+        "<" => !otherIsNone,
+        "<=" => true,
+        ">" => false,
+        _ => otherIsNone,
+    };
+
+    public static TheoryData<string, string, bool> OptionOrderings()
+    {
+        var data = new TheoryData<string, string, bool>();
+        foreach (var op in new[] { "<", "<=", ">", ">=" })
+            foreach (var other in new[] { "Some(5)", "None" })
+                foreach (var inWhere in new[] { false, true })
+                    data.Add(op, other, inWhere);
+        return data;
+    }
+
     private static void AssertAnalysisClean(VerifyRun run) =>
         Assert.DoesNotContain(
             run.Diagnostics,

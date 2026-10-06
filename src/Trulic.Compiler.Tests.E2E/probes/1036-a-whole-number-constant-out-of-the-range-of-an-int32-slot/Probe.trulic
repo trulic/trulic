@@ -1,0 +1,16 @@
+module Probe.App
+
+rationale {
+  A whole-number constant at an `Int32` slot target-types to the slot, and no
+  rule judges whether the constant fits the slot's range. `3000000000` does not
+  fit an `Int32`, so the host refuses the generated C#. The same holds for
+  `Some(3000000000)` at an `Option<Int32>` slot. Found in the work on #1147,
+  and not related to it: the gap is in the bare constant.
+}
+
+pure Bare(n: Integer): Int32
+  verify "one" { (1) == 1 }
+{
+  let x: Int32 = 3000000000;
+  return x;
+}

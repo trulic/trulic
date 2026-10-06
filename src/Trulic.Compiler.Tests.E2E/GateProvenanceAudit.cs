@@ -636,6 +636,12 @@ internal static class GateProvenanceAudit
                 + "ScalarSlotFit.IsNumeric; the spelling, position, slot and other element axes are "
                 + "hand-kept, and the class states that a member the language adds is not crossed "
                 + "until an axis names it"),
+            ["OptionTypingGridTests"] = new(
+                StatedUnowned, "TheWrittenTables_CoverTheDerivedAxes",
+                "the numeric pairs come from HostMappedScalarNames filtered by ScalarSlotFit.IsNumeric and "
+                + "the ordering payloads from HostMappedScalarNames, each crossed with a written table; the "
+                + "positions, pattern forms and operand spellings are hand-kept, and the class states that a "
+                + "member the language adds is not crossed until an axis names it"),
             ["CallbackElementGridTests"] = new(
                 Derived, "TheMemberAxis_IsEveryCarriedWalk",
                 "the member axis is IntrinsicMemberCalls.All filtered by IntrinsicReceivers.Carries "

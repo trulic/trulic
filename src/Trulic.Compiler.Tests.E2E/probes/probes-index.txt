@@ -9,6 +9,7 @@
 1036-a-count-over-a-string-at-an-int32-slot
 1036-a-fold-over-a-string-accumulates-at-int
 1036-a-member-after-an-intrinsic-on-a-path
+1036-a-whole-number-constant-out-of-the-range-of-an-int32-slot
 1036-color-color-value-of-an-imported-union
 1045-an-out-of-range-integer-literal-reaches-the-host
 1057-same-name-facade-alias
