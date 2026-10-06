@@ -1159,6 +1159,11 @@ public class OperandTypeGridTests
             nameof(LiteralPatternTypingGridTests)),
         ["ListExpr"] = new("a value whose own known element conflict is checked; it is not a "
             + "scalar landing position", CoveredBy: null),
+        // A list literal, `List.Repeat(…)` and `Some(…)` take the type of the
+        // slot they fill, so the aggregate half of the slot rule (#1143) does
+        // not judge them.
+        ["SomeExpr"] = new("a value that takes the type of its slot; the aggregate half of the "
+            + "slot rule declines it", CoveredBy: null),
 
         // A projection's `init` is the one aggregate landing site left. Its
         // head names the projection's STATE type rather than a declared shape,

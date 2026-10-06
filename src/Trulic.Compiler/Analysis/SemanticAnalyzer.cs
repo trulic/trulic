@@ -580,7 +580,7 @@ public sealed class SemanticAnalyzer
         // one uninterpreted sort. Runs on the rewritten AST that codegen and
         // verification see, matching the other check-analyzing phases.
         foreach (var module in rewrittenModules)
-            AddModuleDiagnostics(module.Name, GenericCheckVisibilityAnalyzer.Analyze(module));
+            AddModuleDiagnostics(module.Name, GenericCheckVisibilityAnalyzer.Analyze(module, analyses.For(module)));
 
         // Phase 21: forbid capability access (`Moment`, `CauseId`) inside a
         // `match` arm's `when` guard (#377, TRULIC2085). The ratified ordered

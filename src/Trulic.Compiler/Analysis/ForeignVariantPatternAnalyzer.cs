@@ -377,10 +377,14 @@ public static class ForeignVariantPatternAnalyzer
                 continue;
             if (RemedyFor(type, typed.Terminal, atTopLevel) is not { } remedy) continue;
 
+            // No program can write the entry type, so the message describes it (#1126).
+            var (subjectType, over) = typed.Bound is { } bound && MapEntry.Describe(bound, '\'') is { } entry
+                ? ($"which is {entry} and", "an entry")
+                : ($"whose type '{type}'", $"a value of type '{type}'");
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.QualifiedPatternOverNonUnion,
-                $"Pattern '{text}' is not a variant of {position}, whose type "
-                + $"'{type}' has no variants. A pattern over a value of type '{type}' is {remedy}; "
+                $"Pattern '{text}' is not a variant of {position}, {subjectType} "
+                + $"has no variants. A pattern over {over} is {remedy}; "
                 + "compare with a value in an `if` instead.",
                 DiagnosticSeverity.Error,
                 slot.Node.Location));

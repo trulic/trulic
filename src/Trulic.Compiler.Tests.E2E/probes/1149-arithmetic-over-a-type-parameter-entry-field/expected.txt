@@ -1,2 +1,2 @@
-status: invariant-violation CS0019
+status: rejected TRULIC2089
 issue: #1149

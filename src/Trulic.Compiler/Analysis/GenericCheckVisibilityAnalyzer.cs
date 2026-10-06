@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
@@ -45,10 +46,11 @@ namespace Trulic.Compiler.Analysis;
 /// named in a check: a field whose declared type is a bare type parameter
 /// (referenced bare, fields-as-locals), and a lambda parameter bound to the
 /// element of a <c>List&lt;T&gt;</c> / <c>Option&lt;T&gt;</c> field in a
-/// higher-order call (<c>Items.all(x =&gt; x &lt;= End)</c>). A <c>T</c> value
-/// reached by projecting through another generic shape's field is not tracked in
-/// v1 — the conservative rule targets directly-named <c>T</c> values, and
-/// tightening later is non-breaking.</para>
+/// higher-order call (<c>Items.all(x =&gt; x &lt;= End)</c>). For ordering and
+/// arithmetic, an operand the binder types as a type parameter is opaque too,
+/// such as <c>kv.Value</c> over a <c>Map&lt;String, T&gt;</c> field
+/// (<see cref="BoundOpaque"/>). A <c>T</c> value reached by projecting through
+/// another generic shape's field is not tracked in v1.</para>
 /// </summary>
 public static class GenericCheckVisibilityAnalyzer
 {
@@ -58,7 +60,10 @@ public static class GenericCheckVisibilityAnalyzer
     private static readonly HashSet<string> ArithmeticOperators =
         new(System.StringComparer.Ordinal) { "+", "-", "*", "/", "%" };
 
-    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module)
+    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module) =>
+        Analyze(module, module is null ? null : ModuleAnalysis.Build(module, [module]));
+
+    internal static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, ModuleAnalysis? analysis)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
 
@@ -68,14 +73,52 @@ public static class GenericCheckVisibilityAnalyzer
             switch (decl)
             {
                 case ShapeDecl s when s.TypeParams.Count > 0 && s.Checks.Count > 0:
-                    CheckDeclaration("shape", s.Name, s.TypeParams, s.Fields, s.Checks, diagnostics);
+                    CheckDeclaration("shape", s.Name, s.TypeParams, s.Fields, s.Checks,
+                        BoundOpaque(module, s, s.Name, analysis), diagnostics);
                     break;
                 case EntityDecl e when e.TypeParams.Count > 0 && e.Checks.Count > 0:
-                    CheckDeclaration("entity", e.Name, e.TypeParams, e.Fields, e.Checks, diagnostics);
+                    CheckDeclaration("entity", e.Name, e.TypeParams, e.Fields, e.Checks,
+                        BoundOpaque(module, e, e.Name, analysis), diagnostics);
                     break;
             }
         }
         return diagnostics;
+    }
+
+    /// <summary>
+    /// The operands of an ordering or arithmetic operator in the declaration's
+    /// checks that the binder types as one of its type parameters, by span.
+    /// The names above track a bare-<c>T</c> field and the element of a
+    /// <c>List&lt;T&gt;</c> or <c>Option&lt;T&gt;</c> field. The binder also
+    /// types a field of a map entry (<c>kv.Value</c> over a
+    /// <c>Map&lt;String, T&gt;</c>), at any depth of callbacks (#1149).
+    /// </summary>
+    private static Dictionary<(SourceLocation, SourceLocation?), string> BoundOpaque(
+        ModuleDecl module, AstNode decl, string name, ModuleAnalysis? analysis)
+    {
+        var opaque = new Dictionary<(SourceLocation, SourceLocation?), string>();
+        if (analysis is null) return opaque;
+        foreach (var root in CodeRootEnumerator.Enumerate(module, decl))
+        {
+            if (root.Kind is not (CodeRootKind.CheckCondition or CodeRootKind.RejectionPayload)) continue;
+            foreach (var site in BoundSites.Collect(root, analysis, node => node is BinaryExpr binary
+                         && (OrderingOperators.Contains(binary.Operator)
+                             || ArithmeticOperators.Contains(binary.Operator))))
+            {
+                var binary = (BinaryExpr)site.Node;
+                foreach (var operand in new[] { binary.Left, binary.Right })
+                {
+                    if (ExpressionTypes.ResolveBoundType(
+                            operand, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders)
+                        is { Identity: BoundTypeIdentity.TypeParameter parameter }
+                        && parameter.DeclarationName == name)
+                    {
+                        opaque[(operand.Location, operand.End)] = parameter.Name;
+                    }
+                }
+            }
+        }
+        return opaque;
     }
 
     private static void CheckDeclaration(
@@ -84,6 +127,7 @@ public static class GenericCheckVisibilityAnalyzer
         IReadOnlyList<string> typeParams,
         IReadOnlyList<FieldDecl> fields,
         IReadOnlyList<CheckClause> checks,
+        Dictionary<(SourceLocation, SourceLocation?), string> boundOpaque,
         List<Diagnostic> diagnostics)
     {
         var typeParamSet = new HashSet<string>(typeParams, System.StringComparer.Ordinal);
@@ -104,12 +148,12 @@ public static class GenericCheckVisibilityAnalyzer
                 elementContainers[field.Name] = field.Type.TypeArgs[0].Name;
         }
 
-        if (opaque.Count == 0 && elementContainers.Count == 0)
+        if (opaque.Count == 0 && elementContainers.Count == 0 && boundOpaque.Count == 0)
             return;
 
         foreach (var check in checks)
         {
-            var ctx = new Context(kind, name, elementContainers, diagnostics);
+            var ctx = new Context(kind, name, elementContainers, boundOpaque, diagnostics);
             Walk(check.Condition, opaque, ctx);
             Walk(check.RejectsExpr, opaque, ctx);
         }
@@ -119,6 +163,7 @@ public static class GenericCheckVisibilityAnalyzer
         string Kind,
         string DeclName,
         IReadOnlyDictionary<string, string> ElementContainers,
+        IReadOnlyDictionary<(SourceLocation, SourceLocation?), string> BoundOpaque,
         List<Diagnostic> Diagnostics);
 
     /// <summary>
@@ -203,7 +248,8 @@ public static class GenericCheckVisibilityAnalyzer
         Context ctx, AstNode at, string operation, AstNode left, AstNode right,
         IReadOnlyDictionary<string, string> opaque)
     {
-        if ((OpaqueParam(left, opaque) ?? OpaqueParam(right, opaque)) is { } param)
+        if ((OpaqueParam(left, opaque) ?? OpaqueParam(right, opaque)
+                ?? BoundParam(left, ctx) ?? BoundParam(right, ctx)) is { } param)
             Report(ctx, at, operation, param);
     }
 
@@ -245,6 +291,11 @@ public static class GenericCheckVisibilityAnalyzer
     /// value in scope, else null.</summary>
     private static string? OpaqueParam(AstNode node, IReadOnlyDictionary<string, string> opaque) =>
         node is IdentifierExpr id && opaque.TryGetValue(id.Name, out var param) ? param : null;
+
+    /// <summary>The type-parameter name the binder gives an operand, else
+    /// null (<see cref="BoundOpaque"/>).</summary>
+    private static string? BoundParam(AstNode node, Context ctx) =>
+        ctx.BoundOpaque.TryGetValue((node.Location, node.End), out var param) ? param : null;
 
     private static bool IsBareTypeParam(TypeRef type, HashSet<string> typeParams) =>
         type.TypeArgs.Count == 0 && typeParams.Contains(type.Name);

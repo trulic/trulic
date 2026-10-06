@@ -1174,6 +1174,12 @@ public static class NumericNarrowingAnalyzer
         if (ctx.Analysis is null)
             return;
 
+        if (AggregateValue(value, requiredType, ctx) is { } aggregate)
+        {
+            ReportSlotMismatch(value, aggregate, requiredType.Name, source, ctx);
+            return;
+        }
+
         // The DECLARED names, never their resolved bases. Unfolding an alias
         // here reads `ModuleAnalysis.ResolveBaseTypeName`, which answers in the
         // CONSUMING module's scope — and a chain whose intermediate link is
@@ -1233,6 +1239,12 @@ public static class NumericNarrowingAnalyzer
         if (ScalarSlotFit.Accepts(declared, slotName))
             return;
 
+        ReportSlotMismatch(value, declared, slotName, source, ctx);
+    }
+
+    private static void ReportSlotMismatch(
+        AstNode value, string declared, string slotName, string? source, Context ctx)
+    {
         var where = source is null ? "here" : $"here by {source}";
 
         ctx.Diagnostics.Add(new Diagnostic(
@@ -1243,6 +1255,29 @@ public static class NumericNarrowingAnalyzer
             DiagnosticSeverity.Error,
             value.Location));
     }
+
+    /// <summary>
+    /// The aggregate name of a value at a scalar slot when the value is a
+    /// container or a map's entry, or null. The declared reading names no
+    /// entry, and an aggregate fills no scalar slot, so the host refused both
+    /// before (#1143). The slot is bound by its own declaration, so an alias
+    /// slot resolves to its base here without the name-keyed hazard that
+    /// makes the rule below decline one: an aggregate fills no alias over a
+    /// scalar either.
+    /// </summary>
+    private static string? AggregateValue(AstNode value, TypeRef slot, Context ctx) =>
+        // A list literal, `List.Repeat(…)` and `Some(…)` take the type of their
+        // slot: a byte list literal is a `Bytes` (`probes/722-byte-list-literal-argument`).
+        Unwrap(value) is not (ListExpr or SomeExpr
+            or CallExpr { Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] } })
+        && ctx.Analysis!.BindType(slot) is { } slotType
+        && ctx.Analysis.ResolveBaseType(slotType)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: var slotBase }
+        && ScalarSlotFit.Governs(slotBase, slotBase)
+        && Binding.ExpressionTypes.ResolveBoundType(
+            value, ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value), ctx.Analysis,
+            ctx.BindersAt(value)) is { } bound
+            ? Binding.ExpressionTypes.AggregateName(bound, ctx.Analysis)
+            : null;
 
     /// <summary>The binder's scope at a value, or a callback's own.</summary>
     private sealed record Scopes(

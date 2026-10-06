@@ -360,4 +360,46 @@ type Price: Decimal
 ");
         Assert.Empty(d);
     }
+    // ------------------------------------------------------------------
+    // #1150 — the rule walks into a callback
+    // ------------------------------------------------------------------
+
+    private static string OutOfRange(string operand) =>
+        $"check compares `{operand}` (type `Int32`, range [-2147483648, 2147483647]) against `3000000000`, "
+        + "which is outside that range — the comparison is constant in the emitted code and the constraint is dead";
+
+    /// <summary>
+    /// A comparison inside a callback is judged at the bound type of its
+    /// operand: an entry field and the element of a <c>List</c>, over a
+    /// <c>Map</c>, a <c>List</c> and a <c>String</c>, in a nested callback, and
+    /// on each check surface (#1150).
+    /// </summary>
+    [Theory]
+    [InlineData("shape S {\n  Counts: Map<String, Int32>\n  check Counts.all(kv => kv.Value < 3000000000) rejects E.Bad\n}", "kv.Value")]
+    [InlineData("shape S {\n  Keys: Map<Int32, String>\n  check Keys.all(kv => kv.Key < 3000000000) rejects E.Bad\n}", "kv.Key")]
+    [InlineData("shape S {\n  Xs: List<Int32>\n  check Xs.all(c => c < 3000000000) rejects E.Bad\n}", "c")]
+    [InlineData("shape S {\n  Name: String\n  Count: Int32\n  check Name.all(c => Count < 3000000000) rejects E.Bad\n}", "Count")]
+    [InlineData("shape S {\n  Counts: Map<String, Int32>\n  Xs: List<Int32>\n  check Counts.all(kv => Xs.any(c => c > 3000000000)) rejects E.Bad\n}", "c")]
+    [InlineData("entity S {\n  Counts: Map<String, Int32>\n  check Counts.any(kv => kv.Value > 3000000000) rejects E.Bad\n}", "kv.Value")]
+    [InlineData("pure F(xs: List<Int32>): Boolean\n  check xs.all(c => c != 3000000000) rejects E.Bad\n{\n  return true;\n}", "c")]
+    [InlineData("type Counts: List<Int32>\n  check value.all(c => c < 3000000000) rejects E.Bad", "c")]
+    public void Flags_AnOutOfRangeLiteral_InsideACallback(string declaration, string operand)
+    {
+        var d = Analyze($"module T\n\nerror E {{\n  Bad\n}}\n\n{declaration}\n");
+        Assert.Equal(
+            [$"{DiagnosticCodes.IntegerCheckOutOfRange} Warning {OutOfRange(operand)}"],
+            d.Select(x => $"{x.Code} {x.Severity} {x.Message}").ToList());
+    }
+
+    /// <summary>An element or an entry field of a type whose range holds the
+    /// literal is not flagged.</summary>
+    [Theory]
+    [InlineData("Counts: Map<String, Integer>\n  check Counts.all(kv => kv.Value < 3000000000)")]
+    [InlineData("Xs: List<Int64>\n  check Xs.all(c => c < 3000000000)")]
+    [InlineData("Counts: Map<String, Int32>\n  check Counts.all(kv => kv.Key.length < 3000000000)")]
+    public void DoesNotFlag_AnInRangeLiteral_InsideACallback(string body)
+    {
+        var d = Analyze($"module T\n\nerror E {{\n  Bad\n}}\n\nshape S {{\n  {body} rejects E.Bad\n}}\n");
+        Assert.Empty(d);
+    }
 }

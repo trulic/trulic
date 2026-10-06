@@ -50,25 +50,77 @@ internal static class MapEntry
         Describe(type, Is, t => t.Type.Name, t => t.TypeArguments, t => t.Type.Format(), quote);
 
     /// <summary>
+    /// The head of the built-in entry in a type an arithmetic rule names by
+    /// text (<see cref="SpellAggregate"/>). <c>Map</c> is a keyword, so no
+    /// declaration, module or import can write this head, and a module's own
+    /// <c>Entry</c> is never read as the built-in entry (#1143).
+    /// </summary>
+    public const string AggregateHead = "Map." + TypeName;
+
+    /// <summary>
+    /// The text an arithmetic rule names <paramref name="type"/> by
+    /// (<see cref="Binding.ExpressionTypes.AggregateName"/>): the type as it is
+    /// written, with the built-in entry headed <see cref="AggregateHead"/>.
+    /// </summary>
+    public static string SpellAggregate(BoundType type)
+    {
+        var head = Is(type) ? AggregateHead : type.Type.Name;
+        return type.TypeArguments.Count == 0
+            ? head
+            : $"{head}<{string.Join(", ", type.TypeArguments.Select(SpellAggregate))}>";
+    }
+
+    /// <summary>
     /// <see cref="Describe(BoundType, char)"/> for a type an arithmetic rule
-    /// names by text (<see cref="Binding.ExpressionTypes.AggregateName"/>),
-    /// where the built-in entry is written <c>Entry&lt;K, V&gt;</c>. Null for
-    /// a name that holds no entry.
+    /// names by text (<see cref="SpellAggregate"/>). Null for a name that
+    /// holds no entry.
     /// </summary>
     public static string? DescribeName(string name, char quote = '`')
     {
-        if (name.IndexOf(TypeName + "<", StringComparison.Ordinal) < 0) return null;
-        TypeRef parsed;
-        try
+        if (name.IndexOf(AggregateHead + "<", StringComparison.Ordinal) < 0) return null;
+        var position = 0;
+        var parsed = Spelled.Read(name, ref position);
+        return parsed is null || position != name.Length
+            ? null
+            : Describe(parsed, t => t.Name == AggregateHead && t.Arguments.Count == 2, t => t.Name,
+                t => t.Arguments, t => t.Format(), quote);
+    }
+
+    /// <summary>A type as <see cref="SpellAggregate"/> writes it.</summary>
+    private sealed record Spelled(string Name, IReadOnlyList<Spelled> Arguments)
+    {
+        public static Spelled? Read(string text, ref int position)
         {
-            parsed = Syntax.TrulicParser.ParseTypeRef(name);
+            var start = position;
+            while (position < text.Length && text[position] is not ('<' or '>' or ','))
+                position++;
+            var name = text.Substring(start, position - start).Trim();
+            if (name.Length == 0) return null;
+            var arguments = new List<Spelled>();
+            if (position < text.Length && text[position] == '<')
+            {
+                do
+                {
+                    position++;
+                    if (Read(text, ref position) is not { } argument) return null;
+                    arguments.Add(argument);
+                }
+                while (position < text.Length && text[position] == ',');
+                if (position >= text.Length || text[position] != '>') return null;
+                position++;
+            }
+            return new Spelled(name, arguments);
         }
-        catch (Syntax.ParseException)
+
+        /// <summary>The type as a program writes it: the built-in entry is
+        /// <c>Entry&lt;K, V&gt;</c> here, as in a bound type's own text.</summary>
+        public string Format()
         {
-            return null;
+            var head = Name == AggregateHead ? TypeName : Name;
+            return Arguments.Count == 0
+                ? head
+                : $"{head}<{string.Join(", ", Arguments.Select(argument => argument.Format()))}>";
         }
-        return Describe(parsed, t => t.Name == TypeName && t.TypeArgs.Count == 2, t => t.Name,
-            t => t.TypeArgs, t => t.Format(), quote);
     }
 
     /// <summary>The words for <paramref name="type"/>, or the type in

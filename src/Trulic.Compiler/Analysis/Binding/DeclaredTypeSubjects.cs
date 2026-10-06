@@ -30,7 +30,8 @@ internal enum TerminalKind
     /// <summary>A built-in scalar of <c>SymbolTable.BuiltInTypeNames</c>.</summary>
     BuiltInScalar,
 
-    /// <summary>A declared shape or entity with no type parameters.</summary>
+    /// <summary>A declared shape or entity with no type parameters, or a
+    /// map's entry.</summary>
     Aggregate,
 }
 
@@ -133,6 +134,10 @@ internal sealed class DeclaredTypeSubjects(
                     OptionPayload: ResolveBound(resolved.TypeArguments[0], analysis, injectionScope));
             case BoundTypeIdentity.BuiltIn { Name: "Result" }:
                 return null;
+            // A map's entry takes only `_` (#1143): it has no variants, no
+            // literal and no order.
+            case BoundTypeIdentity.BuiltIn when MapEntry.Is(resolved):
+                return Terminal(MapEntry.TypeName, TerminalKind.Aggregate);
             case BoundTypeIdentity.BuiltIn builtIn:
                 return Terminal(
                     builtIn.Name,

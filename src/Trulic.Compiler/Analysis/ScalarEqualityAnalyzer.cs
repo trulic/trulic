@@ -56,7 +56,12 @@ public static class ScalarEqualityAnalyzer
             foreach (var site in BoundSites.Collect(root, analysis, IsCandidate))
             {
                 if (site.Node is BinaryExpr binary)
+                {
+                    var before = diagnostics.Count;
                     CheckBinary(binary, site.Scope, analysis, diagnostics);
+                    if (diagnostics.Count == before)
+                        CheckAggregate(binary, site, analysis, diagnostics);
+                }
             }
         }
 
@@ -159,6 +164,45 @@ public static class ScalarEqualityAnalyzer
             + ScalarSlotFit.Capitalised(ScalarSlotFit.EqualityRemedy(left!, right!)) + ".",
             DiagnosticSeverity.Error,
             location));
+    }
+
+    /// <summary>
+    /// An equality of an aggregate, a container or a map's entry, with a
+    /// governed scalar (#1143). The aggregate is named by its bound type
+    /// (<see cref="ExpressionTypes.ArithmeticOperand"/>), because a name-keyed
+    /// scope names no entry. Both sides must be determined, and a literal is
+    /// the scalar it spells: it takes no aggregate's type. A rule that judges
+    /// an aggregate operand cites this method.
+    /// </summary>
+    private static void CheckAggregate(
+        BinaryExpr node, BoundSite site, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+    {
+        // An arithmetic operand is typed by a guess when one of its own
+        // operands has no type, and the arithmetic rules judge it.
+        if (node.Left is BinaryExpr || node.Right is BinaryExpr) return;
+        var left = Operand(node.Left);
+        var right = Operand(node.Right);
+        if (left is null || right is null) return;
+        var leftAggregate = ExpressionTypes.IsAggregateName(left);
+        if (leftAggregate == ExpressionTypes.IsAggregateName(right)) return;
+        var scalar = leftAggregate ? right : left;
+        if (!ScalarSlotFit.Governs(scalar, scalar)) return;
+
+        diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.MismatchedScalarEquality,
+            $"{ScalarSlotFit.Operation(node.Operator, left, right)} is not an equality this language "
+            + "defines. " + ScalarSlotFit.Capitalised(ScalarSlotFit.EqualityRemedy(left, right)) + ".",
+            DiagnosticSeverity.Error,
+            node.Location));
+
+        string? Operand(AstNode operand) => operand switch
+        {
+            LiteralExpr { Kind: LiteralKind.String } => "String",
+            LiteralExpr { Kind: LiteralKind.Integer } => "Integer",
+            LiteralExpr { Kind: LiteralKind.Decimal } => "Decimal",
+            LiteralExpr { Kind: LiteralKind.Boolean } => "Boolean",
+            _ => ExpressionTypes.ArithmeticOperand(operand, site, analysis),
+        };
     }
 
 }

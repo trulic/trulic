@@ -474,6 +474,11 @@ internal static class GateProvenanceAudit
             ["AliasSubjectPatternE2ETests"] = new(
                 NoClaim, "",
                 "round-trip pins over named fixtures; each asserts the arm one spelling selects"),
+            ["AliasElementMixingGridTests"] = new(
+                StatedUnowned, "TheGrid_HasEveryCell",
+                "the form and relation axes are hand-kept; the forms are the operand readings of "
+                + "AliasMixingAnalyzer.CheckComparison and the relations are the §3.3 lattice, and "
+                + "the class states that a new reading is not crossed until a form names it"),
             ["AliasVisibilityGridTests"] = new(
                 Unowned, "EveryException_NamesACellTheGridGenerates",
                 "the axes live in AliasVisibilityGrid, and the only closure test asks that the "

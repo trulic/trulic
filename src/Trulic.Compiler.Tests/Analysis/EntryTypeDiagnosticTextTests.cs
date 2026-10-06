@@ -76,6 +76,50 @@ public sealed class EntryTypeDiagnosticTextTests
         { "return m.count(kv => kv.keys.length > 0);",
             "TRULIC2122 'keys' is not a member of an entry of a 'Map<String, Integer>'. An entry carries "
             + "no intrinsic member; every value carries 'text'." },
+        // TRULIC2115: an entry, an Option of one and a List of them at a scalar
+        // slot: a return, a `let` with a type, an argument and a field (#1143).
+        { "return m.filter(kv => true);",
+            $"TRULIC2115 a `List` of entries of a {Map} cannot fill the `Integer` slot required here: a `List` of "
+            + $"entries of a {Map} is not an `Integer`, and this language defines no conversion between them." },
+        { "let x: Integer = m.max(kv => kv.Value);\n  return x;",
+            $"TRULIC2115 an `Option` of an entry of a {Map} cannot fill the `Integer` slot required here: an "
+            + $"`Option` of an entry of a {Map} is not an `Integer`, and this language defines no conversion "
+            + "between them." },
+        { "return m.count(kv => G(kv) == 1);",
+            $"TRULIC2115 an entry of a {Map} cannot fill the `Integer` slot required here by parameter 'n' of "
+            + $"function 'G': an entry of a {Map} is not an `Integer`, and this language defines no conversion "
+            + "between them." },
+        { "return Pt { X: m.max(kv => kv.Value) }.X;",
+            $"TRULIC2115 an `Option` of an entry of a {Map} cannot fill the `Integer` slot required here by "
+            + $"field 'X' of 'Pt': an `Option` of an entry of a {Map} is not an `Integer`, and this language "
+            + "defines no conversion between them." },
+        // TRULIC2116: an entry and an Option of one beside a scalar at `==` and `!=`.
+        { "return m.count(kv => kv == 1);",
+            $"TRULIC2116 `==` over an entry of a {Map} and an `Integer` is not an equality this language "
+            + $"defines. An entry of a {Map} is not an `Integer`, and this language defines no conversion "
+            + "between them." },
+        { "return m.count(kv => kv != \"a\");",
+            $"TRULIC2116 `!=` over an entry of a {Map} and a `String` is not an equality this language "
+            + $"defines. An entry of a {Map} is not a `String`, and this language defines no conversion "
+            + "between them." },
+        { "return if (m.max(kv => kv.Value) == 1) { 1 } else { 0 };",
+            $"TRULIC2116 `==` over an `Option` of an entry of a {Map} and an `Integer` is not an equality "
+            + $"this language defines. An `Option` of an entry of a {Map} is not an `Integer`, and this "
+            + "language defines no conversion between them." },
+        // TRULIC2111 and TRULIC2113: a whole entry as the receiver and as the
+        // argument of a time member.
+        { "return m.count(kv => kv.daysUntil(day) == 1);",
+            $"TRULIC2111 `.daysUntil` is defined on a `Date`, and `kv` is an entry of a {Map}. Two calendar "
+            + "days count the days between them. Subtract two `Instant` values for the window between them." },
+        { "return m.count(kv => day.daysUntil(kv) == 1);",
+            $"TRULIC2113 `.daysUntil` takes a `Date`, and `kv` is an entry of a {Map}." },
+        { "return m.count(kv => at.in(kv) == at.in(Zone.Utc));",
+            $"TRULIC2113 `.in` takes a `Zone`, and `kv` is an entry of a {Map}." },
+        // TRULIC2131: a qualified variant arm over an entry.
+        { "return m.count(kv => match kv {\n    Color.Red => true\n    _ => false\n  });",
+            "TRULIC2131 Pattern 'Color.Red' is not a variant of the match subject 'kv', which is an entry of "
+            + "a 'Map<String, Integer>' and has no variants. A pattern over an entry is only `_`; compare with "
+            + "a value in an `if` instead." },
     };
 
     [Theory]
@@ -85,7 +129,20 @@ public sealed class EntryTypeDiagnosticTextTests
         var source = $$"""
             module Probe.EntryText
 
-            pure F(m: Map<String, Integer>, xs: List<Integer>, d: Duration): Integer {
+            union Color {
+              Red
+              Blue
+            }
+
+            shape Pt {
+              X: Integer
+            }
+
+            pure G(n: Integer): Integer {
+              return n;
+            }
+
+            pure F(m: Map<String, Integer>, xs: List<Integer>, d: Duration, day: Date, at: Instant): Integer {
               {{body}}
             }
             """;
@@ -105,9 +162,44 @@ public sealed class EntryTypeDiagnosticTextTests
         var cells = Cells().Select(row => (string)row[1]).ToList();
         Assert.DoesNotContain(cells, message => message.Contains("Entry", StringComparison.Ordinal));
         Assert.Equal(
-            ["TRULIC2100", "TRULIC2106", "TRULIC2107", "TRULIC2117", "TRULIC2120", "TRULIC2122", "TRULIC2125",
-                "TRULIC2126", "TRULIC2132"],
+            ["TRULIC2100", "TRULIC2106", "TRULIC2107", "TRULIC2111", "TRULIC2113", "TRULIC2115", "TRULIC2116",
+                "TRULIC2117", "TRULIC2120", "TRULIC2122", "TRULIC2125", "TRULIC2126", "TRULIC2131", "TRULIC2132"],
             cells.Select(message => message[..message.IndexOf(' ', StringComparison.Ordinal)]).Distinct()
                 .Order(StringComparer.Ordinal));
+    }
+    /// <summary>
+    /// A module's own generic <c>Entry&lt;A, B&gt;</c> is written as the
+    /// program writes it, and the built-in entry of a walk in the same module
+    /// is still described in words (#1143). The describer keys on the bound
+    /// built-in type, not on the name <c>Entry</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("return xs + 1 == xs;",
+        "TRULIC2117 `List<Entry<Integer, String>> + Integer` is not an operation this language defines. `+` "
+        + "takes scalar operands, and `List<Entry<Integer, String>>` is not one.")]
+    [InlineData("return m.filter(kv => true) + 1 == xs;",
+        "TRULIC2117 `+` over a `List` of entries of a `Map<String, Integer>` and an `Integer` is not an "
+        + "operation this language defines. `+` takes scalar operands, and a `List` of entries of a "
+        + "`Map<String, Integer>` is not one.")]
+    public void AModulesOwnEntry_IsNotDescribedAsAMapEntry(string body, string expected)
+    {
+        var source = $$"""
+            module Probe.OwnEntry
+
+            shape Entry<A, B> {
+              First: A
+              Second: B
+            }
+
+            pure F(xs: List<Entry<Integer, String>>, m: Map<String, Integer>): Boolean {
+              {{body}}
+            }
+            """;
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error
+                        && d.Code != DiagnosticCodes.MissingHappyPathVerification)
+            .Select(d => d.Code + " " + d.Message)
+            .ToList();
+        Assert.Equal([expected], errors);
     }
 }
