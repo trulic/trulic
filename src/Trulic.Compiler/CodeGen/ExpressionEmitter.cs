@@ -1597,6 +1597,18 @@ public static class ExpressionEmitter
         {
             return $"{EmittedTypeNames.Option}.Some<{CommonEmitter.ResolveType(scalarElement)}>({EmitCoerced(someValue.Value, scalarElement)})";
         }
+        // An alias element lands inside the `Some`, as the value lands at a slot
+        // of the alias itself: C# converts neither `Option<T>` to `Option<A>`
+        // nor through a chain of aliases (#1127).
+        if (value is SomeExpr aliasSome
+            && targetType is { Name: "Option", TypeArgs.Count: 1 }
+            && _typeAnalysis is { } analysis
+            && analysis.BindType(targetType.TypeArgs[0]) is { } aliasElement
+            && analysis.ResolveBaseType(aliasElement) is { AliasHops: > 0 })
+        {
+            return $"{EmittedTypeNames.Option}.Some<{CommonEmitter.ResolveBoundType(aliasElement, BoundTypeNamespace)}>"
+                + $"({EmitCoerced(aliasSome.Value, aliasElement, typeUntypedNone)})";
+        }
         // The one spelling of a `Bytes` literal: a list of byte values in a
         // Bytes slot (language reference §10.1). The array the construction
         // reads never escapes `TrulicBytes.From`.

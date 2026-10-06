@@ -75,9 +75,9 @@ internal static class MatchCoverageGrid
     /// <para>
     /// These values are a READING, and the reading is not
     /// <c>MatchArmSubsumption.IsBindingSubPattern</c>'s. That predicate is
-    /// <c>node is IdentifierExpr</c>, so it answers "a binding" for a
-    /// sub-pattern that names a NULLARY VARIANT of the field's union
-    /// (<c>A { P: X }</c>), which the author wrote as a constant pattern. The
+    /// <c>node is IdentifierExpr</c>. A sub-pattern that names a NULLARY
+    /// VARIANT of the field's union (<c>A { P: X }</c>) reaches it qualified,
+    /// because the rewriter writes the union in (#1134). The
     /// grid spells that shape in the CLOSURE family
     /// (<see cref="ClosureForm.NestedUnionBare"/>) rather than here, because it
     /// is expressible only over a union-typed field and the shape family's
