@@ -2046,10 +2046,18 @@ internal sealed class ModuleAnalysis
     public bool HasTwoExampleRoots(IReadOnlyList<string> parts) =>
         ExampleRootReadings(parts).Count >= 2;
 
-    /// <summary>Whether <paramref name="spelling"/> is the <c>as</c> alias of
-    /// an import of this module.</summary>
-    public bool IsImportAlias(string spelling) =>
-        _module.Imports.Any(import => string.Equals(import.Alias, spelling, StringComparison.Ordinal));
+    /// <summary>
+    /// Whether <paramref name="spelling"/> reaches <paramref name="declaringModule"/>
+    /// only as the <c>as</c> alias of an import of it, so that a rename of the
+    /// alias removes the reading. An import whose last segment or path is the
+    /// same spelling (<c>import Probe.Wrap</c>, or <c>import Probe.Lib as Lib</c>)
+    /// keeps the reading after such a rename.
+    /// </summary>
+    public bool AliasAloneSupplies(string spelling, string declaringModule) =>
+        _module.Imports.Any(import => import.Alias == spelling && import.ModulePath == declaringModule)
+        && !_module.Imports.Any(import => import.ModulePath == declaringModule
+            && (import.ModulePath == spelling
+                || import.ModulePath.EndsWith("." + spelling, StringComparison.Ordinal)));
 
     public TypeRef? ExampleTypeRef(string typeName, string exampleName) =>
         _exampleTypes.TryGetValue($"{typeName}.{exampleName}", out var type)
