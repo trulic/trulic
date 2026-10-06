@@ -3012,13 +3012,11 @@ public static class ExpressionEmitter
                 argument => EmitCoerced(argument, aliasCall.ParameterType)));
             return $"{target}({aliasArgs})";
         }
-        var args = call.Target switch
-        {
-            MemberAccessExpr member => EmitMemberArguments(member.Object, member.MemberName, call.Arguments),
-            QualifiedIdentifierExpr { Parts.Count: >= 2 } path when IntrinsicReceiverOf(path) is { } pathReceiver
-                => EmitMemberArguments(pathReceiver, path.Parts[^1], call.Arguments),
-            _ => string.Join(", ", call.Arguments.Select(Emit)),
-        };
+        // The member is the last segment of the emitted target, the text the
+        // suffix rules below match on.
+        var args = IntrinsicReceiverOf(call.Target) is { } argumentReceiver
+            ? EmitMemberArguments(argumentReceiver, target[(target.LastIndexOf('.') + 1)..], call.Arguments)
+            : string.Join(", ", call.Arguments.Select(Emit));
 
         if (TypedIntrinsicName(call.Target) is { } typed && !LoweredBeforeTheirSignature.Contains(typed))
             return EmitDeclaredCall(call, target, args);
