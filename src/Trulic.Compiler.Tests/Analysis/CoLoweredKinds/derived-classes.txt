@@ -26,16 +26,15 @@ ExpressionEmitter.Emit
 ExpressionEmitter.Emit
     MemberAccessExpr QualifiedIdentifierExpr
       via ExpressionEmitter.BytesShapeOf
+      via ExpressionEmitter.ElementArgumentSlot
       via ExpressionEmitter.EmitIntrinsicArgument
       via ExpressionEmitter.EmitIntrinsicOperation
+      via ExpressionEmitter.EmitListAtSlot
+      via ExpressionEmitter.EmitMemberArguments
       via ExpressionEmitter.EmitReceiver
       via ExpressionEmitter.IntrinsicOperationOf
+      via ExpressionEmitter.SourceTypeOf
       reached by AliasMixingAnalyzer BoundaryParserTypeAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer BytesReceiverAnalyzer CallArityAnalyzer CallCapabilityAnalyzer ComparisonOperatorAnalyzer ComplexityAnalyzer DivisionGuardAnalyzer EntityIdentityAnalyzer ExternTaintAnalyzer ForeignVariantPatternAnalyzer GenericCheckVisibilityAnalyzer GuardCapabilityAnalyzer IfRejectPreconditionAnalyzer ImplicitRenderingAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer IntrinsicReceiverAnalyzer MemberSurfaceAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RecursionAnalyzer RejectionRowAnalyzer ScalarArithmeticAnalyzer ScalarEqualityAnalyzer ScalarLiteralSpellingAnalyzer SemanticAnalyzer TaintAnalyzer TemporalArithmeticAnalyzer TemporalMemberAnalyzer TraitEqualityAnalyzer TransitionAnalyzer TransitionGraphAnalyzer UndefinedReferenceAnalyzer VariantConstructionAnalyzer VerifyExpectationAnalyzer
-
-ExpressionEmitter.EmitCoercedCore
-    ListExpr SomeExpr
-      via CommonEmitter.ResolveType
-      reached by AliasMixingAnalyzer ForeignVariantPatternAnalyzer IfRejectPreconditionAnalyzer NumericNarrowingAnalyzer ScalarEqualityAnalyzer SemanticAnalyzer TaintAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer
 
 ManifestEmitter.RootSubjectMembers
     IdentifierExpr QualifiedIdentifierExpr
@@ -72,7 +71,7 @@ ExamplesImportAnalyzer — outside
 ExpressionPositionMatchAnalyzer — rows: 2
 ExternModuleAnalyzer — outside
 ExternTaintAnalyzer — rows: 1
-ForeignVariantPatternAnalyzer — rows: 3
+ForeignVariantPatternAnalyzer — rows: 2
 GenericCheckVisibilityAnalyzer — converged
 GuardCapabilityAnalyzer — rows: 4
 IfRejectPreconditionAnalyzer — converged
@@ -98,7 +97,7 @@ TaintAnalyzer — converged
 TemporalArithmeticAnalyzer — converged
 TemporalMemberAnalyzer — rows: 1
 TraitEqualityAnalyzer — rows: 2
-TransitionAnalyzer — rows: 3
+TransitionAnalyzer — rows: 2
 TransitionGraphAnalyzer — rows: 2
 UndefinedReferenceAnalyzer — converged
 VariantConstructionAnalyzer — rows: 2
