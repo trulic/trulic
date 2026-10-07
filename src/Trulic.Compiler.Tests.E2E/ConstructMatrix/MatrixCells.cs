@@ -2946,7 +2946,7 @@ internal static class MatrixCells
                 _ => 3
               };
             }
-            """, expectLegal: false);
+            """, expectLegal: false, requiredCode: "TRULIC2101");
 
         // The ALIAS half of the same axis, so the decline above is not a blunt
         // "any shadowed name is skipped": an alias HAS a chain, it is walked to
