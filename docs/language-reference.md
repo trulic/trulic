@@ -1871,7 +1871,7 @@ the type system keeps aliases apart even when they share a base.
   is TRULIC2094 too. A computed constant takes the element type and is not
   judged: `Some(p) == Some(1.0 + 0.5)` runs. A literal payload against a
   declared operand is judged as the bare literal is (§3.1): `o == Some(0)`
-  over an `Option<Price>` is TRULIC2094, as `p == 0` is. A declared container
+  over an `Option<Age>` is TRULIC2094, as `a == 0` is. A declared container
   inside a builder is not converted, so `Some(xs) == o` with
   `xs: List<Price>` and `o: Option<List<Decimal>>` compares `Price` with
   `Decimal` (TRULIC2094). Two aliases on one chain stay unrefused where no

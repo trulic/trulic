@@ -33,8 +33,8 @@ pure Pass(o: Option<Age>): Option<Age>
 }
 
 /// The operand forms the rewrite before emission rebuilds: a UFCS call and
-/// an alias over `Option`. The payload's target is read off the source tree,
-/// so neither loses its element (CS0411 when it did).
+/// an alias over `Option`. The payload takes the element through both, so
+/// neither loses it (CS0411 when it did).
 type MaybeByte: Option<Byte>
 
 pure Wrap(b: Byte): Option<Byte>

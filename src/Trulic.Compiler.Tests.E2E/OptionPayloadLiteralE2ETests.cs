@@ -157,6 +157,8 @@ public class OptionPayloadLiteralE2ETests
     [InlineData("Adult", "o == Some(0)")]
     [InlineData("Adult", "o != Some(0)")]
     [InlineData("Name", "o == Some(\"x\")")]
+    [InlineData("Flag", "o == Some(0)")]
+    [InlineData("Flag", "o == Some(0x00)")]
     public void AnAliasElement_IsRefusedInAComparison(string element, string comparison)
     {
         var module = TrulicParser.Parse($$"""
@@ -168,6 +170,9 @@ public class OptionPayloadLiteralE2ETests
               check value >= 18 rejects TooYoung
 
             type Name: String
+
+            type Flag: Byte
+              check value <= 1 rejects NotAFlag
 
             pure IsZero(o: Option<{{element}}>): Boolean
               verify "none" { (None) == false }

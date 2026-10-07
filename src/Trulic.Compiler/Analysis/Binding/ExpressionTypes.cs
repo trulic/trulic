@@ -1615,8 +1615,14 @@ internal static class ExpressionTypes
         }
     }
 
+    // A hexadecimal payload is read here and not in `AsNumericLiteral`: a bare
+    // hexadecimal operand keeps its own spelling at emission.
     private static LiteralExpr? AsSomePayloadLiteral(AstNode node) =>
-        node is SomeExpr some ? AsNumericLiteral(some.Value) ?? AsStringLiteral(some.Value) : null;
+        node is SomeExpr some
+            ? AsNumericLiteral(some.Value)
+                ?? AsStringLiteral(some.Value)
+                ?? (some.Value is LiteralExpr { Kind: LiteralKind.HexByte } hex ? hex : null)
+            : null;
 
     /// <summary>The base a literal denotes on its own, where it spells no slot.</summary>
     private static string OwnBase(LiteralExpr literal) => literal.Kind switch
@@ -1637,7 +1643,12 @@ internal static class ExpressionTypes
         literal.Kind switch
         {
             LiteralKind.String => ScalarLiteralConstructors.Names.Contains(slotBase),
-            LiteralKind.Integer => ScalarSlotFit.IsNumeric(slotBase),
+            // `Byte` is outside the numeric width ranks, which order the slots
+            // a number WIDENS into; a constant does not widen, and a `Byte`
+            // slot takes a whole number or a hexadecimal literal.
+            LiteralKind.Integer or LiteralKind.HexByte =>
+                ScalarSlotFit.IsNumeric(slotBase)
+                || string.Equals(slotBase, "Byte", System.StringComparison.Ordinal),
             LiteralKind.Decimal =>
                 string.Equals(slotBase, "Decimal", System.StringComparison.Ordinal),
             _ => false,
