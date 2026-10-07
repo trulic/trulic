@@ -2487,7 +2487,9 @@ operand.
   type of `e`, so `let o = Some(xs.last)` over a `List<Option<Integer>>` is an
   `Option<Option<Integer>>`, and `o == Some(Some(4))` compiles (#1131). A
   constant payload, as in `Some(4)`, takes its type from the other operand.
-  This is the same opacity that makes `==` the one operation a bare type
+  An envelope is no value of its payload type: `xs.head == 1` over a
+  `List<Integer>` compares an `Option<Integer>` with an `Integer` and is
+  `TRULIC2116` (§3.1). Write `xs.head == Some(1)`. This is the same opacity that makes `==` the one operation a bare type
   parameter supports (§3.9.5): the envelope delegates, it does not redefine.
 - **Two lists of constants.** When both operands of `==` or `!=` hold only
   constants, as in `[None] == [Some(1)]`, the element types of both sides
