@@ -4263,7 +4263,7 @@ match n {              // n: Integer
 
 Both sides are read, never inferred: the subject contributes the type its alias chain terminates at, and the arm contributes its lexed literal kind.
 
-No literal spells a shape, an entity or a map's entry, so a literal arm over one is `TRULIC2101` too, at the top level of an arm and at a payload position: `match kv { 1 => … }` over an entry of a `Map<String, Integer>` is one (#1143). The pattern over such a value is `_`, or a destructure of a shape.
+No literal spells a shape, an entity or a map's entry, so a literal arm over one is `TRULIC2101` too, at the top level of an arm and at a payload position: `match kv { 1 => … }` over an entry of a `Map<String, Integer>` is one (#1143). A generic shape or entity is no different: `match b { 1 => … }` over a `Box<Integer>` is `TRULIC2101` too (#1065). The pattern over such a value is `_`, or a destructure of a shape.
 
 The same rule reads a literal inside a `Some(…)` arm against the `Option`'s type argument, because `Some(p)` lowers to a property pattern over the payload: `Some(true)` over an `Option<Integer>` is `TRULIC2101`, and `Some(1)` is legal. A decision-table cell reads it the same way. A `Some(…)` one level down, inside a variant payload or a field pattern, is not typed yet (`probes/680-a-literal-in-a-nested-option-payload`).
 

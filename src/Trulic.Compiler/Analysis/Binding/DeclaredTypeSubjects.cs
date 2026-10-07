@@ -30,8 +30,8 @@ internal enum TerminalKind
     /// <summary>A built-in scalar of <c>SymbolTable.BuiltInTypeNames</c>.</summary>
     BuiltInScalar,
 
-    /// <summary>A declared shape or entity with no type parameters, or a
-    /// map's entry.</summary>
+    /// <summary>A declared shape or entity, generic or not, or a map's
+    /// entry.</summary>
     Aggregate,
 }
 
@@ -103,11 +103,11 @@ internal sealed class DeclaredTypeSubjects(
     /// <para>
     /// The bare-name rule (TRULIC2100, <c>ForeignVariantPatternAnalyzer.SubjectTypingOf</c>)
     /// asks a wider question over the same bound type: whether a bare name can
-    /// be a variant at all. An <c>Option</c>, a generic built-in and a generic
-    /// shape declare no variants there. Here they are not judged, because
+    /// be a variant at all. An <c>Option</c> and a generic built-in declare no
+    /// variants there. Here a generic built-in is not judged, because
     /// TRULIC2131 must also name the patterns the type takes, and
-    /// <see cref="TerminalKind"/> knows them only for a scalar and a
-    /// non-generic shape or entity.
+    /// <see cref="TerminalKind"/> knows them only for a scalar, a shape, an
+    /// entity and a map's entry.
     /// </para>
     /// </summary>
     public static DeclaredTypeSubject? ResolveBound(
@@ -148,7 +148,7 @@ internal sealed class DeclaredTypeSubjects(
                     ? null
                     : Terminal(
                         declared.Name,
-                        resolved.TypeArguments.Count == 0 ? KindOf(declared.Name, false, declaration) : TerminalKind.Other);
+                        KindOf(declared.Name, false, declaration));
             default:
                 return null;
         }
@@ -164,7 +164,7 @@ internal sealed class DeclaredTypeSubjects(
     private static TerminalKind KindOf(string name, bool isBuiltIn, AstNode? declaration) =>
         isBuiltIn
             ? SymbolTable.BuiltInTypeNames.Contains(name) ? TerminalKind.BuiltInScalar : TerminalKind.Other
-            : declaration is ShapeDecl { TypeParams.Count: 0 } or EntityDecl { TypeParams.Count: 0 }
+            : declaration is ShapeDecl or EntityDecl
                 ? TerminalKind.Aggregate
                 : TerminalKind.Other;
 

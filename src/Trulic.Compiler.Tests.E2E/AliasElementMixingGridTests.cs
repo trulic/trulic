@@ -210,7 +210,9 @@ public sealed class AliasElementMixingGridTests
     /// <para>
     /// A builder over a declared container passes that container as an
     /// argument, which is CS1503, against a declared operand or inside
-    /// <c>Some(…)</c>. Every other cell infers no common type, which is CS0411.
+    /// <c>Some(…)</c>, such as <c>Some(pl) == cn</c>. #1158 records that
+    /// shape in a comment (issuecomment-6030956222). Every other cell infers
+    /// no common type, which is CS0411.
     /// </para>
     /// </summary>
     private static string? KnownHostFailure(string relation, string left, string right)
