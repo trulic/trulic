@@ -1,0 +1,14 @@
+module Probe.App
+
+rationale {
+  A verify row expectation `Some(2.5)` at an `Option<Int32>` result. The
+  expectation is compared with `==`, so its constant takes the result type and
+  no rule judges its payload, and the host refuses the generated C#. The same
+  constant as a row input is TRULIC2115. #1168 tracks the equality twin.
+}
+
+pure F(a: Option<Int32>): Option<Int32>
+  verify "rows" { (Some(1)) == Some(2.5) }
+{
+  return a;
+}
