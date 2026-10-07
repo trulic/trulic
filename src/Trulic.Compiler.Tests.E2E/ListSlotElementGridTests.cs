@@ -79,6 +79,7 @@ public sealed class ListSlotElementGridTests
         plain.Add(("String", "\"a\"", "\"b\""));
         plain.Add(("P", "P { X: 1 }", "P { X: 2 }"));
         plain.Add(("Status", "Status.Online", "Status.Offline"));
+        plain.Add(("Mode", "Mode(Status.Online)", "Mode(Status.Offline)"));
         foreach (var (type, v, w) in plain)
         {
             elements[type] = (v, w, type == "P" ? "e.X" : CodeBody(v, w));
@@ -141,6 +142,82 @@ public sealed class ListSlotElementGridTests
                   return if ({{compared}} == xs && xs == {{compared}}) { Digest(xs) + n } else { -1 };
                 }
                 """),
+            ["if-then"] = (true, (s, x, row, list, _, digest) => $$"""
+                pure Make{{x}}(c: Boolean): {{s}}
+                {
+                  return if (c) { {{list}} } else { [] };
+                }
+
+                pure F{{x}}(n: Integer): Integer
+                  verify "{{row}}" { (0) == {{digest}} }
+                {
+                  return Digest(Make{{x}}(n == 0)) + n;
+                }
+                """),
+            ["if-else"] = (true, (s, x, row, list, _, digest) => $$"""
+                pure Make{{x}}(c: Boolean): {{s}}
+                {
+                  return if (c) { [] } else { {{list}} };
+                }
+
+                pure F{{x}}(n: Integer): Integer
+                  verify "{{row}}" { (0) == {{digest}} }
+                {
+                  return Digest(Make{{x}}(n != 0)) + n;
+                }
+                """),
+            ["if-declared"] = (true, (s, x, row, list, _, digest) => $$"""
+                pure Make{{x}}(c: Boolean, ys: {{s}}): {{s}}
+                {
+                  return if (c) { {{list}} } else { ys };
+                }
+
+                pure F{{x}}(n: Integer): Integer
+                  verify "{{row}}" { (0) == {{digest}} }
+                {
+                  return Digest(Make{{x}}(n == 0, [])) + n;
+                }
+                """),
+            ["nested-if"] = (true, (s, x, row, list, _, digest) => $$"""
+                pure F{{x}}(n: Integer): Integer
+                  verify "{{row}}" { (0) == {{digest}} }
+                {
+                  let xs: {{s}} = if (n > 0) { [] } else { if (n == 0) { {{list}} } else { [] } };
+                  return Digest(xs) + n;
+                }
+                """),
+            ["match-arm"] = (true, (s, x, row, list, _, digest) => $$"""
+                pure Make{{x}}(n: Integer): {{s}}
+                {
+                  return match n {
+                    0 => {{list}}
+                    _ => []
+                  };
+                }
+
+                pure F{{x}}(n: Integer): Integer
+                  verify "{{row}}" { (0) == {{digest}} }
+                {
+                  return Digest(Make{{x}}(n)) + n;
+                }
+                """),
+            ["not-equal"] = (true, (s, x, row, list, compared, digest) => $$"""
+                pure F{{x}}(n: Integer): Integer
+                  verify "{{row}}" { (0) == {{digest}} }
+                {
+                  let xs: {{s}} = {{list}};
+                  return if ({{compared}} != xs || xs != {{compared}}) { -1 } else { Digest(xs) + n };
+                }
+                """),
+            ["walk"] = (true, (s, x, row, list, compared, digest) => $$"""
+                pure F{{x}}(n: Integer): Integer
+                  verify "{{row}}" { (0) == {{digest}} }
+                {
+                  let xs: {{s}} = {{list}};
+                  let all: List<{{s}}> = [xs];
+                  return if (all.count(e => e == {{compared}}) == 1 && all.count(e => {{compared}} != e) == 0) { Digest(xs) + n } else { -1 };
+                }
+                """),
             ["verify-expectation"] = (false, (s, x, row, list, compared, _) => $$"""
                 pure F{{x}}(n: Integer): {{s}}
                   verify "{{row}}" { (0) == {{compared}} }
@@ -173,9 +250,9 @@ public sealed class ListSlotElementGridTests
     {
         Assert.Equal(["Decimal", "Int32", "Int64", "Integer"], Numerics);
         Assert.Equal(5, Spellings.Count);
-        Assert.Equal(7, Positions.Count);
-        Assert.Equal(2 * (Numerics.Length + 3), Elements.Count);
-        Assert.Equal(5 * 7 * 14 * 2, Cells().Count);
+        Assert.Equal(14, Positions.Count);
+        Assert.Equal(2 * (Numerics.Length + 4), Elements.Count);
+        Assert.Equal(5 * 14 * 16 * 2, Cells().Count);
     }
 
     [Theory]
@@ -200,6 +277,8 @@ public sealed class ListSlotElementGridTests
               Offline
             }
 
+            type Mode: Status
+
             type Xs: List<{{element}}>
 
             shape H {
@@ -223,7 +302,7 @@ public sealed class ListSlotElementGridTests
 
         var wrongResult = !isDigest
             ? "wrong: Fail"
-            : position == "comparison" ? "wrong: Fail -1" : $"wrong: Fail {spell.WrongDigest}";
+            : position is "comparison" or "not-equal" or "walk" ? "wrong: Fail -1" : $"wrong: Fail {spell.WrongDigest}";
         Assert.Equal(["cell: Pass", wrongResult], RunRows([module], withActual: isDigest));
     }
 
@@ -290,26 +369,166 @@ public sealed class ListSlotElementGridTests
     }
 
     /// <summary>
-    /// Two list literals of constants compared with each other, where the
-    /// binder types each side. When neither side has a type
-    /// (<c>[None] == [Some(1)]</c>, <c>[] == []</c>), the host still refuses
-    /// the comparison (CS0411); that is not crossed here.
+    /// Two lists of constants compared with each other (#1145). The element
+    /// types of the two sides join, and a hole that no element fills takes
+    /// <c>Integer</c>: <c>[None] == [Some(1)]</c> compares as
+    /// <c>List&lt;Option&lt;Integer&gt;&gt;</c>, and <c>[] == []</c> as
+    /// <c>List&lt;Integer&gt;</c>.
+    /// <para>
+    /// Each family holds spellings whose types join. <c>Integer</c> and
+    /// <c>Decimal</c> are two families: two numbers join only when their types
+    /// are the same, as the scalar rule asks (TRULIC2116). The oracle is the
+    /// value written beside each spelling, so two spellings are equal when
+    /// their values are. A cell crosses two spellings of a family, the
+    /// operator (<c>==</c>, <c>!=</c>) and the position. Three positions hold
+    /// the comparison (a <c>return</c>, an <c>if</c> branch, a callback); two
+    /// put the left operand in a branch, where the other branch is <c>[]</c>
+    /// (an <c>if</c>, a <c>match</c>). The row <c>cell</c> expects the oracle
+    /// and must pass; the row <c>wrong</c> expects the other Boolean and must
+    /// fail. <see cref="TwoListsThatDoNotJoin_DoNotRun"/> holds the pairs that
+    /// do not join.
+    /// </para>
+    /// </summary>
+    private static readonly Dictionary<string, (string List, string Value)[]> ConstantFamilies =
+        new(StringComparer.Ordinal)
+        {
+            ["integer"] =
+            [
+                ("[]", ""), ("[1]", "1"), ("[1, 2]", "1,2"), ("List.Repeat(1, 2)", "1,1"),
+            ],
+            ["decimal"] =
+            [
+                ("[]", ""), ("[1.5]", "1.5"), ("[1.5, 2.5]", "1.5,2.5"), ("List.Repeat(1.5, 2)", "1.5,1.5"),
+            ],
+            ["option"] =
+            [
+                ("[]", ""), ("[None]", "N"), ("[None, None]", "N,N"), ("List.Repeat(None, 2)", "N,N"),
+                ("[Some(1)]", "S1"), ("[None, Some(1)]", "N,S1"),
+            ],
+            ["option-decimal"] =
+            [
+                ("[]", ""), ("[None]", "N"), ("[Some(1.5)]", "S1.5"),
+            ],
+            ["nested"] =
+            [
+                ("[]", ""), ("[[]]", "[]"), ("[[], []]", "[],[]"), ("List.Repeat([], 2)", "[],[]"),
+                ("[[None]]", "[N]"), ("[[Some(1)]]", "[S1]"), ("[[None, Some(2)]]", "[N,S2]"),
+            ],
+        };
+
+    /// <summary>The positions of a comparison of <c>l</c> and <c>r</c> with
+    /// the operator <c>op</c>. Each row runs with <c>n</c> = 0.</summary>
+    private static readonly Dictionary<string, Func<string, string, string, string>> ConstantPositions =
+        new(StringComparer.Ordinal)
+        {
+            ["return"] = (l, op, r) => $"return {l} {op} {r} && n == 0;",
+            ["if-branch"] = (l, op, r) => $"return if (n == 0) {{ {l} {op} {r} }} else {{ false }};",
+            ["walk"] = (l, op, r) => $"return [n].count(e => {l} {op} {r} && e == 0) == 1;",
+            ["if-operand"] = (l, op, r) => $"return (if (n == 0) {{ {l} }} else {{ [] }}) {op} {r};",
+            ["match-operand"] = (l, op, r) => $"return (match n {{\n    0 => {l}\n    _ => []\n  }}) {op} {r};",
+        };
+
+    public static TheoryData<string, string, string, string> ConstantPairs()
+    {
+        var data = new TheoryData<string, string, string, string>();
+        foreach (var (family, spellings) in ConstantFamilies)
+            foreach (var (left, _) in spellings)
+                foreach (var (right, _) in spellings)
+                    foreach (var position in ConstantPositions.Keys)
+                        data.Add(family, left, right, position);
+        return data;
+    }
+
+    [Fact]
+    public void TheConstantGrid_CrossesEveryAxis()
+    {
+        Assert.Equal([4, 4, 6, 3, 7], ConstantFamilies.Values.Select(family => family.Length));
+        Assert.Equal(5, ConstantPositions.Count);
+        Assert.Equal((16 + 16 + 36 + 9 + 49) * 5, ConstantPairs().Count);
+    }
+
+    [Theory]
+    [MemberData(nameof(ConstantPairs))]
+    public void TwoConstantLists_CompareAtTheJoinedType(string family, string left, string right, string position)
+    {
+        var values = ConstantFamilies[family].ToDictionary(entry => entry.List, entry => entry.Value, StringComparer.Ordinal);
+        var equal = values[left] == values[right];
+        string Row(string name, string op, bool expected) => $$"""
+            pure {{name}}(n: Integer): Boolean
+              verify "cell" { (0) == {{(expected ? "true" : "false")}} }
+              verify "wrong" { (0) == {{(expected ? "false" : "true")}} }
+            {
+              {{ConstantPositions[position](left, op, right)}}
+            }
+            """;
+        var module = $$"""
+            module Probe.ListSlot
+
+            {{Row("Equal", "==", equal)}}
+
+            {{Row("Unequal", "!=", !equal)}}
+            """;
+        Assert.Equal(
+            ["cell: Pass", "wrong: Fail", "cell: Pass", "wrong: Fail"],
+            RunRows([module], withActual: false));
+    }
+
+    /// <summary>
+    /// These pairs of lists whose element types do not join do not run (#1154).
+    /// A declared operand against <c>[None]</c> runs as the default instead
+    /// (<c>probes/1167-none-compared-with-a-non-option-runs-as-the-default</c>).
+    /// A declared operand gives its type and does not widen, so <c>[a] == [b]</c>
+    /// over an <c>Integer</c> and a <c>Decimal</c> does not join either, as
+    /// <c>a == b</c> is TRULIC2116. Analysis accepts each pair, and the host
+    /// refuses the emitted C#. Each pair runs in both orders.
     /// </summary>
     [Theory]
-    [InlineData("[None, Some(1)] == [None, Some(1)]", "true")]
-    [InlineData("[Some(1)] == [Some(1)]", "true")]
-    public void TwoConstantLiterals_Compare(string comparison, string expected)
+    [InlineData("[0]", "[None]", "TrulicList.Of<T>(params T[])")]
+    [InlineData("[None]", "[0]", "TrulicList.Of<T>(params T[])")]
+    [InlineData("[1]", "[Some(1)]", "TrulicEquality.AreEqual<T>(T?, T?)")]
+    [InlineData("[Some(1)]", "[1]", "TrulicEquality.AreEqual<T>(T?, T?)")]
+    [InlineData("[1]", "[1.5]", "TrulicEquality.AreEqual<T>(T?, T?)")]
+    [InlineData("[1.5]", "[1]", "TrulicEquality.AreEqual<T>(T?, T?)")]
+    [InlineData("[[1]]", "[[], [1.5]]", "TrulicList.Of<T>(params T[])")]
+    [InlineData("[[], [1.5]]", "[[1]]", "TrulicList.Of<T>(params T[])")]
+    [InlineData("[a]", "[b]", "TrulicEquality.AreEqual<T>(T?, T?)")]
+    [InlineData("[b]", "[a]", "TrulicEquality.AreEqual<T>(T?, T?)")]
+    public void TwoListsThatDoNotJoin_DoNotRun(string left, string right, string method)
     {
         var module = $$"""
             module Probe.ListSlot
 
-            pure F(n: Integer): Boolean
-              verify "row" { (0) == {{expected}} }
+            pure F(a: Integer, b: Decimal): Boolean
+              verify "row" { (1, 1.5) == false }
             {
-              return {{comparison}} && n == 0;
+              return {{left}} == {{right}};
             }
             """;
-        Assert.Equal(["row: Pass"], RunRows([module], withActual: false));
+        Assert.Equal(
+            [$"CS0411: The type arguments for method '{method}' cannot be inferred from the usage. Try specifying the type arguments explicitly."],
+            HostErrors([module]));
+    }
+
+    /// <summary>The scalar rule the list join follows: an <c>Integer</c>
+    /// constant and a <c>Decimal</c> constant do not compare.</summary>
+    [Fact]
+    public void AnIntegerAndADecimalConstant_DoNotCompare()
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module Probe.ListSlot
+
+            pure F(n: Integer): Boolean
+              verify "row" { (0) == false }
+            {
+              return 1 == 1.5 && n == 0;
+            }
+            """)]);
+        Assert.Equal(
+            ["TRULIC2116: `Integer == Decimal` is not an equality this language defines. An `Integer` and a `Decimal` are different declared types, and this language compares only identical ones. The numeric widenings apply where a value fills a slot, not at an equality. Bring both sides to one type first — a `let` takes an annotation — then compare."],
+            analysis.Diagnostics
+                .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+                .Select(d => $"{d.Code}: {d.Message}")
+                .ToList());
     }
 
     /// <summary>
@@ -414,7 +633,32 @@ public sealed class ListSlotElementGridTests
             RunRows([module], withActual: false));
     }
 
-    private static List<string> RunRows(IReadOnlyList<string> sources, bool withActual)
+    /// <summary>Each host error of a program that analysis accepts, as
+    /// <c>code: message</c>, sorted.</summary>
+    private static List<string> HostErrors(IReadOnlyList<string> sources)
+    {
+        var analysis = SemanticAnalyzer.Analyze([.. sources.Select(TrulicParser.Parse)]);
+        var errors = analysis.Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
+                        && d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.MissingHappyPathVerification)
+            .Select(d => $"{d.Code}: {d.Message}")
+            .ToList();
+        Assert.True(errors.Count == 0, "Analysis rejected the cell:\n" + string.Join("\n", errors));
+        var emitted = CodeGenPipeline
+            .EmitProject(analysis.Modules, [.. analysis.Modules.Select(m => m.Name + ".trulic")], config: null)
+            .ToList();
+        var compilation = CSharpCompilation.Create(
+            "ListSlotGrid_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        return [.. compilation.GetDiagnostics()
+            .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+            .Select(d => $"{d.Id}: {d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}")
+            .OrderBy(line => line, StringComparer.Ordinal)];
+    }
+
+    internal static List<string> RunRows(IReadOnlyList<string> sources, bool withActual)
     {
         var analysis = SemanticAnalyzer.Analyze([.. sources.Select(TrulicParser.Parse)]);
         var errors = analysis.Diagnostics

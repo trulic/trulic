@@ -658,7 +658,7 @@ public class RefusalCensusTests
         Assert.Equal(
             new[] { "Verify" },
             census.ReasonlessByClaim.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray());
-        Assert.Equal(15, census.ReasonlessByClaim["Verify"]);
+        Assert.Equal(16, census.ReasonlessByClaim["Verify"]);
     }
 
     /// <summary>

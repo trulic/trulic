@@ -46,8 +46,11 @@
 1149-arithmetic-over-a-type-parameter-entry-field
 1150-a-range-literal-inside-a-callback-over-an-entry-field
 1153-an-alias-named-like-a-local-shape-over-an-example-root
+1154-two-constant-lists-whose-element-types-do-not-join
+1164-a-parameter-in-a-construct-expectation
 1165-a-qualified-brace-form-read-as-the-imported-shape
 1165-a-qualified-brace-form-the-check-does-not-reach
+1167-none-compared-with-a-non-option-runs-as-the-default
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias
