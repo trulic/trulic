@@ -341,6 +341,10 @@ public static class ForeignVariantPatternAnalyzer
 
         foreach (var slot in slots)
         {
+            if (slot.Node is QualifiedIdentifierExpr ambiguous
+                && !binders.Contains(ambiguous.Parts[0])
+                && analysis.HasTwoExampleRoots(ambiguous.Parts))
+                continue;
             if (slot.Node is LiteralExpr literal)
             {
                 ReportLiteralOverAggregate(literal, slot, pattern, subjectExpr, where, diagnostics);

@@ -50,6 +50,8 @@
 1158-a-container-of-aliases-on-one-chain
 1159-a-list-literal-in-some-at-an-option-of-list-argument
 1164-a-parameter-in-a-construct-expectation
+1165-a-qualified-brace-form-read-as-the-imported-shape
+1165-a-qualified-brace-form-the-check-does-not-reach
 1167-none-compared-with-a-non-option-runs-as-the-default
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
@@ -205,8 +207,6 @@
 763-a-generic-parameter-does-not-poison-a-spelling
 763-a-named-variant-construction-is-unchecked
 763-a-projection-handler-with-update
-763-a-qualified-brace-form-read-as-the-imported-shape
-763-a-qualified-brace-form-the-check-does-not-reach
 763-a-record-spelling-a-variant-also-claims
 763-a-subject-typed-by-an-imported-field
 763-a-transition-entry-does-not-poison-a-spelling

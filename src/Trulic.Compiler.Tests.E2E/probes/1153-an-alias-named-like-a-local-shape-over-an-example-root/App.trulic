@@ -5,8 +5,10 @@ import Probe.Lib as Wrap
 rationale {
   `Wrap.Holder.Sample.S` has two readings: the local shape `Wrap` with its
   example `Holder`, and the alias `Wrap` with the imported `Holder.Sample`.
-  Analysis takes the bare reading (an `Integer`), and the emitter takes the
-  alias reading (a `String`), so the host refuses the return (#1153).
+  Analysis took the bare reading (an `Integer`), and the emitter took the
+  alias reading (a `String`), so the host refused the return (CS0029).
+  `ModuleAnalysis.ExampleRoot` gives no reading, and `TRULIC2130` refuses
+  the path (#1153).
 }
 
 shape Inner {

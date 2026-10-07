@@ -635,6 +635,12 @@ internal static class GateProvenanceAudit
                         ["Entry"] = "a map's entry is a type no declaration can write (§3.12); "
                             + "CallbackElementGridTests crosses members on one",
                     })),
+            ["ExampleRootAmbiguityTests"] = new(
+                StatedUnowned, "TheCells_AreEverySpellingNamesakeAndPosition",
+                "the spelling axis is ImportBindings.QualifiersOf of one import; the namesake, "
+                + "position and binder axes are hand-kept, and the class states that a new way to "
+                + "declare a reading, a new position or a new binder kind is not crossed until an "
+                + "axis names it"),
             ["ListSlotElementGridTests"] = new(
                 StatedUnowned, "TheGrid_CrossesEveryAxis",
                 "the numeric element types come from HostMappedScalarNames filtered by "

@@ -2,7 +2,7 @@ module Probe.R2
 
 import Test.LibR as Signal { Ready }
 
-// The mirror of `probes/763-a-qualified-brace-form-read-as-the-imported-shape`,
+// The mirror of `probes/1165-a-qualified-brace-form-read-as-the-imported-shape`,
 // with the two owners' payload types swapped. The record door reads the
 // IMPORTED SHAPE's `Amount: Decimal` and stays quiet; the emitter lowers the
 // LOCAL union's variant — `compile emit` gives
@@ -19,7 +19,7 @@ import Test.LibR as Signal { Ready }
 // whole spelling, which is #733's keying — filed as a hazard with no
 // demonstrated symptom, and this is one.
 //
-// Same at b36f4b9, 9c72306 and 80d6eac; no `CodeGen/` file is involved. #763.
+// Same at b36f4b9, 9c72306 and 80d6eac; no `CodeGen/` file is involved. #1165.
 
 union Signal {
   Idle
