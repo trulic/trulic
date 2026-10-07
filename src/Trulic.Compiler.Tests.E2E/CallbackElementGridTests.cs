@@ -135,7 +135,8 @@ public sealed class CallbackElementGridTests
                 // not ask for a proof that it is not zero.
                 ["divide"] = new("(e / e) == e", true, [DiagnosticCodes.UndefinedScalarArithmetic], null),
                 ["keys"] = new("e.keys.length > 0", true, [DiagnosticCodes.IntrinsicMemberReceiver], null),
-                ["Nope"] = new("e.Nope > 0", true, [DiagnosticCodes.UndeclaredMember], null),
+                // An entry carries only `Key` and `Value` (#1143).
+                ["Nope"] = new("e.Nope > 0", true, [DiagnosticCodes.IntrinsicMemberReceiver], null),
                 // An intrinsic the entry's field does not carry, in both
                 // spellings (#1133).
                 ["Value-length"] = new("e.Value.length > 0", true, [DiagnosticCodes.IntrinsicMemberReceiver], null),

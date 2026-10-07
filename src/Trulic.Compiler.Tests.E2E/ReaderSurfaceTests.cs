@@ -68,6 +68,12 @@ public class ReaderSurfaceTests
     private static readonly IReadOnlyDictionary<string, string> UnpinnedReaders =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["AliasElementMixingGridTests"] =
+                "a test class, and its form table is a GRID rather than a disposition: a spelling "
+                + "beside the READING of the operand, which reads as a category with a sentence. "
+                + "Its members are its own tests, and the grid is crossed against the bare "
+                + "comparison as an oracle and run in the host; a member pin is the wrong "
+                + "instrument here, as for SelfReceiverMemberAgreementTests",
             ["DraftProofJob"] =
                 "sixty-odd members, each needing the tests that pin what it understands and what "
                 + "it refuses named by hand. WorkflowDraftGateTests crosses the reader's "

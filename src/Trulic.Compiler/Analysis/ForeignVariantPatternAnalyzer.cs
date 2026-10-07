@@ -412,6 +412,8 @@ public static class ForeignVariantPatternAnalyzer
     {
         if (slot.Subject is not { Identity: { HasVariants: false, TerminalTypeName: { } type }, Terminal: TerminalKind.Aggregate } typed)
             return;
+        // A declaration that takes a built-in name is already TRULIC2003.
+        if (SymbolTable.AllBuiltInTypeNames(includeErrorTypes: true).Contains(type, StringComparer.Ordinal)) return;
         var atTopLevel = ReferenceEquals(slot.Node, pattern);
         if (RemedyFor(type, typed.Terminal, atTopLevel) is not { } remedy) return;
         var position = atTopLevel
@@ -423,7 +425,7 @@ public static class ForeignVariantPatternAnalyzer
             : ($"has type '{type}'", $"a value of type '{type}'");
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.LiteralPatternTypeMismatch,
-            $"Pattern '{literal.RawValue}' is {(literal.Kind is LiteralKind.Integer ? "an" : "a")} {literal.Kind} literal, and {position} {subjectType}, "
+            $"Pattern '{literal.RawValue}' is {ScalarSlotFit.ArticleFor(literal.Kind.ToString()) ?? "a"} {literal.Kind} literal, and {position} {subjectType}, "
             + $"which no literal spells, so the {(where == Site.MatchArm ? "arm" : "row")} can never match. "
             + $"A pattern over {over} is {remedy}; compare with a value in an `if` instead.",
             DiagnosticSeverity.Error,
