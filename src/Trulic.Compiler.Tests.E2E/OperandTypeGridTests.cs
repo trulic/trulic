@@ -1181,6 +1181,13 @@ public class OperandTypeGridTests
             + "slot the member table states rather than a declaration",
             nameof(BytesReceiverGridTests)),
 
+        // An `Option` payload one layer down (#1147): a `Some` of a constant
+        // and a `with` update are slots of an `Option` type, which this
+        // scalar grid does not cross.
+        ["SomeExpr"] = new("a `Some` of a constant at an `Option` slot, judged by its payload",
+            nameof(OptionTypingGridTests)),
+        ["WithExpr"] = new("a `with` update of an aggregate's field", nameof(OptionTypingGridTests)),
+
         ["FunctionDecl"] = new("a declaration, not a slot", CoveredBy: null),
         ["IdentifierExpr"] = new("a name, not a slot", CoveredBy: null),
         ["QualifiedIdentifierExpr"] = new("a name, not a slot", CoveredBy: null),

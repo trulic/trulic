@@ -217,12 +217,25 @@ public sealed class OrderabilityAnalyzerTests
         Assert.Equal(3, diagnostic.Location.Line);
     }
 
+    /// <summary>An <c>Option</c> of a payload that orders takes the relational
+    /// operators (#1148); its siblings above do not.</summary>
+    [Fact]
+    public void RelationalOperand_AcceptsAnOptionOfAnOrderablePayload()
+    {
+        var diagnostics = Analyze("""
+            module Test.Relation
+            pure Less(a: Option<Integer>, b: Option<Integer>): Boolean { return a < b; }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.NonScalarRelationalOperand);
+    }
+
     [Theory]
     [InlineData("ShapeKey", "shape ShapeKey { Value: Integer }")]
     [InlineData("UnionKey", "union UnionKey { A\n  B(Value: Integer) }")]
     [InlineData("EntityKey", "entity EntityKey(Id) { Id: Integer }")]
     [InlineData("List<Integer>", "")]
-    [InlineData("Option<Integer>", "")]
+    [InlineData("Option<Bytes>", "")]
     [InlineData("Map<String, Integer>", "")]
     [InlineData("Result<Integer, String>", "")]
     public void RelationalOperandMatrix_RejectsEveryNonScalarFamily(

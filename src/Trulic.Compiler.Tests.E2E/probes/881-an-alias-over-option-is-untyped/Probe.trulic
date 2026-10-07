@@ -6,6 +6,10 @@ module Probe
 // found and the binder goes untyped.
 //
 // The other negative side of the same discriminator. Tracked as #881.
+//
+// Since #1146 the subject unwraps to the Option, so the arms compile. The
+// untyped `v` leaves the inner match untyped, so the outer match is not known
+// to be over a Boolean, and its fallback arm is unreachable (CS8510).
 type MaybeFlag: Option<Boolean>
 
 pure Pick(v: Boolean, o: MaybeFlag): Integer

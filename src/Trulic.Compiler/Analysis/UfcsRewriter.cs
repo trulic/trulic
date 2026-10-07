@@ -1648,7 +1648,16 @@ internal static class UfcsRewriter
                           && ResolvesToBoolean(subjectType, subjectAlias.Entry),
                     Subject = MaybeUnwrapMatchSubject(
                         match, subject, subjectType, subjectAlias.Entry,
-                        subjectResolution?.AliasHops, domain, arms),
+                        subjectResolution?.AliasHops, domain, arms,
+                        optionAliasHops: subjectResolution is
+                        {
+                            AliasHops: > 0 and var optionHops,
+                            Base.Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
+                        }
+                            ? optionHops
+                            : subjectAlias.Entry is { UltimateBase.Name: "Option" } optionEntry
+                                ? optionEntry.Depth
+                                : 0),
                     Arms = arms,
                 };
             }
@@ -2764,7 +2773,7 @@ internal static class UfcsRewriter
         {
             Assignments = ctor.Assignments
                 .Select(a => a.Path.Count == 1
-                             && (a.Value is ConstructExpr or CallExpr or SomeExpr or QualifiedIdentifierExpr
+                             && (a.Value is ConstructExpr or CallExpr or SomeExpr or NoneExpr or QualifiedIdentifierExpr
                                  || PatternNeedsPrimitiveSubject(a.Value))
                              && analysis.MemberTypeOf(aggregate, a.Path[0]) is { } fieldType
                     ? a with { Value = QualifySubPattern(a.Value, fieldType) }
@@ -2844,7 +2853,7 @@ internal static class UfcsRewriter
     {
         if (fieldType is null || _moduleAnalysis is null)
             return subPattern;
-        return subPattern is ConstructExpr or CallExpr or SomeExpr or QualifiedIdentifierExpr
+        return subPattern is ConstructExpr or CallExpr or SomeExpr or NoneExpr or QualifiedIdentifierExpr
                && _moduleAnalysis.BindType(fieldType) is { } bound
             ? QualifySubPattern(subPattern, bound)
             : subPattern;
@@ -2861,7 +2870,7 @@ internal static class UfcsRewriter
                     Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
                     TypeArguments.Count: 1,
                 }
-                && (some.Value is ConstructExpr or CallExpr or SomeExpr or QualifiedIdentifierExpr
+                && (some.Value is ConstructExpr or CallExpr or SomeExpr or NoneExpr or QualifiedIdentifierExpr
                     || PatternNeedsPrimitiveSubject(some.Value)) =>
                 some with { Value = QualifySubPattern(some.Value, resolved.Base.TypeArguments[0]) },
             ConstructExpr ctor when ResolveVariantDomain(resolved) is null =>
@@ -2874,12 +2883,13 @@ internal static class UfcsRewriter
         // C# path writes it; analysis reads the payload as the author wrote it.
         if (!_csharpEmissionPath)
             return qualified;
+        var overOption = resolved.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" };
         for (var i = resolved.AliasPath.Count - 2; i >= 0; i--)
         {
             qualified = new ConstructExpr(
                 resolved.AliasPath[i].Type,
                 [new FieldAssignment(["Value"], qualified, subPattern.Location)],
-                subPattern.Location) { End = subPattern.End };
+                subPattern.Location) { End = subPattern.End, OptionAliasWrap = overOption };
         }
         return qualified;
     }
@@ -3146,7 +3156,7 @@ internal static class UfcsRewriter
 
     /// <summary>
     /// Adds the alias <c>.Value</c> unwraps an already-lowered match subject
-    /// needs for its arms' patterns to apply, in the two cases the emitted C#
+    /// needs for its arms' patterns to apply, in the three cases the emitted C#
     /// needs them:
     /// <list type="bullet">
     ///   <item>any arm uses a comparison or literal pattern (#289) — C# permits
@@ -3159,8 +3169,11 @@ internal static class UfcsRewriter
     ///   implicit conversion — so an unwrapped subject produced CS8121 for a
     ///   positional arm, CS9135 for a qualified one, and (with the pattern left
     ///   bare for want of a resolved union) CS0103 for a nullary one.</item>
+    ///   <item>the subject is an alias over an <c>Option</c> and an arm is a
+    ///   <c>Some</c> or <c>None</c> pattern (#1146), which tests the
+    ///   <c>Option</c> the record wraps.</item>
     /// </list>
-    /// The two are disjoint: an alias whose chain ends in a union carries no
+    /// The first two are disjoint: an alias whose chain ends in a union carries no
     /// primitive to compare against, and one ending in a primitive names no
     /// variants. <paramref name="qualifiedArms"/> are the arms AFTER
     /// qualification, so "an arm names a variant" is read off the rewritten
@@ -3178,10 +3191,16 @@ internal static class UfcsRewriter
         AliasEntry? subjectAlias,
         int? ownedAliasHops,
         VariantSubjectDomain? domain,
-        IReadOnlyList<MatchArm> qualifiedArms)
+        IReadOnlyList<MatchArm> qualifiedArms,
+        int optionAliasHops)
     {
         if (!_codeGenPath)
             return loweredSubject;
+
+        // An alias over an `Option` emits as a record wrapping the `Option`, and
+        // a `Some` or `None` pattern tests the `Option` itself (#1146).
+        if (optionAliasHops > 0 && qualifiedArms.Any(a => a.Pattern is SomeExpr or NoneExpr))
+            return UnwrapAlias(loweredSubject, optionAliasHops, match.Subject.Location);
 
         if (domain is { AliasHops: > 0 } aliased
             && qualifiedArms.Any(a => NamesVariantOf(a.Pattern, aliased)))

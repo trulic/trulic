@@ -54,17 +54,22 @@ public static class ComparisonOperatorAnalyzer
 
         foreach (var fn in module.Declarations.OfType<FunctionDecl>())
         {
-            var success = ExternContracts.GetSuccessType(fn).Name;
+            var successType = ExternContracts.GetSuccessType(fn);
+            var success = successType.Name;
 
             foreach (var block in fn.VerifyBlocks)
-                CheckRows(block.Assertions, ClaimRowComparison.Scope(success, [], fn, null), analysis, diagnostics);
+                CheckRows(
+                    block.Assertions, ClaimRowComparison.Scope(success, [], fn, null),
+                    ClaimRowComparison.Types(successType, [], fn, null), analysis, diagnostics);
             foreach (var block in fn.ProofBlocks)
                 CheckRows(
                     block.Assertions, ClaimRowComparison.Scope(success, block.Bindings, fn, ClaimKind.Proof),
+                    ClaimRowComparison.Types(successType, block.Bindings, fn, ClaimKind.Proof),
                     analysis, diagnostics);
             foreach (var block in fn.ConjectureBlocks)
                 CheckRows(
                     block.Assertions, ClaimRowComparison.Scope(success, block.Bindings, fn, ClaimKind.Conjecture),
+                    ClaimRowComparison.Types(successType, block.Bindings, fn, ClaimKind.Conjecture),
                     analysis, diagnostics);
         }
 
@@ -74,6 +79,7 @@ public static class ComparisonOperatorAnalyzer
     private static void CheckRows(
         IReadOnlyList<VerifyAssertion> assertions,
         IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
@@ -86,7 +92,7 @@ public static class ComparisonOperatorAnalyzer
 
             TemporalArithmeticAnalyzer.CheckBinary(comparison, scope, analysis, diagnostics);
             ScalarArithmeticAnalyzer.CheckBinary(comparison, scope, analysis, diagnostics);
-            OrderabilityAnalyzer.CheckRelation(comparison, scope, analysis, diagnostics);
+            OrderabilityAnalyzer.CheckRelation(comparison, scope, types, analysis, diagnostics);
         }
     }
 
