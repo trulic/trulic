@@ -19,8 +19,9 @@ pure FirstIsZero(d: Bytes): Boolean
 
 /// The same payload in a row INPUT and expectation over an alias element:
 /// `Option<Age>` takes `Option.Some<Age>((Age)(0))`, not an `Option<int>`
-/// (CS1503). A body comparison over an alias element is refused instead
-/// (TRULIC2094), as `a == 0` over an `Age` is.
+/// (CS1503). A body comparison over an alias element takes the alias the
+/// same way; over an alias that carries a `check` it is refused instead
+/// (TRULIC2094), as `a == 0` over the alias is.
 pure Pass(o: Option<Age>): Option<Age>
   verify "zero" {
     (Some(0)) == Some(0)
