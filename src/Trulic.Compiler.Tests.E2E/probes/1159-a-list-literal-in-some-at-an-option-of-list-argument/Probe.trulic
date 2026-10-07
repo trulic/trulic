@@ -1,0 +1,27 @@
+module Probe.App
+
+rationale {
+  A list literal takes the element type of its slot (#1132), but not inside a
+  `Some(…)` at a call argument. `Take(Some([1.5]))` at an
+  `Option<List<Price>>` parameter lowers the literal as a `List<Decimal>`, and
+  the host refuses the argument (CS1503). Found in the work on #1151; tracked in
+  #1159.
+}
+
+type Price: Decimal
+
+pure Take(xn: Option<List<Price>>): Boolean
+  verify "takes none" {
+    (None) == true
+  }
+{
+  return true;
+}
+
+pure Run(): Boolean
+  verify "runs" {
+    () == true
+  }
+{
+  return Take(Some([1.5]));
+}

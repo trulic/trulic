@@ -205,9 +205,10 @@ public sealed class EntryFieldRuleGridTests
         // A table over a receiver with no declared type yields no VC, which
         // is the safe direction; typing it moves VCs and their fingerprints.
         ["DecisionTableGenerator"] = "proof tier: the table declines",
-        // The range rule does not walk into a callback, so a list element
-        // misses it too (#1150, probes/1150-a-range-literal-inside-a-callback-over-an-entry-field).
-        ["IntegerRangeAnalyzer"] = "does not walk into a callback (#1150)",
+        // The range rule judges a `check` clause, and its code is a warning,
+        // which this grid does not read. IntegerRangeAnalyzerTests holds an
+        // entry field and an element in each callback position (#1150).
+        ["IntegerRangeAnalyzer"] = "a warning on a check clause; IntegerRangeAnalyzerTests holds the callbacks",
         // A match subject's domain is read from its bound type first; the
         // name is the flat-scope fallback. ForeignVariantPatternAnalyzer's
         // template crosses a match subject.
@@ -234,6 +235,9 @@ public sealed class EntryFieldRuleGridTests
                 "return match m.max(kv => kv.Key) {\n    Some(e) => T\n    None => false\n  };"),
             // A receiver with no declared type that is no entry field.
             "conditional" => ($"probe: {type}", "(if (true) { probe } else { probe })", literal, "return T;"),
+            // The whole entry, which is no value of the field's type (#1143).
+            "entry" => ($"m: Map<String, {type}>", "kv", $"Map<String, {type}> {{ \"a\": {literal} }}",
+                "return m.any(kv => T);"),
             _ => throw new ArgumentOutOfRangeException(nameof(receiver), receiver),
         };
     }
@@ -299,7 +303,7 @@ public sealed class EntryFieldRuleGridTests
         // The cause of #1136 is the name-keyed declared reading, so a reader
         // of either the base or the declared name is in the population.
         var call = new Regex(
-            @"\b(ExpressionTypes\.)?(BaseTypeOf|OperandBaseTypes|ArithmeticOperands?|TargetTypedLiteralOperand"
+            @"\b(ExpressionTypes\.)?(BaseTypeOf|BaseOrAggregateName|OperandBaseTypes|ArithmeticOperands?|TargetTypedLiteralOperand"
             + @"|ResolveDeclaredType|TypeNameOf)\(",
             RegexOptions.CultureInvariant);
         var readers = new[] { "Trulic.Compiler", "Trulic.Verification", "Trulic.Lsp", "Trulic.Cli" }
@@ -408,6 +412,157 @@ public sealed class EntryFieldRuleGridTests
         "with-variant TRULIC2099: Value 'Red' is a variant of 'Color', not of 'Status' — the declared "
             + "union of field 'St' of 'Pt'. The value can never be a 'Status'; use a variant of 'Status'.",
     ];
+
+    public static TheoryData<string> WholeEntryCells()
+    {
+        var data = new TheoryData<string>();
+        foreach (var template in Templates.Keys.Order(StringComparer.Ordinal))
+            data.Add(template);
+        return data;
+    }
+
+    /// <summary>
+    /// The whole entry <c>kv</c> as the receiver of each template (#1143). An
+    /// entry is no value of the field's type, so every template is refused in
+    /// Trulic vocabulary, and no cell reaches the host. Each cell pins its
+    /// whole errors.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(WholeEntryCells))]
+    public void AWholeEntry_IsRefusedInTrulicVocabulary(string name)
+    {
+        var source = Source("WholeEntry", "entry", Templates[name]);
+        var actual = string.Join(" | ", SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
+                        && d.Code != DiagnosticCodes.MissingHappyPathVerification)
+            .Select(d => $"{d.Code}: {d.Message}")
+            .Order(StringComparer.Ordinal));
+        Assert.True(WholeEntryRefusals.TryGetValue(name, out var expected) && expected == actual,
+            $"`{Templates[name].Expression}` over a whole entry gives\n[\"{name}\"] = \"{actual}\",\n{source}");
+    }
+
+    [Fact]
+    public void EveryTemplate_HasAWholeEntryPin() =>
+        Assert.Equal(Templates.Keys.Order(StringComparer.Ordinal), WholeEntryRefusals.Keys.Order(StringComparer.Ordinal));
+
+    private static readonly Dictionary<string, string> WholeEntryRefusals = new(StringComparer.Ordinal)
+    {
+        ["alias-mix-argument"] =
+            "TRULIC2115: an entry of a `Map<String, Price>` cannot fill the `Money` slot required here by "
+            + "parameter 'x' of function 'Spend': an entry of a `Map<String, Price>` is not a value of type "
+            + "`Money`, and this language defines no conversion between them.",
+        ["alias-mix-decimal"] =
+            "TRULIC2116: `==` over an entry of a `Map<String, Price>` and a `Decimal` is not an equality "
+            + "this language defines. An entry of a `Map<String, Price>` is not a `Decimal`, and this "
+            + "language defines no conversion between them.",
+        ["alias-mix-equality"] =
+            "TRULIC2116: `==` over an entry of a `Map<String, Price>` and a value of type `Money` is not an "
+            + "equality this language defines. An entry of a `Map<String, Price>` is not a value of type "
+            + "`Money`, and this language defines no conversion between them.",
+        ["binder-in-Date"] =
+            "TRULIC2111: `.in` is defined on an `Instant`, and `kv` is an entry of a `Map<String, "
+            + "Instant>`. A `Date`, a `Time` and a `DateTime` carry no zone already, so they need no "
+            + "projection. | TRULIC2123: Member 'Date' is not declared for this value",
+        ["binder-plusClamping-Month"] =
+            "TRULIC2111: `.plusClamping` is defined on a `Date` and a `DateTime`, and `kv` is an entry of a "
+            + "`Map<String, Date>`. | TRULIC2123: Member 'Month' is not declared for this value",
+        ["bytes-member"] =
+            "TRULIC2122: 'take' is not a member of an entry of a 'Map<String, Bytes>'. An entry carries no "
+            + "intrinsic member; every value carries 'text'.",
+        ["equality"] =
+            "TRULIC2116: `==` over an entry of a `Map<String, String>` and an `Integer` is not an equality "
+            + "this language defines. An entry of a `Map<String, String>` is not an `Integer`, and this "
+            + "language defines no conversion between them.",
+        ["foreign-variant"] =
+            "TRULIC2131: Pattern 'Color.Red' is not a variant of the match subject 'kv', which is an entry "
+            + "of a 'Map<String, Status>' and has no variants. A pattern over an entry is only `_`; compare "
+            + "with a value in an `if` instead.",
+        ["literal-date"] =
+            "TRULIC2116: `==` over an entry of a `Map<String, Date>` and a `String` is not an equality this "
+            + "language defines. An entry of a `Map<String, Date>` is not a `String`, and this language "
+            + "defines no conversion between them.",
+        ["literal-decimal"] =
+            "TRULIC2126: `>` requires scalar operands. An entry of a `Map<String, Decimal>` and `Integer` "
+            + "are not a scalar pair.",
+        ["member-rule-argument"] =
+            "TRULIC2113: `.in` takes a `Zone`, and `kv` is an entry of a `Map<String, Integer>`.",
+        ["member-rule-receiver"] =
+            "TRULIC2111: `.in` is defined on an `Instant`, and `kv` is an entry of a `Map<String, Date>`. A "
+            + "`Date`, a `Time` and a `DateTime` carry no zone already, so they need no projection.",
+        ["members-Year"] =
+            "TRULIC2122: 'Year' is not a member of an entry of a 'Map<String, Date>'. An entry carries only "
+            + "'Key' and 'Value', and every value carries 'text'.",
+        ["members-daysUntil"] =
+            "TRULIC2111: `.daysUntil` is defined on a `Date`, and `kv` is an entry of a `Map<String, "
+            + "Date>`. Two calendar days count the days between them. Subtract two `Instant` values for the "
+            + "window between them.",
+        ["members-plusClamping-text"] =
+            "TRULIC2111: `.plusClamping` is defined on a `Date` and a `DateTime`, and `kv` is an entry of a "
+            + "`Map<String, Date>`.",
+        ["members-startOfMonth"] =
+            "TRULIC2122: 'startOfMonth' is not a member of an entry of a 'Map<String, Date>'. An entry "
+            + "carries only 'Key' and 'Value', and every value carries 'text'.",
+        ["narrowing"] =
+            "TRULIC2115: an entry of a `Map<String, Integer>` cannot fill the `Int32` slot required here by "
+            + "parameter 'n' of function 'Narrow': an entry of a `Map<String, Integer>` is not an `Int32`, "
+            + "and this language defines no conversion between them.",
+        ["receiver-rule"] =
+            "TRULIC2122: 'keys' is not a member of an entry of a 'Map<String, Integer>'. An entry carries "
+            + "no intrinsic member; every value carries 'text'.",
+        ["rejection-plus"] =
+            "TRULIC2111: `.plus` is defined on a `Date` and a `DateTime`, and `kv` is an entry of a "
+            + "`Map<String, Date>`.",
+        ["render"] =
+            "TRULIC2106: `+` over a `String` and an entry of a `Map<String, Integer>` renders it with a "
+            + "format the domain never chose. The emitted concatenation calls the host's `ToString()` under "
+            + "the ambient culture, so one value produces different text on different machines. Concatenate "
+            + "`String` with `String`, and state the format where the text is built.",
+        ["render-clean"] =
+            "TRULIC2106: `+` over a `String` and an entry of a `Map<String, String>` renders it with a "
+            + "format the domain never chose. The emitted concatenation calls the host's `ToString()` under "
+            + "the ambient culture, so one value produces different text on different machines. Concatenate "
+            + "`String` with `String`, and state the format where the text is built.",
+        ["scalar-clean"] =
+            "TRULIC2117: `+` over an entry of a `Map<String, Integer>` and an `Integer` is not an operation "
+            + "this language defines. `+` takes scalar operands, and an entry of a `Map<String, Integer>` is "
+            + "not one.",
+        ["scalar-negate"] =
+            "TRULIC2117: `-` over an entry of a `Map<String, Boolean>` is not an operation this language "
+            + "defines. `-` takes a scalar operand, and an entry of a `Map<String, Boolean>` is not one.",
+        ["scalar-order"] =
+            "TRULIC2126: `<` requires scalar operands. An entry of a `Map<String, Boolean>` and `Integer` "
+            + "are not a scalar pair.",
+        ["scalar-plus"] =
+            "TRULIC2117: `+` over an entry of a `Map<String, Boolean>` and an `Integer` is not an operation "
+            + "this language defines. `+` takes scalar operands, and an entry of a `Map<String, Boolean>` is "
+            + "not one.",
+        ["scaling"] =
+            "TRULIC2116: `Integer == Duration` is not an equality this language defines. An `Integer` and a "
+            + "`Duration` denote different things, and this language defines no conversion between them. | "
+            + "TRULIC2117: `*` over an entry of a `Map<String, Duration>` and an `Integer` is not an "
+            + "operation this language defines. `*` takes scalar operands, and an entry of a `Map<String, "
+            + "Duration>` is not one.",
+        ["string-order"] =
+            "TRULIC2126: `<` requires scalar operands. An entry of a `Map<String, String>` and `String` are "
+            + "not a scalar pair.",
+        ["temporal-clean"] =
+            "TRULIC2107: `+` over an entry of a `Map<String, Instant>` and a `Duration` is not an operation "
+            + "this language defines. The defined operations are `Instant + Duration`, `Instant - Duration`, "
+            + "`Duration + Duration`, `Duration - Duration`, `Instant - Instant` and `Duration * Integer`. | "
+            + "TRULIC2107: `>` over a `Duration` and an entry of a `Map<String, Instant>` is not an operation "
+            + "this language defines. A `Duration` and an entry of a `Map<String, Instant>` are not on one "
+            + "scale. Compare two `Duration` values.",
+        ["temporal-negate"] =
+            "TRULIC2117: `-` over an entry of a `Map<String, Duration>` is not an operation this language "
+            + "defines. `-` takes a scalar operand, and an entry of a `Map<String, Duration>` is not one.",
+        ["temporal-plus"] =
+            "TRULIC2117: `+` over an entry of a `Map<String, Instant>` and an `Integer` is not an operation "
+            + "this language defines. `+` takes scalar operands, and an entry of a `Map<String, Instant>` is "
+            + "not one.",
+        ["with-variant"] =
+            "TRULIC2122: 'St' is not a member of an entry of a 'Map<String, Pt>'. An entry carries only 'Key' "
+            + "and 'Value', and every value carries 'text'.",
+    };
 
     /// <summary>
     /// The base of an entry field comes from its bound type, not from its name

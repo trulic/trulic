@@ -679,7 +679,8 @@ public sealed class BytesReceiverGridTests
                 """),
             ["ListExpr"] = new("not-a-byte-string",
                 "a list literal is target-typed into a `Bytes` SLOT, and a receiver position "
-                + "gives it no target, so the receiver is a list.",
+                + "gives it no target, so the receiver is a list. The `List<Byte>` result fills "
+                + "no `Bytes` slot (#1143).",
                 """
                 module Probe.KindList
 
@@ -688,7 +689,11 @@ public sealed class BytesReceiverGridTests
                 {
                   return [0x00, 0xff].take(1);
                 }
-                """),
+                """,
+                Refusal: (DiagnosticCodes.ScalarSlotTypeMismatch,
+                    "a value of type `List<Byte>` cannot fill the `Bytes` slot required here: a value of "
+                    + "type `List<Byte>` is not a `Bytes`, and this language defines no conversion "
+                    + "between them.")),
             ["SomeExpr"] = new("not-a-byte-string",
                 "an `Option` around a byte string is an `Option`, and the members it carries "
                 + "are the option's; the payload reaches this rule through an arm binding.",

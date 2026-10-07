@@ -1,0 +1,2 @@
+status: invariant-violation CS0411
+issue: #1158

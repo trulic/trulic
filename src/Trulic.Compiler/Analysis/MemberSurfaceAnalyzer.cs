@@ -30,6 +30,18 @@ internal static class MemberSurfaceAnalyzer
                     site, module, symbols, analysis, emitContext, temporalMembers,
                     builtInNamesOwnedInCSharp, importedTypesByQualifier);
                 if (refusal is null) continue;
+                // A whole map entry carries only its two fields; the message
+                // describes it as the receiver rule does (#1143).
+                if (EntryReceiver(site, refusal.Value.Member, analysis) is { } entry)
+                {
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.IntrinsicMemberReceiver,
+                        $"'{refusal.Value.Member}' is not a member of {entry}. An entry carries only "
+                        + "'Key' and 'Value', and every value carries 'text'.",
+                        DiagnosticSeverity.Error,
+                        refusal.Value.Location));
+                    continue;
+                }
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.UndeclaredMember,
                     $"Member '{refusal.Value.Member}' is not declared for this value",
@@ -38,6 +50,29 @@ internal static class MemberSurfaceAnalyzer
             }
         }
         return diagnostics;
+    }
+
+    /// <summary>The words for the receiver of the refused
+    /// <paramref name="member"/> when it is a whole map entry, or null.</summary>
+    private static string? EntryReceiver(BoundSite site, string member, ModuleAnalysis analysis)
+    {
+        var target = site.Node is CallExpr call ? call.Target : site.Node;
+        AstNode? receiver = target switch
+        {
+            MemberAccessExpr access when access.MemberName == member => access.Object,
+            QualifiedIdentifierExpr path when path.Parts.Skip(1).ToList().IndexOf(member) is var at and >= 0 =>
+                at == 0
+                    ? new IdentifierExpr(path.Parts[0], path.Location)
+                    : new QualifiedIdentifierExpr([.. path.Parts.Take(at + 1)], path.Location),
+            _ => null,
+        };
+        return receiver is not null
+            && ExpressionTypes.ResolveBoundType(
+                receiver, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is { } bound
+            && analysis.ResolveBaseType(bound)?.Base is { } resolved
+            && MapEntry.Is(resolved)
+                ? MapEntry.Describe(resolved, '\'')
+                : null;
     }
 
     private static bool IsCandidate(AstNode node) => node is

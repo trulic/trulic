@@ -11,7 +11,7 @@ ExpressionEmitter.AlwaysExits
       via MatchArmSubsumption.FullyCoveredVariant
       via MatchArmSubsumption.LiveArms
       via MatchArmSubsumption.LiveArmsUnder
-      reached by BuiltInConstructorAnalyzer BytesConstructorAnalyzer ComparisonOperatorAnalyzer ComplexityAnalyzer DivisionGuardAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RejectionRowAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer
+      reached by AliasMixingAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer ComparisonOperatorAnalyzer ComplexityAnalyzer DivisionGuardAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RejectionRowAnalyzer ScalarEqualityAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer
 
 ExpressionEmitter.Emit
     BinaryExpr MemberAccessExpr QualifiedIdentifierExpr
@@ -53,7 +53,7 @@ SiblingCallQualifier.Rewrite
 # outside    — reaches no member of any class; the reason is in
 #              AnalyzersOutsideEveryClass
 AliasCycleAnalyzer — outside
-AliasMixingAnalyzer — converged
+AliasMixingAnalyzer — rows: 1
 BoundaryParserTypeAnalyzer — rows: 1
 BuiltInConstructorAnalyzer — rows: 4
 BytesConstructorAnalyzer — rows: 4
@@ -88,7 +88,7 @@ RecursiveValueLayoutAnalyzer — outside
 RejectionRowAnalyzer — rows: 1
 ReservedVariantNameAnalyzer — outside
 ScalarArithmeticAnalyzer — converged
-ScalarEqualityAnalyzer — converged
+ScalarEqualityAnalyzer — rows: 1
 ScalarLiteralSpellingAnalyzer — converged
 SemanticAnalyzer — converged
 SubjectKeywordAnalyzer — outside

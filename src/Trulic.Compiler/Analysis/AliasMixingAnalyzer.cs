@@ -76,6 +76,20 @@ public static class AliasMixingAnalyzer
     /// for a non-alias operand, is its primitive base — is <c>TRULIC2094</c>.
     /// An alias against an UNRELATED non-alias type is left to the future full
     /// type checker: it is a plain type error, not an alias-coercion hazard.
+    /// <para>
+    /// The lattice also judges the elements of a built-in container, at any
+    /// depth (#1151): the element of a <c>List</c>, the payload of an
+    /// <c>Option</c>, and the key and value of a <c>Map</c>.
+    /// <c>List&lt;Price&gt; == List&lt;Money&gt;</c> is <c>TRULIC2093</c>, as
+    /// <c>Price == Money</c> is. An alias over a container is read through its
+    /// base, after its own name is judged. A list literal,
+    /// <c>List.Repeat(…)</c> and a <c>Some(…)</c> take the type of the other
+    /// operand, alias and all (#1104, #1140). Against a declared operand, each
+    /// element they hold directly is converted to the declared element type
+    /// (<see cref="JudgeConversion"/>). A declared container they hold is not
+    /// converted, so its elements compare as declared operands do, and so do
+    /// the elements of two of them on both sides.
+    /// </para>
     /// </summary>
     internal static void CheckComparison(
         BinaryExpr comparison,
@@ -83,25 +97,104 @@ public static class AliasMixingAnalyzer
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
-        // A list literal, `List.Repeat(…)` and a `Some(…)` take the type of
-        // the other operand, alias and all (#1104, #1140), so they mix nothing
-        // even where the binder types them.
-        if (TakesTheOtherSide(comparison.Left) || TakesTheOtherSide(comparison.Right)) return;
-        var left = ExpressionTypes.TypeNameOf(comparison.Left, scope, analysis);
-        var right = ExpressionTypes.TypeNameOf(comparison.Right, scope, analysis);
-        if (left is null || right is null) return;
-        if (string.Equals(left, right, System.StringComparison.Ordinal)) return;
+        var leftForm = TakesTheOtherSide(comparison.Left);
+        var rightForm = TakesTheOtherSide(comparison.Right);
+        if (!leftForm && !rightForm
+            && ExpressionTypes.TypeNameOf(comparison.Left, scope, analysis) is { } left
+            && ExpressionTypes.TypeNameOf(comparison.Right, scope, analysis) is { } right
+            && !string.Equals(left, right, System.StringComparison.Ordinal)
+            && (analysis.IsAliasName(left) || analysis.IsAliasName(right)))
+        {
+            JudgeComparison(comparison, left, right, inside: false, analysis, diagnostics);
+            return;
+        }
 
+        var leftSide = Side.Of(comparison.Left, scope, analysis);
+        var rightSide = Side.Of(comparison.Right, scope, analysis);
+        if (leftSide?.Head is null || rightSide?.Head is null) return;
+        var walk = new Walk(comparison, analysis, diagnostics);
+        if (leftForm != rightForm)
+            walk.Convert(leftForm ? leftSide : rightSide, leftForm ? rightSide : leftSide, convertedIsLeft: leftForm);
+        else
+            walk.Compare(leftSide, rightSide, root: true);
+    }
+
+    /// <summary>
+    /// The walk over two operands of one container kind, at any depth. It
+    /// reports the first pair the lattice refuses and answers whether it did.
+    /// A <c>List</c> literal holds one element for each item, and each is
+    /// judged.
+    /// </summary>
+    private sealed class Walk(BinaryExpr comparison, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+    {
+        /// <summary>Two sides that take no type from each other.</summary>
+        public bool Compare(Side left, Side right, bool root = false)
+        {
+            if (!root && left.Name is { } l && right.Name is { } r
+                && JudgeComparison(comparison, l, r, inside: true, analysis, diagnostics))
+                return true;
+            return Pairs(left, right, (x, y) => Compare(x, y));
+        }
+
+        /// <summary>
+        /// A builder (<paramref name="form"/>) against a declared side. The
+        /// builder takes the declared type, so each element it holds directly
+        /// converts to the declared element type. A declared container inside
+        /// the builder is not converted.
+        /// </summary>
+        public bool Convert(Side form, Side declared, bool convertedIsLeft)
+        {
+            if (!form.Built)
+            {
+                if (form.Head is not null)
+                    return convertedIsLeft ? Compare(form, declared) : Compare(declared, form);
+                return form is { Name: { } source, Builder: { } builder } && declared is { Head: null, Name: { } target }
+                    && JudgeConversion(comparison, source, target, builder, analysis, diagnostics);
+            }
+            return Pairs(form, declared, (x, y) => Convert(x, y, convertedIsLeft));
+        }
+
+        private static bool Pairs(Side left, Side right, System.Func<Side, Side, bool> judge)
+        {
+            if (left.Head is null || right.Head is null
+                || !string.Equals(left.Head, right.Head, System.StringComparison.Ordinal))
+                return false;
+            if (left.Head == "List")
+            {
+                foreach (var l in left.Elements)
+                    foreach (var r in right.Elements)
+                        if (l is not null && r is not null && judge(l, r))
+                            return true;
+                return false;
+            }
+            if (left.Elements.Count != right.Elements.Count) return false;
+            for (var i = 0; i < left.Elements.Count; i++)
+                if (left.Elements[i] is { } l && right.Elements[i] is { } r && judge(l, r))
+                    return true;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// One pair of declared names that meet at an equality, as operands or as
+    /// elements of them. Reports a refusal and answers whether it did.
+    /// </summary>
+    private static bool JudgeComparison(
+        BinaryExpr comparison, string left, string right, bool inside,
+        ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+    {
+        if (string.Equals(left, right, System.StringComparison.Ordinal)) return false;
         var leftAlias = analysis.IsAliasName(left);
         var rightAlias = analysis.IsAliasName(right);
-        if (!leftAlias && !rightAlias) return;
+        if (!leftAlias && !rightAlias) return false;
+        var where = inside ? " inside its operands" : "";
 
         if (OwnsDistinctAliasComparison(left, right, analysis))
         {
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.DistinctAliasMixing,
                 $"operator `{comparison.Operator}` mixes distinct constrained aliases `{left}` and " +
-                $"`{right}` — sibling aliases are nominally distinct even when they share a base " +
+                $"`{right}`{where} — sibling aliases are nominally distinct even when they share a base " +
                 "type, so comparing them defeats the distinction the aliases exist to create",
                 DiagnosticSeverity.Error,
                 comparison.Location)
@@ -109,25 +202,157 @@ public static class AliasMixingAnalyzer
                 Help = "unwrap both operands explicitly (`.Value`) if the underlying values are " +
                        "really meant to be compared",
             });
-            return;
+            return true;
         }
-        if (leftAlias && rightAlias) return;
+        if (leftAlias && rightAlias) return false;
 
         var (alias, other) = leftAlias ? (left, right) : (right, left);
         if (!analysis.AliasChainContains(alias, other))
-            return; // unrelated types — a plain type error, not an alias-coercion hazard
+            return false; // unrelated types — a plain type error, not an alias-coercion hazard
 
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.AliasBaseComparison,
-            $"operator `{comparison.Operator}` compares `{alias}` with its base type `{other}` — " +
-            $"the base operand has not passed `{alias}`'s validation, so the comparison crosses " +
-            "the alias's nominal boundary",
+            $"operator `{comparison.Operator}` compares `{alias}` with its base type `{other}`{where} — " +
+            $"the base {(inside ? "value" : "operand")} has not passed `{alias}`'s validation, so the " +
+            "comparison crosses the alias's nominal boundary",
             DiagnosticSeverity.Error,
             comparison.Location)
         {
             Help = $"unwrap the alias explicitly (`.Value`) to compare raw `{other}` values, or " +
                    $"widen it first through a `{other}`-annotated `let`",
         });
+        return true;
+    }
+
+    /// <summary>
+    /// An element of a list literal, <c>List.Repeat(…)</c> or <c>Some(…)</c>
+    /// that takes the element type of a declared operand. Only a widening
+    /// from one alias to an alias on its chain is legal. Two distinct aliases
+    /// are <c>TRULIC2093</c>, as a call argument is (<see cref="CheckArguments"/>).
+    /// A narrowing (a base or a wider alias to a narrower alias) runs the
+    /// target's validation and can throw, and a widening to the base crosses
+    /// the alias's boundary as <c>Price == Decimal</c> does: both are
+    /// <c>TRULIC2094</c>.
+    /// </summary>
+    private static bool JudgeConversion(
+        BinaryExpr comparison, string source, string target, AstNode form,
+        ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+    {
+        if (string.Equals(source, target, System.StringComparison.Ordinal)) return false;
+        var sourceAlias = analysis.IsAliasName(source);
+        var targetAlias = analysis.IsAliasName(target);
+        if (!sourceAlias && !targetAlias) return false;
+        var spelled = form switch
+        {
+            SomeExpr => "`Some(…)`",
+            ListExpr => "list literal",
+            _ => "`List.Repeat(…)`",
+        };
+        var because = $"because the {spelled} takes the type of the other operand";
+
+        if (OwnsDistinctAliasComparison(source, target, analysis))
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.DistinctAliasMixing,
+                $"operator `{comparison.Operator}` converts `{source}` to `{target}` inside its operands, " +
+                $"{because} — distinct constrained aliases never coerce to each other",
+                DiagnosticSeverity.Error,
+                comparison.Location)
+            {
+                Help = $"build the operand from a `{target}` value, or unwrap explicitly (`.Value`) and " +
+                       $"re-validate through `{target}`",
+            });
+            return true;
+        }
+
+        if (targetAlias && analysis.AliasChainContains(target, source))
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.AliasBaseComparison,
+                $"operator `{comparison.Operator}` converts `{source}` to `{target}` inside its operands, " +
+                $"{because} — the `{source}` value has not passed `{target}`'s validation, so the " +
+                "conversion can fail at run time",
+                DiagnosticSeverity.Error,
+                comparison.Location)
+            {
+                Help = $"build the operand from a `{target}` value, or unwrap the other operand explicitly " +
+                       $"(`.Value`) to compare raw `{source}` values",
+            });
+            return true;
+        }
+
+        if (sourceAlias && !targetAlias && analysis.AliasChainContains(source, target))
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.AliasBaseComparison,
+                $"operator `{comparison.Operator}` converts `{source}` to its base type `{target}` inside " +
+                $"its operands, {because} — the `{target}` values have not passed `{source}`'s " +
+                "validation, so the comparison crosses the alias's nominal boundary",
+                DiagnosticSeverity.Error,
+                comparison.Location)
+            {
+                Help = $"unwrap the alias explicitly (`.Value`) to compare raw `{target}` values",
+            });
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// An operand as the lattice reads it: its declared <see cref="Name"/>,
+    /// and the container kind (<see cref="Head"/>) and elements of its base,
+    /// when the base is a built-in container. A list literal,
+    /// <c>List.Repeat(…)</c> and <c>Some(…)</c> are <see cref="Built"/>: they
+    /// have no name, and take the other operand's type. An element they hold
+    /// directly carries its <see cref="Builder"/>. A constant takes the other
+    /// operand's type (<see cref="NumericNarrowingAnalyzer.IsConstant"/>), so
+    /// it is null, and so is an operand the binder cannot type.
+    /// </summary>
+    private sealed record Side(
+        string? Name, string? Head, IReadOnlyList<Side?> Elements, bool Built, AstNode? Builder = null)
+    {
+        public static Side? Of(AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
+            Of(node, builder: null, scope, analysis);
+
+        private static Side? Of(
+            AstNode node, AstNode? builder, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+        {
+            if (NumericNarrowingAnalyzer.IsConstant(node)) return null;
+            switch (node)
+            {
+                case SomeExpr some:
+                    return new Side(null, "Option", [Of(some.Value, some, scope, analysis)], Built: true);
+                case ListExpr list:
+                    return new Side(null, "List", list.Elements.Select(e => Of(e, list, scope, analysis)).ToList(), Built: true);
+                case CallExpr { Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] }, Arguments.Count: > 0 } repeat:
+                    return new Side(null, "List", [Of(repeat.Arguments[0], repeat, scope, analysis)], Built: true);
+            }
+            var name = ExpressionTypes.TypeNameOf(node, scope, analysis);
+            if (ExpressionTypes.BoundTypeOf(node, scope, analysis) is { } bound
+                && Container(bound, node, analysis) is { } container)
+                return new Side(name, container.Head, container.Elements, Built: false, builder);
+            return name is null ? null : new Side(name, null, [], Built: false, builder);
+        }
+
+        /// <summary>The container kind and elements of <paramref name="type"/>'s
+        /// base, through an alias over a container.</summary>
+        private static (string Head, IReadOnlyList<Side?> Elements)? Container(
+            BoundType type, AstNode node, ModuleAnalysis analysis) =>
+            (analysis.ResolveBaseType(type)?.Base ?? type) is
+            {
+                Identity: BoundTypeIdentity.BuiltIn { Name: var name }, TypeArguments.Count: > 0,
+            } resolved
+            && SymbolTable.BuiltInGenericArities.ContainsKey(name)
+                ? (name, resolved.TypeArguments.Select(argument => Element(argument, node, analysis)).ToList())
+                : null;
+
+        private static Side? Element(BoundType type, AstNode node, ModuleAnalysis analysis)
+        {
+            var name = ExpressionTypes.NameHere(type, node, analysis);
+            if (Container(type, node, analysis) is { } container)
+                return new Side(name, container.Head, container.Elements, Built: false);
+            return name is null ? null : new Side(name, null, [], Built: false);
+        }
     }
 
     internal static bool OwnsDistinctAliasComparison(

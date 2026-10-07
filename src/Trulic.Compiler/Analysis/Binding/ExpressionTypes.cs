@@ -438,20 +438,20 @@ internal static class ExpressionTypes
     /// <summary>
     /// The name an arithmetic table reads for a value of
     /// <paramref name="type"/> when it is an aggregate: its whole base type,
-    /// such as <c>List&lt;Integer&gt;</c> or <c>Entry&lt;String, Integer&gt;</c>.
-    /// Null for any other type.
+    /// such as <c>List&lt;Integer&gt;</c>, spelled by
+    /// <see cref="MapEntry.SpellAggregate"/> so that the built-in entry has a
+    /// head no declaration can write. Null for any other type.
     /// </summary>
     internal static string? AggregateName(BoundType type, ModuleAnalysis analysis) =>
         IsAggregateBuiltIn(type, analysis) && analysis.ResolveBaseType(type) is { Base: var baseType }
-            ? baseType.Type.Format()
+            ? MapEntry.SpellAggregate(baseType)
             : null;
 
     /// <summary>
     /// Whether an arithmetic operand name is an aggregate: a built-in generic
     /// container (<c>List</c>, or a whole type such as
-    /// <c>List&lt;Integer&gt;</c>), or a map's entry. An entry's name carries
-    /// its type arguments, because a declaration can be named <c>Entry</c>
-    /// and no declaration can be named <c>Entry&lt;K, V&gt;</c>.
+    /// <c>List&lt;Integer&gt;</c>), or a map's entry, which
+    /// <see cref="AggregateName"/> heads <see cref="MapEntry.AggregateHead"/>.
     /// </summary>
     internal static bool IsAggregateName(string? name)
     {
@@ -459,8 +459,20 @@ internal static class ExpressionTypes
         var open = name.IndexOf('<');
         var head = open < 0 ? name : name.Substring(0, open);
         return SymbolTable.BuiltInGenericArities.ContainsKey(head)
-            || open > 0 && head == MapEntry.TypeName;
+            || open > 0 && head == MapEntry.AggregateHead;
     }
+
+    /// <summary>
+    /// The name a rule reads for <paramref name="operand"/> in a typed scope:
+    /// its declared base, or the aggregate name of its bound type where the
+    /// declared reading has none. A whole map entry is named only this way,
+    /// because a name-keyed scope records no name for it
+    /// (<see cref="ScopeName(BoundType)"/>).
+    /// </summary>
+    internal static string? BaseOrAggregateName(
+        AstNode operand, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
+        BaseTypeOf(operand, scope, analysis)
+        ?? (BoundTypeOf(operand, scope, analysis) is { } bound ? AggregateName(bound, analysis) : null);
 
     /// <summary>
     /// The name an arithmetic rule reads for <paramref name="operand"/> at
@@ -1389,7 +1401,7 @@ internal static class ExpressionTypes
     /// <summary><paramref name="node"/>'s bound type, or null when the scope
     /// carries no bound types or the node has none. The bound reading takes
     /// the plain names, so it does not ask this again.</summary>
-    private static BoundType? BoundTypeOf(
+    internal static BoundType? BoundTypeOf(
         AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
         scope is TypedScope typed
             ? ResolveBoundType(node, typed.Names, typed.Types, typed.BoundTypes, analysis, typed.Binders)

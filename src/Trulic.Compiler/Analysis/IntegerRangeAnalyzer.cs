@@ -67,19 +67,27 @@ public static class IntegerRangeAnalyzer
                     {
                         ["value"] = alias.BaseType.Name,
                     };
-                    WalkChecks(alias.Checks, aliasScope, context, diagnostics);
+                    var aliasTypes = new Dictionary<string, TypeRef>(System.StringComparer.Ordinal)
+                    {
+                        ["value"] = alias.BaseType,
+                    };
+                    WalkChecks(alias.Checks, aliasScope, aliasTypes, context, diagnostics);
                     break;
                 case ShapeDecl shape:
-                    WalkChecks(shape.Checks, FieldScope(shape.Fields), context, diagnostics);
+                    WalkChecks(shape.Checks, FieldScope(shape.Fields), FieldTypes(shape.Fields), context, diagnostics);
                     break;
                 case EntityDecl entity:
-                    WalkChecks(entity.Checks, FieldScope(entity.Fields), context, diagnostics);
+                    WalkChecks(entity.Checks, FieldScope(entity.Fields), FieldTypes(entity.Fields), context, diagnostics);
                     break;
                 case FunctionDecl func:
                     var paramScope = new Dictionary<string, string>(System.StringComparer.Ordinal);
+                    var paramTypes = new Dictionary<string, TypeRef>(System.StringComparer.Ordinal);
                     foreach (var p in func.Params)
+                    {
                         paramScope[p.Name] = p.Type.Name;
-                    WalkChecks(func.Checks, paramScope, context, diagnostics);
+                        paramTypes[p.Name] = p.Type;
+                    }
+                    WalkChecks(func.Checks, paramScope, paramTypes, context, diagnostics);
                     break;
             }
         }
@@ -98,6 +106,17 @@ public static class IntegerRangeAnalyzer
         foreach (var f in fields)
             scope[f.Name] = f.Type.Name;
         return scope;
+    }
+
+    /// <summary>The fields' declared types, which type a callback's
+    /// parameter: the element of a <c>List&lt;Int32&gt;</c> and the entry of a
+    /// <c>Map&lt;String, Int32&gt;</c> (#1150).</summary>
+    private static Dictionary<string, TypeRef> FieldTypes(IReadOnlyList<FieldDecl> fields)
+    {
+        var types = new Dictionary<string, TypeRef>(System.StringComparer.Ordinal);
+        foreach (var f in fields)
+            types[f.Name] = f.Type;
+        return types;
     }
 
     private static string ResolveBase(string typeName, IReadOnlyDictionary<string, string> aliasBase)
@@ -127,6 +146,7 @@ public static class IntegerRangeAnalyzer
     private static void WalkChecks(
         IReadOnlyList<CheckClause> checks,
         IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
         Context context,
         List<Diagnostic> diagnostics)
     {
@@ -141,7 +161,7 @@ public static class IntegerRangeAnalyzer
             if (check.Condition is null) continue;
             var sites = BoundSites.Collect(
                 check.Condition, scope, context.Analysis, System.Array.Empty<PathGuard>(),
-                node => node is BinaryExpr b && IsComparison(b.Operator));
+                node => node is BinaryExpr b && IsComparison(b.Operator), baseTypes: types);
             foreach (var site in sites)
                 CheckComparison((BinaryExpr)site.Node, site.Scope, context, diagnostics, check.Label);
         }

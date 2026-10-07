@@ -79,7 +79,9 @@ public static class TemporalMemberAnalyzer
             return;
         }
 
-        var receiver = ExpressionTypes.BaseTypeOf(target.Object, scope, analysis);
+        // A whole map entry has no declared base, so it is named by its bound
+        // type, as a receiver of any other type is refused (#1143).
+        var receiver = ExpressionTypes.BaseOrAggregateName(target.Object, scope, analysis);
         if (receiver is null) return;
 
         if (TemporalMembers.Of(receiver, name) is not { } member)
@@ -87,15 +89,15 @@ public static class TemporalMemberAnalyzer
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.TemporalMemberReceiver,
                 $"`.{name}` is defined on {Carriers(name)}, and `{subject}` is "
-                + $"{ScalarSlotFit.Describe(receiver)}. "
-                + Remedy(name),
+                + $"{ScalarSlotFit.Describe(receiver)}."
+                + (Remedy(name) is { Length: > 0 } remedy ? " " + remedy : ""),
                 DiagnosticSeverity.Error,
                 call.Location));
             return;
         }
 
         if (member.Argument is null || call.Arguments.Count == 0) return;
-        var given = ExpressionTypes.BaseTypeOf(call.Arguments[0], scope, analysis);
+        var given = ExpressionTypes.BaseOrAggregateName(call.Arguments[0], scope, analysis);
         if (given is null || given == member.Argument) return;
 
         diagnostics.Add(new Diagnostic(

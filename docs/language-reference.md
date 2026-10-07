@@ -973,7 +973,13 @@ the constant would have.
 The rule answers only where both sides ARE a built-in scalar, and an ALIAS is
 not one. An alias-typed slot or an alias-typed value is **not judged by this
 rule** — `Sku` in a `Quantity` slot is a host error, not a `TRULIC2115` — and so
-is a shape, a union, a generic parameter and a collection.
+is a shape, a union and a generic parameter. A collection, or a map's entry, at
+a slot of a built-in scalar or of an alias over one is `TRULIC2115` (#1143): it
+is no scalar, so the alias hazard below cannot make the answer wrong.
+`return m.filter(kv => true)` and `return xs` from an `Integer` function are
+two. `Some(x)`, `List.Repeat(x, 1)` and a list literal are containers too, so
+`return Some(x)` is `TRULIC2115`. Only a list literal at a `Bytes` slot takes
+the slot's type: a list of bytes is a `Bytes`.
 
 That alias limit is deliberate and it is a gap. Resolving an alias here would
 mean unfolding its chain, and the resolver that does so answers in the CONSUMING
@@ -1003,7 +1009,12 @@ text spells whatever a literal spelling names, which is why
 
 The rule answers only where both sides ARE a governed built-in scalar. An
 untyped operand, a shape, a union, a generic envelope, or a name with no ABI
-row declines — over-fire is expensive for an error nothing can suppress. Two
+row declines — over-fire is expensive for an error nothing can suppress. A
+collection or a map's entry against a governed scalar is `TRULIC2116` too
+(#1143): `xs == 1` over a `List<Integer>`, `kv == 1` over an entry, and
+`xs.head == 1`, because `head` gives an `Option<Integer>`. Write
+`xs.head == Some(1)`. A comparison or a logical operand is a `Boolean`, so
+`xs == (a && b)` is `TRULIC2116` as well. Two
 sibling aliases keep `TRULIC2093`, which already says the sharper thing about
 them.
 
@@ -1835,6 +1846,27 @@ the type system keeps aliases apart even when they share a base.
   `q != 0` are TRULIC2094 — the base operand has not passed the alias's
   validation. Spell the intent: `email.Value == someString`, or widen first
   (`let raw: String = email;`).
+- **The element of a container is judged too** (#1151). The element type of a
+  `List`, the payload type of an `Option`, and the key and value types of a
+  `Map` meet as two operands do, at any depth: `List<Price> == List<Money>`
+  and `Some(p) == Some(m)` are TRULIC2093, and `Option<Price> ==
+  Option<Decimal>` is TRULIC2094. An alias over a container, such as
+  `type Wrapped: Option<Money>`, is read through its base after its own name
+  is judged. A list literal, `List.Repeat(…)` and `Some(…)` take the type of
+  the other operand, so against a declared operand each element they hold
+  directly converts to its element type. Only a widening to an alias on the
+  element's own chain, such as `Cheap` to `Price`, is legal. Two distinct
+  aliases are TRULIC2093: `Some(m) == o` over an `Option<Price>`. A narrowing
+  runs the target's check and can throw, so `Some(d) == o` with `d: Decimal`
+  and `[p] == cs` over a `List<Cheap>` are TRULIC2094. A widening to the base
+  crosses the boundary as `p == d` does, so `[p] == ds` over a `List<Decimal>`
+  is TRULIC2094 too. A constant, signed or computed, takes the element type
+  and is not judged: `Some(p) == Some(1.0 + 0.5)` runs. A declared container
+  inside a builder is not converted, so `Some(xs) == o` with
+  `xs: List<Price>` and `o: Option<List<Decimal>>` compares `Price` with
+  `Decimal` (TRULIC2094). Two aliases on one chain stay unrefused where no
+  conversion happens, and the host refuses that comparison
+  (`probes/1158-a-container-of-aliases-on-one-chain`, #1158).
 
 The unwrap spelling is `.Value`: every constrained alias exposes its
 validated base value as `Value`.
@@ -2498,7 +2530,9 @@ operand.
   type of `e`, so `let o = Some(xs.last)` over a `List<Option<Integer>>` is an
   `Option<Option<Integer>>`, and `o == Some(Some(4))` compiles (#1131). A
   constant payload, as in `Some(4)`, takes its type from the other operand.
-  This is the same opacity that makes `==` the one operation a bare type
+  An envelope is no value of its payload type: `xs.head == 1` over a
+  `List<Integer>` compares an `Option<Integer>` with an `Integer` and is
+  `TRULIC2116` (§3.1). Write `xs.head == Some(1)`. This is the same opacity that makes `==` the one operation a bare type
   parameter supports (§3.9.5): the envelope delegates, it does not redefine.
 - **Two lists of constants.** When both operands of `==` or `!=` hold only
   constants, as in `[None] == [Some(1)]`, the element types of both sides
@@ -2941,7 +2975,10 @@ boundary parser. Documentation continues to show the source type parameter.
   equality (`==` / `!=`, per §3.7.5), and container operations whose result is
   `T`-free. `Items.length` is one, because its receiver is `List<T>` rather than
   a bare `T`. Ordering, arithmetic, member access, and indexing on a bare-`T`
-  value are rejected as **TRULIC2089**. So `Page<T>`'s `PageNumber >= 1` and
+  value are rejected as **TRULIC2089**. A field of a map entry over a type
+  parameter is such a value: `kv.Value + 1` over a `Map<String, T>` is
+  TRULIC2089, in a callback at any depth and in a `Some(e)` arm (#1149).
+  So `Page<T>`'s `PageNumber >= 1` and
   `Items.length <= PageSize` are legal. `Range<T>`'s `Start <= End` is not,
   because `Start` and `End` are `T`. There is no constraint system
   (`T: Comparable`). Equality on a bare `T` emits a call to the runtime
@@ -3295,9 +3332,13 @@ an entry with two fields: `Key`, of type `K`, and `Value`, of type `V`. A member
 on an entry is judged as on any value of its type, so `kv.Key.length` is legal
 over a `Map<String, Integer>` and `kv.keys` is `TRULIC2122`. A rule that
 judges or lowers a value judges an entry's field as a value of the field's
-type (#1136), with two exceptions: the bounded-integer range rule
-(`TRULIC2054`) does not look inside a callback (#1150), and arithmetic over a
-field of a type parameter is not `TRULIC2089` (#1149). Over a `Map<String, Date>`, `kv.Value.in(zone)` is `TRULIC2111`,
+type (#1136). The bounded-integer range rule (`TRULIC2054`) does so in a
+callback (#1150), and arithmetic over a field of a type parameter is
+`TRULIC2089` (#1149). The whole entry is no value of either field's type
+(#1143): at a scalar slot it is `TRULIC2115`, against a scalar at `==` it is
+`TRULIC2116`, and a time member on it, or with it as the argument, is
+`TRULIC2111` or `TRULIC2113`. A member other than `Key` and `Value`, such as
+`kv.Year`, is `TRULIC2122`, and a literal arm over it is `TRULIC2101`. Over a `Map<String, Date>`, `kv.Value.in(zone)` is `TRULIC2111`,
 `kv.Value + 1` is `TRULIC2107`, and
 `kv.Value.plusClamping(CalendarDuration.Months(1)).Month` is an `Integer`.
 Over a `Map<String, String>`, `kv.Value < "c"` orders two strings. A decision
@@ -4298,6 +4339,8 @@ match n {              // n: Integer
 
 Both sides are read, never inferred: the subject contributes the type its alias chain terminates at, and the arm contributes its lexed literal kind.
 
+No literal spells a shape, an entity or a map's entry, so a literal arm over one is `TRULIC2101` too, at the top level of an arm and at a payload position: `match kv { 1 => … }` over an entry of a `Map<String, Integer>` is one (#1143). A generic shape or entity is no different: `match b { 1 => … }` over a `Box<Integer>` is `TRULIC2101` too (#1065). The pattern over such a value is `_`, or a destructure of a shape.
+
 The same rule reads a literal inside a `Some(…)` arm against the `Option`'s type argument, because `Some(p)` lowers to a property pattern over the payload: `Some(true)` over an `Option<Integer>` is `TRULIC2101`, and `Some(1)` is legal. A decision-table cell reads it the same way. A `Some(…)` one level down, inside a variant payload or a field pattern, is not typed yet (`probes/680-a-literal-in-a-nested-option-payload`).
 
 **What a match does not check.** Each row is a program `compile check` accepts whose emitted C# the host refuses, or a refusal whose reason is not the one the message gives. All four are the same defect underneath — a **name** identifies a type here and a name is unique only within its module. The compiler now preserves the declaring union for a bound imported payload and qualifies that union's emitted variant patterns. The original #644 emission defect is therefore fixed. These rows remain where literal and nested-field analysis does not yet carry the same owned fact (#691 and #1037).
@@ -4452,7 +4495,7 @@ match n {                      // n: Integer, h: Holder
 }
 ```
 
-It is refused with `TRULIC2131` (error, non-overridable), naming the pattern, the subject and its type. The rule reads a `match` arm, a `table` row, a variant payload such as `W(Holder.Sample.Count)` over a `W(V: Integer)`, and an `Option` payload such as `Some(Holder.Sample.Count)` over an `Option<Integer>` (`probes/1080-a-value-path-in-an-option-payload`), at any depth: `S(Some(…))`, `Some(S(…))` and `Some(Some(…))` are judged too. The subject's type is the type the binder gives it, so an intrinsic result such as `s.length` is an `Integer` (`probes/1080-a-value-path-over-an-intrinsic-result`), and an alias is followed to its base even when a selective import hides the base (`probes/1080-a-value-path-over-an-alias-of-a-hidden-shape`). The message names the base. The rule fires only where the position's type is positively a built-in scalar or a shape or entity; an untyped subject, a type parameter, a generic type and a comparison's operand stay with the host compiler. A value path rooted at a declared example, at a position whose type is a union or an enum, is refused with the same code, because a value is not a variant: `Some(Holder.Sample.Count)` over an `Option<Status>`. A path rooted at a parameter or a `let`, such as `h.St` over a `Status` subject, is a value too and gets the same code (`probes/1130-a-path-rooted-at-a-parameter-over-a-union`). A variant of another union in a `Some(…)` payload is `TRULIC2098`, as it is in a variant payload: `Some(Color.Red)` over an `Option<Status>`. A variant of the payload's own union is a pattern and runs, at the top level of an arm and in an `Option` payload alike: `Some(Status.Draft)` over an `Option<Status>` (`probes/1108-a-variant-in-an-option-payload`). A literal, a signed literal or a comparison in an `Option` payload typed by an alias runs too: `Some(3)` and `Some(-3)` over an `Option<Amount>`, where `type Amount: Integer`. A qualified enum member over an alias of the enum, such as `Channel.Web` over a `type Via: Channel` subject, runs at the top level of an arm, and so does the bare spelling `Web` (`probes/1130-a-bare-enum-member-over-an-alias-of-the-enum`). The field of a shape or entity destructure is a position too: `Holder { St: Status.Draft }` runs (`probes/1130-an-own-variant-in-a-shape-destructure`), and `Holder { St: Channel.Web }` is `TRULIC2098` (`probes/1130-a-foreign-variant-in-a-shape-destructure`). Over a parameter named like a local union, such as `Status: Option<Status>`, `Some(Status.Draft)` names the variant (the Color Color rule, "Qualified names"), and runs (`probes/1108-a-parameter-named-like-a-local-union-over-an-option`). `PatternPositionGridTests` crosses each position with each kind of subject. To compare with a value, write an `if`.
+It is refused with `TRULIC2131` (error, non-overridable), naming the pattern, the subject and its type. The rule reads a `match` arm, a `table` row, a variant payload such as `W(Holder.Sample.Count)` over a `W(V: Integer)`, and an `Option` payload such as `Some(Holder.Sample.Count)` over an `Option<Integer>` (`probes/1080-a-value-path-in-an-option-payload`), at any depth: `S(Some(…))`, `Some(S(…))` and `Some(Some(…))` are judged too. The subject's type is the type the binder gives it, so an intrinsic result such as `s.length` is an `Integer` (`probes/1080-a-value-path-over-an-intrinsic-result`), and an alias is followed to its base even when a selective import hides the base (`probes/1080-a-value-path-over-an-alias-of-a-hidden-shape`). The message names the base. The rule fires only where the position's type is positively a built-in scalar, a shape or entity, or a map's entry, which takes only `_`; an untyped subject, a type parameter, a generic type and a comparison's operand stay with the host compiler. A value path rooted at a declared example, at a position whose type is a union or an enum, is refused with the same code, because a value is not a variant: `Some(Holder.Sample.Count)` over an `Option<Status>`. A path rooted at a parameter or a `let`, such as `h.St` over a `Status` subject, is a value too and gets the same code (`probes/1130-a-path-rooted-at-a-parameter-over-a-union`). A variant of another union in a `Some(…)` payload is `TRULIC2098`, as it is in a variant payload: `Some(Color.Red)` over an `Option<Status>`. A variant of the payload's own union is a pattern and runs, at the top level of an arm and in an `Option` payload alike: `Some(Status.Draft)` over an `Option<Status>` (`probes/1108-a-variant-in-an-option-payload`). A literal, a signed literal or a comparison in an `Option` payload typed by an alias runs too: `Some(3)` and `Some(-3)` over an `Option<Amount>`, where `type Amount: Integer`. A qualified enum member over an alias of the enum, such as `Channel.Web` over a `type Via: Channel` subject, runs at the top level of an arm, and so does the bare spelling `Web` (`probes/1130-a-bare-enum-member-over-an-alias-of-the-enum`). The field of a shape or entity destructure is a position too: `Holder { St: Status.Draft }` runs (`probes/1130-an-own-variant-in-a-shape-destructure`), and `Holder { St: Channel.Web }` is `TRULIC2098` (`probes/1130-a-foreign-variant-in-a-shape-destructure`). Over a parameter named like a local union, such as `Status: Option<Status>`, `Some(Status.Draft)` names the variant (the Color Color rule, "Qualified names"), and runs (`probes/1108-a-parameter-named-like-a-local-union-over-an-option`). `PatternPositionGridTests` crosses each position with each kind of subject. To compare with a value, write an `if`.
 
 **A value from the wrong union.** The third face of the family is a variant used as a **value** where another union's type is required — an assignability question rather than a pattern one, so it carries its own code:
 

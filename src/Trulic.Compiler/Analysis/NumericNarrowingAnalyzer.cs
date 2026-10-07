@@ -1192,6 +1192,12 @@ public static class NumericNarrowingAnalyzer
         if (ctx.Analysis is null)
             return;
 
+        if (AggregateValue(value, requiredType, ctx) is { } aggregate)
+        {
+            ReportSlotMismatch(value, aggregate, requiredType.Name, source, ctx);
+            return;
+        }
+
         // The DECLARED names, never their resolved bases. Unfolding an alias
         // here reads `ModuleAnalysis.ResolveBaseTypeName`, which answers in the
         // CONSUMING module's scope — and a chain whose intermediate link is
@@ -1256,6 +1262,12 @@ public static class NumericNarrowingAnalyzer
         if (ScalarSlotFit.Accepts(declared, slotName))
             return;
 
+        ReportSlotMismatch(value, declared, slotName, source, ctx);
+    }
+
+    private static void ReportSlotMismatch(
+        AstNode value, string declared, string slotName, string? source, Context ctx)
+    {
         var where = source is null ? "here" : $"here by {source}";
 
         ctx.Diagnostics.Add(new Diagnostic(
@@ -1266,6 +1278,39 @@ public static class NumericNarrowingAnalyzer
             DiagnosticSeverity.Error,
             value.Location));
     }
+
+    /// <summary>
+    /// The aggregate name of a value at a scalar slot when the value is a
+    /// container or a map's entry, or null. The declared reading names no
+    /// entry, and an aggregate fills no scalar slot, so the host refused both
+    /// before (#1143). The slot is bound by its own declaration, so an alias
+    /// slot resolves to its base here without the name-keyed hazard that
+    /// makes the rule below decline one: an aggregate fills no alias over a
+    /// scalar either.
+    /// </summary>
+    private static string? AggregateValue(AstNode value, TypeRef slot, Context ctx) =>
+        ctx.Analysis!.BindType(slot) is { } slotType
+        && ctx.Analysis.ResolveBaseType(slotType)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: var slotBase }
+        && ScalarSlotFit.Governs(slotBase, slotBase)
+        // Only a list literal takes a scalar slot's type: a byte list literal
+        // is a `Bytes` (`probes/722-byte-list-literal-argument`).
+        && !(Unwrap(value) is ListExpr && slotBase == "Bytes")
+        && Binding.ExpressionTypes.ResolveBoundType(
+            value, ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value), ctx.Analysis,
+            ctx.BindersAt(value)) is { } bound
+        && Binding.ExpressionTypes.AggregateName(bound, ctx.Analysis) is { } aggregate
+            ? AliasNameOf(bound, value, ctx) ?? aggregate
+            : null;
+
+    /// <summary>The alias a value is declared as, such as <c>Tags</c> over a
+    /// <c>List&lt;String&gt;</c>, so that a message names the type the author
+    /// wrote.</summary>
+    private static string? AliasNameOf(BoundType bound, AstNode value, Context ctx) =>
+        bound.Identity is BoundTypeIdentity.Declared
+        && Binding.ExpressionTypes.NameHere(bound, value, ctx.Analysis!) is { } name
+        && ctx.Analysis!.IsAliasName(name)
+            ? name
+            : null;
 
     /// <summary>
     /// The slot rule one <c>Option</c> layer down (#1147): a value of an

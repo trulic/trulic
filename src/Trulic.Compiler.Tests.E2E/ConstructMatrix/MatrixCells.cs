@@ -2929,9 +2929,8 @@ internal static class MatrixCells
             """, expectLegal: true);
 
         // Money is an ordinary declared domain name. The scalar table declines
-        // rather than classify its spelling. The remaining constant-pattern
-        // mismatch is #1065, pinned independently by
-        // probes/673-shape-shadowing-builtin-name.
+        // rather than classify its spelling, and the shape rule refuses the
+        // literal arm (#1065, probes/673-shape-shadowing-builtin-name).
         yield return new MatrixCell("exhaustive/integer-literal/shape-named-money", """
             module Matrix.Cell
 
@@ -2947,7 +2946,7 @@ internal static class MatrixCells
                 _ => 3
               };
             }
-            """, expectLegal: true);
+            """, expectLegal: false, requiredCode: "TRULIC2101");
 
         // The ALIAS half of the same axis, so the decline above is not a blunt
         // "any shadowed name is skipped": an alias HAS a chain, it is walked to
