@@ -66,6 +66,31 @@ public static class ScalarSlotFit
     }
 
     /// <summary>
+    /// Whether an <c>Option</c> payload of <paramref name="valueBase"/> fills an
+    /// <c>Option</c> payload slot of <paramref name="slotBase"/> (#1147). A pair
+    /// <see cref="Accepts"/> admits fills it unchanged. A whole-number narrowing
+    /// fills it too: the payload converts at run time, and a value out of the
+    /// slot's range fails as an overflow does (§3.11). A <c>Decimal</c> payload
+    /// never narrows, because the conversion would drop its fraction. Ask
+    /// <see cref="Governs"/> first.
+    /// </summary>
+    public static bool PayloadAccepts(string valueBase, string slotBase) =>
+        Accepts(valueBase, slotBase)
+        || IsNumeric(valueBase) && IsNumeric(slotBase)
+           && !string.Equals(valueBase, "Decimal", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Why an <c>Option</c> payload pair is refused, completing "… cannot fill
+    /// the `Option&lt;T&gt;` slot: ".
+    /// </summary>
+    public static string PayloadRemedy(string valueBase, string slotBase) =>
+        string.Equals(valueBase, "Decimal", StringComparison.Ordinal) && IsNumeric(slotBase)
+            ? $"a `Decimal` payload would lose its fraction in {Describe(slotBase)} payload, and only a "
+              + $"whole-number payload narrows with a check. Declare the payload as {Describe(slotBase)}, "
+              + "or widen the slot"
+            : Remedy(valueBase, slotBase);
+
+    /// <summary>
     /// Whether two governed scalar bases may meet at <c>==</c> / <c>!=</c>
     /// (#789). Identical declared base names only (after alias peel). §3.1
     /// numeric widenings apply to <see cref="Accepts">slots</see>, not

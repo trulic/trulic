@@ -1,10 +1,9 @@
 module Probe
 
 rationale {
-  A Some pattern over a subject typed by an alias of an Option. Analysis
-  accepts the arm, and the host refuses the generated C#: the subject is
-  not unwrapped to the Option, so the alias record has no IsSome. Found in
-  the review of #1142 and tracked in #1146.
+  A Some pattern over a subject typed by an alias of an Option matches the
+  base Option: the subject is unwrapped to the Option the alias record
+  wraps (#1146). Found in the review of #1142.
 }
 
 union Status {

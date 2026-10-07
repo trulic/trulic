@@ -28,6 +28,9 @@ namespace Trulic.Verification.Smt;
 ///         names (#807).</item>
 ///   <item>A function call whose target is not resolvable inside the visible
 ///         module — extern or imported functions the walk cannot inspect.</item>
+///   <item>An ordering with a <c>Some(…)</c> or <c>None</c> operand, which
+///         orders two <c>Option</c> values (#1148) over a sort with no
+///         order.</item>
 /// </list>
 ///
 /// <para>The walk runs before any solver call, and it reads the AST alone.
@@ -300,6 +303,17 @@ public static class ProofRefusalPredicate
                     return new Refusal(
                         "`/` over Decimal is refused unless the operands are statically exact",
                         b.Location);
+
+                // An ordering over `Some(…)` or `None` orders two `Option`
+                // values (#1148). The encoder states no `Option` sort with an
+                // order, so the claim is refused, as a typed `Option` operand is.
+                case BinaryExpr { Operator: "<" or "<=" or ">" or ">=" } ordering
+                    when !_taintOnly
+                         && (ordering.Left is SomeExpr or NoneExpr || ordering.Right is SomeExpr or NoneExpr):
+                    return new Refusal(
+                        $"this tier cannot state `{ordering.Operator}` over an `Option`: the sort it encodes "
+                        + "carries no ordering",
+                        ordering.Location);
 
                 case BinaryExpr b:
                     return WalkExpression(b.Left) ?? WalkExpression(b.Right);

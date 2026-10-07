@@ -1183,8 +1183,11 @@ internal sealed class SmtExprEncoder
         // Both sides are unorderable, and `left` names them. A pair with exactly
         // one arithmetic side fails `SortsMeet` and left as a mismatch above, so
         // reaching here means the two share one sort that carries no ordering.
+        var sort = DescribeSort(left);
+        var article = Compiler.Analysis.ScalarSlotFit.ArticleFor(sort)
+            ?? (sort.Length > 0 && "AEIOU".Contains(sort[0], StringComparison.Ordinal) ? "an" : "a");
         throw new EncoderOrderingRefusalException(
-            $"this tier cannot state `{op}` over a `{DescribeSort(left)}`: the sort it "
+            $"this tier cannot state `{op}` over {article} `{sort}`: the sort it "
             + "encodes carries no ordering");
     }
 

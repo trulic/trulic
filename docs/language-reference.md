@@ -930,6 +930,38 @@ wanted. Going the other way is written out: `.at(zone)` above, or one of its two
 total alternatives. The conversion is never implicit, because the zone is the
 part the value does not carry and the machine must not supply it.
 
+**An `Option` slot judges its payload one layer down (#1147).** An `Option` of
+a number fills an `Option` slot of another number at each position above. The
+slot also reaches each branch of an `if` or a `match` at the slot and each
+element of a list literal in a `List<Option<T>>` slot, so
+`return if (c) { Some(n) } else { None }` converts the `Some` branch. A
+payload the table above fits converts. A whole-number payload that the slot
+cannot always hold also converts: an `Option<Integer>` or an `Option<Int64>`
+fills an `Option<Int32>` slot, the payload narrows at run time, and a value out
+of the `Int32` range throws the overflow defect a guarded operator throws
+(§3.11). `None` passes unchanged. A `Decimal` payload at a whole-number payload
+slot is `TRULIC2115`, because the conversion would drop its fraction. A
+`Some` of a constant is judged as the bare constant is, so `Some(1.5)` at an
+`Option<Int32>` slot is `TRULIC2115` and `Some(-4)` is that `Int32`. An
+`example` value builds when the shape is first read, so an overflow there fails
+every row that reads the shape. A
+nested `Option` is judged layer by layer, and any other payload pair of
+built-in scalars is `TRULIC2115` as the bare pair is. A bare `Integer` at an
+`Int32` slot stays `TRULIC2115`: only the payload of an `Option` narrows.
+
+```trulic emit
+module Docs.OptionPayload
+
+pure Narrow(n: Integer): Option<Int32>
+  verify "in range" {
+    (7) == Some(7)
+  }
+{
+  let o: Option<Int32> = Some(n);
+  return o;
+}
+```
+
 A bare CONSTANT is not this rule's question, because it target-types: `42` at a
 `Decimal` slot is a number, `-42` at an `Int32` slot is that `Int32`, and
 `"2026-01-20"` at a `Date` slot is that day. Only a bare string literal spells
@@ -3045,7 +3077,8 @@ Built-in runtime scalars are orderable except
 in declaration order. A union orders its variants in declaration order, then
 its payload fields recursively. Every nested field must be orderable. Entities,
 traits, `List`, `Option`, `Map`, a map's entry (§3.12), and `Result` are not
-orderable. Analysis reports
+orderable. An `Option` takes the relational operators over a payload that
+orders (§3.10), but it is not a map key or a `sort` key. Analysis reports
 TRULIC2125 at the map key or the `sort`, `min` or `max` selector and names the
 first unsupported leaf. A generic type is judged with its concrete arguments; a bare type
 parameter has no ordering constraint and is refused. A map literal accepts a
@@ -3105,6 +3138,49 @@ Trulic enforces a **Null-Free Fortress**. `null` is illegal in Trulic logic.
 - **Type**: `Option<T>`
 - **Variants**: `Some(T)`, `None`.
 - **Host Mapping (Illustrative)**: Mapped to a C# `readonly struct Option<T>` that enforces explicit unwrapping.
+
+**Two options order when their payloads order (#1148).** `<`, `<=`, `>` and
+`>=` take two `Option` values of one payload type that orders. `None` is below
+every `Some`, and two `Some` values order by their payloads. A nested `Option`
+orders by the same rule, one layer at a time. `Some(5)` and `None` take the
+type of the other operand, so `o < Some(5)` over an `Option<Integer>` orders two
+`Option<Integer>` values. The constant must spell that payload, as a constant
+at a slot does: `o < Some(1.5)` and `o < Some("x")` are `TRULIC2126`. With no
+typed operand, `Some(1) < Some(2)` orders two `Option<Integer>` values, and an
+ordering that gives no payload type at all, such as `None < None`, is
+`TRULIC2126`. A `Some(…)` or `None` beside a value that is no `Option` is
+`TRULIC2126` too. A payload orders when `a < b` over two values of it
+is defined: a number, a `String`, `Instant`, `Duration`, `Date`, `Time` and
+`DateTime`, or an alias of one. Each other ordering of an `Option` is
+`TRULIC2126`, and the message names the reason: a payload with no order (such
+as `Bytes`, `Boolean`, `Uuid` or a shape), two different payload types (an
+`Option<Integer>` and an `Option<Int32>`), or an `Option` beside a value that
+is no `Option`. The `proof` tier encodes no `Option` order and refuses such a
+claim (§6.9.2). A map key and a `sort` key are a different rule, and an
+`Option` is not one (§3.9.6).
+
+```trulic emit
+module Docs.OptionOrder
+
+pure EarlierDeadline(a: Option<Date>, b: Option<Date>): Boolean
+  verify "no deadline comes first" {
+    (None, Some("2026-01-01")) == true
+    (Some("2026-01-02"), Some("2026-01-01")) == false
+    (None, None) == false
+  }
+{
+  return a < b;
+}
+```
+
+**A pattern over an alias of an `Option` (#1146).** A `Some` or `None` pattern
+over a value typed by an alias of an `Option`, or by a chain of aliases, tests
+the base `Option`. This is also true in a nested payload: over an
+`Option<MaybeStatus>`, `Some(Some(Status.Draft))` matches. `Some(Some(_))`,
+`Some(None)` and `None` together match every value of an
+`Option<Option<T>>`, and an arm after them is unreachable (`TRULIC2049`). A
+destructure of a variant whose field is named `Value` is not such a layer:
+`Some(A { Value: v })` matches only the variant `A`.
 
 **Note**: See section 3.9 for comprehensive details on `Option<T>` as part of the generic type system.
 
@@ -5848,15 +5924,18 @@ Each timeline input is assumed inside its host range, on both sides of the disch
 
 `==` encodes as the operand type's declared equality (§3.7.5): a shape field-wise, an entity by its identity projection `eq(a, b) ⇔ id(a) = id(b)`. A position with no expandable declared equality — a collection, envelope, union, trait, bare type parameter, a type this module cannot see, or a name two visible modules declare differently — is refused rather than compared as an opaque sort element.
 
-`<`, `<=`, `>` and `>=` encode as the solver's ordering, which this tier states over the whole-number and `Real` sorts alone. A legal scalar or temporal ordering over another sort, such as `String` or `DateTime`, is **refused**, and the reason names that type. Two operands whose sorts do not meet are refused as a mismatch naming both types. An aggregate or container operand never reaches this tier: analysis reports TRULIC2126 before it creates an obligation.
+`<`, `<=`, `>` and `>=` encode as the solver's ordering, which this tier states over the whole-number and `Real` sorts alone. A legal scalar or temporal ordering over another sort, such as `String` or `DateTime`, is **refused**, and the reason names that type. Two operands whose sorts do not meet are refused as a mismatch naming both types. An aggregate or container operand never reaches this tier, except an `Option` the language orders (§3.10): analysis reports TRULIC2126 before it creates an obligation, and the tier refuses an `Option` ordering.
 
 The refusal says what the TIER can state, not which types the language orders. A `String` ordering is a legal program (§3.1.2) this tier cannot express. A `Boolean`, a `Uuid` and a `Bytes` carry no ordering in the language at all, and neither does a `CalendarDuration`: the language rejects such a program before any obligation exists. A `verify`, `proof` or `conjecture` ROW states a comparison without writing one, so it is lowered to the comparison it states and answered by the same rule its `where` form is. A mismatched equality reports **TRULIC2116**. An ordering reports **TRULIC2117** over a governed scalar pair or **TRULIC2107** over a temporal one. Proof and conjecture comparands use the scope rules in §6.9.1 and §6.10. The two spellings of one claim therefore get one answer, with one exception: a row's subject takes the type the DECLARATION gives it, while a `where` clause calls the function and reads the callee's return type, which is not the success type for an `extern` or a `rejects`-bearing function. Over one of those, a row is answered and its `where` twin is not.
 
 The rules divide by who owns the answer. The language refuses an ordering over
 an orderless scalar with TRULIC2117 or TRULIC2107. It refuses a relational
 operator over an aggregate or container with TRULIC2126. The language grants
-ordering to `String`, aliases over orderable scalars, and temporal scalars such
-as `DateTime`, although this tier can still refuse to encode them. Shapes and
+ordering to `String`, aliases over orderable scalars, temporal scalars such
+as `DateTime`, and an `Option` of an orderable payload (§3.10), although this
+tier can still refuse to encode them. It refuses every `Option` ordering: a
+typed operand has a sort with no order, and `ProofRefusalPredicate` refuses an
+ordering with a `Some(…)` or `None` operand before the encoder runs. Shapes and
 unions have an internal order for map keys and sort selectors, but source
 relational operators do not expose it. Entities, traits, and containers have
 no language order.

@@ -218,6 +218,13 @@ public record ConstructExpr(
     /// <see cref="WithExpr.TrailingComma"/>). Ignored by every other consumer.
     /// </summary>
     public bool TrailingComma { get; init; }
+
+    /// <summary>
+    /// True when the C# rewriter wrote this node as the <c>Value</c> property
+    /// pattern of an alias record over an <c>Option</c> (#1146). Match closure
+    /// reads through such a wrap and through no other construct.
+    /// </summary>
+    public bool OptionAliasWrap { get; init; }
 }
 
 // ---------------------------------------------------------------------------

@@ -49,10 +49,13 @@
 1154-two-constant-lists-whose-element-types-do-not-join
 1158-a-container-of-aliases-on-one-chain
 1159-a-list-literal-in-some-at-an-option-of-list-argument
+1160-a-whole-number-constant-out-of-the-range-of-an-int32-slot
 1164-a-parameter-in-a-construct-expectation
 1165-a-qualified-brace-form-read-as-the-imported-shape
 1165-a-qualified-brace-form-the-check-does-not-reach
 1167-none-compared-with-a-non-option-runs-as-the-default
+1168-a-verify-expectation-with-an-option-constant-that-does-not-fit
+1168-an-option-equality-with-a-constant-that-does-not-fit
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias

@@ -118,6 +118,8 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.ContextualVerification",
         "docs/language-reference.md#Docs.DecimalDivision",
         "docs/language-reference.md#Docs.MapEntries",
+        "docs/language-reference.md#Docs.OptionOrder",
+        "docs/language-reference.md#Docs.OptionPayload",
         "docs/language-reference.md#Docs.RejectsRows",
         "docs/language-reference.md#Docs.SynthesizedChannel",
     ];
@@ -324,6 +326,8 @@ public class DocsSnippetsCompilationTests
         // rows a run produces rather than as prose nothing re-takes.
         ("docs/language-reference.md#Docs.DecimalDivision", 2),
         ("docs/language-reference.md#Docs.MapEntries", 2),
+        ("docs/language-reference.md#Docs.OptionOrder", 3),
+        ("docs/language-reference.md#Docs.OptionPayload", 1),
         ("docs/language-reference.md#Docs.RejectsRows", 7),
         ("docs/language-reference.md#Docs.SynthesizedChannel", 2),
     ];

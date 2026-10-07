@@ -3042,9 +3042,12 @@ public static class TransitionAnalyzer
         // Naming them individually would be better and is deliberately not done
         // here — the rendered text is snapshot-locked, and moving those goldens
         // is not worth it for wording.
-        var reason = IsWildcard(match.Arms[closingIndex].Pattern)
-            ? $"arm {closingIndex + 1} is a wildcard (_) that matches all values"
-            : $"arms 1-{closingIndex + 1} already cover both Boolean values (true and false)";
+        var reason = match.Arms[closingIndex].Pattern switch
+        {
+            var pattern when IsWildcard(pattern) => $"arm {closingIndex + 1} is a wildcard (_) that matches all values",
+            SomeExpr or NoneExpr => $"arms 1-{closingIndex + 1} already cover every Option value",
+            _ => $"arms 1-{closingIndex + 1} already cover both Boolean values (true and false)",
+        };
 
         for (var i = closingIndex + 1; i < match.Arms.Count; i++)
         {

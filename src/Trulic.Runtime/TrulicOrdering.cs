@@ -46,6 +46,19 @@ public static class TrulicOrdering
     }
 
     /// <summary>
+    /// The order of two <see cref="Option{T}"/> values (#1148): <c>None</c> is
+    /// below every <c>Some</c>, and two <c>Some</c> values order by
+    /// <see cref="Compare{T}"/> over their payloads. Analysis admits the
+    /// comparison only over a payload type that orders (TRULIC2126).
+    /// </summary>
+    internal static int CompareOptions<T>(Option<T> left, Option<T> right)
+    {
+        if (left.IsNone) return right.IsSome ? -1 : 0;
+        if (right.IsNone) return 1;
+        return Compare(left.Value, right.Value);
+    }
+
+    /// <summary>
     /// The order above, as a comparer — for a host API that takes one
     /// (a sorted map, an <c>OrderBy</c>). It calls
     /// <see cref="Compare{T}"/>, so a comparer and a direct comparison
