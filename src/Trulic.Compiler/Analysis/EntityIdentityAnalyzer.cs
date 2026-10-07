@@ -291,18 +291,35 @@ public static class EntityIdentityAnalyzer
     /// <summary>
     /// Every local name bound anywhere in the entity's <c>check</c> clauses and
     /// transitions — transition parameters, <c>let</c> bindings, lambda parameters,
-    /// and match/pattern payload bindings. Tooling (LSP rename) uses this to detect
+    /// and match-arm and table-row pattern bindings. Tooling (LSP rename) uses this to detect
     /// when an identity field name is shadowed by a nested binding, in which case
     /// the field's bare reads (recorded as fields-as-locals) can't be renamed
     /// unambiguously. AST-based so it covers binding kinds the symbol graph records
     /// without a definition (transition parameters), not just those it does.
+    /// <para>
+    /// The interior binders are <see cref="Binding.BoundSites.BindersUnder"/>'s,
+    /// the one owner of which names a pattern binds. Its answer is syntactic, so
+    /// a module holding the entity alone is enough to read it.
+    /// </para>
     /// </summary>
     public static ISet<string> CollectCheckAndTransitionBindingNames(EntityDecl entity)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
+        var holder = new ModuleDecl("", [], [entity], null, entity.Location);
+        var analysis = ModuleAnalysis.BuildWithoutCallReturnTypes(holder, [holder]);
+        var noScope = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        void CollectBindings(AstNode? node)
+        {
+            if (node is not null)
+                names.UnionWith(Binding.BoundSites.BindersUnder(node, noScope, analysis));
+        }
 
         foreach (var check in entity.Checks)
-            CollectCheckBindings(check, names);
+        {
+            CollectBindings(check.Condition);
+            CollectBindings(check.RejectsExpr);
+        }
 
         if (entity.Transitions is { } transitions)
         {
@@ -313,67 +330,19 @@ public static class EntityIdentityAnalyzer
 
                 foreach (var arrow in entry.Arrows)
                 {
-                    CollectBindings(arrow.TargetVariant, names);
+                    CollectBindings(arrow.TargetVariant);
                     foreach (var check in arrow.Checks)
-                        CollectCheckBindings(check, names);
+                    {
+                        CollectBindings(check.Condition);
+                        CollectBindings(check.RejectsExpr);
+                    }
                     foreach (var update in arrow.WithUpdates)
-                        CollectBindings(update, names);
+                        CollectBindings(update);
                 }
             }
         }
 
         return names;
-    }
-
-    private static void CollectCheckBindings(CheckClause check, ISet<string> names)
-    {
-        CollectBindings(check.Condition, names);
-        CollectBindings(check.RejectsExpr, names);
-    }
-
-    /// <summary>
-    /// Adds every name introduced by a binding construct in <paramref name="node"/>'s
-    /// subtree, recursing over <see cref="AstWalk.Children"/> so a new expression
-    /// form is covered once it is added there.
-    /// </summary>
-    private static void CollectBindings(AstNode node, ISet<string> names)
-    {
-        switch (node)
-        {
-            case LetStatement let:
-                names.Add(let.Name);
-                break;
-            case LambdaExpr lambda:
-                names.Add(lambda.Parameter);
-                break;
-            case MatchExpr match:
-                foreach (var arm in match.Arms)
-                    CollectPatternBindings(arm.Pattern, names);
-                break;
-        }
-
-        foreach (var child in AstWalk.Children(node))
-            CollectBindings(child, names);
-    }
-
-    /// <summary>Adds the payload binding names of a match pattern (e.g. <c>Closed(reason)</c>).</summary>
-    private static void CollectPatternBindings(AstNode pattern, ISet<string> names)
-    {
-        if (pattern is CallExpr { Target: IdentifierExpr } call)
-        {
-            foreach (var arg in call.Arguments)
-            {
-                if (arg is IdentifierExpr id)
-                {
-                    if (id.Name != "_")
-                        names.Add(id.Name);
-                }
-                else
-                {
-                    CollectPatternBindings(arg, names);
-                }
-            }
-        }
     }
 
     /// <summary>Render a type reference including its generic arguments (<c>Wrapper&lt;Uuid&gt;</c>).</summary>

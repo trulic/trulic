@@ -87,6 +87,12 @@ internal readonly record struct BoundAliasCall(
 /// </remarks>
 internal sealed record EffectiveVariant(string Name, IReadOnlyList<string> PayloadFields);
 
+/// <summary>One reading of the root of a path as an example: the example's
+/// type, the segments the root spans, and the import spelling and declaring
+/// module of a qualified root (both null for the bare root).</summary>
+internal readonly record struct ExampleRootReading(
+    TypeRef Type, int Length, string? Qualifier, string? DeclaringModule);
+
 /// <summary>
 /// Cached per-module name/type resolution over the raw AST: functions and
 /// aliases by name, shape/entity/variant field types, alias chains and their
@@ -105,6 +111,7 @@ internal sealed class ModuleAnalysis
 
     internal ModuleDecl Module => _module;
     private readonly IReadOnlyDictionary<string, ModuleDecl> _moduleLookup;
+    private ImportBindings? _importBindings;
     private readonly IReadOnlyDictionary<TypeRef, ModuleDecl> _typeScopes;
     private readonly IReadOnlyDictionary<TypeRef, BoundTypeIdentity.TypeParameter> _typeParameters;
     private readonly Dictionary<TypeRef, BoundType> _boundTypes =
@@ -340,10 +347,10 @@ internal sealed class ModuleAnalysis
     /// (selective-import isolation). Reuses the
     /// <c>UfcsRewriter</c> import-filter idiom, not a new visibility resolver.
     /// </summary>
-    private static IEnumerable<UnionDecl> VisibleUnions(
+    private static IEnumerable<AstNode> VisibleUnions(
         ModuleDecl module, Dictionary<string, ModuleDecl> byName)
     {
-        foreach (var u in module.Declarations.OfType<UnionDecl>())
+        foreach (var u in module.Declarations.Where(IsUnionOrEnum))
             yield return u;
         foreach (var import in module.Imports)
         {
@@ -352,11 +359,15 @@ internal sealed class ModuleAnalysis
             var selected = import.TypeList.Count > 0
                 ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
                 : null; // bare import → all of the source's own unions
-            foreach (var u in source.Declarations.OfType<UnionDecl>())
-                if (selected is null || selected.Contains(u.Name))
+            foreach (var u in source.Declarations.Where(IsUnionOrEnum))
+                if (selected is null || selected.Contains(VariantDomains.DeclaredTypeName(u)!))
                     yield return u;
         }
     }
+
+    // An enum is a payload-less variant domain (#353), so it is indexed
+    // beside the unions wherever a union is.
+    private static bool IsUnionOrEnum(AstNode declaration) => declaration is UnionDecl or EnumDecl;
 
     /// <summary>
     /// The <see cref="ErrorDecl"/>s visible to <paramref name="module"/> — own +
@@ -626,6 +637,7 @@ internal sealed class ModuleAnalysis
                     case ShapeDecl s: declaredAggregates.Add(s.Name); break;
                     case EntityDecl e: declaredAggregates.Add(e.Name); break;
                     case UnionDecl u: declaredNonAggregates.Add(u.Name); break;
+                    case EnumDecl en: declaredNonAggregates.Add(en.Name); break;
                     case ErrorDecl er: declaredNonAggregates.Add(er.Name); break;
                     case TraitDecl t: declaredNonAggregates.Add(t.Name); break;
                     case TypeAliasDecl a: declaredNonAggregates.Add(a.Name); break;
@@ -1538,6 +1550,7 @@ internal sealed class ModuleAnalysis
             ShapeDecl shape => new BoundTypeDeclaration(module, declaration, shape.TypeParams.Count),
             EntityDecl entity => new BoundTypeDeclaration(module, declaration, entity.TypeParams.Count),
             UnionDecl union => new BoundTypeDeclaration(module, declaration, union.TypeParams.Count),
+            EnumDecl => new BoundTypeDeclaration(module, declaration, 0),
             TraitDecl => new BoundTypeDeclaration(module, declaration, 0),
             ErrorDecl => new BoundTypeDeclaration(module, declaration, 0),
             _ => null,
@@ -1594,7 +1607,14 @@ internal sealed class ModuleAnalysis
     {
         var resolved = ResolveBaseType(type);
         if (resolved is null) return null;
+        if (MapEntry.FieldOf(resolved.Base, memberName) is { } entryField) return entryField;
         var declaration = DeclarationOf(resolved.Base);
+        // A component of a time value (`d.Year`), from the table that owns
+        // them (#1106). A declaration of the same name wins (#795).
+        if (declaration is null
+            && resolved.Base.Identity is BoundTypeIdentity.BuiltIn timeType
+            && TemporalMembers.Of(timeType.Name, memberName) is { Arity: 0 } component)
+            return BuiltInType(component.Result, resolved.Base.Type.Location);
         if (declaration is null) return null;
         var (fields, typeParameters) = declaration.Declaration switch
         {
@@ -1657,6 +1677,66 @@ internal sealed class ModuleAnalysis
         WalkAliases(type) is { Base: { } baseType } walk
             ? new ResolvedBoundType(type, baseType, walk.Path)
             : null;
+
+    /// <summary>
+    /// The type a variant pattern's QUALIFIER names in this module: the owner
+    /// segment of <c>Owner.Variant</c> or <c>Owner.Variants.Variant</c>, bound
+    /// in the module its prefix binds (<c>L.Owner.Variant</c>) or, with no
+    /// prefix, in this module's own scope. Null for an unqualified pattern
+    /// and for a spelling that binds nothing here.
+    /// </summary>
+    public BoundType? BindPatternQualifier(AstNode pattern)
+    {
+        if (Binding.ExpressionTypes.PatternUnionOwner(pattern) is not { } owner)
+            return null;
+        var scope = _module;
+        if (Binding.ExpressionTypes.PatternOwnerPrefix(pattern) is { } prefix)
+        {
+            _importBindings ??= ImportBindings.For(_module, _moduleLookup);
+            if (_importBindings.Bind(prefix, owner) is not { } declaring
+                || !_moduleLookup.TryGetValue(declaring, out scope))
+            {
+                return null;
+            }
+        }
+        return BindType(TypeRef.Simple(owner, pattern.Location), scope);
+    }
+
+    /// <summary>
+    /// Whether a qualified variant pattern names the union declared as
+    /// <paramref name="unionName"/> in <paramref name="declaringModule"/>.
+    /// Identity is the declaration, module and name, reached through any alias
+    /// the qualifier spells, so a same-named union of another module does not
+    /// qualify. A null <paramref name="declaringModule"/> compares the name
+    /// only, as <see cref="VariantDomain.SameAs"/> does.
+    /// <para>
+    /// An owner segment with no module prefix that binds NOTHING here — the
+    /// union reached through an imported alias, field or call whose own name
+    /// the module does not import — cannot name a competing declaration, so it
+    /// names the union at that position when the names agree.
+    /// </para>
+    /// </summary>
+    public bool PatternQualifierNames(AstNode pattern, string unionName, string? declaringModule)
+    {
+        if (BindPatternQualifier(pattern) is not { } qualifier)
+        {
+            return Binding.ExpressionTypes.PatternOwnerPrefix(pattern) is null
+                   && string.Equals(
+                       Binding.ExpressionTypes.PatternUnionOwner(pattern), unionName, StringComparison.Ordinal);
+        }
+        if (ResolveBaseType(qualifier)?.Base.Identity is not { } identity)
+            return false;
+        var (module, name) = identity switch
+        {
+            BoundTypeIdentity.Declared declared => (declared.ModuleName, declared.Name),
+            BoundTypeIdentity.BuiltIn builtIn => (VariantDomains.BuiltInModule, builtIn.Name),
+            _ => (null, null),
+        };
+        return name is not null
+               && string.Equals(name, unionName, StringComparison.Ordinal)
+               && (declaringModule is null
+                   || string.Equals(module, declaringModule, StringComparison.Ordinal));
+    }
 
     /// <summary>
     /// The alias cycle through <paramref name="alias"/>, a declaration of the
@@ -1920,6 +2000,64 @@ internal sealed class ModuleAnalysis
         _fieldTypes.TryGetValue((typeName, memberName), out var fieldType)
             && !_ambiguousFieldAliases.Contains(fieldType.Name)
                 ? fieldType : null;
+
+    /// <summary>
+    /// The example a dotted name's root names, and how many segments the root
+    /// spans: <c>Holder.Sample</c> (two), or the same root after an import
+    /// qualifier: <c>L.Holder.Sample</c> or <c>Probe.Lib.Holder.Sample</c>,
+    /// through any spelling <see cref="ImportBindings.QualifiersOf"/> binds
+    /// (#1138). Null when no prefix of <paramref name="parts"/> names an
+    /// example, and when two prefixes do (<see cref="ExampleRootReadings"/>,
+    /// #1153). A consumer that walks a path from an example asks here, so
+    /// the qualified root and the bare root type alike, and no consumer picks
+    /// one of two readings.
+    /// </summary>
+    public (TypeRef Type, int Length)? ExampleRoot(IReadOnlyList<string> parts) =>
+        ExampleRootReadings(parts) is [var only] ? (only.Type, only.Length) : null;
+
+    /// <summary>
+    /// Every reading of the root of <paramref name="parts"/> as an example:
+    /// the bare <c>Wrap.Holder</c>, then each import spelling followed by a
+    /// type and its example, such as <c>Wrap.Holder.Sample</c> under
+    /// <c>import Probe.Lib as Wrap</c>. More than one reading is
+    /// <c>TRULIC2130</c>.
+    /// </summary>
+    public IReadOnlyList<ExampleRootReading> ExampleRootReadings(IReadOnlyList<string> parts)
+    {
+        var readings = new List<ExampleRootReading>();
+        if (parts.Count >= 2 && ExampleTypeRef(parts[0], parts[1]) is { } bare)
+            readings.Add(new(bare, 2, null, null));
+        for (var length = 1; length + 2 <= parts.Count; length++)
+        {
+            var prefix = string.Join(".", parts.Take(length));
+            _importBindings ??= ImportBindings.For(_module, _moduleLookup);
+            if (_importBindings.Bind(prefix, parts[length]) is { } declaring
+                && ExampleTypeRef(parts[length], parts[length + 1]) is { } qualified)
+            {
+                readings.Add(new(qualified, length + 2, prefix, declaring));
+            }
+        }
+        return readings;
+    }
+
+    /// <summary>Whether the root of <paramref name="parts"/> names an example
+    /// in two ways. <c>TRULIC2130</c> refuses such a path, and no other rule
+    /// judges it.</summary>
+    public bool HasTwoExampleRoots(IReadOnlyList<string> parts) =>
+        ExampleRootReadings(parts).Count >= 2;
+
+    /// <summary>
+    /// Whether <paramref name="spelling"/> reaches <paramref name="declaringModule"/>
+    /// only as the <c>as</c> alias of an import of it, so that a rename of the
+    /// alias removes the reading. An import whose last segment or path is the
+    /// same spelling (<c>import Probe.Wrap</c>, or <c>import Probe.Lib as Lib</c>)
+    /// keeps the reading after such a rename.
+    /// </summary>
+    public bool AliasAloneSupplies(string spelling, string declaringModule) =>
+        _module.Imports.Any(import => import.Alias == spelling && import.ModulePath == declaringModule)
+        && !_module.Imports.Any(import => import.ModulePath == declaringModule
+            && (import.ModulePath == spelling
+                || import.ModulePath.EndsWith("." + spelling, StringComparison.Ordinal)));
 
     public TypeRef? ExampleTypeRef(string typeName, string exampleName) =>
         _exampleTypes.TryGetValue($"{typeName}.{exampleName}", out var type)
@@ -2303,6 +2441,7 @@ internal sealed class ModuleAnalysis
         ShapeDecl shape => shape.Name,
         EntityDecl entity => entity.Name,
         UnionDecl union => union.Name,
+        EnumDecl en => en.Name,
         ErrorDecl error => error.Name,
         TraitDecl trait => trait.Name,
         _ => null,

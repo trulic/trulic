@@ -5,31 +5,24 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
-/// TRULIC2124: a <c>match</c> arm names a union variant while its subject is a
-/// CALLBACK lambda parameter the call could not type.
+/// A <c>match</c> arm names a union variant while its subject is a callback
+/// lambda parameter. A callback over a <c>Map</c> receives an
+/// <c>Entry&lt;K, V&gt;</c> (#1103), which declares no variants, so the arm is
+/// TRULIC2100. A callback whose call has an untyped receiver has no type at
+/// all, and the arm is TRULIC2124.
 /// </summary>
 /// <remarks>
-/// <para>PR #1032 typed a callback parameter from the receiver's ELEMENT, which
-/// closed this for every <c>List</c>. A <c>Map</c> has no element to give:
-/// §3.9.6 says a map walks as a sequence of ENTRIES and that such a walk hands
-/// back "a host sequence, not a Trulic value — and no Trulic type names
-/// either". The parameter therefore has no Trulic type by DECISION, the arms
-/// were never owner-qualified, and the program passed <c>compile check</c> and
-/// failed Roslyn with CS0103.</para>
 /// <para><b>The silence half is the load-bearing one, and it is not here.</b>
 /// <c>MapCallbackSilenceTests</c> in the E2E assembly runs every silent shape
 /// through emit → Roslyn → execute and asserts zero diagnostics at EVERY
 /// severity, which is what <c>docs/agents/testing.md</c> asks and what an
-/// analyzer-only assertion cannot give: it cannot see a shape that starts
-/// emitting a warning, nor one that stops lowering — and the second is the
-/// failure mode this code exists to remove. The corpus half is
-/// <c>probes/1033-a-map-walked-through-values</c>.</para>
+/// analyzer-only assertion cannot give. The corpus half is
+/// <c>probes/1033-a-map-walked-through-values</c> and
+/// <c>probes/1032-variant-pattern-over-a-map-callback</c>.</para>
 /// <para>What stays here is the FIRE half, plus the one silent case that is
 /// not a working program: <see cref="AMatchOverAnUntypeableLet_DoesNotReachThisCode"/>
-/// asserts only that this code is absent from a module another owner refuses.
-/// An earlier attempt used "bound and untyped" as the predicate and fired on
-/// <c>probes/640-emitting-callee-match-subject</c>; the predicate is now
-/// <c>BoundSite.UntypedCallbacks</c>.</para>
+/// asserts only that TRULIC2124 is absent from a module another owner refuses.
+/// The predicate is <c>BoundSite.UntypedCallbacks</c>.</para>
 /// </remarks>
 public class MapCallbackVariantPatternTests
 {
@@ -55,14 +48,14 @@ public class MapCallbackVariantPatternTests
 
     // ---- fire ---------------------------------------------------------------
 
-    /// <summary>Every walk a `Map` offers a callback fires it, because every one
-    /// hands the lambda an entry.</summary>
+    /// <summary>Every walk a `Map` offers a callback hands the lambda an entry,
+    /// and an entry declares no variants.</summary>
     [Theory]
-    [InlineData("any")]
-    [InlineData("all")]
-    [InlineData("filter")]
-    [InlineData("map")]
-    public void AVariantArmOverAMapCallback_IsRefused(string member)
+    [InlineData("any", "")]
+    [InlineData("all", "")]
+    [InlineData("filter", ".length > 0")]
+    [InlineData("map", ".length > 0")]
+    public void AVariantArmOverAMapCallback_IsRefused(string member, string toBoolean)
     {
         var errors = Diagnostics(Module($$"""
             pure Walk(m: Map<String, Status>): Boolean
@@ -71,19 +64,22 @@ public class MapCallbackVariantPatternTests
               return m.{{member}}(kv => match kv {
                 Online => true
                 Offline => false
-              }).length > 0;
+              }){{toBoolean}};
             }
             """));
 
-        Assert.All(errors, d => Assert.Equal(DiagnosticCodes.VariantPatternOverUntypedCallback, d.Code));
+        Assert.All(errors, d => Assert.Equal(DiagnosticCodes.UnknownVariantPattern, d.Code));
         Assert.Equal(2, errors.Count);
-        Assert.Contains("'kv' is a callback parameter with no Trulic type", errors[0].Message, StringComparison.Ordinal);
-        Assert.Contains("Online", errors[0].Message, StringComparison.Ordinal);
-        Assert.True(errors[0].Location.Line > 0 && errors[0].Location.Column > 0);
+        Assert.Equal(
+            "Pattern 'Online' names no variant: match subject 'kv' is an entry of a 'Map<String, Status>', "
+            + "which declares no variants, and Trulic has no binding pattern. The arm can never match; "
+            + "write `_`, a literal or a comparison, and read the subject in a guard.",
+            errors[0].Message);
+        Assert.Equal(new Ast.SourceLocation(11, 5), errors[0].Location);
     }
 
-    /// <summary>A guard changes nothing: the parameter still has no type for the
-    /// pattern to answer to.</summary>
+    /// <summary>A guard changes nothing: an entry still declares no
+    /// variants.</summary>
     [Fact]
     public void AGuardedVariantArmOverAMapCallback_IsRefused()
     {
@@ -99,11 +95,11 @@ public class MapCallbackVariantPatternTests
             """));
 
         var diagnostic = Assert.Single(errors);
-        Assert.Equal(DiagnosticCodes.VariantPatternOverUntypedCallback, diagnostic.Code);
+        Assert.Equal(DiagnosticCodes.UnknownVariantPattern, diagnostic.Code);
     }
 
-    /// <summary>`fold` is curried, and the ELEMENT stage is the untyped one, so
-    /// the refusal reaches the inner lambda rather than the accumulator.</summary>
+    /// <summary>`fold` is curried, and the ELEMENT stage is the entry, so the
+    /// refusal reaches the inner lambda rather than the accumulator.</summary>
     [Fact]
     public void AVariantArmInAFoldOverAMap_IsRefused()
     {
@@ -119,41 +115,29 @@ public class MapCallbackVariantPatternTests
             """));
 
         Assert.Equal(2, errors.Count);
-        Assert.All(errors, d => Assert.Equal(DiagnosticCodes.VariantPatternOverUntypedCallback, d.Code));
+        Assert.All(errors, d => Assert.Equal(DiagnosticCodes.UnknownVariantPattern, d.Code));
     }
 
-    /// <summary>The message carries the remedy, because the remedy is what the
-    /// author does next.</summary>
+    /// <summary>The arm over the entry's VALUE answers to the value's union,
+    /// so the remedy is clean. <c>MapCallbackSilenceTests.MatchingTheEntryValue_RunsClean</c>
+    /// runs it through emit and the host.</summary>
     [Fact]
-    public void TheRefusal_NamesTheRemedy()
-    {
-        var diagnostic = Assert.Single(Diagnostics(Module("""
+    public void AVariantArmOverTheEntryValue_IsClean() =>
+        Assert.Empty(Diagnostics(Module("""
             pure Walk(m: Map<String, Status>): Boolean
               verify "walks" { (Map<String, Status> { "a": Status.Online }) == true }
             {
-              return m.any(kv => match kv {
+              return m.any(kv => match kv.Value {
                 Online => true
-                _ => false
+                Offline => false
               });
             }
             """)));
 
-        Assert.Contains("keys()", diagnostic.Message, StringComparison.Ordinal);
-        Assert.Contains("values()", diagnostic.Message, StringComparison.Ordinal);
-        Assert.Contains("§3.9.6", diagnostic.Message, StringComparison.Ordinal);
-    }
-
     /// <summary>
-    /// A `Map` callback NESTED inside a typed `List` callback fires, so the set
-    /// really propagates past the first lambda.
+    /// A `Map` callback NESTED inside a typed `List` callback is typed too, so
+    /// the entry reaches past the first lambda.
     /// </summary>
-    /// <remarks>
-    /// The other shadowing direction. <c>BoundSites.Without</c> is pinned by
-    /// the typed-inner case in <c>MapCallbackSilenceTests</c>; this pins
-    /// <c>Extend</c> AT DEPTH. Without it the suite would stay green if the set
-    /// stopped propagating into a nested lambda, and a silent case is the
-    /// weaker of the two directions to rely on.
-    /// </remarks>
     [Fact]
     public void AMapCallbackNestedInAListCallback_IsRefused()
     {
@@ -171,8 +155,56 @@ public class MapCallbackVariantPatternTests
             """));
 
         Assert.Equal(2, errors.Count);
-        Assert.All(errors, d => Assert.Equal(DiagnosticCodes.VariantPatternOverUntypedCallback, d.Code));
+        Assert.All(errors, d => Assert.Equal(DiagnosticCodes.UnknownVariantPattern, d.Code));
         Assert.All(errors, d => Assert.Contains("'kv'", d.Message, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A callback whose call has an UNTYPED receiver has no type at all: the
+    /// receiver is a <c>let</c> over an emitting callee, which the binder does
+    /// not type (<c>probes/640-emitting-callee-match-subject</c>).
+    /// </summary>
+    [Fact]
+    public void AVariantArmOverAnUntypedCallback_IsRefused()
+    {
+        var errors = Diagnostics("""
+            module Test.UntypedCallback
+
+            union Ping {
+              Pinged(N: Integer)
+            }
+
+            union Status {
+              Online
+              Offline
+            }
+
+            pure Send(n: Integer): List<Status>
+              verify "emits and returns" {
+                (1) == [Status.Online] emits [Ping.Pinged { N: 1 }]
+              }
+            {
+              emit Ping.Pinged { N: n };
+              return [Status.Online];
+            }
+
+            pure Pick(n: Integer): Boolean
+              verify "picks" { (1) == true }
+            {
+              let s = Send(n);
+              return s.any(x => match x {
+                Online => true
+                Offline => false
+              });
+            }
+            """).Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+
+        Assert.Equal(2, errors.Count);
+        Assert.All(errors, d => Assert.Equal(DiagnosticCodes.VariantPatternOverUntypedCallback, d.Code));
+        Assert.Equal(
+            "Match arm names variant 'Online', but 'x' is a callback parameter with no Trulic type: "
+            + "nothing types the receiver of its call, so the arm answers to no union.",
+            errors[0].Message);
     }
 
     // ---- silence ------------------------------------------------------------

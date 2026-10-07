@@ -45,7 +45,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// condition on an analyzer's coverage, never a sufficient one.
 /// </para>
 /// </summary>
-public class CoLoweredKindConvergenceTests
+public partial class CoLoweredKindConvergenceTests
 {
     private const string CodeGenNamespace = "Trulic.Compiler.CodeGen";
     private const string AnalysisNamespace = "Trulic.Compiler.Analysis";
@@ -56,6 +56,7 @@ public class CoLoweredKindConvergenceTests
 
     private static readonly string ClassesGolden = Path.Combine(GoldenDirectory, "derived-classes.txt");
     private static readonly string BaselinePath = Path.Combine(GoldenDirectory, "half-reached-baseline.txt");
+    private static readonly string ExemptionsPath = Path.Combine(GoldenDirectory, "pass-through-exemptions.txt");
 
     /// <summary>
     /// The shared traversals that answer for EVERY node kind, so riding one
@@ -647,16 +648,23 @@ public class CoLoweredKindConvergenceTests
                 .Select(entry => entry.Analyzer).ToArray());
 
         var baseline = ReadBaseline();
+        var exempt = ReadExemptions();
+
+        // A row is a defect somebody owns or a pass-through the cells in
+        // EveryPassThroughExemption_StillReachesTheUnhandledSibling re-take.
+        // Never both: one of the two answers would then be unread.
+        Assert.Empty(baseline.Keys.Intersect(exempt.Keys, StringComparer.Ordinal));
 
         if (GoldenFile.UpdateGoldens)
         {
-            WriteBaseline(found, baseline);
+            WriteBaseline(found.Where(row => !exempt.ContainsKey(row.Key))
+                .ToDictionary(row => row.Key, row => row.Value, StringComparer.Ordinal), baseline);
             return;
         }
 
-        var unlisted = found.Keys.Where(row => !baseline.ContainsKey(row))
+        var unlisted = found.Keys.Where(row => !baseline.ContainsKey(row) && !exempt.ContainsKey(row))
             .OrderBy(row => row, StringComparer.Ordinal).ToList();
-        var stale = baseline.Keys.Where(row => !found.ContainsKey(row))
+        var stale = baseline.Keys.Concat(exempt.Keys).Where(row => !found.ContainsKey(row))
             .OrderBy(row => row, StringComparer.Ordinal).ToList();
 
         Assert.True(unlisted.Count == 0 && stale.Count == 0,
@@ -1087,6 +1095,8 @@ public class CoLoweredKindConvergenceTests
         rendered.AppendLine("# CoLoweredKindConvergenceTests.EveryAnalyzer_ReachesAWholeCoLoweredKindClass_OrTheBaselineNamesIt,");
         rendered.AppendLine("# so a fix must delete its rows. Regenerate with UPDATE_GOLDENS=1; issue");
         rendered.AppendLine("# links are kept by row and a new row gets #TODO for a human to fill in.");
+        rendered.AppendLine("# A row whose rule has nothing to judge in the missing member is a");
+        rendered.AppendLine("# pass-through and lives in pass-through-exemptions.txt instead.");
         rendered.AppendLine("# Format: analyzer | dispatch method | class | reaches <members> | #issue");
         // A NEW row gets #TODO and nothing else. Copying the issue from another
         // row of the same class would record an ownership nobody read: a second
@@ -1124,7 +1134,9 @@ public class CoLoweredKindConvergenceTests
                 "These baseline rows no longer hold. A fix retires its row rather than leaving it, "
                 + "because a row nothing re-takes reads as a defect that is still there:");
             foreach (var row in stale)
-                report.AppendLine($"  - {row}  (cites {baseline[row]})");
+                report.AppendLine(baseline.TryGetValue(row, out var issue)
+                    ? $"  - {row}  (cites {issue})"
+                    : $"  - {row}  (pass-through exemption; delete its line and its cells)");
         }
         report.AppendLine("Regenerate with UPDATE_GOLDENS=1 and read the diff before committing it.");
         return report.ToString();

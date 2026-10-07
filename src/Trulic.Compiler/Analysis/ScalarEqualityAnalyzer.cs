@@ -57,9 +57,12 @@ public static class ScalarEqualityAnalyzer
             {
                 if (site.Node is BinaryExpr binary)
                 {
+                    var before = diagnostics.Count;
                     CheckBinary(
                         binary, site.Scope, analysis, diagnostics,
                         ExpressionTypes.SiteTypes.Of(site));
+                    if (diagnostics.Count == before)
+                        CheckAggregate(binary, site, analysis, diagnostics);
                 }
             }
         }
@@ -151,8 +154,8 @@ public static class ScalarEqualityAnalyzer
         // a body site carries its own, and a lowered row carries its subject.
         var (left, right) = ExpressionTypes.OperandBaseTypes(
             node, scope, site.Types, site.BoundTypes, analysis, site.Binders);
-        var leftDeclared = ExpressionTypes.ResolveDeclaredType(node.Left, scope, analysis);
-        var rightDeclared = ExpressionTypes.ResolveDeclaredType(node.Right, scope, analysis);
+        var leftDeclared = ExpressionTypes.TypeNameOf(node.Left, scope, analysis);
+        var rightDeclared = ExpressionTypes.TypeNameOf(node.Right, scope, analysis);
         if (checkAliasOwner)
             AliasMixingAnalyzer.CheckComparison(node, scope, site, analysis, diagnostics);
         CheckPair(
@@ -184,6 +187,62 @@ public static class ScalarEqualityAnalyzer
             + ScalarSlotFit.Capitalised(ScalarSlotFit.EqualityRemedy(left!, right!)) + ".",
             DiagnosticSeverity.Error,
             location));
+    }
+
+    /// <summary>
+    /// An equality of an aggregate, a container or a map's entry, with a
+    /// governed scalar (#1143). The aggregate is named by its bound type
+    /// (<see cref="ExpressionTypes.ArithmeticOperand"/>), because a name-keyed
+    /// scope names no entry. Both sides must be determined, and a literal is
+    /// the scalar it spells: it takes no aggregate's type. A rule that judges
+    /// an aggregate operand cites this method.
+    /// </summary>
+    private static void CheckAggregate(
+        BinaryExpr node, BoundSite site, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+    {
+        // An arithmetic operand is typed by a guess when one of its own
+        // operands has no type, and the arithmetic rules judge it. A
+        // comparison or a logical operator gives a `Boolean`.
+        if (IsArithmetic(node.Left) || IsArithmetic(node.Right)) return;
+        var left = Operand(node.Left);
+        var right = Operand(node.Right);
+        if (left is null || right is null) return;
+        var leftAggregate = ExpressionTypes.IsAggregateName(left);
+        if (leftAggregate == ExpressionTypes.IsAggregateName(right)) return;
+        var scalar = leftAggregate ? right : left;
+        if (!ScalarSlotFit.Governs(scalar, scalar)) return;
+
+        // The message names an alias the author wrote, such as `Money` or
+        // `Tags`, not its base.
+        left = AliasName(node.Left) ?? left;
+        right = AliasName(node.Right) ?? right;
+        diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.MismatchedScalarEquality,
+            $"{ScalarSlotFit.Operation(node.Operator, left, right)} is not an equality this language "
+            + "defines. " + ScalarSlotFit.Capitalised(ScalarSlotFit.EqualityRemedy(left, right)) + ".",
+            DiagnosticSeverity.Error,
+            node.Location));
+
+        string? AliasName(AstNode operand) =>
+            ExpressionTypes.ResolveBoundType(
+                operand, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is
+            { Identity: BoundTypeIdentity.Declared } bound
+            && ExpressionTypes.NameHere(bound, operand, analysis) is { } name
+            && analysis.IsAliasName(name)
+                ? name
+                : null;
+
+        static bool IsArithmetic(AstNode operand) =>
+            operand is BinaryExpr { Operator: "+" or "-" or "*" or "/" or "%" };
+
+        string? Operand(AstNode operand) => operand switch
+        {
+            LiteralExpr { Kind: LiteralKind.String } => "String",
+            LiteralExpr { Kind: LiteralKind.Integer } => "Integer",
+            LiteralExpr { Kind: LiteralKind.Decimal } => "Decimal",
+            LiteralExpr { Kind: LiteralKind.Boolean } => "Boolean",
+            _ => ExpressionTypes.ArithmeticOperand(operand, site, analysis),
+        };
     }
 
 }

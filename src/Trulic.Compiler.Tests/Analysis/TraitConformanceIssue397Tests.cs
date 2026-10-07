@@ -682,6 +682,123 @@ public class TraitConformanceIssue397Tests
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
     }
 
+    // A decision-table row binds its payload names exactly as a match arm does
+    // (BoundSites threads both), and the emitter lowers both through one case.
+    // So a trait-typed row binding is flagged, and a row binding of another
+    // type shadows an outer trait-typed name of the same spelling.
+    [Fact]
+    public void EqualityOnTraitTypedTableRowBinding_ProducesTRULIC2079()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+            trait Auditable {
+              Recorded: Integer
+            }
+            union Box {
+              Empty
+              Holds(Value: Auditable)
+            }
+            pure F(box: Box): Boolean {
+              return table (box) {
+                (Box.Holds(x)) => x == x
+                (_) => false
+              };
+            }
+            """);
+
+        var diag = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+        Assert.Equal(11, diag.Location.Line);
+    }
+
+    // A row's pattern cells are evaluated in the enclosing scope, so a trait
+    // comparison in a cell is still flagged.
+    [Fact]
+    public void EqualityOnTraitTypedOperand_InATableRowPatternCell_ProducesTRULIC2079()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+            trait Auditable {
+              Recorded: Integer
+            }
+            pure F(flag: Boolean, a: Auditable): Integer {
+              return table (flag) {
+                (a == a) => 1
+                (_) => 2
+              };
+            }
+            """);
+
+        var diag = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+        Assert.Equal(7, diag.Location.Line);
+    }
+
+    // The control: a match arm pattern is not walked. A comparison in a
+    // pattern is a non-constant pattern, which #880 owns.
+    [Fact]
+    public void EqualityOnTraitTypedOperand_InAMatchArmPattern_IsNotWalked()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+            trait Auditable {
+              Recorded: Integer
+            }
+            pure F(flag: Boolean, a: Auditable): Integer {
+              return match flag {
+                a == a => 1
+                _ => 2
+              };
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+
+    // `Some(x)` binds `x` as every other payload pattern does, so it shadows an
+    // outer trait-typed `x` in a row and in an arm. Typing a `Some` payload as a
+    // trait (a missed TRULIC2079) is #1121.
+    [Theory]
+    [InlineData("table (o) {\n    (Some(x)) => x == x\n    (_) => false\n  }")]
+    [InlineData("match o {\n    Some(x) => x == x\n    _ => false\n  }")]
+    public void EqualityOnSomeBinding_ShadowingATraitTypedName_NotFlagged(string body)
+    {
+        var diagnostics = Analyze($$"""
+            module Test.Eq
+            trait Auditable {
+              Recorded: Integer
+            }
+            pure F(o: Option<Integer>, x: Auditable): Boolean {
+              return {{body}};
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+
+    [Theory]
+    [InlineData("Holds(Value: Integer)", "x: Auditable")]
+    [InlineData("Holds(Value: Integer)", "y: Integer")]
+    public void EqualityOnNonTraitTableRowBinding_NotFlagged(string variant, string parameter)
+    {
+        var diagnostics = Analyze($$"""
+            module Test.Eq
+            trait Auditable {
+              Recorded: Integer
+            }
+            union Box {
+              Empty
+              {{variant}}
+            }
+            pure F(box: Box, {{parameter}}): Boolean {
+              return table (box) {
+                (Box.Holds(x)) => x == x
+                (_) => false
+              };
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+
     // A `check`'s rejection payload is emitted by FunctionEmitter, so trait `==`
     // in the rejects expression (not just the condition) must be flagged.
     [Fact]

@@ -55,11 +55,6 @@ public static class BytesMembers
         /// counts bytes, so the slot is an <c>Integer</c>; the narrowing rule
         /// reads it and states what a wider number does to it.</summary>
         public string? Parameter => Arity == 1 ? "Integer" : null;
-
-        /// <summary>The result as a type reference. <c>get</c> gives an
-        /// <c>Option&lt;Byte&gt;</c>, a composition the name-keyed readers
-        /// decline, and the bound reader needs the whole shape (#970).</summary>
-        public TypeRef ResultType => Syntax.TrulicParser.ParseTypeRef(Result);
     }
 
     /// <summary>Where a member is spelled: the node's span. The emitter reads
@@ -90,6 +85,18 @@ public static class BytesMembers
     /// </summary>
     public static string? ScalarResultOf(string name) =>
         Of(name) is { } member && member.Result.IndexOf('<') < 0 ? member.Result : null;
+
+    /// <summary>
+    /// The type a member gives back, bound: the scalar, or the
+    /// <c>Option&lt;Byte&gt;</c> that <c>get</c> gives. Null for a name this
+    /// table does not hold.
+    /// </summary>
+    internal static BoundType? ResultTypeOf(string name, SourceLocation location, ModuleAnalysis analysis) =>
+        Of(name) is not { } member ? null
+        : ScalarResultOf(name) is { } scalar ? analysis.BuiltInType(scalar, location)
+        : member.Result == "Option<Byte>"
+            ? analysis.BuiltInType("Option", [analysis.BuiltInType("Byte", location)], location)
+            : null;
 
     private static readonly Dictionary<string, Member> ByName =
         Table.ToDictionary(m => m.Name, StringComparer.Ordinal);
@@ -207,7 +214,7 @@ public static class BytesMembers
     internal static bool ReceiverIsAByteString(
         AstNode receiver, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
-        var declared = ExpressionTypes.ResolveDeclaredType(receiver, scope, analysis);
+        var declared = ExpressionTypes.TypeNameOf(receiver, scope, analysis);
         return declared is not null && AliasHops(declared, analysis) >= 0;
     }
 

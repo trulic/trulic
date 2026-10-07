@@ -741,7 +741,7 @@ public class UfcsRewriterTests
             "\"alpha\".startsWith(\"a\").Inspect()",
             ReturnValue("StringResult"));
         Assert.Equal(
-            "values.any(<LambdaExpr>).Inspect()",
+            "values.any(value => value > 0).Inspect()",
             ReturnValue("CollectionResult"));
 
         string ReturnValue(string name)

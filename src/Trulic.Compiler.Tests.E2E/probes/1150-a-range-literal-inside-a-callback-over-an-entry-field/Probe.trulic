@@ -1,0 +1,18 @@
+module Probe.App
+
+rationale {
+  The bounded-integer range rule (TRULIC2054) walks into a callback and judges
+  an entry field at its bound type, so the literal outside the `Int32` range
+  of `kv.Value` gets the warning (#1150). The warning leaves the program
+  legal, so the probe stays clean; IntegerRangeAnalyzerTests pins the warning.
+}
+
+error E {
+  Bad
+}
+
+shape S {
+  Counts: Map<String, Int32>
+
+  check Counts.all(kv => kv.Value < 3000000000) rejects E.Bad
+}

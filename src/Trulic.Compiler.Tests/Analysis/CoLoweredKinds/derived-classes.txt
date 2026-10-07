@@ -11,31 +11,29 @@ ExpressionEmitter.AlwaysExits
       via MatchArmSubsumption.FullyCoveredVariant
       via MatchArmSubsumption.LiveArms
       via MatchArmSubsumption.LiveArmsUnder
-      reached by BuiltInConstructorAnalyzer BytesConstructorAnalyzer ComplexityAnalyzer DivisionGuardAnalyzer EntityIdentityAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer RejectionRowAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer
+      reached by AliasMixingAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer ComparisonOperatorAnalyzer ComplexityAnalyzer DivisionGuardAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RejectionRowAnalyzer ScalarEqualityAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer
 
 ExpressionEmitter.Emit
     BinaryExpr MemberAccessExpr QualifiedIdentifierExpr
       via ExpressionEmitter.TemporalShapeOf
-      reached by AliasMixingAnalyzer BoundaryParserTypeAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer BytesReceiverAnalyzer CallArityAnalyzer CallCapabilityAnalyzer ComparisonOperatorAnalyzer ComplexityAnalyzer DivisionGuardAnalyzer ExternTaintAnalyzer ForeignVariantPatternAnalyzer GenericCheckVisibilityAnalyzer IfRejectPreconditionAnalyzer ImplicitRenderingAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer IntrinsicReceiverAnalyzer MemberSurfaceAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RecursionAnalyzer RejectionRowAnalyzer ScalarArithmeticAnalyzer ScalarEqualityAnalyzer ScalarLiteralSpellingAnalyzer SemanticAnalyzer TaintAnalyzer TemporalArithmeticAnalyzer TemporalMemberAnalyzer TraitEqualityAnalyzer TransitionAnalyzer TransitionGraphAnalyzer UndefinedReferenceAnalyzer VariantConstructionAnalyzer VerifyExpectationAnalyzer
+      reached by AliasMixingAnalyzer BoundaryParserTypeAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer BytesReceiverAnalyzer CallArityAnalyzer CallCapabilityAnalyzer ComparisonOperatorAnalyzer ComplexityAnalyzer DivisionGuardAnalyzer EntityIdentityAnalyzer ExternTaintAnalyzer ForeignVariantPatternAnalyzer GenericCheckVisibilityAnalyzer GuardCapabilityAnalyzer IfRejectPreconditionAnalyzer ImplicitRenderingAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer IntrinsicReceiverAnalyzer MemberSurfaceAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RecursionAnalyzer RejectionRowAnalyzer ScalarArithmeticAnalyzer ScalarEqualityAnalyzer ScalarLiteralSpellingAnalyzer SemanticAnalyzer TaintAnalyzer TemporalArithmeticAnalyzer TemporalMemberAnalyzer TraitEqualityAnalyzer TransitionAnalyzer TransitionGraphAnalyzer UndefinedReferenceAnalyzer VariantConstructionAnalyzer VerifyExpectationAnalyzer
 
 ExpressionEmitter.Emit
     IfExpr MatchExpr
       via ExpressionEmitter.EmitRecordedOutcome
-      reached by BuiltInConstructorAnalyzer BytesConstructorAnalyzer ComplexityAnalyzer DivisionGuardAnalyzer EntityIdentityAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer
+      reached by BuiltInConstructorAnalyzer BytesConstructorAnalyzer ComplexityAnalyzer DivisionGuardAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer
 
 ExpressionEmitter.Emit
     MemberAccessExpr QualifiedIdentifierExpr
       via ExpressionEmitter.BytesShapeOf
+      via ExpressionEmitter.ElementArgumentSlot
       via ExpressionEmitter.EmitIntrinsicArgument
       via ExpressionEmitter.EmitIntrinsicOperation
+      via ExpressionEmitter.EmitMemberArguments
       via ExpressionEmitter.EmitReceiver
       via ExpressionEmitter.IntrinsicOperationOf
-      reached by AliasMixingAnalyzer BoundaryParserTypeAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer BytesReceiverAnalyzer CallArityAnalyzer CallCapabilityAnalyzer ComparisonOperatorAnalyzer ComplexityAnalyzer DivisionGuardAnalyzer ExternTaintAnalyzer ForeignVariantPatternAnalyzer GenericCheckVisibilityAnalyzer IfRejectPreconditionAnalyzer ImplicitRenderingAnalyzer IntrinsicCallAnalyzer IntrinsicReceiverAnalyzer MemberSurfaceAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RecursionAnalyzer RejectionRowAnalyzer ScalarArithmeticAnalyzer ScalarEqualityAnalyzer ScalarLiteralSpellingAnalyzer SemanticAnalyzer TaintAnalyzer TemporalArithmeticAnalyzer TemporalMemberAnalyzer TraitEqualityAnalyzer TransitionAnalyzer TransitionGraphAnalyzer UndefinedReferenceAnalyzer VariantConstructionAnalyzer VerifyExpectationAnalyzer
-
-ExpressionEmitter.EmitCoercedCore
-    ListExpr SomeExpr
-      via CommonEmitter.ResolveType
-      reached by IfRejectPreconditionAnalyzer NumericNarrowingAnalyzer ScalarEqualityAnalyzer SemanticAnalyzer TaintAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer
+      via ExpressionEmitter.SourceTypeOf
+      reached by AliasMixingAnalyzer BoundaryParserTypeAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer BytesReceiverAnalyzer CallArityAnalyzer CallCapabilityAnalyzer ComparisonOperatorAnalyzer ComplexityAnalyzer DivisionGuardAnalyzer EntityIdentityAnalyzer ExternTaintAnalyzer ForeignVariantPatternAnalyzer GenericCheckVisibilityAnalyzer GuardCapabilityAnalyzer IfRejectPreconditionAnalyzer ImplicitRenderingAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer IntrinsicReceiverAnalyzer MemberSurfaceAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RecursionAnalyzer RejectionRowAnalyzer ScalarArithmeticAnalyzer ScalarEqualityAnalyzer ScalarLiteralSpellingAnalyzer SemanticAnalyzer TaintAnalyzer TemporalArithmeticAnalyzer TemporalMemberAnalyzer TraitEqualityAnalyzer TransitionAnalyzer TransitionGraphAnalyzer UndefinedReferenceAnalyzer VariantConstructionAnalyzer VerifyExpectationAnalyzer
 
 ManifestEmitter.RootSubjectMembers
     IdentifierExpr QualifiedIdentifierExpr
@@ -47,7 +45,7 @@ ManifestEmitter.RootSubjectMembers
 SiblingCallQualifier.Rewrite
     MatchExpr TableExpr
       via ExpressionTypes.ArmBoundNames
-      reached by BuiltInConstructorAnalyzer BytesConstructorAnalyzer ComplexityAnalyzer DivisionGuardAnalyzer EntityIdentityAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer
+      reached by BuiltInConstructorAnalyzer BytesConstructorAnalyzer ComplexityAnalyzer DivisionGuardAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer
 
 # Every analyzer, and what it does with the classes above.
 # converged  — reaches every class it touches whole
@@ -55,7 +53,7 @@ SiblingCallQualifier.Rewrite
 # outside    — reaches no member of any class; the reason is in
 #              AnalyzersOutsideEveryClass
 AliasCycleAnalyzer — outside
-AliasMixingAnalyzer — converged
+AliasMixingAnalyzer — rows: 1
 BoundaryParserTypeAnalyzer — rows: 1
 BuiltInConstructorAnalyzer — rows: 4
 BytesConstructorAnalyzer — rows: 4
@@ -67,23 +65,23 @@ ComparisonOperatorAnalyzer — rows: 1
 ComplexityAnalyzer — rows: 1
 DivisionGuardAnalyzer — converged
 EmitNamespaceCollisionAnalyzer — outside
-EntityIdentityAnalyzer — rows: 4
+EntityIdentityAnalyzer — rows: 1
 ExamplesImportAnalyzer — outside
 ExpressionPositionMatchAnalyzer — rows: 2
 ExternModuleAnalyzer — outside
 ExternTaintAnalyzer — rows: 1
-ForeignVariantPatternAnalyzer — rows: 3
+ForeignVariantPatternAnalyzer — rows: 2
 GenericCheckVisibilityAnalyzer — converged
 GuardCapabilityAnalyzer — rows: 4
-IfRejectPreconditionAnalyzer — rows: 3
+IfRejectPreconditionAnalyzer — converged
 ImplicitRenderingAnalyzer — converged
 ImportGraphAnalyzer — outside
-IntegerRangeAnalyzer — rows: 3
-IntrinsicCallAnalyzer — rows: 2
+IntegerRangeAnalyzer — converged
+IntrinsicCallAnalyzer — converged
 IntrinsicReceiverAnalyzer — rows: 1
 MemberSurfaceAnalyzer — rows: 1
 NumericNarrowingAnalyzer — converged
-OrderabilityAnalyzer — rows: 3
+OrderabilityAnalyzer — rows: 4
 PropertyVerificationAnalyzer — outside
 RecursionAnalyzer — rows: 1
 RecursiveValueLayoutAnalyzer — outside
@@ -97,8 +95,8 @@ SubjectKeywordAnalyzer — outside
 TaintAnalyzer — converged
 TemporalArithmeticAnalyzer — converged
 TemporalMemberAnalyzer — rows: 1
-TraitEqualityAnalyzer — rows: 3
-TransitionAnalyzer — rows: 3
+TraitEqualityAnalyzer — rows: 2
+TransitionAnalyzer — rows: 2
 TransitionGraphAnalyzer — rows: 2
 UndefinedReferenceAnalyzer — converged
 VariantConstructionAnalyzer — rows: 2

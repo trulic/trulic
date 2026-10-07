@@ -132,18 +132,20 @@ public sealed class PathSegmentLoweringTests : IDisposable
 
             shape Subject {
               Label: String
+              Items: List<Integer>
 
               example Sample {
                 Label: "ab"
+                Items: [3, 1]
               }
             }
 
-            pure Same(s: String): Boolean
+            pure Same(s: String, xs: List<Integer>): Boolean
               verify "the path and the value agree" {
-                ("ab") == true
+                ("ab", [3, 1]) == true
               }
             {
-              return Subject.Sample.Label.reverse().length == s.reverse().length && Subject.Sample.Label.head() == s.head();
+              return Subject.Sample.Label.reverse().length == s.reverse().length && Subject.Sample.Items.head().Value == xs.head().Value && Subject.Sample.Items.firstOrNone().Value == xs.firstOrNone().Value;
             }
             """));
     }
@@ -194,6 +196,361 @@ public sealed class PathSegmentLoweringTests : IDisposable
         { "import Test.Lib as L\n", "" },
     };
 
+    /// <summary>
+    /// A value named like its built-in type, followed by a built-in value of
+    /// that type and a member, keeps the static reading as the two-part
+    /// spelling does (#1094). The value-headed reading was CS0176. The values
+    /// come from the tables the emitter lowers and the constructor surface.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ColorColorBuiltInValues))]
+    public void AColorColorBuiltInValue_WithAMemberAfterIt_KeepsTheStaticReading(string head, string value)
+    {
+        AssertRuns(1, ("App.trulic", $$"""
+            module Test.App
+
+            pure Rendered({{head}}: {{head}}): Boolean
+              verify "the path renders the built-in value" {
+                ({{BuiltInValueInputs[head]}}) == true
+              }
+            {
+              let bare = {{head}}.{{value}};
+              return {{head}}.{{value}}.text == bare.text;
+            }
+            """));
+    }
+
+    /// <summary>A value of each head that is not the built-in value, so the
+    /// row also tells a value read from the static one.</summary>
+    private static readonly Dictionary<string, string> BuiltInValueInputs = new(StringComparer.Ordinal)
+    {
+        ["Bytes"] = "Bytes.FromHex(\"00ff\")",
+        ["Uuid"] = "Uuid(\"6f9619ff-8b86-d011-b42d-00cf4fc964ff\")",
+        ["Zone"] = "Zone.Of(\"Europe/Stockholm\")",
+    };
+
+    public static TheoryData<string, string> ColorColorBuiltInValues()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var (head, value) in Trulic.Compiler.CodeGen.ExpressionEmitter.IntrinsicValueNames
+                     .Concat(Trulic.Compiler.Analysis.BuiltInConstructors.All.SelectMany(owner =>
+                         owner.Constructors.Where(c => c.IsValue).Select(c => (owner.Name, c.Name))))
+                     .Distinct())
+            data.Add(head, value);
+        return data;
+    }
+
+    [Fact]
+    public void EveryBuiltInValueHead_HasAnInput()
+    {
+        // An input equal to the static value cannot tell a lowering that reads
+        // the parameter from the static one.
+        foreach (var row in ColorColorBuiltInValues())
+            Assert.NotEqual($"{row[0]}.{row[1]}", BuiltInValueInputs[(string)row[0]]);
+        Assert.Equal(
+            BuiltInValueInputs.Keys.Order(StringComparer.Ordinal),
+            ColorColorBuiltInValues().Select(row => (string)row[0]).Distinct().Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>The acceptance spellings of #1094: a member after the
+    /// built-in value lowers and returns the value's member, and a head of
+    /// another type stays value-headed and reads its field.</summary>
+    [Fact]
+    public void ABuiltInValuePath_ReadsTheTypeAndAnotherTypeReadsTheValue()
+    {
+        AssertRuns(3, ("App.trulic", """
+            module Test.App
+
+            shape Blob {
+              Empty: String
+            }
+
+            pure Size(Bytes: Bytes): Integer
+              verify "the empty byte string" { (Bytes.FromHex("00ff")) == 0 }
+            {
+              return Bytes.Empty.length;
+            }
+
+            pure Text(Uuid: Uuid): Integer
+              verify "the empty identifier" { (Uuid.Empty) == 36 }
+            {
+              return Uuid.Empty.text.length;
+            }
+
+            pure Field(Bytes: Blob): Integer
+              verify "the field of the value" { (Blob { Empty: "abc" }) == 3 }
+            {
+              return Bytes.Empty.length;
+            }
+            """));
+    }
+
+    /// <summary>
+    /// A declared member after a zero-argument intrinsic on a path reads like
+    /// the same member on a value (#1085): <c>head</c> gives an
+    /// <c>Option</c>, and <c>.Value</c> reads it.
+    /// </summary>
+    [Fact]
+    public void ADeclaredMember_AfterAnIntrinsicOnAPath_ReadsLikeAValue()
+    {
+        AssertRuns(1, ("M.trulic", """
+            module Test.PathMember
+
+            shape Box {
+              Items: List<Integer>
+
+              example Full {
+                Items: [3, 1]
+              }
+            }
+
+            pure First(): Integer
+              verify "the first item" {
+                () == 3
+              }
+            {
+              return Box.Full.Items.head.Value;
+            }
+            """));
+    }
+
+    /// <summary>A member the intrinsic's result does not declare is still
+    /// refused on a path (TRULIC2123), at that member.</summary>
+    [Fact]
+    public void AnUndeclaredMember_AfterAnIntrinsicOnAPath_IsRefused()
+    {
+        File.WriteAllText(Path.Combine(_root, "M.trulic"), """
+            module Test.PathMember
+
+            shape Box {
+              Items: List<Integer>
+
+              example Full {
+                Items: [3, 1]
+              }
+            }
+
+            pure First(): Integer
+              verify "the first item" {
+                () == 3
+              }
+            {
+              return Box.Full.Items.length.Missing;
+            }
+            """.ReplaceLineEndings("\n"));
+
+        var diagnostic = Assert.Single(VerifyRunner.Run(_root).Diagnostics);
+        Assert.Equal("TRULIC2123", diagnostic.Code);
+        Assert.Equal("Member 'Missing' is not declared for this value", diagnostic.Message);
+        Assert.Equal(16, diagnostic.Location.Line);
+    }
+
+    /// <summary>
+    /// A member after an intrinsic whose result the binder cannot type is not
+    /// judged, but a later prefix the binder types again (<c>.text</c> gives a
+    /// <c>String</c>) is: the member after it is refused on a path as on a
+    /// value.
+    /// </summary>
+    [Theory]
+    [InlineData("xs: List<Integer>", "xs.head.Value.text.Missing", 30)]
+    [InlineData("xs: List<Integer>", "Box.Full.Items.head.Value.text.Missing", 42)]
+    [InlineData("s: String", "s.reverse.text.Missing", 26)]
+    [InlineData("s: String", "Box.Full.Label.reverse.text.Missing", 39)]
+    public void AMemberAfterARetypedPrefix_IsRefused(string parameter, string expression, int column)
+    {
+        File.WriteAllText(Path.Combine(_root, "M.trulic"), $$"""
+            module Test.Retyped
+
+            shape Box {
+              Items: List<Integer>
+              Label: String
+
+              example Full {
+                Items: [3, 1]
+                Label: "ab"
+              }
+            }
+
+            pure F({{parameter}}): Integer {
+              let x = {{expression}};
+              return 0;
+            }
+            """.ReplaceLineEndings("\n"));
+
+        var diagnostic = Assert.Single(VerifyRunner.Run(_root).Diagnostics, d => d.Code != "TRULIC3001");
+        Assert.Equal("TRULIC2123", diagnostic.Code);
+        Assert.Equal("Member 'Missing' is not declared for this value", diagnostic.Message);
+        Assert.Equal(14, diagnostic.Location.Line);
+        Assert.Equal(column, diagnostic.Location.Column);
+    }
+
+    /// <summary>
+    /// <c>head</c> and <c>firstOrNone</c> over a <c>List</c> give an
+    /// <c>Option</c> of the element (#1081). A rendering, a <c>match</c> and
+    /// <c>.Value</c> after one still lower and run, on a value and on a path.
+    /// </summary>
+    [Fact]
+    public void ATypedHeadResult_StillRendersMatchesAndUnwraps()
+    {
+        AssertRuns(4, ("M.trulic", """
+            module Test.HeadResult
+
+            shape Box {
+              Items: List<Integer>
+
+              example Full {
+                Items: [3, 1]
+              }
+            }
+
+            pure Rendered(xs: List<Integer>): Boolean
+              verify "the rendering of the first item" { ([3, 1]) == true }
+            {
+              return xs.head.text == Box.Full.Items.firstOrNone.text;
+            }
+
+            pure Matched(xs: List<Integer>): Integer
+              verify "a match over the first item" { ([3, 1]) == 3 }
+            {
+              return match xs.head {
+                Some(n) => n
+                None => 0
+              };
+            }
+
+            pure MatchedOnAPath(): Integer
+              verify "a match over the first item on a path" { () == 3 }
+            {
+              return match Box.Full.Items.firstOrNone {
+                Some(n) => n
+                None => 0
+              };
+            }
+
+            pure Unwrapped(xs: List<Integer>): Integer
+              verify "the first item" { ([3, 1]) == 4 }
+            {
+              return xs.head.Value + Box.Full.Items.last.Value;
+            }
+            """));
+    }
+
+    /// <summary>
+    /// A user function named like a LINQ member (<c>Last</c>, <c>Any</c>) is
+    /// emitted as an extension method. The lowering of <c>head</c>,
+    /// <c>firstOrNone</c> and <c>last</c> calls LINQ statically, so the user
+    /// function does not capture it (#1102). A user <c>First</c> captured the
+    /// call too, and recursed until the process overflowed its stack, so no
+    /// in-process row can hold that spelling.
+    /// </summary>
+    [Fact]
+    public void AUserFunctionNamedLikeALinqMember_DoesNotCaptureTheLowering()
+    {
+        AssertRuns(4, ("M.trulic", """
+            module Test.Capture
+
+            pure Last(xs: List<Integer>): Integer
+              verify "the user function" { ([7, 2]) == 0 }
+            {
+              return 0;
+            }
+
+            pure Any(xs: List<Integer>): Boolean
+              verify "the user function" { ([7, 2]) == false }
+            {
+              return false;
+            }
+
+            pure TheLast(xs: List<Integer>): Integer
+              verify "the last item" { ([7, 2]) == 2 }
+            {
+              return xs.last.Value;
+            }
+
+            pure TheFirst(xs: List<Integer>): Integer
+              verify "the first item" { ([7, 2]) == 7 }
+            {
+              return xs.head.Value + xs.firstOrNone.Value - 7;
+            }
+            """));
+    }
+
+    /// <summary>
+    /// <c>head</c> and <c>firstOrNone</c> over a sequence the binder cannot
+    /// type (the result of <c>map</c> over a <c>Map</c>) keep the lowering
+    /// they had before they had a signature (#1102).
+    /// </summary>
+    [Fact]
+    public void AHeadOverAnUntypedSequence_KeepsItsLowering()
+    {
+        AssertRuns(2, ("M.trulic", """
+            module Test.Untyped
+
+            pure Head(m: Map<String, Integer>): Integer
+              verify "the first mapped value" { (Map<String, Integer> { "a": 1 }) == 1 }
+            {
+              return m.map(kv => 1).head.Value;
+            }
+
+            pure First(m: Map<String, Integer>): Integer
+              verify "the first mapped value" { (Map<String, Integer> { "a": 1 }) == 1 }
+            {
+              return m.map(kv => 1).firstOrNone.Value;
+            }
+            """));
+    }
+
+    /// <summary>
+    /// The binder gives <c>toLower(l)</c>, <c>toUpper(l)</c> and
+    /// <c>text()</c> a <c>String</c> result (#1102), so each member that a
+    /// <c>String</c> carries lowers and runs after them. Untyped, <c>slice</c>
+    /// and <c>startsWith</c> stayed verbatim (CS1061), and <c>.Value</c> after
+    /// a <c>map</c> over them was not declared (TRULIC2123).
+    /// </summary>
+    [Fact]
+    public void AStringACallProduces_RunsItsStringMembers()
+    {
+        AssertRuns(6, ("M.trulic", """
+            module Test.StringCall
+
+            pure Length(s: String): Integer
+              verify "the length" { ("AB") == 2 }
+            {
+              return s.toLower(Locale.Invariant).length;
+            }
+
+            pure Take(s: String): String
+              verify "the first character" { ("AB") == "a" }
+            {
+              return s.toLower(Locale.Invariant).take(1);
+            }
+
+            pure Slice(s: String): String
+              verify "the slice" { ("ab") == "A" }
+            {
+              return s.toUpper(Locale.Invariant).slice(0, 1);
+            }
+
+            pure Starts(s: String): Boolean
+              verify "the prefix" { ("ab") == true }
+            {
+              return s.toUpper(Locale.Invariant).startsWith("A");
+            }
+
+            pure Digits(n: Integer): Integer
+              verify "the digits" { (12) == 2 }
+            {
+              return n.text().length;
+            }
+
+            pure FirstLength(xs: List<String>): Integer
+              verify "the first mapped length" { (["AB"]) == 2 }
+            {
+              return xs.map(x => x.toLower(Locale.Invariant)).head().Value.length;
+            }
+            """));
+    }
+
     /// <summary>A contextual capability at the head of a path is the
     /// host-supplied value, as it is standing alone. The head was written as
     /// the capability's name (CS0103).</summary>
@@ -235,6 +592,46 @@ public sealed class PathSegmentLoweringTests : IDisposable
               }
             {
               {{body}}
+            }
+            """));
+    }
+
+    /// <summary>
+    /// A member a <c>String</c> shares with a collection and whose result is
+    /// its receiver gives a <c>String</c>, counted in code points as
+    /// <c>length</c> is (#1084): on a value, on a path from an example, after
+    /// the rendering of a constructor, and as an intermediate segment. The
+    /// collection lowering gave a sequence of characters (CS0029).
+    /// </summary>
+    [Theory]
+    [InlineData("s.take(2)", "ab")]
+    [InlineData("s.drop(2)", "c👍")]
+    [InlineData("s.reverse", "👍cba")]
+    [InlineData("s.reverse()", "👍cba")]
+    [InlineData("s.take(0) + s.drop(9)", "")]
+    [InlineData("Subject.Sample.Label.take(1)", "a")]
+    [InlineData("Subject.Sample.Label.reverse", "👍cba")]
+    [InlineData("Subject.Sample.Label.reverse.take(1)", "👍")]
+    [InlineData("Zone.Utc.text.take(1)", "U")]
+    public void AStringMemberWhoseResultIsItsReceiver_GivesAString(string expression, string expected)
+    {
+        AssertRuns(1, ("M.trulic", $$"""
+            module Test.StringSequence
+
+            shape Subject {
+              Label: String
+
+              example Sample {
+                Label: "abc👍"
+              }
+            }
+
+            pure Part(s: String): String
+              verify "a string" {
+                ("abc👍") == "{{expected}}"
+              }
+            {
+              return {{expression}};
             }
             """));
     }

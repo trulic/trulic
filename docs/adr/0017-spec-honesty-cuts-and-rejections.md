@@ -74,8 +74,9 @@ policy for futures.
   set). One post-launch "map story" issue covers literals + constructors +
   `keys`/`values`/`entries` coherently (landed by ADR-0027 except `entries`, #918).
 - Tuple destructuring in `let` (#919).
-- `List.range`; convenience aggregates (`sum`, `min`, `max`, `count`) —
-  `fold` is the idiom meanwhile (#920; #750 questions the aggregate deferral).
+- `List.range` — `fold` is the idiom meanwhile (#920). The convenience
+  aggregates `sum`, `count`, `min` and `max` were deferred here too; #750
+  shipped them as §3.12 members.
 - Physical units (§3.2) — design parked with #368; the dead codes
   TRULIC2017/2018 are deleted. Examples rewrite to **constrained aliases**
   (`type WeightKg: Decimal check value > 0.0`), which is the language's own
@@ -84,6 +85,11 @@ policy for futures.
   one piece (#921).
 
 **Rejected (recorded so they are not proposed again):**
+- **`average`** as a fifth aggregate (#750): a mean over `Integer` keys is
+  not an `Integer` (§4.8.4), an empty sequence makes the divisor zero
+  (§4.8.3), and an intrinsic would have to settle both silently. It is
+  written as a `sum` divided by a `count`, where the author states the
+  divisor guard and, where the result narrows, the rounding (§4.8.5).
 - **Dual LINQ naming** (`.Select` alias of `map`, …): two spellings of one
   operation is designed-in inconsistency. One lowercase vocabulary; unknown
   member calls are analyzer errors with "did you mean" suggestions.

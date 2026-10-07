@@ -8,7 +8,7 @@ namespace Trulic.Compiler.CodeGen;
 /// documentation emitters. This is a best-effort, lossy-but-readable
 /// formatter: it covers the common shapes that appear in <c>check</c>
 /// clauses, <c>example</c> block assignments, and simple value expressions.
-/// Complex nodes (<c>match</c>, <c>if</c>, <c>table</c>, lambdas, rounded
+/// Complex nodes (<c>match</c>, <c>if</c>, <c>table</c>, rounded
 /// division) fall through to a bracketed placeholder so the emitter output
 /// is still valid Markdown/JSON and the reader can see that something was
 /// elided.
@@ -30,6 +30,7 @@ internal static class TrulicExpressionFormatter
         WithExpr with => FormatWith(with),
         ConstructExpr ctor => FormatConstruct(ctor),
         SomeExpr some => $"Some({Format(some.Value)})",
+        LambdaExpr lambda => $"{lambda.Parameter} => {Format(lambda.Body)}",
         NoneExpr => "None",
         ListExpr list => $"[{string.Join(", ", list.Elements.Select(Format))}]",
         // A map entry carries its key as an expression and leaves `Path` empty

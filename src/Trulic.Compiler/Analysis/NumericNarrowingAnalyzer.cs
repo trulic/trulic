@@ -683,6 +683,24 @@ public static class NumericNarrowingAnalyzer
             case ListExpr list when !ctx.DirectListTargets.Contains(list):
                 ReportUntargetedListConflict(list, ctx);
                 break;
+            case WithExpr with
+                when ctx.Analysis is { } withAnalysis
+                     && Binding.ExpressionTypes.TypeNameOf(with.Base, ctx.ScopeAt(with), withAnalysis) is { } baseName
+                     && FieldsOf(baseName, ctx) is { } withFields:
+            {
+                // A `with` update writes a field slot of the base's type, as a
+                // construction field does (#1147).
+                foreach (var assignment in with.Assignments.OfType<FieldAssignment>())
+                {
+                    if (assignment.Path.Count == 1
+                        && withFields.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field
+                        && ctx.TypeScope.MemberTypeMeansTheSame(baseName, field.Type.Name))
+                    {
+                        CheckValue(assignment.Value, field.Type, ctx, $"field '{field.Name}' of '{baseName}'");
+                    }
+                }
+                break;
+            }
             case ConstructExpr construct:
             {
                 // A projection's `init { … }` parses to a ConstructExpr over the
@@ -888,7 +906,7 @@ public static class NumericNarrowingAnalyzer
         if (ctx.Analysis is null)
             return;
 
-        var subjectType = ExpressionTypes.ResolveDeclaredType(subject, scope, ctx.Analysis);
+        var subjectType = ExpressionTypes.TypeNameOf(subject, scope, ctx.Analysis);
         if (subjectType is null)
             return;
 
@@ -974,14 +992,14 @@ public static class NumericNarrowingAnalyzer
     /// <summary>The declared fields a construction's type name owns, or null to
     /// decline. A brace form names a TYPE, so this asks the symbol table.
     /// <para>
-    /// Known gap (#763), measured rather than assumed: for a QUALIFIED brace
+    /// Known gap (#1165), measured rather than assumed: for a QUALIFIED brace
     /// head whose qualifier is both an import alias and a local union — the
     /// spelling <c>Signal.Ready { … }</c> — the emitter lowers the LOCAL
     /// union's variant while this reads the imported declaration. Both
     /// directions of the disagreement are pinned:
-    /// <c>probes/763-a-qualified-brace-form-read-as-the-imported-shape</c> is
+    /// <c>probes/1165-a-qualified-brace-form-read-as-the-imported-shape</c> is
     /// the false refusal and
-    /// <c>probes/763-a-qualified-brace-form-the-check-does-not-reach</c> is the
+    /// <c>probes/1165-a-qualified-brace-form-the-check-does-not-reach</c> is the
     /// miss.
     /// </para>
     /// </summary>
@@ -1103,11 +1121,18 @@ public static class NumericNarrowingAnalyzer
         };
 
     private static bool TargetTypesToItsSlot(AstNode value, string slotBase) =>
+        TargetTypesToItsSlot(value, slotBase, bare: true);
+
+    /// <summary>Only a BARE string literal spells a scalar of
+    /// <see cref="StringLiteralScalars"/>: a <c>+</c> of strings is a
+    /// <c>String</c>, and the text rule and the lowering read a bare literal
+    /// only.</summary>
+    private static bool TargetTypesToItsSlot(AstNode value, string slotBase, bool bare) =>
         Unwrap(value) switch
         {
             LiteralExpr { Kind: LiteralKind.String } =>
                 string.Equals(slotBase, "String", System.StringComparison.Ordinal)
-                || StringLiteralScalars.Contains(slotBase),
+                || (bare && StringLiteralScalars.Contains(slotBase)),
             // A WHOLE-number constant spells any numeric slot. A fractional one
             // spells only a `Decimal`: `1.50` in an `Int32` slot is a value the
             // slot cannot hold, which is this rule's question rather than a
@@ -1117,9 +1142,10 @@ public static class NumericNarrowingAnalyzer
                 string.Equals(slotBase, "Decimal", System.StringComparison.Ordinal),
             LiteralExpr { Kind: LiteralKind.Boolean } =>
                 string.Equals(slotBase, "Boolean", System.StringComparison.Ordinal),
-            UnaryExpr { Operator: "-" } neg => TargetTypesToItsSlot(neg.Operand, slotBase),
+            UnaryExpr { Operator: "-" } neg => TargetTypesToItsSlot(neg.Operand, slotBase, bare: false),
             BinaryExpr { Operator: "+" or "-" or "*" } b =>
-                TargetTypesToItsSlot(b.Left, slotBase) && TargetTypesToItsSlot(b.Right, slotBase),
+                TargetTypesToItsSlot(b.Left, slotBase, bare: false)
+                && TargetTypesToItsSlot(b.Right, slotBase, bare: false),
             _ => false,
         };
 
@@ -1166,6 +1192,12 @@ public static class NumericNarrowingAnalyzer
         if (ctx.Analysis is null)
             return;
 
+        if (AggregateValue(value, requiredType, ctx) is { } aggregate)
+        {
+            ReportSlotMismatch(value, aggregate, requiredType.Name, source, ctx);
+            return;
+        }
+
         // The DECLARED names, never their resolved bases. Unfolding an alias
         // here reads `ModuleAnalysis.ResolveBaseTypeName`, which answers in the
         // CONSUMING module's scope — and a chain whose intermediate link is
@@ -1174,29 +1206,43 @@ public static class NumericNarrowingAnalyzer
         // #630). A wrong answer there would be a false non-overridable error on
         // a legal program, so an alias-typed slot declines instead.
         var slotName = requiredType.Name;
+        if (requiredType is { Name: "Option", TypeArgs.Count: 1 } && !ctx.VisibleAliases.Shadows(slotName))
+        {
+            ReportIfOptionPayloadMismatch(value, requiredType, ctx, source);
+            return;
+        }
         if (!IsTheBuiltInItself(slotName, ctx))
             return;
         if (TargetTypesToItsSlot(value, slotName))
             return;
-        // An ARITHMETIC value is not this rule's, because the binder's answer
-        // for one is a widening GUESS rather than a declared type: with one
-        // operand untypeable, `ResolveDeclaredType` falls back to
-        // `leftBase ?? rightBase`, so `(if (a <= b) { at } else { other }) +
-        // (b - a)` over instants answers `Duration` and an `Instant` return
-        // would be refused on a correct program (measured by
-        // `TemporalDomainTests`' if-fed shift row). What an arithmetic result
-        // may be is TRULIC2107's and TRULIC2076's; the guess is in the cause
-        // list. The decline covers the operators the guess reaches and no
-        // more: a comparison, a logical connective and `!` are `Boolean` for
-        // every operand, which is a determination and not a guess
+        // An ARITHMETIC value is judged only where both operands are
+        // positively numbers. The declared reading GUESSES with one operand
+        // untypeable (`leftBase ?? rightBase`), so `(if (a <= b) { at } else {
+        // other }) + (b - a)` over instants answers `Duration` and an
+        // `Instant` return would be refused on a correct program (measured by
+        // `TemporalDomainTests`' if-fed shift row). `ArithmeticType` reads each
+        // operand alone and declines a guess. A comparison, a logical
+        // connective and `!` are `Boolean` for every operand
         // (`ScalarSlotFitTests.AComparisonOrLogicalValue_IsJudgedHere`).
-        if (Unwrap(value) is BinaryExpr { Operator: "+" or "-" or "*" }
-            or UnaryExpr { Operator: "-" }
-            or RoundedDivisionExpr)
+        string? declared;
+        if (Unwrap(value) is RoundedDivisionExpr)
             return;
-
-        var declared = Binding.ExpressionTypes.ResolveDeclaredType(
-            value, ctx.ScopeAt(value), ctx.Analysis);
+        if (ScalarSlotFit.IsNumeric(slotName)
+            && Binding.ExpressionTypes.FoldCallbackAtSlot(
+                Unwrap(value), slotName, ctx.ScopeAt(value), ctx.TypesAt(value),
+                ctx.BoundTypesAt(value), ctx.Analysis, ctx.BindersAt(value)) is { } callback)
+        {
+            // A fold whose seed is an integer literal accumulates at the slot,
+            // as the literal would, so its callback must fit the slot (#1083).
+            declared = ValueType(callback.Body, new Scopes(
+                callback.Scope, callback.Types, callback.BoundTypes, callback.Binders), ctx);
+            if (declared is null)
+                return;
+        }
+        else
+        {
+            declared = ValueType(value, Scopes.At(value, ctx), ctx);
+        }
         if (declared is null || !IsTheBuiltInItself(declared, ctx))
             return;
 
@@ -1216,6 +1262,12 @@ public static class NumericNarrowingAnalyzer
         if (ScalarSlotFit.Accepts(declared, slotName))
             return;
 
+        ReportSlotMismatch(value, declared, slotName, source, ctx);
+    }
+
+    private static void ReportSlotMismatch(
+        AstNode value, string declared, string slotName, string? source, Context ctx)
+    {
         var where = source is null ? "here" : $"here by {source}";
 
         ctx.Diagnostics.Add(new Diagnostic(
@@ -1225,6 +1277,237 @@ public static class NumericNarrowingAnalyzer
             + ScalarSlotFit.Remedy(declared, slotName) + ".",
             DiagnosticSeverity.Error,
             value.Location));
+    }
+
+    /// <summary>
+    /// The aggregate name of a value at a scalar slot when the value is a
+    /// container or a map's entry, or null. The declared reading names no
+    /// entry, and an aggregate fills no scalar slot, so the host refused both
+    /// before (#1143). The slot is bound by its own declaration, so an alias
+    /// slot resolves to its base here without the name-keyed hazard that
+    /// makes the rule below decline one: an aggregate fills no alias over a
+    /// scalar either.
+    /// </summary>
+    private static string? AggregateValue(AstNode value, TypeRef slot, Context ctx) =>
+        ctx.Analysis!.BindType(slot) is { } slotType
+        && ctx.Analysis.ResolveBaseType(slotType)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: var slotBase }
+        && ScalarSlotFit.Governs(slotBase, slotBase)
+        // Only a list literal takes a scalar slot's type: a byte list literal
+        // is a `Bytes` (`probes/722-byte-list-literal-argument`).
+        && !(Unwrap(value) is ListExpr && slotBase == "Bytes")
+        && Binding.ExpressionTypes.ResolveBoundType(
+            value, ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value), ctx.Analysis,
+            ctx.BindersAt(value)) is { } bound
+        && Binding.ExpressionTypes.AggregateName(bound, ctx.Analysis) is { } aggregate
+            ? AliasNameOf(bound, value, ctx) ?? aggregate
+            : null;
+
+    /// <summary>The alias a value is declared as, such as <c>Tags</c> over a
+    /// <c>List&lt;String&gt;</c>, so that a message names the type the author
+    /// wrote.</summary>
+    private static string? AliasNameOf(BoundType bound, AstNode value, Context ctx) =>
+        bound.Identity is BoundTypeIdentity.Declared
+        && Binding.ExpressionTypes.NameHere(bound, value, ctx.Analysis!) is { } name
+        && ctx.Analysis!.IsAliasName(name)
+            ? name
+            : null;
+
+    /// <summary>
+    /// The slot rule one <c>Option</c> layer down (#1147): a value of an
+    /// <c>Option</c> of one built-in scalar at an <c>Option</c> slot of another
+    /// is judged by <see cref="ScalarSlotFit.PayloadAccepts"/>, layer by layer
+    /// through nested <c>Option</c> types. An alias on either side declines,
+    /// as the scalar rule does.
+    /// </summary>
+    private static void ReportIfOptionPayloadMismatch(
+        AstNode value, TypeRef requiredType, Context ctx, string? source)
+    {
+        var scopes = Scopes.At(value, ctx);
+        if (ctx.Analysis!.BindType(requiredType) is not { } slotType)
+            return;
+        var where = source is null ? "here" : $"here by {source}";
+        if (Binding.ExpressionTypes.ResolveBoundType(
+                Unwrap(value), scopes.Scope, scopes.Types, scopes.BoundTypes, ctx.Analysis!, scopes.Binders)
+            is not { } valueType)
+        {
+            // A `Some` of a constant has no type of its own: its constant takes
+            // the payload slot's type, by the rule a bare constant follows.
+            if (Unwrap(value) is SomeExpr some
+                && ConstantPayloadMismatch(some, slotType, scopes, ctx) is { } mismatch)
+            {
+                ctx.Diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.ScalarSlotTypeMismatch,
+                    $"`{CodeGen.TrulicExpressionFormatter.Format(some)}` cannot fill the "
+                    + $"`{slotType.Type.Format()}` slot required {where}: "
+                    + ScalarSlotFit.PayloadRemedy(mismatch.ValueBase, mismatch.SlotBase) + ".",
+                    DiagnosticSeverity.Error,
+                    value.Location));
+            }
+            return;
+        }
+        var valuePayload = valueType;
+        var slotPayload = slotType;
+        while (OptionPayload(valuePayload) is { } innerValue && OptionPayload(slotPayload) is { } innerSlot)
+        {
+            valuePayload = innerValue;
+            slotPayload = innerSlot;
+        }
+        if (valuePayload is not { Identity: BoundTypeIdentity.BuiltIn { Name: var valueBase }, TypeArguments.Count: 0 }
+            || slotPayload is not { Identity: BoundTypeIdentity.BuiltIn { Name: var slotBase }, TypeArguments.Count: 0 }
+            || !IsTheBuiltInItself(valueBase, ctx)
+            || !IsTheBuiltInItself(slotBase, ctx)
+            || ScalarSlotFit.PayloadAccepts(valueBase, slotBase))
+        {
+            return;
+        }
+
+        ctx.Diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.ScalarSlotTypeMismatch,
+            $"{ScalarSlotFit.DescribeCapitalised(valueType.Type.Format())} cannot fill the "
+            + $"`{slotType.Type.Format()}` slot required {where}: "
+            + ScalarSlotFit.PayloadRemedy(valueBase, slotBase) + ".",
+            DiagnosticSeverity.Error,
+            value.Location));
+    }
+
+    /// <summary>
+    /// The constant inside <c>Some</c> layers that does not spell its payload
+    /// slot (#1147): <c>Some(1.5)</c> at an <c>Option&lt;Int32&gt;</c> slot.
+    /// A layer that holds a typed value, or a slot that is no built-in scalar,
+    /// declines.
+    /// </summary>
+    private static (string ValueBase, string SlotBase)? ConstantPayloadMismatch(
+        SomeExpr some, BoundType slot, Scopes scopes, Context ctx)
+    {
+        if (OptionPayload(slot) is not { } payload)
+            return null;
+        if (some.Value is SomeExpr inner)
+            return ConstantPayloadMismatch(inner, payload, scopes, ctx);
+        if (!IsConstant(some.Value)
+            || payload is not { Identity: BoundTypeIdentity.BuiltIn { Name: var slotBase }, TypeArguments.Count: 0 }
+            || !IsTheBuiltInItself(slotBase, ctx)
+            || TargetTypesToItsSlot(some.Value, slotBase))
+        {
+            return null;
+        }
+        return ValueType(some.Value, scopes, ctx) is { } valueBase && ScalarSlotFit.Governs(valueBase, slotBase)
+            ? (valueBase, slotBase)
+            : null;
+    }
+
+    private static BoundType? OptionPayload(BoundType type) =>
+        type is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var payload] }
+            ? payload
+            : null;
+
+    /// <summary>The binder's scope at a value, or a callback's own.</summary>
+    private sealed record Scopes(
+        IReadOnlyDictionary<string, string> Scope,
+        IReadOnlyDictionary<string, TypeRef> Types,
+        IReadOnlyDictionary<string, BoundType> BoundTypes,
+        ISet<string>? Binders)
+    {
+        public static Scopes At(AstNode node, Context ctx) =>
+            new(ctx.ScopeAt(node), ctx.TypesAt(node), ctx.BoundTypesAt(node), ctx.BindersAt(node));
+    }
+
+    /// <summary>
+    /// The type a value gives at a slot. Arithmetic is
+    /// <see cref="ArithmeticType"/>'s; any other value is its declared type, or
+    /// the binder's for an intrinsic result.
+    /// </summary>
+    private static string? ValueType(AstNode value, Scopes scopes, Context ctx) =>
+        Unwrap(value) is BinaryExpr { Operator: "+" or "-" or "*" } or UnaryExpr { Operator: "-" }
+            ? ArithmeticType(Unwrap(value), scopes, ctx)
+            : Binding.ExpressionTypes.TypeNameOf(value, scopes.Scope, ctx.Analysis!)
+              ?? IntrinsicResultType(value, scopes, ctx);
+
+    /// <summary>
+    /// The numeric type of <c>+ - *</c> or unary <c>-</c> where every operand
+    /// is positively a number, or null. An integer literal takes the other
+    /// operand's type, as the host gives it; two literals are a constant, which
+    /// target-types. The result is the wider operand. The declared reading
+    /// answers the LEFT operand for two whole numbers, and the host widens.
+    /// A <c>+</c> of string literals is a <c>String</c>: only a bare literal
+    /// target-types to a scalar (<see cref="ConstantSpellsSlot"/>).
+    /// </summary>
+    private static string? ArithmeticType(AstNode node, Scopes scopes, Context ctx)
+    {
+        const string Literal = "";
+        var type = Operand(node);
+        return string.IsNullOrEmpty(type) ? null : type;
+
+        string? Operand(AstNode operand)
+        {
+            switch (Unwrap(operand))
+            {
+                case LiteralExpr { Kind: LiteralKind.Integer }:
+                    return Literal;
+                case LiteralExpr { Kind: LiteralKind.Decimal }:
+                    return "Decimal";
+                case LiteralExpr { Kind: LiteralKind.String }:
+                    return "String";
+                case UnaryExpr { Operator: "-" } negated:
+                    return Operand(negated.Operand) is "String" ? null : Operand(negated.Operand);
+                case BinaryExpr { Operator: "+" or "-" or "*" } binary:
+                {
+                    var left = Operand(binary.Left);
+                    var right = Operand(binary.Right);
+                    if (left is null || right is null) return null;
+                    if (left == "String" || right == "String")
+                        return left == "String" && right == "String" && binary.Operator == "+" ? "String" : null;
+                    if (left == Literal) return right;
+                    if (right == Literal) return left;
+                    return ScalarSlotFit.Accepts(left, right) ? right
+                        : ScalarSlotFit.Accepts(right, left) ? left
+                        : null;
+                }
+                default:
+                {
+                    var declared = Binding.ExpressionTypes.TypeNameOf(
+                            operand, scopes.Scope, ctx.Analysis!)
+                        ?? IntrinsicResultType(operand, scopes, ctx);
+                    if (declared is null || !ScalarSlotFit.IsNumeric(declared)
+                        || !IsTheBuiltInItself(declared, ctx))
+                        return null;
+                    return string.Equals(declared, "Integer", System.StringComparison.Ordinal)
+                           && BoundToAWholeNumberConstant(operand, ctx)
+                        ? "Int32"
+                        : declared;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The built-in type the binder gives an intrinsic member's result, such as
+    /// <c>Integer</c> for <c>s.length</c> or <c>xs.count(p)</c>, or null. The
+    /// declared reading types no intrinsic, and the emitter lowers each of
+    /// these to the C# type of its result, so the slot rule reads that type
+    /// (#1083).
+    /// </summary>
+    private static string? IntrinsicResultType(AstNode value, Scopes scopes, Context ctx)
+    {
+        var target = Unwrap(value) is CallExpr call ? call.Target : Unwrap(value);
+        var member = target switch
+        {
+            MemberAccessExpr access => access.MemberName,
+            QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[^1],
+            _ => null,
+        };
+        if (member is null || !IntrinsicMemberCalls.IsReserved(member))
+            return null;
+        // The call form of a zero-argument member lowers as its parenless
+        // form, so it is typed as that form (`xs.length()` as `xs.length`).
+        var typed = Unwrap(value) is CallExpr { Arguments.Count: 0 } && IntrinsicMemberCalls.ZeroArgument(member)
+            ? target
+            : Unwrap(value);
+        return Binding.ExpressionTypes.ResolveBoundType(
+                typed, scopes.Scope, scopes.Types, scopes.BoundTypes,
+                ctx.Analysis!, scopes.Binders)?.Identity
+            is BoundTypeIdentity.BuiltIn builtIn
+            ? builtIn.Name
+            : null;
     }
 
     /// <summary>

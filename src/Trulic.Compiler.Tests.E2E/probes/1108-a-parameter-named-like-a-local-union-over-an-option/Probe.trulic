@@ -1,0 +1,26 @@
+module Probe
+
+rationale {
+  A parameter named like a local union, of type Option of that union.
+  Status.Draft reads the variant, as it does over a value of type Status:
+  the Color Color rule covers a wrapper of the union too. In C# the name
+  Status binds the parameter, so the emitter names the union by its global
+  name. The host refused the member access on the parameter (CS1061).
+}
+
+union Status {
+  Draft
+  Live
+}
+
+pure Pick(Status: Option<Status>): Integer
+  verify "the draft and the live status" {
+    (Some(Status.Draft)) == 1
+    (Some(Status.Live)) == 0
+  }
+{
+  return match Status {
+    Some(Status.Draft) => 1
+    _ => 0
+  };
+}

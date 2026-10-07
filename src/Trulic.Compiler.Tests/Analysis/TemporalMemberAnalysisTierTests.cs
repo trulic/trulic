@@ -64,7 +64,9 @@ public class TemporalMemberAnalysisTierTests
         {
             "5:55|Instant|Zone",
             "6:52|Date|Zone",
-            "8:55|?|Zone",
+            // A UFCS call result has no declared type; its bound type is an
+            // `Instant` (#1136).
+            "8:55|Instant|Zone",
             "9:84|Instant|Zone",
             "10:61|Instant|Date",
             "11:88|Instant|Zone",
@@ -72,7 +74,7 @@ public class TemporalMemberAnalysisTierTests
         }, actualSites);
         Assert.Equal(new[]
         {
-            "TRULIC2111|Error|6:52|1|`.in` is defined on an `Instant`, and `column` is a `Date`. A `Date`, a `Time` and a `DateTime` carry no zone already, so they need no projection.",
+            "TRULIC2111|Error|6:52|1|`.in` is defined on an `Instant`, and `B.Source(…)` is a `Date`. A `Date`, a `Time` and a `DateTime` carry no zone already, so they need no projection.",
             "TRULIC2113|Error|10:61|1|`.in` takes a `Zone`, and `day` is a `Date`.",
         }, actual.Select(Describe).ToArray());
         Assert.Equal(

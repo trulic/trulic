@@ -5,13 +5,18 @@ rationale {
   example `Subject.Sample` roots the path, so no value binds its head. The
   emitter wrote `.head` and `.reverse` as host members (CS1061) while the
   same members on a value lowered (#823). Every segment now lowers, and a
-  member the String does not carry, such as `.keys`, is TRULIC2122.
+  member the String does not carry, such as `.keys`, is TRULIC2122. `head`
+  and `firstOrNone` read a List here: a String does not carry them (#1098).
 }
 
 shape Subject {
   Label: String
+  Items: List<Integer>
 
-  example Sample { Label: "abc" }
+  example Sample {
+    Label: "abc"
+    Items: [3, 1]
+  }
 }
 
 pure Length(): Integer
@@ -19,8 +24,8 @@ pure Length(): Integer
     () == 3
   }
 {
-  let first = Subject.Sample.Label.head;
-  let maybe = Subject.Sample.Label.firstOrNone;
+  let first = Subject.Sample.Items.head;
+  let maybe = Subject.Sample.Items.firstOrNone;
   let back = Subject.Sample.Label.reverse;
   return Subject.Sample.Label.length;
 }

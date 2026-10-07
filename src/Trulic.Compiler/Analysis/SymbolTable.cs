@@ -159,6 +159,9 @@ public sealed class SymbolTable
                 case UnionDecl u:
                     RegisterType(u.Name, u, module.Name);
                     break;
+                case EnumDecl en:
+                    RegisterType(en.Name, en, module.Name);
+                    break;
                 case ErrorDecl e:
                     RegisterType(e.Name, e, module.Name);
                     break;

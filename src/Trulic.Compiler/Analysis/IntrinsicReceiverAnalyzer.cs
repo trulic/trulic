@@ -66,20 +66,26 @@ public static class IntrinsicReceiverAnalyzer
     /// </summary>
     private static string Message(IntrinsicReceivers.Refusal refusal)
     {
-        var subject = string.Equals(refusal.Declared, refusal.Receiver, StringComparison.Ordinal)
-            ? $"'{refusal.Receiver}'"
-            : $"'{refusal.Declared}', an alias over '{refusal.Receiver}'";
+        // A map's entry has no spelling (§3.12), so it is described in words.
+        var entry = MapEntry.DescribeName(refusal.Declared, '\'');
+        var subject = entry
+            ?? (string.Equals(refusal.Declared, refusal.Receiver, StringComparison.Ordinal)
+                ? $"'{refusal.Receiver}'"
+                : $"'{refusal.Declared}', an alias over '{refusal.Receiver}'");
         var carried = IntrinsicReceivers.MembersOf(refusal.Receiver);
         if (carried.Count == 0)
         {
             return $"'{refusal.Member}' is not a member of {subject}. "
-                + $"'{refusal.Receiver}' carries no intrinsic member; every value carries 'text'.";
+                + (entry is null ? $"'{refusal.Receiver}'" : "An entry")
+                + " carries no intrinsic member; every value carries 'text'.";
         }
 
         var suggestion = Suggestion(refusal.Member, carried);
+        var migration = IntrinsicReceivers.MigrationFor(refusal.Receiver, refusal.Member);
         return $"'{refusal.Member}' is not a member of {subject}. "
             + $"'{refusal.Receiver}' carries {Carried(carried)}."
-            + (suggestion is null ? "" : $" Did you mean '{suggestion}'?");
+            + (migration is not null ? $" {migration}"
+                : suggestion is null ? "" : $" Did you mean '{suggestion}'?");
     }
 
     /// <summary>

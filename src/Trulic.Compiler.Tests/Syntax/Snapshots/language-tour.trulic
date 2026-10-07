@@ -56,6 +56,14 @@ union OrderStatus {
   Cancelled(Reason: String)
 }
 
+/// How a customer pays, as a closed set of constants.
+enum PaymentChannel {
+  /// Paid at the counter.
+  Cash
+  Card = 5
+  BankTransfer as "bank_transfer"
+}
+
 error OrderError {
   /// Tried to move between states the lifecycle forbids.
   InvalidStateTransition(From: String, To: String)

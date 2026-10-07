@@ -1,0 +1,16 @@
+module Probe
+
+rationale {
+  A count is an Integer, and an Integer does not fit an Int32 slot
+  (TRULIC2115). A String walks as one-code-point Strings (#1103), so the
+  binder types `s.count(p)` as an Integer and the slot rule judges it.
+  `sum` over a String and both members over a Map read the same.
+}
+
+pure Letters(s: String): Int32
+  verify "two letters" {
+    ("ab") == 2
+  }
+{
+  return s.count(c => true);
+}

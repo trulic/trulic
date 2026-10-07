@@ -346,9 +346,25 @@ public static class DivisionGuardAnalyzer
             var at = new Dictionary<AstNode, SiteBinders>(ByIdentity.Instance);
             var sites = BoundSites.Collect(root, analysis, IsDivision);
             foreach (var site in sites)
-                at[site.Node] = new SiteBinders(site.Binders, site.Scope);
+                at[site.Node] = new SiteBinders(site.Binders, ArithmeticScope(site, analysis));
 
             return new DivisorTypes(root.Scope, at, sites.Count == 0 ? root.Node : sites[0].Root);
+        }
+
+        /// <summary>
+        /// The site's scope, with each aggregate named by its bound type. A
+        /// name-keyed scope does not name a map's entry
+        /// (<see cref="ExpressionTypes.ScopeName(BoundType)"/>).
+        /// </summary>
+        private static Dictionary<string, string> ArithmeticScope(
+            BoundSite site, ModuleAnalysis analysis)
+        {
+            var scope = new Dictionary<string, string>(System.StringComparer.Ordinal);
+            foreach (var pair in site.Scope) scope[pair.Key] = pair.Value;
+            foreach (var pair in site.BoundTypes)
+                if (ExpressionTypes.AggregateName(pair.Value, analysis) is { } aggregate)
+                    scope[pair.Key] = aggregate;
+            return scope;
         }
 
         /// <summary>Reference identity. netstandard2.0 has no
@@ -399,9 +415,10 @@ public static class DivisionGuardAnalyzer
             types.TryGetValue(name, out var declared) ? declared : null;
 
         private static bool IsGovernedNonNumeric(string? name) =>
-            name is not null
-            && ScalarSlotFit.Governs(name, name)
-            && !ScalarSlotFit.IsNumeric(name);
+            ExpressionTypes.IsAggregateName(name)
+            || name is not null
+               && ScalarSlotFit.Governs(name, name)
+               && !ScalarSlotFit.IsNumeric(name);
     }
 
     // -------------------------------------------------------------------------

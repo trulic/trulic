@@ -1,0 +1,16 @@
+module Probe.App
+
+rationale {
+  `Some(n)` has the type `Option<Integer>` (#1131), and the slot is an
+  `Option<Int32>`. The payload narrows with a check at run time, and a value
+  out of the `Int32` range fails as an overflow does (#1147).
+}
+
+pure Wrap(n: Integer): Option<Int32>
+  verify "one" {
+    (1) == Some(1)
+  }
+{
+  let o: Option<Int32> = Some(n);
+  return o;
+}

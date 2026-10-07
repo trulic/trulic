@@ -45,9 +45,27 @@ internal static class ClaimRowComparison
         if (HasTargetTypedLiteralComparand(assertion, analysis)) return false;
         if (kind is not null) return true;
         var comparison = Lower(assertion);
-        var left = ExpressionTypes.ResolveDeclaredType(comparison.Left, scope, analysis);
-        var right = ExpressionTypes.ResolveDeclaredType(comparison.Right, scope, analysis);
+        var left = ExpressionTypes.TypeNameOf(comparison.Left, scope, analysis);
+        var right = ExpressionTypes.TypeNameOf(comparison.Right, scope, analysis);
         return AliasMixingAnalyzer.OwnsDistinctAliasComparison(left, right, analysis);
+    }
+
+    /// <summary>
+    /// The declared types of the names <see cref="Scope"/> binds, the row
+    /// subject's whole success type included, so a rule that needs a type's
+    /// arguments (an <c>Option</c> payload) reads them.
+    /// </summary>
+    public static Dictionary<string, TypeRef> Types(
+        TypeRef success,
+        IReadOnlyList<ForallBinding> bindings,
+        FunctionDecl owner,
+        ClaimKind? kind)
+    {
+        var types = kind is { } claim
+            ? ExpressionRootEnumerator.ClaimScope(bindings, owner, claim).Types
+            : new Dictionary<string, TypeRef>(System.StringComparer.Ordinal);
+        types[SubjectBinding] = success;
+        return types;
     }
 
     public static Dictionary<string, string> Scope(

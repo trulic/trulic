@@ -397,25 +397,36 @@ public sealed class ExpressionTypesBoundResultTests
         }
     }
 
+    /// <summary>The policy's keyed results type a call only on a receiver
+    /// kind the policy states it for, and with the argument count it states
+    /// (#1105).</summary>
     [Fact]
-    public void LegacyBooleanLowerings_RequireTheirOwnedReceiverAndCallForm()
+    public void KeyedResults_RequireTheirReceiverKindAndArgumentCount()
     {
         var module = TrulicParser.Parse("""
             module T
 
             pure InList(values: List<Integer>): Boolean { return values.contains(1); }
             pure InMap(values: Map<String, Integer>): Boolean { return values.containsKey("a"); }
-            pure WrongList(text: String): Boolean { return text.contains("a"); }
+            pure InText(text: String): Boolean { return text.contains("a"); }
+            pure WrongText(text: String): Boolean { return text.containsKey("a"); }
             pure WrongMap(values: List<Integer>): Boolean { return values.containsKey(1); }
+            pure WrongCount(values: List<Integer>): Boolean { return values.contains(1, 2); }
             pure Unknown(): Boolean { return missing.contains(1); }
+            pure GetList(values: List<Integer>): Option<Integer> { return values.get(0); }
+            pure GetMap(values: Map<String, Decimal>): Option<Decimal> { return values.get("a"); }
             """);
         var analysis = ModuleAnalysis.Build(module, [module]);
 
         AssertBuiltInBoolean(Resolve("InList"));
         AssertBuiltInBoolean(Resolve("InMap"));
-        Assert.Null(Resolve("WrongList"));
+        AssertBuiltInBoolean(Resolve("InText"));
+        Assert.Null(Resolve("WrongText"));
         Assert.Null(Resolve("WrongMap"));
+        Assert.Null(Resolve("WrongCount"));
         Assert.Null(Resolve("Unknown"));
+        Assert.Equal("Option<Integer>", Resolve("GetList")!.Type.Format());
+        Assert.Equal("Option<Decimal>", Resolve("GetMap")!.Type.Format());
 
         BoundType? Resolve(string name)
         {

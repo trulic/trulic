@@ -1291,15 +1291,34 @@ public class ForeignVariantValueTests
     }
 
     [Fact]
-    public void BareVariantName_Declines()
+    public void BareVariantTheSlotsUnionDoesNotDeclare_IsRefusedAsItsQualifiedSpelling()
     {
-        // An unqualified name has no positively-attributable owner; the value
-        // check never scans visible unions for it (the bare spelling is
-        // resolved — or refused — by name resolution, not by this rule).
-        Assert.Empty(Foreign(Preamble + """
+        // A bare variant takes its union from the slot (#1116). `Status` does
+        // not declare `Nix`, so the bare spelling is refused in the words
+        // `Other.Nix` gets.
+        var diagnostics = Foreign(Preamble + """
 
             pure Make(flag: Boolean): Status {
               return Nix;
+            }
+            """);
+
+        var refusal = Assert.Single(diagnostics);
+        Assert.Equal(
+            "Value 'Nix' is a variant of 'Other', not of 'Status' — the declared union of the return type "
+            + "of function 'Make'. The value can never be a 'Status'; use a variant of 'Status'.",
+            refusal.Message);
+        Assert.Equal((15, 10), (refusal.Location.Line, refusal.Location.Column));
+    }
+
+    [Fact]
+    public void BareVariantTheSlotsUnionDeclares_IsNotRefused()
+    {
+        // `Other` and `Status` both declare `Draft`; the slot picks `Status`.
+        Assert.Empty(Foreign(Preamble + """
+
+            pure Make(flag: Boolean): Status {
+              return Draft;
             }
             """));
     }

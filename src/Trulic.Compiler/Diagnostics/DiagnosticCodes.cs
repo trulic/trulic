@@ -44,6 +44,15 @@ public static class DiagnosticCodes
     /// </summary>
     public const string NamespaceClauseRemoved = "TRULIC1010";
 
+    /// <summary>
+    /// An <c>enum</c> member carries a payload list (<c>Active(Since: Date)</c>,
+    /// #353). An enum is a closed set of named constants that compiles to a C#
+    /// <c>enum</c>; a case that carries data is a <c>union</c> variant. The
+    /// message names the switch so the author moves the declaration instead of
+    /// the emitted shape flipping silently.
+    /// </summary>
+    public const string EnumMemberPayload = "TRULIC1011";
+
     // Semantic errors (TRULIC2xxx)
     public const string UndefinedType = "TRULIC2001";
     public const string UndefinedSymbol = "TRULIC2002";
@@ -1079,7 +1088,7 @@ public static class DiagnosticCodes
     /// One subject that does not positively type is NOT skipped, and that is
     /// the boundary with <see cref="VariantPatternOverUntypedCallback"/>
     /// (TRULIC2124): a callback lambda parameter the call could not type has no
-    /// Trulic type by decision rather than by omission, so a variant pattern
+    /// Trulic type that anything further out can give it, so a variant pattern
     /// over it answers to no union and is refused there. Every other untypeable
     /// subject stays this code's documented silence.
     /// </para>
@@ -1568,7 +1577,10 @@ public static class DiagnosticCodes
     /// </summary>
     public const string CallerLacksCalleeCapability = "TRULIC2119";
 
-    /// <summary>An intrinsic call has the wrong receiver, arity, or argument type.</summary>
+    /// <summary>An intrinsic call has the wrong receiver, arity, or call form.
+    /// A member with argument types per receiver kind takes its arity from the
+    /// same policy row (<c>IntrinsicCallPolicy.ArgumentsOf</c>). A wrong
+    /// argument type is <see cref="IntrinsicArgumentType"/>.</summary>
     public const string IntrinsicCallTypeMismatch = "TRULIC2120";
 
     /// <summary>An untargeted list literal has known elements with incompatible owned types.</summary>
@@ -1609,24 +1621,18 @@ public static class DiagnosticCodes
 
     /// <summary>
     /// A <c>match</c> arm names a union VARIANT while its subject is a CALLBACK
-    /// lambda parameter the call could not type — today, a lambda handed to a
-    /// <c>Map</c> member. §3.9.6 settles what such a parameter is: a map walks
-    /// as a sequence of ENTRIES, and "what a walk hands back on those two
-    /// receivers is a host sequence, not a Trulic value — and no Trulic type
-    /// names either". So the parameter has no Trulic type by DECISION rather
-    /// than by omission, and a variant name written against it answers to no
-    /// union at all.
+    /// lambda parameter the call could not type: the call's receiver has no
+    /// Trulic type, so the parameter has none either, and a variant name
+    /// written against it answers to no union at all. A callback over a typed
+    /// <c>Map</c> receives an <c>Entry&lt;K, V&gt;</c> (#1103), which declares
+    /// no variants, so a variant arm there is
+    /// <see cref="UnknownVariantPattern"/> (TRULIC2100).
     /// <para>
     /// The sibling of <see cref="UnknownVariantPattern"/> (TRULIC2100), and the
-    /// two state their boundary once: there the pattern answers to a union that
-    /// does not declare the variant; here it answers to no union. Both lowered
+    /// two state their boundary once: there the pattern answers to a type that
+    /// does not declare the variant; here it answers to no type. Both lowered
     /// the name VERBATIM and both reached Roslyn as CS0103, which is the raw
     /// host error each replaces with a located Trulic one.
-    /// </para>
-    /// <para>
-    /// The remedy is in the message: <c>m.keys()</c> and <c>m.values()</c> hand
-    /// their callback a Trulic value, so
-    /// <c>m.values().any(s =&gt; match s { … })</c> types, lowers and runs.
     /// </para>
     /// <para>
     /// Fires only on a CALLBACK binder (<c>BoundSite.UntypedCallbacks</c>),
@@ -1675,11 +1681,78 @@ public static class DiagnosticCodes
     /// <summary>
     /// A call on a Color Color value (<c>Bytes: Bytes</c>) has two readings: a
     /// static member of the value's type and a function that takes the value
-    /// first (#1088). <see cref="Analysis.Binding.ColorColorCalls"/> owns the
+    /// first (#1088). A path on a value whose type wraps the union it is named
+    /// like has two readings when that type answers the member too: a variant
+    /// and the member (<c>Status.Value</c> over <c>Status: Option&lt;Status&gt;</c>,
+    /// #1127). <see cref="Analysis.Binding.ColorColorCalls"/> owns the
+    /// answer. A path whose root names an example through a type and through
+    /// an import spelling of the same name has two readings too
+    /// (<c>Wrap.Holder.Sample.S</c>, #1153);
+    /// <see cref="Analysis.ModuleAnalysis.ExampleRootReadings"/> owns that
     /// answer. Hard error, band-2 non-overridable: no severity knob picks a
     /// reading.
     /// </summary>
     public const string ColorColorCallAmbiguity = "TRULIC2130";
+
+    /// <summary>
+    /// A qualified name in a pattern position whose type has no variants, such
+    /// as <c>Holder.Sample.Count</c> over an <c>Integer</c>: it names a value or
+    /// a variant of another union, and neither can match. A member path rooted
+    /// at a parameter or a <c>let</c>, such as <c>h.Count</c>, is refused the same
+    /// way. The same code refuses a value path at a union or enum position
+    /// (#1108, #1130).
+    /// </summary>
+    public const string QualifiedPatternOverNonUnion = "TRULIC2131";
+
+    /// <summary>
+    /// An argument of an intrinsic call does not fit the type the intrinsic
+    /// takes on that receiver kind (#1082). The dogfooded
+    /// <c>IntrinsicCallPolicy.ArgumentsOf</c>, keyed by receiver kind and
+    /// member, owns the argument types. Hard error, band-2 non-overridable:
+    /// the host refuses the call (CS1503).
+    /// </summary>
+    public const string IntrinsicArgumentType = "TRULIC2132";
+
+    /// <summary>
+    /// A variant written without its union in a value position that gives no
+    /// single union, such as an un-annotated <c>let</c> or an <c>Integer</c>
+    /// position. The emitted C# would name nothing. Hard error, band-2
+    /// non-overridable: no severity knob gives the value a union.
+    /// </summary>
+    public const string BareVariantValueWithoutUnion = "TRULIC2133";
+
+    /// <summary>An <c>enum</c> declares the same member name twice (#353).</summary>
+    public const string DuplicateEnumMember = "TRULIC2134";
+
+    /// <summary>
+    /// Two <c>enum</c> members resolve to the same discriminant (#353), written
+    /// or implied by the host numbering that continues from the previous
+    /// member. A C# enum admits the collision and makes the two members one
+    /// value, which breaks the closed set.
+    /// </summary>
+    public const string DuplicateEnumDiscriminant = "TRULIC2135";
+
+    /// <summary>
+    /// An <c>enum</c> alias repeats another member's alias or name (#353). The
+    /// boundary parser accepts both spellings, so a shared one would make
+    /// <c>Parse</c> ambiguous.
+    /// </summary>
+    public const string DuplicateEnumAlias = "TRULIC2136";
+
+    /// <summary>
+    /// An <c>enum</c> member's discriminant, written or implied by the host
+    /// numbering, lies outside the emitted C# <c>enum</c>'s <c>int</c> range
+    /// (#353). Analysis-clean input must emit compilable C#.
+    /// </summary>
+    public const string EnumDiscriminantOutOfRange = "TRULIC2137";
+
+    /// <summary>
+    /// An <c>enum</c> member is applied as a constructor, <c>Channel.Web()</c>
+    /// or <c>Channel.Web { }</c> (#353). A member is a constant with no payload,
+    /// so the only spelling of the value is <c>Channel.Web</c>; the emitted C#
+    /// would otherwise invoke an enum field (CS1955).
+    /// </summary>
+    public const string EnumMemberApplied = "TRULIC2138";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

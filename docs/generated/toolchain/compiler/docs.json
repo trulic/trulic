@@ -1,5 +1,5 @@
 {
-  "version": "0.17",
+  "version": "0.18",
   "modules": [
     {
       "name": "Trulic.Compiler.Analysis.CapabilityPolicy",
@@ -10,6 +10,7 @@
       "types": [],
       "traits": [],
       "unions": [],
+      "enums": [],
       "errors": [],
       "shapes": [],
       "entities": [],
@@ -307,6 +308,12 @@
             },
             {
               "name": "MapKey"
+            },
+            {
+              "name": "MapValue"
+            },
+            {
+              "name": "Element"
             }
           ]
         },
@@ -327,6 +334,9 @@
             },
             {
               "name": "OptionOfElement"
+            },
+            {
+              "name": "OptionOfMapValue"
             },
             {
               "name": "ListOfNestedElement"
@@ -375,6 +385,7 @@
         },
         {
           "name": "CollectionReceiverContract",
+          "docs": "A receiver contract of a collection operation. `SequenceReceiver` is a\n`List`, a `Map` or a `String`: each walks as a sequence of its elements\n(an element, an entry, or a one-code-point `String`).",
           "variants": [
             {
               "name": "ListReceiver"
@@ -387,6 +398,12 @@
             },
             {
               "name": "ListOrMapReceiver"
+            },
+            {
+              "name": "ListOrStringReceiver"
+            },
+            {
+              "name": "SequenceReceiver"
             }
           ]
         },
@@ -431,9 +448,13 @@
         },
         {
           "name": "CollectionResultContract",
+          "docs": "A result contract of a collection operation. `WalkResult` is the\nreceiver's own type for a `List` or a `String`, and a `List` of its entries\nfor a `Map`.",
           "variants": [
             {
               "name": "ReceiverResult"
+            },
+            {
+              "name": "WalkResult"
             },
             {
               "name": "LambdaList",
@@ -467,6 +488,21 @@
             },
             {
               "name": "BooleanResult"
+            },
+            {
+              "name": "IntegerResult"
+            },
+            {
+              "name": "NumericSelector",
+              "fields": [
+                {
+                  "name": "ArgumentIndex",
+                  "type": "Integer"
+                }
+              ]
+            },
+            {
+              "name": "ElementOption"
             }
           ]
         },
@@ -486,8 +522,43 @@
               "name": "Unknown"
             }
           ]
+        },
+        {
+          "name": "ArgumentLookup",
+          "variants": [
+            {
+              "name": "Found",
+              "fields": [
+                {
+                  "name": "Value",
+                  "type": "List<ArgumentContract>"
+                }
+              ]
+            },
+            {
+              "name": "Unknown"
+            }
+          ]
+        },
+        {
+          "name": "ResultLookup",
+          "variants": [
+            {
+              "name": "Found",
+              "fields": [
+                {
+                  "name": "Value",
+                  "type": "ResultContract"
+                }
+              ]
+            },
+            {
+              "name": "Unknown"
+            }
+          ]
         }
       ],
+      "enums": [],
       "errors": [],
       "shapes": [
         {
@@ -604,6 +675,24 @@
                 },
                 {
                   "inputs": [
+                    "\"head\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember(\"last\") })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"firstOrNone\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember(\"last\") })"
+                  }
+                },
+                {
+                  "inputs": [
                     "\"distinct\""
                   ],
                   "expected": {
@@ -681,7 +770,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.WalkResult, AllowsProperty: false })"
                   }
                 },
                 {
@@ -690,7 +779,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.WalkResult, AllowsProperty: false })"
                   }
                 },
                 {
@@ -699,7 +788,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.WalkResult, AllowsProperty: false })"
                   }
                 },
                 {
@@ -708,7 +797,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.WalkResult, AllowsProperty: false })"
                   }
                 },
                 {
@@ -717,7 +806,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: true })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrStringReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: true })"
                   }
                 },
                 {
@@ -735,7 +824,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.LambdaList(0), AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.LambdaList(0), AllowsProperty: false })"
                   }
                 },
                 {
@@ -771,7 +860,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 2, Callback: CallbackContract.Fold { SeedIndex: 0, ArgumentIndex: 1 }, Returns: CollectionResultContract.FoldSeed(0), AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 2, Callback: CallbackContract.Fold { SeedIndex: 0, ArgumentIndex: 1 }, Returns: CollectionResultContract.FoldSeed(0), AllowsProperty: false })"
                   }
                 },
                 {
@@ -780,7 +869,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Reduce(0), Returns: CollectionResultContract.ReduceElement, AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Reduce(0), Returns: CollectionResultContract.ReduceElement, AllowsProperty: false })"
                   }
                 },
                 {
@@ -789,7 +878,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
                   }
                 },
                 {
@@ -798,7 +887,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
                   }
                 },
                 {
@@ -807,7 +896,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
                   }
                 },
                 {
@@ -816,7 +905,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
                   }
                 },
                 {
@@ -825,7 +914,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
                   }
                 },
                 {
@@ -834,7 +923,43 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"sum\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.NumericSelector(0), AllowsProperty: false })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"count\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.IntegerResult, AllowsProperty: false })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"min\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ElementOption, AllowsProperty: false })"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"max\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ElementOption, AllowsProperty: false })"
                   }
                 },
                 {
@@ -898,6 +1023,424 @@
                   "expected": {
                     "kind": "equality",
                     "value": "false"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "ArgumentsOf",
+          "docs": "The argument types an intrinsic takes, keyed by the receiver kind and the\nmember: every member that takes an argument and no callback. A member a\nkind does not carry, or one whose argument is a callback, is Unknown.",
+          "kind": "pure",
+          "returns": "ArgumentLookup",
+          "params": [
+            {
+              "name": "kind",
+              "type": "String"
+            },
+            {
+              "name": "member",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "every argument-taking member of every kind",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"String\"",
+                    "\"contains\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"String\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\"",
+                    "\"startsWith\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"String\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\"",
+                    "\"endsWith\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"String\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\"",
+                    "\"slice\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"Integer\"), ArgumentContract.Exact(\"Integer\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\"",
+                    "\"split\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"String\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\"",
+                    "\"take\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"Integer\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\"",
+                    "\"drop\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"Integer\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\"",
+                    "\"toLower\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"Locale\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\"",
+                    "\"toUpper\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"Locale\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"List\"",
+                    "\"add\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Element])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"List\"",
+                    "\"contains\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Element])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"List\"",
+                    "\"get\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"Integer\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"List\"",
+                    "\"set\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"Integer\"), ArgumentContract.Element])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"List\"",
+                    "\"take\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"Integer\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"List\"",
+                    "\"drop\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"Integer\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Map\"",
+                    "\"containsKey\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.MapKey])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Map\"",
+                    "\"get\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.MapKey])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Map\"",
+                    "\"set\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.MapKey, ArgumentContract.MapValue])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Map\"",
+                    "\"remove\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.MapKey])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Map\"",
+                    "\"take\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"Integer\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Map\"",
+                    "\"drop\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"Integer\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Instant\"",
+                    "\"add\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"Duration\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"DateTime\"",
+                    "\"add\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"Duration\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Time\"",
+                    "\"add\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"Duration\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Duration\"",
+                    "\"add\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Found([ArgumentContract.Exact(\"Duration\")])"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Map\"",
+                    "\"contains\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Unknown"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"List\"",
+                    "\"map\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Unknown"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Bytes\"",
+                    "\"take\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArgumentLookup.Unknown"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "ResultOf",
+          "docs": "The result of an intrinsic that takes an argument and no callback, keyed\nby the receiver kind and the member, where no named signature and no\ncollection operation states one. A member a kind does not carry is Unknown.",
+          "kind": "pure",
+          "returns": "ResultLookup",
+          "params": [
+            {
+              "name": "kind",
+              "type": "String"
+            },
+            {
+              "name": "member",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "every result the keyed rows state",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"String\"",
+                    "\"contains\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ResultLookup.Found(ResultContract.Exact(\"Boolean\"))"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\"",
+                    "\"toLower\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ResultLookup.Found(ResultContract.Exact(\"String\"))"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\"",
+                    "\"toUpper\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ResultLookup.Found(ResultContract.Exact(\"String\"))"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"List\"",
+                    "\"contains\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ResultLookup.Found(ResultContract.Exact(\"Boolean\"))"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"List\"",
+                    "\"get\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ResultLookup.Found(ResultContract.OptionOfElement)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Map\"",
+                    "\"containsKey\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ResultLookup.Found(ResultContract.Exact(\"Boolean\"))"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Map\"",
+                    "\"get\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ResultLookup.Found(ResultContract.OptionOfMapValue)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Map\"",
+                    "\"contains\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ResultLookup.Unknown"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\"",
+                    "\"get\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ResultLookup.Unknown"
                   }
                 }
               ]
@@ -971,6 +1514,7 @@
           ]
         }
       ],
+      "enums": [],
       "errors": [],
       "shapes": [],
       "entities": [],
@@ -1848,6 +2392,7 @@
           ]
         }
       ],
+      "enums": [],
       "errors": [],
       "shapes": [],
       "entities": [],
@@ -2087,6 +2632,7 @@
       "types": [],
       "traits": [],
       "unions": [],
+      "enums": [],
       "errors": [],
       "shapes": [],
       "entities": [],
@@ -2564,6 +3110,7 @@
           ]
         }
       ],
+      "enums": [],
       "errors": [],
       "shapes": [],
       "entities": [],

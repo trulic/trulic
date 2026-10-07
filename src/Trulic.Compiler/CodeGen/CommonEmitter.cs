@@ -519,6 +519,10 @@ public static class CommonEmitter
             Analysis.BoundTypeIdentity.BuiltIn { Name: "Map" }
                 when type.TypeArguments.Count == 2 =>
                 $"{EmittedTypeNames.TrulicMap}<{Recurse(type.TypeArguments[0])}, {Recurse(type.TypeArguments[1])}>",
+            // A map's entry lowers to the host pair (MapEntry).
+            Analysis.BoundTypeIdentity.BuiltIn { Name: Analysis.MapEntry.TypeName }
+                when type.TypeArguments.Count == 2 =>
+                $"{EmittedFrameworkTypeNames.KeyValuePair}<{Recurse(type.TypeArguments[0])}, {Recurse(type.TypeArguments[1])}>",
             Analysis.BoundTypeIdentity.BuiltIn builtIn =>
                 MapType(builtIn.Name) + arguments,
             Analysis.BoundTypeIdentity.Declared declared =>

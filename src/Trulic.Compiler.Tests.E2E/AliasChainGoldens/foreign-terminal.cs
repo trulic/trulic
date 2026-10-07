@@ -913,6 +913,7 @@ public readonly record struct Public(
     public static implicit operator global::P.Hop.A.Mid(Public self) => self.Value;
     public static implicit operator Public(global::P.Hop.A.Mid value) => Create(value);
     public static implicit operator Public(global::P.Hop.B.Status value) => (Public)(global::P.Hop.A.Mid)value;
+    public static implicit operator global::P.Hop.B.Status(Public self) => (global::P.Hop.B.Status)self.Value;
 
     public bool Equals(Public other) => global::Trulic.Runtime.TrulicEquality.AreEqual(this.Value, other.Value);
 

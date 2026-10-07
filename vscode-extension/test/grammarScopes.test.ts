@@ -489,6 +489,7 @@ describe("P12 — a declaration keyword outside its structural rule", () => {
   it.each([
     ["shape", "shape Foo<T>"],
     ["union", "union Status Draft, Submitted"],
+    ["enum", "enum Status Draft, Submitted"],
     ["trait", "trait Billable"],
     ["error", "error OrderError"],
     ["type", "type Money"],
@@ -1280,6 +1281,7 @@ describe("P15 — the recovery exit every declaration body takes", () => {
       "block",
       "contextualFns",
       "entityDefs",
+      "enumDefs",
       "errors",
       "examples",
       "externFns",

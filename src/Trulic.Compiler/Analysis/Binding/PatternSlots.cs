@@ -34,6 +34,11 @@ internal interface IPatternSubjectResolver<TSubject>
     /// <summary>The subject a declared type name denotes, or null to decline.</summary>
     TSubject? Resolve(string declaredTypeName);
 
+    /// <summary>The subject a destructuring position's declared type denotes,
+    /// or null to decline. The type keeps its type arguments, so a resolver
+    /// that models an <c>Option</c> can type a <c>Some(…)</c> in a payload.</summary>
+    TSubject? ResolvePosition(TypeRef declaredType);
+
     /// <summary>The four facts the conditions read off a subject.</summary>
     PatternSubjectIdentity IdentityOf(TSubject subject);
 
@@ -299,13 +304,13 @@ internal static class PatternSlots<TSubject>
 
     private static TSubject? PositionSubject(
         (string Owner, bool IsUnion)? owner,
-        string? declared,
+        TypeRef? declared,
         IPatternSubjectResolver<TSubject> resolver,
         PatternScope scope) =>
         owner is not { } o || declared is null
-        || !scope.MemberTypeMeansTheSame(o.Owner, declared)
+        || !scope.MemberTypeMeansTheSame(o.Owner, declared.Name)
             ? null
-            : resolver.Resolve(declared);
+            : resolver.ResolvePosition(declared);
 
     /// <summary>
     /// The type owner a destructuring position belongs to, or null to decline.
@@ -332,29 +337,21 @@ internal static class PatternSlots<TSubject>
             if (identity.UnionName is not { } union)
                 return null;
 
-            // The owner is the COMPLETE one: `Gamma.Other.Ev.Started` and a
-            // local `Ev.Started` agree on every segment but the prefix while
-            // naming different declarations with different payload types.
-            // Decomposition and prefix resolution both go to the shared readers
-            // rather than being re-split here, so this rule, the foreign-variant
-            // rule and the emitter cannot disagree about a spelling.
+            // A qualified head must name the subject's union DECLARATION in
+            // this module, prefix included: `Gamma.Other.Ev.Started` and a local
+            // `Ev.Started` agree on every segment but the prefix while naming
+            // different declarations with different payload types. The binder
+            // answers it (`ModuleAnalysis.PatternQualifierNames`), so this rule,
+            // the foreign-variant rule and the rewriter cannot disagree about a
+            // spelling.
             //
             // Membership is not asked separately: the owner-qualified lookups
             // read the SAME (union, variant) index, so a head this union does
             // not declare already has no answer there.
-            var spelledOwner = ExpressionTypes.PatternUnionOwner(pattern);
-            if (spelledOwner is not null
-                && !string.Equals(spelledOwner, union, StringComparison.Ordinal))
-            {
-                return null;
-            }
-
-            return scope.Bindings?.PrefixNames(
-                       ExpressionTypes.PatternOwnerPrefix(pattern),
-                       union,
-                       identity.UnionDeclaringModule) is false
-                ? null
-                : (union, true);
+            return ExpressionTypes.PatternUnionOwner(pattern) is null
+                   || analysis.PatternQualifierNames(pattern, union, identity.UnionDeclaringModule)
+                ? (union, true)
+                : null;
         }
 
         // An aggregate value: the head names the aggregate itself, and the
@@ -382,16 +379,16 @@ internal static class PatternSlots<TSubject>
         _ => true,
     };
 
-    private static string? NamedPositionType(
+    private static TypeRef? NamedPositionType(
         (string Owner, bool IsUnion) owner, string? head, string field, ModuleAnalysis analysis) =>
         owner.IsUnion
-            ? analysis.VariantNamedFieldTypeName(owner.Owner, head!, field)
-            : analysis.MemberDeclaredTypeName(owner.Owner, field);
+            ? analysis.VariantNamedFieldTypeRef(owner.Owner, head!, field)
+            : analysis.MemberDeclaredTypeRef(owner.Owner, field);
 
-    private static string? PositionalPayloadType(
+    private static TypeRef? PositionalPayloadType(
         (string Owner, bool IsUnion) owner, string? head, int index, ModuleAnalysis analysis) =>
         owner.IsUnion
-            ? analysis.VariantPayloadTypeName(owner.Owner, head!, index)
+            ? analysis.VariantPayloadTypeRef(owner.Owner, head!, index)
             : null;
 
     /// <summary>

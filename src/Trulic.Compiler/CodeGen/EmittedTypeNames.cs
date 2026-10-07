@@ -43,6 +43,7 @@ public static class EmittedTypeNames
     public const string TrulicOrdering = RuntimeNamespace + "TrulicOrdering";
     public const string TrulicRender = RuntimeNamespace + "TrulicRender";
     public const string TrulicRounding = RuntimeNamespace + "TrulicRounding";
+    public const string TrulicSequence = RuntimeNamespace + "TrulicSequence";
     public const string TrulicString = RuntimeNamespace + "TrulicString";
     public const string TrulicText = RuntimeNamespace + "TrulicText";
     public const string TrulicTagAttribute = RuntimeNamespace + "TrulicTagAttribute";
@@ -64,6 +65,20 @@ public static class EmittedTypeNames
 
     /// <summary>A tag emits as an attribute class: <c>PII</c> → <c>PIIAttribute</c>.</summary>
     public static string ForTag(string tagName) => tagName + "Attribute";
+
+    /// <summary>
+    /// An enum emits as a C# <c>enum</c> under its own name, and a C# enum
+    /// cannot hold members, so its boundary parsers and <c>Format</c> land in
+    /// a static companion: <c>SubscriptionState</c> →
+    /// <c>SubscriptionStateBoundary</c> (#353).
+    /// </summary>
+    public static string ForEnumBoundary(string enumName) => enumName + "Boundary";
+
+    /// <summary>
+    /// The attribute the emitted enum carries per aliased member, read by the
+    /// runtime's text projection so <c>.text</c> renders the alias.
+    /// </summary>
+    public const string TrulicEnumAliasAttribute = RuntimeNamespace + "TrulicEnumAliasAttribute";
 
     /// <summary>
     /// The per-module helper class hosting the untyped-input coercion routines
@@ -121,6 +136,7 @@ public static class EmittedTypeNames
         Ast.ShapeDecl s => s.Name,
         Ast.EntityDecl e => e.Name,
         Ast.UnionDecl u => u.Name,
+        Ast.EnumDecl en => en.Name,
         Ast.ErrorDecl er => er.Name,
         Ast.TypeAliasDecl a => a.Name,
         Ast.TraitDecl t => ForTrait(t.Name),
@@ -153,6 +169,7 @@ public static class EmittedTypeNames
                 case Ast.TypeAliasDecl t: yield return t.Name; break;
                 case Ast.TraitDecl tr: yield return tr.Name; break;
                 case Ast.UnionDecl u: yield return u.Name; break;
+                case Ast.EnumDecl en: yield return en.Name; break;
                 case Ast.ErrorDecl e: yield return e.Name; break;
                 case Ast.ShapeDecl s: yield return s.Name; break;
                 case Ast.EntityDecl en: yield return en.Name; break;

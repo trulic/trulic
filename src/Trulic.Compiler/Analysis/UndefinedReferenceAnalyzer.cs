@@ -71,6 +71,11 @@ public static class UndefinedReferenceAnalyzer
         ["OrderBy"] = "sort",
         ["Count"] = "length",
         ["Append"] = "add",
+        ["Sum"] = "sum",
+        ["Min"] = "min",
+        ["MinBy"] = "min",
+        ["Max"] = "max",
+        ["MaxBy"] = "max",
     };
 
     /// <summary>Single-module entry point (tests and single-file tooling).
@@ -103,6 +108,8 @@ public static class UndefinedReferenceAnalyzer
         RefuseBareBuiltInCalls(module, analysis, context);
         RefuseUnansweredQualifiedCalls(module, analysis, context);
         RefuseTwoReadingsInClaims(module, analysis, context);
+        RefuseVariantAndWrapperMember(module, analysis, context);
+        RefuseTwoExampleRoots(module, analysis, context);
 
         // The verify rows, `example` values and `@Tag(…)` arguments an emitter
         // lowers (#616, #600). An unresolvable name reaches Roslyn from here
@@ -238,6 +245,10 @@ public static class UndefinedReferenceAnalyzer
                 var typed = site.Scope.TryGetValue(head, out var type);
                 if (builtInHeads.Contains(new(target.Location, target.End, head))
                     || typed && analysis.VisibleUnionDeclaresVariant(type!, member)
+                    || Binding.ValueHeadedQualifiedNames.IsColorColorVariant(
+                        target.Parts, Binding.ValueHeadedQualifiedNames.HeadType(site, head), analysis)
+                    || Binding.ColorColorCalls.VariantAndWrapperMember(
+                        target.Parts, Binding.ValueHeadedQualifiedNames.HeadType(site, head), analysis)
                     || typed && root.Scope.TryGetValue(head, out var entryType)
                         && entryType == type && captured.Contains((head, type!)))
                     continue;
@@ -282,6 +293,118 @@ public static class UndefinedReferenceAnalyzer
                 context.Diagnostics.Add(ambiguity);
         }
     }
+
+    /// <summary>
+    /// TRULIC2130 for a path on a value whose type wraps the union it is named
+    /// like, where the value's type answers the member too (#1127):
+    /// <c>Status.Value</c> over <c>Status: Option&lt;Status&gt;</c> with a
+    /// variant <c>Value</c>. Read in bodies and in claim rows alike; a pattern
+    /// is not an evaluated position, and there the qualifier names the union.
+    /// </summary>
+    private static void RefuseVariantAndWrapperMember(
+        ModuleDecl module, ModuleAnalysis analysis, Context context)
+    {
+        var reported = new HashSet<SourceLocation>();
+        foreach (var root in Binding.ExpressionRootEnumerator.EmittedRoots(module)
+                     .Concat(Binding.ExpressionRootEnumerator.ClaimValueRoots(module)))
+        foreach (var site in Binding.BoundSites.CollectEvaluated(
+                     root,
+                     analysis,
+                     static node => node is QualifiedIdentifierExpr { Parts.Count: 2 }
+                         or CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: 2 } }))
+        {
+            var path = site.Node as QualifiedIdentifierExpr
+                       ?? (QualifiedIdentifierExpr)((CallExpr)site.Node).Target;
+            var (head, member) = (path.Parts[0], path.Parts[1]);
+            if (!site.Binders.Contains(head)) continue;
+            var headType = Binding.ValueHeadedQualifiedNames.HeadType(site, head);
+            if (!Binding.ColorColorCalls.VariantAndWrapperMember(path.Parts, headType, analysis)
+                || !reported.Add(path.Location))
+                continue;
+            context.Diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ColorColorCallAmbiguity,
+                $"'{head}.{member}' has two readings: the variant '{member}' of '{head}', and the "
+                    + $"member '{member}' of the value '{head}' of type '{headType!.Format()}'. Rename "
+                    + $"the value: then '{head}.{member}' reads the variant, and the new name reads "
+                    + "the member.",
+                DiagnosticSeverity.Error,
+                path.Location));
+        }
+    }
+
+    /// <summary>
+    /// TRULIC2130 for a path whose root names an example in two ways (#1153):
+    /// <c>Wrap.Holder.Sample.S</c> with a type <c>Wrap</c> that declares an
+    /// example <c>Holder</c>, under <c>import Probe.Lib as Wrap</c> whose
+    /// <c>Holder</c> declares an example <c>Sample</c>.
+    /// <see cref="ModuleAnalysis.ExampleRootReadings"/> owns the readings. Read
+    /// in every root, in a value, a <c>match</c> arm and a <c>table</c> row; a
+    /// head bound at the site is a value and roots no example. The binder walk
+    /// selects a table row's patterns itself, and not a match arm's.
+    /// </summary>
+    private static void RefuseTwoExampleRoots(
+        ModuleDecl module, ModuleAnalysis analysis, Context context)
+    {
+        var reported = new HashSet<SourceLocation>();
+        foreach (var root in Binding.ExpressionRootEnumerator.Enumerate(module))
+        foreach (var site in Binding.BoundSites.Collect(
+                     root, analysis, static node => node is QualifiedIdentifierExpr { Parts.Count: >= 3 }
+                         or MatchExpr))
+        foreach (var path in site.Node is QualifiedIdentifierExpr qualified
+                     ? Enumerable.Repeat(qualified, 1)
+                     : AstWalk.PatternChildren(site.Node).SelectMany(QualifiedNamesIn))
+        {
+            if (site.Binders.Contains(path.Parts[0])
+                || analysis.ExampleRootReadings(path.Parts) is not { Count: >= 2 } readings
+                || !reported.Add(path.Location))
+                continue;
+            var described = readings.Select(reading =>
+            {
+                var spelled = string.Join(".", path.Parts.Take(reading.Length));
+                var (type, example) = (path.Parts[reading.Length - 2], path.Parts[reading.Length - 1]);
+                return reading.Qualifier is null
+                    ? $"'{spelled}' is the example '{example}' of the type '{type}'"
+                    : $"'{spelled}' is the example '{example}' of the type '{type}' in the module "
+                        + $"'{reading.DeclaringModule}'";
+            });
+            var renames = readings.Select(reading =>
+                reading.Qualifier is null ? $"the type '{path.Parts[0]}'"
+                : analysis.AliasAloneSupplies(reading.Qualifier, reading.DeclaringModule!)
+                    ? $"the import alias '{reading.Qualifier}'"
+                : $"the type '{path.Parts[reading.Length - 2]}' in the module '{reading.DeclaringModule}'");
+            context.Diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ColorColorCallAmbiguity,
+                $"'{string.Join(".", path.Parts)}' has {CountWord(readings.Count)} readings: "
+                    + $"{Series(described.ToList(), ", and ")}. Rename {Series(renames.ToList(), " or ")}.",
+                DiagnosticSeverity.Error,
+                path.Location));
+        }
+    }
+
+    /// <summary>The number of readings in words. A root of a path has one
+    /// bare reading and at most one for each segment after the head.</summary>
+    private static string CountWord(int count) => count switch
+    {
+        2 => "two",
+        3 => "three",
+        4 => "four",
+        5 => "five",
+        _ => count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+    };
+
+    /// <summary><c>A, B</c> then <paramref name="last"/> and the last item:
+    /// <c>A, B, and C</c> or <c>A, B or C</c>.</summary>
+    private static string Series(List<string> items, string last) =>
+        items.Count == 1
+            ? items[0]
+            : string.Join(", ", items.Take(items.Count - 1)) + last + items[items.Count - 1];
+
+    /// <summary>The qualified names under a pattern, at any depth.</summary>
+    private static IEnumerable<QualifiedIdentifierExpr> QualifiedNamesIn(AstNode node) =>
+        (node is QualifiedIdentifierExpr qualified
+                ? Enumerable.Repeat(qualified, 1)
+                : Enumerable.Empty<QualifiedIdentifierExpr>())
+            .Concat(AstWalk.Children(node).SelectMany(QualifiedNamesIn));
 
     /// <summary>TRULIC2130 for a call site whose value head has two readings,
     /// or null. The fix names the function's own count: the value alone, or

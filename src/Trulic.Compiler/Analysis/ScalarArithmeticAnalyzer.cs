@@ -21,6 +21,11 @@ namespace Trulic.Compiler.Analysis;
 /// over <c>Guid</c>, so it COMPILED into an operation the language never
 /// named.</para>
 ///
+/// <para>An aggregate operand, a built-in container or a map's entry, is in
+/// the table too (#1103). Its operand is named by its bound type
+/// (<see cref="ExpressionTypes.ArithmeticOperands"/>), because a name-keyed
+/// scope does not name an entry.</para>
+///
 /// <para>Positive determination on BOTH operands. An operand the binder cannot
 /// type declines, because over-fire is the expensive failure for a
 /// non-overridable error. A temporal operand is
@@ -66,13 +71,19 @@ public static class ScalarArithmeticAnalyzer
                 switch (site.Node)
                 {
                     case BinaryExpr binary:
-                        CheckBinary(binary, site.Scope, analysis, diagnostics);
+                    {
+                        var (left, right) = ExpressionTypes.ArithmeticOperands(binary, site, analysis);
+                        Check(binary.Operator, left, right, binary.Location, diagnostics);
+                        CheckUnorderableSide(binary.Operator, left, right, binary.Location, diagnostics);
                         break;
+                    }
                     case UnaryExpr unary:
-                        CheckNegation(unary, site.Scope, analysis, diagnostics);
+                        CheckNegation(unary, site, analysis, diagnostics);
                         break;
                     case RoundedDivisionExpr rounded:
-                        CheckRoundedDivision(rounded, site.Scope, analysis, diagnostics);
+                        Check("/", ExpressionTypes.ArithmeticOperand(rounded.Left, site, analysis),
+                            ExpressionTypes.ArithmeticOperand(rounded.Right, site, analysis),
+                            rounded.Location, diagnostics);
                         break;
                 }
             }
@@ -141,18 +152,8 @@ public static class ScalarArithmeticAnalyzer
             return;
         }
 
-        diagnostics.Add(Refuse($"`{op}` over a `{known}`", Remedy(op, known, known), location));
-    }
-
-    private static void CheckRoundedDivision(
-        RoundedDivisionExpr node,
-        IReadOnlyDictionary<string, string> scope,
-        ModuleAnalysis analysis,
-        List<Diagnostic> diagnostics)
-    {
-        var left = ExpressionTypes.BaseTypeOf(node.Left, scope, analysis);
-        var right = ExpressionTypes.BaseTypeOf(node.Right, scope, analysis);
-        Check("/", left, right, node.Location, diagnostics);
+        diagnostics.Add(Refuse(
+            $"`{op}` over {MapEntry.DescribeName(known) ?? $"a `{known}`"}", Remedy(op, known, known), location));
     }
 
     private static void Check(
@@ -165,27 +166,20 @@ public static class ScalarArithmeticAnalyzer
             return;
         }
 
-        diagnostics.Add(Refuse($"`{left} {op} {right}`", Remedy(op, left!, right!), location));
+        diagnostics.Add(Refuse(ScalarSlotFit.Operation(op, left!, right!), Remedy(op, left!, right!), location));
     }
 
     private static void CheckNegation(
-        UnaryExpr node,
-        IReadOnlyDictionary<string, string> scope,
-        ModuleAnalysis analysis,
-        List<Diagnostic> diagnostics)
+        UnaryExpr node, BoundSite site, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
-        var operand = ExpressionTypes.BaseTypeOf(node.Operand, scope, analysis);
-        if (operand is null
-            || !ScalarSlotFit.Governs(operand, operand)
-            || ScalarSlotFit.IsNumeric(operand)
-            || ExpressionTypes.IsTemporalBase(operand))
-        {
-            return;
-        }
+        var operand = ExpressionTypes.ArithmeticOperand(node.Operand, site, analysis);
+        if (!ExpressionTypes.IsGovernedNonNumeric(operand)) return;
 
         diagnostics.Add(Refuse(
-            $"`-{operand}`",
-            $"{ScalarSlotFit.DescribeCapitalised(operand)} is not a quantity, so it has no sign to flip",
+            ScalarSlotFit.Negation(operand!),
+            ExpressionTypes.IsAggregateName(operand)
+                ? $"`-` takes a scalar operand, and {MapEntry.SpellName(operand!)} is not one"
+                : $"{ScalarSlotFit.DescribeCapitalised(operand!)} is not a quantity, so it has no sign to flip",
             node.Location));
     }
 
@@ -204,6 +198,12 @@ public static class ScalarArithmeticAnalyzer
     /// </summary>
     private static string Remedy(string op, string left, string right)
     {
+        if (ExpressionTypes.IsAggregateName(left) || ExpressionTypes.IsAggregateName(right))
+        {
+            return $"`{op}` takes scalar operands, and "
+                + $"{MapEntry.SpellName(ExpressionTypes.IsAggregateName(left) ? left : right)} is not one";
+        }
+
         var leftNumber = ScalarSlotFit.IsNumeric(left);
         var rightNumber = ScalarSlotFit.IsNumeric(right);
 

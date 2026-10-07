@@ -205,4 +205,82 @@ public sealed class ColorColorCallE2ETests
             }
             """);
     }
+
+    /// <summary>
+    /// A value whose type wraps the union it is named like reads a variant of
+    /// that union, as a value of the union's own type does (#1127): in a value,
+    /// in a call to a variant with a payload, in a callback and in a pattern,
+    /// and through an alias over the wrapper or in its type argument.
+    /// C# reads the name as the value, so the union lowers to its global name.
+    /// </summary>
+    [Fact]
+    public void AValueThatWrapsItsUnion_ReadsTheVariant()
+    {
+        BuiltInHeadE2ETests.AssertEveryRowPasses(10, """
+            module Test.Wrap
+
+            union Status {
+              Draft
+              Ready(Level: Integer)
+            }
+
+            type MaybeStatus: Option<Status>
+
+            pure InAlias(Status: MaybeStatus): Status
+              verify "an alias over a wrapper" {
+                (MaybeStatus(None)) == Status.Ready(2)
+              }
+            {
+              return Status.Ready(2);
+            }
+
+            pure InAliasArgument(Status: List<MaybeStatus>): Status
+              verify "an alias in a type argument" {
+                ([]) == Status.Draft
+              }
+            {
+              return Status.Draft;
+            }
+
+            pure InOption(Status: Option<Status>): Boolean
+              verify "a value" {
+                (Some(Status.Draft)) == true
+                (None) == false
+              }
+            {
+              return Status == Some(Status.Draft);
+            }
+
+            pure InOptionCall(Status: Option<Status>): Boolean
+              verify "a variant with a payload" {
+                (Some(Status.Ready(2))) == true
+                (Some(Status.Draft)) == false
+              }
+            {
+              return Status == Some(Status.Ready(2));
+            }
+
+            pure InList(Status: List<Status>): Integer
+              verify "a callback" {
+                ([Status.Draft, Status.Ready(2)]) == 1
+              }
+            {
+              return Status.count(s => s == Status.Ready(2));
+            }
+
+            pure InPattern(Status: Option<Status>): Integer
+              verify "a pattern" {
+                (Some(Status.Ready(3))) == 3
+                (Some(Status.Draft)) == 0
+                (None) == -1
+              }
+            {
+              return match Status {
+                Some(Status.Ready(n)) => n
+                Some(Status.Draft) => 0
+                _ => -1
+              };
+            }
+            """);
+    }
 }

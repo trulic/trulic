@@ -1,5 +1,5 @@
 {
-  "version": "0.17",
+  "version": "0.18",
   "modules": [
     {
       "name": "Trulic.Verification.VerificationPolicy",
@@ -171,6 +171,7 @@
           ]
         }
       ],
+      "enums": [],
       "errors": [],
       "shapes": [],
       "entities": [],

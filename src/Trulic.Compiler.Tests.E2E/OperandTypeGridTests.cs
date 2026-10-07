@@ -1047,6 +1047,10 @@ public class OperandTypeGridTests
     /// </summary>
     private sealed record Decline(string Because, string? CoveredBy);
 
+    private static readonly Decline BoundFallback = new(
+        "typed only by the bound reading, after the declared reading declines (#1136)",
+        nameof(EntryFieldRuleGridTests));
+
     private static readonly Dictionary<string, Decline> FeedDeclines = new(StringComparer.Ordinal)
     {
         ["BinaryExpr"] = new("a COMPUTED value, not a routed one; this grid's operator cells "
@@ -1059,6 +1063,21 @@ public class OperandTypeGridTests
         // Not "an aggregate hop": a construction's own type is the name the
         // author wrote, which is not a scalar pair question. Its scalar
         // LANDING SITES are crossed, as positions rather than as a feed.
+        // The kinds below reach the owner only through the bound-type fallback
+        // of `BaseTypeOf` (#1136), which types an operand the declared reading
+        // cannot. The fallback is one route whatever the kind, and the entry
+        // field grid crosses it, with a conditional receiver among its
+        // receivers, against every rule that reads the base.
+        ["ExprStatement"] = BoundFallback,
+        ["IfExpr"] = BoundFallback,
+        ["IndexExpr"] = BoundFallback,
+        ["LambdaExpr"] = BoundFallback,
+        ["ListExpr"] = BoundFallback,
+        ["MatchExpr"] = BoundFallback,
+        ["SomeExpr"] = BoundFallback,
+        ["TableExpr"] = BoundFallback,
+        ["WithExpr"] = BoundFallback,
+
         ["ConstructExpr"] = new("an aggregate VALUE — its own type is the written name, and its "
             + "scalar landing sites are crossed by the `construction-field` and `example-value` "
             + "positions rather than as a route", CoveredBy: null),
@@ -1140,7 +1159,6 @@ public class OperandTypeGridTests
             nameof(LiteralPatternTypingGridTests)),
         ["ListExpr"] = new("a value whose own known element conflict is checked; it is not a "
             + "scalar landing position", CoveredBy: null),
-
         // A projection's `init` is the one aggregate landing site left. Its
         // head names the projection's STATE type rather than a declared shape,
         // so the pair under test would not be the one the author wrote.
@@ -1161,6 +1179,13 @@ public class OperandTypeGridTests
         ["MemberAccessExpr"] = new("the receiver of a byte string's member call, whose argument "
             + "slot the member table states rather than a declaration",
             nameof(BytesReceiverGridTests)),
+
+        // An `Option` payload one layer down (#1147): a `Some` of a constant
+        // and a `with` update are slots of an `Option` type, which this
+        // scalar grid does not cross.
+        ["SomeExpr"] = new("a `Some` of a constant at an `Option` slot, judged by its payload",
+            nameof(OptionTypingGridTests)),
+        ["WithExpr"] = new("a `with` update of an aggregate's field", nameof(OptionTypingGridTests)),
 
         ["FunctionDecl"] = new("a declaration, not a slot", CoveredBy: null),
         ["IdentifierExpr"] = new("a name, not a slot", CoveredBy: null),

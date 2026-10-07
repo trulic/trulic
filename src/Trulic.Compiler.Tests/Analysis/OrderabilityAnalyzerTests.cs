@@ -217,12 +217,25 @@ public sealed class OrderabilityAnalyzerTests
         Assert.Equal(3, diagnostic.Location.Line);
     }
 
+    /// <summary>An <c>Option</c> of a payload that orders takes the relational
+    /// operators (#1148); its siblings above do not.</summary>
+    [Fact]
+    public void RelationalOperand_AcceptsAnOptionOfAnOrderablePayload()
+    {
+        var diagnostics = Analyze("""
+            module Test.Relation
+            pure Less(a: Option<Integer>, b: Option<Integer>): Boolean { return a < b; }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.NonScalarRelationalOperand);
+    }
+
     [Theory]
     [InlineData("ShapeKey", "shape ShapeKey { Value: Integer }")]
     [InlineData("UnionKey", "union UnionKey { A\n  B(Value: Integer) }")]
     [InlineData("EntityKey", "entity EntityKey(Id) { Id: Integer }")]
     [InlineData("List<Integer>", "")]
-    [InlineData("Option<Integer>", "")]
+    [InlineData("Option<Bytes>", "")]
     [InlineData("Map<String, Integer>", "")]
     [InlineData("Result<Integer, String>", "")]
     public void RelationalOperandMatrix_RejectsEveryNonScalarFamily(
@@ -262,5 +275,37 @@ public sealed class OrderabilityAnalyzerTests
         Assert.False(verdicts["Bytes"]);
         Assert.False(verdicts["Locale"]);
         Assert.False(verdicts["ExternFault"]);
+    }
+
+    [Theory]
+    [InlineData("min")]
+    [InlineData("max")]
+    public void MinAndMax_RefuseAnUnorderableKey_LikeSort(string member)
+    {
+        var diagnostics = Analyze($$"""
+            module Test.Extremum
+            shape Row { Tags: List<Integer> }
+            pure F(rows: List<Row>): Option<Row> { return rows.{{member}}(row => row.Tags); }
+            """);
+
+        var diagnostic = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UnorderableKey);
+        Assert.Equal(
+            $"`{member}` key `List<Integer>` is not orderable: `List` is not orderable.",
+            diagnostic.Message);
+        Assert.Equal((3, 56), (diagnostic.Location.Line, diagnostic.Location.Column));
+    }
+
+    [Theory]
+    [InlineData("min")]
+    [InlineData("max")]
+    public void MinAndMax_AcceptAnOrderableKey(string member)
+    {
+        var diagnostics = Analyze($$"""
+            module Test.Extremum
+            shape Row { Name: String }
+            pure F(rows: List<Row>): Option<Row> { return rows.{{member}}(row => row.Name); }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UnorderableKey);
     }
 }

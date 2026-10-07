@@ -63,22 +63,182 @@ public sealed class IntrinsicCallAnalyzerTests
     }
 
     [Fact]
-    public void CollatedSort_OnAMap_IsTheCallContract()
+    public void CollatedSort_OnAMap_JudgesTheEntrySelector()
     {
         var diagnostic = Assert.Single(Errors("""
             module Test.MapCollatedSort
 
-            contextual Sort(values: Map<String, String>): Map<String, String>
+            contextual Sort(values: Map<String, String>): List<String>
               using [Collation]
-              verify "sample" { (Map<String, String> { }, "sv-SE") == Map<String, String> { } }
+              verify "sample" { (Map<String, String> { }, "sv-SE") == [] }
             {
-              return values.sort(value => value, Collation);
+              return values.sort(value => value, Collation).map(value => value.Key);
             }
             """));
 
         Assert.Equal("TRULIC2120", diagnostic.Code);
-        Assert.Equal("`sort` with a collation requires a `List` receiver.", diagnostic.Message);
+        Assert.Equal("`sort` with a collation requires a selector that returns `String`.", diagnostic.Message);
         Assert.Equal(new Ast.SourceLocation(7, 10), diagnostic.Location);
+    }
+
+    [Fact]
+    public void CollatedSort_OnAMap_ByAStringField_IsClean() =>
+        Assert.Empty(Errors("""
+            module Test.MapCollatedSortClean
+
+            contextual Sort(values: Map<String, String>): List<String>
+              using [Collation]
+              verify "sample" { (Map<String, String> { }, "sv-SE") == [] }
+            {
+              return values.sort(value => value.Value, Collation).map(value => value.Key);
+            }
+            """));
+
+    /// <summary>The program of #1110: a <c>String</c> does not carry
+    /// <c>head</c>, so the receiver rule refuses it (TRULIC2122, #1133).
+    /// <see cref="ACallResultReceiver_IsNamedAsWrittenOnEachShape"/> pins the
+    /// receiver text where TRULIC2120 names it.</summary>
+    [Fact]
+    public void ACallResultReceiver_IsNamedAsWritten()
+    {
+        var diagnostic = Assert.Single(Errors("""
+            module Probe.Col
+
+            pure F(xs: List<String>): Integer
+              verify "row" { (["Ab"]) == 0 }
+            {
+              let y = xs.map(x => x.toLower(Locale.Invariant)).head().Value.head();
+              return 0;
+            }
+            """));
+
+        Assert.Equal("TRULIC2122", diagnostic.Code);
+        Assert.Equal(
+            "'head' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).",
+            diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(6, 11), diagnostic.Location);
+    }
+
+    /// <summary>
+    /// A call-result receiver is named as written on each shape: a call with
+    /// no argument, a path, a nested call, a call on a path and a call on a
+    /// conditional (#1110).
+    /// </summary>
+    [Theory]
+    [InlineData("xs.head().Value.head()", "xs.head().Value")]
+    [InlineData("Holder.Sample.Xs.get(0).Value.head()", "Holder.Sample.Xs.get(…).Value")]
+    [InlineData("xs.map(x => x).reverse().head().Value.head()", "xs.map(…).reverse().head().Value")]
+    [InlineData("Holder.Sample.Xs.map(x => x).head().Value.head()", "Holder.Sample.Xs.map(…).head().Value")]
+    [InlineData("(if (b) { xs } else { xs }).head().Value.head()", "if (…).head().Value")]
+    public void ACallResultReceiver_IsNamedAsWrittenOnEachShape(string expression, string described)
+    {
+        var diagnostic = Assert.Single(Errors($$"""
+            module Probe.Shapes
+
+            shape Order {
+              Id: Integer
+
+              example One {
+                Id: 1
+              }
+            }
+
+            shape Holder {
+              Xs: List<Order>
+
+              example Sample {
+                Xs: [Order.One]
+              }
+            }
+
+            pure F(xs: List<Order>, b: Boolean): Integer
+              verify "u" { ([Order.One], true) == 0 }
+            {
+              let y = {{expression}};
+              return 0;
+            }
+            """));
+
+        Assert.Equal(
+            ("TRULIC2120", $"`head` requires a `List<T>` receiver, and `{described}` has type `Order`."),
+            (diagnostic.Code, diagnostic.Message));
+    }
+
+    /// <summary>
+    /// A receiver that the declared reading cannot type is judged by its bound
+    /// type: an <c>Option</c>'s <c>Value</c>, a call result's <c>Value</c>
+    /// and a conditional (#1133, review of #1137).
+    /// </summary>
+    [Fact]
+    public void AReceiverWithOnlyABoundType_IsJudged()
+    {
+        var errors = Errors("""
+            module Probe.BoundReceivers
+
+            pure F(s: String, xs: List<String>, o: Option<String>): Integer
+              verify "u" { ("a", ["a"], None) == 0 }
+            {
+              let e = xs.map(x => x).head().Value.keys;
+              let h = xs.head().Value.keys;
+              let i = o.Value.keys;
+              let g = (if (s == "a") { s } else { s }).keys;
+              return 0;
+            }
+            """).Select(d => $"{d.Code}|{d.Location.Line}:{d.Location.Column}|{d.Message}");
+
+        const string NotOnString = "'keys' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).";
+        Assert.Equal(
+            [
+                $"TRULIC2122|6:11|{NotOnString}",
+                $"TRULIC2122|7:11|{NotOnString}",
+                $"TRULIC2122|8:11|{NotOnString}",
+                $"TRULIC2122|9:12|{NotOnString}",
+            ],
+            errors);
+    }
+
+    /// <summary>
+    /// A member after a call result is judged as after its value: the call
+    /// form of a zero-argument member (#1105), a call the policy types by
+    /// receiver kind (#1105), a call on a path from an example (#1106), and an
+    /// intrinsic on an entry's field (#1133).
+    /// </summary>
+    [Fact]
+    public void AMemberAfterACallResult_IsJudgedOnEverySpelling()
+    {
+        var errors = Errors("""
+            module Probe.CallResult
+
+            shape Holder {
+              Value: Date
+
+              example Sample {
+                Value: "2026-01-01"
+              }
+            }
+
+            pure Use(r: Integer, xs: List<Integer>, s: String, m: Map<String, Integer>): Integer {
+              let a = r.text().keys;
+              let b = xs.length().keys;
+              let c = xs.get(0).keys;
+              let d = s.contains("a").keys;
+              let e = Holder.Sample.Value.plusClamping(CalendarDuration.Months(1)).keys;
+              let f = m.count(kv => kv.Value.length == 1);
+              return 0;
+            }
+            """).Where(d => d.Code != "TRULIC3001")
+            .Select(d => $"{d.Code}|{d.Location.Line}:{d.Location.Column}|{d.Message}");
+
+        Assert.Equal(
+            [
+                "TRULIC2122|12:11|'keys' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).",
+                "TRULIC2122|13:11|'keys' is not a member of 'Integer'. 'Integer' carries no intrinsic member; every value carries 'text'.",
+                "TRULIC2122|14:11|'keys' is not a member of 'Option'. 'Option' carries no intrinsic member; every value carries 'text'.",
+                "TRULIC2122|15:11|'keys' is not a member of 'Boolean'. 'Boolean' carries no intrinsic member; every value carries 'text'.",
+                "TRULIC2122|16:11|'keys' is not a member of 'Date'. 'Date' carries Day, DayOfWeek, DayOfYear, Month, Year, calendarDurationUntil and 6 more (the reference lists them).",
+                "TRULIC2122|17:25|'length' is not a member of 'Integer'. 'Integer' carries no intrinsic member; every value carries 'text'.",
+            ],
+            errors);
     }
 
     [Fact]
@@ -200,7 +360,7 @@ public sealed class IntrinsicCallAnalyzerTests
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("TRULIC2122", diagnostic.Code);
         Assert.Equal(
-            "'startsWith' is not a member of 'List'. 'List' carries add, all, any, contains, distinct, drop and 18 more (the reference lists them).",
+            "'startsWith' is not a member of 'List'. 'List' carries add, all, any, contains, count, distinct and 22 more (the reference lists them).",
             diagnostic.Message);
         Assert.Equal(new Ast.SourceLocation(14, 10), diagnostic.Location);
         Assert.Equal(1, diagnostic.Length);
@@ -237,20 +397,20 @@ public sealed class IntrinsicCallAnalyzerTests
             diagnostics,
             match =>
             {
-                Assert.Equal("TRULIC2120", match.Code);
+                Assert.Equal("TRULIC2132", match.Code);
                 Assert.Equal(
-                    "`startsWith` requires a `String` argument, and `match …` has type `Integer`.",
+                    "`startsWith` on a `String` takes a `String` argument, and `match …` has type `Integer`.",
                     match.Message);
-                Assert.Equal(new Ast.SourceLocation(6, 10), match.Location);
+                Assert.Equal(new Ast.SourceLocation(6, 29), match.Location);
                 Assert.Equal(1, match.Length);
             },
             table =>
             {
-                Assert.Equal("TRULIC2120", table.Code);
+                Assert.Equal("TRULIC2132", table.Code);
                 Assert.Equal(
-                    "`startsWith` requires a `String` argument, and `table (…)` has type `Integer`.",
+                    "`startsWith` on a `String` takes a `String` argument, and `table (…)` has type `Integer`.",
                     table.Message);
-                Assert.Equal(new Ast.SourceLocation(17, 10), table.Location);
+                Assert.Equal(new Ast.SourceLocation(17, 29), table.Location);
                 Assert.Equal(1, table.Length);
             });
     }
@@ -292,21 +452,23 @@ public sealed class IntrinsicCallAnalyzerTests
             diagnostics,
             receiver =>
             {
-                Assert.Equal("TRULIC2120", receiver.Code);
+                // The receiver rule owns a kind that does not carry the
+                // member, so the fault is TRULIC2122 alone (#1133).
+                Assert.Equal("TRULIC2122", receiver.Code);
                 Assert.Equal(
-                    "`startsWith` requires a `String` receiver, and `if (…)` has type `Integer`.",
+                    "'startsWith' is not a member of 'Integer'. 'Integer' carries no intrinsic member; every value carries 'text'.",
                     receiver.Message);
                 Assert.Equal(new Ast.SourceLocation(6, 11), receiver.Location);
-                Assert.Equal(43, receiver.Length);
+                Assert.Equal(1, receiver.Length);
             },
             argument =>
             {
-                Assert.Equal("TRULIC2120", argument.Code);
+                Assert.Equal("TRULIC2132", argument.Code);
                 Assert.Equal(
-                    "`startsWith` requires a `String` argument, and `if (…)` has type `Integer`.",
+                    "`startsWith` on a `String` takes a `String` argument, and `if (…)` has type `Integer`.",
                     argument.Message);
-                Assert.Equal(new Ast.SourceLocation(12, 10), argument.Location);
-                Assert.Equal(46, argument.Length);
+                Assert.Equal(new Ast.SourceLocation(12, 29), argument.Location);
+                Assert.Equal(26, argument.Length);
             });
     }
 
@@ -343,11 +505,11 @@ public sealed class IntrinsicCallAnalyzerTests
             },
             diagnostic =>
             {
-                Assert.Equal("TRULIC2120", diagnostic.Code);
-                Assert.Equal("`endsWith` requires a `String` argument, and `1` has type `Integer`.", diagnostic.Message);
+                Assert.Equal("TRULIC2132", diagnostic.Code);
+                Assert.Equal("`endsWith` on a `String` takes a `String` argument, and `1` has type `Integer`.", diagnostic.Message);
                 Assert.Equal(12, diagnostic.Location.Line);
-                Assert.Equal(10, diagnostic.Location.Column);
-                Assert.Equal(13, diagnostic.Length);
+                Assert.Equal(21, diagnostic.Location.Column);
+                Assert.Equal(1, diagnostic.Length);
             });
     }
 
@@ -395,23 +557,23 @@ public sealed class IntrinsicCallAnalyzerTests
             diagnostic =>
             {
                 Assert.Equal("TRULIC2120", diagnostic.Code);
-                Assert.Equal("`slice` takes 2 arguments, and this call passes 1.", diagnostic.Message);
+                Assert.Equal("`slice` on a `String` takes 2 arguments, and this call passes 1.", diagnostic.Message);
                 Assert.Equal(new Ast.SourceLocation(6, 10), diagnostic.Location);
                 Assert.Equal(10, diagnostic.Length);
             },
             diagnostic =>
             {
-                Assert.Equal("TRULIC2120", diagnostic.Code);
-                Assert.Equal("`slice` requires an `Integer` argument at position 1, and `\"one\"` has type `String`.", diagnostic.Message);
-                Assert.Equal(new Ast.SourceLocation(12, 10), diagnostic.Location);
-                Assert.Equal(21, diagnostic.Length);
+                Assert.Equal("TRULIC2132", diagnostic.Code);
+                Assert.Equal("`slice` on a `String` takes an `Integer` argument at position 1, and `\"one\"` has type `String`.", diagnostic.Message);
+                Assert.Equal(new Ast.SourceLocation(12, 18), diagnostic.Location);
+                Assert.Equal(5, diagnostic.Length);
             },
             diagnostic =>
             {
-                Assert.Equal("TRULIC2120", diagnostic.Code);
-                Assert.Equal("`slice` requires an `Integer` argument at position 2, and `false` has type `Boolean`.", diagnostic.Message);
-                Assert.Equal(new Ast.SourceLocation(12, 10), diagnostic.Location);
-                Assert.Equal(21, diagnostic.Length);
+                Assert.Equal("TRULIC2132", diagnostic.Code);
+                Assert.Equal("`slice` on a `String` takes an `Integer` argument at position 2, and `false` has type `Boolean`.", diagnostic.Message);
+                Assert.Equal(new Ast.SourceLocation(12, 25), diagnostic.Location);
+                Assert.Equal(5, diagnostic.Length);
             });
     }
 
@@ -462,7 +624,7 @@ public sealed class IntrinsicCallAnalyzerTests
             {
                 Assert.Equal("TRULIC2122", diagnostic.Code);
                 Assert.Equal(
-                    "'remove' is not a member of 'List'. 'List' carries add, all, any, contains, distinct, drop and 18 more (the reference lists them).",
+                    "'remove' is not a member of 'List'. 'List' carries add, all, any, contains, count, distinct and 22 more (the reference lists them).",
                     diagnostic.Message);
                 Assert.Equal(28, diagnostic.Location.Line);
                 Assert.Equal(10, diagnostic.Location.Column);
@@ -498,11 +660,11 @@ public sealed class IntrinsicCallAnalyzerTests
             },
             diagnostic =>
             {
-                Assert.Equal("TRULIC2120", diagnostic.Code);
-                Assert.Equal("`remove` requires a `String` key, and `1` has type `Integer`.", diagnostic.Message);
+                Assert.Equal("TRULIC2132", diagnostic.Code);
+                Assert.Equal("`remove` on a value of type `Map` takes a key of type `String`, and `1` has type `Integer`.", diagnostic.Message);
                 Assert.Equal(34, diagnostic.Location.Line);
-                Assert.Equal(10, diagnostic.Location.Column);
-                Assert.Equal(15, diagnostic.Length);
+                Assert.Equal(23, diagnostic.Location.Column);
+                Assert.Equal(1, diagnostic.Length);
             });
     }
 
@@ -547,7 +709,7 @@ public sealed class IntrinsicCallAnalyzerTests
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("TRULIC2122", diagnostic.Code);
         Assert.Equal(
-            "'last' is not a member of 'String'. 'String' carries all, any, contains, drop, endsWith, every and 18 more (the reference lists them).",
+            "'last' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).",
             diagnostic.Message);
         Assert.Equal(new Ast.SourceLocation(11, 10), diagnostic.Location);
         Assert.Equal(1, diagnostic.Length);
@@ -598,10 +760,10 @@ public sealed class IntrinsicCallAnalyzerTests
             """);
 
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("TRULIC2120", diagnostic.Code);
-        Assert.Equal("`remove` requires a `CustomerId` key, and `key` has type `OrderId`.", diagnostic.Message);
-        Assert.Equal(new Ast.SourceLocation(17, 10), diagnostic.Location);
-        Assert.Equal(18, diagnostic.Length);
+        Assert.Equal("TRULIC2132", diagnostic.Code);
+        Assert.Equal("`remove` on a value of type `Map` takes a key of type `CustomerId`, and `key` has type `OrderId`.", diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(17, 24), diagnostic.Location);
+        Assert.Equal(3, diagnostic.Length);
     }
 
     [Fact]
@@ -667,10 +829,12 @@ public sealed class IntrinsicCallAnalyzerTests
             },
             indexed =>
             {
-                Assert.Equal("TRULIC2120", indexed.Code);
-                Assert.Equal("`last` requires a `List<T>` receiver, and `rows[0]` has type `Integer`.", indexed.Message);
+                // The receiver rule owns a kind that does not carry the
+                // member, so the fault is TRULIC2122 alone (#1133).
+                Assert.Equal("TRULIC2122", indexed.Code);
+                Assert.Equal("'last' is not a member of 'Integer'. 'Integer' carries no intrinsic member; every value carries 'text'.", indexed.Message);
                 Assert.Equal(new Ast.SourceLocation(6, 10), indexed.Location);
-                Assert.Equal(12, indexed.Length);
+                Assert.Equal(1, indexed.Length);
             });
     }
 
@@ -725,10 +889,10 @@ public sealed class IntrinsicCallAnalyzerTests
             },
             identity =>
             {
-                Assert.Equal("TRULIC2120", identity.Code);
-                Assert.Equal("`remove` requires a `Key` key, and `key` has type `Key`.", identity.Message);
-                Assert.Equal(new Ast.SourceLocation(15, 10), identity.Location);
-                Assert.Equal(18, identity.Length);
+                Assert.Equal("TRULIC2132", identity.Code);
+                Assert.Equal("`remove` on a value of type `Map` takes a key of type `Key`, and `key` has type `Key`.", identity.Message);
+                Assert.Equal(new Ast.SourceLocation(15, 24), identity.Location);
+                Assert.Equal(3, identity.Length);
             });
     }
 
@@ -859,7 +1023,7 @@ public sealed class IntrinsicCallAnalyzerTests
     [InlineData("Zone.Utc.text.take", "`take` must be called with parentheses: it takes 1 argument, such as `take(1)`.")]
     [InlineData("Zone.Of(\"UTC\").text.take", "`take` must be called with parentheses: it takes 1 argument, such as `take(1)`.")]
     [InlineData("CalendarDuration.Days(1).text.split", "`split` must be called with parentheses: it takes 1 argument, such as `split(\",\")`.")]
-    [InlineData("Zone.Utc.text.reverse.map", "`map` must be called with parentheses: it takes 1 argument, such as `map(e => e)`.")]
+    [InlineData("Zone.Utc.text.reverse.take", "`take` must be called with parentheses: it takes 1 argument, such as `take(1)`.")]
     public void AParenlessIntrinsicThatTakesAnArgument_IsRefused(string expression, string message)
     {
         var diagnostic = Assert.Single(Errors(ParenlessFixture.Replace("{EXPRESSION}", expression)));
@@ -895,11 +1059,11 @@ public sealed class IntrinsicCallAnalyzerTests
     /// carry is TRULIC2122, and a carried one is silent.
     /// </summary>
     [Theory]
-    [InlineData("Subject.Sample.Label.keys", "'keys' is not a member of 'String'. 'String' carries all, any, contains, drop, endsWith, every and 18 more (the reference lists them).")]
-    [InlineData("Zone.Utc.text.keys", "'keys' is not a member of 'String'. 'String' carries all, any, contains, drop, endsWith, every and 18 more (the reference lists them).")]
-    [InlineData("Subject.Sample.Label.values.length", "'values' is not a member of 'String'. 'String' carries all, any, contains, drop, endsWith, every and 18 more (the reference lists them).")]
-    [InlineData("Subject.Sample.Label.head", null)]
-    [InlineData("Subject.Sample.Label.firstOrNone", null)]
+    [InlineData("Subject.Sample.Label.keys", "'keys' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).")]
+    [InlineData("Zone.Utc.text.keys", "'keys' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).")]
+    [InlineData("Subject.Sample.Label.values.length", "'values' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).")]
+    [InlineData("Subject.Sample.Label.head", "'head' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).")]
+    [InlineData("Subject.Sample.Label.firstOrNone", "'firstOrNone' is not a member of 'String'. 'String' carries all, any, contains, count, drop, endsWith and 15 more (the reference lists them).")]
     [InlineData("Zone.Utc.text.length", null)]
     public void APathFromADeclarationOrARendering_IsJudgedLikeAValue(string expression, string? message)
     {
@@ -984,7 +1148,6 @@ public sealed class IntrinsicCallAnalyzerTests
     }
 
     [Theory]
-    [InlineData("Zone.Utc.text.head.Value")]
     [InlineData("Zone.Utc.text.reverse.length")]
     public void ADeclaredMemberAfterARendering_IsSilent(string expression)
     {
@@ -1050,6 +1213,144 @@ public sealed class IntrinsicCallAnalyzerTests
             }
             """));
         Assert.Contains("found `take`", payload.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Sum_RefusesASelectorThatIsNotANumber()
+    {
+        var diagnostic = Assert.Single(Errors("""
+            module Test.BadSum
+
+            pure Total(names: List<String>): Integer
+              verify "sample" { (["a"]) == 1 }
+            {
+              return names.sum(name => name);
+            }
+            """));
+
+        Assert.Equal("TRULIC2120", diagnostic.Code);
+        Assert.Equal("`sum` requires a selector that returns a number, and `name => name` returns `String`.", diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(6, 10), diagnostic.Location);
+    }
+
+    [Theory]
+    [InlineData("sum", "")]
+    [InlineData("sum", "e => e, e => e")]
+    [InlineData("count", "")]
+    [InlineData("min", "")]
+    [InlineData("max", "")]
+    [InlineData("map", "")]
+    [InlineData("filter", "e => true, e => true")]
+    public void ACollectionOperation_RefusesTheWrongNumberOfArguments(string member, string arguments)
+    {
+        var diagnostic = Assert.Single(Errors($$"""
+            module Test.Arity
+
+            pure F(xs: List<Integer>): Integer
+              verify "sample" { ([1]) == 1 }
+            {
+              return xs.{{member}}({{arguments}}).length;
+            }
+            """));
+
+        var passed = arguments.Length == 0 ? 0 : 2;
+        Assert.Equal("TRULIC2120", diagnostic.Code);
+        Assert.Equal($"`{member}` takes 1 argument, and this call passes {passed}.", diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(6, 10), diagnostic.Location);
+    }
+
+    [Theory]
+    [InlineData("count")]
+    [InlineData("filter")]
+    [InlineData("any")]
+    [InlineData("all")]
+    public void APredicateMember_RefusesACallbackThatIsNotBoolean(string member)
+    {
+        var diagnostic = Assert.Single(Errors($$"""
+            module Test.BadPredicate
+
+            shape Row { Name: String }
+
+            pure F(rows: List<Row>): Integer
+              verify "sample" { ([]) == 0 }
+            {
+              let x = rows.{{member}}(row => row.Name);
+              return 0;
+            }
+            """));
+
+        Assert.Equal("TRULIC2120", diagnostic.Code);
+        Assert.Equal($"`{member}` requires a predicate that returns `Boolean`, and `row => row.Name` returns `String`.", diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(8, 11), diagnostic.Location);
+    }
+
+    /// <summary>
+    /// <c>filter</c> keeps its receiver's type when its callback is wrong, so
+    /// a member after it is still judged, and the TRULIC2120 refusal is the
+    /// only error: it does not cascade into the typed tail.
+    /// </summary>
+    [Fact]
+    public void AFilterWithABadPredicate_DoesNotCascadeIntoItsTail()
+    {
+        var diagnostic = Assert.Single(Errors("""
+            module Test.BadPredicate
+
+            shape Row { Name: String }
+
+            pure F(rows: List<Row>): Integer
+              verify "sample" { ([]) == 0 }
+            {
+              return rows.filter(row => row.Name).length;
+            }
+            """));
+
+        Assert.Equal("TRULIC2120", diagnostic.Code);
+        Assert.Equal("`filter` requires a predicate that returns `Boolean`, and `row => row.Name` returns `String`.", diagnostic.Message);
+        Assert.Equal(new Ast.SourceLocation(8, 10), diagnostic.Location);
+    }
+
+    [Fact]
+    public void APredicateMember_AcceptsAnAliasOfBoolean()
+    {
+        var diagnostics = Errors("""
+            module Test.AliasPredicate
+
+            type Flag: Boolean
+
+            shape Row { Live: Flag }
+
+            pure Live(rows: List<Row>): Integer
+              verify "sample" { ([]) == 0 }
+            {
+              return rows.count(row => row.Live);
+            }
+            """);
+
+        Assert.Empty(diagnostics);
+    }
+
+    [Fact]
+    public void Sum_AcceptsANumericSelector_AndItsResultIsTheSelectorWidth()
+    {
+        var diagnostics = Errors("""
+            module Test.GoodSum
+
+            shape Line { Qty: Int32, Amount: Decimal }
+
+            pure Quantity(lines: List<Line>): Integer
+              verify "sample" { ([Line { Qty: 2, Amount: 1.5 }]) == 2 }
+            {
+              return lines.sum(line => line.Qty);
+            }
+
+            pure Total(lines: List<Line>): Decimal
+              verify "sample" { ([Line { Qty: 2, Amount: 1.5 }]) == 1.5 }
+            {
+              return lines.sum(line => line.Amount);
+            }
+            """);
+
+        Assert.Empty(diagnostics);
     }
 
     private static List<Trulic.Compiler.Diagnostics.Diagnostic> Errors(params string[] sources)

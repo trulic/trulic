@@ -237,10 +237,15 @@ public sealed class SemanticAnalyzer
         // inference, and running it per rewrite is quadratic in the module
         // count.
         var calleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
+        // A bare variant value takes its union from its slot (#1116). The
+        // resolution runs the type checker's slot walk over a first rewrite, and
+        // this rewrite writes each resolved union in, so the phases below read a
+        // bare variant exactly as its qualified spelling.
         var rewrittenModules = modules
             .Select(m => UfcsRewriter.RewriteModule(
                 m, tables[m.Name], allModules: modules, moduleLookup: moduleLookup,
-                calleeEmits: calleeEmits))
+                calleeEmits: calleeEmits,
+                bareVariantValues: TypeChecker.BareVariantValues(m, modules, moduleLookup, calleeEmits)))
             .ToList();
         // One full analysis owner for this run. Every post-rewrite phase reads
         // the same instance for a module. The original-root temporal pass uses
@@ -575,7 +580,7 @@ public sealed class SemanticAnalyzer
         // one uninterpreted sort. Runs on the rewritten AST that codegen and
         // verification see, matching the other check-analyzing phases.
         foreach (var module in rewrittenModules)
-            AddModuleDiagnostics(module.Name, GenericCheckVisibilityAnalyzer.Analyze(module));
+            AddModuleDiagnostics(module.Name, GenericCheckVisibilityAnalyzer.Analyze(module, analyses.For(module)));
 
         // Phase 21: forbid capability access (`Moment`, `CauseId`) inside a
         // `match` arm's `when` guard (#377, TRULIC2085). The ratified ordered

@@ -18,10 +18,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Lookup_all_intrinsic_contracts_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 52,
+            Line: 55,
             Column: 5,
             Block: "all intrinsic contracts",
-            LogicHash: 16398304182500195222UL,
+            LogicHash: 16568809792006592678UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -48,10 +48,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Lookup_all_intrinsic_contracts_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 60,
+            Line: 63,
             Column: 5,
             Block: "all intrinsic contracts",
-            LogicHash: 16398304182500195222UL,
+            LogicHash: 16568809792006592678UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -78,10 +78,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Lookup_all_intrinsic_contracts_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 68,
+            Line: 71,
             Column: 5,
             Block: "all intrinsic contracts",
-            LogicHash: 16398304182500195222UL,
+            LogicHash: 16568809792006592678UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -108,10 +108,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Lookup_all_intrinsic_contracts_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 76,
+            Line: 79,
             Column: 5,
             Block: "all intrinsic contracts",
-            LogicHash: 16398304182500195222UL,
+            LogicHash: 16568809792006592678UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -138,10 +138,70 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Lookup_all_intrinsic_contracts_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 84,
+            Line: 87,
             Column: 5,
             Block: "all intrinsic contracts",
-            LogicHash: 16398304182500195222UL,
+            LogicHash: 16568809792006592678UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.Lookup("head");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.ReplaceMember("last")));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "Lookup_all_intrinsic_contracts_Case6",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 95,
+            Column: 5,
+            Block: "all intrinsic contracts",
+            LogicHash: 16568809792006592678UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.Lookup("firstOrNone");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ReceiverContract.ListReceiver, Arguments: global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.MutationContract.ReplaceMember("last")));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "Lookup_all_intrinsic_contracts_Case7",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 103,
+            Column: 5,
+            Block: "all intrinsic contracts",
+            LogicHash: 16568809792006592678UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -166,12 +226,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "Lookup_all_intrinsic_contracts_Case6",
+            Name: "Lookup_all_intrinsic_contracts_Case8",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 92,
+            Line: 111,
             Column: 5,
             Block: "all intrinsic contracts",
-            LogicHash: 16398304182500195222UL,
+            LogicHash: 16568809792006592678UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -196,12 +256,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "Lookup_all_intrinsic_contracts_Case7",
+            Name: "Lookup_all_intrinsic_contracts_Case9",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 100,
+            Line: 119,
             Column: 5,
             Block: "all intrinsic contracts",
-            LogicHash: 16398304182500195222UL,
+            LogicHash: 16568809792006592678UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -226,12 +286,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "Lookup_all_intrinsic_contracts_Case8",
+            Name: "Lookup_all_intrinsic_contracts_Case10",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 108,
+            Line: 127,
             Column: 5,
             Block: "all intrinsic contracts",
-            LogicHash: 16398304182500195222UL,
+            LogicHash: 16568809792006592678UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -258,10 +318,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 212,
+            Line: 259,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 1096310818440344304UL,
+            LogicHash: 10860551437067520254UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -288,10 +348,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 219,
+            Line: 266,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 1096310818440344304UL,
+            LogicHash: 10860551437067520254UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -318,10 +378,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 226,
+            Line: 273,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 1096310818440344304UL,
+            LogicHash: 10860551437067520254UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -329,7 +389,7 @@ internal static class __TrulicVerificationManifest
                 {
                     var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("filter");
                     var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.ReceiverResult, AllowsProperty: false));
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.WalkResult, AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -348,10 +408,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 233,
+            Line: 280,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 1096310818440344304UL,
+            LogicHash: 10860551437067520254UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -359,7 +419,7 @@ internal static class __TrulicVerificationManifest
                 {
                     var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("sort");
                     var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.ReceiverResult, AllowsProperty: false));
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.WalkResult, AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -378,10 +438,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 240,
+            Line: 287,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 1096310818440344304UL,
+            LogicHash: 10860551437067520254UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -389,7 +449,7 @@ internal static class __TrulicVerificationManifest
                 {
                     var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("take");
                     var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.NoCallback, Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.ReceiverResult, AllowsProperty: false));
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.NoCallback, Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.WalkResult, AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -408,10 +468,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 247,
+            Line: 294,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 1096310818440344304UL,
+            LogicHash: 10860551437067520254UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -419,7 +479,7 @@ internal static class __TrulicVerificationManifest
                 {
                     var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("drop");
                     var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.NoCallback, Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.ReceiverResult, AllowsProperty: false));
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.NoCallback, Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.WalkResult, AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -438,10 +498,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case7",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 254,
+            Line: 301,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 1096310818440344304UL,
+            LogicHash: 10860551437067520254UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -449,7 +509,7 @@ internal static class __TrulicVerificationManifest
                 {
                     var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("reverse");
                     var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListReceiver, Arity: 0, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.NoCallback, Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.ReceiverResult, AllowsProperty: true));
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListOrStringReceiver, Arity: 0, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.NoCallback, Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.ReceiverResult, AllowsProperty: true));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -468,10 +528,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case8",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 261,
+            Line: 308,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 1096310818440344304UL,
+            LogicHash: 10860551437067520254UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -498,10 +558,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case9",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 268,
+            Line: 315,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 1096310818440344304UL,
+            LogicHash: 10860551437067520254UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -509,7 +569,7 @@ internal static class __TrulicVerificationManifest
                 {
                     var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("map");
                     var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.LambdaList(0), AllowsProperty: false));
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.LambdaList(0), AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -528,10 +588,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case10",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 275,
+            Line: 322,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 1096310818440344304UL,
+            LogicHash: 10860551437067520254UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -558,10 +618,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case11",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 282,
+            Line: 329,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 1096310818440344304UL,
+            LogicHash: 10860551437067520254UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -588,10 +648,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case12",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 289,
+            Line: 336,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 1096310818440344304UL,
+            LogicHash: 10860551437067520254UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -618,10 +678,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case13",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 296,
+            Line: 343,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 1096310818440344304UL,
+            LogicHash: 10860551437067520254UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -629,7 +689,7 @@ internal static class __TrulicVerificationManifest
                 {
                     var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("fold");
                     var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListReceiver, Arity: 2, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Fold(0, 1), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.FoldSeed(0), AllowsProperty: false));
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.SequenceReceiver, Arity: 2, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Fold(0, 1), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.FoldSeed(0), AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -648,10 +708,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case14",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 303,
+            Line: 350,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 1096310818440344304UL,
+            LogicHash: 10860551437067520254UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -659,7 +719,7 @@ internal static class __TrulicVerificationManifest
                 {
                     var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("reduce");
                     var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Reduce(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.ReduceElement, AllowsProperty: false));
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Reduce(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.ReduceElement, AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -678,10 +738,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case15",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 310,
+            Line: 357,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 1096310818440344304UL,
+            LogicHash: 10860551437067520254UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -689,7 +749,7 @@ internal static class __TrulicVerificationManifest
                 {
                     var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("any");
                     var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.BooleanResult, AllowsProperty: false));
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.BooleanResult, AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -708,10 +768,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case16",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 317,
+            Line: 364,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 1096310818440344304UL,
+            LogicHash: 10860551437067520254UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -719,7 +779,7 @@ internal static class __TrulicVerificationManifest
                 {
                     var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("exists");
                     var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.BooleanResult, AllowsProperty: false));
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.BooleanResult, AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -738,10 +798,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case17",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 324,
+            Line: 371,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 1096310818440344304UL,
+            LogicHash: 10860551437067520254UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -749,7 +809,7 @@ internal static class __TrulicVerificationManifest
                 {
                     var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("some");
                     var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.BooleanResult, AllowsProperty: false));
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.BooleanResult, AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -768,10 +828,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case18",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 331,
+            Line: 378,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 1096310818440344304UL,
+            LogicHash: 10860551437067520254UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -779,7 +839,7 @@ internal static class __TrulicVerificationManifest
                 {
                     var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("all");
                     var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.BooleanResult, AllowsProperty: false));
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.BooleanResult, AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -798,10 +858,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case19",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 338,
+            Line: 385,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 1096310818440344304UL,
+            LogicHash: 10860551437067520254UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -809,7 +869,7 @@ internal static class __TrulicVerificationManifest
                 {
                     var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("forall");
                     var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.BooleanResult, AllowsProperty: false));
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.BooleanResult, AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -828,10 +888,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case20",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 345,
+            Line: 392,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 1096310818440344304UL,
+            LogicHash: 10860551437067520254UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -839,7 +899,7 @@ internal static class __TrulicVerificationManifest
                 {
                     var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("every");
                     var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.BooleanResult, AllowsProperty: false));
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.BooleanResult, AllowsProperty: false));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -858,10 +918,130 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CollectionOperationOf_all_emitted_collection_contracts_Case21",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 352,
+            Line: 399,
             Column: 5,
             Block: "all emitted collection contracts",
-            LogicHash: 1096310818440344304UL,
+            LogicHash: 10860551437067520254UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("sum");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.NumericSelector(0), AllowsProperty: false));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "CollectionOperationOf_all_emitted_collection_contracts_Case22",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 406,
+            Column: 5,
+            Block: "all emitted collection contracts",
+            LogicHash: 10860551437067520254UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("count");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.IntegerResult, AllowsProperty: false));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "CollectionOperationOf_all_emitted_collection_contracts_Case23",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 413,
+            Column: 5,
+            Block: "all emitted collection contracts",
+            LogicHash: 10860551437067520254UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("min");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.ElementOption, AllowsProperty: false));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "CollectionOperationOf_all_emitted_collection_contracts_Case24",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 420,
+            Column: 5,
+            Block: "all emitted collection contracts",
+            LogicHash: 10860551437067520254UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.CollectionOperationOf("max");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationLookup.Found(new global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationContract(Receiver: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.Element(0), Returns: global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.ElementOption, AllowsProperty: false));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "CollectionOperationOf_all_emitted_collection_contracts_Case25",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 427,
+            Column: 5,
+            Block: "all emitted collection contracts",
+            LogicHash: 10860551437067520254UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -888,7 +1068,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsCollatedSort_only_the_collated_sort_form_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 503,
+            Line: 606,
             Column: 5,
             Block: "only the collated sort form",
             LogicHash: 938984760059559410UL,
@@ -918,7 +1098,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsCollatedSort_only_the_collated_sort_form_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 504,
+            Line: 607,
             Column: 5,
             Block: "only the collated sort form",
             LogicHash: 938984760059559410UL,
@@ -948,7 +1128,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsCollatedSort_only_the_collated_sort_form_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 505,
+            Line: 608,
             Column: 5,
             Block: "only the collated sort form",
             LogicHash: 938984760059559410UL,
@@ -975,6 +1155,1116 @@ internal static class __TrulicVerificationManifest
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.IsCollatedSort"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case1",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 624,
+            Column: 5,
+            Block: "every argument-taking member of every kind",
+            LogicHash: 7256147478744412601UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("String", "contains");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("String")));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case2",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 625,
+            Column: 5,
+            Block: "every argument-taking member of every kind",
+            LogicHash: 7256147478744412601UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("String", "startsWith");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("String")));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case3",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 626,
+            Column: 5,
+            Block: "every argument-taking member of every kind",
+            LogicHash: 7256147478744412601UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("String", "endsWith");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("String")));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case4",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 627,
+            Column: 5,
+            Block: "every argument-taking member of every kind",
+            LogicHash: 7256147478744412601UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("String", "slice");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Integer"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Integer")));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case5",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 628,
+            Column: 5,
+            Block: "every argument-taking member of every kind",
+            LogicHash: 7256147478744412601UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("String", "split");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("String")));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case6",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 629,
+            Column: 5,
+            Block: "every argument-taking member of every kind",
+            LogicHash: 7256147478744412601UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("String", "take");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Integer")));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case7",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 630,
+            Column: 5,
+            Block: "every argument-taking member of every kind",
+            LogicHash: 7256147478744412601UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("String", "drop");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Integer")));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case8",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 631,
+            Column: 5,
+            Block: "every argument-taking member of every kind",
+            LogicHash: 7256147478744412601UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("String", "toLower");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Locale")));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case9",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 632,
+            Column: 5,
+            Block: "every argument-taking member of every kind",
+            LogicHash: 7256147478744412601UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("String", "toUpper");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Locale")));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case10",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 633,
+            Column: 5,
+            Block: "every argument-taking member of every kind",
+            LogicHash: 7256147478744412601UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("List", "add");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Element));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case11",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 634,
+            Column: 5,
+            Block: "every argument-taking member of every kind",
+            LogicHash: 7256147478744412601UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("List", "contains");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Element));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case12",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 635,
+            Column: 5,
+            Block: "every argument-taking member of every kind",
+            LogicHash: 7256147478744412601UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("List", "get");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Integer")));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case13",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 636,
+            Column: 5,
+            Block: "every argument-taking member of every kind",
+            LogicHash: 7256147478744412601UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("List", "set");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Integer"), global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Element));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case14",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 637,
+            Column: 5,
+            Block: "every argument-taking member of every kind",
+            LogicHash: 7256147478744412601UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("List", "take");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Integer")));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case15",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 638,
+            Column: 5,
+            Block: "every argument-taking member of every kind",
+            LogicHash: 7256147478744412601UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("List", "drop");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Integer")));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case16",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 639,
+            Column: 5,
+            Block: "every argument-taking member of every kind",
+            LogicHash: 7256147478744412601UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Map", "containsKey");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.MapKey));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case17",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 640,
+            Column: 5,
+            Block: "every argument-taking member of every kind",
+            LogicHash: 7256147478744412601UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Map", "get");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.MapKey));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case18",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 641,
+            Column: 5,
+            Block: "every argument-taking member of every kind",
+            LogicHash: 7256147478744412601UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Map", "set");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.MapKey, global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.MapValue));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case19",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 642,
+            Column: 5,
+            Block: "every argument-taking member of every kind",
+            LogicHash: 7256147478744412601UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Map", "remove");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.MapKey));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case20",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 643,
+            Column: 5,
+            Block: "every argument-taking member of every kind",
+            LogicHash: 7256147478744412601UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Map", "take");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Integer")));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case21",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 644,
+            Column: 5,
+            Block: "every argument-taking member of every kind",
+            LogicHash: 7256147478744412601UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Map", "drop");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Integer")));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case22",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 645,
+            Column: 5,
+            Block: "every argument-taking member of every kind",
+            LogicHash: 7256147478744412601UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Instant", "add");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Duration")));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case23",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 646,
+            Column: 5,
+            Block: "every argument-taking member of every kind",
+            LogicHash: 7256147478744412601UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("DateTime", "add");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Duration")));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case24",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 647,
+            Column: 5,
+            Block: "every argument-taking member of every kind",
+            LogicHash: 7256147478744412601UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Time", "add");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Duration")));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case25",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 648,
+            Column: 5,
+            Block: "every argument-taking member of every kind",
+            LogicHash: 7256147478744412601UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Duration", "add");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Duration")));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case26",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 649,
+            Column: 5,
+            Block: "every argument-taking member of every kind",
+            LogicHash: 7256147478744412601UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Map", "contains");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Unknown;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case27",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 650,
+            Column: 5,
+            Block: "every argument-taking member of every kind",
+            LogicHash: 7256147478744412601UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("List", "map");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Unknown;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ArgumentsOf_every_argumenttaking_member_of_every_kind_Case28",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 651,
+            Column: 5,
+            Block: "every argument-taking member of every kind",
+            LogicHash: 7256147478744412601UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("Bytes", "take");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Unknown;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ResultOf_every_result_the_keyed_rows_state_Case1",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 694,
+            Column: 5,
+            Block: "every result the keyed rows state",
+            LogicHash: 18030873955334559672UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("String", "contains");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Found(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact("Boolean"));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ResultOf_every_result_the_keyed_rows_state_Case2",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 695,
+            Column: 5,
+            Block: "every result the keyed rows state",
+            LogicHash: 18030873955334559672UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("String", "toLower");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Found(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact("String"));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ResultOf_every_result_the_keyed_rows_state_Case3",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 696,
+            Column: 5,
+            Block: "every result the keyed rows state",
+            LogicHash: 18030873955334559672UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("String", "toUpper");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Found(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact("String"));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ResultOf_every_result_the_keyed_rows_state_Case4",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 697,
+            Column: 5,
+            Block: "every result the keyed rows state",
+            LogicHash: 18030873955334559672UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("List", "contains");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Found(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact("Boolean"));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ResultOf_every_result_the_keyed_rows_state_Case5",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 698,
+            Column: 5,
+            Block: "every result the keyed rows state",
+            LogicHash: 18030873955334559672UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("List", "get");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Found(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.OptionOfElement);
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ResultOf_every_result_the_keyed_rows_state_Case6",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 699,
+            Column: 5,
+            Block: "every result the keyed rows state",
+            LogicHash: 18030873955334559672UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("Map", "containsKey");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Found(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact("Boolean"));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ResultOf_every_result_the_keyed_rows_state_Case7",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 700,
+            Column: 5,
+            Block: "every result the keyed rows state",
+            LogicHash: 18030873955334559672UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("Map", "get");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Found(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.OptionOfMapValue);
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ResultOf_every_result_the_keyed_rows_state_Case8",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 701,
+            Column: 5,
+            Block: "every result the keyed rows state",
+            LogicHash: 18030873955334559672UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("Map", "contains");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Unknown;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ResultOf_every_result_the_keyed_rows_state_Case9",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 702,
+            Column: 5,
+            Block: "every result the keyed rows state",
+            LogicHash: 18030873955334559672UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("String", "get");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Unknown;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"),
     };
 
     public static readonly global::System.Collections.Generic.IReadOnlyList<global::Trulic.Runtime.Verification.ClaimDescriptor> ClaimDescriptors = new global::Trulic.Runtime.Verification.ClaimDescriptor[]

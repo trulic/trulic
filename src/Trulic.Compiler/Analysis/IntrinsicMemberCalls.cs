@@ -21,6 +21,7 @@ public static class IntrinsicMemberCalls
         "add", "contains", "containsKey", "get", "set", "remove",
         "map", "filter", "sort", "distinct", "flatten", "split", "slice", "startsWith", "endsWith",
         "fold", "reduce", "any", "exists", "some", "all", "forall", "every",
+        "sum", "count", "min", "max",
         "head", "firstOrNone", "last", "length", "text",
         "take", "drop", "reverse",
         "keys", "values",

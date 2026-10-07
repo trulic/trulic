@@ -110,47 +110,26 @@ public class CollectionMapIntrinsicsE2ETests
     }
 
     /// <summary>
-    /// The twin of <see cref="ContainsKey_ReturnsTrueWhenKeyPresent"/>, on a
-    /// member a map does carry (#810). <c>contains</c> is the ELEMENT test and
-    /// a map's element is an ENTRY, so the entry form RUNS — this executes it
-    /// rather than reasoning about it, because the receiver-typed rule admits
-    /// the pair on the strength of exactly this program.
+    /// A map's element is an entry, which no Trulic type names, so a map takes
+    /// no <c>contains</c> (#1099): the entry form and the key form are both
+    /// refused, and the refusal names <c>containsKey</c>
+    /// (<c>probes/979-map-contains-passes-check</c>, <c>probes/995-map-entry-contains</c>).
     /// </summary>
-    [Fact]
-    public void Contains_OnAMap_AnswersForAnEntry()
+    [Theory]
+    [InlineData("m.any(kv => m.contains(kv))")]
+    [InlineData("m.contains(k)")]
+    public void Contains_OnAMap_IsRefused(string expression)
     {
-        var asm = CompileToAssembly("""
-            module Test.Coll
-            pure EveryEntryIsItsOwn(m: Map<String, Int32>): Boolean
-            {
-              return m.any(kv => m.contains(kv));
-            }
-            """);
-
-        var method = GetFunction(asm, "Test.Coll", "EveryEntryIsItsOwn");
-
-        Assert.True((bool)method.Invoke(null, [TrulicMap.Of(("a", 1), ("b", 2))])!);
-    }
-
-    /// <summary>
-    /// The half the receiver axis cannot take, and the reason. A KEY-shaped
-    /// argument names no operation on a map, and separating it from the entry
-    /// form above reads the ARGUMENT — so this one stays the host's, as CS1929
-    /// (<c>probes/979-map-contains-passes-check</c>).
-    /// </summary>
-    [Fact]
-    public void Contains_OnAMapWithAKey_IsNotRefusedHere()
-    {
-        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
             module Test.Coll
             pure Has(m: Map<String, Int32>, k: String): Boolean
             {
-              return m.contains(k);
+              return {{expression}};
             }
             """)]).Diagnostics;
 
-        Assert.DoesNotContain(
-            diagnostics, d => d.Code == DiagnosticCodes.IntrinsicMemberReceiver);
+        var refusal = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.IntrinsicMemberReceiver);
+        Assert.EndsWith("test a key with 'containsKey'.", refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -726,7 +705,7 @@ public class CollectionMapIntrinsicsE2ETests
     {
         var asm = CompileToAssembly("""
             module Test.Coll
-            pure Size(items: List<Int32>): Int32
+            pure Size(items: List<Int32>): Integer
             {
               return items.length;
             }
@@ -734,8 +713,8 @@ public class CollectionMapIntrinsicsE2ETests
 
         var method = GetFunction(asm, "Test.Coll", "Size");
 
-        Assert.Equal(0, (int)method.Invoke(null, [TrulicList.Empty<int>()])!);
-        Assert.Equal(3, (int)method.Invoke(null, [TrulicList.Of(1, 2, 3)])!);
+        Assert.Equal(0, (long)method.Invoke(null, [TrulicList.Empty<int>()])!);
+        Assert.Equal(3, (long)method.Invoke(null, [TrulicList.Of(1, 2, 3)])!);
     }
 
     [Fact]
@@ -743,7 +722,7 @@ public class CollectionMapIntrinsicsE2ETests
     {
         var asm = CompileToAssembly("""
             module Test.Coll
-            pure Size(m: Map<String, Int32>): Int32
+            pure Size(m: Map<String, Int32>): Integer
             {
               return m.length;
             }
@@ -751,8 +730,8 @@ public class CollectionMapIntrinsicsE2ETests
 
         var method = GetFunction(asm, "Test.Coll", "Size");
 
-        Assert.Equal(0, (int)method.Invoke(null, [TrulicMap.Empty<string, int>()])!);
-        Assert.Equal(2, (int)method.Invoke(null, [TrulicMap.Of(("a", 1), ("b", 2))])!);
+        Assert.Equal(0, (long)method.Invoke(null, [TrulicMap.Empty<string, int>()])!);
+        Assert.Equal(2, (long)method.Invoke(null, [TrulicMap.Of(("a", 1), ("b", 2))])!);
     }
 
     /// <summary>
@@ -771,18 +750,18 @@ public class CollectionMapIntrinsicsE2ETests
     {
         var asm = CompileToAssembly($$"""
             module Test.Coll
-            pure Direct(items: List<Int32>): Int32
+            pure Direct(items: List<Int32>): Integer
             {
               return {{receiver}}.length;
             }
 
-            pure Bound(items: List<Int32>): Int32
+            pure Bound(items: List<Int32>): Integer
             {
               let ys = {{receiver}};
               return ys.length;
             }
 
-            pure CallForm(items: List<Int32>): Int32
+            pure CallForm(items: List<Int32>): Integer
             {
               return {{receiver}}.length();
             }
@@ -791,7 +770,7 @@ public class CollectionMapIntrinsicsE2ETests
         var input = TrulicList.Of(-1, 2, 3);
 
         foreach (var name in new[] { "Direct", "Bound", "CallForm" })
-            Assert.Equal(expected, (int)GetFunction(asm, "Test.Coll", name).Invoke(null, [input])!);
+            Assert.Equal(expected, (long)GetFunction(asm, "Test.Coll", name).Invoke(null, [input])!);
     }
 
     /// <summary>
@@ -845,27 +824,27 @@ public class CollectionMapIntrinsicsE2ETests
     {
         var asm = CompileToAssembly("""
             module Test.Coll
-            pure ListSize(items: List<Int32>): Int32
+            pure ListSize(items: List<Int32>): Integer
             {
               return items.length();
             }
 
-            pure MapSize(m: Map<String, Int32>): Int32
+            pure MapSize(m: Map<String, Int32>): Integer
             {
               return m.length();
             }
 
-            pure TextSize(s: String): Int32
+            pure TextSize(s: String): Integer
             {
               return s.length();
             }
             """);
 
-        Assert.Equal(3, (int)GetFunction(asm, "Test.Coll", "ListSize")
+        Assert.Equal(3, (long)GetFunction(asm, "Test.Coll", "ListSize")
             .Invoke(null, [TrulicList.Of(1, 2, 3)])!);
-        Assert.Equal(2, (int)GetFunction(asm, "Test.Coll", "MapSize")
+        Assert.Equal(2, (long)GetFunction(asm, "Test.Coll", "MapSize")
             .Invoke(null, [TrulicMap.Of(("a", 1), ("b", 2))])!);
-        Assert.Equal(4, (int)GetFunction(asm, "Test.Coll", "TextSize")
+        Assert.Equal(4, (long)GetFunction(asm, "Test.Coll", "TextSize")
             .Invoke(null, ["café"])!);
     }
 

@@ -16,10 +16,11 @@ namespace Trulic.Compiler.Analysis;
 /// <c>xs.at</c> over a list and <c>m.add(1)</c> over a map both pass a
 /// name-only check and reach the host, which is the first thing to object.</para>
 ///
-/// <para>The question it answers is about the RECEIVER alone. A member the
-/// host resolves for one argument shape and not another is carried here, and
-/// the wrong shape stays the host's to refuse — <c>m.contains(entry)</c> binds
-/// over a map and <c>m.contains(key)</c> does not.</para>
+/// <para>The question it answers is about the RECEIVER. The argument types of
+/// a carried member are the policy's (<see cref="IntrinsicCallSignatures.ArgumentsOf"/>,
+/// TRULIC2132). A member whose only argument shape that binds in the host has
+/// no Trulic type is not carried: a map's <c>contains</c> binds for an entry
+/// and not for a key, so a <c>Map</c> does not carry it.</para>
 ///
 /// <para>The table is composed from three owners and restates none of them.
 /// The collection and string rows are this file's; the <c>Bytes</c> rows are
@@ -51,9 +52,10 @@ public static class IntrinsicReceivers
 
     /// <summary>
     /// The members that walk a sequence. A <c>List</c> is what the language
-    /// documents them on, and a <c>String</c> and a <c>Map</c> carry them too
-    /// because both satisfy <c>IEnumerable&lt;T&gt;</c> in the host, so the
-    /// same lowering binds and runs over a code unit or an entry.
+    /// documents them on, and a <c>String</c> and a <c>Map</c> carry them too:
+    /// a string walks as one-code-point strings and a map as its entries
+    /// (<see cref="MapEntry"/>, #1103), except
+    /// <see cref="UntypedSequenceMembers"/>.
     /// <para>
     /// Named once and shared by the three rows, because a member is on this
     /// list for one reason and admitting it on one receiver and not another
@@ -65,16 +67,52 @@ public static class IntrinsicReceivers
         "map", "filter", "sort",
         "fold", "reduce",
         "any", "exists", "some", "all", "forall", "every",
+        "sum", "count", "min", "max",
         "head", "firstOrNone",
         "take", "drop", "reverse",
-        // The element-membership test. A map's ELEMENT is an entry, so
-        // `m.any(kv => m.contains(kv))` binds and runs; a KEY is a different
-        // argument and `containsKey` is its member. This table reads the
-        // receiver and not the argument, so it cannot separate the two and it
-        // admits the pair — `probes/979-map-contains-passes-check` holds the
-        // half that stays the host's.
+        // The element-membership test. A map's element is an entry, which no
+        // expression builds, so a `Map` does not carry it (#1099).
         "contains",
     ];
+
+    /// <summary>
+    /// The sequence members a <c>String</c> does not carry (Decision #1098).
+    /// TRULIC2122 refuses them.
+    /// </summary>
+    private static readonly string[] UntypedOnAString =
+        ["head", "firstOrNone", "filter", "sort", "map", "min", "max"];
+
+    /// <summary>
+    /// The sequence members a <c>Map</c> does not carry (Decision #1098), and
+    /// <c>contains</c>, whose argument is an entry, which no expression builds
+    /// (Decision #1099). TRULIC2122 refuses them.
+    /// </summary>
+    private static readonly string[] UntypedOnAMap = ["head", "firstOrNone", "reverse", "contains"];
+
+    /// <summary>
+    /// The migration a refusal names when a member a receiver once carried is
+    /// gone, keyed by kind and member. TRULIC2122 appends it.
+    /// </summary>
+    private static readonly Dictionary<(string Kind, string Member), string> Migrations = new()
+    {
+        [("Map", "contains")] =
+            "A map's element is an entry, which no expression builds, so a map takes no 'contains'; test a key with "
+            + "'containsKey'.",
+    };
+
+    /// <summary>The migration note for a refused member, or null.</summary>
+    internal static string? MigrationFor(string kind, string member) =>
+        Migrations.TryGetValue((kind, member), out var note) ? note : null;
+
+    /// <summary>The sequence members each receiver kind does not carry
+    /// (Decision #1098). Published so a grid derives its refusal cells from
+    /// this table.</summary>
+    internal static IReadOnlyDictionary<string, IReadOnlyList<string>> UntypedSequenceMembers { get; } =
+        new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+        {
+            ["String"] = UntypedOnAString,
+            ["Map"] = UntypedOnAMap,
+        };
 
     /// <summary>
     /// The rows this file owns. Each is what the emitter's lowering produces
@@ -82,21 +120,24 @@ public static class IntrinsicReceivers
     /// reasoned about: a <c>Map</c> carries no <c>add</c> because
     /// <c>TrulicMap</c> has no <c>Add</c> and a map's insert is <c>set</c>, and
     /// a <c>String</c> and a <c>Map</c> carry the sequence members because the
-    /// host binds them.
+    /// host binds them, except <see cref="UntypedSequenceMembers"/>.
     /// <para>
-    /// The standard is ADMIT WHAT THE HOST ACCEPTS: a pair Roslyn compiles is
+    /// The standard is ADMIT WHAT THE HOST ACCEPTS, except
+    /// <see cref="UntypedSequenceMembers"/>: a pair Roslyn compiles is
     /// not refused here, and
     /// <c>IntrinsicReceiverGridTests.ARefusedCell_IsAProgramTheHostRefusesToo</c>
     /// holds that line over every refused cell. §3.12 records what such a
-    /// result is worth on a <c>String</c> or a <c>Map</c> — a host sequence no
-    /// Trulic type names, which binds and passes on but cannot be declared.
+    /// result is on a <c>String</c> or a <c>Map</c>: a one-code-point
+    /// <c>String</c>, an entry, or a <c>List</c> of entries.
     /// </para>
     /// </summary>
     private static readonly (string Receiver, string[] Members)[] Owned =
     [
-        ("String", ["length", "split", "startsWith", "endsWith", "slice", "toLower", "toUpper", .. SequenceMembers]),
+        ("String", ["length", "split", "startsWith", "endsWith", "slice", "toLower", "toUpper",
+            .. SequenceMembers.Except(UntypedOnAString)]),
         ("List", ["add", "get", "set", "length", "last", "distinct", "flatten", .. SequenceMembers]),
-        ("Map", ["containsKey", "get", "keys", "length", "set", "values", "remove", .. SequenceMembers]),
+        ("Map", ["containsKey", "get", "keys", "length", "set", "values", "remove",
+            .. SequenceMembers.Except(UntypedOnAMap)]),
         // A time value shifted by a `Duration`. The lowering reaches the host's
         // own `Add(TimeSpan)`, so each of these four compiles and runs and the
         // table admits it. A `Date` is absent because a calendar day has no such
@@ -172,6 +213,10 @@ public static class IntrinsicReceivers
             ["all"] = [new(1, "(e => true)")],
             ["forall"] = [new(1, "(e => true)")],
             ["every"] = [new(1, "(e => true)")],
+            ["sum"] = [new(1, "(e => 1)")],
+            ["count"] = [new(1, "(e => true)")],
+            ["min"] = [new(1, "(e => 1)")],
+            ["max"] = [new(1, "(e => 1)")],
             ["take"] = [new(1, "(1)")],
             ["drop"] = [new(1, "(1)")],
             ["split"] = [new(1, "(\",\")")],
@@ -216,6 +261,8 @@ public static class IntrinsicReceivers
         "Boolean", "Byte", "CalendarDuration", "DayOfWeek", "Decimal",
         "Int32", "Int64", "Integer", "Locale", "Option", "Result", "Uuid",
         "Zone",
+        // A map's entry (#1103) is read through its fields, `Key` and `Value`.
+        MapEntry.TypeName,
     ];
 
     /// <summary>
@@ -566,12 +613,23 @@ public static class IntrinsicReceivers
         IReadOnlyDictionary<string, TypeRef> types,
         ModuleAnalysis analysis)
     {
-        // A receiver that ends in a zero-arity intrinsic — `xs.head`,
-        // `Holder.Sample.Items.head` — names no declared member, so the
-        // declared reading gives nothing. The bound reading types it with the
-        // intrinsic's result (#1036).
-        var declared = ExpressionTypes.ResolveDeclaredType(receiver, scope, analysis)
-            ?? IntrinsicResultName(receiver, scope, types, analysis);
+        // A map's entry has no name in a name-keyed scope, so only its bound
+        // type says that it is one (#1103).
+        var bound = ExpressionTypes.ResolveBoundType(receiver, scope, types, null, analysis);
+        if (bound is not null
+            && ExpressionTypes.ScopeName(bound).Length == 0
+            && bound.Identity is BoundTypeIdentity.BuiltIn { Name: var unnamed }
+            && Judged.Contains(unnamed))
+        {
+            // The author wrote no name for it, so the message describes the
+            // whole type (#1126).
+            return new Receiver(unnamed, MapEntry.SpellAggregate(bound));
+        }
+        // A receiver the declared reading cannot type is typed by its bound
+        // type: an intrinsic result (`xs.head`, #1036), an entry's field
+        // (`kv.Value`, #1133), an `Option`'s `Value` or a conditional.
+        var declared = ExpressionTypes.TypeNameOf(receiver, scope, analysis)
+            ?? (bound is null ? null : ExpressionTypes.NameHere(bound, receiver, analysis));
         if (declared is null) return null;
         var name = BaseName(declared, analysis);
         return name is not null
@@ -579,22 +637,6 @@ public static class IntrinsicReceivers
                && !analysis.RebindsBuiltInName(name)
             ? new Receiver(name, Bare(declared))
             : null;
-    }
-
-    private static string? IntrinsicResultName(
-        AstNode receiver,
-        IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
-        ModuleAnalysis analysis)
-    {
-        var last = receiver switch
-        {
-            MemberAccessExpr member => member.MemberName,
-            QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[^1],
-            _ => null,
-        };
-        if (last is null || !IntrinsicMemberCalls.IsReserved(last)) return null;
-        return ExpressionTypes.ResolveBoundType(receiver, scope, types, null, analysis)?.Type.Name;
     }
 
     /// <summary>

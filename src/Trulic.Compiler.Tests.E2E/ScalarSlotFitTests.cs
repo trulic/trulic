@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
@@ -89,6 +90,107 @@ public class ScalarSlotFitTests
         foreach (var feed in OperandTypeGrid.FeedsFor(position))
             data.Add(position, feed);
         return data;
+    }
+
+    /// <summary>
+    /// Every intrinsic whose result is an <c>Integer</c>, at an <c>Int32</c>
+    /// and an <c>Integer</c> slot, in each form a value takes there: bare, with
+    /// <c>+ 1</c>, as a call argument, as a variant payload, and in a
+    /// comparison (#1083). The population is
+    /// <see cref="IntrinsicReceiverGridTests.IntegerResults"/>, and each
+    /// <c>List&lt;Integer&gt;</c> row also runs over a <c>List&lt;Int32&gt;</c>,
+    /// where a <c>fold</c> or <c>sum</c> can accumulate at another width.
+    /// <para>
+    /// The oracle is the host, read independently of the rule: the program is
+    /// emitted and compiled whatever analysis says. Analysis refuses with
+    /// TRULIC2115 exactly where the host refuses, and is silent where it
+    /// compiles. So a narrowing reaches no host error, and a program that
+    /// compiles is not refused. The fixtures carry no <c>verify</c> row: the
+    /// question is which slot a value fits, and that is decided before a row
+    /// runs. <see cref="FoldAccumulatorTests"/> runs the values.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(IntegerResultSlotCells))]
+    public void AnIntegerResult_FitsASlotExactlyWhereTheHostAccepts(string cell, string form, string slot)
+    {
+        var (_, receiver, apply, other) = IntegerResultsWithInt32Lists().Single(entry => entry.Cell == cell);
+        var (returns, expression) = form switch
+        {
+            "bare" => (slot, apply),
+            "plus-one" => (slot, $"{apply} + 1"),
+            "argument" => (slot, $"Echo({apply})"),
+            "payload" => ("Box", $"Box.Size({apply})"),
+            "comparison" => ("Boolean", $"{apply} > 0"),
+            _ => throw new ArgumentOutOfRangeException(nameof(form)),
+        };
+        var module = TrulicParser.Parse($$"""
+            module Test.CountSlot
+
+            union Box {
+              Size(N: {{slot}})
+            }
+
+            pure Echo(n: {{slot}}): {{slot}} {
+              return n;
+            }
+
+            pure F(r: {{receiver}}, other: {{other}}, dur: Duration): {{returns}} {
+              return {{expression}};
+            }
+            """);
+
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error
+                        && d.Code != DiagnosticCodes.MissingHappyPathVerification)
+            .Select(d => d.Code)
+            .ToList();
+        var hostRefuses = HostRefuses(module);
+
+        Assert.True(
+            errors.SequenceEqual(hostRefuses ? [DiagnosticCodes.ScalarSlotTypeMismatch] : []),
+            $"`{expression}` with `{apply}` over a `{receiver}` at a `{slot}` slot: analysis gives "
+            + $"[{string.Join(", ", errors)}], and the host {(hostRefuses ? "refuses" : "compiles")} it.");
+    }
+
+    public static TheoryData<string, string, string> IntegerResultSlotCells()
+    {
+        var data = new TheoryData<string, string, string>();
+        foreach (var (cell, _, _, _) in IntegerResultsWithInt32Lists())
+        {
+            foreach (var slot in new[] { "Int32", "Integer" })
+                foreach (var form in new[] { "bare", "plus-one", "argument", "payload" })
+                    data.Add(cell, form, slot);
+            data.Add(cell, "comparison", "Integer");
+        }
+        return data;
+    }
+
+    private static IEnumerable<(string Cell, string Receiver, string Apply, string Other)> IntegerResultsWithInt32Lists() =>
+        IntrinsicReceiverGridTests.IntegerResults()
+            .Concat(IntrinsicReceiverGridTests.IntegerResults()
+                .Where(entry => entry.Receiver == "List<Integer>")
+                .Select(entry => (entry.Cell.Replace("List.", "List<Int32>.", StringComparison.Ordinal),
+                    "List<Int32>", entry.Apply, entry.Other)));
+
+    [Fact]
+    public void TheIntegerResultSlotAxis_HasEveryRowAndItsInt32Twin() =>
+        Assert.Equal(
+            IntrinsicReceiverGridTests.IntegerResults().Count
+            + IntrinsicReceiverGridTests.IntegerResults().Count(entry => entry.Receiver == "List<Integer>"),
+            IntegerResultsWithInt32Lists().Select(entry => entry.Cell).Distinct(StringComparer.Ordinal).Count());
+
+    private static bool HostRefuses(Ast.ModuleDecl module)
+    {
+        var emitted = CSharpEmitter.Emit(module).ToList();
+        var compilation = Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create(
+            "CountSlot_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(
+                Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        using var stream = new System.IO.MemoryStream();
+        return !compilation.Emit(stream).Success;
     }
 
     /// <summary>
@@ -382,6 +484,46 @@ public class ScalarSlotFitTests
             $"`{constant}` at a `{slotType}` slot is '{outcome.Render()}'. A constant "
             + "target-types, so TRULIC2115 must not read the type the binder gives it.\n"
             + outcome.Detail);
+    }
+
+    /// <summary>
+    /// A <c>+</c> of string literals is a <c>String</c>, also when the parts
+    /// join to a legal text. Only a bare literal spells a scalar that a string
+    /// literal spells (§3.1), so the <c>let</c> is refused here and not by the
+    /// host (CS0029). At a <c>String</c> slot the same constant is clean.
+    /// </summary>
+    [Theory]
+    [InlineData("Duration", "\"PT\" + \"1H\"",
+        "a `String` cannot fill the `Duration` slot required here: a `String` and a `Duration` denote different things, and this language defines no conversion between them.")]
+    [InlineData("Date", "\"2026-\" + \"01-20\"",
+        "a `String` cannot fill the `Date` slot required here: a `String` and a `Date` denote different things, and this language defines no conversion between them.")]
+    [InlineData("Time", "\"09:\" + \"30:00\"",
+        "a `String` cannot fill the `Time` slot required here: a `String` and a `Time` denote different things, and this language defines no conversion between them.")]
+    [InlineData("DateTime", "\"2026-01-01\" + \"T09:30:00\"",
+        "a `String` cannot fill the `DateTime` slot required here: a `String` and a `DateTime` denote different things, and this language defines no conversion between them.")]
+    [InlineData("Instant", "\"2026-01-01T00:00:00\" + \"Z\"",
+        "a `String` cannot fill the `Instant` slot required here: a `String` and an `Instant` denote different things, and this language defines no conversion between them.")]
+    [InlineData("Uuid", "\"11111111-1111-1111-\" + \"1111-111111111111\"",
+        "a `String` cannot fill the `Uuid` slot required here: a `String` is not a `Uuid`, and this language defines no conversion between them.")]
+    [InlineData("String", "\"PT\" + \"1H\"", null)]
+    public void AConcatenationOfStrings_SpellsOnlyAString(string slotType, string constant, string? message)
+    {
+        var errors = Diagnostics($$"""
+            module Test.ConcatenationSlot
+
+            pure Op(): Boolean
+              verify "the slot" {
+                () == true
+              }
+            {
+              let slot: {{slotType}} = {{constant}};
+              return slot == slot;
+            }
+            """).Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error).ToList();
+
+        Assert.Equal(
+            message is null ? [] : [$"{DiagnosticCodes.ScalarSlotTypeMismatch} 8: {message}"],
+            errors.Select(d => $"{d.Code} {d.Location.Line}: {d.Message}"));
     }
 
     /// <summary>

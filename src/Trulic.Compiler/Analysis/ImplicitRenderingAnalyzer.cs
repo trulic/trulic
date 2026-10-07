@@ -65,7 +65,7 @@ public static class ImplicitRenderingAnalyzer
             foreach (var site in BoundSites.Collect(root, analysis, static n => n is BinaryExpr { Operator: "+" }))
             {
                 if (site.Node is BinaryExpr concat)
-                    Check(concat, site.Scope, analysis, diagnostics);
+                    Check(concat, site, analysis, diagnostics);
             }
         }
 
@@ -74,12 +74,14 @@ public static class ImplicitRenderingAnalyzer
 
     private static void Check(
         BinaryExpr node,
-        IReadOnlyDictionary<string, string> scope,
+        BoundSite site,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
-        var left = BaseTypeOf(node.Left, scope, analysis);
-        var right = BaseTypeOf(node.Right, scope, analysis);
+        // An aggregate is named by its bound type, which is what names a
+        // map's entry (#1103).
+        var left = ExpressionTypes.ArithmeticOperand(node.Left, site, analysis);
+        var right = ExpressionTypes.ArithmeticOperand(node.Right, site, analysis);
         if (left is null || right is null)
             return;
 
@@ -89,26 +91,16 @@ public static class ImplicitRenderingAnalyzer
             return;
 
         var rendered = leftIsText ? right : left;
+        var operation = MapEntry.DescribeName(rendered) is { } entry
+            ? $"`+` over a `String` and {entry} renders it"
+            : $"`String + {rendered}` renders the `{rendered}`";
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.ImplicitRendering,
-            $"`String + {rendered}` renders the `{rendered}` with a format the domain never chose. " +
+            $"{operation} with a format the domain never chose. " +
             "The emitted concatenation calls the host's `ToString()` under the ambient culture, so " +
             "one value produces different text on different machines. Concatenate `String` with " +
             "`String`, and state the format where the text is built.",
             DiagnosticSeverity.Error,
             node.Location));
-    }
-
-    /// <summary>
-    /// The declared type of an operand reduced to its primitive base, or null
-    /// when the binder cannot type it. Reducing through the alias chain is what
-    /// makes <c>type Email: String</c> concatenate with a <c>String</c>: an
-    /// alias renames its base, it does not change how the value renders.
-    /// </summary>
-    private static string? BaseTypeOf(
-        AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
-    {
-        var declared = ExpressionTypes.ResolveDeclaredType(node, scope, analysis);
-        return declared is null ? null : analysis.ResolveBaseTypeName(declared);
     }
 }

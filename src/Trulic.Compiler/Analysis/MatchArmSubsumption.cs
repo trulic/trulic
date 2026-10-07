@@ -134,6 +134,7 @@ internal static class MatchArmSubsumption
     {
         var sawTrue = false;
         var sawFalse = false;
+        List<AstNode>? optionPatterns = null;
         for (var i = 0; i < match.Arms.Count; i++)
         {
             var arm = match.Arms[i];
@@ -144,6 +145,15 @@ internal static class MatchArmSubsumption
 
             if (ExpressionTypes.IsWildcard(arm.Pattern))
                 return i;
+
+            // Option arms that close the Option layer by layer close the match,
+            // as the host switch sees, so a later arm is unreachable there.
+            if (arm.Pattern is SomeExpr or NoneExpr)
+            {
+                (optionPatterns ??= []).Add(arm.Pattern);
+                if (ClosesOptionLayers(optionPatterns, top: true))
+                    return i;
+            }
 
             if (subjectIsBoolean && arm.Pattern is LiteralExpr { Kind: LiteralKind.Boolean } lit)
             {
@@ -403,6 +413,10 @@ internal static class MatchArmSubsumption
         private bool _totalSome;
         private bool _none;
 
+        /// <summary>An unguarded <c>Some</c> pattern holds an Option pattern,
+        /// so the layers may close the subject together.</summary>
+        public bool HasNestedOption { readonly get; private set; }
+
         /// <summary>Records what one unguarded pattern contributes.</summary>
         public void Add(AstNode pattern)
         {
@@ -413,6 +427,9 @@ internal static class MatchArmSubsumption
                 // open, so the fallback stays load-bearing.
                 case SomeExpr { Value: IdentifierExpr }:
                     _totalSome = true;
+                    break;
+                case SomeExpr { Value: SomeExpr or NoneExpr or ConstructExpr { OptionAliasWrap: true } }:
+                    HasNestedOption = true;
                     break;
                 case NoneExpr:
                     _none = true;
@@ -687,6 +704,50 @@ internal static class MatchArmSubsumption
         if (evidence.ClosesOption)
             return true;
 
+        if (evidence.HasNestedOption && ClosesOptionLayers(UnguardedPatterns(match), top: true))
+            return true;
+
         return subjectIsBoolean && evidence.ClosesBoolean;
+    }
+
+    private static IEnumerable<AstNode> UnguardedPatterns(MatchExpr match)
+    {
+        foreach (var arm in match.Arms)
+            if (arm.Guard is null)
+                yield return arm.Pattern;
+    }
+
+    /// <summary>
+    /// Whether Option patterns close the Option one layer at a time: a
+    /// <c>None</c> beside <c>Some</c> arms whose payloads close the payload
+    /// Option, down to a payload a binding or a discard matches in full. So
+    /// <c>Some(Some(_))</c>, <c>Some(None)</c> and <c>None</c> close an
+    /// <c>Option&lt;Option&lt;T&gt;&gt;</c>, as the host switch sees, also
+    /// through an alias of the payload Option.
+    /// </summary>
+    private static bool ClosesOptionLayers(IEnumerable<AstNode> patterns, bool top)
+    {
+        var none = false;
+        var payloads = new List<AstNode>();
+        foreach (var written in patterns)
+        {
+            // The rewriter marks the `Value` wrap of an alias over an Option;
+            // a variant or shape destructure is never peeled.
+            var pattern = written;
+            while (!top && pattern is ConstructExpr { OptionAliasWrap: true, Assignments: [{ Path: ["Value"] } wrapped] })
+                pattern = wrapped.Value;
+            switch (pattern)
+            {
+                case IdentifierExpr when !top:
+                    return true;
+                case NoneExpr:
+                    none = true;
+                    break;
+                case SomeExpr some:
+                    payloads.Add(some.Value);
+                    break;
+            }
+        }
+        return none && payloads.Count > 0 && ClosesOptionLayers(payloads, top: false);
     }
 }

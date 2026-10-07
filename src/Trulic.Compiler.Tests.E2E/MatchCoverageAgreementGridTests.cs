@@ -141,20 +141,17 @@ public class MatchCoverageAgreementGridTests
             // The advised `_` arm is dead code for every Trulic caller.
             ["scalar/String/total-member"] = (Verdict.WarnsButTotal, 688),
 
-            // A nested union's variant set is declined, and the QUALIFIED
-            // spelling says why: it lowers to a constant pattern Roslyn refuses
-            // (CS9135), so crediting it would make check silent over a program
-            // that does not build.
-            ["closure/NestedUnionQualified/Direct/Closed"] = (Verdict.EmitRefused, 688),
-            ["closure/NestedUnionQualified/Direct/OneValueMissing"] = (Verdict.EmitRefused, 688),
+            // A nested union's variant set is declined: the QUALIFIED spelling
+            // now lowers to the variant's type pattern, so the closed set is
+            // total at run time while TRULIC2077 still asks for a fallback.
+            // The missing-value twin agrees.
+            ["closure/NestedUnionQualified/Direct/Closed"] = (Verdict.WarnsButTotal, 696),
 
-            // The BARE spelling lowers to `{ V: var X }`, which rebinds the
-            // variant name as a C# local, so `Payload(Y)` takes the `X` arm and
-            // `compile verify` reports Verified for the wrong answer. These are
-            // the two UNSOUND cells, and the fork that owns them is this pull
-            // request until an issue exists (probes/README.md's rule).
-            ["closure/NestedUnionBare/Direct/Closed"] = (Verdict.WrongAnswer, 990),
-            ["closure/NestedUnionBare/Direct/OneValueMissing"] = (Verdict.WrongAnswer, 990),
+            // The BARE spelling names the variant (#1134), so it reads as the
+            // qualified one: the closed set is total at run time while
+            // TRULIC2077 still asks for a fallback, and the missing-value twin
+            // agrees.
+            ["closure/NestedUnionBare/Direct/Closed"] = (Verdict.WarnsButTotal, 696),
 
             // A relational pair partitions the field, but deciding that needs an
             // interval solver rather than a closure form, so the owner declines
@@ -170,18 +167,15 @@ public class MatchCoverageAgreementGridTests
             // Primitive alias sub-patterns now emit through their base value.
             // The closed relational and cross forms retain the coverage
             // owner's existing inability to credit a complete constrained set.
+            // The Option closure now reads through the alias wrapper at emission
+            // (#1146), so its closed form is total at run time while TRULIC2077
+            // still asks for a fallback, as the Boolean one is.
             ["closure/Boolean/ViaAlias/Closed"] = (Verdict.WarnsButTotal, 696),
-            ["closure/Option/ViaAlias/Closed"] = (Verdict.EmitRefused, 679),
+            ["closure/Option/ViaAlias/Closed"] = (Verdict.WarnsButTotal, 696),
             // The missing-None form has no entry: it compiles through the alias
-            // wrapper and both tiers reject the omitted value. The closed twin
-            // still hits the separate unreachable-fallback host error.
-            ["closure/NestedUnionQualified/ViaAlias/Closed"] = (Verdict.EmitRefused, 679),
-            ["closure/NestedUnionQualified/ViaAlias/OneValueMissing"] = (Verdict.EmitRefused, 679),
-            // The BARE nested spelling is the one route an alias does NOT
-            // refuse: `{ V: var X }` binds whatever the wrapper holds, so it
-            // compiles and answers wrongly exactly as the direct spelling does.
-            ["closure/NestedUnionBare/ViaAlias/Closed"] = (Verdict.WrongAnswer, 990),
-            ["closure/NestedUnionBare/ViaAlias/OneValueMissing"] = (Verdict.WrongAnswer, 990),
+            // wrapper and both tiers reject the omitted value.
+            ["closure/NestedUnionQualified/ViaAlias/Closed"] = (Verdict.WarnsButTotal, 696),
+            ["closure/NestedUnionBare/ViaAlias/Closed"] = (Verdict.WarnsButTotal, 696),
             ["closure/Relational/ViaAlias/Closed"] = (Verdict.WarnsButTotal, 696),
             ["closure/Cross/ViaAlias/Closed"] = (Verdict.WarnsButTotal, 696),
         };
@@ -189,11 +183,9 @@ public class MatchCoverageAgreementGridTests
     /// <summary>
     /// The issues a disagreement may cite. Written down rather than reflected
     /// because no accessor in this tree lists open issues; what the gate can
-    /// take is that a cell never cites a number nobody chose. #990 is the pull
-    /// request that measured the nullary-variant fork and filed no issue for
-    /// it, which is the citation `probes/README.md` prescribes until one exists.
+    /// take is that a cell never cites a number nobody chose.
     /// </summary>
-    private static readonly int[] CitableIssues = [679, 688, 696, 990];
+    private static readonly int[] CitableIssues = [688, 696];
 
     // -----------------------------------------------------------------------
     // The population, and what bounds it
@@ -457,7 +449,7 @@ public class MatchCoverageAgreementGridTests
             .OrderBy(k => k, StringComparer.Ordinal));
         Assert.All(KnownDisagreements,
             entry => Assert.Contains(entry.Value.Issue, CitableIssues));
-        Assert.Equal(17, KnownDisagreements.Count);
+        Assert.Equal(13, KnownDisagreements.Count);
     }
 
     /// <summary>
@@ -470,10 +462,7 @@ public class MatchCoverageAgreementGridTests
     public void TheUnsoundCells_AreExactlyThese()
     {
         Assert.Equal(
-            ["closure/NestedUnionBare/Direct/Closed",
-             "closure/NestedUnionBare/Direct/OneValueMissing",
-             "closure/NestedUnionBare/ViaAlias/Closed",
-             "closure/NestedUnionBare/ViaAlias/OneValueMissing"],
+            Array.Empty<string>(),
             KnownDisagreements.Where(e => CostOf(e.Value.Verdict) == Cost.Unsound)
                 .Select(e => e.Key).OrderBy(k => k, StringComparer.Ordinal));
 

@@ -438,6 +438,10 @@ internal static class GateProvenanceAudit
                 Derived, "CommittedAdrs_EachClaimTheirOwnNumber",
                 "the population is every Markdown file under docs/adr/, read from the directory",
                 Owner.Filling("docs/adr/")),
+            ["AggregateIntrinsicsE2ETests"] = new(
+                NoClaim, "",
+                "one aggregate per test, each asserting the value it returns over its own "
+                + "emitted program"),
             ["AliasChainCoercionE2ETests"] = new(
                 Unowned, "EveryPositionAndDepth_AnalysesCleanAndCompiles",
                 "the lowered-position axis is a short array inside Grid(). The positions that "
@@ -470,6 +474,11 @@ internal static class GateProvenanceAudit
             ["AliasSubjectPatternE2ETests"] = new(
                 NoClaim, "",
                 "round-trip pins over named fixtures; each asserts the arm one spelling selects"),
+            ["AliasElementMixingGridTests"] = new(
+                StatedUnowned, "TheGrid_HasEveryCell",
+                "the form and relation axes are hand-kept; the forms are the operand readings of "
+                + "AliasMixingAnalyzer.CheckComparison and the relations are the §3.3 lattice, and "
+                + "the class states that a new reading is not crossed until a form names it"),
             ["AliasVisibilityGridTests"] = new(
                 Unowned, "EveryException_NamesACellTheGridGenerates",
                 "the axes live in AliasVisibilityGrid, and the only closure test asks that the "
@@ -489,11 +498,20 @@ internal static class GateProvenanceAudit
                 "every node of every module under examples/ and stdlib/, walked from the parsed "
                 + "tree rather than from a list of node kinds",
                 Owner.Filling("examples/ and stdlib/")),
+            ["BareVariantValueTests"] = new(
+                StatedUnowned, "TheGrid_HasItsDeclaredSize",
+                "the spelling, slot-route and outcome axes are hand-kept, and the class states "
+                + "that a slot the language adds is not crossed until a route names it"),
             ["BadSamplesDiagnosticTests"] = new(
                 Derived, "NoOrphanedGoldens",
                 "the corpus comes from samples/bad/ and is crossed against samples/bad/expected/ "
                 + "in both directions",
                 Owner.Filling("samples/bad/ and samples/bad/expected/")),
+            ["BareIdentifierPatternHeadE2ETests"] = new(
+                StatedUnowned, "TheGrids_AreTheFullCrosses",
+                "the legal-head, no-variant type, bare name, site and subject route axes are "
+                + "hand-kept; the legal heads are the §4.7.6 pattern grammar and the types are the "
+                + "ones a parameter can carry, and nothing derives either from the binder"),
             ["BindingSpaceMatrixTests"] = new(
                 NoClaim, "",
                 "the class says it enumerates a product and writes that product as ten separate "
@@ -614,11 +632,52 @@ internal static class GateProvenanceAudit
                     {
                         ["Result"] = "an explicit `Result` slot is extern-only (TRULIC2044), so "
                             + "no function can take one as a parameter",
+                        ["Entry"] = "a map's entry is a type no declaration can write (§3.12); "
+                            + "CallbackElementGridTests crosses members on one",
                     })),
+            ["ExampleRootAmbiguityTests"] = new(
+                StatedUnowned, "TheCells_AreEverySpellingNamesakeAndPosition",
+                "the spelling axis is ImportBindings.QualifiersOf of one import; the namesake, "
+                + "position and binder axes are hand-kept, and the class states that a new way to "
+                + "declare a reading, a new position or a new binder kind is not crossed until an "
+                + "axis names it"),
+            ["ListSlotElementGridTests"] = new(
+                StatedUnowned, "TheGrid_CrossesEveryAxis",
+                "the numeric element types come from HostMappedScalarNames filtered by "
+                + "ScalarSlotFit.IsNumeric; the spelling, position, slot and other element axes are "
+                + "hand-kept, and the class states that a member the language adds is not crossed "
+                + "until an axis names it"),
+            ["AliasEqualityGridTests"] = new(
+                StatedUnowned, "TheGrid_CrossesEveryAxis",
+                "the base, position, operator and side axes are hand-kept, and the class states "
+                + "that its closure test pins the size of each axis"),
+            ["OptionTypingGridTests"] = new(
+                StatedUnowned, "TheWrittenTables_CoverTheDerivedAxes",
+                "the numeric pairs come from HostMappedScalarNames filtered by ScalarSlotFit.IsNumeric and "
+                + "the ordering payloads from HostMappedScalarNames, each crossed with a written table; the "
+                + "positions, pattern forms and operand spellings are hand-kept, and the class states that a "
+                + "member the language adds is not crossed until an axis names it"),
+            ["CallbackElementGridTests"] = new(
+                Derived, "TheMemberAxis_IsEveryCarriedWalk",
+                "the member axis is IntrinsicMemberCalls.All filtered by IntrinsicReceivers.Carries "
+                + "and the policy's collection contracts, pinned per kind; each clean cell runs and "
+                + "is compared with an oracle over the same elements",
+                Owner.Resolving("Trulic.Compiler.Analysis.IntrinsicMemberCalls", "All")),
+            ["EntryFieldRuleGridTests"] = new(
+                Derived, "EveryReaderOfTheDeclaredBase_HasACell",
+                "the rule axis is a scan of the compiler sources for the readers of the declared "
+                + "base, each with a template or a named omission; a parameter of the field's type "
+                + "is the oracle each receiver is compared with, and each clean cell runs",
+                Owner.Filling("the sources of Trulic.Compiler, Trulic.Verification, Trulic.Lsp and Trulic.Cli")),
             ["MemberCallResolutionE2ETests"] = new(
                 NoClaim, "",
                 "named fixtures, one per call form and Color Color head; each runs its verify "
                 + "rows and asserts the exact row count"),
+            ["EnumE2ETests"] = new(
+                NoClaim, "",
+                "one compiled enum fixture; each test invokes one emitted member (the C# enum, "
+                + "its Boundary companion, a function over it) and asserts the exact value or "
+                + "parse error"),
             ["ColorColorCallE2ETests"] = new(
                 NoClaim, "",
                 "named fixtures, one per reading that answers a Color Color call alone; each "
@@ -633,6 +692,16 @@ internal static class GateProvenanceAudit
                 + "IntrinsicMemberCalls.All, with the exclusions taken from TemporalMembers "
                 + "rather than spelled here",
                 Owner.Resolving("Trulic.Compiler.Analysis.IntrinsicMemberCalls", "All")),
+            ["IntrinsicArgumentTypeE2ETests"] = new(
+                NoClaim, "",
+                "one program per receiver kind, its calls read from the policy keyed by kind and "
+                + "member; EveryRowKind_IsCompiled fails on a kind the program does not cover"),
+            ["OptionResultEqualityE2ETests"] = new(
+                NoClaim, "",
+                "the member cells come from the policy's Option result rows, the rows keyed by "
+                + "kind and member, the Bytes rows and the receiver table; "
+                + "the element kinds (scalar, alias, Option, shape, union, List) are hand-kept, "
+                + "and an alias over an Option is a separate theory"),
             ["CollectionMapIntrinsicsE2ETests"] = new(
                 NoClaim, "",
                 "one intrinsic per test, each asserting the value it returns"),
@@ -782,6 +851,9 @@ internal static class GateProvenanceAudit
             ["ForeignVariantValueE2ETests"] = new(
                 NoClaim, "",
                 "the corrected module and the offending one, for one diagnostic"),
+            ["FoldAccumulatorTests"] = new(
+                NoClaim, "",
+                "ten fixtures, each its own program run end to end: one per accumulator case the binder's fold rule distinguishes (seed kind, slot, element width, Decimal callback) and one refusal"),
             ["FormatterIdempotenceTests"] = new(
                 Derived, "Format_IsIdempotent",
                 "every module under examples/ and stdlib/, read from those directories",
@@ -960,6 +1032,11 @@ internal static class GateProvenanceAudit
             ["PathSegmentLoweringTests"] = new(
                 NoClaim, "",
                 "nine fixtures, each its own program run end to end: one per spelling whose path segment needs the identity of its path to lower, and a parameter spelled like a capability. The set of such spellings is IntrinsicReceiverGridTests' claim; these rows take one of each to execution"),
+            ["PatternPositionGridTests"] = new(
+                StatedUnowned, "TheGrid_IsTheCrossOfItsAxesLessTheOmittedCells",
+                "the position, subject-kind and spelling axes are hand-kept; the cells are "
+                + "derived from them, and the class names each omitted cell with its reason. "
+                + "A new pattern position or kind of subject is not crossed until a value names it"),
             ["PatternTemplatesTests"] = new(
                 Derived, "PatternTemplate_CompilesWithoutAnyDiagnostics",
                 "the templates are read from patterns/, so a new template is gated on the day it "
@@ -997,6 +1074,11 @@ internal static class GateProvenanceAudit
             ["NonLocalTypeQualificationPreparationTests"] = new(
                 NoClaim, "",
                 "focused regression fixtures, each over its own import, framework, or alias route"),
+            ["QualifiedPatternHeadIdentityE2ETests"] = new(
+                StatedUnowned, "TheGrids_AreTheFullCrosses",
+                "the route, depth, spelling and site axes are hand-kept; the route axis is the "
+                + "qualifier spellings the reference lists plus the alias rule and the "
+                + "unimported union, and the class names the cells the language cannot spell"),
             ["QualifiedRejectingCallE2ETests"] = new(
                 Unowned, "EveryCallSpelling_EmitsCompilableCSharp",
                 "the import forms and the hosts are hand-kept. A call spelling reaches emit "
@@ -1235,6 +1317,13 @@ internal static class GateProvenanceAudit
                 "the roots are the three forms reported by #717, while the binding and "
                 + "resolution axes are hand-kept. The class states that a new root or binder "
                 + "does not enter this issue-bounded cube without an explicit addition"),
+            ["ValuePathPatternTests"] = new(
+                StatedUnowned, "EveryPatternPosition_IsJudged",
+                "the built-in subjects are derived from SymbolTable.BuiltInTypeNames and the "
+                + "variant-domain owner, and the shape and entity subjects are hand-kept; the "
+                + "spelling and position axes are hand-kept and crossed with one subject of each "
+                + "remedy class, and the class states that a new pattern position is not crossed "
+                + "until a cell names it"),
             ["VariantOwnershipRatchetTests"] = new(
                 Unowned, "VariantIndexBuilders_AreExactlyTheAllowListedSites",
                 "the allow list is crossed against a textual sweep, and the sweep's own "

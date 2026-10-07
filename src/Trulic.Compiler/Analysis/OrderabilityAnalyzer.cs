@@ -34,7 +34,9 @@ internal static class Orderability
         {
             return BuiltInOrderable(builtIn.Name)
                 ? OrderabilityResult.Orderable
-                : new(false, $"`{builtIn.Name}` is not orderable");
+                : new(false, builtIn.Name == MapEntry.TypeName
+                    ? "an entry is not orderable"
+                    : $"`{builtIn.Name}` is not orderable");
         }
 
         var visitKey = VisitKey(resolved, analysis, injectionScope, classifyArguments);
@@ -61,6 +63,12 @@ internal static class Orderability
                     : Variants(
                         domain.EffectiveVariants, domain.TypeParameters,
                         resolved, analysis, injectionScope, visiting, classifyArguments);
+                break;
+            case EnumDecl:
+                // Ordinal comparison over enum members is deferred (#353): no
+                // order is defined between a declaration's position and its
+                // discriminant yet, so no ordering is claimed.
+                result = new(false, $"enum `{resolved.Type.Format()}` is not orderable");
                 break;
             case EntityDecl:
                 result = new(false, $"entity `{resolved.Type.Format()}` is not orderable");
@@ -178,23 +186,48 @@ internal static class OrderabilityAnalyzer
     internal static void CheckRelation(
         BinaryExpr comparison,
         IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
         if (!ExpressionTypes.IsOrderingOperator(comparison.Operator)) return;
-        var left = ExpressionTypes.ResolveDeclaredTypeRef(comparison.Left, scope,
-            new Dictionary<string, TypeRef>(), analysis);
-        var right = ExpressionTypes.ResolveDeclaredTypeRef(comparison.Right, scope,
-            new Dictionary<string, TypeRef>(), analysis);
-        if (left is null || right is null) return;
-        var leftBound = analysis.BindType(left);
-        var rightBound = analysis.BindType(right);
-        if (leftBound is null || rightBound is null || IsScalar(leftBound, analysis) && IsScalar(rightBound, analysis))
-            return;
-        diagnostics.Add(Diagnostic(
+        if (Refusal(
+                comparison,
+                node => ExpressionTypes.ResolveBoundType(node, scope, types, null, analysis),
+                analysis) is { } refusal)
+        {
+            diagnostics.Add(refusal);
+        }
+    }
+
+    /// <summary>
+    /// The <c>TRULIC2126</c> refusal of an ordering, or null when the ordering
+    /// is defined or an operand has no type. An ordering with an <c>Option</c>
+    /// operand is <see cref="OptionOrdering.Judge"/>'s. Two scalars order.
+    /// </summary>
+    private static Diagnostic? Refusal(
+        BinaryExpr comparison, Func<AstNode, BoundType?> typeOf, ModuleAnalysis analysis)
+    {
+        if (OptionOrdering.Judge(comparison.Left, comparison.Right, typeOf, analysis) is { } judgement)
+        {
+            return judgement.Reason is { } reason
+                ? Diagnostic(
+                    DiagnosticCodes.NonScalarRelationalOperand,
+                    $"`{comparison.Operator}` orders two `Option` values only when they hold one payload "
+                    + $"type that orders. {ScalarSlotFit.Capitalised(judgement.Left)} and "
+                    + $"{judgement.Right} do not: {reason}.",
+                    comparison)
+                : null;
+        }
+        var left = typeOf(comparison.Left);
+        var right = typeOf(comparison.Right);
+        if (left is null || right is null) return null;
+        if (IsScalar(left, analysis) && IsScalar(right, analysis)) return null;
+        return Diagnostic(
             DiagnosticCodes.NonScalarRelationalOperand,
-            $"`{comparison.Operator}` requires scalar operands. `{left.Format()}` and `{right.Format()}` are not a scalar pair.",
-            comparison));
+            $"`{comparison.Operator}` requires scalar operands. "
+            + $"{ScalarSlotFit.Capitalised(MapEntry.Spell(left))} and {MapEntry.Spell(right)} are not a scalar pair.",
+            comparison);
     }
 
     private static void CheckMapTypes(
@@ -233,16 +266,23 @@ internal static class OrderabilityAnalyzer
         foreach (var site in BoundSites.CollectMemberOperations(root, analysis, node => node is CallExpr))
         {
             var attempt = IntrinsicOperations.Resolve(site, analysis);
-            if (attempt?.Member.MemberName != "sort" || attempt.Arguments.Count != 1
+            // `min` and `max` order their key as `sort` does (#750), so the
+            // same rule judges it.
+            if (attempt?.Member.MemberName is not ("sort" or "min" or "max") || attempt.Arguments.Count != 1
                 || attempt.Arguments[0] is not LambdaExpr selector
                 || attempt.ResolvedCollectionReceiver?.Element is not { } element
                 || ExpressionTypes.CollectionLambdaResult(selector, element, site, analysis) is not { } key)
                 continue;
             var result = Orderability.Of(key, analysis);
             if (result.IsOrderable) continue;
+            var label = attempt.Member.MemberName == "sort" ? "sort key" : $"`{attempt.Member.MemberName}` key";
             diagnostics.Add(Diagnostic(
                 DiagnosticCodes.UnorderableKey,
-                $"Sort key `{key.Type.Format()}` is not orderable: {result.Reason}.",
+                MapEntry.Describe(key) is { } entry
+                    ? $"The {label} is {entry}, and {result.Reason}."
+                    : attempt.Member.MemberName == "sort"
+                        ? $"Sort key `{key.Type.Format()}` is not orderable: {result.Reason}."
+                        : $"{label} `{key.Type.Format()}` is not orderable: {result.Reason}.",
                 selector));
         }
     }
@@ -255,21 +295,20 @@ internal static class OrderabilityAnalyzer
                      node => node is BinaryExpr binary && ExpressionTypes.IsOrderingOperator(binary.Operator)))
         {
             var comparison = (BinaryExpr)site.Node;
-            var left = ExpressionTypes.ResolveBoundType(
-                comparison.Left, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
-            var right = ExpressionTypes.ResolveBoundType(
-                comparison.Right, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
-            if (left is null || right is null || IsScalar(left, analysis) && IsScalar(right, analysis)) continue;
-            diagnostics.Add(Diagnostic(
-                DiagnosticCodes.NonScalarRelationalOperand,
-                $"`{comparison.Operator}` requires scalar operands. `{left.Type.Format()}` and `{right.Type.Format()}` are not a scalar pair.",
-                comparison));
+            if (Refusal(
+                    comparison,
+                    node => ExpressionTypes.ResolveBoundType(
+                        node, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders),
+                    analysis) is { } refusal)
+            {
+                diagnostics.Add(refusal);
+            }
         }
     }
 
     private static bool IsScalar(BoundType type, ModuleAnalysis analysis) =>
         analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn builtIn
-        && !SymbolTable.BuiltInGenericArities.ContainsKey(builtIn.Name)
+        && !ExpressionTypes.IsAggregateBuiltIn(type, analysis)
         && builtIn.Name != "ExternFault";
 
     private static Diagnostic Diagnostic(string code, string message, AstNode node) =>

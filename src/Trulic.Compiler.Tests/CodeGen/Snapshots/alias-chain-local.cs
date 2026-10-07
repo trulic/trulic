@@ -80,6 +80,7 @@ public readonly record struct Public(
     public static implicit operator Mid(Public self) => self.Value;
     public static implicit operator Public(Mid value) => Create(value);
     public static implicit operator Public(Status value) => (Public)(Mid)value;
+    public static implicit operator Status(Public self) => (Status)self.Value;
 
     public bool Equals(Public other) => global::Trulic.Runtime.TrulicEquality.AreEqual(this.Value, other.Value);
 

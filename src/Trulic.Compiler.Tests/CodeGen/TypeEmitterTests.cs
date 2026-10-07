@@ -147,6 +147,22 @@ public class TypeEmitterTests
     }
 
     [Fact]
+    public void AliasOfAnAlias_ConvertsEachWayWithEveryTypeInItsChain()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.T
+            type Mid: Decimal
+            type Outer: Mid
+            """);
+        var outer = module.Declarations.OfType<TypeAliasDecl>().Single(t => t.Name == "Outer");
+
+        var code = TypeEmitter.Emit(outer, chainConversionTypes: ["decimal"]);
+
+        Assert.Contains("public static implicit operator Outer(decimal value) => (Outer)(Mid)value;", code);
+        Assert.Contains("public static implicit operator decimal(Outer self) => (decimal)self.Value;", code);
+    }
+
+    [Fact]
     public void Alias_GeneratesImplicitConversionFromBaseType()
     {
         // The conversion from the base type lets a base-typed literal or

@@ -1,0 +1,32 @@
+module Probe.BareEventHead
+
+// A bare event in a projection verify row takes the event union from the
+// event list it fills (#1116), so each event credits its handler, as the
+// qualified spelling `Ev.A(3)` does.
+
+union Ev {
+  A(N: Integer)
+  B(N: Integer)
+}
+
+shape Ledger {
+  Total: Integer
+}
+
+projection Ledger handles Ev {
+  init {
+    Total: 0,
+  }
+
+  when A(evt) {
+    return state with { Total: state.Total + evt.N };
+  }
+
+  when B(evt) {
+    return state with { Total: state.Total - evt.N };
+  }
+
+  verify "both handlers, spelled bare" {
+    [ A(3), B(1) ] is { Total: 2 }
+  }
+}

@@ -2317,28 +2317,55 @@ public class TaintAnalyzerTests
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
     }
 
-    [Fact]
-    public void MatchBinding_CatchAllBinding_CarriesSubjectTaint_Produces_TRULIC2023()
+    /// <summary>
+    /// A bare name at the top of an arm or a cell is a variant reference and
+    /// binds nothing (§4.7.6, #611). A body that reads the same name reads the
+    /// enclosing parameter, so the parameter's tag reaches the untagged field.
+    /// The union subject is a program that builds and runs; before #674 the
+    /// rule bound <c>Secret</c> to the untagged subject and reported nothing.
+    /// The <c>String</c> subject is the review-e N6 shape, which TRULIC2100 now
+    /// refuses; the tag must not be hidden there either.
+    /// </summary>
+    [Theory]
+    [InlineData("match", "l: Level", "l", "Secret")]
+    [InlineData("table", "l: Level", "l", "Secret")]
+    [InlineData("match", "k: String", "k", "Secret")]
+    [InlineData("table", "k: String", "k", "Secret")]
+    public void ATopLevelBareName_BindsNothing_TheBodyReadsTheTaggedParameter(
+        string site, string subjectParameter, string subject, string name)
     {
-        var diags = AnalyzeModule("""
+        var body = site == "match"
+            ? $$"""
+                return match {{subject}} {
+                  {{name}} => Publick { Value: Secret }
+                  _ => Publick { Value: "" }
+                };
+                """
+            : $$"""
+                return table ({{subject}}) {
+                  ({{name}}) => Publick { Value: Secret }
+                  (_) => Publick { Value: "" }
+                };
+                """;
+        var diags = AnalyzeModule($$"""
             module Test.Taint
 
             tag PII propagates
+
+            union Level {
+              Secret
+              High
+            }
 
             shape Publick {
               Value: String
             }
 
-            pure Launder(email: @PII String): Publick
+            pure Leak(Secret: @PII String, {{subjectParameter}}): Publick
             {
-              return match email {
-                "" => Publick { Value: "empty" }
-                other => Publick { Value: other }
-              };
+              {{body}}
             }
             """);
-        // A catch-all identifier pattern binds the whole subject — its taint
-        // must travel with the binding.
         var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
         Assert.Contains("PII", diag.Message);
         Assert.Contains("Value", diag.Message);

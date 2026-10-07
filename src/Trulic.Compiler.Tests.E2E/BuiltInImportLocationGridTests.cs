@@ -28,7 +28,7 @@ public class BuiltInImportLocationGridTests
     [Fact]
     public void EveryCell_HasItsExactGrammarOrReservationOutcome()
     {
-        Assert.Equal(7, SweepAxes.DeclarationKinds.Count);
+        Assert.Equal(8, SweepAxes.DeclarationKinds.Count);
         Assert.Equal(25, SweepAxes.BuiltInTypeNames.Count);
         Assert.Equal(5, ImportLocations.Length);
 
@@ -82,9 +82,9 @@ public class BuiltInImportLocationGridTests
             reserved++;
         }
 
-        Assert.Equal(875, population);
-        Assert.Equal(140, grammarRefusals.Count);
-        Assert.Equal(735, reserved);
+        Assert.Equal(1000, population);
+        Assert.Equal(160, grammarRefusals.Count);
+        Assert.Equal(840, reserved);
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public class BuiltInImportLocationGridTests
             clean++;
         }
 
-        Assert.Equal(35, clean);
+        Assert.Equal(40, clean);
     }
 
     private static IReadOnlyList<(string Name, string Source)> BuiltInSources(
@@ -158,6 +158,7 @@ public class BuiltInImportLocationGridTests
         "shape" => $"shape {name} {{ Value: String }}",
         "entity" => $"entity {name} {{ Id: Uuid\n  Value: String }}",
         "union" => $"union {name} {{ One\n  Two }}",
+        "enum" => $"enum {name} {{ One\n  Two }}",
         "error" => $"error {name} {{ Bad }}",
         "trait" => $"trait {name} {{ Value: String }}",
         "alias" => $"type {name}: String",
@@ -168,7 +169,7 @@ public class BuiltInImportLocationGridTests
 
     private static string Use(DeclarationKind kind, string name) => kind.Name switch
     {
-        "shape" or "entity" or "union" or "alias" => $"shape Holder {{ Value: {name} }}",
+        "shape" or "entity" or "union" or "enum" or "alias" => $"shape Holder {{ Value: {name} }}",
         "error" => $"pure Keep(value: String): String\n  rejects {name}\n"
             + "  verify \"keeps the value\" { (\"x\") == \"x\" }\n"
             + "{ return value; }",

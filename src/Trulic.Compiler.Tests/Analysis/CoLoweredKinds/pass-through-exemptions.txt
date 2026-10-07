@@ -1,0 +1,35 @@
+# Pass-through half-reached classes: the analyzer classifies SOME members of a
+# class the emitters lower through one case, its rule has nothing to judge in
+# the member it does not classify, and it reaches that member's children
+# through the shared traversal. Read by
+# CoLoweredKindConvergenceTests.EveryAnalyzer_ReachesAWholeCoLoweredKindClass_OrTheBaselineNamesIt
+# (a row the crossing no longer finds is stale and fails), and every row is
+# re-taken as a program by
+# CoLoweredKindConvergenceTests.EveryPassThroughExemption_StillReachesTheUnhandledSibling.
+# A defect is not a pass-through: it goes in half-reached-baseline.txt with
+# the issue that owns it. Edit by hand; UPDATE_GOLDENS=1 does not write this file.
+# Format: analyzer | dispatch method | class | reason
+AliasMixingAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | the arm-body wrapper is reached only through NumericNarrowingAnalyzer's constant test; the rule judges an equality, and the walk enters a match through its arms
+BuiltInConstructorAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | a match is a site only because an arm pattern is no binder site; an arm-body wrapper holds no pattern
+BuiltInConstructorAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | a match is a site only because an arm pattern is no binder site; an if holds no pattern
+BuiltInConstructorAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | the binder visits a table row's patterns, so a path in one is already a site of its own
+BytesConstructorAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | BuiltInHeadedQualifiedNames reads a match only for the scope of its arm patterns; an arm-body wrapper holds no pattern
+BytesConstructorAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | BuiltInHeadedQualifiedNames reads a match only for the scope of its arm patterns; an if holds no pattern
+BytesConstructorAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | the binder visits a table row's patterns, so a path in one is already a site of its own
+ComplexityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | a match is a decision point and an arm-body wrapper is not; the counting walk enters it through EvaluatedChildren
+EntityIdentityAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reached only inside ModuleAnalysis.Build, which the binder needs; the rule reads binder names, never an operator
+ExpressionPositionMatchAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | an if branch parses as an expression, never a block, so only a match arm can hold a non-expression body
+ExpressionPositionMatchAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | a table row result parses as an expression, never a block, so only a match arm can hold a non-expression body
+ForeignVariantPatternAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | the rule judges arm and row patterns; an arm-body wrapper holds none
+ForeignVariantPatternAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | the rule judges arm and row patterns; an if holds none
+GuardCapabilityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | the rule judges a match arm's when guard; an arm-body wrapper has none
+GuardCapabilityAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | the read is the head of a reference; a comparison holds the head as a child
+GuardCapabilityAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | the rule judges a match arm's when guard; an if has none
+GuardCapabilityAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | a table row has no when guard; #880 owns a non-constant cell operand
+OrderabilityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | reached only through NumericNarrowingAnalyzer's constant test; the rule types ordered operands through the binder
+OrderabilityAnalyzer | ManifestEmitter.RootSubjectMembers | IdentifierExpr QualifiedIdentifierExpr | reached only through TransitionRejections' error-union read; the rule types ordered operands through the binder
+ScalarEqualityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | the arm-body wrapper is reached only through the binder's bound type of an operand; the rule judges an equality, and the walk enters a match through its arms
+TraitEqualityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | a match arm binds names and an arm-body wrapper binds none; the walk enters it through AstWalk.Children
+TraitEqualityAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | a match arm binds names and an if binds none; the walk enters it through AstWalk.Children
+TransitionAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | the match rules judge arms and patterns; an arm-body wrapper holds neither
+TransitionAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | the match rules judge arms and patterns; an if holds neither

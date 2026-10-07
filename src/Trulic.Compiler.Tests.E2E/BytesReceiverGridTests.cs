@@ -513,8 +513,17 @@ public sealed class BytesReceiverGridTests
     /// fixture does not parse" is satisfied by any typo, and three cells passed
     /// on one.
     /// </param>
+    /// <param name="Refusal">
+    /// For a <c>not-a-byte-string</c> cell that analysis refuses: the one
+    /// diagnostic, code and whole message. TRULIC2122 when the receiver's own
+    /// type carries no such member; TRULIC2115 when it carries the member and
+    /// the typed result is no <c>Bytes</c> (<c>"ab".take(1)</c> is a
+    /// <c>String</c>, #1084). Null for a cell analysis passes and the host
+    /// refuses.
+    /// </param>
     private sealed record ReceiverKind(
-        string Classification, string Reason, string Fixture, string StopsAt = "");
+        string Classification, string Reason, string Fixture, string StopsAt = "",
+        (string Code, string Message)? Refusal = null);
 
     /// <summary>
     /// Every expression kind the emitter lowers, classified as a receiver of a
@@ -670,7 +679,8 @@ public sealed class BytesReceiverGridTests
                 """),
             ["ListExpr"] = new("not-a-byte-string",
                 "a list literal is target-typed into a `Bytes` SLOT, and a receiver position "
-                + "gives it no target, so the receiver is a list.",
+                + "gives it no target, so the receiver is a list. The `List<Byte>` result fills "
+                + "no `Bytes` slot (#1143).",
                 """
                 module Probe.KindList
 
@@ -679,7 +689,11 @@ public sealed class BytesReceiverGridTests
                 {
                   return [0x00, 0xff].take(1);
                 }
-                """),
+                """,
+                Refusal: (DiagnosticCodes.ScalarSlotTypeMismatch,
+                    "a value of type `List<Byte>` cannot fill the `Bytes` slot required here: a value of "
+                    + "type `List<Byte>` is not a `Bytes`, and this language defines no conversion "
+                    + "between them.")),
             ["SomeExpr"] = new("not-a-byte-string",
                 "an `Option` around a byte string is an `Option`, and the members it carries "
                 + "are the option's; the payload reaches this rule through an arm binding.",
@@ -691,7 +705,12 @@ public sealed class BytesReceiverGridTests
                 {
                   return Some(d).take(1);
                 }
-                """),
+                """,
+                // `Some(d)` is an `Option<Bytes>` (#1131), so the receiver rule
+                // answers for it.
+                Refusal: (DiagnosticCodes.IntrinsicMemberReceiver,
+                    "'take' is not a member of 'Option'. 'Option' carries no intrinsic member; every "
+                    + "value carries 'text'.")),
             ["NoneExpr"] = new("not-a-byte-string",
                 "an empty `Option`, whatever the slot around it declares; the same reason its "
                 + "`Some` sibling carries none of a byte string's members.",
@@ -732,7 +751,10 @@ public sealed class BytesReceiverGridTests
                 {
                   return "ab".take(1);
                 }
-                """),
+                """,
+                Refusal: (DiagnosticCodes.ScalarSlotTypeMismatch,
+                    "a `String` cannot fill the `Bytes` slot required here: a `String` is not a "
+                    + "`Bytes`, and this language defines no conversion between them.")),
             ["RoundedDivisionExpr"] = new("not-a-byte-string",
                 "a rounded division answers a `Decimal`, so the receiver is a number. Spelled "
                 + "`a / b rounded HalfUp to n`, as `ExpressionKindTypingConvergenceTests.Kinds` "
@@ -961,18 +983,22 @@ public sealed class BytesReceiverGridTests
             return;
         }
 
-        // A receiver that is not a byte string, and whose OWN type refuses the
-        // member, is TRULIC2122's (#810). That refusal answers this cell in
-        // full: the byte-string rule stayed silent, asserted above, and the
-        // receiver never reaches the host for the delta below to read.
-        if (cell.Classification == "not-a-byte-string"
-            && errors.Any(d => d.Code == DiagnosticCodes.IntrinsicMemberReceiver))
+        // A receiver that is not a byte string is refused in analysis when its
+        // own type answers the member: TRULIC2122 or TRULIC2115, named per
+        // cell with the whole message. That refusal answers the cell in full:
+        // the byte-string rule stayed silent, asserted above, and the receiver
+        // never reaches the host for the delta below to read.
+        if (cell.Classification == "not-a-byte-string" && cell.Refusal is { } expected)
         {
-            var refusal = Assert.Single(errors);
-            Assert.Equal(DiagnosticCodes.IntrinsicMemberReceiver, refusal.Code);
+            var only = Assert.Single(errors);
+            Assert.True((only.Code, only.Message) == expected,
+                $"'{kind}' expects {expected.Code} \"{expected.Message}\" and analysis gives "
+                + $"{only.Code} \"{only.Message}\".");
             return;
         }
-
+        Assert.True(errors.Count == 0,
+            $"'{kind}' names no refusal and analysis gives: "
+            + string.Join("; ", errors.Select(d => $"{d.Code} \"{d.Message}\"")));
         Assert.Empty(errors);
 
         // The two remaining classifications differ in WHAT the host refuses,
@@ -1026,14 +1052,8 @@ public sealed class BytesReceiverGridTests
         "parameter", "let", "field", "call-result", "alias-chain", "check-clause",
         "lambda-parameter", "index", "let-over-index", "field-over-index", "if-result",
         "match-result", "table-result", "with-result", "qualified-name",
-    ];
-
-    /// <summary>The provenance roots the binder does not type. Baselined, not
-    /// accepted: each cell asserts the emitted C# does NOT compile, so closing
-    /// #810 for a form turns its cell red and moves it to the list above.
-    /// </summary>
-    public static readonly string[] UntypedProvenances =
-    [
+        // A `Some(x)` arm over a subject the binder types, a field here
+        // (#1103).
         "arm-binding",
     ];
 
@@ -1049,27 +1069,18 @@ public sealed class BytesReceiverGridTests
         return data;
     }
 
-    public static TheoryData<string> UntypedProvenanceCells()
-    {
-        var data = new TheoryData<string>();
-        foreach (var name in UntypedProvenances) data.Add(name);
-        return data;
-    }
-
     /// <summary>
-    /// Both halves of the axis, and nothing between them: every form this grid
-    /// names has a fixture, and a form named twice would be classified twice.
-    /// A provenance added to either list with no fixture fails here rather
-    /// than passing silently in whichever half it was put.
+    /// The whole axis: every form this grid names has a fixture, and a form
+    /// named twice would be classified twice. A provenance added with no
+    /// fixture fails here rather than passing silently.
     /// </summary>
     [Fact]
     public void TheProvenanceAxis_ClassifiesEveryFormItCarries()
     {
-        var all = TypedProvenances.Concat(UntypedProvenances).ToList();
+        var all = TypedProvenances.ToList();
 
         Assert.Equal(all.Count, all.Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(15, TypedProvenances.Length);
-        Assert.Single(UntypedProvenances);
+        Assert.Equal(16, TypedProvenances.Length);
         foreach (var provenance in all) Assert.NotNull(ProvenanceFixture(provenance));
     }
 
@@ -1083,22 +1094,6 @@ public sealed class BytesReceiverGridTests
             SemanticAnalyzer.Analyze([module]).Diagnostics,
             d => d.Severity == DiagnosticSeverity.Error);
         CompileOrFail(module, $"A `{provenance}` receiver's member does not compile");
-    }
-
-    [Theory]
-    [MemberData(nameof(UntypedProvenanceCells))]
-    public void AReceiverTheBinderDoesNotType_IsBaselinedAgainstItsOwnIssue(string provenance)
-    {
-        var module = TrulicParser.Parse(ProvenanceFixture(provenance));
-        var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;
-
-        Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        Assert.DoesNotContain(
-            diagnostics, d => d.Code == DiagnosticCodes.BytesMemberReceiver);
-        Assert.False(
-            Compiles(module),
-            $"A `{provenance}` receiver now compiles. Issue #{EmitterFallthroughIssue} is "
-            + "closed for this form: move it to `TypedProvenances`.");
     }
 
     /// <summary>One module per provenance, each spelling a member of a byte

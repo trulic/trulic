@@ -1,9 +1,9 @@
 module Probe
 
-// A map's ELEMENT is an entry, so the element test binds and runs over one. A
-// receiver-typed rule that reads the member name alone cannot separate this
-// from `m.contains(key)`, which the host refuses, so it admits both and the
-// host keeps the second — `probes/979-map-contains-passes-check` is that half.
+// A map's ELEMENT is an entry, and the host binds the element test over one.
+// No Trulic type names an entry, so a map does not carry `contains` and
+// TRULIC2122 refuses this call; `probes/979-map-contains-passes-check` is the
+// key half.
 //
 // The entry comes from a map lambda, which is the only place one is spelled.
 

@@ -1562,6 +1562,7 @@ public static class TransitionAnalyzer
             && _moduleLookup.TryGetValue(owner, out var module)
             && module.Declarations.FirstOrDefault(d =>
                 (d is UnionDecl u && string.Equals(u.Name, name, StringComparison.Ordinal))
+                || (d is EnumDecl en && string.Equals(en.Name, name, StringComparison.Ordinal))
                 || (d is ErrorDecl e && string.Equals(e.Name, name, StringComparison.Ordinal)))
                 is { } declaration)
         {
@@ -2060,6 +2061,8 @@ public static class TransitionAnalyzer
         public SubjectDomain? Resolve(string declaredTypeName) =>
             DomainOfDeclaredType(declaredTypeName, subject: null, symbols);
 
+        public SubjectDomain? ResolvePosition(TypeRef declaredType) => Resolve(declaredType.Name);
+
         public PatternSubjectIdentity IdentityOf(SubjectDomain subject) =>
             new(subject.VariantNames is not null,
                 subject.UnionName,
@@ -2496,7 +2499,7 @@ public static class TransitionAnalyzer
             case BoundTypeIdentity.Declared declared:
             {
                 var declaration = analysis.DeclarationOf(resolved.Base)?.Declaration;
-                if (declaration is UnionDecl or ErrorDecl)
+                if (declaration is UnionDecl or EnumDecl or ErrorDecl)
                 {
                     var domain = BoundVariantDomain(declared.Name, declared.ModuleName, symbols);
                     return domain is null
@@ -2905,7 +2908,7 @@ public static class TransitionAnalyzer
         IReadOnlyDictionary<string, string> binderScope)
     {
         var node = Binding.ExpressionTypes.PeelValueAccess(subject, binderScope, analysis);
-        return Binding.ExpressionTypes.ResolveDeclaredType(node, binderScope, analysis);
+        return Binding.ExpressionTypes.TypeNameOf(node, binderScope, analysis);
     }
 
     /// <summary>
@@ -3039,9 +3042,12 @@ public static class TransitionAnalyzer
         // Naming them individually would be better and is deliberately not done
         // here — the rendered text is snapshot-locked, and moving those goldens
         // is not worth it for wording.
-        var reason = IsWildcard(match.Arms[closingIndex].Pattern)
-            ? $"arm {closingIndex + 1} is a wildcard (_) that matches all values"
-            : $"arms 1-{closingIndex + 1} already cover both Boolean values (true and false)";
+        var reason = match.Arms[closingIndex].Pattern switch
+        {
+            var pattern when IsWildcard(pattern) => $"arm {closingIndex + 1} is a wildcard (_) that matches all values",
+            SomeExpr or NoneExpr => $"arms 1-{closingIndex + 1} already cover every Option value",
+            _ => $"arms 1-{closingIndex + 1} already cover both Boolean values (true and false)",
+        };
 
         for (var i = closingIndex + 1; i < match.Arms.Count; i++)
         {

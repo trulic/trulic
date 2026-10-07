@@ -92,11 +92,9 @@ internal static class UfcsRewriter
     private static VariantDomainIndex? _variantDomains;
 
     /// <summary>
-    /// What each spellable module prefix BINDS in this module.
-    /// A qualified pattern may be re-rooted only when its prefix binds the
-    /// module that DECLARED the subject's union; anything else names something
-    /// this module cannot legally see and is left exactly as written, so the
-    /// emitted C# still refuses it (see <see cref="QualifierNamesOwner"/>).
+    /// What each spellable module prefix BINDS in this module. A qualified
+    /// pattern head is judged by <see cref="QualifierNamesOwner"/>, which asks
+    /// the binder rather than this map.
     /// </summary>
     [ThreadStatic]
     private static ImportBindings? _importBindings;
@@ -132,6 +130,17 @@ internal static class UfcsRewriter
 
     [ThreadStatic]
     private static ModuleAnalysis? _moduleAnalysis;
+
+    /// <summary>
+    /// The union each bare variant value takes from its slot, keyed by the
+    /// location of the variant name (<see cref="TypeChecker.BareVariantValues"/>).
+    /// The rewrite qualifies each one as the author could have: <c>Nothing</c>
+    /// becomes <c>Holder.Nothing</c>. The code-gen path resolves it here; the
+    /// analysis path passes it in, so every later analyzer reads the qualified
+    /// spelling and answers as it does for that spelling.
+    /// </summary>
+    [ThreadStatic]
+    private static IReadOnlyDictionary<SourceLocation, BareVariantValue>? _bareVariantValues;
 
     /// <summary>
     /// Constrained type aliases visible to the module, mapped to their declared
@@ -257,6 +266,17 @@ internal static class UfcsRewriter
     /// already built rather than a second one built the same way.</summary>
     [ThreadStatic]
     private static string? _rewrittenModuleName;
+
+    /// <summary>The value names in scope where a pattern is qualified. A C#
+    /// name lookup finds a local or a parameter before a type, so a union that
+    /// shares a value's name is emitted by its global name there (#1127).</summary>
+    [ThreadStatic]
+    private static IReadOnlyDictionary<string, TypeRef>? _patternValueNames;
+
+    /// <summary>The bare payload names that name a variant, from
+    /// <see cref="Binding.BarePayloadVariants"/>, keyed by location.</summary>
+    [ThreadStatic]
+    private static IReadOnlyDictionary<SourceLocation, VariantDomain>? _barePayloadVariants;
 
     /// <summary>
     /// Shape field names that an unqualified identifier inside the current
@@ -397,8 +417,14 @@ internal static class UfcsRewriter
         IReadOnlyDictionary<(string Alias, string Function), string>? aliasQualifiedFunctionClasses = null,
         IReadOnlyDictionary<string, string>? declaringNamespaces = null,
         bool csharpEmission = false,
-        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null)
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null,
+        IReadOnlyDictionary<SourceLocation, BareVariantValue>? bareVariantValues = null)
     {
+        // Resolved before this rewrite's thread state is set: the resolution
+        // runs the analysis rewrite itself. The analysis path passes its own.
+        _bareVariantValues = bareVariantValues ?? (symbols is null
+            ? TypeChecker.BareVariantValues(module, allModules, moduleLookup, calleeEmits)
+            : null);
         _importedFunctionClasses = importedFunctionClasses;
         _aliasQualifiedFunctionClasses = aliasQualifiedFunctionClasses;
         _declaringNamespaces = declaringNamespaces;
@@ -432,6 +458,8 @@ internal static class UfcsRewriter
             _localFunctionNames = null;
             _qualifyLocalCalls = false;
             _moduleAnalysis = null;
+            _bareVariantValues = null;
+            _barePayloadVariants = null;
         }
     }
 
@@ -448,6 +476,8 @@ internal static class UfcsRewriter
         if (!analysisModules.Any(candidate => ReferenceEquals(candidate, module)))
             analysisModules.Insert(0, module);
         _moduleAnalysis = ModuleAnalysis.Build(module, analysisModules);
+        _barePayloadVariants = Binding.BarePayloadVariants.Collect(
+            module, _moduleAnalysis, moduleLookup ?? BuildModuleLookup(analysisModules));
 
         // Every function this module can CALL, whatever its kind — one
         // derivation, two questions.
@@ -1105,8 +1135,9 @@ internal static class UfcsRewriter
     /// the transition subject, so the rewrite roots it on <c>self</c>. The head
     /// must be a field that the walk has not shadowed, and the path must not be
     /// the Color Color static reading: <c>Phase.Open</c> over <c>Phase: Phase</c>
-    /// names a variant (docs/language-reference.md, "Qualified names").
-    /// <see cref="Binding.ValueHeadedQualifiedNames.IsColorColorVariant(IReadOnlyList{string}, string?, ModuleAnalysis)"/>
+    /// names a variant, and <c>Bytes.Empty</c> over <c>Bytes: Bytes</c> the
+    /// built-in value (docs/language-reference.md, "Qualified names").
+    /// <see cref="Binding.ValueHeadedQualifiedNames.KeepsTheStaticReading(IReadOnlyList{string}, TypeRef?, ModuleAnalysis)"/>
     /// owns that rule for the binder and the emitter.
     /// </summary>
     private static bool RootsOnTransitionField(
@@ -1114,8 +1145,8 @@ internal static class UfcsRewriter
         _transitionFieldRefs is not null
         && _transitionFieldRefs.Contains(parts[0])
         && !(_moduleAnalysis is not null
-            && Binding.ValueHeadedQualifiedNames.IsColorColorVariant(
-                parts, scope.TryGetValue(parts[0], out var type) ? type.Name : null, _moduleAnalysis));
+            && Binding.ValueHeadedQualifiedNames.KeepsTheStaticReading(
+                parts, scope.TryGetValue(parts[0], out var type) ? type : null, _moduleAnalysis));
 
     private static TransitionArrow RewriteTransitionArrow(
         TransitionArrow arrow,
@@ -1363,6 +1394,18 @@ internal static class UfcsRewriter
                 return path;
             }
 
+            case IdentifierExpr bareVariant when BareVariantUnion(bareVariant) is { } bareUnion:
+                return new QualifiedIdentifierExpr(
+                    [EmittedUnionName(bareUnion.Name, bareUnion.DeclaringModule), bareVariant.Name],
+                    bareVariant.Location) { End = bareVariant.End };
+
+            // A Color Color variant under a value of its union's name: C# reads
+            // the head as the value, so the union is named by its global name.
+            case QualifiedIdentifierExpr colorColor
+                when ColorColorVariantOwner(colorColor.Parts, scope) is { } owner:
+                return new QualifiedIdentifierExpr(
+                    [owner, .. colorColor.Parts.Skip(1)], colorColor.Location) { End = colorColor.End };
+
             case QualifiedIdentifierExpr aliasVariant
                 when AliasVariantValue(aliasVariant.Parts, scope) is { } domain:
                 return new QualifiedIdentifierExpr(
@@ -1391,7 +1434,7 @@ internal static class UfcsRewriter
                     .ToList();
 
                 if (target is MemberAccessExpr memberAccess &&
-                    TryRewriteUfcsCall(memberAccess, arguments, scope, functionsByName, typeFieldsByName, out var rewrittenCall))
+                    TryRewriteUfcsCall(call, memberAccess, arguments, scope, functionsByName, typeFieldsByName, out var rewrittenCall))
                 {
                     return rewrittenCall is CallExpr ufcsCall ? QualifyCrossModuleCall(ufcsCall, scope) : rewrittenCall;
                 }
@@ -1428,11 +1471,22 @@ internal static class UfcsRewriter
                     // class has no name for (CS0103). The member-access spelling
                     // never had this hole: its receiver arrives already
                     // rewritten.
-                    AstNode receiver = new IdentifierExpr(qualifiedTarget.Parts[0], qualifiedTarget.Location);
-                    for (var i = 1; i < qualifiedTarget.Parts.Count - 1; i++)
-                        receiver = new MemberAccessExpr(receiver, qualifiedTarget.Parts[i], qualifiedTarget.Location);
+                    // A receiver rooted at a declared example, bare or through an
+                    // import qualifier (`L.Holder.Sample.Name`), stays one dotted
+                    // path: its head names a type, not a value (#1138).
+                    var prefix = qualifiedTarget.Parts.Take(qualifiedTarget.Parts.Count - 1).ToList();
+                    AstNode receiver = !scope.ContainsKey(prefix[0])
+                                       && _moduleAnalysis?.ExampleRoot(prefix) is not null
+                        ? new QualifiedIdentifierExpr(prefix, qualifiedTarget.Location)
+                        : new IdentifierExpr(qualifiedTarget.Parts[0], qualifiedTarget.Location);
+                    if (receiver is IdentifierExpr)
+                    {
+                        for (var i = 1; i < qualifiedTarget.Parts.Count - 1; i++)
+                            receiver = new MemberAccessExpr(receiver, qualifiedTarget.Parts[i], qualifiedTarget.Location);
+                    }
 
                     if (TryRewriteUfcsCall(
+                            call,
                             new MemberAccessExpr(receiver, qualifiedTarget.Parts[^1], qualifiedTarget.Location),
                             arguments, scope, functionsByName, typeFieldsByName, out var qualifiedUfcs))
                     {
@@ -1537,6 +1591,7 @@ internal static class UfcsRewriter
                     : legacySubject
                         ? ResolveVariantDomain(subjectType, subjectAlias)
                         : null;
+                var outerPatternValueNames = _patternValueNames;
                 var arms = match.Arms
                     .Select(arm =>
                     {
@@ -1554,18 +1609,26 @@ internal static class UfcsRewriter
                         // { … }`, #602). An unresolvable
                         // binding is bound to the opaque sentinel, never left
                         // bound to an outer (shadowed) type.
-                        var armScope = ArmScope(scope, arm.Pattern, domain);
+                        var subjectBound = subjectBoundType
+                            ?? (subjectType is { } typed ? _moduleAnalysis?.BindType(typed) : null);
+                        var pattern = NameBarePayloadVariants(arm.Pattern);
+                        var armScope = ArmScope(scope, pattern, domain, subjectType);
                         try
                         {
+                            _patternValueNames = scope;
+                            var qualifiedPattern = QualifyPayloadPattern(
+                                QualifyVariantPattern(pattern, domain), domain, subjectBound);
+                            _patternValueNames = outerPatternValueNames;
                             return arm with
                             {
-                                Pattern = QualifyVariantPattern(arm.Pattern, domain),
+                                Pattern = qualifiedPattern,
                                 Guard = arm.Guard is null ? null : RewriteExpr(arm.Guard, armScope, functionsByName, typeFieldsByName),
                                 Body = RewriteExpr(arm.Body, armScope, functionsByName, typeFieldsByName),
                             };
                         }
                         finally
                         {
+                            _patternValueNames = outerPatternValueNames;
                             RestoreShadowedTransitionFields(shadowed);
                         }
                     })
@@ -1585,7 +1648,16 @@ internal static class UfcsRewriter
                           && ResolvesToBoolean(subjectType, subjectAlias.Entry),
                     Subject = MaybeUnwrapMatchSubject(
                         match, subject, subjectType, subjectAlias.Entry,
-                        subjectResolution?.AliasHops, domain, arms),
+                        subjectResolution?.AliasHops, domain, arms,
+                        optionAliasHops: subjectResolution is
+                        {
+                            AliasHops: > 0 and var optionHops,
+                            Base.Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
+                        }
+                            ? optionHops
+                            : subjectAlias.Entry is { UltimateBase.Name: "Option" } optionEntry
+                                ? optionEntry.Depth
+                                : 0),
                     Arms = arms,
                 };
             }
@@ -1599,12 +1671,14 @@ internal static class UfcsRewriter
                 // it renames (#620), exactly as a match subject does. The
                 // column's own `.Value` unwrap is already unconditional in
                 // RewriteTableInputVar, so only the qualification was missing.
-                var columns = table.InputVars
-                    .Select(v =>
-                    {
-                        var t = TryResolveExprType(v, scope, functionsByName, typeFieldsByName);
-                        return ResolveVariantDomain(t, SubjectAliasEntry(t));
-                    })
+                var columnTypes = table.InputVars
+                    .Select(v => TryResolveExprType(v, scope, functionsByName, typeFieldsByName))
+                    .ToList();
+                var columns = columnTypes
+                    .Select(t => ResolveVariantDomain(t, SubjectAliasEntry(t)))
+                    .ToList();
+                var columnBounds = columnTypes
+                    .Select(t => t is null ? null : _moduleAnalysis?.BindType(t))
                     .ToList();
                 return table with
                 {
@@ -1625,20 +1699,36 @@ internal static class UfcsRewriter
                             // domain (#664) — folded left-to-right so a name
                             // repeated across columns takes its LAST column's
                             // type, matching the emitted single-tuple pattern.
+                            var rowPatterns = row.Patterns
+                                .Select((p, i) => i < columns.Count
+                                    ? NameBarePayloadVariants(p)
+                                    : p)
+                                .ToList();
                             var rowScope = scope;
-                            for (var i = 0; i < row.Patterns.Count; i++)
+                            for (var i = 0; i < rowPatterns.Count; i++)
                                 rowScope = ArmScope(
-                                    rowScope, row.Patterns[i], i < columns.Count ? columns[i] : null);
+                                    rowScope, rowPatterns[i], i < columns.Count ? columns[i] : null);
                             try
                             {
                                 return row with
                                 {
-                                    Patterns = row.Patterns
+                                    Patterns = rowPatterns
                                         .Select((p, i) =>
                                         {
-                                            var qualified = i < columns.Count
-                                                ? QualifyVariantPattern(p, columns[i])
-                                                : p;
+                                            var outer = _patternValueNames;
+                                            _patternValueNames = scope;
+                                            AstNode qualified;
+                                            try
+                                            {
+                                                qualified = i < columns.Count
+                                                    ? QualifyPayloadPattern(
+                                                        QualifyVariantPattern(p, columns[i]), columns[i], columnBounds[i])
+                                                    : p;
+                                            }
+                                            finally
+                                            {
+                                                _patternValueNames = outer;
+                                            }
                                             return ReferenceEquals(qualified, p)
                                                 ? RewriteExpr(p, rowScope, functionsByName, typeFieldsByName)
                                                 : qualified;
@@ -1660,9 +1750,16 @@ internal static class UfcsRewriter
             case ConstructExpr construct:
                 var typeParts = construct.Type.Name.Split('.');
                 var aliasVariantDomain = AliasVariantValue(typeParts, scope);
+                var bareConstructUnion = BareVariantUnion(construct);
                 return construct with
                 {
-                    Type = aliasVariantDomain is null
+                    Type = bareConstructUnion is not null
+                        ? construct.Type with
+                        {
+                            Name = $"{EmittedUnionName(bareConstructUnion.Name, bareConstructUnion.DeclaringModule)}"
+                                + $".Variants.{construct.Type.Name}",
+                        }
+                        : aliasVariantDomain is null
                         ? construct.Type
                         : construct.Type with
                         {
@@ -1803,9 +1900,10 @@ internal static class UfcsRewriter
     /// that is the vocabulary this rewrite works in and because the declared
     /// name is what a match must resolve: an element typed
     /// <c>type Level: Status</c> resolves to <c>Status</c> through the alias
-    /// chain in the one place that already does it (#620). The receiver must be
-    /// a one-argument generic; a <c>Map</c> hands its lambda a pair rather than
-    /// an element, so it declines rather than guess.</para>
+    /// chain in the one place that already does it (#620). The binder's
+    /// <see cref="IntrinsicCallSignatures.ResolveCollectionReceiver"/> gives
+    /// it, so a <c>Map</c> hands an entry and a <c>String</c> a
+    /// <c>String</c> here as in analysis.</para>
     /// </remarks>
     private static (int Index, IReadOnlyList<TypeRef> Parameters) CallbackParameterTypes(
         CallExpr call,
@@ -1815,15 +1913,29 @@ internal static class UfcsRewriter
     {
         var none = (-1, (IReadOnlyList<TypeRef>)Array.Empty<TypeRef>());
 
-        if (call.Target is not MemberAccessExpr member) return none;
+        // A receiver rooted in a value and one on a declaration's path are the
+        // same member path to the binder (#1036), so both type the callback.
+        if (_moduleAnalysis is null
+            || ExpressionTypes.ResolveMemberPath(
+                    call.Target,
+                    scope.ToDictionary(pair => pair.Key, pair => ExpressionTypes.ScopeName(pair.Value, _moduleAnalysis!), StringComparer.Ordinal),
+                    scope,
+                    _moduleAnalysis) is not { } member)
+            return none;
         if (IntrinsicCallSignatures.CollectionOperation(member.MemberName) is not { } contract)
             return none;
         if (!IntrinsicCallSignatures.Accepts(contract, call.Arguments.Count)) return none;
         if (contract.CallbackKind == CollectionCallbackKind.None) return none;
 
-        var receiver = TryResolveExprType(member.Object, scope, functionsByName, typeFieldsByName);
-        if (receiver is not { TypeArgs.Count: 1 }) return none;
-        var element = receiver.TypeArgs[0];
+        // The element is the binder's (#1103): a list's element, a map's
+        // entry and a string's one-code-point `String`, from the one owner
+        // that types a callback parameter for analysis too.
+        if (_moduleAnalysis is null
+            || ResolveOwnedType(member.Object, scope).Type is not { } receiver
+            || IntrinsicCallSignatures.ResolveCollectionReceiver(contract, receiver, _moduleAnalysis)
+                is not { Element: { } boundElement })
+            return none;
+        var element = boundElement.Type;
 
         return contract.CallbackKind switch
         {
@@ -1847,6 +1959,7 @@ internal static class UfcsRewriter
     }
 
     private static bool TryRewriteUfcsCall(
+        CallExpr written,
         MemberAccessExpr memberAccess,
         List<AstNode> arguments,
         Dictionary<string, TypeRef> scope,
@@ -1888,7 +2001,13 @@ internal static class UfcsRewriter
 
         var rewrittenArguments = new List<AstNode>(arguments.Count + 1) { memberAccess.Object };
         rewrittenArguments.AddRange(arguments);
-        rewritten = new CallExpr(new IdentifierExpr(function.Name, memberAccess.Location), rewrittenArguments, memberAccess.Location);
+        // The lowered call keeps the written call's span. Every call in a chain
+        // starts where the chain starts, so the end is what tells two of them
+        // apart for a consumer that keys a site on its span.
+        rewritten = new CallExpr(new IdentifierExpr(function.Name, memberAccess.Location), rewrittenArguments, written.Location)
+        {
+            End = written.End,
+        };
         return true;
     }
 
@@ -1900,8 +2019,8 @@ internal static class UfcsRewriter
     {
         if (_moduleAnalysis is null) return default;
         var namedScope = scope.ToDictionary(
-            pair => pair.Key, pair => pair.Value.Name, StringComparer.Ordinal);
-        if (!ExpressionTypes.OwnsBoundResult(expr, namedScope)) return default;
+            pair => pair.Key, pair => ExpressionTypes.ScopeName(pair.Value, _moduleAnalysis), StringComparer.Ordinal);
+        if (!ExpressionTypes.OwnsBoundResult(expr, namedScope, _moduleAnalysis)) return default;
         return ResolveOwnedType(expr, scope) with { IsAuthoritative = true };
     }
 
@@ -1911,7 +2030,7 @@ internal static class UfcsRewriter
     {
         if (_moduleAnalysis is null) return default;
         var namedScope = scope.ToDictionary(
-            pair => pair.Key, pair => pair.Value.Name, StringComparer.Ordinal);
+            pair => pair.Key, pair => ExpressionTypes.ScopeName(pair.Value, _moduleAnalysis), StringComparer.Ordinal);
         var boundTypes = new Dictionary<string, BoundType>(StringComparer.Ordinal);
         foreach (var pair in scope)
             if (_moduleAnalysis.BindType(pair.Value) is { } bound)
@@ -2174,6 +2293,13 @@ internal static class UfcsRewriter
         if (objectType is null)
             return null;
 
+        // A map's entry (#1103), asked of the bound type before any field
+        // index, so a module's own `Entry` cannot answer for it.
+        if (_moduleAnalysis?.BindType(objectType) is { } boundObject
+            && _moduleAnalysis.ResolveBaseType(boundObject)?.Base is { } objectBase
+            && MapEntry.FieldOf(objectBase, memberName) is { } entryField)
+            return entryField.Type;
+
         if (_fieldsByTypeRef is not null
             && _fieldsByTypeRef.TryGetValue(objectType, out var ownFields))
         {
@@ -2238,7 +2364,15 @@ internal static class UfcsRewriter
             current = bound;
             next = 1;
         }
-        else if (_exampleTypes is not null
+        else if (_moduleAnalysis?.ExampleRoot(path.Parts) is { } exampleRoot)
+        {
+            current = exampleRoot.Type;
+            next = exampleRoot.Length;
+        }
+        // `ExampleRoot` owns the root, and its decline stands. The name-keyed
+        // table answers only where no analysis was built.
+        else if (_moduleAnalysis is null
+            && _exampleTypes is not null
             && _exampleTypes.TryGetValue($"{path.Parts[0]}.{path.Parts[1]}", out var exampleType))
         {
             current = exampleType;
@@ -2445,6 +2579,28 @@ internal static class UfcsRewriter
         return TypeRef.Simple(union);
     }
 
+    /// <summary>The global C# name of the union a Color Color path names a
+    /// variant of (<see cref="Binding.ValueHeadedQualifiedNames.IsColorColorVariant"/>),
+    /// on the C# path only; null otherwise.</summary>
+    private static string? ColorColorVariantOwner(
+        IReadOnlyList<string> parts, Dictionary<string, TypeRef> scope)
+    {
+        if (!_csharpEmissionPath
+            || _moduleAnalysis is null
+            || parts.Count < 2
+            || !scope.TryGetValue(parts[0], out var headType)
+            // A value of the union's own type: C# reads the name as the type too.
+            || headType.Name == parts[0]
+            || !Binding.ValueHeadedQualifiedNames.IsColorColorVariant(parts, headType, _moduleAnalysis)
+            || _variantDomains?.DomainOf(parts[0]) is not { DeclaringModule: { } declaringModule }
+            || _declaringNamespaces is null
+            || !_declaringNamespaces.TryGetValue(declaringModule, out var declaringNamespace))
+        {
+            return null;
+        }
+        return $"global::{declaringNamespace}.{parts[0]}";
+    }
+
     private static VariantSubjectDomain? AliasVariantValue(
         IReadOnlyList<string> parts,
         Dictionary<string, TypeRef> scope)
@@ -2487,32 +2643,29 @@ internal static class UfcsRewriter
         var variants = domain.Variants;
         var declaringModule = domain.DeclaringModule;
         var emittedUnion = EmittedUnionName(unionName, declaringModule);
+        // An enum member is a C# constant, `Enum.Member` (#353): there is no
+        // `Variants` holder to route through, and the two-segment spelling is
+        // what a `switch` constant pattern takes.
+        var isEnum = domain.Owner?.IsEnum == true;
         if (pattern is IdentifierExpr id && id.Name != "_" && variants.Contains(id.Name))
-            return new QualifiedIdentifierExpr([emittedUnion, "Variants", id.Name], id.Location);
-        // Only the segment immediately BEFORE the variant names its owner, and
-        // it must be the subject's own union — a pattern naming some other type
-        // is a semantic error (TRULIC2098) that must surface as such, not be
-        // silently re-rooted under the wrong Variants holder. Anything further
-        // left is an import alias or a module path (`L.Ev.Stopped`,
-        // `Alpha.Lib.Ev.Stopped`): Trulic-level names with no C# counterpart,
-        // which the emitter spliced verbatim into a type pattern (CS0103). They
-        // are dropped after the binder confirms the owner. The emitted owner is
-        // then qualified to its resolved namespace. This is the owner rule the
-        // named-record branch below applies too.
-        //
-        // The prefix must itself name a module this one can SEE — its own name,
-        // an imported module path, or an import alias. Accepting any prefix
-        // would re-root `Gamma.Other.Ev.Started`, naming a union of a module
-        // that was never imported, onto the subject's own `Ev`: the emitted C#
-        // would then compile clean and match `Beta.Main.Ev.Started`, silently
-        // answering a question the source did not ask.
-        // `Union.Variants.Variant` is left alone: its owner segment is
-        // `Variants`, never a union name, so the rewrite stays idempotent.
+            return isEnum
+                ? new QualifiedIdentifierExpr([emittedUnion, id.Name], id.Location)
+                : new QualifiedIdentifierExpr([emittedUnion, "Variants", id.Name], id.Location);
+        // A qualified head is re-rooted only when its qualifier names the
+        // subject's union DECLARATION in this module (`QualifierNamesOwner`):
+        // the owner segment, a type alias of it, or either under a visible
+        // module prefix (`L.Ev.Stopped`, `Alpha.Lib.Ev.Stopped`). The prefix is
+        // a Trulic-level name with no C# counterpart, so it is dropped and the
+        // emitted owner is qualified to its resolved namespace. Any other
+        // qualifier is a different union, or nothing, and stays verbatim.
+        // `Union.Variants.Variant` is left alone, so the rewrite is idempotent.
         if (pattern is QualifiedIdentifierExpr { Parts.Count: >= 2 } qid
-            && qid.Parts[^2] == unionName
+            && qid.Parts[^2] != "Variants"
             && variants.Contains(qid.Parts[^1])
             && QualifierNamesOwner(qid, unionName, declaringModule))
-            return new QualifiedIdentifierExpr([emittedUnion, "Variants", qid.Parts[^1]], qid.Location);
+            return isEnum
+                ? new QualifiedIdentifierExpr([emittedUnion, qid.Parts[^1]], qid.Location)
+                : new QualifiedIdentifierExpr([emittedUnion, "Variants", qid.Parts[^1]], qid.Location);
         // Named-record destructuring pattern `Variant { … }` / `Union.Variant { … }`
         // (ADR-0013): qualify the construct type to the backing record
         // `Union.Variants.Variant` so it emits as a C# property pattern. The
@@ -2526,7 +2679,7 @@ internal static class UfcsRewriter
             var parts = ctor.Type.Name.Split('.');
             var variant = parts[^1];
             var ownerMatches = parts.Length < 2
-                || (parts[^2] == unionName && QualifierNamesOwner(ctor, unionName, declaringModule));
+                || (parts[^2] != "Variants" && QualifierNamesOwner(ctor, unionName, declaringModule));
             if (ownerMatches && variants.Contains(variant))
             {
                 var payload = domain.Owner?.PayloadOf(variant);
@@ -2577,14 +2730,121 @@ internal static class UfcsRewriter
     }
 
     /// <summary>
+    /// Qualifies the payloads of a top-level pattern over a subject with no
+    /// variants: a <c>Some(…)</c> payload against the <c>Option</c>'s type
+    /// argument, and each field of a shape or entity destructure against the
+    /// field's declared type, as <see cref="QualifySubPattern(AstNode, BoundType)"/>
+    /// does in a variant payload. The subject's own alias hops are its unwrap.
+    /// </summary>
+    private static AstNode QualifyPayloadPattern(
+        AstNode pattern, VariantSubjectDomain? domain, BoundType? subject)
+    {
+        if (subject is null || _moduleAnalysis?.ResolveBaseType(subject)?.Base is not { } resolved)
+            return pattern;
+        if (pattern is SomeExpr
+            && resolved is
+            {
+                Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
+                TypeArguments.Count: 1,
+            })
+        {
+            return QualifySubPattern(pattern, resolved);
+        }
+        return domain is null && pattern is ConstructExpr ctor
+            ? QualifyAggregatePattern(ctor, resolved)
+            : pattern;
+    }
+
+    /// <summary>
+    /// Qualifies each field of a destructure whose head names the shape or
+    /// entity <paramref name="aggregate"/> resolves to, against the declared
+    /// type of the field (#1130). A name that binds a field is left alone.
+    /// </summary>
+    private static ConstructExpr QualifyAggregatePattern(ConstructExpr ctor, BoundType aggregate)
+    {
+        if (_moduleAnalysis is not { } analysis
+            || aggregate.Identity is not BoundTypeIdentity.Declared declared
+            || !string.Equals(ctor.Type.Name, declared.Name, StringComparison.Ordinal)
+            || analysis.DeclarationOf(aggregate)?.Declaration is not (ShapeDecl or EntityDecl))
+        {
+            return ctor;
+        }
+        return ctor with
+        {
+            Assignments = ctor.Assignments
+                .Select(a => a.Path.Count == 1
+                             && (a.Value is ConstructExpr or CallExpr or SomeExpr or NoneExpr or QualifiedIdentifierExpr
+                                 || PatternNeedsPrimitiveSubject(a.Value))
+                             && analysis.MemberTypeOf(aggregate, a.Path[0]) is { } fieldType
+                    ? a with { Value = QualifySubPattern(a.Value, fieldType) }
+                    : a)
+                .ToList(),
+        };
+    }
+
+    /// <summary>
+    /// Writes the union into each bare payload name that
+    /// <see cref="Binding.BarePayloadVariants"/> resolved to a variant of its
+    /// position's type (#1134), so the name reads as its qualified spelling on
+    /// the analysis and the code-gen path. The walk only finds the nodes the
+    /// map names; the binder decided every position.
+    /// </summary>
+    private static AstNode NameBarePayloadVariants(AstNode pattern) =>
+        _barePayloadVariants is { Count: > 0 } ? NamePayloads(pattern, atTop: true) : pattern;
+
+    private static AstNode NamePayloads(AstNode node, bool atTop)
+    {
+        switch (node)
+        {
+            case IdentifierExpr id
+                when !atTop
+                     && _barePayloadVariants!.TryGetValue(id.Location, out var domain)
+                     && domain.Declares(id.Name):
+                return new QualifiedIdentifierExpr([domain.Name, id.Name], id.Location) { End = id.End };
+            case SomeExpr some:
+            {
+                var value = NamePayloads(some.Value, atTop: false);
+                return ReferenceEquals(value, some.Value) ? some : some with { Value = value };
+            }
+            case CallExpr call:
+            {
+                var arguments = call.Arguments.Select(argument => NamePayloads(argument, atTop: false)).ToList();
+                return SameNodes(arguments, call.Arguments) ? call : call with { Arguments = arguments };
+            }
+            case ConstructExpr ctor:
+            {
+                var assignments = ctor.Assignments
+                    .Select(a => NamePayloads(a.Value, atTop: false) is var value && !ReferenceEquals(value, a.Value)
+                        ? a with { Value = value }
+                        : a)
+                    .ToList();
+                return SameNodes(assignments, ctor.Assignments) ? ctor : ctor with { Assignments = assignments };
+            }
+            default:
+                return node;
+        }
+    }
+
+    private static bool SameNodes<T>(IReadOnlyList<T> left, IReadOnlyList<T> right)
+        where T : AstNode
+    {
+        for (var i = 0; i < left.Count; i++)
+            if (!ReferenceEquals(left[i], right[i]))
+                return false;
+        return true;
+    }
+
+    /// <summary>
     /// Qualifies a destructuring sub-pattern (<c>Box { X: r }</c>,
     /// <c>Box(r)</c>, or one inside <c>Some(…)</c>) against
     /// <paramref name="fieldType"/>, the declared type of the payload field it
-    /// sits in, bound in the module that declared that field (#627). A name
-    /// leaf is left alone: a bare name in a field position binds, and a
-    /// qualified name lowers as a constant pattern (#688). A field typed
-    /// through an alias wraps the qualified terminal pattern in the alias
-    /// chain's generated <c>Value</c> property patterns (#679).
+    /// sits in, bound in the module that declared that field (#627). A bare
+    /// name leaf binds and is left alone. A qualified name naming a variant of
+    /// the field's union is a nullary variant head and is qualified like one;
+    /// any other qualified name lowers as a constant pattern (#688). On the C#
+    /// path, a field typed through an alias wraps the qualified terminal
+    /// pattern, or a literal, signed literal or comparison in a <c>Some(…)</c>, in the alias
+    /// chain's generated <c>Value</c> property patterns (#679, #1108).
     /// <see cref="Binding.PatternSlots{TSubject}"/> is not reused: it reports
     /// leaf slots, not the interior variant nodes this rewrites, and its scope
     /// condition declines a field union the consumer does not import.
@@ -2593,7 +2853,7 @@ internal static class UfcsRewriter
     {
         if (fieldType is null || _moduleAnalysis is null)
             return subPattern;
-        return subPattern is ConstructExpr or CallExpr or SomeExpr
+        return subPattern is ConstructExpr or CallExpr or SomeExpr or NoneExpr or QualifiedIdentifierExpr
                && _moduleAnalysis.BindType(fieldType) is { } bound
             ? QualifySubPattern(subPattern, bound)
             : subPattern;
@@ -2610,17 +2870,26 @@ internal static class UfcsRewriter
                     Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
                     TypeArguments.Count: 1,
                 }
-                && some.Value is ConstructExpr or CallExpr or SomeExpr =>
+                && (some.Value is ConstructExpr or CallExpr or SomeExpr or NoneExpr or QualifiedIdentifierExpr
+                    || PatternNeedsPrimitiveSubject(some.Value)) =>
                 some with { Value = QualifySubPattern(some.Value, resolved.Base.TypeArguments[0]) },
-            ConstructExpr or CallExpr => QualifyVariantPattern(subPattern, ResolveVariantDomain(resolved)),
+            ConstructExpr ctor when ResolveVariantDomain(resolved) is null =>
+                QualifyAggregatePattern(ctor, resolved.Base),
+            ConstructExpr or CallExpr or QualifiedIdentifierExpr =>
+                QualifyVariantPattern(subPattern, ResolveVariantDomain(resolved)),
             _ => subPattern,
         };
+        // The `Value` wrap is the shape of the emitted alias record, so only the
+        // C# path writes it; analysis reads the payload as the author wrote it.
+        if (!_csharpEmissionPath)
+            return qualified;
+        var overOption = resolved.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" };
         for (var i = resolved.AliasPath.Count - 2; i >= 0; i--)
         {
             qualified = new ConstructExpr(
                 resolved.AliasPath[i].Type,
                 [new FieldAssignment(["Value"], qualified, subPattern.Location)],
-                subPattern.Location) { End = subPattern.End };
+                subPattern.Location) { End = subPattern.End, OptionAliasWrap = overOption };
         }
         return qualified;
     }
@@ -2628,9 +2897,10 @@ internal static class UfcsRewriter
     private static string EmittedUnionName(
         string unionName, string? declaringModule)
     {
+        var shadowed = _patternValueNames?.ContainsKey(unionName) == true;
         if (!_csharpEmissionPath
             || declaringModule is null
-            || string.Equals(declaringModule, _rewrittenModuleName, StringComparison.Ordinal)
+            || string.Equals(declaringModule, _rewrittenModuleName, StringComparison.Ordinal) && !shadowed
             || _declaringNamespaces is null
             || !_declaringNamespaces.TryGetValue(declaringModule, out var declaringNamespace))
         {
@@ -2804,7 +3074,8 @@ internal static class UfcsRewriter
     /// <paramref name="scope"/> itself when the pattern binds nothing.
     /// </summary>
     private static Dictionary<string, TypeRef> ArmScope(
-        Dictionary<string, TypeRef> scope, AstNode pattern, VariantSubjectDomain? domain)
+        Dictionary<string, TypeRef> scope, AstNode pattern, VariantSubjectDomain? domain,
+        TypeRef? subjectType = null)
     {
         var bindsAnything = false;
         foreach (var _ in Binding.ExpressionTypes.ArmBoundNames(pattern))
@@ -2864,7 +3135,9 @@ internal static class UfcsRewriter
             // `Some(x)` is its own node, not a call over `Some`, and this is the
             // third switch over what an arm binds. Its payload type is the
             // subject's type argument, which `MatchArmSubsumption.VariantName`
-            // does not answer for the kind, so the binding takes the sentinel.
+            // does not answer for the kind, so `BinderType` reads it off the
+            // subject's type; a subject with no type leaves the sentinel. So
+            // `Some(e)` over `m.min(f)` binds an entry (#1103).
             // The top-level binder is spelled out rather than left to
             // `BindNested`: that routes through `ArmBoundNames`, which reads a
             // bare `IdentifierExpr` as a pattern that binds nothing, so
@@ -2872,8 +3145,10 @@ internal static class UfcsRewriter
             // enclosing scope, which is the silent under-typing this reader
             // exists to avoid.
             case SomeExpr some:
-                if (some.Value is IdentifierExpr bound) Bind(bound.Name, null);
-                else BindNested(some.Value, null);
+                if (some.Value is IdentifierExpr bound) Bind(bound.Name, BinderType(some, subjectType, bound.Name));
+                else BindNested(some.Value, subjectType is { Name: "Option", TypeArgs.Count: 1 } option
+                    ? option.TypeArgs[0]
+                    : null);
                 break;
         }
         return armScope;
@@ -2881,7 +3156,7 @@ internal static class UfcsRewriter
 
     /// <summary>
     /// Adds the alias <c>.Value</c> unwraps an already-lowered match subject
-    /// needs for its arms' patterns to apply, in the two cases the emitted C#
+    /// needs for its arms' patterns to apply, in the three cases the emitted C#
     /// needs them:
     /// <list type="bullet">
     ///   <item>any arm uses a comparison or literal pattern (#289) — C# permits
@@ -2894,8 +3169,11 @@ internal static class UfcsRewriter
     ///   implicit conversion — so an unwrapped subject produced CS8121 for a
     ///   positional arm, CS9135 for a qualified one, and (with the pattern left
     ///   bare for want of a resolved union) CS0103 for a nullary one.</item>
+    ///   <item>the subject is an alias over an <c>Option</c> and an arm is a
+    ///   <c>Some</c> or <c>None</c> pattern (#1146), which tests the
+    ///   <c>Option</c> the record wraps.</item>
     /// </list>
-    /// The two are disjoint: an alias whose chain ends in a union carries no
+    /// The first two are disjoint: an alias whose chain ends in a union carries no
     /// primitive to compare against, and one ending in a primitive names no
     /// variants. <paramref name="qualifiedArms"/> are the arms AFTER
     /// qualification, so "an arm names a variant" is read off the rewritten
@@ -2913,13 +3191,19 @@ internal static class UfcsRewriter
         AliasEntry? subjectAlias,
         int? ownedAliasHops,
         VariantSubjectDomain? domain,
-        IReadOnlyList<MatchArm> qualifiedArms)
+        IReadOnlyList<MatchArm> qualifiedArms,
+        int optionAliasHops)
     {
         if (!_codeGenPath)
             return loweredSubject;
 
+        // An alias over an `Option` emits as a record wrapping the `Option`, and
+        // a `Some` or `None` pattern tests the `Option` itself (#1146).
+        if (optionAliasHops > 0 && qualifiedArms.Any(a => a.Pattern is SomeExpr or NoneExpr))
+            return UnwrapAlias(loweredSubject, optionAliasHops, match.Subject.Location);
+
         if (domain is { AliasHops: > 0 } aliased
-            && qualifiedArms.Any(a => NamesVariantOf(a.Pattern, aliased.UnionName)))
+            && qualifiedArms.Any(a => NamesVariantOf(a.Pattern, aliased)))
         {
             return UnwrapAlias(loweredSubject, aliased.AliasHops, match.Subject.Location);
         }
@@ -2939,13 +3223,25 @@ internal static class UfcsRewriter
 
     /// <summary>
     /// Whether an ALREADY-QUALIFIED pattern names a variant of
-    /// <paramref name="unionName"/> — the <c>Union.Variants.Variant</c> form
+    /// <paramref name="domain"/> — the <c>Union.Variants.Variant</c> form
     /// <see cref="QualifyVariantPattern"/> produces, in its identifier,
-    /// named-record and positional spellings. Reading the qualified pattern
+    /// named-record and positional spellings, or the <c>Enum.Member</c> form
+    /// of an enum, whose member lowers to a host enum constant that matches
+    /// the enum and not the alias record over it (#1130). Reading the qualified pattern
     /// rather than the source one means a pattern the qualifier declined (a
     /// wildcard, a literal, a foreign qualifier left verbatim) does not drag
     /// the subject through an unwrap the emitted arm would then not match.
     /// </summary>
+    private static bool NamesVariantOf(AstNode pattern, VariantSubjectDomain domain) =>
+        domain.Owner?.IsEnum == true
+            ? pattern is QualifiedIdentifierExpr { Parts.Count: 2 } member
+              && NamesOwner(member.Parts[0], domain.UnionName)
+              && domain.Variants.Contains(member.Parts[1])
+            : NamesVariantOf(pattern, domain.UnionName);
+
+    private static bool NamesOwner(string emitted, string unionName) =>
+        emitted == unionName || emitted.EndsWith($".{unionName}", StringComparison.Ordinal);
+
     private static bool NamesVariantOf(AstNode pattern, string unionName) => pattern switch
     {
         QualifiedIdentifierExpr { Parts.Count: 3 } qid =>
@@ -3759,35 +4055,25 @@ internal static class UfcsRewriter
     }
 
     /// <summary>
-    /// True when a qualified pattern's module prefix BINDS the module that
-    /// DECLARED the subject's union — the one condition under which the pattern
-    /// may be re-rooted to <c>Union.Variants.Variant</c>. An unqualified
-    /// <c>Union.Variant</c> carries no prefix and is always fine.
+    /// True when a qualified pattern's qualifier names, in this module, the
+    /// DECLARATION of the subject's union — the one condition under which the
+    /// pattern may be re-rooted to <c>Union.Variants.Variant</c>. The module
+    /// prefix and the owner segment are one question
+    /// (<see cref="ModuleAnalysis.PatternQualifierNames"/>), and a type alias
+    /// is followed to the union it renames.
     /// <para>
-    /// Matching the prefix against a set of visible module NAMES is not
-    /// enough, and the gap is silent rather than loud. With
-    /// <c>import Gamma.Other { Helper }</c> the string <c>Gamma.Other</c> is a
-    /// real import, so <c>Gamma.Other.Ev.Started</c> passes — and with the
-    /// owner segment compared only to the subject union's NAME, a local
-    /// <c>Ev</c> matches it. The pattern is re-rooted onto the local union:
-    /// clean C#, no diagnostic, and the arm FIRES on a local value the author
-    /// spelled a foreign variant for. Measured by execution, not inference.
-    /// </para>
-    /// <para>
-    /// Comparing declaring MODULES instead makes the prefix and the owner one
-    /// question, and <see cref="ImportBindings"/> answers both halves — so the
-    /// analyzer (TRULIC2098 / TRULIC2100) and this rewrite cannot disagree
-    /// about which declaration a spelling names. A prefix that binds a
-    /// different module, or nothing at all, leaves the pattern verbatim, which
-    /// keeps the emitted C# as the thing that refuses it: <c>CS0029 Cannot
-    /// implicitly convert type 'Gamma.Other.Ev' to 'Beta.Main.Ev'</c>.
+    /// Comparing the owner segment with the union's NAME re-roots a spelling
+    /// of a different, same-named union onto the subject's: clean C#, no
+    /// diagnostic, and an arm that fires for a union the source did not name.
+    /// A qualifier that names another declaration, or nothing, leaves the
+    /// pattern verbatim; TRULIC2098 or TRULIC2100 refuses it, and the emitted
+    /// C# is the refusal where the subject does not type.
     /// </para>
     /// </summary>
     private static bool QualifierNamesOwner(
         AstNode pattern, string unionName, string? declaringModule) =>
-        _importBindings is not null
-        && _importBindings.PrefixNames(
-            Binding.ExpressionTypes.PatternOwnerPrefix(pattern), unionName, declaringModule);
+        _moduleAnalysis is not null
+        && _moduleAnalysis.PatternQualifierNames(pattern, unionName, declaringModule);
 
     /// <summary>
     /// The value names a <c>match</c> arm or <c>table</c> row pattern binds:
@@ -4079,4 +4365,14 @@ internal static class UfcsRewriter
                 return call;
         }
     }
+
+    /// <summary>The union a bare variant value resolved to, or null — see
+    /// <see cref="_bareVariantValues"/>.</summary>
+    private static VariantDomain? BareVariantUnion(AstNode node) =>
+        _bareVariantValues is { Count: > 0 } resolved
+        && TypeChecker.BareVariantSpelling(node) is { } name
+        && resolved.TryGetValue(TypeChecker.BareVariantNameLocation(node), out var value)
+        && string.Equals(value.Variant, name, StringComparison.Ordinal)
+            ? value.Union
+            : null;
 }

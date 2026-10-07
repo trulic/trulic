@@ -70,11 +70,11 @@ internal static class ExpressionTypes
         if (node is QualifiedIdentifierExpr { Parts.Count: >= 2 } examplePath
             && !scope.ContainsKey(examplePath.Parts[0])
             && binders?.Contains(examplePath.Parts[0]) != true
-            && analysis.ExampleTypeRef(examplePath.Parts[0], examplePath.Parts[1]) is { } exampleType
-            && analysis.BindType(exampleType) is { } exampleBound)
+            && analysis.ExampleRoot(examplePath.Parts) is { } exampleRoot
+            && analysis.BindType(exampleRoot.Type) is { } exampleBound)
         {
             var current = exampleBound;
-            for (var i = 2; i < examplePath.Parts.Count; i++)
+            for (var i = exampleRoot.Length; i < examplePath.Parts.Count; i++)
             {
                 var memberType = analysis.MemberTypeOf(current, examplePath.Parts[i]);
                 if (memberType is null)
@@ -181,6 +181,16 @@ internal static class ExpressionTypes
         if (node is ConstructExpr construct)
             return analysis.BindType(construct.Type);
 
+        // `Some(e)` is an `Option` of the type of `e` (#1131). A constant
+        // payload gives none: it takes its type from where it is read, as
+        // `Some(4)` beside an `Option<Int32>` does.
+        if (node is SomeExpr some
+            && !NumericNarrowingAnalyzer.IsConstant(some.Value)
+            && ResolveBoundType(some.Value, scope, types, boundTypes, analysis, binders) is { } payload)
+        {
+            return analysis.BuiltInType("Option", [payload], some.Location);
+        }
+
         // List.Repeat(value, count) is the typed empty-list seed used by folds.
         // Its element type is the value's owned type; the constructor analyzer
         // owns the arity and count-slot diagnostics.
@@ -259,21 +269,34 @@ internal static class ExpressionTypes
                 if (intrinsicResult is not null) return intrinsicResult;
             }
 
-            if (LegacyBooleanIntrinsicResult(
-                    calledMember.MemberName, call.Arguments.Count, receiver, analysis))
-            {
-                return analysis.BuiltInType("Boolean", call.Location);
-            }
+            if (TemporalResult(receiver, calledMember.MemberName, call.Arguments.Count, call.Location, analysis)
+                is { } temporalResult)
+                return temporalResult;
+
+            if (receiver is not null
+                && IntrinsicCallSignatures.KeyedResult(
+                    receiver, calledMember.MemberName, call.Arguments.Count, call.Location, analysis)
+                    is { } keyedResult)
+                return keyedResult;
+
+            if (BytesMembers.Of(calledMember.MemberName) is { } bytesMember
+                && bytesMember.Arity == call.Arguments.Count
+                && BytesMembers.ReceiverIsAByteString(calledMember.Object, scope, analysis)
+                && BytesMembers.ResultTypeOf(calledMember.MemberName, call.Location, analysis) is { } bytesResult)
+                return bytesResult;
 
             if (CollectionIntrinsicBoundResult(
                     call, calledMember, call.Arguments, called: true,
                     scope, types, boundTypes, analysis, binders) is { } collectionResult)
                 return collectionResult;
 
-            if (BytesMemberBoundResult(
-                    calledMember.MemberName, call.Arguments.Count, receiver, call.Location, analysis)
-                is { } bytesResult)
-                return bytesResult;
+            // The call form of a zero-argument member gives what its parenless
+            // form gives (#1105): `r.text()` is `r.text`, `xs.length()` is
+            // `xs.length`.
+            if (call.Arguments.Count == 0
+                && IntrinsicMemberCalls.ZeroArgument(calledMember.MemberName)
+                && ResolveBoundType(calledMember, scope, types, boundTypes, analysis, binders) is { } parenless)
+                return analysis.Relocate(parenless, call.Location);
         }
 
         if (BytesMembers.AsMemberPath(node, scope) is { } propertyMember)
@@ -292,18 +315,18 @@ internal static class ExpressionTypes
                 if (intrinsicResult is not null) return intrinsicResult;
             }
 
+            // Asked only for a name a time type carries, so the receiver is
+            // not typed a second time on every other path.
+            if (TemporalMembers.ReceiversCarrying(propertyMember.MemberName).Count > 0
+                && TemporalResult(
+                    ResolveBoundType(propertyMember.Object, scope, types, boundTypes, analysis, binders),
+                    propertyMember.MemberName, 0, node.Location, analysis) is { } temporalComponent)
+                return temporalComponent;
+
             if (CollectionIntrinsicBoundResult(
                     node, propertyMember, Array.Empty<AstNode>(), called: false,
                     scope, types, boundTypes, analysis, binders) is { } collectionResult)
                 return collectionResult;
-
-            if (BytesMembers.Of(propertyMember.MemberName) is { Arity: 0 }
-                && BytesMemberBoundResult(
-                    propertyMember.MemberName, 0,
-                    ResolveBoundType(propertyMember.Object, scope, types, boundTypes, analysis, binders),
-                    node.Location, analysis)
-                is { } bytesResult)
-                return bytesResult;
         }
 
         if (node is CallExpr { Target: MemberAccessExpr ufcsTarget } ufcsCall
@@ -343,6 +366,23 @@ internal static class ExpressionTypes
     }
 
     /// <summary>
+    /// The result of a time member (<see cref="TemporalMembers"/>) on a
+    /// receiver of bound type <paramref name="receiver"/>, so the bound
+    /// reading types <c>d.plusClamping(span)</c> and <c>d.Year</c> without a
+    /// declared name for <c>d</c>. A member that can reject, a member a
+    /// declaration owns and a result the module rebinds give none.
+    /// </summary>
+    private static BoundType? TemporalResult(
+        BoundType? receiver, string member, int arity, SourceLocation location, ModuleAnalysis analysis) =>
+        receiver is not null
+        && TemporalMembers.Of(BuiltInBaseName(receiver, analysis), member) is { Rejects: null } temporal
+        && temporal.Arity == arity
+        && analysis.MemberDeclaredTypeName(receiver.Type.Name, member) is null
+        && !analysis.RebindsBuiltInName(temporal.Result)
+            ? analysis.BuiltInType(temporal.Result, location)
+            : null;
+
+    /// <summary>
     /// A dotted name with an intrinsic after its head, read as a member access
     /// on the path before its last segment (#1036). Each segment after the
     /// head is a member access, and an intrinsic is no declared member, so the
@@ -358,40 +398,127 @@ internal static class ExpressionTypes
                 path.Location) { End = path.End }
             : null;
 
+    /// <summary>
+    /// Whether the bound reading answers the type of <paramref name="node"/>
+    /// for a consumer that also has a reading of its own. With
+    /// <paramref name="analysis"/>, it also claims a call of an alias that does
+    /// not reject: <c>A(v)</c> is a value of <c>A</c> (#1141).
+    /// </summary>
     public static bool OwnsBoundResult(
         AstNode node,
-        IReadOnlyDictionary<string, string> scope)
+        IReadOnlyDictionary<string, string> scope,
+        ModuleAnalysis? analysis = null)
     {
         if (node is IfExpr or MatchExpr or TableExpr or WithExpr
             or BinaryExpr or UnaryExpr or ListExpr) return true;
+        if (analysis is not null
+            && node is CallExpr aliasCall
+            && analysis.AliasCall(aliasCall.Target, new HashSet<string>(scope.Keys, StringComparer.Ordinal)) is { } plan
+            && ModuleAnalysis.SameType(plan.ResultType, plan.AliasType))
+        {
+            return true;
+        }
         var target = node is CallExpr call ? call.Target : node;
         var member = BytesMembers.AsMemberPath(target, scope);
         return member is not null
                && (IntrinsicCallSignatures.Named(member.MemberName).Count > 0
                    || IntrinsicCallSignatures.CollectionOperation(member.MemberName) is not null
-                   || node is CallExpr && LegacyBooleanIntrinsicName(member.MemberName));
+                   || node is CallExpr && IntrinsicCallSignatures.HasKeyedResult(member.MemberName));
     }
 
-    private static bool LegacyBooleanIntrinsicResult(
-        string name,
-        int arity,
-        BoundType? receiver,
-        ModuleAnalysis analysis)
+    /// <summary>
+    /// Whether <paramref name="type"/> is a built-in value that is no scalar:
+    /// a generic container, or a map's entry (#1103). Arithmetic and the
+    /// relational operators refuse one.
+    /// </summary>
+    internal static bool IsAggregateBuiltIn(BoundType type, ModuleAnalysis analysis) =>
+        analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn builtIn
+        && (SymbolTable.BuiltInGenericArities.ContainsKey(builtIn.Name) || builtIn.Name == MapEntry.TypeName);
+
+    /// <summary>
+    /// The name an arithmetic table reads for a value of
+    /// <paramref name="type"/> when it is an aggregate: its whole base type,
+    /// such as <c>List&lt;Integer&gt;</c>, spelled by
+    /// <see cref="MapEntry.SpellAggregate"/> so that the built-in entry has a
+    /// head no declaration can write. Null for any other type.
+    /// </summary>
+    internal static string? AggregateName(BoundType type, ModuleAnalysis analysis) =>
+        IsAggregateBuiltIn(type, analysis) && analysis.ResolveBaseType(type) is { Base: var baseType }
+            ? MapEntry.SpellAggregate(baseType)
+            : null;
+
+    /// <summary>
+    /// Whether an arithmetic operand name is an aggregate: a built-in generic
+    /// container (<c>List</c>, or a whole type such as
+    /// <c>List&lt;Integer&gt;</c>), or a map's entry, which
+    /// <see cref="AggregateName"/> heads <see cref="MapEntry.AggregateHead"/>.
+    /// </summary>
+    internal static bool IsAggregateName(string? name)
     {
-        if (arity != 1 || receiver is null) return false;
-        var resolved = analysis.ResolveBaseType(receiver)?.Base;
-        return (name, resolved?.Identity, resolved?.TypeArguments.Count) switch
-        {
-            ("contains", BoundTypeIdentity.BuiltIn { Name: "List" }, 1) => true,
-            ("containsKey", BoundTypeIdentity.BuiltIn { Name: "Map" }, 2) => true,
-            _ => false,
-        };
+        if (name is null) return false;
+        var open = name.IndexOf('<');
+        var head = open < 0 ? name : name.Substring(0, open);
+        return SymbolTable.BuiltInGenericArities.ContainsKey(head)
+            || open > 0 && head == MapEntry.AggregateHead;
     }
 
-    private static bool LegacyBooleanIntrinsicName(string name) =>
-        name is "contains" or "containsKey";
+    /// <summary>
+    /// The name a rule reads for <paramref name="operand"/> in a typed scope:
+    /// its declared base, or the aggregate name of its bound type where the
+    /// declared reading has none. A whole map entry is named only this way,
+    /// because a name-keyed scope records no name for it
+    /// (<see cref="ScopeName(BoundType)"/>).
+    /// </summary>
+    internal static string? BaseOrAggregateName(
+        AstNode operand, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
+        BaseTypeOf(operand, scope, analysis)
+        ?? (BoundTypeOf(operand, scope, analysis) is { } bound ? AggregateName(bound, analysis) : null);
 
-    private static string? BuiltInBaseName(BoundType? type, ModuleAnalysis analysis) =>
+    /// <summary>
+    /// The name an arithmetic rule reads for <paramref name="operand"/> at
+    /// <paramref name="site"/>: an aggregate's whole bound type, or else the
+    /// operand's base name. The bound type is the one that names an entry,
+    /// because a name-keyed scope records none (<see cref="ScopeName(BoundType)"/>).
+    /// </summary>
+    internal static string? ArithmeticOperand(AstNode operand, BoundSite site, ModuleAnalysis analysis) =>
+        AggregateOperand(operand, site, analysis) ?? BaseTypeOf(operand, site.Scope, analysis);
+
+    /// <summary>
+    /// The operand pair an arithmetic rule reads at <paramref name="site"/>:
+    /// <see cref="OperandBaseTypes"/>, with an aggregate named as
+    /// <see cref="ArithmeticOperand"/> names it.
+    /// </summary>
+    internal static (string? Left, string? Right) ArithmeticOperands(
+        BinaryExpr node, BoundSite site, ModuleAnalysis analysis)
+    {
+        var (left, right) = OperandBaseTypes(node, site.Scope, analysis);
+        return (AggregateOperand(node.Left, site, analysis) ?? left,
+            AggregateOperand(node.Right, site, analysis) ?? right);
+    }
+
+    private static string? AggregateOperand(AstNode operand, BoundSite site, ModuleAnalysis analysis) =>
+        ResolveBoundType(operand, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is { } bound
+            ? AggregateName(bound, analysis)
+            : null;
+
+    /// <summary>
+    /// The name a name-keyed scope records for a value of
+    /// <paramref name="type"/>. A built-in that no declaration can name, a
+    /// map's entry (#1103), records the empty name: the value is bound there,
+    /// and only its bound type types it. A module's own declaration of that
+    /// name then cannot capture it.
+    /// </summary>
+    internal static string ScopeName(BoundType type) =>
+        type.Identity is BoundTypeIdentity.BuiltIn { Name: var name }
+        && !SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true)
+            ? string.Empty
+            : type.Type.Name;
+
+    /// <inheritdoc cref="ScopeName(BoundType)"/>
+    internal static string ScopeName(TypeRef type, ModuleAnalysis analysis) =>
+        analysis.BindType(type) is { } bound ? ScopeName(bound) : type.Name;
+
+    internal static string? BuiltInBaseName(BoundType? type, ModuleAnalysis analysis) =>
         type is not null
         && analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn builtIn
             ? builtIn.Name
@@ -513,32 +640,6 @@ internal static class ExpressionTypes
         or MatchExpr or TableExpr or ConstructExpr or SomeExpr or NoneExpr
         or IfExpr or ListExpr or RoundedDivisionExpr or LambdaExpr or ExprStatement;
 
-    /// <summary>
-    /// The declared result of a member of a byte string, from the one table
-    /// (<see cref="BytesMembers"/>). The name-keyed reader declines a result
-    /// that is a composition; <c>d.get(i)</c> is an <c>Option&lt;Byte&gt;</c>
-    /// here, so a <c>Some</c> payload compared with it has an element to read
-    /// (#970).
-    /// </summary>
-    private static BoundType? BytesMemberBoundResult(
-        string memberName,
-        int arity,
-        BoundType? receiver,
-        SourceLocation location,
-        ModuleAnalysis analysis)
-    {
-        if (BytesMembers.Of(memberName) is not { } member
-            || member.Arity != arity
-            || receiver is null
-            || analysis.ResolveBaseType(receiver)?.Base.Identity
-                is not BoundTypeIdentity.BuiltIn { Name: "Bytes" }
-            || analysis.BindType(member.ResultType) is not { } result)
-        {
-            return null;
-        }
-        return analysis.Relocate(result, location);
-    }
-
     private static BoundType? CollectionIntrinsicBoundResult(
         AstNode node,
         MemberAccessExpr member,
@@ -564,6 +665,8 @@ internal static class ExpressionTypes
         {
             CollectionResultKind.Receiver =>
                 analysis.Relocate(resolved.Base, node.Location),
+            CollectionResultKind.Walk =>
+                IntrinsicCallSignatures.WalkResult(resolved, node.Location, analysis),
             CollectionResultKind.LambdaList
                 when resolved.Element is { } element
                      && contract.ResultArgumentIndex >= 0
@@ -581,15 +684,44 @@ internal static class ExpressionTypes
             CollectionResultKind.FoldSeed
                 when contract.ResultArgumentIndex >= 0
                      && contract.ResultArgumentIndex < arguments.Count =>
-                ResolveBoundType(
-                    arguments[contract.ResultArgumentIndex], scope, types, boundTypes, analysis, binders),
+                FoldAccumulator(
+                    arguments, contract, resolved.Element, target: null,
+                    scope, types, boundTypes, analysis, binders),
             CollectionResultKind.ReduceElement when resolved.Element is { } element =>
                 analysis.Relocate(element, node.Location),
             CollectionResultKind.Boolean =>
                 analysis.BuiltInType("Boolean", node.Location),
+            CollectionResultKind.Integer =>
+                analysis.BuiltInType("Integer", node.Location),
+            // A total is as wide as the language's own numbers: `Integer` for
+            // every whole-number selector, `Decimal` for a decimal one. A
+            // selector that returns no number is declined here and refused by
+            // the call rule (TRULIC2120).
+            CollectionResultKind.NumericSelector
+                when resolved.Element is { } element
+                     && contract.ResultArgumentIndex >= 0
+                     && contract.ResultArgumentIndex < arguments.Count
+                     && arguments[contract.ResultArgumentIndex] is LambdaExpr selector
+                     && LambdaBoundResult(selector, element, scope, types, boundTypes, analysis, binders) is { } selected
+                     && SumWidth(selected, analysis) is { } width =>
+                analysis.BuiltInType(width, node.Location),
+            CollectionResultKind.ElementOption when resolved.Element is { } element =>
+                analysis.BuiltInType("Option", [element], node.Location),
             _ => null,
         };
     }
+
+    /// <summary>
+    /// The built-in a <c>sum</c> over a selector of this type totals into:
+    /// <c>Integer</c> for a whole number of any declared width, <c>Decimal</c>
+    /// for a decimal, and null for anything that is not a number. An alias
+    /// totals as its base.
+    /// </summary>
+    internal static string? SumWidth(BoundType selected, ModuleAnalysis analysis) =>
+        analysis.ResolveBaseType(selected)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: var name }
+        && ScalarSlotFit.IsNumeric(name)
+            ? IsRealBase(name) ? "Decimal" : "Integer"
+            : null;
 
     private static BoundType? LambdaBoundResult(
         LambdaExpr lambda,
@@ -601,7 +733,7 @@ internal static class ExpressionTypes
         ISet<string>? binders)
     {
         var lambdaScope = scope.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        lambdaScope[lambda.Parameter] = parameterType.Type.Name;
+        lambdaScope[lambda.Parameter] = ScopeName(parameterType);
         var lambdaTypes = types.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
         lambdaTypes[lambda.Parameter] = parameterType.Type;
         var lambdaBoundTypes = boundTypes?.ToDictionary(
@@ -613,6 +745,139 @@ internal static class ExpressionTypes
             : new HashSet<string>(binders, StringComparer.Ordinal) { lambda.Parameter };
         return ResolveBoundType(
             lambda.Body, lambdaScope, lambdaTypes, lambdaBoundTypes, analysis, lambdaBinders);
+    }
+
+    /// <summary>
+    /// The type a <c>fold</c> accumulates at (#1083). The binder owns it, and
+    /// the emitter and TRULIC2115 read it.
+    /// <list type="bullet">
+    /// <item>A seed that is no integer literal gives its own type.</item>
+    /// <item>An integer-literal seed takes the type of the slot the fold fills
+    /// (<paramref name="target"/>), as a bare literal does there.</item>
+    /// <item>With no slot it is an <c>Integer</c>, or a <c>Decimal</c> where the
+    /// callback over an <c>Integer</c> accumulator gives a <c>Decimal</c>.</item>
+    /// </list>
+    /// </summary>
+    internal static BoundType? FoldAccumulator(
+        IReadOnlyList<AstNode> arguments,
+        CollectionOperationContract contract,
+        BoundType? element,
+        BoundType? target,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders)
+    {
+        if (contract.SeedArgumentIndex < 0 || contract.SeedArgumentIndex >= arguments.Count)
+            return null;
+        var seed = arguments[contract.SeedArgumentIndex];
+        if (!IsIntegerLiteralSeed(seed))
+            return ResolveBoundType(seed, scope, types, boundTypes, analysis, binders);
+        if (target is not null)
+            return target;
+        var integer = analysis.BuiltInType("Integer", seed.Location);
+        return FoldCallbackResult(arguments, contract, integer, element, scope, types, boundTypes, analysis, binders)
+            is { Identity: BoundTypeIdentity.BuiltIn { Name: "Decimal" } } wider
+            ? wider
+            : integer;
+    }
+
+    /// <summary>The type a <c>fold</c>'s curried callback gives over
+    /// <paramref name="accumulator"/> and <paramref name="element"/>, or null
+    /// where it does not type.</summary>
+    internal static BoundType? FoldCallbackResult(
+        IReadOnlyList<AstNode> arguments,
+        CollectionOperationContract contract,
+        BoundType accumulator,
+        BoundType? element,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders)
+    {
+        if (contract.CallbackArgumentIndex < 0 || contract.CallbackArgumentIndex >= arguments.Count
+            || arguments[contract.CallbackArgumentIndex] is not LambdaExpr { Body: LambdaExpr inner } outer)
+            return null;
+        var outerScope = scope.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        outerScope[outer.Parameter] = ScopeName(accumulator);
+        var outerTypes = types.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        outerTypes[outer.Parameter] = accumulator.Type;
+        var outerBound = boundTypes?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
+            ?? new Dictionary<string, BoundType>(StringComparer.Ordinal);
+        outerBound[outer.Parameter] = accumulator;
+        var outerBinders = binders is null
+            ? null
+            : new HashSet<string>(binders, StringComparer.Ordinal) { outer.Parameter };
+        return element is null
+            ? null
+            : LambdaBoundResult(inner, element, outerScope, outerTypes, outerBound, analysis, outerBinders);
+    }
+
+    /// <summary>An integer literal, seen through numeric negation: the seed
+    /// shapes that take their type from a slot.</summary>
+    internal static bool IsIntegerLiteralSeed(AstNode node) => node switch
+    {
+        LiteralExpr { Kind: LiteralKind.Integer } => true,
+        UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.Integer } } => true,
+        _ => false,
+    };
+
+    /// <summary>The body of a <c>fold</c>'s curried callback and the scope it
+    /// is read in: the accumulator and the element bound.</summary>
+    internal sealed record FoldCallbackBody(
+        AstNode Body,
+        IReadOnlyDictionary<string, string> Scope,
+        IReadOnlyDictionary<string, TypeRef> Types,
+        IReadOnlyDictionary<string, BoundType> BoundTypes,
+        ISet<string>? Binders);
+
+    /// <summary>
+    /// The callback of a <c>fold</c> call with an integer-literal seed at a slot
+    /// of <paramref name="slotTypeName"/>, read with an accumulator of that type,
+    /// or null where the call is no such fold or its receiver gives no element.
+    /// </summary>
+    internal static FoldCallbackBody? FoldCallbackAtSlot(
+        AstNode node,
+        string slotTypeName,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders)
+    {
+        if (node is not CallExpr call
+            || BytesMembers.AsMemberPath(call.Target, scope) is not { } member
+            || IntrinsicCallSignatures.CollectionOperation(member.MemberName) is not
+                { ResultKind: CollectionResultKind.FoldSeed } contract
+            || !IntrinsicCallSignatures.Accepts(contract, call.Arguments.Count)
+            || contract.SeedArgumentIndex >= call.Arguments.Count
+            || !IsIntegerLiteralSeed(call.Arguments[contract.SeedArgumentIndex])
+            || contract.CallbackArgumentIndex >= call.Arguments.Count
+            || call.Arguments[contract.CallbackArgumentIndex] is not LambdaExpr { Body: LambdaExpr inner } outer)
+            return null;
+        var receiver = ResolveBoundType(member.Object, scope, types, boundTypes, analysis, binders);
+        if ((receiver is null
+                ? null
+                : IntrinsicCallSignatures.ResolveCollectionReceiver(contract, receiver, analysis))?.Element
+            is not { } element)
+            return null;
+        var accumulator = analysis.BuiltInType(slotTypeName, call.Location);
+        var callbackScope = scope.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        var callbackTypes = types.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        var callbackBound = boundTypes?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
+            ?? new Dictionary<string, BoundType>(StringComparer.Ordinal);
+        foreach (var (name, type) in new[] { (outer.Parameter, accumulator), (inner.Parameter, element) })
+        {
+            callbackScope[name] = ScopeName(type);
+            callbackTypes[name] = type.Type;
+            callbackBound[name] = type;
+        }
+        var callbackBinders = binders is null
+            ? null
+            : new HashSet<string>(binders, StringComparer.Ordinal) { outer.Parameter, inner.Parameter };
+        return new FoldCallbackBody(inner.Body, callbackScope, callbackTypes, callbackBound, callbackBinders);
     }
 
     public static IReadOnlyList<TypeRef?> CollectionLambdaParameterTypes(
@@ -651,8 +916,9 @@ internal static class ExpressionTypes
             CollectionCallbackKind.Fold
                 when contract.SeedArgumentIndex >= 0
                      && contract.SeedArgumentIndex < call.Arguments.Count
-                     && ResolveBoundType(
-                         call.Arguments[contract.SeedArgumentIndex], scope, types, boundTypes, analysis) is { } seed =>
+                     && FoldAccumulator(
+                         call.Arguments, contract, element, target: null,
+                         scope, types, boundTypes, analysis, binders: null) is { } seed =>
                 [seed, element],
             CollectionCallbackKind.Reduce => [element, element],
             _ => Array.Empty<BoundType?>(),
@@ -767,15 +1033,16 @@ internal static class ExpressionTypes
                     return Synthesised("String", analysis);
                 if (!scope.TryGetValue(q.Parts[0], out var cur))
                 {
-                    if (q.Parts.Count >= 2
-                        && analysis.ExampleTypeRef(q.Parts[0], q.Parts[1]) is { } exampleType)
+                    if (analysis.ExampleRoot(q.Parts) is { } exampleRoot)
                     {
-                        for (var i = 2; i < q.Parts.Count; i++)
+                        var current = exampleRoot.Type.Name;
+                        for (var i = exampleRoot.Length; i < q.Parts.Count; i++)
                         {
-                            exampleType = analysis.MemberDeclaredTypeRef(exampleType.Name, q.Parts[i]);
-                            if (exampleType is null) return null;
+                            var next = ResolveMember(current, q.Parts[i], analysis);
+                            if (next is null) return null;
+                            current = next;
                         }
-                        return exampleType.Name;
+                        return current;
                     }
                     // A total compile-time constructor written as a VALUE
                     // parses as a bare qualified name, so the intrinsic CALL
@@ -808,7 +1075,8 @@ internal static class ExpressionTypes
                      && IntrinsicConstructed(ctor, ctorCall.Arguments.Count, analysis)
                          is { } constructed:
                 return constructed;
-            case CallExpr { Target: QualifiedIdentifierExpr ct } when !scope.ContainsKey(ct.Parts[0]):
+            case CallExpr { Target: QualifiedIdentifierExpr ct }
+                when !scope.ContainsKey(ct.Parts[0]) && !IsMemberCallOnAPath(ct, scope, analysis):
             {
                 // One syntactic shape, two readings: a payload variant
                 // CONSTRUCTION (`Status.Ready(1)`) denotes a value of the
@@ -871,8 +1139,9 @@ internal static class ExpressionTypes
             // `at.in(zone)` projects an instant onto a civil label, and it is
             // the one member call the time types define (ADR-0029). Ordered
             // before the callee lookup, which answers null for a member target.
-            case CallExpr { Target: MemberAccessExpr projection } call
-                when TemporalMembers.Of(
+            case CallExpr call
+                when BytesMembers.AsMemberPath(call.Target, scope) is { } projection
+                     && TemporalMembers.Of(
                          BaseTypeOf(projection.Object, scope, analysis),
                          projection.MemberName) is { } member
                      && member.Arity == call.Arguments.Count:
@@ -888,6 +1157,15 @@ internal static class ExpressionTypes
                      && BytesMembers.ScalarResultOf(bytesCall.MemberName) is { } bytesResult
                      && BytesMembers.ReceiverIsAByteString(bytesCall.Object, scope, analysis):
                 return Synthesised(bytesResult, analysis);
+            // A call whose result the policy states by receiver kind
+            // (`s.toLower(l)`, `s.contains(x)`), and the call form of a
+            // zero-argument member, which gives what its parenless form gives
+            // (#1105). Same reason as the byte-string case above: the callee
+            // lookup answers null for a member target.
+            case CallExpr keyedCall
+                when BytesMembers.AsMemberPath(keyedCall.Target, scope) is { } keyedMember
+                     && KeyedResultName(keyedCall, keyedMember, scope, analysis) is { } keyedResult:
+                return keyedResult;
             case CallExpr call:
                 // The callee's DECLARED return type. Null for anything that is
                 // not a resolvable, non-generic, unambiguous function spelling —
@@ -1052,14 +1330,94 @@ internal static class ExpressionTypes
         return analysis.Relocate(terminal, location);
     }
 
-    /// <summary>The primitive base of <paramref name="node"/>'s declared type
-    /// (alias chain resolved), or null when untypeable.</summary>
+    /// <summary>
+    /// Whether a dotted call target is a member called on a path: a target of
+    /// three or more parts whose path before the member has a type
+    /// (<c>Holder.Sample.Value.plus(d)</c>). Such a call is neither a variant
+    /// construction nor a qualified function call (#1106).
+    /// </summary>
+    private static bool IsMemberCallOnAPath(
+        QualifiedIdentifierExpr target, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
+        target.Parts.Count >= 3
+        && ResolveDeclaredType(
+            new QualifiedIdentifierExpr([.. target.Parts.Take(target.Parts.Count - 1)], target.Location),
+            scope, analysis) is not null;
+
+    /// <summary>
+    /// The declared type name of a call the policy types by receiver kind, or
+    /// of the call form of a zero-argument member: a scalar name only, so an
+    /// <c>Option</c> result declines here and the bound reading answers it.
+    /// </summary>
+    private static string? KeyedResultName(
+        CallExpr call, MemberAccessExpr member, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+    {
+        if (call.Arguments.Count == 0 && IntrinsicMemberCalls.ZeroArgument(member.MemberName))
+            return ResolveDeclaredType(member, scope, analysis);
+        if (BaseTypeOf(member.Object, scope, analysis) is not { } kind
+            || analysis.BindType(TypeRef.Simple(kind, call.Location)) is not { } receiver)
+            return null;
+        return IntrinsicCallSignatures.KeyedResult(
+                receiver, member.MemberName, call.Arguments.Count, call.Location, analysis)
+            is { Identity: BoundTypeIdentity.BuiltIn { Name: var name }, TypeArguments.Count: 0 }
+            ? Synthesised(name, analysis)
+            : null;
+    }
+
+    /// <summary>
+    /// The primitive base of <paramref name="node"/>'s declared type (alias
+    /// chain resolved), or null when untypeable.
+    /// <para>
+    /// A node the declared reading cannot type is typed by its bound type
+    /// where the scope carries one (<see cref="TypedScope"/>): a map entry's
+    /// field (<c>kv.Value</c>), an intrinsic result, a conditional. A map's
+    /// entry has no name in a name-keyed scope, so without this every rule
+    /// that reads the base let a member on <c>kv.Value</c> through to the host
+    /// (#1136).
+    /// </para>
+    /// </summary>
     public static string? BaseTypeOf(
         AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
-        var t = ResolveDeclaredType(node, scope, analysis);
-        return t is null ? null : analysis.ResolveBaseTypeName(t);
+        if (ResolveDeclaredType(node, scope, analysis) is { } declared)
+            return analysis.ResolveBaseTypeName(declared);
+        // The base is read off the bound type itself, so a same-named
+        // declaration in this module cannot answer for it.
+        return BoundTypeOf(node, scope, analysis) is { } bound
+               && analysis.ResolveBaseType(bound)?.Base is { } resolved
+            ? NameHere(resolved, node, analysis)
+            : null;
     }
+
+    /// <summary>The declared type name of <paramref name="node"/>, or the
+    /// name of its bound type where the declared reading has none and that
+    /// name binds the same type here. A rule that reads a declared name asks
+    /// here, so it judges a receiver with no declared type as a value
+    /// (#1136).</summary>
+    internal static string? TypeNameOf(
+        AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
+        ResolveDeclaredType(node, scope, analysis)
+        ?? (BoundTypeOf(node, scope, analysis) is { } bound ? NameHere(bound, node, analysis) : null);
+
+    /// <summary><paramref name="node"/>'s bound type, or null when the scope
+    /// carries no bound types or the node has none. The bound reading takes
+    /// the plain names, so it does not ask this again.</summary>
+    internal static BoundType? BoundTypeOf(
+        AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis) =>
+        scope is TypedScope typed
+            ? ResolveBoundType(node, typed.Names, typed.Types, typed.BoundTypes, analysis, typed.Binders)
+            : null;
+
+    /// <summary>The name a name-keyed scope records for
+    /// <paramref name="type"/>, or null when it has none or when the name
+    /// binds another type here: an imported alias whose name a local
+    /// declaration also takes declines rather than read as the local
+    /// one.</summary>
+    internal static string? NameHere(BoundType type, AstNode node, ModuleAnalysis analysis) =>
+        ScopeName(type) is { Length: > 0 } name
+        && analysis.BindType(TypeRef.Simple(name, node.Location)) is { } here
+        && here.Identity == type.Identity
+            ? name
+            : null;
 
     // Whether a base primitive is Real-sorted, so arithmetic widening picks it
     // over an Integer operand. A declared Decimal-backed alias reaches this as
@@ -1162,10 +1520,10 @@ internal static class ExpressionTypes
     /// <summary>
     /// The scope-keyed rule above plus the <c>Some(&lt;literal&gt;)</c>
     /// spelling (#970): the payload literal reads as the OTHER operand's
-    /// <c>Option</c> element, so <c>o == Some(0)</c> over an
-    /// <c>Option&lt;Byte&gt;</c> states one byte against another. The element
-    /// sits one type argument down, which a name-keyed scope does not carry,
-    /// so this overload takes the site's bound types.
+    /// <c>Option</c> element, so <c>o == Some(1.5)</c> over an
+    /// <c>Option&lt;Integer&gt;</c> is judged as <c>count == 1.5</c> is. The
+    /// element sits one type argument down, which a name-keyed scope does not
+    /// carry, so this overload takes the site's bound types.
     /// </summary>
     public static ScalarLiteralOperands.TargetTypedLiteral? TargetTypedLiteralOperand(
         BinaryExpr node,
@@ -1194,12 +1552,11 @@ internal static class ExpressionTypes
     }
 
     /// <summary>A <c>Some(&lt;literal&gt;)</c> operand against an <c>Option</c>
-    /// operand: the literal, the <c>Option</c> the other operand resolves to
-    /// (an alias over it peeled), its declared element, the element's base,
-    /// whether the literal spells that base, and which side hosts it.</summary>
+    /// operand: the literal, its declared element (an alias stays an alias),
+    /// the element's base, whether the literal spells that base, and which
+    /// side hosts it.</summary>
     private readonly record struct OptionPayload(
         LiteralExpr Literal,
-        BoundType Option,
         BoundType Element,
         string ElementBase,
         bool Spells,
@@ -1224,37 +1581,6 @@ internal static class ExpressionTypes
                 || string.Equals(OwnBase(payload.Literal), payload.ElementBase, System.StringComparison.Ordinal))
             ? (payload.Element, payload.ElementBase)
             : null;
-
-    /// <summary>
-    /// The <c>Option</c> each spelled <c>Some(&lt;literal&gt;)</c> comparison
-    /// operand is coerced to, keyed by the payload literal's site (#970). Read
-    /// off the SOURCE tree, like <see cref="ForEmission"/>: the rewrite before
-    /// emission rebuilds the other operand (a UFCS call, an alias unwrap), and
-    /// the literal's location is what survives it.
-    /// </summary>
-    internal static IReadOnlyDictionary<ExpressionSite, BoundType> OptionPayloadTargets(
-        ModuleDecl module,
-        ModuleAnalysis analysis)
-    {
-        var results = new Dictionary<ExpressionSite, BoundType>();
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
-        {
-            foreach (var site in BoundSites.Collect(root, analysis, node => node is BinaryExpr))
-            {
-                var binary = (BinaryExpr)site.Node;
-                if (OptionPayloadLiteral(
-                        binary, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders)
-                    is not { Spells: true } payload)
-                {
-                    continue;
-                }
-                var key = new ExpressionSite(payload.Literal.Location, payload.Literal.End);
-                if (!results.ContainsKey(key))
-                    results.Add(key, payload.Option);
-            }
-        }
-        return results;
-    }
 
     private static OptionPayload? OptionPayloadLiteral(
         BinaryExpr node,
@@ -1284,7 +1610,7 @@ internal static class ExpressionTypes
                 return null;
             }
             return new OptionPayload(
-                literal, option, option.TypeArguments[0], elementBase,
+                literal, option.TypeArguments[0], elementBase,
                 LiteralSpellsBase(literal, elementBase), onLeft);
         }
     }
@@ -1311,13 +1637,7 @@ internal static class ExpressionTypes
         literal.Kind switch
         {
             LiteralKind.String => ScalarLiteralConstructors.Names.Contains(slotBase),
-            // A hexadecimal literal fits wherever an integer literal does, and
-            // a `Byte` slot takes either (language reference, "Literal
-            // patterns"). `Byte` is outside the numeric width ranks, which
-            // order the slots a number WIDENS into; a constant does not widen.
-            LiteralKind.Integer or LiteralKind.HexByte =>
-                ScalarSlotFit.IsNumeric(slotBase)
-                || string.Equals(slotBase, "Byte", System.StringComparison.Ordinal),
+            LiteralKind.Integer => ScalarSlotFit.IsNumeric(slotBase),
             LiteralKind.Decimal =>
                 string.Equals(slotBase, "Decimal", System.StringComparison.Ordinal),
             _ => false,
@@ -1333,7 +1653,7 @@ internal static class ExpressionTypes
     /// </summary>
     private static LiteralExpr? AsNumericLiteral(AstNode node) => node switch
     {
-        LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal or LiteralKind.HexByte } lit => lit,
+        LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } lit => lit,
         UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } lit } =>
             lit,
         _ => null,
@@ -1576,15 +1896,29 @@ internal static class ExpressionTypes
     /// type, and <c>Boolean / Decimal</c> as CS0030.
     /// </para>
     /// <para>
+    /// An aggregate (<see cref="IsAggregateName"/>), a built-in container or
+    /// a map's entry, is no scalar. Every arithmetic operator over one is
+    /// refused, against any partner that types (#1103).
+    /// </para>
+    /// <para>
     /// Declined rather than refused, so another rule keeps its one cause: a
     /// temporal operand (<see cref="ClassifyTemporalArithmetic"/>), equality
-    /// (<c>TRULIC2116</c>), and <c>String + T</c> for a non-<c>String</c>
-    /// <c>T</c> (<c>TRULIC2106</c>).
+    /// (<c>TRULIC2116</c>), <c>String + T</c> for a non-<c>String</c>
+    /// <c>T</c> (<c>TRULIC2106</c>), and an ordering over an aggregate
+    /// (<c>TRULIC2126</c>).
     /// </para>
     /// </summary>
     public static ScalarArithmeticFit ClassifyScalarArithmetic(
         string op, string? left, string? right)
     {
+        if (IsAggregateName(left) || IsAggregateName(right))
+        {
+            var declined = left is null || right is null
+                || IsTemporalBase(left) || IsTemporalBase(right)
+                || op is "==" or "!=" || IsOrderingOperator(op)
+                || op == "+" && (left == "String" || right == "String");
+            return new ScalarArithmeticFit(!declined, null);
+        }
         if (!ScalarSlotFit.Governs(left, right))
             return new ScalarArithmeticFit(false, null);
         if (IsTemporalBase(left) || IsTemporalBase(right))
@@ -1640,14 +1974,16 @@ internal static class ExpressionTypes
         || ClassifyScalarArithmetic(op, "String", "String").Result is not null;
 
     /// <summary>
-    /// A governed name that is neither a number nor temporal: one the table
-    /// above refuses every operator over.
+    /// A name the table above refuses every arithmetic operator over, and so
+    /// the negation of: an aggregate, or a governed name that is neither a
+    /// number nor temporal.
     /// </summary>
-    private static bool IsGovernedNonNumeric(string? baseType) =>
-        baseType is not null
-        && ScalarSlotFit.Governs(baseType, baseType)
-        && !ScalarSlotFit.IsNumeric(baseType)
-        && !IsTemporalBase(baseType);
+    internal static bool IsGovernedNonNumeric(string? baseType) =>
+        IsAggregateName(baseType)
+        || baseType is not null
+           && ScalarSlotFit.Governs(baseType, baseType)
+           && !ScalarSlotFit.IsNumeric(baseType)
+           && !IsTemporalBase(baseType);
 
     /// <summary>
     /// Resolve a member of <paramref name="objType"/>. An owner-qualified
@@ -1719,6 +2055,8 @@ internal static class ExpressionTypes
         QualifiedIdentifierExpr q => string.Join(".", q.Parts),
         MemberAccessExpr m => $"{DescribeInput(m.Object)}.{m.MemberName}",
         IndexExpr i => $"{DescribeInput(i.Collection)}[{CodeGen.TrulicExpressionFormatter.Format(i.Index)}]",
+        // A call result as written, with its arguments elided (#1110).
+        CallExpr c => $"{DescribeInput(c.Target)}({(c.Arguments.Count == 0 ? "" : "…")})",
         IfExpr => "if (…)",
         MatchExpr => "match …",
         TableExpr => "table (…)",
@@ -1802,7 +2140,7 @@ internal static class ExpressionTypes
         {
             if (name == "_") return;
             if (declaredType is null && byTypeRef.TryGetValue(name, out var typed))
-                declaredType = typed.Name;
+                declaredType = ScopeName(typed, analysis);
             if (declaredType is not null) armScope[name] = declaredType;
             else armScope.Remove(name);
         }
@@ -2002,7 +2340,7 @@ internal static class ExpressionTypes
     /// names the owner in a diagnostic must check this prefix first and decline
     /// when it does not name a module in scope, or it reports about a type the
     /// source never referenced. The emitter applies the same rule when deciding
-    /// whether to re-root a pattern (<c>UfcsRewriter.HasVisibleQualifier</c>),
+    /// whether to re-root a pattern (<see cref="ModuleAnalysis.PatternQualifierNames"/>),
     /// so the two stay in step.
     /// </para>
     /// </summary>

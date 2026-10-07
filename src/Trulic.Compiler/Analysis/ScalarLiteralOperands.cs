@@ -7,7 +7,8 @@ namespace Trulic.Compiler.Analysis;
 
 /// <summary>
 /// The literals a comparison target-types against the OTHER operand
-/// (#794, #789), bare or as a <c>Some</c> payload (#970). <c>d &gt;= "180.00:00:00"</c> over a <c>Duration</c> reads
+/// (#794, #789), bare or as a <c>Some</c> payload (#970).
+/// <c>d &gt;= "180.00:00:00"</c> over a <c>Duration</c> reads
 /// the string as a <c>Duration</c>. <c>price == 0</c> over a <c>Decimal</c>
 /// reads <c>0</c> as a <c>Decimal</c> the same way.
 /// <para>
@@ -108,6 +109,10 @@ public static class ScalarLiteralOperands
         var operands = new Dictionary<SourceLocation, string>();
         foreach (var hit in Collect(module, analysis))
             operands[hit.Literal.Location] = hit.TypeName;
+        // An intrinsic argument slot target-types a string literal the same
+        // way (#1115), so `at.add("PT1H")` parses its literal.
+        foreach (var (literal, typeName) in IntrinsicCallAnalyzer.TargetTypedArgumentLiterals(module, analysis))
+            operands[literal.Location] = typeName;
         // ONE site map for every type-dependent lowering the emitter must be
         // told about: the time members, the window scaling, and text ordering.
         // Each answers "what C# does this site lower to", and each construct

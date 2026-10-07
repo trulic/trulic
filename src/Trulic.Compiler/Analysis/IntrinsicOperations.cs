@@ -119,8 +119,12 @@ internal static class IntrinsicOperations
             : IntrinsicCallSignatures.ArgumentSlots(signature, resolvedReceiver, analysis);
         var argumentTypes = arguments.Select(argument => ExpressionTypes.ResolveBoundType(
             argument, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders)).ToList();
-        var conversions = slots.Zip(argumentTypes, (slot, value) =>
-            slot is null || value is null ? null : analysis.ConversionFrom(value, slot)).ToList();
+        var conversions = slots.Select((slot, i) =>
+            slot is null || i >= argumentTypes.Count || argumentTypes[i] is not { } value ? null
+            : analysis.ConversionFrom(value, slot)
+              ?? (IntrinsicCallSignatures.ConstantSpellsSlot(arguments[i], slot, analysis)
+                  ? analysis.ConversionFrom(slot, slot)
+                  : null)).ToList();
         return new Attempt(
             member, arguments, called, named, signature, collection,
             receiver, resolvedReceiver, resolvedCollection,

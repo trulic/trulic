@@ -7,8 +7,151 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **First-class aggregates `sum`, `count`, `min` and `max` (#750).** The four
+  most common rule operations no longer need a seed and a curried `fold`:
+  `entries.sum(e => e.Spent)`, `entries.count(e => e.Spent > 1.0)`,
+  `entries.min(e => e.Spent)`. `sum` totals into `Integer` for a whole-number
+  selector and `Decimal` for a decimal one, and refuses a selector that returns
+  no number (`TRULIC2120`). `min` and `max` return `Option<T>` — `None` when
+  empty, the first of equal keys — and order the key as `sort` does, with
+  `TRULIC2125` at an unorderable one. §3.12 documents the set; `average` stays
+  out — divide a `sum` by a `count`, guarding the divisor (§4.8.3).
+
+### Fixed
+
+- **A whole map entry is refused in Trulic words (#1143).** The host refused each of these before. At a scalar slot, a collection or an entry is `TRULIC2115`: `return m.filter(kv => true)` from an `Integer` function, a `let x: Integer` over `m.max(…)`, `G(kv)`, and an alias slot such as `Spend(kv)` over a `Money` parameter. Against a scalar at `==` or `!=`, it is `TRULIC2116`: `kv == 1`, `kv == "a"`, `m.max(kv => kv.Value) == 1`, `xs == 1` over a `List<Integer>`, `xs.head == 1` (an `Option<Integer>`), and `xs == (a && b)`. A builder is a container too, so `return Some(x)`, `return List.Repeat(x, 1)` and `G([kv])` are `TRULIC2115`; only a list literal at a `Bytes` slot takes the slot's type. A message names an alias as the program writes it, such as `Tags` or `Money`. A time member on an entry, such as `kv.in(Zone.Utc)`, `kv.plusClamping(…)`, `kv.plus(…)` or `kv.daysUntil(day)`, is `TRULIC2111`, and an entry as the argument, as in `day.daysUntil(kv)` or `at.in(kv)`, is `TRULIC2113`. A qualified variant arm over an entry, such as `Color.Red`, is `TRULIC2131`. A literal arm over an entry, a shape or an entity, such as `match kv { 1 => … }`, is `TRULIC2101` (#1065). A member other than `Key` and `Value`, such as `kv.Year`, is `TRULIC2122`, not the vague `TRULIC2123`. A diagnostic writes a module's own `Entry<A, B>` as the program writes it, and no longer describes it as a map entry.
+- **An entry field of a type parameter is `TRULIC2089` (#1149).** `kv.Value + 1` and `"a" + kv.Value` over a `Map<String, T>` in a check of a generic shape reached the host (CS0019). They are `TRULIC2089` now, as `Item + 1` over a field `Item: T` is, in a callback at any depth and in a `Some(e)` arm.
+- **`TRULIC2054` judges a constant inside a callback (#1150).** `Counts.all(kv => kv.Value < 3000000000)` over a `Map<String, Int32>` and `Xs.all(c => c < 3000000000)` over a `List<Int32>` get the warning, as `Count < 3000000000` over a field `Count: Int32` does. This holds in a nested callback, in a callback over a `String`, and in the checks of a shape, an entity, a function and an alias.
+- **Alias mixing judges the element of a container (#1151).** `List.Repeat(p, 1) == List.Repeat(m, 1)` and `Some(p) == Some(m)` over `type Price: Decimal` and `type Money: Decimal` are `TRULIC2093`, and `Option<Price> == Option<Decimal>` is `TRULIC2094`. This holds for the element of a `List`, the payload of an `Option` and the key and value of a `Map`, at any depth, and through an alias over a container such as `type Wrapped: Option<Money>`. The host refused them before (CS0411, CS0030). A list literal, `List.Repeat(…)` or `Some(…)` against a declared operand converts each element it holds to the declared element type. Only a widening to an alias on the element's chain is legal: two distinct aliases are `TRULIC2093`, and a narrowing (`Some(d) == o` over an `Option<Price>` with `d: Decimal`) or a widening to the base (`[p] == ds` over a `List<Decimal>`) is `TRULIC2094`. A narrowing threw at run time before when the value failed the alias's check. A constant, signed or computed, takes the element type and is not judged. A declared container inside a builder is not converted, so its elements compare as two operands do. Two aliases on one chain that compare, not convert, still reach the host (`probes/1158-a-container-of-aliases-on-one-chain`).
+- **A `Some` or `None` pattern over an alias of an `Option` matches the base `Option` (#1146).** Over `type MaybeStatus: Option<Status>`, a chain of aliases, or an alias in a nested payload (`Option<MaybeStatus>`), `match m { Some(Status.Draft) => 1  _ => 0 }` compiles and runs. The host refused it (CS0117, CS8121). `Some(Some(_))`, `Some(None)` and `None` together close an `Option<Option<T>>`, also through an alias of the payload, and an arm after them is `TRULIC2049`. A `None` pattern on a field typed by an alias of an `Option` compiles too.
+- **Four pattern forms over a union or an enum run or get a Trulic diagnostic (#1130).** A value path rooted at a parameter or a `let`, such as `h.St` over a `Status` subject or `h.Count` over an `Integer` subject, is `TRULIC2131`. A shape or entity destructure types each field: `Holder { St: Status.Draft }` runs, and `Holder { St: Channel.Web }` is `TRULIC2098`. A bare enum member over an alias of the enum (`Web` over a `Via`) runs. The host refused all four before (CS9135, CS0029).
+- **The Color Color rule covers a value that wraps its union (#1127).** Over `Status: Option<Status>` or `Status: List<Status>`, `Status.Draft` and `Status.Ready(2)` name the variant, in a value and in a pattern. Analysis refused the value (`TRULIC2123`, `TRULIC2002`), and the host refused the pattern (CS1061). An alias over the wrapper, and an alias in its type argument, count too. When the wrapper answers the member itself, such as `Status.Value` over `Status: Option<Status>` with a variant `Value`, or a field `Draft` of a generic shape, the path has two readings and gets `TRULIC2130`. A verify input `Some(Status.Draft)` at an `Option<Mode>`, where `type Mode: Status`, lands at the alias and runs (it was CS1503). A variant of another union there stays `TRULIC2099`, which names the parameter and both unions.
+- **A list in a branch takes the slot type, two lists of constants compare, and an alias value compares with a constructed one (#1139, #1141, #1145).** Each branch of an `if` and each arm of a `match` at a list slot takes the slot type, at any depth: `return if (c) { xs } else { [] };` compiles. When both operands of `==` or `!=` hold only constants, the element types of both sides join, and a part that no element gives a type takes `Integer` (§3.7.5): `[None] == [Some(1)]` compares as `List<Option<Integer>>`, and `[] == []` as `List<Integer>`. Two numbers join only when their types are the same, and a declared operand gives its type, so `[1] == [1.5]` does not widen to `Decimal`. `x == Mode(Status.Draft)` over a `Mode`, where `type Mode: Status`, compares two `Mode` values, at the top level and inside a callback. The host refused all three before (CS0411).
+- **A list literal and `List.Repeat` take the element type of their slot (#1132, #1135).** At a `let`, a verify row argument or expectation, a `return`, a call argument, a field of a construct expectation, an element argument of an intrinsic (`xs.add([None])`) and an operand of `==`, the slot gives the element type. The slot can be an alias over a `List`. Two lists compared with `==` take one element type, and a list over a declared value gives it before a list of constants. `[None]` in a `List<Option<Integer>>` slot gave a null array at run time ("Value cannot be null (items)"). Now it holds one `None`. `List.Repeat(0, 4)` in a `List<Integer>` slot gave a `List` of `int`, and the host refused it (CS1503). Now it gives a `List<Integer>`.
+- **A member after an intrinsic call result is judged on every spelling (#1105, #1106).** The call form of a zero-argument member gives what its parenless form gives, so `xs.length().keys`, `r.text().keys` and `b.length().keys` over a `Bytes` get `TRULIC2122` instead of a host error. `s.contains(x)` and `s.toLower(l)` have a result type, which the intrinsic policy states by receiver kind, in the table that also gives the result of `get`. A call on a path from a declaration's example (`Holder.Sample.Value.plus(c)`, `Holder.Sample.Value.take(1)` over a `Bytes`) and a time component on one (`Holder.Sample.Value.Year`) read as on a value.
+- **The receiver rule judges a receiver that has no declared name (#1133).** `TRULIC2122` reads the type of the receiver from the binder. So `m.count(kv => kv.Value.length == 1)` over a `Map<String, Integer>`, `o.Value.keys`, `xs.head().Value.keys` and `(if (c) { s } else { s }).keys` are `TRULIC2122`; the host refused them before (CS1503, CS1061). A conditional or an indexed receiver of a kind that does not carry the member moves from `TRULIC2120` to `TRULIC2122`.
+- **A path from a declaration's example reads the same through an import qualifier or alias (#1138).** `Probe.Lib.Holder.Sample.S.length().keys` and `L.Holder.Sample.D.plusClamping(CalendarDuration.Months(1)).keys` are `TRULIC2122`, and `L.Holder.Sample.D.plusClamping(CalendarDuration.Months(1)).Year` compiles and runs. Before, the first two failed in the generated C# (CS1061), and the third was a false `TRULIC2123`. A user function called on a path from an example (`Holder.Sample.Name.Twice()`), or a chain of them (`h.NameOf().Twice()` on any root, a parameter included), compiles and runs; the host refused the single call before, on the bare root too, and a chain crashed analysis on a parameter root.
+- **A path whose root names an example in two ways is refused (`TRULIC2130`, #1153).** Under `import Probe.Lib as Wrap`, with a local `shape Wrap` that declares `example Holder`, `Wrap.Holder.Sample.S` reads the local example `Wrap.Holder` and the imported example `Holder.Sample`. Analysis took the local reading and the emitter took the imported one, so the host refused the program (CS0029). Now the path gets `TRULIC2130` through each spelling of the import, in a value, a `verify` row, an `example` value and a `match` or `table` pattern. When only the local example exists, the emitter now reads it too; before, it read the imported type and the host refused the program (CS0117). **Breaking:** rename the type, or the import alias when only that alias spells the qualifier.
+- **A rule judges a field of a map entry as a value (#1136).** A rule that reads the declared base or the declared name of an operand or a receiver types a receiver that has no declared type by its bound type, and reads its base from that type rather than from its name in the module. So over a `Map<String, Date>`, `m.count(kv => kv.Value.in(Zone.Utc) == kv.Value)` is `TRULIC2111`, and `kv.Value.plusClamping(CalendarDuration.Months(1)).Month == 2` and `kv.Value.plusClamping(…).text.length == 10` compile and run. Before, the first and the third failed in the generated C#, and the second was a false `TRULIC2123`. The same holds for `kv.Key`, for `e.Value` in a `Some(e)` arm, and for a conditional receiver: the time-member, time-arithmetic, scalar-arithmetic, equality, rendering, rejection and literal rules judge them, and a `Duration` field scales and a `Date` field takes a string literal. A negated `Duration` field is `TRULIC2107`; it ran to a wrong result before. `kv.Value < "c"` over a `Map<String, String>` orders two strings (it failed in the generated C#), a mix of two distinct aliases on an entry field is `TRULIC2093` or `TRULIC2094`, and an `Integer` field at an `Int32` slot is `TRULIC2115`. A time member on a receiver with no declared type has a type in an unannotated `let`. **Breaking:** a `rounded Floor to 0` division of an `Integer` entry field inside `sum` with a `proof` was refused with `TRULIC3006` and verification passed; it is now `TRULIC3007`, as the same `sum` over a `List<Integer>` was, and verification stops. The refusal reasons for a `rounded HalfUp` and a `Decimal` division of an entry field now name the operand type.
+- **`Some(e)` of a value has the type `Option<T>` (#1131).** `let o = Some(xs.last); o == Some(Some(4))` failed in the generated C# (CS0411), because the binder gave `Some(e)` no type. A typed `Some(…)` lowers at its element type, so `let o = Some(1 + x)` over an `Int32` compares with `Some(4)`. It compiles and runs now, with `==` and `!=`, over each element kind. A constant payload still takes its type from the other operand.
+- **A diagnostic describes a map entry in words (#1126).** No program can write the entry type, so a diagnostic no longer prints `Entry<String, Integer>`. It says "an entry of a `Map<String, Integer>`", "an `Option` of an entry of a `Map<String, Integer>`" or "a `List` of entries of a `Map<String, Integer>`" in `TRULIC2100`, `TRULIC2106`, `TRULIC2107`, `TRULIC2117`, `TRULIC2120`, `TRULIC2122`, `TRULIC2125`, `TRULIC2126` and `TRULIC2132`. A lambda in a message and in the generated docs is written out (`m.max(kv => kv.Value)`), not as `<LambdaExpr>`, and a `TRULIC2107` remedy starts with a capital letter.
+- **`TRULIC2120` names a call-result receiver as written (#1110).** It named one `column`; it now names `xs.map(…).head().Value`.
+- **A comparison of an `Option` value with `Some(…)` compiles (#1104).**
+  `xs.last == Some(4)` passed analysis, and the host refused the generated C#
+  (CS0411), because `Some(4)` lowered to an `Option<int>`. Now `Some(…)` takes
+  the `Option` type of the other operand. This applies to every intrinsic with
+  an `Option` result (`last`, `head`, `firstOrNone`, `min`, `max`, `get`), to a
+  function that returns an `Option`, and to an element of each kind: a scalar,
+  an alias, an `Option` (`Some(Some(4))`), a shape, a union and a `List`. It
+  also applies to an alias over an `Option`. The binder now types `get` on a
+  `List`, a `Map` and `Bytes`.
+- **A string literal is legal at an intrinsic argument slot of a scalar that it
+  spells (#1115).** `at.add("PT1H")` adds one hour, and
+  `days.contains("2026-01-20")` over a `List<Date>` tests that day. The
+  lowering parses the literal as it does at a `let`. A literal whose text names
+  no value of the scalar stays `TRULIC2132`, and the message now says why.
+  Only a bare literal spells the scalar: `at.add("PT" + "1H")` stays
+  `TRULIC2132`, and `let d: Duration = "PT" + "1H"` now gets `TRULIC2115`
+  where the host refused it (CS0029).
+- **A `Some(x)` arm over a call subject types its binding (#1103).** `match xs.min(r => r.Score) { Some(e) => e.Score ... }` got a false `TRULIC2123`, because the binder typed the payload only when the subject was a bare name. The binder now types the subject, so the member on `e` is judged over the element.
+- **Four analyzers read a node kind that the emitter lowers with one they
+  already read (#690).** A capability that heads a dotted name in a `when`
+  guard (`owner == CauseId.text`) now gets `TRULIC2085`, as `Moment.in(z)`
+  does. A field path compared with a literal that its integer type cannot
+  hold (`check Inner.Count < 2147483648`, `check o.Count > 2147483647`) now
+  gets `TRULIC2054`, as a bare field does, and each operand takes the type its
+  own scope gives it, so a lambda parameter or an arm binder that shadows a
+  field no longer gets a false `TRULIC2054`. A guard binder spelled like a
+  capability (`Wrap(CauseId) when CauseId == "x"`) no longer gets a false
+  `TRULIC2085`, and an `if`-reject guard that reads `CauseId.text` no longer gets
+  a precondition advisory. A trait-typed constructor or named-record `table` row
+  binding compared with `==` now gets `TRULIC2079`, and a row or `Some(x)`
+  binding of another type that shadows an outer trait-typed name no longer does
+  (a trait-typed `Some(x)` payload is #1121). The language server
+  refuses to rename an entity when a qualified arm head (`Outcome.Done(ProductId)`),
+  a named-record sub-pattern or a `table` row binds the name of its identity
+  field.
+- **A bare variant value takes its union from the slot it fills (#1116).**
+  `return Nothing;` and `Holds(3)` passed `compile check` and failed in the
+  host compiler (CS0103). The compiler now qualifies a bare variant from the
+  position it fills: each slot `TRULIC2099` reads, an operand of `==` / `!=`
+  compared with a union-typed value, and the expected side of a verify row. A
+  slot whose union does not declare the variant is `TRULIC2099`, as for the
+  qualified spelling. A position that gives no single union, such as an
+  un-annotated `let`, is the new `TRULIC2133`, which names the unions that
+  declare the variant. Two programs that compiled before are now refused: a
+  bare named-record construction in such a position (also as a `fold` seed
+  whose result goes to an un-annotated `let`), which the emitter lowered by the
+  first union that declares the name, and a foreign bare named record on
+  the expected side of a verify row, which compiled and failed the row at run
+  time and is now `TRULIC2099`. Rename and find-references in the language server follow
+  the same resolution, and a bare event in a projection verify row now credits
+  its handler (§3.5.1).
+- **A bare name over a subject with no variants is refused (#674).** `match n
+  { m => 1 _ => 0 }` over an `Integer` passed `compile check` and failed in the
+  host compiler (CS0103, or CS0150 when `m` is a parameter): Trulic has no
+  binding pattern, so the name is a variant reference that nothing answers. It
+  is now refused with `TRULIC2100` in `match` arms and `table` cells, over a
+  built-in, a shape, an entity, or an alias over one of them. A subject that
+  may be a rejecting call, or a `Result` value, is not judged (#860). One
+  spelling compiled before: the subject's own shape or entity name (`Box =>`
+  over a `Box`) lowered to a host type pattern that matched every value. It is
+  now refused too, with a message that says to write `_`. The taint rule no
+  longer binds such a name to the subject's tags, so it cannot hide an outer
+  tagged name.
+- **`TRULIC2131` reads three more positions, and a variant in an `Option` payload runs (#1108).** A value path in a `Some(…)` payload, over an alias whose base a selective import hides, and over an intrinsic result such as `s.length` passed `compile check` and failed in the generated C# (CS9135, CS0029). Analysis now refuses each with `TRULIC2131`; the subject's type is the binder's. A `Some(…)` inside a variant payload, and a payload inside a `Some(…)`, are judged too. A value path rooted at a declared example, over a union or an enum, at any position, is refused with `TRULIC2131`, and a variant of another union in a `Some(…)` payload with `TRULIC2098`. `Some(Status.Draft)` over an `Option<Status>`, `Some(3)` and `Some(-3)` over an `Option<Amount>` with `type Amount: Integer`, and `Channel.Web` over a `type Via: Channel` subject also failed in the generated C# (CS9135). They now compile and run.
+- **A qualified name in a pattern over a subject with no variants is refused (`TRULIC2131`, #1080).** `match n { Holder.Sample.Count => 1  _ => 0 }` over an `Integer` passed `compile check` and failed in the generated C# (CS9135, CS1061 with an intrinsic segment, CS0029 for a variant of another union). Analysis now names the pattern, the subject and its type. Only programs the host already refused are affected.
+- **A qualified pattern head names a union declaration, not a name (#680,
+  #696).** `Holds(Inner.Box(r))` over a field of a dependency's `Inner`, written
+  in a module with its own `Inner`, compiled and matched the dependency's
+  variant. It is now refused with `TRULIC2098` at the top level and inside a
+  destructuring pattern, in `match` arms and `table` rows, where the subject
+  types. A type alias in the head now names the union it renames, so
+  `IA.Box(r)` over an imported alias compiles instead of failing in the host
+  compiler. A qualified nullary variant inside a destructuring pattern
+  (`Holds(Inner.Empty)`) now compiles, and is refused with `TRULIC2098` when it
+  names another union.
+- **Collection calls that only the host refused (#750 review).** A collection
+  member called with the wrong number of arguments (`xs.map()`) and a
+  predicate that returns no `Boolean` (`rows.filter(row => row.Name)`) now
+  fail analysis with `TRULIC2120`, which names the member and what it takes,
+  instead of failing in the generated C#. An alias of an alias now converts to
+  every type in its chain as well as from it, so a selector that returns a
+  two-hop alias totals as its base.
+
 ### Changed
 
+- **Two `Option` values order (#1148).** `<`, `<=`, `>` and `>=` over two
+  `Option` values of one payload type that orders are defined: `None` is below
+  every `Some`, and two `Some` values order by their payloads, also through
+  nested `Option` types. `Some(5)` and `None` take the type of the other
+  operand when their constant fits its payload. An `Option` of a payload that
+  does not order (`Bytes`, `Boolean`, a shape), two `Option` values of
+  different payload types, an `Option` beside a scalar, a constant that does
+  not fit (`o < Some(1.5)`), and an ordering with no payload type
+  (`None < None`) are `TRULIC2126`, which names the reason. A verify row that
+  orders an `Option` result follows the same rule. The `proof` tier
+  refuses an `Option` ordering (`TRULIC3006`). §3.10 states the rule.
+- **An `Option` of one number fills an `Option` slot of another (#1147).** At
+  a `let`, a `return`, a call argument, a `verify` row input, a field, an
+  `example`, a `with` update, each branch of an `if` or a `match`, and each
+  element of a list literal, an
+  `Option<Integer>` or `Option<Int64>` fills an `Option<Int32>` slot: the
+  payload narrows at run time, and a value out of the `Int32` range fails as an
+  overflow does. `None` passes unchanged, and a widening such as
+  `Option<Int32>` at an `Option<Integer>` slot converts too. A `Decimal`
+  payload at a whole-number payload slot is `TRULIC2115`, because the
+  conversion would drop its fraction, and so is a constant that does not spell
+  its payload (`Some(1.5)`). A constant in an `==` operand or in a `verify`
+  row expectation is not judged yet (#1168). §3.1 states the rule.
+- **A bare variant in a payload names the variant (#1134).** A bare name at a payload position whose type declares it as a variant is that variant, as a bare name at the top of an arm is. The positions are a `Some(…)` payload, a variant payload and the field of a shape destructure, at any depth. `Some(Online)` over an `Option<Status>` matches `Status.Online`; it was a binding that matched every `Some`, so a second arm was unreachable (CS8510). Any other bare name in a payload still binds, for example `Some(x)`, or `Some(Red)` over an `Option<Status>` when `Red` is a variant of another union. **Breaking:** `S(Draft)` in a variant payload and `Holder { St: Draft }` in a shape destructure bound the payload before, and now name the variant; so does `Some(Draft)`. An arm that read such a binding now reads the variant. Rename the binding, for example `Some(d) => Rank(d)`.
+- **A callback over a `String` or a `Map` receives a typed element (#1103).** A callback over a `String` receives each code point as a one-code-point `String`, and a callback over a `Map<K, V>` receives an entry with the fields `Key` and `Value`. A member on the element is judged as on any value of its type: `s.any(c => c == "a")` and `m.any(kv => kv.Key.length > 1)` compile and run, and `s.any(c => c.keys.length > 0)` is `TRULIC2122`. A walk that gives elements back is typed too: over a `Map`, `filter`, `sort`, `take` and `drop` give a `List` of entries, `min` and `max` an `Option` of an entry, and `reduce` an entry. No declaration can write the entry type (#1126); §3.12 states the surface. A module that declares or imports its own `Entry` keeps the built-in entry in its walks. A user function can be called on the element (`c.IsA()`), and arithmetic over an entry or a built-in container (`List`, `Option`, `Map`, `Result`), a negation included, is `TRULIC2117`. A match inside a `Some(x)` arm names the variants of the payload's union, bare or qualified, so `Some(x) => match x { Idle => … }` over an `Option<Sig>` compiles (#881, in part; an alias over `Option<T>` stays open). `sort` with a collation now takes a `Map` with a `String` selector. **Breaking:** a variant arm over a `Map` callback parameter is `TRULIC2100` instead of `TRULIC2124`; match `kv.Value`. A count, a fold or another walk over a `String` counts a surrogate pair once, as `length` does. The result of `count`, `sum` and `fold` over a `String` or a `Map` is judged at its slot, so `s.count(p)` at an `Int32` slot is `TRULIC2115`, an entry as a `sort`, `min` or `max` key is `TRULIC2125`, and `kv + kv`, `-xs` or `xs.take(1) + xs.drop(1)` is `TRULIC2117`; each failed in the generated C#, at run time or as an undischarged proof before.
+- **An intrinsic argument of the wrong type is refused (`TRULIC2132`, #1082); a `Map` takes no `contains` (#1099).** The dogfooded intrinsic policy states each member's argument types per receiver kind, and `s.contains(1)`, `m.get(0)` over a `Map<String, Integer>` and `at.add(1)` over an `Instant` get `TRULIC2132` instead of a host error. The argument mismatches of `startsWith`, `endsWith`, `slice` and `remove` move from `TRULIC2120` to `TRULIC2132`. An integer literal takes the type of its slot, so `xs.add(1)` over a `List<Int32>` stays legal. A call with another argument count than the policy states, such as `s.contains("a", "b")`, is `TRULIC2120` instead of a host error. **Breaking:** `m.contains(x)` over a `Map` is `TRULIC2122`; test a key with `containsKey`.
+- **`TRULIC2122` refuses ten sequence members on a `String` and a `Map` (#1098).** On a `String`: `head`, `firstOrNone`, `filter`, `sort`, `map`, `min` and `max`. On a `Map`: `head`, `firstOrNone` and `reverse`. Each gave a character, an entry or a host sequence of them, which no Trulic type names, so the member after one reached the host. The other walks on those receivers gave or handed host values; #1103 supersedes that, and they now give and hand a typed element. **Breaking:** on a `Map`, read `keys` or `values`; on a `String`, use `take`, `drop`, `slice` or `length`, or take a `List<String>` parameter. The binder gives the call forms `text()`, `toLower(l)` and `toUpper(l)` a `String` result, so the rule refuses these members after them too, and `slice` and `startsWith` after them now lower. Over a `List`, `head` and `firstOrNone` now give an `Option` of the element, and the member after one is judged (#1081).
+- **A count is an `Integer` everywhere (`TRULIC2115`, #1083).** `length` lowered to a C# `int`, so `xs.map(s => s.length)` as a `List<Integer>` did not compile, and a count at an `Int32` slot compiled by accident. `length` now lowers to the C# type of `Integer`. **Breaking:** `s.length`, `xs.length()`, `xs.count(p)` and `s.length + 1` at an `Int32` slot (a return, an argument or a payload) get `TRULIC2115`; declare the slot `Integer`. `xs.count(p)` there failed in the generated C# before. A `fold` accumulates at the type the binder gives it: an integer-literal seed takes the slot the fold fills, and with no slot it is an `Integer` (or a `Decimal` when the callback gives one), so an `Int32` fold into an `Int32` slot still compiles and a seed past the `Int32` range no longer narrows.
+- **`take`, `drop` and `reverse` over a `String` give a `String` (#1084).** They gave a host sequence of characters, so `s.take(1)` as a `String` did not compile. They now count in code points, as `length` does.
 - **A call on a Color Color value with two readings is refused (`TRULIC2130`, #1088).** `Bytes.FromHex("00ff")` over `Bytes: Bytes` called a visible `FromHex(b: Bytes, s: String)` without a diagnostic. A call that both a static member of the value's type and a function taking the value first answer now gets `TRULIC2130`. **Breaking:** write `FromHex(Bytes, "00ff")` for the function, or rename the value.
 - **`compile verify` discharges proofs, conjectures and module VCs on a bounded SMT pool (#1014).** The CLI defaults to the available processor count; `verify.maxParallelSmt` overrides it. The LSP keeps its conservative default; see [ADR-0004](docs/adr/0004-live-verification-lsp-integration.md#worker-pool--min8-processorcount---1-configurable-single-pool). Cache reads and write-back stay on the coordinating thread. Verdicts, states and result order stay the same; see `Examples_Corpus_ParallelDischarge_MatchesSequential_OrderAndVerdicts`.
 - **`compile mutate` accepts `--max-parallel <N>` (#1014).** The runner already bounded variant work by `ProcessorCount` with no CLI knob. The new option pins the bound; result order does not change. The default stays `ProcessorCount`.
@@ -161,6 +304,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`probes/961-construct-expectation-alias-field`).
 
 ### Added
+
+- **First-class `enum` declarations (#353).** `enum Channel { Web, Store = 5, Phone as "call_center" }` declares a closed set of constants with no payloads. A member takes an optional `= <integer>` host discriminant, a non-negative integer no larger than `2147483647` (C# numbering otherwise: the first member is `0`, each next one is the previous plus one; a value above the bound, written or implied, is `TRULIC2137`) and an optional `as "<alias>"` wire string. An enum compiles to a C# `enum` plus a `<Name>Boundary` companion whose `Parse`/`ParseDraft` accept the member name, its alias or its declared integer and reject anything else with the new parse code `UnknownEnumValue`, which carries `availableValues` (names and aliases) in `Meta`; `.text` renders the alias where one is declared. `match` over an enum is exhaustive like a union's. A member with a payload is `TRULIC1011`; a duplicate member, discriminant or alias (or an empty alias) is `TRULIC2134`–`TRULIC2136`, a member applied as a call or a record is `TRULIC2138`, and a member named after its enum is `TRULIC2061`. Enums appear in generated Markdown (an `Enums` section) and JSON docs (doc-artifact schema 0.18, a required `enums` array; parse-result schema 0.5), in the LSP outline, hover and completion, in the formatter and the VS Code grammar. Enums are not orderable, and a `transitions` block still keys on a union-typed status field.
 
 - **A convergence gate over the analyzers, derived from emitter IL
   (`CoLoweredKindConvergenceTests`, #1045).** The gate reads the shipped

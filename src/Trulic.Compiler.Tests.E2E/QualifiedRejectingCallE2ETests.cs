@@ -362,12 +362,12 @@ public class QualifiedRejectingCallE2ETests
                     (1) == U.Ready(1)
                   }
                 {
-                  let r = Ready(n);
+                  let r: U = Ready(n);
                   return r;
                 }
                 """],
-            ["Foreign.trulic", "App.trulic"], ["CS0103"],
-            "a BARE payload variant construction emits unlowered — pre-existing, reproduces with no rejecting namesake at all");
+            ["Foreign.trulic", "App.trulic"], [],
+            "a BARE payload variant construction takes its union from the annotated let (#1116) and emits U.Ready(n)");
     }
 
     /// <summary>A module the consumer never imports, carrying a rejecting

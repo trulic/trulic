@@ -1,9 +1,8 @@
 module Probe.LiteralPatternOverOrdinaryShape
 
-// #1065. A literal pattern over an ordinary aggregate passes analysis even
-// though the literal cannot match the subject. Roslyn reports CS0029 when the
-// emitted constant pattern compares Integer with Row. The same result occurs
-// before and after #693, so no built-in name or shadowing mechanism is involved.
+// #1065. A literal pattern over an ordinary aggregate can never match the
+// subject. No built-in name or shadowing mechanism is involved. The pattern
+// rule refuses the arm with TRULIC2101; before, Roslyn reported CS0029.
 shape Row {
   X: Integer
 }

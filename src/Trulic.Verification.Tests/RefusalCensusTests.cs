@@ -499,7 +499,7 @@ public class RefusalCensusTests
 
         var expected = new (string Cause, int Refused, int EncoderGap, int Modules)[]
         {
-            ("UnencodedCollectionMember", 3, 0, 3),
+            ("UnencodedCollectionMember", 4, 0, 4),
             ("DefectFreedomUnproven", 2, 0, 2),
             ("NonExactDecimalDivision", 2, 0, 1),
             ("CivilConversion", 1, 0, 1),
@@ -553,7 +553,7 @@ public class RefusalCensusTests
     }
 
     /// <summary>
-    /// The three modules the ambiguous collection cause reaches, by name.
+    /// The four modules the ambiguous collection cause reaches, by name.
     /// </summary>
     /// <remarks>
     /// The #893 reading rests on WHICH three rows these are: a `contains` on a
@@ -573,6 +573,7 @@ public class RefusalCensusTests
             new[]
             {
                 "examples/Shared.trulic",
+                "src/Trulic.Compiler.Tests.E2E/probes/1150-a-range-literal-inside-a-callback-over-an-entry-field/Probe.trulic",
                 "src/Trulic.Compiler.Tests.E2E/probes/961-bytes-member-in-a-shape-check/Probe.trulic",
                 "src/Trulic.Compiler.Tests.E2E/probes/961-parenless-hop-in-a-check-chain/Probe.trulic",
             },
@@ -593,7 +594,7 @@ public class RefusalCensusTests
             .ToDictionary(g => g.Key, g => g.Sum(r => r.RefusedCount + r.EncoderGapCount), StringComparer.Ordinal);
 
         Assert.Equal(2, byOwnership.Count);
-        Assert.Equal(4, byOwnership["EncoderOwned"]);
+        Assert.Equal(5, byOwnership["EncoderOwned"]);
         Assert.Equal(5, byOwnership["LanguageIntended"]);
     }
 
@@ -657,7 +658,7 @@ public class RefusalCensusTests
         Assert.Equal(
             new[] { "Verify" },
             census.ReasonlessByClaim.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray());
-        Assert.Equal(15, census.ReasonlessByClaim["Verify"]);
+        Assert.Equal(16, census.ReasonlessByClaim["Verify"]);
     }
 
     /// <summary>
@@ -686,9 +687,9 @@ public class RefusalCensusTests
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 118),
-                ("Refused", 4),
-                ("Failed", 2),
+                ("Verified", 157),
+                ("Refused", 5),
+                ("Failed", 4),
                 ("Unverified", 0),
             },
             census.ModuleVcStates
@@ -697,14 +698,18 @@ public class RefusalCensusTests
                 .Select(kv => (kv.Key, kv.Value))
                 .ToArray());
 
-        // Which two, not just how many. A count alone holds while one failing
-        // module is replaced by another, and the two names are what a later
+        // Which ones, not just how many. A count alone holds while one failing
+        // module is replaced by another, and the names are what a later
         // change reads to say no module-VC outcome moved.
         Assert.Equal(
             new[]
             {
                 "src/Trulic.Compiler.Tests.E2E/probes/704-bare-call-foreign-rejecting-namesake/App2.trulic",
                 "src/Trulic.Compiler.Tests.E2E/probes/860-a-rejecting-call-rendered-in-place/Probe.trulic",
+                // Its two error variants are each declared and never produced by
+                // one of the two functions; the qualified spelling fails the same
+                // two rejection VCs.
+                "src/Trulic.Compiler.Tests.E2E/probes/989-bare-head-in-a-generic-payload/Probe.trulic",
             },
             census.FailedModuleVcs.ToArray());
     }

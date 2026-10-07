@@ -135,6 +135,133 @@ shape Counter {
         Assert.Single(d);
     }
 
+    // A field PATH is the same bounded-integer operand as a bare field. The
+    // parser spells `Inner.Count` as a dotted name and `o.Count` as a member
+    // access; the binder types both, so neither spelling escapes the rule.
+    [Theory]
+    [InlineData("Inner.Count < 2147483648")]
+    [InlineData("Inner.Qty > 2147483647")]
+    public void Flags_FieldPathComparison_InAShapeCheck(string condition)
+    {
+        var d = Analyze($@"
+module T
+type Small: Int32
+shape Inner {{
+  Count: Int32
+  Qty: Small
+}}
+shape Outer {{
+  Inner: Inner
+  check {condition} rejects E(""x"")
+}}
+");
+        var hit = Assert.Single(d);
+        Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, hit.Code);
+        Assert.Contains("Int32", hit.Message);
+        Assert.Contains(condition.Split(' ')[0], hit.Message);
+    }
+
+    [Fact]
+    public void Flags_MemberAccessPathComparison_InAFunctionCheck()
+    {
+        var d = Analyze(@"
+module T
+shape Inner {
+  Count: Int32
+}
+pure F(o: Inner): Int32
+  check o.Count > 2147483647 rejects E(""x"")
+{ return o.Count; }
+");
+        var hit = Assert.Single(d);
+        Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, hit.Code);
+        Assert.Contains("o.Count", hit.Message);
+    }
+
+    private static string ScopedModule(string parameters, string condition) => $@"
+module T
+shape Small {{
+  Count: Int32
+}}
+shape Wide {{
+  Count: Integer
+}}
+union WideSlot {{
+  NoWide
+  HoldsWide(Value: Wide)
+}}
+union SmallSlot {{
+  NoSmall
+  HoldsSmall(Value: Small)
+}}
+union IntSlot {{
+  NoInt
+  HoldsInt(Value: Integer)
+}}
+pure F({parameters}): Integer
+  check {condition} rejects E(""x"")
+{{ return 1; }}
+";
+
+    // An operand is typed by the binder's scope at its own site. A lambda
+    // parameter or an arm binder that shadows a parameter carries the type the
+    // binder gives it, not the parameter's, so a live check stays silent.
+    [Theory]
+    [InlineData("Inner: Small, s: WideSlot", "match s { HoldsWide(Inner) => Inner.Count < 3000000000, _ => true }")]
+    [InlineData("o: Small, s: WideSlot", "match s { HoldsWide(o) => o.Count < 3000000000, _ => true }")]
+    [InlineData("o: Small, ws: List<Wide>", "ws.all(o => o.Count < 3000000000)")]
+    [InlineData("n: Int32, ws: List<Integer>", "ws.all(n => n < 3000000000)")]
+    [InlineData("n: Int32, s: IntSlot", "match s { HoldsInt(n) => n < 3000000000, _ => true }")]
+    public void DoesNotFlag_AnOperandAShadowingBinderRetypes(string parameters, string condition)
+    {
+        Assert.Empty(Analyze(ScopedModule(parameters, condition)));
+    }
+
+    // The firing side: the arm binder is the Int32 value, and the outer
+    // parameter of the same name is an Integer one.
+    [Fact]
+    public void Flags_AnArmBinderPath_ThatTheBinderTypesAsInt32()
+    {
+        var d = Analyze(ScopedModule("o: Wide, s: SmallSlot", "match s { HoldsSmall(o) => o.Count < 3000000000, _ => true }"));
+        var hit = Assert.Single(d);
+        Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, hit.Code);
+        Assert.Contains("`o.Count` (type `Int32`", hit.Message);
+    }
+
+    // Only a path is an operand. A sum can overflow, so `n + 1 > MAX` is live,
+    // and the shared typer types a mixed-width sum by its left operand (#1120).
+    [Theory]
+    [InlineData("a: Int32, b: Int64", "a + b > 2147483647")]
+    [InlineData("a: Int32, b: Int64", "b + a > 2147483647")]
+    [InlineData("n: Int32", "n + 1 > 2147483647")]
+    public void DoesNotFlag_AnArithmeticOperand(string parameters, string condition)
+    {
+        Assert.Empty(Analyze(ScopedModule(parameters, condition)));
+    }
+
+    // The silence side of the path rule: an in-range bound, a Decimal field,
+    // and a path the binder cannot type all stay silent.
+    [Theory]
+    [InlineData("Inner.Count < 2147483647")]
+    [InlineData("Inner.Amount < 99999999999999999999999999")]
+    [InlineData("Missing.Count < 2147483648")]
+    [InlineData("Inner.Nope < 2147483648")]
+    public void DoesNotFlag_FieldPath_ThatCanHold_OrDoesNotType(string condition)
+    {
+        var d = Analyze($@"
+module T
+shape Inner {{
+  Count: Int32
+  Amount: Decimal
+}}
+shape Outer {{
+  Inner: Inner
+  check {condition} rejects E(""x"")
+}}
+");
+        Assert.Empty(d);
+    }
+
     [Fact]
     public void Flags_ComparisonNestedInCall()
     {
@@ -231,6 +358,50 @@ module T
 type Price: Decimal
   check value < 99999999999999999999999999 rejects E(""x"")
 ");
+        Assert.Empty(d);
+    }
+    // ------------------------------------------------------------------
+    // #1150 — the rule walks into a callback
+    // ------------------------------------------------------------------
+
+    private static string OutOfRange(string operand) =>
+        $"check compares `{operand}` (type `Int32`, range [-2147483648, 2147483647]) against `3000000000`, "
+        + "which is outside that range — the comparison is constant in the emitted code and the constraint is dead";
+
+    /// <summary>
+    /// A comparison inside a callback is judged at the bound type of its
+    /// operand: an entry field and the element of a <c>List</c>, over a
+    /// <c>Map</c> and a <c>List</c>, a field read in a callback over a
+    /// <c>String</c>, a nested callback, and each check surface (#1150). The
+    /// parameter of a callback over a <c>String</c> is no <c>Int32</c>, so no
+    /// row compares it.
+    /// </summary>
+    [Theory]
+    [InlineData("shape S {\n  Counts: Map<String, Int32>\n  check Counts.all(kv => kv.Value < 3000000000) rejects E.Bad\n}", "kv.Value")]
+    [InlineData("shape S {\n  Keys: Map<Int32, String>\n  check Keys.all(kv => kv.Key < 3000000000) rejects E.Bad\n}", "kv.Key")]
+    [InlineData("shape S {\n  Xs: List<Int32>\n  check Xs.all(c => c < 3000000000) rejects E.Bad\n}", "c")]
+    [InlineData("shape S {\n  Name: String\n  Count: Int32\n  check Name.all(c => Count < 3000000000) rejects E.Bad\n}", "Count")]
+    [InlineData("shape S {\n  Counts: Map<String, Int32>\n  Xs: List<Int32>\n  check Counts.all(kv => Xs.any(c => c > 3000000000)) rejects E.Bad\n}", "c")]
+    [InlineData("entity S {\n  Counts: Map<String, Int32>\n  check Counts.any(kv => kv.Value > 3000000000) rejects E.Bad\n}", "kv.Value")]
+    [InlineData("pure F(xs: List<Int32>): Boolean\n  check xs.all(c => c != 3000000000) rejects E.Bad\n{\n  return true;\n}", "c")]
+    [InlineData("type Counts: List<Int32>\n  check value.all(c => c < 3000000000) rejects E.Bad", "c")]
+    public void Flags_AnOutOfRangeLiteral_InsideACallback(string declaration, string operand)
+    {
+        var d = Analyze($"module T\n\nerror E {{\n  Bad\n}}\n\n{declaration}\n");
+        Assert.Equal(
+            [$"{DiagnosticCodes.IntegerCheckOutOfRange} Warning {OutOfRange(operand)}"],
+            d.Select(x => $"{x.Code} {x.Severity} {x.Message}").ToList());
+    }
+
+    /// <summary>An element or an entry field of a type whose range holds the
+    /// literal is not flagged.</summary>
+    [Theory]
+    [InlineData("Counts: Map<String, Integer>\n  check Counts.all(kv => kv.Value < 3000000000)")]
+    [InlineData("Xs: List<Int64>\n  check Xs.all(c => c < 3000000000)")]
+    [InlineData("Counts: Map<String, Int32>\n  check Counts.all(kv => kv.Key.length < 3000000000)")]
+    public void DoesNotFlag_AnInRangeLiteral_InsideACallback(string body)
+    {
+        var d = Analyze($"module T\n\nerror E {{\n  Bad\n}}\n\nshape S {{\n  {body} rejects E.Bad\n}}\n");
         Assert.Empty(d);
     }
 }

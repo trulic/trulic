@@ -72,6 +72,7 @@ public sealed class SymbolGraph
             .ToList();
         var modules = documents.Select(document => document.Module!).ToList();
         var moduleLookup = UfcsRewriter.BuildModuleLookup(modules);
+        var calleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
 
         foreach (var document in documents)
         {
@@ -85,7 +86,8 @@ public sealed class SymbolGraph
             var walker = new DocumentSymbolWalker(
                 document.Uri, module, table, tokens, analysis,
                 ForeignVariantPatternAnalyzer.SubjectUnions(module, table, modules, analysis),
-                moduleLookup);
+                moduleLookup,
+                TypeChecker.BareVariantValues(module, modules, moduleLookup, calleeEmits));
             walker.Walk(definitions, references);
         }
 
@@ -152,6 +154,7 @@ internal sealed class DocumentSymbolWalker
     private readonly ModuleAnalysis _analysis;
     private readonly IReadOnlyDictionary<AstNode, VariantDomain> _subjectUnions;
     private readonly IReadOnlyDictionary<string, ModuleDecl> _moduleLookup;
+    private readonly IReadOnlyDictionary<SourceLocation, BareVariantValue> _bareVariantValues;
 
     private List<SymbolDefinition> _definitions = null!;
     private List<SymbolReference> _references = null!;
@@ -178,7 +181,8 @@ internal sealed class DocumentSymbolWalker
         IReadOnlyList<Token> tokens,
         ModuleAnalysis analysis,
         IReadOnlyDictionary<AstNode, VariantDomain> subjectUnions,
-        IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+        IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
+        IReadOnlyDictionary<SourceLocation, BareVariantValue> bareVariantValues)
     {
         _uri = uri;
         _module = module;
@@ -187,6 +191,7 @@ internal sealed class DocumentSymbolWalker
         _analysis = analysis;
         _subjectUnions = subjectUnions;
         _moduleLookup = moduleLookup;
+        _bareVariantValues = bareVariantValues;
     }
 
     public void Walk(List<SymbolDefinition> definitions, List<SymbolReference> references)
@@ -251,6 +256,7 @@ internal sealed class DocumentSymbolWalker
                     entity.Transitions, entity.Examples, entity.Tags, entity.ImplementBlocks);
                 break;
             case UnionDecl union: WalkUnion(union, union.Name, union.Variants); break;
+            case EnumDecl en: WalkEnum(en); break;
             case ErrorDecl error: WalkUnion(error, error.Name, error.Variants); break;
             case TraitDecl trait: WalkTrait(trait); break;
             case FunctionDecl function: WalkFunction(function); break;
@@ -351,6 +357,13 @@ internal sealed class DocumentSymbolWalker
                 WalkTags(field.Tags);
             }
         }
+    }
+
+    private void WalkEnum(EnumDecl en)
+    {
+        AddDefinition(SymbolKind.Type, "", en.Name, en, en.Location);
+        foreach (var member in en.Members)
+            AddDefinition(SymbolKind.Variant, en.Name, member.Name, member, member.Location);
     }
 
     private void WalkTrait(TraitDecl trait)
@@ -854,6 +867,14 @@ internal sealed class DocumentSymbolWalker
             return;
         }
 
+        // A bare variant value names the variant its slot resolved it to
+        // (TypeChecker.BareVariantValues), the same answer codegen qualifies.
+        if (BareVariantKey(id) is { } variantKey)
+        {
+            AddRefAt(variantKey, id.Location, id.Name, Effective(UsageKind.ValuePosition));
+            return;
+        }
+
         // Functions referenced by bare name (call targets route here too)
         var functionKey = ResolveFunctionKey(id.Name);
         if (functionKey is not null)
@@ -1177,6 +1198,7 @@ internal sealed class DocumentSymbolWalker
         && declaring.Declarations.Any(declaration => declaration switch
         {
             UnionDecl u when u.Name == union => u.Variants.Any(v => v.Name == variant),
+            EnumDecl en when en.Name == union => en.Members.Any(m => m.Name == variant),
             ErrorDecl e when e.Name == union => e.Variants.Any(v => v.Name == variant),
             _ => false,
         });
@@ -1294,6 +1316,13 @@ internal sealed class DocumentSymbolWalker
         }
         var constructType = construct.Type!;
         var lastDot = typeName.LastIndexOf('.');
+
+        if (lastDot < 0 && BareVariantKey(construct) is { } bareVariant)
+        {
+            AddRefAt(bareVariant, construct.Location, typeName, Effective(UsageKind.ValuePosition));
+            WalkFieldAssignments(construct.Assignments, typeName, construct.Location, UsageKind.ValuePosition);
+            return;
+        }
 
         if (lastDot < 0)
         {
@@ -1511,6 +1540,7 @@ internal sealed class DocumentSymbolWalker
         var variants = entry?.Declaration switch
         {
             UnionDecl union => union.Variants,
+            EnumDecl en => en.Variants,
             ErrorDecl error => error.Variants,
             _ => null,
         };
@@ -1540,12 +1570,23 @@ internal sealed class DocumentSymbolWalker
         return entry is null ? null : new SymbolKey(SymbolKind.Function, entry.ModuleName, "", entry.Name);
     }
 
+    /// <summary>The variant a bare variant value names, or null when its
+    /// slot resolved none.</summary>
+    private SymbolKey? BareVariantKey(AstNode value) =>
+        TypeChecker.BareVariantSpelling(value) is { } name
+        && _bareVariantValues.TryGetValue(TypeChecker.BareVariantNameLocation(value), out var bare)
+        && string.Equals(bare.Variant, name, StringComparison.Ordinal)
+        && bare.Union.DeclaringModule is { } module
+            ? new SymbolKey(SymbolKind.Variant, module, bare.Union.Name, name)
+            : null;
+
     private SymbolKey? VariantKeyOf(string typeName, string variantName)
     {
         var entry = _table.ResolveType(typeName, includeErrorTypes: true);
         var variants = entry?.Declaration switch
         {
             UnionDecl union => union.Variants,
+            EnumDecl en => en.Variants,
             ErrorDecl error => error.Variants,
             _ => null,
         };

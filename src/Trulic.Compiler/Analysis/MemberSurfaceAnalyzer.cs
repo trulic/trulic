@@ -30,6 +30,18 @@ internal static class MemberSurfaceAnalyzer
                     site, module, symbols, analysis, emitContext, temporalMembers,
                     builtInNamesOwnedInCSharp, importedTypesByQualifier);
                 if (refusal is null) continue;
+                // A whole map entry carries only its two fields; the message
+                // describes it as the receiver rule does (#1143).
+                if (EntryReceiver(site, refusal.Value.Member, analysis) is { } entry)
+                {
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.IntrinsicMemberReceiver,
+                        $"'{refusal.Value.Member}' is not a member of {entry}. An entry carries only "
+                        + "'Key' and 'Value', and every value carries 'text'.",
+                        DiagnosticSeverity.Error,
+                        refusal.Value.Location));
+                    continue;
+                }
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.UndeclaredMember,
                     $"Member '{refusal.Value.Member}' is not declared for this value",
@@ -38,6 +50,29 @@ internal static class MemberSurfaceAnalyzer
             }
         }
         return diagnostics;
+    }
+
+    /// <summary>The words for the receiver of the refused
+    /// <paramref name="member"/> when it is a whole map entry, or null.</summary>
+    private static string? EntryReceiver(BoundSite site, string member, ModuleAnalysis analysis)
+    {
+        var target = site.Node is CallExpr call ? call.Target : site.Node;
+        AstNode? receiver = target switch
+        {
+            MemberAccessExpr access when access.MemberName == member => access.Object,
+            QualifiedIdentifierExpr path when path.Parts.Skip(1).ToList().IndexOf(member) is var at and >= 0 =>
+                at == 0
+                    ? new IdentifierExpr(path.Parts[0], path.Location)
+                    : new QualifiedIdentifierExpr([.. path.Parts.Take(at + 1)], path.Location),
+            _ => null,
+        };
+        return receiver is not null
+            && ExpressionTypes.ResolveBoundType(
+                receiver, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is { } bound
+            && analysis.ResolveBaseType(bound)?.Base is { } resolved
+            && MapEntry.Is(resolved)
+                ? MapEntry.Describe(resolved, '\'')
+                : null;
     }
 
     private static bool IsCandidate(AstNode node) => node is
@@ -92,6 +127,10 @@ internal static class MemberSurfaceAnalyzer
         if (member.Object is IdentifierExpr id
             && StateMemberBelongsToAnotherOwner(id.Name, member.MemberName, site, module))
             return null;
+        if (receiver is not null
+            && analysis.ResolveBaseType(receiver) is { Base: var receiverBase }
+            && MapEntry.FieldOf(receiverBase, member.MemberName) is not null)
+            return null;
         if (EmitterUsesMappedBuiltInOwner(receiver, analysis, builtInNamesOwnedInCSharp))
             return (member.MemberName, MemberLocation(member));
         if (ExpressionTypes.ResolveDeclaredTypeRef(member, site.Scope, site.Types, analysis) is not null)
@@ -117,11 +156,20 @@ internal static class MemberSurfaceAnalyzer
         IReadOnlyDictionary<string, IReadOnlyCollection<string>> importedTypesByQualifier)
     {
         var valueHead = site.Scope.ContainsKey(path.Parts[0]) || site.Binders.Contains(path.Parts[0]);
+        // A Color Color variant, and the two readings of a wrapper's member,
+        // which TRULIC2130 refuses.
+        if (valueHead
+            && (ColorColorCalls.VariantAndWrapperMember(
+                    path.Parts, ValueHeadedQualifiedNames.HeadType(site, path.Parts[0]), analysis)
+                || ValueHeadedQualifiedNames.IsColorColorVariant(
+                    path.Parts, ValueHeadedQualifiedNames.HeadType(site, path.Parts[0]), analysis)))
+            return null;
         var firstValueCount = 1;
         if (!valueHead)
         {
-            var emittedParts = CodeGen.ExpressionEmitter.StripImportQualifier(
-                path.Parts, importedTypesByQualifier);
+            if (analysis.HasTwoExampleRoots(path.Parts)) return null;
+            var emittedParts = CodeGen.ExpressionEmitter.EmittedPathParts(
+                path.Parts, analysis, importedTypesByQualifier);
             var emittedHead = emittedParts[0];
             var declaredStaticValue =
                 DeclaredStaticValue(symbols, emittedHead, emittedParts.ElementAtOrDefault(1));
@@ -181,8 +229,7 @@ internal static class MemberSurfaceAnalyzer
                 // answers the call too is TRULIC2130's.
                 if (count == 2
                     && ColorColorCalls.StaticReading(
-                        path.Parts[0], member,
-                        site.Scope.TryGetValue(path.Parts[0], out var headType) ? headType : null,
+                        path.Parts[0], member, ValueHeadedQualifiedNames.HeadType(site, path.Parts[0]),
                         analysis) != ColorColorCalls.StaticMember.None)
                     return null;
                 var function = symbols.ResolveFunction(member)?.Declaration as FunctionDecl;
@@ -196,6 +243,24 @@ internal static class MemberSurfaceAnalyzer
                        && ResolvesFunction(function, arguments.Count, receiver, analysis, emitContext)
                     ? null
                     : (member, SegmentLocation(path, count - 1));
+            }
+            // An intrinsic segment is the intrinsic rules' (TRULIC2122, 2118,
+            // 2120). A member after one is judged over the type the binder
+            // gives the path before it, as on a value (#1085). A segment whose
+            // prefix has no such type is not judged; a later prefix the binder
+            // types again (`.text`) is.
+            if (IntrinsicMemberCalls.IsReserved(path.Parts[count - 1]))
+                continue;
+            if (path.Parts.Take(count - 1).Skip(firstValueCount).Any(IntrinsicMemberCalls.IsReserved))
+            {
+                var before = new QualifiedIdentifierExpr([.. path.Parts.Take(count - 1)], path.Location);
+                if (ExpressionTypes.ResolveBoundType(
+                        before, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is null)
+                    continue;
+                if (ExpressionTypes.ResolveBoundType(
+                        prefix, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is null)
+                    return (path.Parts[count - 1], SegmentLocation(path, count - 1));
+                continue;
             }
             if (ExpressionTypes.ResolveDeclaredTypeRef(prefix, site.Scope, site.Types, analysis) is null)
                 return (path.Parts[count - 1], SegmentLocation(path, count - 1));

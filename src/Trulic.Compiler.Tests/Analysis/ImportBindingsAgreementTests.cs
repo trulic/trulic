@@ -324,26 +324,51 @@ public class ImportBindingsAgreementTests
         Assert.Null(table.ResolveType(consumer.Name + ".Local", includeErrorTypes: true));
     }
 
-    [Fact]
-    public void PrefixNames_AcceptsOnlyTheDeclaringModule()
+    /// <summary>
+    /// A pattern qualifier names a DECLARATION: the module prefix and the owner
+    /// segment are one question, and a type alias names the union it renames.
+    /// <c>Status</c> is declared in both modules, so each spelling answers for
+    /// its own declaration only.
+    /// </summary>
+    [Theory]
+    [InlineData("Status.Mine", "P.C", true)]
+    [InlineData("Status.Mine", "Qc.Shared", false)]
+    [InlineData("SA.Mine", "P.C", true)]
+    [InlineData("SA.Mine", "Qc.Shared", false)]
+    [InlineData("P.C.Status.Mine", "P.C", true)]
+    [InlineData("P.C.Status.Mine", "Qc.Shared", false)]
+    [InlineData("Qc.Shared.Status.Mine", "Qc.Shared", true)]
+    [InlineData("Shared.Status.Mine", "Qc.Shared", true)]
+    [InlineData("Shared.Status.Mine", "P.C", false)]
+    [InlineData("Gamma.Status.Mine", "P.C", false)]
+    [InlineData("Status.Variants.Mine", "P.C", true)]
+    [InlineData("Mine", "P.C", false)]
+    // An unknown origin compares the name only, as VariantDomain.SameAs does.
+    [InlineData("Status.Mine", null, true)]
+    [InlineData("Other.Mine", null, false)]
+    public void PatternQualifierNames_TheDeclarationItsSpellingBinds(
+        string pattern, string? declaringModule, bool names)
     {
-        var (_, bindings, _) = Build(QcShared, """
-            module P.C
-            import Qc.Shared
-            union Status {
-              Mine
-            }
-            """);
+        var modules = new[]
+        {
+            TrulicParser.Parse(QcShared),
+            TrulicParser.Parse("""
+                module P.C
+                import Qc.Shared
+                union Status {
+                  Mine
+                }
+                union Other {
+                  Mine
+                }
+                type SA: Status
+                """),
+        };
+        var analysis = ModuleAnalysis.Build(modules[1], modules);
 
-        // An unqualified pattern carries no claim.
-        Assert.True(bindings.PrefixNames(null, "Status", "P.C"));
-        // The prefix must name the module that DECLARED the owner. `Status` is
-        // declared in both, so each prefix answers for its own.
-        Assert.True(bindings.PrefixNames("P.C", "Status", "P.C"));
-        Assert.False(bindings.PrefixNames("P.C", "Status", "Qc.Shared"));
-        Assert.True(bindings.PrefixNames("Qc.Shared", "Status", "Qc.Shared"));
-        Assert.False(bindings.PrefixNames("Qc.Shared", "Status", "P.C"));
-        // An unknown origin cannot be confirmed against any prefix.
-        Assert.False(bindings.PrefixNames("P.C", "Status", null));
+        Assert.Equal(
+            names,
+            analysis.PatternQualifierNames(
+                TrulicParser.ParseExpression(pattern), "Status", declaringModule));
     }
 }

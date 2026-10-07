@@ -68,6 +68,12 @@ public class ReaderSurfaceTests
     private static readonly IReadOnlyDictionary<string, string> UnpinnedReaders =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["AliasElementMixingGridTests"] =
+                "a test class, and its form table is a GRID rather than a disposition: a spelling "
+                + "beside the READING of the operand, which reads as a category with a sentence. "
+                + "Its members are its own tests, and the grid is crossed against the bare "
+                + "comparison as an oracle and run in the host; a member pin is the wrong "
+                + "instrument here, as for SelfReceiverMemberAgreementTests",
             ["DraftProofJob"] =
                 "sixty-odd members, each needing the tests that pin what it understands and what "
                 + "it refuses named by hand. WorkflowDraftGateTests crosses the reader's "
@@ -92,6 +98,13 @@ public class ReaderSurfaceTests
                 + "against an independent oracle, which the class runs in both directions "
                 + "already; a member pin is the wrong instrument here and writing one to clear "
                 + "this row would be the shape this gate refuses",
+            ["OptionTypingGridTests"] =
+                "a test class rather than a helper, and the tables that bring it into this set are "
+                + "GRID axes: a position, a pattern form or an operand spelling beside the text it "
+                + "renders. Its MEMBERS are its own tests, so a row naming the test that pins each "
+                + "one would name itself. Each axis is crossed with a derived owner where one "
+                + "exists (TheWrittenTables_CoverTheDerivedAxes), and each clean cell runs; a "
+                + "member pin is the wrong instrument here",
             ["QualifiedCallHeadConvergenceTests"] =
                 "the same, and it is the reader that made the sentence-by-name bound visible: its "
                 + "disposition spells the sentence `Why`, so it was invisible while an identical "

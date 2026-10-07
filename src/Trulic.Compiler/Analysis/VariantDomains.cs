@@ -22,6 +22,15 @@ internal sealed record VariantDomain(
     public IReadOnlyList<string> TypeParameters { get; init; } = [];
 
     /// <summary>
+    /// Whether the declaration is an <c>enum</c> (#353): a closed constant set
+    /// that emits as a C# <c>enum</c>, so its members are constants
+    /// (<c>Owner.Member</c>) rather than backing records under a
+    /// <c>Variants</c> holder. Consumers that spell the emitted form read this
+    /// flag; everything that reasons over the case set does not need to.
+    /// </summary>
+    public bool IsEnum { get; init; }
+
+    /// <summary>
     /// The module that DECLARED this domain, when the producing lookup knew it
     /// (<c>"builtin"</c> for <c>ExternFault</c>). Null only where a caller built
     /// a domain without a module in hand.
@@ -261,6 +270,7 @@ internal sealed class ImportBindings
                 ShapeDecl s => s.Name,
                 EntityDecl e => e.Name,
                 UnionDecl u => u.Name,
+                EnumDecl en => en.Name,
                 ErrorDecl er => er.Name,
                 TraitDecl t => t.Name,
                 TypeAliasDecl a => a.Name,
@@ -285,24 +295,6 @@ internal sealed class ImportBindings
         && !string.Equals(target, Ambiguous, StringComparison.Ordinal)
             ? target
             : null;
-
-    /// <summary>
-    /// Whether a pattern's module prefix and the module that DECLARED its owner
-    /// are the same — the one question both the analyzer and the emitter ask
-    /// before treating a qualified pattern as naming the owner it appears to.
-    /// A null <paramref name="prefix"/> (the unqualified <c>Union.Variant</c>
-    /// form) carries no claim and is always accepted; a null
-    /// <paramref name="declaringModule"/> means the owner's origin is unknown,
-    /// so a prefix cannot be confirmed against it and is refused.
-    /// </summary>
-    internal bool PrefixNames(string? prefix, string? member, string? declaringModule)
-    {
-        if (prefix is null)
-            return true;
-        if (member is null || declaringModule is null)
-            return false;
-        return string.Equals(Bind(prefix, member), declaringModule, StringComparison.Ordinal);
-    }
 }
 
 /// <summary>
@@ -310,9 +302,11 @@ internal sealed class ImportBindings
 /// a genuine built-in, or a same-named declaration retained after TRULIC2003.
 /// Two facts in one value because a caller handed only the name cannot recover
 /// the second — in a foreign scope the answer depends on what that module
-/// binds. A name is not an identity (#638, #639).
+/// binds. A name is not an identity (#638, #639). <see cref="Declaration"/>
+/// is the declaration the name binds in that scope, or null for a built-in: a
+/// consumer whose own table cannot see that scope reads its kind here.
 /// </summary>
-internal readonly record struct TerminalType(string Name, bool IsBuiltIn);
+internal readonly record struct TerminalType(string Name, bool IsBuiltIn, AstNode? Declaration = null);
 
 /// <summary>
 /// The single owner of "does this variant name exist / who owns it / what is
@@ -527,6 +521,11 @@ internal static class VariantDomains
                 DeclaringModule = entry.ModuleName,
                 TypeParameters = unionDecl.TypeParams,
             },
+            EnumDecl enumDecl => new VariantDomain(enumDecl.Name, IsError: false, enumDecl.Variants)
+            {
+                DeclaringModule = entry.ModuleName,
+                IsEnum = true,
+            },
             ErrorDecl errorDecl => new VariantDomain(
                 errorDecl.Name,
                 IsError: true,
@@ -595,6 +594,11 @@ internal static class VariantDomains
             {
                 DeclaringModule = declaringModule,
                 TypeParameters = u.TypeParams,
+            },
+            EnumDecl en => new VariantDomain(en.Name, IsError: false, en.Variants)
+            {
+                DeclaringModule = declaringModule,
+                IsEnum = true,
             },
             ErrorDecl e => new VariantDomain(
                 e.Name,
@@ -842,7 +846,9 @@ internal static class VariantDomains
                 // A BuiltInMarker means nothing declared the name, so it really
                 // is the built-in; anything else shadows one.
                 if (entry is not null)
-                    terminal = new TerminalType(name, entry.Declaration is BuiltInMarker);
+                    terminal = entry.Declaration is BuiltInMarker
+                        ? new TerminalType(name, IsBuiltIn: true)
+                        : new TerminalType(name, IsBuiltIn: false, entry.Declaration);
                 return (null, null, null);
             },
             stepInDeclaringModule: (name, scopeModuleName) =>
@@ -874,9 +880,11 @@ internal static class VariantDomains
                 // Order is the precedence: a declaration in that scope wins over
                 // a same-named built-in, as SymbolTable.ResolveType orders them
                 // at home. Two branches, so the caller can tell them apart.
-                if (BindsTypeName(owner, name, moduleLookup))
+                if (TypeDeclaringModule(owner, name, moduleLookup) is { } declaring)
                 {
-                    terminal = new TerminalType(name, IsBuiltIn: false);
+                    terminal = new TerminalType(
+                        name, IsBuiltIn: false,
+                        declaring.Declarations.FirstOrDefault(d => DeclaredTypeName(d) == name));
                 }
                 else if (SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true))
                 {
@@ -1161,6 +1169,7 @@ internal static class VariantDomains
         ShapeDecl s => s.Name,
         EntityDecl e => e.Name,
         UnionDecl u => u.Name,
+        EnumDecl en => en.Name,
         ErrorDecl er => er.Name,
         TraitDecl t => t.Name,
         TypeAliasDecl a => a.Name,

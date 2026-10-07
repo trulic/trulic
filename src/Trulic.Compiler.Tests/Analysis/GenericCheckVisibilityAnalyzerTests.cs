@@ -344,4 +344,52 @@ public class GenericCheckVisibilityAnalyzerTests
         Assert.Contains(result.Diagnostics,
             d => d.Code == DiagnosticCodes.TypeParamCheckOperation);
     }
+    // ------------------------------------------------------------------
+    // #1149 — a field of a map entry is typed by the binder
+    // ------------------------------------------------------------------
+
+    private const string Opaque =
+        "; a type-parameter value is opaque — only type-agnostic operations (equality, and container "
+        + "operations like `.length` whose result is type-parameter-free) are allowed, not ordering, "
+        + "arithmetic, member access, or indexing";
+
+    /// <summary>
+    /// A field of a map entry, read in a callback at any depth or in a
+    /// <c>Some(e)</c> arm, is a value of the type parameter the binder gives
+    /// it. Arithmetic and ordering over it are TRULIC2089, with the message a
+    /// bare field <c>Item: T</c> gets. Equality and a concrete field type stay
+    /// legal.
+    /// </summary>
+    [Theory]
+    [InlineData("Items.all(kv => kv.Value + 1 == kv.Value)",
+        "shape 'Bag' applies arithmetic operator `+` to a value of type parameter 'T' in `kv.Value + 1`")]
+    [InlineData("Items.all(kv => \"a\" + kv.Value == \"a\")",
+        "shape 'Bag' applies arithmetic operator `+` to a value of type parameter 'T' in `\"a\" + kv.Value`")]
+    [InlineData("Keyed.all(kv => kv.Key < kv.Key)",
+        "shape 'Bag' applies ordering operator `<` to a value of type parameter 'T' in `kv.Key < kv.Key`")]
+    [InlineData("Items.all(kv => Counts.any(n => kv.Value * 2 == n))",
+        "shape 'Bag' applies arithmetic operator `*` to a value of type parameter 'T' in `kv.Value * 2`")]
+    [InlineData("match Items.max(kv => kv.Key) {\n    Some(e) => e.Value > e.Value\n    None => true\n  }",
+        "shape 'Bag' applies ordering operator `>` to a value of type parameter 'T' in `e.Value > e.Value`")]
+    [InlineData("Item + 1 == Item",
+        "shape 'Bag' applies arithmetic operator `+` to a value of type parameter 'T' in `Item + 1`")]
+    [InlineData("Items.all(kv => kv.Value == Item)", null)]
+    [InlineData("Counts.all(kv => kv.Value + 1 > 0)", null)]
+    public void AnEntryFieldOfATypeParameter_IsOpaque(string check, string? expected)
+    {
+        var diagnostics = Analyze($$"""
+            module Test.Bag
+
+            shape Bag<T> {
+              Items: Map<String, T>
+              Keyed: Map<T, Integer>
+              Counts: Map<String, Integer>
+              Item: T
+              check {{check}} rejects Bad("x")
+            }
+            """);
+        Assert.Equal(
+            expected is null ? [] : [$"{DiagnosticCodes.TypeParamCheckOperation} {expected}{Opaque}"],
+            diagnostics.Select(d => $"{d.Code} {d.Message}").ToList());
+    }
 }

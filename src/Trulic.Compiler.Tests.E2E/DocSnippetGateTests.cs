@@ -289,7 +289,7 @@ public class DocSnippetGateTests
     public void Check_RejectsUnknownIntrinsic()
     {
         var fatal = DocSnippetChecker.Check(
-            "module M\n\npure P(xs: List<Integer>): Integer {\n  return xs.sum();\n}\n");
+            "module M\n\npure P(xs: List<Integer>): Integer {\n  return xs.average();\n}\n");
         Assert.Contains(fatal, d => d.Code == DiagnosticCodes.UndefinedSymbol);
     }
 
