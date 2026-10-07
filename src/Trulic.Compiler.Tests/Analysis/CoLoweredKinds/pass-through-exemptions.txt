@@ -9,6 +9,7 @@
 # A defect is not a pass-through: it goes in half-reached-baseline.txt with
 # the issue that owns it. Edit by hand; UPDATE_GOLDENS=1 does not write this file.
 # Format: analyzer | dispatch method | class | reason
+AliasMixingAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | reached only through NumericNarrowingAnalyzer's constant test; the rule judges the operands of an equality, and an arm-body wrapper is none
 BuiltInConstructorAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | a match is a site only because an arm pattern is no binder site; an arm-body wrapper holds no pattern
 BuiltInConstructorAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | a match is a site only because an arm pattern is no binder site; an if holds no pattern
 BuiltInConstructorAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | the binder visits a table row's patterns, so a path in one is already a site of its own
@@ -27,6 +28,7 @@ GuardCapabilityAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | the rule j
 GuardCapabilityAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | a table row has no when guard; #880 owns a non-constant cell operand
 OrderabilityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | reached only through NumericNarrowingAnalyzer's constant test; the rule types ordered operands through the binder
 OrderabilityAnalyzer | ManifestEmitter.RootSubjectMembers | IdentifierExpr QualifiedIdentifierExpr | reached only through TransitionRejections' error-union read; the rule types ordered operands through the binder
+ScalarEqualityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | reached through ExpressionTypes.ResolveBoundType, which types a match result; the rule judges the operands of an equality, and an arm-body wrapper is none
 TraitEqualityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | a match arm binds names and an arm-body wrapper binds none; the walk enters it through AstWalk.Children
 TraitEqualityAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | a match arm binds names and an if binds none; the walk enters it through AstWalk.Children
 TransitionAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | the match rules judge arms and patterns; an arm-body wrapper holds neither
