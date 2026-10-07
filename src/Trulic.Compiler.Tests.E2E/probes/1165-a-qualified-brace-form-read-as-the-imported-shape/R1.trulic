@@ -11,8 +11,8 @@ import Test.LibS as Signal { Ready }
 // TRULIC2076 on a program the host compiles.
 //
 // Same at b36f4b9, 9c72306 and 80d6eac; no `CodeGen/` file is involved. The
-// mirror is `probes/763-a-qualified-brace-form-the-check-does-not-reach`, where
-// the two owners are swapped and the miss reaches Roslyn instead. #763 owns
+// mirror is `probes/1165-a-qualified-brace-form-the-check-does-not-reach`, where
+// the two owners are swapped and the miss reaches Roslyn instead. #1165 owns
 // both: the brace door must resolve the spelling the way the emitter does.
 //
 // One-token control, measured: rename this module's union to `Sigma` and the

@@ -132,8 +132,9 @@ internal static class MemberSurfaceAnalyzer
         var firstValueCount = 1;
         if (!valueHead)
         {
-            var emittedParts = CodeGen.ExpressionEmitter.StripImportQualifier(
-                path.Parts, importedTypesByQualifier);
+            if (analysis.HasTwoExampleRoots(path.Parts)) return null;
+            var emittedParts = CodeGen.ExpressionEmitter.EmittedPathParts(
+                path.Parts, analysis, importedTypesByQualifier);
             var emittedHead = emittedParts[0];
             var declaredStaticValue =
                 DeclaredStaticValue(symbols, emittedHead, emittedParts.ElementAtOrDefault(1));

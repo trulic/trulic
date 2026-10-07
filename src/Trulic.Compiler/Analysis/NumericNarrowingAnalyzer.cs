@@ -992,14 +992,14 @@ public static class NumericNarrowingAnalyzer
     /// <summary>The declared fields a construction's type name owns, or null to
     /// decline. A brace form names a TYPE, so this asks the symbol table.
     /// <para>
-    /// Known gap (#763), measured rather than assumed: for a QUALIFIED brace
+    /// Known gap (#1165), measured rather than assumed: for a QUALIFIED brace
     /// head whose qualifier is both an import alias and a local union — the
     /// spelling <c>Signal.Ready { … }</c> — the emitter lowers the LOCAL
     /// union's variant while this reads the imported declaration. Both
     /// directions of the disagreement are pinned:
-    /// <c>probes/763-a-qualified-brace-form-read-as-the-imported-shape</c> is
+    /// <c>probes/1165-a-qualified-brace-form-read-as-the-imported-shape</c> is
     /// the false refusal and
-    /// <c>probes/763-a-qualified-brace-form-the-check-does-not-reach</c> is the
+    /// <c>probes/1165-a-qualified-brace-form-the-check-does-not-reach</c> is the
     /// miss.
     /// </para>
     /// </summary>
