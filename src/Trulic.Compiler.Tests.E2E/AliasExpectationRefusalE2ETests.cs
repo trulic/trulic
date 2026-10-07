@@ -384,12 +384,41 @@ public class AliasExpectationRefusalE2ETests
             shape ChainedList { Values: MorePositives }
             shape NestedList { Values: List<List<Positive>> }
 
+            type Integers: List<Integer>
+            shape IntegerList { Values: Integers }
+
             pure Direct(): DirectList
               verify "direct list refuses" { () == DirectList { Values: [0] } }
               verify "direct list accepts" { () == DirectList { Values: [1] } }
               verify "authored list index throws" { () == DirectList { Values: [[1][5]] } }
               verify "authored list alias call refuses" { () == DirectList { Values: [Positive(0)] } }
+              verify "branch list refuses" { () == DirectList { Values: if (true) { [0] } else { [] } } }
+              verify "branch list accepts" { () == DirectList { Values: if (true) { [1] } else { [0] } } }
+              verify "unselected branch is not evaluated" { () == DirectList { Values: if (true) { [1] } else { [[1][5]] } } }
+              verify "selected branch index throws" { () == DirectList { Values: if (true) { [[1][5]] } else { [1] } } }
+              verify "arm list refuses" {
+                () == DirectList { Values: match 0 {
+                  0 => [0]
+                  _ => []
+                } }
+              }
+              verify "arm list accepts" {
+                () == DirectList { Values: match 0 {
+                  0 => [1]
+                  _ => [0]
+                } }
+              }
             { return DirectList { Values: [1] }; }
+
+            pure Integers(): IntegerList
+              verify "aliased branch list" { () == IntegerList { Values: if (true) { [] } else { [] } } }
+              verify "aliased arm list" {
+                () == IntegerList { Values: match 0 {
+                  0 => []
+                  _ => [1]
+                } }
+              }
+            { return IntegerList { Values: [] }; }
 
             pure Aliased(): AliasedList
               verify "aliased list refuses" { () == AliasedList { Values: [0] } }
@@ -415,6 +444,16 @@ public class AliasExpectationRefusalE2ETests
         Assert.Equal(VerifyOutcome.Unverified, Run(rows["authored list index throws"]).Outcome);
         Assert.Equal(VerifyOutcome.Unverified, Run(rows["authored list alias call refuses"]).Outcome);
         Assert.Equal(VerifyOutcome.Pass, Run(rows["direct list accepts"]).Outcome);
+        AssertFailed(rows, "branch list refuses",
+            "DirectList { Values = [1] }", "DirectList { Values: <IfExpr> }");
+        AssertFailed(rows, "arm list refuses",
+            "DirectList { Values = [1] }", "DirectList { Values: <MatchExpr> }");
+        Assert.Equal(VerifyOutcome.Pass, Run(rows["branch list accepts"]).Outcome);
+        Assert.Equal(VerifyOutcome.Pass, Run(rows["arm list accepts"]).Outcome);
+        Assert.Equal(VerifyOutcome.Pass, Run(rows["unselected branch is not evaluated"]).Outcome);
+        Assert.Equal(VerifyOutcome.Unverified, Run(rows["selected branch index throws"]).Outcome);
+        Assert.Equal(VerifyOutcome.Pass, Run(rows["aliased branch list"]).Outcome);
+        Assert.Equal(VerifyOutcome.Pass, Run(rows["aliased arm list"]).Outcome);
     }
 
     [Fact]

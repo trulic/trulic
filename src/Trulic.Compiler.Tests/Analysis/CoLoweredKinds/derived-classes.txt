@@ -29,7 +29,6 @@ ExpressionEmitter.Emit
       via ExpressionEmitter.ElementArgumentSlot
       via ExpressionEmitter.EmitIntrinsicArgument
       via ExpressionEmitter.EmitIntrinsicOperation
-      via ExpressionEmitter.EmitListAtSlot
       via ExpressionEmitter.EmitMemberArguments
       via ExpressionEmitter.EmitReceiver
       via ExpressionEmitter.IntrinsicOperationOf
