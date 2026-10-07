@@ -1518,6 +1518,121 @@ internal static class ExpressionTypes
     }
 
     /// <summary>
+    /// The scope-keyed rule above plus the <c>Some(&lt;literal&gt;)</c>
+    /// spelling (#970): the payload literal reads as the OTHER operand's
+    /// <c>Option</c> element, so <c>o == Some(1.5)</c> over an
+    /// <c>Option&lt;Integer&gt;</c> is judged as <c>count == 1.5</c> is. The
+    /// element sits one type argument down, which a name-keyed scope does not
+    /// carry, so this overload takes the site's bound types.
+    /// </summary>
+    public static ScalarLiteralOperands.TargetTypedLiteral? TargetTypedLiteralOperand(
+        BinaryExpr node,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders = null)
+    {
+        if (TargetTypedLiteralOperand(node, scope, analysis) is { } bare)
+            return bare;
+        return OptionPayloadLiteral(node, scope, types, boundTypes, analysis, binders)
+            is { Spells: true } payload
+            ? new ScalarLiteralOperands.TargetTypedLiteral(payload.Literal, payload.ElementBase)
+            : null;
+    }
+
+    /// <summary>The bound types a site carries beside its name-keyed scope,
+    /// which a <c>Some(&lt;literal&gt;)</c> payload is read against (#970).</summary>
+    internal readonly record struct SiteTypes(
+        IReadOnlyDictionary<string, TypeRef> Types,
+        IReadOnlyDictionary<string, BoundType>? BoundTypes,
+        ISet<string>? Binders)
+    {
+        public static SiteTypes Of(BoundSite site) => new(site.Types, site.BoundTypes, site.Binders);
+    }
+
+    /// <summary>A <c>Some(&lt;literal&gt;)</c> operand against an <c>Option</c>
+    /// operand: the literal, its declared element (an alias stays an alias),
+    /// the element's base, whether the literal spells that base, and which
+    /// side hosts it.</summary>
+    private readonly record struct OptionPayload(
+        LiteralExpr Literal,
+        BoundType Element,
+        string ElementBase,
+        bool Spells,
+        bool OnLeft);
+
+    /// <summary>
+    /// The <c>Some(&lt;literal&gt;)</c> operand of a comparison whose payload
+    /// SPELLS the element or names its base outright (a text against a
+    /// <c>String</c> element spells no slot; it IS one), with the element as
+    /// declared (an alias stays an alias) and the base it resolves to. Null
+    /// when the comparison has no such operand; a payload that does neither
+    /// is the equality rule's refusal, not an alias crossing.
+    /// </summary>
+    internal static (BoundType Element, string ElementBase)? SpelledOptionPayloadElement(
+        BinaryExpr node,
+        IReadOnlyDictionary<string, string> scope,
+        SiteTypes site,
+        ModuleAnalysis analysis) =>
+        OptionPayloadLiteral(node, scope, site.Types, site.BoundTypes, analysis, site.Binders)
+            is { } payload
+            && (payload.Spells
+                || string.Equals(OwnBase(payload.Literal), payload.ElementBase, System.StringComparison.Ordinal))
+            ? (payload.Element, payload.ElementBase)
+            : null;
+
+    private static OptionPayload? OptionPayloadLiteral(
+        BinaryExpr node,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders)
+    {
+        if (!ScalarLiteralOperands.IsTargetTypingOperator(node.Operator)) return null;
+        if (AsSomePayloadLiteral(node.Left) is { } left && AsSomePayloadLiteral(node.Right) is null)
+            return Against(left, node.Right, onLeft: true);
+        if (AsSomePayloadLiteral(node.Right) is { } right && AsSomePayloadLiteral(node.Left) is null)
+            return Against(right, node.Left, onLeft: false);
+        return null;
+
+        OptionPayload? Against(LiteralExpr literal, AstNode other, bool onLeft)
+        {
+            if (ResolveBoundType(other, scope, types, boundTypes, analysis, binders) is not { } bound
+                || analysis.ResolveBaseType(bound)?.Base is not
+                    {
+                        Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
+                        TypeArguments.Count: 1,
+                    } option
+                || analysis.ResolveBaseType(option.TypeArguments[0])?.Base.Type.Name is not { } elementBase)
+            {
+                return null;
+            }
+            return new OptionPayload(
+                literal, option.TypeArguments[0], elementBase,
+                LiteralSpellsBase(literal, elementBase), onLeft);
+        }
+    }
+
+    // A hexadecimal payload is read here and not in `AsNumericLiteral`: a bare
+    // hexadecimal operand keeps its own spelling at emission.
+    private static LiteralExpr? AsSomePayloadLiteral(AstNode node) =>
+        node is SomeExpr some
+            ? AsNumericLiteral(some.Value)
+                ?? AsStringLiteral(some.Value)
+                ?? (some.Value is LiteralExpr { Kind: LiteralKind.HexByte } hex ? hex : null)
+            : null;
+
+    /// <summary>The base a literal denotes on its own, where it spells no slot.</summary>
+    private static string OwnBase(LiteralExpr literal) => literal.Kind switch
+    {
+        LiteralKind.String => "String",
+        LiteralKind.Decimal => "Decimal",
+        _ => "Integer",
+    };
+
+    /// <summary>
     /// Whether a bare literal SPELLS <paramref name="slotBase"/> under the
     /// comparison target-typing rules — string scalars via
     /// <see cref="ScalarLiteralConstructors.Names"/>, numeric bases via
@@ -1528,7 +1643,12 @@ internal static class ExpressionTypes
         literal.Kind switch
         {
             LiteralKind.String => ScalarLiteralConstructors.Names.Contains(slotBase),
-            LiteralKind.Integer => ScalarSlotFit.IsNumeric(slotBase),
+            // `Byte` is outside the numeric width ranks, which order the slots
+            // a number WIDENS into; a constant does not widen, and a `Byte`
+            // slot takes a whole number or a hexadecimal literal.
+            LiteralKind.Integer or LiteralKind.HexByte =>
+                ScalarSlotFit.IsNumeric(slotBase)
+                || string.Equals(slotBase, "Byte", System.StringComparison.Ordinal),
             LiteralKind.Decimal =>
                 string.Equals(slotBase, "Decimal", System.StringComparison.Ordinal),
             _ => false,
@@ -1600,6 +1720,34 @@ internal static class ExpressionTypes
         return SideHostsLiteral(node.Left, hit.Literal)
             ? (hit.TypeName, right)
             : (left, hit.TypeName);
+    }
+
+    /// <summary>
+    /// <see cref="OperandBaseTypes(BinaryExpr, IReadOnlyDictionary{string, string}, ModuleAnalysis)"/>
+    /// read through a <c>Some(&lt;literal&gt;)</c> operand (#970): the pair is
+    /// the <c>Option</c> element against the payload, so the equality rule
+    /// answers both spellings. A payload that spells the element reads as it;
+    /// one that does not keeps its own base, exactly as a bare literal does.
+    /// </summary>
+    public static (string? Left, string? Right) OperandBaseTypes(
+        BinaryExpr node,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders = null)
+    {
+        var pair = OperandBaseTypes(node, scope, analysis);
+        if (TargetTypedLiteralOperand(node, scope, analysis) is not null
+            || OptionPayloadLiteral(node, scope, types, boundTypes, analysis, binders)
+                is not { } payload)
+        {
+            return pair;
+        }
+        var literalBase = payload.Spells ? payload.ElementBase : OwnBase(payload.Literal);
+        return payload.OnLeft
+            ? (literalBase, payload.ElementBase)
+            : (payload.ElementBase, literalBase);
     }
 
     /// <summary>

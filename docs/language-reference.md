@@ -1005,7 +1005,16 @@ over a `Decimal` states one amount against another and `n != 0` guards an
 `Int32` divisor. A whole number spells any numeric base and a fractional one
 spells only `Decimal`, so `count == 1.5` over an `Integer` is still refused. A
 text spells whatever a literal spelling names, which is why
-`d == "180.00:00:00"` over a `Duration` compares two windows.
+`d == "180.00:00:00"` over a `Duration` compares two windows. A `Some` payload
+is the same literal one envelope in: `o == Some(0)` over an `Option<Byte>`
+reads the `0` as the element, so it states one byte against another, and
+`o == Some(1.5)` over an `Option<Integer>` is refused as `Integer == Decimal`
+is. The element is the one the operand declares, through an alias over the
+`Option`; an element that is an alias takes the alias, as a constant takes the
+other operand's type (§3.3), unless the alias carries a `check`: then the
+payload is refused as `a == 0` over an `Adult` is (`TRULIC2094`), because it
+has not passed that check. A `Some(0)` in a slot, a row input or a row
+expectation, takes the alias the slot declares.
 
 The rule answers only where both sides ARE a governed built-in scalar. An
 untyped operand, a shape, a union, a generic envelope, or a name with no ABI
@@ -1860,8 +1869,11 @@ the type system keeps aliases apart even when they share a base.
   runs the target's check and can throw, so `Some(d) == o` with `d: Decimal`
   and `[p] == cs` over a `List<Cheap>` are TRULIC2094. A widening to the base
   crosses the boundary as `p == d` does, so `[p] == ds` over a `List<Decimal>`
-  is TRULIC2094 too. A constant, signed or computed, takes the element type
-  and is not judged: `Some(p) == Some(1.0 + 0.5)` runs. A declared container
+  is TRULIC2094 too. A computed constant takes the element type and is not
+  judged: `Some(p) == Some(1.0 + 0.5)` runs. A literal payload over a
+  constrained element is judged as the bare literal is (§3.1), on either
+  side: `o == Some(0)` over an `Option<Adult>` and `Some(a) == Some(0)` with
+  `a: Adult` are TRULIC2094, as `a == 0` is. A declared container
   inside a builder is not converted, so `Some(xs) == o` with
   `xs: List<Price>` and `o: Option<List<Decimal>>` compares `Price` with
   `Decimal` (TRULIC2094). Two aliases on one chain stay unrefused where no
@@ -2529,7 +2541,9 @@ operand.
   each other. `Some(e)` of a value has the type `Option<T>`, where `T` is the
   type of `e`, so `let o = Some(xs.last)` over a `List<Option<Integer>>` is an
   `Option<Option<Integer>>`, and `o == Some(Some(4))` compiles (#1131). A
-  constant payload, as in `Some(4)`, takes its type from the other operand.
+  constant payload, as in `Some(4)`, takes its type from the other operand,
+  and a literal payload over a constrained alias element is judged as a bare
+  literal is (§3.1).
   An envelope is no value of its payload type: `xs.head == 1` over a
   `List<Integer>` compares an `Option<Integer>` with an `Integer` and is
   `TRULIC2116` (§3.1). Write `xs.head == Some(1)`. This is the same opacity that makes `==` the one operation a bare type

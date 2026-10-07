@@ -51,7 +51,11 @@ public static class AliasMixingAnalyzer
             var sites = BoundSites.Collect(root, analysis,
                 n => n is BinaryExpr { Operator: "==" or "!=" });
             foreach (var site in sites)
-                CheckComparison((BinaryExpr)site.Node, site.Scope, analysis, diagnostics);
+            {
+                CheckComparison(
+                    (BinaryExpr)site.Node, site.Scope, ExpressionTypes.SiteTypes.Of(site),
+                    analysis, diagnostics);
+            }
         }
 
         foreach (var root in CodeRootEnumerator.Enumerate(module))
@@ -94,9 +98,25 @@ public static class AliasMixingAnalyzer
     internal static void CheckComparison(
         BinaryExpr comparison,
         IReadOnlyDictionary<string, string> scope,
+        ExpressionTypes.SiteTypes site,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
+        // `o == Some(0)` over an `Option<Adult>` is `a == 0` over an `Adult`
+        // one envelope in (#970): the constant has not passed the alias's
+        // check, and the conversion that would run it can throw, so a
+        // constrained element is judged against its base as the bare spelling
+        // is. An unconstrained element has no check to run, so its payload
+        // takes the alias as a constant takes the other operand's type below.
+        if (ExpressionTypes.SpelledOptionPayloadElement(comparison, scope, site, analysis) is { } payload
+            && analysis.CollectInheritedChecks(payload.Element.Type.Name).Count > 0
+            && JudgeComparison(
+                comparison, payload.Element.Type.Name, payload.ElementBase, inside: false,
+                analysis, diagnostics))
+        {
+            return;
+        }
+
         var leftForm = TakesTheOtherSide(comparison.Left);
         var rightForm = TakesTheOtherSide(comparison.Right);
         if (!leftForm && !rightForm

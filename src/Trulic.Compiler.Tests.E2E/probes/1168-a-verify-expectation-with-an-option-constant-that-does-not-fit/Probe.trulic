@@ -2,9 +2,9 @@ module Probe.App
 
 rationale {
   A verify row expectation `Some(2.5)` at an `Option<Int32>` result. The
-  expectation is compared with `==`, so its constant takes the result type and
-  no rule judges its payload, and the host refuses the generated C#. The same
-  constant as a row input is TRULIC2115. #1168 tracks the equality twin.
+  expectation is compared with `==`, and its payload is judged as the bare
+  `2.5` is against the result's element: `Int32 == Decimal` is TRULIC2116.
+  The same constant as a row input is TRULIC2115. Fixed under #1168.
 }
 
 pure F(a: Option<Int32>): Option<Int32>
