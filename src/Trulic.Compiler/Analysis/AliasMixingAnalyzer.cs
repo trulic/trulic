@@ -102,11 +102,14 @@ public static class AliasMixingAnalyzer
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
-        // `o == Some(0)` over an `Option<Age>` is `a == 0` over an `Age` one
-        // envelope in (#970): the constant has not passed the alias's
-        // validation either, so the alias is judged against its base as the
-        // bare spelling is.
+        // `o == Some(0)` over an `Option<Adult>` is `a == 0` over an `Adult`
+        // one envelope in (#970): the constant has not passed the alias's
+        // check, and the conversion that would run it can throw, so a
+        // constrained element is judged against its base as the bare spelling
+        // is. An unconstrained element has no check to run, so its payload
+        // takes the alias as a constant takes the other operand's type below.
         if (ExpressionTypes.SpelledOptionPayloadElement(comparison, scope, site, analysis) is { } payload
+            && analysis.CollectInheritedChecks(payload.Element.Type.Name).Count > 0
             && JudgeComparison(
                 comparison, payload.Element.Type.Name, payload.ElementBase, inside: false,
                 analysis, diagnostics))

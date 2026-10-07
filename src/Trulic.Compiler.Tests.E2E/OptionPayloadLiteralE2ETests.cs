@@ -22,7 +22,8 @@ public class OptionPayloadLiteralE2ETests
     /// the numeric ranks (<c>Byte</c>), crossed with the four positions a
     /// payload literal stands in: a body comparison on each side, a row
     /// input, and a row expectation. An alias element has its own cells
-    /// below: a slot pins it, and a comparison refuses it.
+    /// below: a slot pins it, a comparison takes it, and a comparison over a
+    /// constrained alias refuses it.
     /// </summary>
     public static IEnumerable<object[]> Elements() =>
         [["Byte"], ["Int32"], ["Int64"], ["Integer"], ["Decimal"]];
@@ -142,40 +143,68 @@ public class OptionPayloadLiteralE2ETests
     }
 
     /// <summary>
-    /// A comparison with an alias element is refused as the bare spelling
-    /// is: <c>a == 0</c> over an <c>Age</c> is <c>TRULIC2094</c>, because the
-    /// literal has not passed the alias's validation, and <c>o == Some(0)</c>
-    /// over an <c>Option&lt;Age&gt;</c> is the same literal one envelope in.
-    /// Without the refusal a constrained alias compiled and threw on every
-    /// call, <c>None</c> included. A text payload over an alias of
-    /// <c>String</c> is the same crossing: the text names the element's base
-    /// outright rather than spelling a slot.
+    /// A payload against an unconstrained alias element takes the alias, as a
+    /// constant takes the other operand's type (§3.3), and the comparison
+    /// answers by value. A text payload over an alias of <c>String</c> takes
+    /// the alias the same way.
     /// </summary>
     [Theory]
-    [InlineData("Age", "o == Some(0)")]
-    [InlineData("Age", "Some(0) == o")]
-    [InlineData("Adult", "o == Some(0)")]
-    [InlineData("Adult", "o != Some(0)")]
-    [InlineData("Name", "o == Some(\"x\")")]
-    [InlineData("Flag", "o == Some(0)")]
-    [InlineData("Flag", "o == Some(0x00)")]
-    public void AnAliasElement_IsRefusedInAComparison(string element, string comparison)
+    [InlineData("Age", "Some(0)", "Some(1)", "o == Some(0)")]
+    [InlineData("Age", "Some(0)", "Some(1)", "Some(0) == o")]
+    [InlineData("Name", "Some(\"x\")", "Some(\"y\")", "o == Some(\"x\")")]
+    public void AnUnconstrainedAliasElement_IsAcceptedInAComparison(
+        string element, string equal, string unequal, string comparison)
+    {
+        var entries = CompileManifest($$"""
+            module Test.OptionAliasAccepted
+
+            type Age: Integer
+
+            type Name: String
+
+            pure Matches(o: Option<{{element}}>): Boolean
+              verify "equal" { ({{equal}}) == true }
+              verify "unequal" { ({{unequal}}) == false }
+              verify "none" { (None) == false }
+            {
+              return {{comparison}};
+            }
+            """);
+
+        Assert.Equal(3, entries.Count);
+        Assert.All(entries, entry => Assert.Equal(VerifyOutcome.Pass, Run(entry).Outcome));
+    }
+
+    /// <summary>
+    /// A comparison with a constrained alias element is refused as the bare
+    /// spelling is: <c>a == 0</c> over an <c>Adult</c> is <c>TRULIC2094</c>,
+    /// because the literal has not passed the alias's check, and
+    /// <c>o == Some(0)</c> over an <c>Option&lt;Adult&gt;</c> is the same
+    /// literal one envelope in. Without the refusal the conversion ran the
+    /// check and threw on every call, <c>None</c> included. A <c>Some</c>
+    /// built from a declared value, <c>Some(a) == Some(0)</c>, converts the
+    /// same payload and threw the same way.
+    /// </summary>
+    [Theory]
+    [InlineData("Adult", "18", "o == Some(0)")]
+    [InlineData("Adult", "18", "o != Some(0)")]
+    [InlineData("Adult", "18", "Some(a) == Some(0)")]
+    [InlineData("Flag", "0", "o == Some(0)")]
+    [InlineData("Flag", "0", "o == Some(0x00)")]
+    public void AConstrainedAliasElement_IsRefusedInAComparison(
+        string element, string witness, string comparison)
     {
         var module = TrulicParser.Parse($$"""
             module Test.OptionAliasComparison
 
-            type Age: Integer
-
             type Adult: Integer
               check value >= 18 rejects TooYoung
-
-            type Name: String
 
             type Flag: Byte
               check value <= 1 rejects NotAFlag
 
-            pure IsZero(o: Option<{{element}}>): Boolean
-              verify "none" { (None) == false }
+            pure IsZero(o: Option<{{element}}>, a: {{element}}): Boolean
+              verify "none" { (None, {{witness}}) == false }
             {
               return {{comparison}};
             }
