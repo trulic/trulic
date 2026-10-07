@@ -632,9 +632,10 @@ internal static class GateProvenanceAudit
                     })),
             ["ExampleRootAmbiguityTests"] = new(
                 StatedUnowned, "TheCells_AreEverySpellingNamesakeAndPosition",
-                "the spelling axis is ImportBindings.QualifiersOf of one import; the namesake and "
-                + "position axes are hand-kept, and the class states that a new way to declare a "
-                + "reading, or a new position, is not crossed until an axis names it"),
+                "the spelling axis is ImportBindings.QualifiersOf of one import; the namesake, "
+                + "position and binder axes are hand-kept, and the class states that a new way to "
+                + "declare a reading, a new position or a new binder kind is not crossed until an "
+                + "axis names it"),
             ["ListSlotElementGridTests"] = new(
                 StatedUnowned, "TheGrid_CrossesEveryAxis",
                 "the numeric element types come from HostMappedScalarNames filtered by "
