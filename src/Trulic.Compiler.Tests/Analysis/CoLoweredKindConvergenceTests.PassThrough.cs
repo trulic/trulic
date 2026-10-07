@@ -79,6 +79,10 @@ public partial class CoLoweredKindConvergenceTests
     private static readonly Dictionary<string, Harness> Harnesses =
         new Dictionary<string, Harness>(StringComparer.Ordinal)
         {
+            ["AliasMixingAnalyzer"] = new(
+                DiagnosticCodes.DistinctAliasMixing,
+                "type Price: Decimal\n\ntype Money: Decimal\n\npure F(flag: Boolean, p: Price, m: Money): Integer {\n  let probe = {V};\n  return 1;\n}",
+                "p == m", "p == p"),
             ["BuiltInConstructorAnalyzer"] = new(
                 DiagnosticCodes.InvalidBuiltInConstructor,
                 "pure F(flag: Boolean, c: Color): Integer {\n  let probe = {V};\n  return 1;\n}",
@@ -109,6 +113,10 @@ public partial class CoLoweredKindConvergenceTests
                 DiagnosticCodes.NonScalarRelationalOperand,
                 "pure F(flag: Boolean, c: Color, p: Point): Integer {\n  let probe = {V};\n  return 1;\n}",
                 "p < p", "p.X < p.X"),
+            ["ScalarEqualityAnalyzer"] = new(
+                DiagnosticCodes.MismatchedScalarEquality,
+                "pure F(flag: Boolean, xs: List<Integer>): Integer {\n  let probe = {V};\n  return 1;\n}",
+                "xs == 1", "xs == xs"),
             ["TraitEqualityAnalyzer"] = new(
                 DiagnosticCodes.TraitOperandEquality,
                 "pure F(flag: Boolean, c: Color, a: Auditable): Integer {\n  let probe = {V};\n  return 1;\n}",
