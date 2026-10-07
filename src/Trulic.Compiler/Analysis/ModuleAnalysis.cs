@@ -87,6 +87,12 @@ internal readonly record struct BoundAliasCall(
 /// </remarks>
 internal sealed record EffectiveVariant(string Name, IReadOnlyList<string> PayloadFields);
 
+/// <summary>One reading of the root of a path as an example: the example's
+/// type, the segments the root spans, and the import spelling and declaring
+/// module of a qualified root (both null for the bare root).</summary>
+internal readonly record struct ExampleRootReading(
+    TypeRef Type, int Length, string? Qualifier, string? DeclaringModule);
+
 /// <summary>
 /// Cached per-module name/type resolution over the raw AST: functions and
 /// aliases by name, shape/entity/variant field types, alias chains and their
@@ -2001,25 +2007,57 @@ internal sealed class ModuleAnalysis
     /// qualifier: <c>L.Holder.Sample</c> or <c>Probe.Lib.Holder.Sample</c>,
     /// through any spelling <see cref="ImportBindings.QualifiersOf"/> binds
     /// (#1138). Null when no prefix of <paramref name="parts"/> names an
-    /// example. A consumer that walks a path from an example asks here, so
-    /// the qualified root and the bare root type alike.
+    /// example, and when two prefixes do (<see cref="ExampleRootReadings"/>,
+    /// #1153). A consumer that walks a path from an example asks here, so
+    /// the qualified root and the bare root type alike, and no consumer picks
+    /// one of two readings.
     /// </summary>
-    public (TypeRef Type, int Length)? ExampleRoot(IReadOnlyList<string> parts)
+    public (TypeRef Type, int Length)? ExampleRoot(IReadOnlyList<string> parts) =>
+        ExampleRootReadings(parts) is [var only] ? (only.Type, only.Length) : null;
+
+    /// <summary>
+    /// Every reading of the root of <paramref name="parts"/> as an example:
+    /// the bare <c>Wrap.Holder</c>, then each import spelling followed by a
+    /// type and its example, such as <c>Wrap.Holder.Sample</c> under
+    /// <c>import Probe.Lib as Wrap</c>. More than one reading is
+    /// <c>TRULIC2130</c>.
+    /// </summary>
+    public IReadOnlyList<ExampleRootReading> ExampleRootReadings(IReadOnlyList<string> parts)
     {
+        var readings = new List<ExampleRootReading>();
         if (parts.Count >= 2 && ExampleTypeRef(parts[0], parts[1]) is { } bare)
-            return (bare, 2);
+            readings.Add(new(bare, 2, null, null));
         for (var length = 1; length + 2 <= parts.Count; length++)
         {
             var prefix = string.Join(".", parts.Take(length));
             _importBindings ??= ImportBindings.For(_module, _moduleLookup);
-            if (_importBindings.Bind(prefix, parts[length]) is not null
+            if (_importBindings.Bind(prefix, parts[length]) is { } declaring
                 && ExampleTypeRef(parts[length], parts[length + 1]) is { } qualified)
             {
-                return (qualified, length + 2);
+                readings.Add(new(qualified, length + 2, prefix, declaring));
             }
         }
-        return null;
+        return readings;
     }
+
+    /// <summary>Whether the root of <paramref name="parts"/> names an example
+    /// in two ways. <c>TRULIC2130</c> refuses such a path, and no other rule
+    /// judges it.</summary>
+    public bool HasTwoExampleRoots(IReadOnlyList<string> parts) =>
+        ExampleRootReadings(parts).Count >= 2;
+
+    /// <summary>
+    /// Whether <paramref name="spelling"/> reaches <paramref name="declaringModule"/>
+    /// only as the <c>as</c> alias of an import of it, so that a rename of the
+    /// alias removes the reading. An import whose last segment or path is the
+    /// same spelling (<c>import Probe.Wrap</c>, or <c>import Probe.Lib as Lib</c>)
+    /// keeps the reading after such a rename.
+    /// </summary>
+    public bool AliasAloneSupplies(string spelling, string declaringModule) =>
+        _module.Imports.Any(import => import.Alias == spelling && import.ModulePath == declaringModule)
+        && !_module.Imports.Any(import => import.ModulePath == declaringModule
+            && (import.ModulePath == spelling
+                || import.ModulePath.EndsWith("." + spelling, StringComparison.Ordinal)));
 
     public TypeRef? ExampleTypeRef(string typeName, string exampleName) =>
         _exampleTypes.TryGetValue($"{typeName}.{exampleName}", out var type)

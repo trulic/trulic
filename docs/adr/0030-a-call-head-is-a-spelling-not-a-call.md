@@ -72,8 +72,8 @@ local union `Q` both declaring `N` — the emitter resolves the parenthesised
 form `Q.N(…)` through the import discipline to the imported function, and the
 brace form `Q.N { … }` through `EmitConstruct`'s variant-factory registry to
 the local union's variant. Measured with `compile emit` at both forms; the
-probe pair is `763-a-qualified-brace-form-read-as-the-imported-shape` and
-`763-a-qualified-brace-form-the-check-does-not-reach`, and the keying that
+probe pair is `1165-a-qualified-brace-form-read-as-the-imported-shape` and
+`1165-a-qualified-brace-form-the-check-does-not-reach` (#1165), and the keying that
 produces the second is #733. Each door must therefore be measured against the
 form it serves, not argued from a single rule.
 

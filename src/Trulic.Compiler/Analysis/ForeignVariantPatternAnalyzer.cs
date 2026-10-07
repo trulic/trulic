@@ -341,6 +341,10 @@ public static class ForeignVariantPatternAnalyzer
 
         foreach (var slot in slots)
         {
+            if (slot.Node is QualifiedIdentifierExpr ambiguous
+                && !binders.Contains(ambiguous.Parts[0])
+                && analysis.HasTwoExampleRoots(ambiguous.Parts))
+                continue;
             var (text, isValue) = slot.Node switch
             {
                 QualifiedIdentifierExpr qualified => (

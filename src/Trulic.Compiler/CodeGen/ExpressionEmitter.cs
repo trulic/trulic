@@ -1439,6 +1439,21 @@ public static class ExpressionEmitter
         return parts;
     }
 
+    /// <summary>
+    /// The segments a path with a type or module head lowers from. A root at an
+    /// example drops what <see cref="Analysis.ModuleAnalysis.ExampleRoot"/>
+    /// reads as its qualifier, so a type named like an import spelling keeps
+    /// its own example (#1153). Any other path drops an import qualifier
+    /// (<see cref="StripImportQualifier(IReadOnlyList{string}, IReadOnlyDictionary{string, IReadOnlyCollection{string}})"/>).
+    /// </summary>
+    internal static IReadOnlyList<string> EmittedPathParts(
+        IReadOnlyList<string> parts,
+        Analysis.ModuleAnalysis? analysis,
+        IReadOnlyDictionary<string, IReadOnlyCollection<string>>? importedTypesByQualifier) =>
+        analysis?.ExampleRoot(parts) is { } exampleRoot
+            ? parts.Skip(exampleRoot.Length - 2).ToList()
+            : StripImportQualifier(parts, importedTypesByQualifier);
+
     /// <summary>Dotted-string form of <see cref="StripImportQualifier(IReadOnlyList{string})"/>,
     /// for the sites that carry a qualified name as text (a
     /// <c>ConstructExpr</c>'s type name, an <c>emits</c> expectation).</summary>
@@ -2356,11 +2371,13 @@ public static class ExpressionEmitter
         }
         else
         {
-            var parts = StripImportQualifier(qid.Parts);
-            var stripped = qid.Parts.Count - parts.Count;
             var valueHeaded = _valueHeadedQualifiedNames?.Contains(
                 new Analysis.Binding.ValueHeadedQualifiedNames.Site(
                     qid.Location, qid.End, qid.Parts[0])) == true;
+            var parts = valueHeaded
+                ? StripImportQualifier(qid.Parts)
+                : EmittedPathParts(qid.Parts, _typeAnalysis, _importedTypesByQualifier);
+            var stripped = qid.Parts.Count - parts.Count;
             // The head names a type/value; trailing segments are member
             // accesses. Union variants are untouched. A value head is the
             // name standing alone, so a contextual capability is its

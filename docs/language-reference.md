@@ -150,7 +150,18 @@ a declared example reads the same through any of the three import spellings
 `Finance.Common.Rates.Holder.Sample.Items.head` type, judge and lower as
 `Holder.Sample.Items.head` does. A user function called on such a path, or a
 chain of them such as `R.Holder.Sample.Name.Twice().Twice()` for a user
-function `Twice`, reads as it does on a value. The bound head tells a **member path** from a module-qualified
+function `Twice`, reads as it does on a value.
+A type named like the first segment of an import spelling can declare an
+example named like the next segment. Then the root has two readings, and
+**`TRULIC2130`** refuses the path wherever it is written: a value, a `verify`
+row, an `example` value, and a `match` or `table` pattern. For example, under
+`import Probe.Lib as Wrap`, `Wrap.Holder.Sample.S` with a local `shape Wrap`
+that declares `example Holder` (#1153). Rename the type. You can also rename
+the import alias when the spelling is an alias that no other import spells,
+or else the imported type. When only one of the two examples exists, the path
+reads that one. A head that a parameter, a lambda parameter or a payload
+binder names is a value, and roots no example.
+The bound head tells a **member path** from a module-qualified
 reference — `Contact.Email.length` reads identically whether `Contact` is a
 field or an imported module. A parameter, lambda parameter, or match payload with that name
 takes the value-headed reading. A member that its bound type does not declare is
@@ -4499,7 +4510,7 @@ pure Half(a: Integer): Integer {
 
 A declined position is not checked by anything else, so a narrowing there still reaches the C# compiler. Each decline is recorded as a probe under `src/Trulic.Compiler.Tests.E2E/probes/`.
 
-One known gap is not a decline but a disagreement, and it predates this rule. Where a qualifier names both an import and a local union, the two brace-form owners part company: the emitter builds the local union's variant, while the record door reads the imported declaration. Depending on which way the payload types fall this is a refusal the host would have accepted, or a narrowing the check never sees. Both directions are pinned under `probes/763-a-qualified-brace-form-*`.
+One known gap is not a decline but a disagreement, and it predates this rule. Where a qualifier names both an import and a local union, the two brace-form owners part company: the emitter builds the local union's variant, while the record door reads the imported declaration. Depending on which way the payload types fall this is a refusal the host would have accepted, or a narrowing the check never sees. Both directions are pinned under `probes/1165-a-qualified-brace-form-*` (#1165).
 
 The check reaches the specification surfaces as well as executable code: a `verify` row's input tuple, a `proof` or `conjecture` row's input tuple, and a call argument anywhere in a row body or a `where` filter. A row's implicit tuple binds positionally to the enclosing function's parameters, so `(n / 1)` over `pure Twice(n: Integer)` is a narrowing wherever the row sits — including on the `proof` and `conjecture` surfaces, which lower to no host code at all and were therefore reaching the discharge engine untyped (`#839`).
 
