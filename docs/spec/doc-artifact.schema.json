@@ -10,7 +10,7 @@
     "version": {
       "type": "string",
       "const": "0.19",
-      "description": "Artifact schema version. Pinned to `0.18` so this schema refuses to validate future shapes that haven't been reflected here yet."
+      "description": "Artifact schema version. Pinned to `0.19` so this schema refuses to validate future shapes that haven't been reflected here yet."
     },
     "generatedAt": {
       "type": "string",
