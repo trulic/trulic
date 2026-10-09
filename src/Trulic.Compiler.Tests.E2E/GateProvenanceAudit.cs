@@ -620,6 +620,10 @@ internal static class GateProvenanceAudit
                 + "byte string carries and the refusals derived from the remainder, and the "
                 + "closure test asserts the three sets sum to the vocabulary",
                 Owner.Resolving("Trulic.Compiler.Analysis.IntrinsicMemberCalls", "All")),
+            ["IntegerRangeE2ETests"] = new(
+                NoClaim, "",
+                "selected representable integer boundaries and a large Decimal comparison "
+                + "compile and execute; exact negative-minimum literal emission remains #676"),
             ["IntrinsicReceiverGridTests"] = new(
                 Derived, "TheGrid_CoversEveryJudgedReceiverKind",
                 "both axes come from their owners — the member axis is IntrinsicMemberCalls.All "
