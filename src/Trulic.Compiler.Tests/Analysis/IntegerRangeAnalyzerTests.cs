@@ -550,4 +550,94 @@ type Price: Decimal
             }
             """));
     }
+
+    [Fact]
+    public void TransitionArrowCheck_PreservesItsLabelAndAdvisoryRangeDiagnostic()
+    {
+        var diagnostic = Assert.Single(Analyze("""
+            module T
+            error E { Bad }
+            union State { Draft, Live }
+            shape S {
+              Status: State
+              Count: Int32
+              transitions on Status {
+                Go() {
+                  Draft => Live
+                    check "within-cap" Count < 2147483648 rejects E.Bad
+                }
+              }
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
+        Assert.Equal(
+            "check 'within-cap' compares `Count` (type `Int32`, range [-2147483648, 2147483647]) "
+            + "against `2147483648`, which is outside that range — the comparison is constant "
+            + "in the emitted code and the constraint is dead",
+            diagnostic.Message);
+        Assert.Equal(10, diagnostic.Location.Line);
+        Assert.Equal(36, diagnostic.Location.Column);
+    }
+
+    [Fact]
+    public void TransitionArrowCheck_AcceptsTheRepresentableInt32Boundary()
+    {
+        Assert.Empty(Analyze("""
+            module T
+            error E { Bad }
+            union State { Draft, Live }
+            shape S {
+              Status: State
+              Count: Int32
+              transitions on Status {
+                Go() {
+                  Draft => Live
+                    check "at-cap" Count <= 2147483647 rejects E.Bad
+                }
+              }
+            }
+            """));
+    }
+
+    [Fact]
+    public void TransitionArrowCheck_RefusesAHostUnrepresentableLiteralAtTheLiteral()
+    {
+        var diagnostic = Assert.Single(Analyze("""
+            module T
+            error E { Bad }
+            union State { Draft, Live }
+            shape S {
+              Status: State
+              Count: Int32
+              transitions on Status {
+                Go() {
+                  Draft => Live
+                    check "host-limit" Count < 9223372036854775808 rejects E.Bad
+                }
+              }
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(
+            "integer literal `9223372036854775808` is outside the runtime integer range "
+            + "[-9223372036854775808, 9223372036854775807] for this `Int32` comparison",
+            diagnostic.Message);
+        Assert.Equal(10, diagnostic.Location.Line);
+        Assert.Equal(36, diagnostic.Location.Column);
+    }
+
+    [Fact]
+    public void EmittedNonCheckComparison_DoesNotTurnAnOperandRangeFactIntoAWarning()
+    {
+        Assert.Empty(Analyze("""
+            module T
+            pure F(value: Int32): Boolean {
+              return value < 2147483648;
+            }
+            """));
+    }
 }

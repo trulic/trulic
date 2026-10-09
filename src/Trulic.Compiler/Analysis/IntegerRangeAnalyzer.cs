@@ -57,20 +57,10 @@ public static class IntegerRangeAnalyzer
         ModuleDecl module)
     {
         var roots = new Dictionary<(SourceLocation, SourceLocation?), string?>();
-        foreach (var declaration in module.Declarations)
+        foreach (var root in CodeRootEnumerator.Enumerate(module))
         {
-            var checks = declaration switch
-            {
-                TypeAliasDecl alias => alias.Checks,
-                ShapeDecl shape => shape.Checks,
-                EntityDecl entity => entity.Checks,
-                FunctionDecl function => function.Checks,
-                _ => null,
-            };
-            if (checks is null) continue;
-            foreach (var check in checks)
-                if (check.Condition is { } condition)
-                    roots[(condition.Location, condition.End)] = check.Label;
+            if (root.Kind == CodeRootKind.CheckCondition)
+                roots[(root.Node.Location, root.Node.End)] = root.CheckLabel;
         }
         return roots;
     }
