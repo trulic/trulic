@@ -181,7 +181,6 @@
 683-a-literal-in-a-some-payload
 688-total-member-pattern-over-scalar
 694-a-projection-handler-calls-an-emitting-function
-694-a-verify-row-matches-over-an-emitting-subject
 694-an-effectful-call-in-a-conditional-position
 698-trait-argument-conformance
 704-bare-call-foreign-rejecting-namesake

@@ -3790,12 +3790,20 @@ over an emitting call all see the value
 
 A call the statement evaluates only on SOME paths cannot be hoisted ahead of the
 test without running it when the program says it must not. A rejecting or
-emitting call in an `if` expression branch, a `match` expression arm or guard,
-the right operand of `&&` or `||`, a lambda body or a decision-table row is
-therefore refused with **`TRULIC2139`**
-(`probes/694-an-effectful-call-in-a-conditional-position`). The remedy is a
-`let` before the expression, or the statement form of `if` or `match`, whose
-blocks propagate on their own.
+emitting call in an `if` expression branch, a `match` arm of either form's
+expression or a `match` guard of either form, the right operand of `&&` or
+`||`, a lambda body or a decision-table row is therefore refused with
+**`TRULIC2139`** (`probes/694-an-effectful-call-in-a-conditional-position`).
+The remedy is the statement form of `if` or `match`, whose blocks propagate on
+their own; a `let` before the expression also works, and it runs the call on
+every path, which is a different program when the test was meant to gate it.
+
+Two hosts are outside this lowering. A projection handler carries no intents,
+so an emitting call anywhere in a handler is refused with **`TRULIC2140`**
+(`probes/694-a-projection-handler-calls-an-emitting-function`). A `check`
+clause is neither hoisted nor refused: a rejecting or emitting call in a
+`check` condition reaches the host compiler as its wrapper (a known gap;
+bind the call in the body instead).
 
 A rejecting call that is the SUBJECT of a `match` is the handling form (§4.2)
 and is not propagated; what its arms see is #860.
@@ -5896,7 +5904,7 @@ Nothing is dropped, and this is what a reader should take from the table: an `if
 
 The rule reads the same in all three places, and each is asked for itself. A row's branch is that row's: a sibling row keeps its own antecedent, and so does the enclosing body, whose calls the row's branch does not gate. A `where` clause is one expression for the block, and a clause assumed true was evaluated to true, so every conjunct of its top-level `&&` spine was reached.
 
-The **callee-`check`** half of the guard is met most often in a `proof` row, in a `where` clause, and in an `if` inside a function body, for a reason worth knowing. A callee carrying a `check` declares `rejects`, and a rejecting call under the right operand of `&&` is refused (`TRULIC2139`, §4.3) — so a body usually reaches such a callee through a `return` an `if` statement can branch. The left operand is not a boundary: `Guarded(n).text == "2" && n > 0` is a program, and its `check` is assumed under the `&&` row of the table like any other. The table is the rule; this paragraph is only where a reader meets it.
+The **callee-`check`** half of the guard is met most often in a `proof` row, in a `where` clause, and in an `if` inside a function body, for a reason worth knowing. A callee carrying a `check` declares `rejects`, and in a function body a rejecting call under the right operand of `&&` is refused (`TRULIC2139`, §4.3) — so a body usually reaches such a callee through a `return` an `if` statement can branch. The left operand is not a boundary: `Guarded(n).text == "2" && n > 0` is a program, and its `check` is assumed under the first row of the table, unguarded, like any other left operand. A `proof` row and a `where` clause are not walked by `TRULIC2139`, so the `&&` row applies there as written. The table is the rule; this paragraph is only where a reader meets it.
 
 The **defect-freedom** half has no such limit: any `&&` or `||` the encoder reads carries its guard, in a row and in a function body alike. A body that writes `return x < 1000 && x * x < 1000000;` has its product discharged under the bound beside it, whatever the claim's own rows are made of. A `where` clause is not on that list, and the reason is the domain rule in §6.9.3 rather than a limit of the guard: the tier raises no defect-freedom obligation there for a guard to carry.
 

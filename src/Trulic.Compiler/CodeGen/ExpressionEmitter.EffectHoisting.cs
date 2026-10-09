@@ -117,18 +117,30 @@ public static partial class ExpressionEmitter
 
             if (node is not CallExpr call || ReferenceEquals(node, exempt))
                 return;
-            var rejects = IsSameTypeRejectingCall(call, resultErrorType, rejectingFunctions);
-            var emits = IsEmittingCall(call) && _intentsBagInScope;
-            // A rejecting call that is the subject of a `match` is the handling
-            // form (language reference §4.2): its arms read the Result, so it
-            // is not propagated. An emitting subject has no handling form.
-            if (matchSubjectPosition && rejects && !emits)
+            // A call that is the subject of a `match` and rejects on any
+            // channel is the handling form (language reference §4.2): its
+            // arms read the Result, so it is not propagated, whether or not
+            // it also emits. An emitting-only subject has no handling form.
+            if (matchSubjectPosition && RejectsOnAnyChannel(call, rejectingFunctions))
                 return;
+            var rejects = IsSameTypeRejectingCall(call, resultErrorType, rejectingFunctions)
+                && ResolvesInTheVisibleRegistry(call);
+            var emits = IsEmittingCall(call) && _intentsBagInScope;
             if (!rejects && !emits)
                 return;
 
             var temp = $"@__trulic_r{counter++}";
-            sb.AppendLine($"{indent}var {temp} = {Emit(call)};");
+            string text;
+            try
+            {
+                text = Emit(call);
+            }
+            catch
+            {
+                ReleaseHoisted(registered);
+                throw;
+            }
+            sb.AppendLine($"{indent}var {temp} = {text};");
             var value = temp;
             if (rejects)
             {
@@ -145,6 +157,40 @@ public static partial class ExpressionEmitter
             _hoisted[call] = value;
             registered.Add(call);
         }
+    }
+
+    /// <summary>
+    /// Whether the callee of <paramref name="call"/> declares a <c>rejects</c>
+    /// channel at all — the caller's or another. Read from the visible
+    /// registry, else from the project-wide propagation map.
+    /// </summary>
+    private static bool RejectsOnAnyChannel(CallExpr call,
+        IReadOnlyDictionary<string, string>? rejectingFunctions)
+    {
+        if (call.Target is MemberAccessExpr && TemporalRejectsOf(call) is not null)
+            return true;
+        var name = RejectingCalleeName(call);
+        if (name is null)
+            return false;
+        if (_visibleRejects is not null)
+            return _visibleRejects.ContainsKey(name);
+        return rejectingFunctions?.ContainsKey(name) == true;
+    }
+
+    /// <summary>
+    /// Whether the hoist may take a BARE-named callee as rejecting. The
+    /// statement rule keeps the project-wide map for a bare name (#704); the
+    /// hoist reaches positions that never propagated before, so it takes a
+    /// bare name only when the visible registry — the module's own functions
+    /// and its imports — declares that callee as rejecting. With no registry
+    /// (an emitter test calling <see cref="EmitBlock"/> directly) the map
+    /// stands, as it does for the statement rule.
+    /// </summary>
+    private static bool ResolvesInTheVisibleRegistry(CallExpr call)
+    {
+        if (call.Target is not IdentifierExpr id || _visibleRejects is null)
+            return true;
+        return _visibleRejects.ContainsKey(id.Name);
     }
 
     /// <summary>Forgets the registrations a statement's prelude made, so a

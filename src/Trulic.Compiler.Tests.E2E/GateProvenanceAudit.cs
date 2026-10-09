@@ -543,6 +543,12 @@ internal static class GateProvenanceAudit
             ["CallArgumentCoercionE2ETests"] = new(
                 NoClaim, "",
                 "three round-trips over one call shape"),
+            ["CallSiteEffectLoweringE2ETests"] = new(
+                Closed, "TheConditionalGrid_CoversEveryConditionalEdgeTheWalkDeclares",
+                "the position cells are hand-written and the conditional kinds are read back "
+                + "from AstWalk.ConditionalEdges over the cells' own programs, so a kind the "
+                + "walk marks conditional without a cell fails the cross",
+                Owner.Resolving("Trulic.Compiler.Analysis.AstWalk", "ConditionalEdges")),
             ["CallSpellingResolutionTests"] = new(
                 Derived, "WhereBothOwnersClaimANode_TheEmittedCallNamesTheFunction",
                 "the population is every module under the committed source directories, read "

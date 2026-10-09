@@ -77,8 +77,9 @@ public class QualifiedRejectingCallE2ETests
     /// Where the call sits in the host's expression, as a statement prelude and
     /// the Integer value the host returns. <c>CALL</c> is the callee spelling,
     /// <c>ARG</c> the host's input (<c>n</c>, or the event payload). The
-    /// expected value is for input 2 over the doubling callee, so a cell's
-    /// verify row re-takes the answer under <c>compile verify</c>.
+    /// expected value is for input 2 over the doubling callee; the grid
+    /// invokes the emitted host and asserts it, and asserts the rejection for
+    /// input -1 over the rejecting callee.
     /// <para>
     /// A rejecting call as the SUBJECT of a <c>match</c> is the handling form
     /// (language reference §4.2) and is not propagated; that cell is #860's and
@@ -260,10 +261,36 @@ public class QualifiedRejectingCallE2ETests
     [Theory]
     [MemberData(nameof(Cells))]
     public void EveryCallSpellingAndPosition_EmitsCompilableCSharp(
-        string callee, string layout, string spelling, string host, string position)
+        string callee, string layout, string spelling, string host, string positionId)
     {
-        var (modules, paths) = Program(callee == "rejecting-callee", layout, spelling, host, position);
-        Compile(modules, paths, $"{callee}/{layout}/{spelling}/{host}/{position}");
+        var rejects = callee == "rejecting-callee";
+        var position = Positions.Single(p => p.Id == positionId);
+        var (modules, paths) = Program(rejects, layout, spelling, host, positionId);
+        var assembly = Load(modules, paths, $"{callee}/{layout}/{spelling}/{host}/{positionId}");
+
+        // The answer, not only the compile: a cell that compiled on the base
+        // and read the wrapper silently (#860 (c)) is told apart here.
+        if (host == "function-body")
+        {
+            var bump = Function(assembly, "Rq.App", "AppFunctions", "Bump");
+            var accepted = bump.Invoke(null, [2L])!;
+            Assert.True((bool)Member(accepted, "IsOk"));
+            Assert.Equal((long)position.Expected, Member(accepted, "Value"));
+            if (rejects)
+                Assert.True((bool)Member(bump.Invoke(null, [-1L])!, "IsError"));
+            return;
+        }
+
+        var projection = Type(assembly, "Rq.App.CounterProjection");
+        var apply = projection.GetMethod("Apply", BindingFlags.Public | BindingFlags.Static)!;
+        var initial = projection.GetProperty("Initial", BindingFlags.Public | BindingFlags.Static)!
+            .GetValue(null);
+        var tick = Type(assembly, "Rq.App.Ev").GetMethod("Tick", BindingFlags.Public | BindingFlags.Static)!;
+        var step = apply.Invoke(null, [initial, tick.Invoke(null, [2L])])!;
+        Assert.True((bool)Member(step, "IsOk"));
+        Assert.Equal((long)position.Expected, Member(Member(step, "Value"), "Total"));
+        if (rejects)
+            Assert.True((bool)Member(apply.Invoke(null, [initial, tick.Invoke(null, [-1L])])!, "IsError"));
     }
 
     // -----------------------------------------------------------------

@@ -42,12 +42,46 @@ public sealed partial class TypeChecker
         {
             foreach (var handler in projection.Handlers)
             {
-                WalkStatementContext(handler.Body, projection.Rejects,
-                    $"Projection '{projection.Name}' handler for '{handler.EventVariantName}'",
-                    module, functionsByName);
+                var host = $"Projection '{projection.Name}' handler for '{handler.EventVariantName}'";
+                WalkStatementContext(handler.Body, projection.Rejects, host, module, functionsByName);
+                RefuseEmittingCallsInHandler(handler.Body, host, functionsByName);
             }
         }
     }
+
+    /// <summary>
+    /// A projection handler carries no intents bag: the emitter leaves an
+    /// emitting call verbatim there, which is the host compiler's error to
+    /// report. So the call is refused here instead
+    /// (<see cref="DiagnosticCodes.EmittingCallInProjectionHandler"/>), in
+    /// every position, until a projection can carry a callee's intents.
+    /// </summary>
+    private void RefuseEmittingCallsInHandler(
+        AstNode node, string host, Dictionary<string, FunctionDecl> functionsByName)
+    {
+        if (node is CallExpr call && CalleeSpelling(call) is { } site
+            && ResolveCallee(site.Qualifier, site.Name, functionsByName, out _) is not null
+            && _activeAnalysis!.CallEmits(call.Target))
+        {
+            var written = site.Qualifier is null ? site.Name : site.Qualifier + "." + site.Name;
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.EmittingCallInProjectionHandler,
+                $"{host} calls '{written}', which emits; a projection handler cannot carry a callee's "
+                + "intents, so call a function that does not emit",
+                DiagnosticSeverity.Error,
+                call.Location));
+        }
+        foreach (var child in AstWalk.Children(node))
+            RefuseEmittingCallsInHandler(child, host, functionsByName);
+    }
+
+    private static (string? Qualifier, string Name)? CalleeSpelling(CallExpr call) => call.Target switch
+    {
+        IdentifierExpr id => (null, id.Name),
+        QualifiedIdentifierExpr { Parts.Count: >= 2 } qid
+            => (string.Join(".", qid.Parts.Take(qid.Parts.Count - 1)), qid.Parts[qid.Parts.Count - 1]),
+        _ => null,
+    };
 
     /// <summary>
     /// A block is a statement context: each statement hoists its own calls, so
@@ -119,7 +153,8 @@ public sealed partial class TypeChecker
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.EffectfulCallInConditionalPosition,
                     $"{host} calls {effect} in {position}, which runs only on some paths; "
-                    + "bind the call with `let` before the expression, or write the `if` or `match` as a statement",
+                    + "write the `if` or `match` as a statement, or bind the call with `let` before "
+                    + "the expression, which runs it on every path",
                     DiagnosticSeverity.Error,
                     call.Location));
             }
@@ -162,14 +197,7 @@ public sealed partial class TypeChecker
                 : null;
         }
 
-        (string? Qualifier, string Name)? spelling = call.Target switch
-        {
-            IdentifierExpr id => (null, id.Name),
-            QualifiedIdentifierExpr { Parts.Count: >= 2 } qid
-                => (string.Join(".", qid.Parts.Take(qid.Parts.Count - 1)), qid.Parts[qid.Parts.Count - 1]),
-            _ => null,
-        };
-        if (spelling is not { } site)
+        if (CalleeSpelling(call) is not { } site)
             return null;
         var callee = ResolveCallee(site.Qualifier, site.Name, functionsByName, out var declaringModule);
         if (callee is null)

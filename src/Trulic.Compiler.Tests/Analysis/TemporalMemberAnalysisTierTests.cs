@@ -85,6 +85,25 @@ public class TemporalMemberAnalysisTierTests
             starved.Select(Describe).ToArray());
     }
 
+    [Fact]
+    public void AnEmittingCalleeReturningADateTime_IsRefusedByTheMemberRule_NotByTheHostCompiler()
+    {
+        // An emitting callee's call denotes its declared type (#694), so `.in`
+        // over one that returns a DateTime is TRULIC2111 here, where it used
+        // to reach Roslyn as CS1061 on a DomainOutcome<DateTime>.
+        var module = TrulicParser.Parse("""
+            module App.Measure
+            union AuditEvent { Seen(At: Instant) }
+            contextual Emits(at: Instant, zone: Zone): DateTime { emit AuditEvent.Seen(at); return at.in(zone); }
+            contextual ThroughEmits(at: Instant, zone: Zone): DateTime { return Emits(at, zone).in(zone); }
+            """);
+        var rewritten = UfcsRewriter.RewriteModule(module, allModules: [module]);
+        var diag = Assert.Single(TemporalMemberAnalyzer.Analyze(
+            module, ModuleAnalysis.Build(rewritten, [rewritten])));
+        Assert.Equal("TRULIC2111", diag.Code);
+        Assert.Contains("`Emits(…)` is a `DateTime`", diag.Message, StringComparison.Ordinal);
+    }
+
     private static string[] DescribeSites(ModuleDecl module, ModuleAnalysis analysis) =>
         ExpressionRootEnumerator.Enumerate(module)
             .SelectMany(root => BoundSites.Collect(root, analysis, node =>

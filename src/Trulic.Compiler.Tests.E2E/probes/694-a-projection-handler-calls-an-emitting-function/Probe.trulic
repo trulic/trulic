@@ -1,13 +1,12 @@
 module Probe
 
 rationale {
-  A projection handler that calls an emitting function has no intents bag to
-  merge the callee's intents into, so the call-site lowering declines there and
-  the call reaches the host compiler as its `DomainOutcome` wrapper.
+  A projection handler that calls an emitting function is refused.
 
-  A handler is a fold step, not an intent producer: it has no `__intents`
-  bag, and merging into one that does not exist is worse than the wrapper. The
-  decline is recorded here so the gap is measured rather than assumed.
+  A handler is a fold step, not an intent producer: it carries no intents bag
+  to merge the callee's intents into, so the call-site lowering has nowhere to
+  put them. Before the refusal the call reached the host compiler as its
+  `DomainOutcome` wrapper (CS0019). The refusal names the call and the handler.
 }
 
 union Ping {

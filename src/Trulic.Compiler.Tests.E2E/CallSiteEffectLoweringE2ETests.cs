@@ -26,11 +26,12 @@ namespace Trulic.Compiler.Tests.E2E;
 ///   <c>TRULIC2139</c>, for a rejecting and for an emitting callee. A hoist
 ///   ahead of the test would run the call when the program says it must not.</item>
 ///   <item>Every UNCONDITIONAL position beside those — the condition of an
-///   <c>if</c> statement, the left operand of <c>&amp;&amp;</c>, a table's
-///   input, a call argument, a list element, a binary operand, and the
-///   subject of a <c>match</c> over an emitting callee — is clean under
-///   analysis and the emitted C# compiles. The rejecting-callee match subject
-///   is the handling form (#860) and is not a cell here.</item>
+///   <c>if</c> statement, the left operand of <c>&amp;&amp;</c>, a call
+///   argument, a list element, a binary operand, a member receiver, the
+///   subject of a <c>match</c> over an emitting callee, and a call before,
+///   inside and after a nested block — is clean under analysis, the emitted
+///   C# compiles, and the host answers for 2 and for 0. The rejecting-callee
+///   match subject is the handling form (#860) and is not a cell here.</item>
 ///   <item>The lowering RUNS: an emitting callee's intents reach the caller's
 ///   outcome, once per call; a rejecting callee's rejection returns the
 ///   caller's <c>Result</c> as an error; a caller that reads both returns the
@@ -97,7 +98,11 @@ public class CallSiteEffectLoweringE2ETests
     /// A table's INPUT is a name by grammar, so that unconditional edge has
     /// no cell: a call cannot be written there.
     /// </summary>
-    public sealed record Position(string Id, string Body, int Expected, int ForZero, bool Conditional);
+    public sealed record Position(string Id, string Body, int Expected, int ForZero, bool Conditional)
+    {
+        /// <summary>How many intents the emitting callee's host carries for input 2.</summary>
+        public int Intents { get; init; } = 1;
+    }
 
     private static readonly Position[] Positions =
     [
@@ -116,7 +121,13 @@ public class CallSiteEffectLoweringE2ETests
         new("call-argument", "return Quiet(CALL(n));", 4, 0, Conditional: false),
         new("list-element", "return [CALL(n)].length;", 1, 1, Conditional: false),
         new("binary-operand", "return CALL(n) + 1;", 5, 1, Conditional: false),
+        new("member-receiver", "return CALL(n).text.length;", 1, 1, Conditional: false),
         new("match-subject", "return match CALL(n) {\n    4 => 1\n    _ => 0\n  };", 1, 0, Conditional: false),
+        // A nested block shares the enclosing C# scope, so its temps must not
+        // reuse an outer temp's name (CS0136 on the base of this fix).
+        new("before-and-inside-an-if-block", "let a = CALL(n);\n  if (a > 0) {\n    let b = CALL(n);\n    return b;\n  }\n  return a;", 4, 0, Conditional: false) { Intents = 2 },
+        new("inside-and-after-an-if-block", "if (n > 0) {\n    let b = CALL(n);\n    return b;\n  }\n  let c = CALL(n);\n  return c;", 4, 0, Conditional: false),
+        new("before-and-inside-a-match-arm-block", "let a = CALL(n);\n  match a > 0 {\n    true => {\n      let b = CALL(n);\n      return b;\n    }\n    false => {\n      return a;\n    }\n  };", 4, 0, Conditional: false) { Intents = 2 },
     ];
 
     public static TheoryData<string, string> Cells()
@@ -182,17 +193,152 @@ public class CallSiteEffectLoweringE2ETests
         var assembly = Load([module], ["App.trulic"], what);
         var host = Function(assembly, "Cs.App", "AppFunctions", "Host");
         var outcome = host.Invoke(null, [2L])!;
+        var forZero = host.Invoke(null, [0L])!;
         if (rejects)
         {
             Assert.False((bool)Member(outcome, "IsError"));
             Assert.Equal((long)position.Expected, Member(outcome, "Value"));
+            Assert.Equal((long)position.ForZero, Member(forZero, "Value"));
             Assert.True((bool)Member(host.Invoke(null, [-1L])!, "IsError"));
         }
         else
         {
             Assert.Equal((long)position.Expected, Member(outcome, "Result"));
-            Assert.Single((IEnumerable<object>)Member(outcome, "Intents"));
+            Assert.Equal(position.Intents, ((IEnumerable<object>)Member(outcome, "Intents")).Count());
+            Assert.Equal((long)position.ForZero, Member(forZero, "Result"));
         }
+    }
+
+    /// <summary>
+    /// A <c>match</c> whose subject both rejects and emits is the handling
+    /// form over <c>Result&lt;DomainOutcome&lt;T&gt;, E&gt;</c>: the hoist
+    /// leaves it alone, as it leaves a rejecting-only subject, and the
+    /// analyzer does not refuse it. No arm can name that value today
+    /// (#860 owns the handling form), so the cell is pinned at the host
+    /// compiler, in both directions.
+    /// </summary>
+    [Fact]
+    public void ABothEffectMatchSubject_IsTheHandlingForm_AndIsNotHoisted()
+    {
+        var module = TrulicParser.Parse($$"""
+            module Cs.App
+
+            {{Declarations}}
+
+            /// Pings, doubles, and refuses negatives.
+            pure Both(n: Integer): Integer
+              rejects E
+              verify "pings and doubles a non-negative number" {
+                (2) == 4 emits [Ping.Pinged { N: 2 }]
+                (-1) rejects E.Bad
+              }
+            {
+              emit Ping.Pinged { N: n };
+              return Risky(n);
+            }
+
+            /// The host.
+            pure Host(n: Integer): Integer
+              rejects E
+              verify "answers for 2" {
+                (2) == 1
+              }
+            {
+              return match Both(n) {
+                4 => 1
+                _ => 0
+              };
+            }
+            """);
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => d.Code)
+            .ToList();
+        Assert.Equal(Array.Empty<string>(), errors);
+
+        var emitted = CodeGenPipeline.EmitProject([module], ["App.trulic"], config: null).ToList();
+        var hostText = emitted.Single(e => e.SourceText.Contains(" Host(", StringComparison.Ordinal)).SourceText;
+        Assert.DoesNotContain("__trulic_r", hostText, StringComparison.Ordinal);
+
+        var compilation = CSharpCompilation.Create(
+            "BothEffectSubject_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var roslyn = compilation.GetDiagnostics()
+            .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+            .Select(d => d.Id)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(id => id, StringComparer.Ordinal)
+            .ToList();
+        Assert.Equal(["CS0029"], roslyn);
+    }
+
+    /// <summary>
+    /// A BARE call resolves in the module's own registry, not in the
+    /// project-wide rejection map: a foreign rejecting function that shares
+    /// the spelling of the module's own total function must not make an
+    /// operand position propagate (#704 has the statement-rule mechanism;
+    /// the hoist must not widen it).
+    /// </summary>
+    [Fact]
+    public void ABareNamesakeOfAForeignRejectingFunction_IsNotHoisted()
+    {
+        var app = TrulicParser.Parse("""
+            module Cs.App
+
+            /// A failure.
+            error E {
+              Bad(Why: String)
+            }
+
+            /// Doubles a number. TOTAL, and local to this module.
+            pure Risky(n: Integer): Integer
+              verify "doubles a number" {
+                (2) == 4
+              }
+            {
+              return n * 2;
+            }
+
+            /// Adds one to a doubled number through a BARE call.
+            pure Bump(n: Integer): Integer
+              rejects E
+              verify "bumps a number" {
+                (2) == 5
+              }
+            {
+              return Risky(n) + 1;
+            }
+            """);
+        var foreign = TrulicParser.Parse("""
+            module Cs.Foreign
+
+            import Cs.App { Bump }
+
+            /// A failure.
+            error E {
+              Bad(Why: String)
+            }
+
+            /// Refuses negatives, and shares its bare spelling with the total
+            /// function the consumer beside it declares.
+            pure Risky(n: Integer): Integer
+              rejects E
+              verify "doubles a non-negative number" {
+                (2) == 4
+                (-1) rejects E.Bad
+              }
+            {
+              if (n < 0) {
+                reject E.Bad("negative");
+              }
+              return n * 2;
+            }
+            """);
+        var assembly = Load([app, foreign], ["App.trulic", "Foreign.trulic"], "a bare namesake in an operand");
+        var bump = Function(assembly, "Cs.App", "AppFunctions", "Bump");
+        Assert.Equal(5L, Member(bump.Invoke(null, [2L])!, "Value"));
     }
 
     /// <summary>
@@ -321,6 +467,13 @@ public class CallSiteEffectLoweringE2ETests
     private static Assembly Load(
         IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string> paths, string what)
     {
+        var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            $"{what}: semantic analysis reported errors:\n" + string.Join(
+                Environment.NewLine, errors.Select(d => $"  {d.Code}: {d.Message}")));
+
         var emitted = CodeGenPipeline.EmitProject(modules, paths, config: null).ToList();
         var compilation = CSharpCompilation.Create(
             "CallSiteEffectLowering_" + Guid.NewGuid().ToString("N"),

@@ -49,8 +49,9 @@ pure Read(ok: Boolean, at: Instant): Instant
 /// The reading moved by a window.
 pure Later(ok: Boolean, at: Instant, d: Duration): Instant
   rejects ClockFault
-  verify "unreachable — the reading is a Result" {
+  verify "shifts the reading, and carries its fault" {
     (true, "2026-01-01T00:00:00Z", "PT1H") == "2026-01-01T01:00:00Z"
+    (false, "2026-01-01T00:00:00Z", "PT1H") rejects ClockFault.Unavailable
   }
 {
   return Read(ok, at) + d;

@@ -636,7 +636,7 @@ public class CallResultShapeTests
 
     [Theory]
     [MemberData(nameof(WrapperShapes))]
-    public void EveryWrapperShape_AnnotatesOnlyWhenTheEmittedTypeIsUnwrapped(string shape)
+    public void EveryWrapperShape_AnnotatesExactlyWhenTheCallSiteReadsTheSuccessType(string shape)
     {
         var cell = Wrappers[shape];
         var subject = SubjectOf(cell.Source, "Pick");

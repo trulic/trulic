@@ -483,9 +483,7 @@ internal sealed class ModuleAnalysis
     /// the full build reads that inference into <see cref="CallEmits"/> for
     /// the call-site lowering's refusal rule. Those two are not an information
     /// cycle — they are one monolithic constructor spanning two tiers — and
-    /// this entry point is the lower one. (Until #694 the call-return index
-    /// read the inference too, to poison an emitting callee's spelling; the
-    /// lowering now reads such a call as its declared <c>T</c>.)
+    /// this entry point is the lower one.
     /// </para>
     /// <para>
     /// Safe for that caller because <c>BoundSites.BindersUnder</c>, the only
@@ -1053,7 +1051,8 @@ internal sealed class ModuleAnalysis
     /// (<c>IntentInferrer.InferEmits</c>) — the SAME map <c>FunctionEmitter</c>
     /// shapes that module's signatures from — so the analyzer and the emitter
     /// read one answer. A spelling two visible functions share answers true
-    /// when EITHER emits, as the emitter's own callee registry does.
+    /// when either emits; TRULIC2003 refuses such a call before the emitter
+    /// reads it.
     /// </para>
     /// </summary>
     public bool CallEmits(AstNode target) => target switch
@@ -1325,30 +1324,6 @@ internal sealed class ModuleAnalysis
     }
 
     /// <summary>
-    /// Indexes the declared RETURN type of every function this module can NAME,
-    /// under every spelling it can write it: its own by bare name, a directly
-    /// imported one by bare name and by each qualifier the import admits (its
-    /// <c>as</c> alias, the module path's last segment, the full module path).
-    /// Direct imports only — imports are not transitive, so a module cannot call
-    /// what its dependency imports — and selective lists are honored, the same
-    /// discipline as every other visibility index here.
-    /// <para>
-    /// Two rules keep this an evidence index rather than a guess, both matching
-    /// the poison-on-conflict discipline of the field / variant indices:
-    /// a spelling claimed by two visible functions with DIFFERENT declared
-    /// return types is REMOVED (the bare name cannot say which was meant), and a
-    /// generic return type keeps its full <see cref="TypeRef"/> structure. A
-    /// <c>rejects</c>-bearing or <c>extern</c> function is not indexed because
-    /// its call is Result-shaped at a handling
-    /// <c>match</c>, nor a directly or transitively <c>emit</c>-bearing one,
-    /// whose call is DomainOutcome-shaped (see the poison note in
-    /// <c>Offer</c>), nor one whose return type's SPELLING means a different
-    /// declaration in this module than where the function was written — the
-    /// index carries a bare name, so a name the two scopes bind differently
-    /// cannot preserve the type's identity.
-    /// </para>
-    /// </summary>
-    /// <summary>
     /// The spellings <see cref="CallEmits"/> answers true for: every function
     /// the module's own inferred-emits map names, and every imported function
     /// its declaring module's map names, under each spelling the import
@@ -1397,6 +1372,30 @@ internal sealed class ModuleAnalysis
         return emitting;
     }
 
+    /// <summary>
+    /// Indexes the declared RETURN type of every function this module can NAME,
+    /// under every spelling it can write it: its own by bare name, a directly
+    /// imported one by bare name and by each qualifier the import admits (its
+    /// <c>as</c> alias, the module path's last segment, the full module path).
+    /// Direct imports only — imports are not transitive, so a module cannot call
+    /// what its dependency imports — and selective lists are honored, the same
+    /// discipline as every other visibility index here.
+    /// <para>
+    /// Two rules keep this an evidence index rather than a guess, both matching
+    /// the poison-on-conflict discipline of the field / variant indices:
+    /// a spelling claimed by two visible functions with DIFFERENT declared
+    /// return types is REMOVED (the bare name cannot say which was meant), and a
+    /// generic return type keeps its full <see cref="TypeRef"/> structure. A
+    /// <c>rejects</c>-bearing or <c>extern</c> function is not indexed because
+    /// its call is Result-shaped at a handling <c>match</c> (see the poison
+    /// note in <c>Offer</c>); an <c>emit</c>-bearing one IS indexed, because
+    /// the call-site lowering reads its call as the declared type (#694). Nor
+    /// is one indexed whose return type's SPELLING means a different
+    /// declaration in this module than where the function was written — the
+    /// index carries a bare name, so a name the two scopes bind differently
+    /// cannot preserve the type's identity.
+    /// </para>
+    /// </summary>
     private static Dictionary<string, TypeRef> BuildCallReturnTypes(
         ModuleDecl module, Dictionary<string, ModuleDecl> byName, IReadOnlyList<ModuleDecl> allModules)
     {
@@ -1990,7 +1989,7 @@ internal sealed class ModuleAnalysis
     /// The question is CLAIMED or not. It never says which declaration, so it
     /// answers where <see cref="CallReturnTypeName"/> declines. That method
     /// declines for a <c>rejects</c>-bearing or <c>extern</c> function, a
-    /// generic return, an emitting one, and an ambiguity-poisoned name. Each of
+    /// generic return, and an ambiguity-poisoned name. Each of
     /// those declines is a declaration that EXISTS. So a consumer reading the
     /// bare name as the BUILT-IN must decline too
     /// (<see cref="ScalarLiteralConstructors"/>).

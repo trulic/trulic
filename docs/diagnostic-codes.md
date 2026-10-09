@@ -162,6 +162,7 @@
 | TRULIC2137 | EnumDiscriminantOutOfRange |
 | TRULIC2138 | EnumMemberApplied |
 | TRULIC2139 | EffectfulCallInConditionalPosition |
+| TRULIC2140 | EmittingCallInProjectionHandler |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

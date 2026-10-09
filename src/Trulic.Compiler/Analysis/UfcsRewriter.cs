@@ -129,12 +129,12 @@ internal static class UfcsRewriter
     private static bool _csharpEmissionPath;
 
     /// <summary>
-    /// Whether the expression under rewrite sits in a code root the emitter
-    /// lowers through <c>ExpressionEmitter.EmitBlock</c> — a function body or
-    /// a projection handler — where the call-site lowering (#694) hoists an
-    /// emitting call and reads it through <c>.Result</c>, so the call denotes
-    /// its success type there. A verify row is not such a root: the manifest
-    /// lowers it on its own and the wrapper stays (#651).
+    /// Whether the expression under rewrite sits in a function body, where
+    /// the call-site lowering (#694) hoists an emitting call and reads it
+    /// through <c>.Result</c>, so the call denotes its success type there. A
+    /// verify row is not such a root: the manifest lowers it on its own and
+    /// the wrapper stays (#651). Nor is a projection handler: it carries no
+    /// intents bag, and an emitting call there is refused (TRULIC2140).
     /// </summary>
     [ThreadStatic]
     private static bool _hoistedRoot;
@@ -1247,7 +1247,7 @@ internal static class UfcsRewriter
             scope[handler.BindingName] = TypeRef.Simple(handler.EventVariantName);
             return handler with
             {
-                Body = RewriteHoistedRoot(handler.Body, scope, functionsByName, typeFieldsByName),
+                Body = RewriteBlock(handler.Body, scope, functionsByName, typeFieldsByName),
             };
         }
 
@@ -1262,7 +1262,7 @@ internal static class UfcsRewriter
 
         return handler with
         {
-            Body = RewriteHoistedRoot(handler.Body, scope, functionsByName, handlerTypeFields),
+            Body = RewriteBlock(handler.Body, scope, functionsByName, handlerTypeFields),
         };
     }
 

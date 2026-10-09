@@ -1637,9 +1637,8 @@ public static class DiagnosticCodes
     /// <para>
     /// Fires only on a CALLBACK binder (<c>BoundSite.UntypedCallbacks</c>),
     /// never on a name that is merely untyped: a <c>let</c> over an untypeable
-    /// initializer is a gap something further out may close —
-    /// <c>probes/640-emitting-callee-match-subject</c> was the measured case
-    /// that had to stay silent until the call-site lowering typed it (#694). The grammar closes the question rather than the
+    /// initializer is a gap something further out may close. The grammar
+    /// closes the question rather than the
     /// walk merely declining to open it: a lambda body is an EXPRESSION — a
     /// block-bodied lambda does not parse (TRULIC1001) and a block-bodied arm
     /// in expression position is refused (TRULIC2050) — so no <c>let</c> can
@@ -1762,11 +1761,20 @@ public static class DiagnosticCodes
     /// call ahead of its statement, and a hoist ahead of the test would run the
     /// call when the program says it must not; so the position is refused,
     /// rather than reaching the host compiler as a spliced wrapper (#707) or
-    /// compiling with its intents dropped (#669). The remedy is a <c>let</c>
-    /// before the expression, or the statement form of <c>if</c> / <c>match</c>,
-    /// whose blocks hoist on their own.
+    /// compiling with its intents dropped (#669). The remedy is the statement
+    /// form of <c>if</c> / <c>match</c>, whose blocks hoist on their own, or a
+    /// <c>let</c> before the expression, which runs the call on every path.
     /// </summary>
     public const string EffectfulCallInConditionalPosition = "TRULIC2139";
+
+    /// <summary>
+    /// A projection handler calls a function that directly or transitively
+    /// emits an intent (#694). A handler carries no intents bag, so the
+    /// call-site lowering has nowhere to merge the callee's intents and would
+    /// leave the call verbatim for the host compiler to refuse; the position
+    /// is refused here instead.
+    /// </summary>
+    public const string EmittingCallInProjectionHandler = "TRULIC2140";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

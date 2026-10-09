@@ -684,6 +684,9 @@ public static partial class ExpressionEmitter
         _visibleRejects = null;
         _emittingDomains = null;
         _visibleEmits = null;
+        _hoisted = null;
+        _ownEmits = null;
+        _intentsBagInScope = false;
         _calleeParamsFromBuild = null;
         _aliasCalls = null;
         _declaredTypeNames = null;
@@ -717,6 +720,9 @@ public static partial class ExpressionEmitter
         && _visibleRejects is null
         && _emittingDomains is null
         && _visibleEmits is null
+        && _hoisted is null
+        && _ownEmits is null
+        && !_intentsBagInScope
         && _calleeParamsFromBuild is null
         && _aliasCalls is null
         && _declaredTypeNames is null
@@ -2057,8 +2063,33 @@ public static partial class ExpressionEmitter
         string? resultReturnType = null, string? resultErrorType = null,
         IReadOnlyDictionary<string, string>? rejectingFunctions = null)
     {
+        // One temp counter per BODY, not per block: a nested block's temps
+        // share the enclosing C# scope, so a counter restarted per block
+        // names an outer temp again (CS0136).
+        if (_blockDepth == 0)
+            _tempCounter = 0;
+        _blockDepth++;
+        try
+        {
+            return EmitBlockCore(block, indent, resultReturnType, resultErrorType, rejectingFunctions, ref _tempCounter);
+        }
+        finally
+        {
+            _blockDepth--;
+        }
+    }
+
+    [ThreadStatic]
+    private static int _tempCounter;
+
+    [ThreadStatic]
+    private static int _blockDepth;
+
+    private static string EmitBlockCore(Block block, string indent,
+        string? resultReturnType, string? resultErrorType,
+        IReadOnlyDictionary<string, string>? rejectingFunctions, ref int tempCounter)
+    {
         var sb = new StringBuilder();
-        var tempCounter = 0;
         foreach (var stmt in block.Statements)
         {
             sb.Append(EmitStatement(stmt, indent, resultReturnType, resultErrorType, rejectingFunctions, ref tempCounter));
@@ -2207,8 +2238,8 @@ public static partial class ExpressionEmitter
             case IfStatement ifs:
                 // #42 branch instrumentation — same ID for then and else;
                 // outcome distinguishes (1 = then taken, 0 = else taken).
-                // The branch ID is allocated up-front before recursing so
-                // nested branches get larger IDs than this one.
+                // The branch ID is allocated before the blocks are emitted,
+                // so the branches inside them get larger IDs than this one.
                 var ifBranchId = _emitBranchTracking ? NextBranchId() : 0;
                 if (_emitBranchTracking)
                 {
