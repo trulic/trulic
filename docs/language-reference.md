@@ -3802,8 +3802,9 @@ Two hosts are outside this lowering. A projection handler carries no intents,
 so an emitting call anywhere in a handler is refused with **`TRULIC2140`**
 (`probes/694-a-projection-handler-calls-an-emitting-function`). A `check`
 clause is neither hoisted nor refused: a rejecting or emitting call in a
-`check` condition reaches the host compiler as its wrapper (a known gap;
-bind the call in the body instead).
+`check` condition reaches the host compiler as its wrapper
+(`probes/1173-an-effectful-call-in-a-check-clause`), which is a known gap;
+bind the call in the body instead.
 
 A rejecting call that is the SUBJECT of a `match` is the handling form (§4.2)
 and is not propagated; what its arms see is #860.

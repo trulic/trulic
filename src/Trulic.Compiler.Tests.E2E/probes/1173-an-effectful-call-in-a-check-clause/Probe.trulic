@@ -1,0 +1,43 @@
+module Probe
+
+rationale {
+  An effectful call in a `check` clause is neither hoisted nor refused.
+
+  The call-site lowering (#694) hoists a rejecting or emitting call ahead of
+  the STATEMENT it sits in, and the conditional-position rule walks function
+  bodies and projection handlers. A `check` condition is emitted directly,
+  before the body, so a rejecting call there reaches the host compiler as its
+  `Result` wrapper (CS0019 on the comparison). The same holds on main; this
+  probe records the gap the review of #1173 found, until an owner decides
+  whether a `check` may carry an effect.
+}
+
+error E {
+  Bad(Why: String)
+}
+
+/// Doubles a number, refusing negatives.
+pure Risky(n: Integer): Integer
+  rejects E
+  verify "doubles a non-negative number" {
+    (2) == 4
+    (-1) rejects E.Bad
+  }
+{
+  if (n < 0) {
+    reject E.Bad("negative");
+  }
+  return n * 2;
+}
+
+/// Guards on a rejecting call in its check clause.
+pure Guarded(n: Integer): Integer
+  rejects E
+  check Risky(n) > 2 rejects E.Bad("small")
+  verify "passes a large number and refuses a small one" {
+    (2) == 2
+    (1) rejects E.Bad
+  }
+{
+  return n;
+}

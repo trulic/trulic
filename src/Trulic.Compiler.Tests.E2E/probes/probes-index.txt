@@ -56,6 +56,7 @@
 1167-none-compared-with-a-non-option-runs-as-the-default
 1168-a-verify-expectation-with-an-option-constant-that-does-not-fit
 1168-an-option-equality-with-a-constant-that-does-not-fit
+1173-an-effectful-call-in-a-check-clause
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias
