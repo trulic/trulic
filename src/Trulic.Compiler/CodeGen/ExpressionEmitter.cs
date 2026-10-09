@@ -2968,17 +2968,13 @@ public static class ExpressionEmitter
 
     /// <summary>
     /// A negated integer literal at the exact minimum of a signed width, as
-    /// the host's named constant; null for any other operand (#676). C# types a
-    /// bare literal by its own magnitude, so the magnitude of a signed minimum
-    /// is one past the width it names: <c>2147483648</c> is a <c>uint</c> and
-    /// <c>9223372036854775808</c> a <c>ulong</c>, and negating either gives a
-    /// constant the width cannot hold (CS0266) or no operator at all (CS0023).
-    /// <c>long.MinValue</c> is the <c>Integer</c>/<c>Int64</c> width every
-    /// untargeted whole number already has, so it answers at any
-    /// <paramref name="width"/>; <c>int.MinValue</c> is a C# <c>int</c>, and
-    /// an <c>int</c> where the binder says <c>Integer</c> changes the width of
-    /// every arithmetic over it, so it answers only where the slot positively
-    /// types the literal <c>Int32</c>.
+    /// the host's named constant; null for any other operand (#676). The
+    /// magnitude is one past the width, so the host types the bare literal
+    /// wider and cannot negate it into the width. <c>long.MinValue</c> is the
+    /// width of every untargeted whole number and answers at any
+    /// <paramref name="width"/>; <c>int.MinValue</c> narrows the arithmetic
+    /// over it, so it answers only where the slot types the literal
+    /// <c>Int32</c>.
     /// </summary>
     private static string? SignedMinimumOf(AstNode operand, string? width) =>
         operand is LiteralExpr { Kind: LiteralKind.Integer, RawValue: var raw }
@@ -3613,9 +3609,16 @@ public static class ExpressionEmitter
         {
             return null;
         }
-        var width = ListElementWidth(resultSlot) ?? CommonEmitter.MapType("Integer");
         var body = callback.Body is ExprStatement { Expression: var inner } ? inner : callback.Body;
-        return $"{CommonEmitter.EscapeCSharpIdentifier(callback.Parameter)} => ({width})({Emit(body)})";
+        var element = NumericListElement(resultSlot);
+        var width = element is null
+            ? CommonEmitter.MapType("Integer")
+            : CommonEmitter.ResolveBoundType(element, BoundTypeNamespace);
+        // The body lands at the element before the cast, so each constant is
+        // spelled as the element spells it (a decimal past `ulong`, a signed
+        // minimum), not as the host reads a bare literal.
+        var value = element is null ? Emit(body) : EmitCoerced(body, element);
+        return $"{CommonEmitter.EscapeCSharpIdentifier(callback.Parameter)} => ({width})({value})";
     }
 
     /// <summary>The C# type of a list slot's element where that element is
@@ -3624,13 +3627,21 @@ public static class ExpressionEmitter
     /// its own name — so the callback's value is the list's element exactly,
     /// which is what the host's <c>TrulicList&lt;T&gt;</c> needs.</summary>
     private static string? ListElementWidth(Analysis.BoundType? slot) =>
+        NumericListElement(slot) is { } element
+            ? CommonEmitter.ResolveBoundType(element, BoundTypeNamespace)
+            : null;
+
+    /// <summary>The element of a list slot where that element is a whole
+    /// number or a decimal, <c>Byte</c> included, through any alias over one,
+    /// as bound; else null.</summary>
+    private static Analysis.BoundType? NumericListElement(Analysis.BoundType? slot) =>
         slot is not null
         && _typeAnalysis is { } analysis
         && analysis.ResolveBaseType(slot)?.Base is
             { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "List" }, TypeArguments: [{ } element] }
         && analysis.ResolveBaseType(element)?.Base.Identity is Analysis.BoundTypeIdentity.BuiltIn { Name: var scalar }
         && (Analysis.ScalarSlotFit.IsNumeric(scalar) || scalar == "Byte")
-            ? CommonEmitter.ResolveBoundType(element, BoundTypeNamespace)
+            ? element
             : null;
 
     /// <summary>A value whose every result leaf is a whole-number constant

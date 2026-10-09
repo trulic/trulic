@@ -317,6 +317,27 @@ public class ValueSlotTypingE2ETests
             }
             """);
 
+    /// <summary>A constant <c>map</c> callback at a <c>List&lt;Decimal&gt;</c>
+    /// spells a whole number past <c>ulong</c> as the element does, direct or
+    /// as a result of its <c>if</c>, negated or not.</summary>
+    [Fact]
+    public void AWholeNumberPastUlongInACallback_IsTheDecimalElement() =>
+        AssertRowsPass("""
+            module Test.Wide
+            pure Direct(xs: List<Integer>): List<Decimal>
+              verify "direct" { ([5]) == [20000000000000000000.0] }
+            {
+              return xs.map(x => 20000000000000000000);
+            }
+
+            pure Branched(xs: List<Integer>): List<Decimal>
+              verify "then" { ([5]) == [20000000000000000000.0] }
+              verify "else" { ([-5]) == [-20000000000000000000.0] }
+            {
+              return xs.map(x => if (x > 0) { 20000000000000000000 } else { -20000000000000000000 });
+            }
+            """);
+
     /// <summary>An integer literal past <c>ulong</c> that no <c>Decimal</c>
     /// slot types keeps its integral spelling, so the host refuses it
     /// (CS1021) rather than running the program at another width: the binder
