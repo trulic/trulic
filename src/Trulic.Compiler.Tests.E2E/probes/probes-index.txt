@@ -56,7 +56,6 @@
 1167-none-compared-with-a-non-option-runs-as-the-default
 1168-a-verify-expectation-with-an-option-constant-that-does-not-fit
 1168-an-option-equality-with-a-constant-that-does-not-fit
-1173-an-effectful-call-in-a-check-clause
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias
@@ -182,6 +181,7 @@
 683-a-literal-in-a-some-payload
 688-total-member-pattern-over-scalar
 694-a-projection-handler-calls-an-emitting-function
+694-an-effectful-call-in-a-check-clause
 694-an-effectful-call-in-a-conditional-position
 698-trait-argument-conformance
 704-bare-call-foreign-rejecting-namesake

@@ -36,6 +36,10 @@ namespace Trulic.Compiler.Tests.E2E;
 ///   outcome, once per call; a rejecting callee's rejection returns the
 ///   caller's <c>Result</c> as an error; a caller that reads both returns the
 ///   value through both wrappers.</item>
+///   <item>The two hosts outside the lowering refuse: an emitting call in a
+///   projection handler is <c>TRULIC2140</c>, and an effectful call in a
+///   function's <c>check</c> clause is <c>TRULIC2141</c>, each at the call;
+///   a quiet call in a <c>check</c> is clean and guards the host.</item>
 /// </list>
 /// The derived grids in <c>QualifiedRejectingCallE2ETests</c> cross spellings
 /// and hosts for the rejecting callee; the probe
@@ -144,7 +148,7 @@ public class CallSiteEffectLoweringE2ETests
         return data;
     }
 
-    private static string Program(bool rejects, Position position)
+    private static string Program(bool rejects, Position position, string checks = "")
     {
         var call = rejects ? "Risky" : "Send";
         var rejectsClause = rejects ? "\n  rejects E" : "";
@@ -154,7 +158,7 @@ public class CallSiteEffectLoweringE2ETests
             {{Declarations}}
 
             /// The host.
-            pure Host(n: Integer): Integer{{rejectsClause}}
+            pure Host(n: Integer): Integer{{rejectsClause}}{{checks.Replace("CALL", call, StringComparison.Ordinal)}}
               verify "answers for 2 and for 0" {
                 (2) == {{position.Expected}}
                 (0) == {{position.ForZero}}
@@ -165,13 +169,85 @@ public class CallSiteEffectLoweringE2ETests
             """;
     }
 
+    /// <summary>
+    /// The location of the first call of <paramref name="callee"/> in the
+    /// host's text (the declarations before it spell the callee's name only
+    /// at its declaration), as the parser records a call: at its first
+    /// character, one-based.
+    /// </summary>
+    private static SourceLocation LocationOfCall(string source, string callee)
+    {
+        var host = source.IndexOf("pure Host", StringComparison.Ordinal);
+        Assert.True(host >= 0, "the program declares Host");
+        var index = source.IndexOf(callee + "(", host, StringComparison.Ordinal);
+        Assert.True(index >= 0, $"Host calls {callee}");
+        var line = 1 + source.Take(index).Count(c => c == '\n');
+        var column = index - source.LastIndexOf('\n', index);
+        return new SourceLocation(line, column);
+    }
+
+    /// <summary>A rejecting host that returns its input under
+    /// <paramref name="checks"/>, with a verify row for the rejection the
+    /// <c>check</c> raises.</summary>
+    private static string CheckedHost(string checks) =>
+        Program(rejects: true, new Position("check", "return n;", 2, 0, Conditional: false), checks)
+            .Replace("(0) == 0", "(1) rejects E.Bad", StringComparison.Ordinal);
+
+    /// <summary>
+    /// A <c>check</c> clause is lowered as a predicate ahead of the body and has
+    /// no statement to hoist a call ahead of, so an effectful call anywhere in
+    /// its condition is refused with exactly one <c>TRULIC2141</c>, at the
+    /// call, for a rejecting and for an emitting callee. The twin <c>check</c>
+    /// over the quiet callee is clean, compiles, and guards the host.
+    /// </summary>
+    [Theory]
+    [InlineData("rejecting-callee", "\n  check CALL(n) > 2 rejects E.Bad(\"small\")")]
+    [InlineData("emitting-callee", "\n  check CALL(n) > 2 rejects E.Bad(\"small\")")]
+    [InlineData("rejecting-callee", "\n  check [n].map(x => CALL(x)).length > 0 rejects E.Bad(\"small\")")]
+    public void AnEffectfulCallInACheckClause_IsRefusedAtTheCall(string callee, string checks)
+    {
+        var rejects = callee == "rejecting-callee";
+        var call = rejects ? "Risky" : "Send";
+        // The host rejects E so that its `check` can, whichever callee it calls.
+        var source = CheckedHost(checks.Replace("CALL", call, StringComparison.Ordinal));
+        var module = TrulicParser.Parse(source);
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        var refusal = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.EffectfulCallInCheckClause, refusal.Code);
+        Assert.Contains("Function 'Host' calls '" + call + "' (which " + (rejects ? "rejects 'E'" : "emits") + ")",
+            refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("`check` clause", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(LocationOfCall(source, call), refusal.Location);
+    }
+
+    [Fact]
+    public void AQuietCallInACheckClause_IsClean_AndGuardsTheHost()
+    {
+        var source = CheckedHost("\n  check Quiet(n) > 1 rejects E.Bad(\"small\")");
+        var module = TrulicParser.Parse(source);
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.Empty(errors);
+        var assembly = Load([module], ["App.trulic"], "a quiet call in a check clause");
+        var host = Function(assembly, "Cs.App", "AppFunctions", "Host");
+        var passes = host.Invoke(null, [2L])!;
+        Assert.False((bool)Member(passes, "IsError"));
+        Assert.Equal(2L, Member(passes, "Value"));
+        Assert.True((bool)Member(host.Invoke(null, [1L])!, "IsError"));
+    }
+
     [Theory]
     [MemberData(nameof(Cells))]
     public void EveryPosition_IsRefusedWhenConditional_AndLoweredOtherwise(string callee, string positionId)
     {
         var position = Positions.Single(p => p.Id == positionId);
         var rejects = callee == "rejecting-callee";
-        var module = TrulicParser.Parse(Program(rejects, position));
+        var call = rejects ? "Risky" : "Send";
+        var source = Program(rejects, position);
+        var module = TrulicParser.Parse(source);
         var what = $"{callee}/{positionId}";
 
         var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
@@ -182,8 +258,10 @@ public class CallSiteEffectLoweringE2ETests
         {
             var refusal = Assert.Single(errors);
             Assert.Equal(DiagnosticCodes.EffectfulCallInConditionalPosition, refusal.Code);
-            Assert.Contains(rejects ? "which rejects 'E'" : "which emits", refusal.Message, StringComparison.Ordinal);
+            Assert.Contains(rejects ? "'" + call + "' (which rejects 'E')" : "'" + call + "' (which emits)",
+                refusal.Message, StringComparison.Ordinal);
             Assert.Contains("Function 'Host'", refusal.Message, StringComparison.Ordinal);
+            Assert.Equal(LocationOfCall(source, call), refusal.Location);
             return;
         }
 
@@ -281,11 +359,11 @@ public class CallSiteEffectLoweringE2ETests
     /// same handler calling that function, which is refused.
     /// </summary>
     [Theory]
-    [InlineData("let add = match k {\n      Ready(v) => v\n      Idle => 0\n    };", new string[0])]
-    [InlineData("let add = Ready(evt.G);", new[] { "TRULIC2140" })]
-    public void AHandlerPatternNamedLikeAnEmittingFunction_IsNotACall(string statement, string[] expected)
+    [InlineData("let add = match k {\n      Ready(v) => v\n      Idle => 0\n    };", false)]
+    [InlineData("let add = Ready(evt.G);", true)]
+    public void AHandlerPatternNamedLikeAnEmittingFunction_IsNotACall(string statement, bool refused)
     {
-        var module = TrulicParser.Parse($$"""
+        var source = $$"""
             module Cs.App
 
             /// An intent.
@@ -346,15 +424,26 @@ public class CallSiteEffectLoweringE2ETests
                 ] is { Total: 2 }
               }
             }
-            """);
+            """;
+        var module = TrulicParser.Parse(source);
         var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
-            .Select(d => d.Code)
-            .OrderBy(c => c, StringComparer.Ordinal)
             .ToList();
-        Assert.Equal(expected, errors);
-        if (expected.Length == 0)
+        if (!refused)
+        {
+            Assert.Empty(errors);
             Load([module], ["App.trulic"], "a handler pattern named like an emitting function");
+            return;
+        }
+        var refusal = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.EmittingCallInProjectionHandler, refusal.Code);
+        Assert.Contains("Projection 'Counter' handler for 'Tick' calls 'Ready', which emits",
+            refusal.Message, StringComparison.Ordinal);
+        var handler = source.IndexOf("when Tick(evt)", StringComparison.Ordinal);
+        var index = source.IndexOf("Ready(evt.G)", handler, StringComparison.Ordinal);
+        Assert.Equal(
+            new SourceLocation(1 + source.Take(index).Count(c => c == '\n'), index - source.LastIndexOf('\n', index)),
+            refusal.Location);
     }
 
     /// <summary>

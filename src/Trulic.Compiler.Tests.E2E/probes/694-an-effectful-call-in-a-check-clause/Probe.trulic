@@ -1,15 +1,14 @@
 module Probe
 
 rationale {
-  An effectful call in a `check` clause is neither hoisted nor refused.
+  An effectful call in a `check` clause is refused (TRULIC2141).
 
   The call-site lowering (#694) hoists a rejecting or emitting call ahead of
-  the STATEMENT it sits in, and the conditional-position rule walks function
-  bodies and projection handlers. A `check` condition is emitted directly,
-  before the body, so a rejecting call there reaches the host compiler as its
-  `Result` wrapper (CS0019 on the comparison). The same holds on main; this
-  probe records the gap the review of #1173 found, until an owner decides
-  whether a `check` may carry an effect.
+  the STATEMENT it sits in. A `check` condition is lowered as a plain
+  predicate ahead of the body, with no statement of its own, and the solver
+  reads it as a predicate too; before the refusal, a rejecting call there
+  reached the host compiler as its `Result` wrapper (CS0019 on the
+  comparison). The remedy is to bind the call in the body and test its value.
 }
 
 error E {

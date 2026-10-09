@@ -34,8 +34,11 @@ public sealed partial class TypeChecker
 
         foreach (var func in module.Declarations.OfType<FunctionDecl>())
         {
+            var host = $"Function '{func.Name}'";
+            foreach (var check in func.Checks)
+                RefuseEffectfulCallsInCheck(check.Condition, func.Rejects, host, module, functionsByName, matchSubject: false);
             if (func.Body is null) continue;
-            WalkStatementContext(func.Body, func.Rejects, $"Function '{func.Name}'", module, functionsByName);
+            WalkStatementContext(func.Body, func.Rejects, host, module, functionsByName);
         }
 
         foreach (var projection in module.Declarations.OfType<ProjectionDecl>())
@@ -88,6 +91,36 @@ public sealed partial class TypeChecker
         // parses as a CallExpr and names no function.
         foreach (var child in AstWalk.EvaluatedChildren(node))
             RefuseEmittingCallsInHandler(child, host, functionsByName);
+    }
+
+    /// <summary>
+    /// A <c>check</c> clause is lowered as a plain predicate ahead of the body
+    /// (<c>FunctionEmitter</c>), with no statement of its own to hoist a call
+    /// ahead of, and the solver reads it as a predicate too. So a call the
+    /// lowering would propagate is refused in every position of the condition
+    /// (<see cref="DiagnosticCodes.EffectfulCallInCheckClause"/>). The
+    /// <c>check</c> of a shape, an entity, an alias or a transition carries no
+    /// rejection channel and is not walked here.
+    /// </summary>
+    private void RefuseEffectfulCallsInCheck(
+        AstNode node, TypeRef? callerRejects, string host, ModuleDecl module,
+        Dictionary<string, FunctionDecl> functionsByName, bool matchSubject)
+    {
+        if (node is CallExpr call
+            && EffectOf(call, callerRejects, module, functionsByName, matchSubject) is { } effect)
+        {
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.EffectfulCallInCheckClause,
+                $"{host} calls {effect} in a `check` clause, which is a precondition and cannot "
+                + "carry the call's effect; bind the call in the body and test its value there",
+                DiagnosticSeverity.Error,
+                call.Location));
+        }
+        foreach (var child in AstWalk.EvaluatedChildren(node))
+        {
+            RefuseEffectfulCallsInCheck(child, callerRejects, host, module, functionsByName,
+                matchSubject: node is MatchExpr match && ReferenceEquals(child, match.Subject));
+        }
     }
 
     private static (string? Qualifier, string Name)? CalleeSpelling(CallExpr call) => call.Target switch

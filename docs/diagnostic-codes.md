@@ -163,6 +163,7 @@
 | TRULIC2138 | EnumMemberApplied |
 | TRULIC2139 | EffectfulCallInConditionalPosition |
 | TRULIC2140 | EmittingCallInProjectionHandler |
+| TRULIC2141 | EffectfulCallInCheckClause |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 
