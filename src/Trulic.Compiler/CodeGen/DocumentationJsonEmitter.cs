@@ -14,7 +14,7 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class DocumentationJsonEmitter
 {
-    internal const string ArtifactVersion = "0.18";
+    internal const string ArtifactVersion = "0.19";
 
     private static readonly JsonWriterOptions WriterOptions = new()
     {
@@ -150,6 +150,8 @@ public static class DocumentationJsonEmitter
                     w.WriteString("shape", anchor.Shape);
                 if (anchor.Transition is not null)
                     w.WriteString("transition", anchor.Transition);
+                if (anchor.Projection is not null)
+                    w.WriteString("projection", anchor.Projection);
                 w.WriteEndObject();
             }
             w.WriteEndArray();
@@ -497,6 +499,13 @@ public static class DocumentationJsonEmitter
             foreach (var a in v.Assertions)
                 WriteVerifyAssertion(w, a);
             w.WriteEndArray();
+            if (v.Fulfills.Count > 0)
+            {
+                w.WriteStartArray("fulfills");
+                foreach (var f in v.Fulfills)
+                    w.WriteStringValue(f);
+                w.WriteEndArray();
+            }
             w.WriteEndObject();
         }
         w.WriteEndArray();

@@ -180,6 +180,8 @@ internal sealed partial class DocBuilder
     private Doc BuildVerifyBlock(VerifyBlock v, VerifyInputStyle style)
     {
         var header = T("verify " + Quote(v.Name));
+        if (v.Fulfills.Count > 0)
+            header = Doc.Concat(header, T(" "), FulfillsClause(v.Fulfills));
         var assertions = v.Assertions
             .Select(a => new MemberItem(a.Location.Line, a.Location.Line, () => BuildAssertion(a, style)))
             .ToList();

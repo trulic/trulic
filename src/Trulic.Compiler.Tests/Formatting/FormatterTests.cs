@@ -31,6 +31,58 @@ public class FormatterTests
     }
 
     [Fact]
+    public void VerifyHeaderFulfills_RoundTripsOnEverySite()
+    {
+        // #977: the header keeps its `fulfills(...)` list on a function, a
+        // transition block and a projection, so a format is a no-op.
+        const string src = """
+            module M
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                }
+
+                verify "activates" fulfills("JIRA-42") {
+                  Activate(Order.Draft) == Order.Draft with { Status: Status.Active }
+                }
+              }
+            }
+
+            pure Inc(n: Integer): Integer
+              verify "adds one" fulfills("SPEC-104-B", "GH-123") {
+                (1) == 2
+              }
+            {
+              return n + 1;
+            }
+
+            projection Count handles OrderEvent {
+              init {
+                Total: 0,
+              }
+
+              when Placed(evt) {
+                return state with { Total: state.Total + 1 };
+              }
+
+              verify "counts" fulfills("REQ-9") {
+                [OrderEvent.Placed { Id: 1 }] is { Total: 1 }
+              }
+            }
+
+            """;
+        Assert.Equal(src, Fmt(src));
+    }
+
+    [Fact]
     public void Imports_AreSortedByModulePath_AndTypeListsAlphabetized()
     {
         var src = "module M\nimport B.Two { Zeta, Alpha }\nimport A.One\n";

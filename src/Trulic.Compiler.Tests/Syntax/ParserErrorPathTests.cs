@@ -718,6 +718,24 @@ public class ParserErrorPathTests
         AssertMessageContains(errors, "tagged-value expectations", "function verifies");
     }
 
+    [Theory]
+    [InlineData("verify \"bad\" fulfills \"JIRA-1\" {", "after `fulfills`")]
+    [InlineData("verify \"bad\" fulfills( {", "for the tracker reference")]
+    [InlineData("verify \"bad\" fulfills(\"JIRA-1\") fulfills(\"JIRA-2\") {", "to open the verify block")]
+    public void VerifyHeader_MalformedFulfillsClause_Fails(string header, string message)
+    {
+        var errors = ParseErrors($$"""
+            module Test.VerifyFulfills
+
+            pure Identity(n: Integer): Integer
+              {{header}}
+                (n) == n
+              }
+            { return n; }
+            """);
+        AssertMessageContains(errors, message);
+    }
+
     [Fact]
     public void Proof_FulfillsWithoutParen_Fails()
     {
