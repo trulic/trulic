@@ -313,6 +313,23 @@ public class ValueSlotTypingE2ETests
             {
               return xs.fold(List<Integer> { }, acc => x => acc.add(x));
             }
+
+            pure Branched(xs: List<Integer>, keep: Boolean): List<Integer>
+              verify "a seed under an if" { ([1], true) == [1] }
+              verify "the other branch" { ([1], false) == [0, 1] }
+            {
+              return xs.fold(if (keep) { [] } else { [0] }, acc => x => acc.add(x));
+            }
+
+            pure Matched(xs: List<Integer>, keep: Boolean): List<Integer>
+              verify "a seed under a match" { ([1], true) == [1] }
+              verify "the other arm" { ([1], false) == [0, 1] }
+            {
+              return xs.fold(match keep {
+                true => []
+                false => [0]
+              }, acc => x => acc.add(x));
+            }
             """);
 
     /// <summary>A seed with elements takes the slot's element too, so a
@@ -333,6 +350,7 @@ public class ValueSlotTypingE2ETests
     [Theory]
     [InlineData("let seed = [];\n  return xs.fold(seed, acc => x => acc.add(x)).length;", "the value of a `let` that states no type")]
     [InlineData("let n = xs.fold([], acc => x => acc.add(x));\n  return n.length;", "the seed of a `fold` whose result no declared type targets")]
+    [InlineData("let n = xs.fold(if (xs.length > 0) { [] } else { [0] }, acc => x => acc.add(x));\n  return n.length;", "the seed of a `fold` whose result no declared type targets")]
     public void AnEmptyListNothingTypes_IsRefused(string body, string position)
     {
         var source = $$"""

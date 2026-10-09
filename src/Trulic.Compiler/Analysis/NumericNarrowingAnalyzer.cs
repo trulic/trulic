@@ -595,15 +595,18 @@ public static class NumericNarrowingAnalyzer
                 foreach (var row in table.Rows)
                     CheckValue(row.Result, requiredType, ctx, source);
                 return;
-            case CallExpr fold when FoldSeedOf(fold) is ListExpr seed:
+            case CallExpr fold when FoldSeedOf(fold) is { } seed && ListLeavesOf(seed).Any():
                 // A fold's seed is its accumulator, and the accumulator is the
                 // value the fold leaves in this slot (#784). The seed literal
                 // therefore takes the slot the way a bare literal does, and the
-                // emitter threads the same slot into it. The slot is recorded
-                // whatever its type — an alias over a list, a variant payload —
-                // so the empty-seed rule never refuses a seed a declared type
-                // reaches; only a direct `List<T>` checks the elements.
-                ctx.TargetedFoldSeeds.Add(seed);
+                // emitter threads the same slot into it; a seed that is an
+                // `if`, `match` or `table` of literals routes each result the
+                // same way. The slot is recorded whatever its type — an alias
+                // over a list, a variant payload — so the empty-seed rule never
+                // refuses a seed a declared type reaches; only a direct
+                // `List<T>` checks the elements.
+                foreach (var leaf in ListLeavesOf(seed))
+                    ctx.TargetedFoldSeeds.Add(leaf);
                 if (DirectListElementTarget(requiredType, ctx) is not null)
                 {
                     CheckValue(seed, requiredType, ctx, source);
@@ -717,8 +720,11 @@ public static class NumericNarrowingAnalyzer
     /// </summary>
     private static void WalkValueSites(AstNode node, Context ctx)
     {
-        if (node is CallExpr foldCall && FoldSeedOf(foldCall) is ListExpr foldSeed)
-            ctx.FoldSeeds.Add(foldSeed);
+        if (node is CallExpr foldCall && FoldSeedOf(foldCall) is { } foldSeed)
+        {
+            foreach (var leaf in ListLeavesOf(foldSeed))
+                ctx.FoldSeeds.Add(leaf);
+        }
         // An annotated `let` in a root WalkReturns does not see — a projection
         // handler's body — declares the type its fold fills (#784). The
         // emitter coerces the value to the annotation there as it does in a
@@ -857,19 +863,42 @@ public static class NumericNarrowingAnalyzer
     }
 
     /// <summary>The list literal a <c>fold</c> call seeds with, or null for
-    /// any other call. The spelling is the emitter's (<c>xs.fold(seed, f)</c>
-    /// as a member access or a dotted path); <c>fold</c> is a reserved
-    /// intrinsic name, so no declaration can claim it.</summary>
-    private static AstNode? FoldSeedOf(CallExpr call) =>
-        call.Arguments.Count == 2
-        && call.Target switch
+    /// any other call. The member is read off the call's spelling (a member
+    /// access or a dotted path); which members are fold-shaped, and which
+    /// argument is the seed, come from the intrinsic contract
+    /// (<see cref="IntrinsicCallSignatures.CollectionOperation"/>, result kind
+    /// <see cref="CollectionResultKind.FoldSeed"/>), as the type checker reads
+    /// them, so a policy change cannot desynchronize this rule.</summary>
+    private static AstNode? FoldSeedOf(CallExpr call)
+    {
+        var member = call.Target switch
         {
-            MemberAccessExpr { MemberName: "fold" } => true,
-            QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[path.Parts.Count - 1] == "fold",
-            _ => false,
-        }
-            ? call.Arguments[0]
-            : null;
+            MemberAccessExpr access => access.MemberName,
+            QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[path.Parts.Count - 1],
+            _ => null,
+        };
+        return member is not null
+            && IntrinsicMemberCalls.IsReserved(member)
+            && IntrinsicCallSignatures.CollectionOperation(member) is
+                { ResultKind: CollectionResultKind.FoldSeed, ResultArgumentIndex: var index }
+            && index >= 0 && index < call.Arguments.Count
+                ? call.Arguments[index]
+                : null;
+    }
+
+    /// <summary>The list literals a seed is made of: the literal itself, or
+    /// each result of an <c>if</c>, <c>match</c>, <c>table</c> or block the
+    /// seed routes through, which is the routing <see cref="CheckValue"/>
+    /// gives a slot. Empty for any other seed.</summary>
+    private static IEnumerable<ListExpr> ListLeavesOf(AstNode seed) => Unwrap(seed) switch
+    {
+        ListExpr list => [list],
+        IfExpr ife => ListLeavesOf(ife.ThenBranch).Concat(ListLeavesOf(ife.ElseBranch)),
+        MatchExpr match => match.Arms.SelectMany(arm => ListLeavesOf(arm.Body)),
+        TableExpr table => table.Rows.SelectMany(row => ListLeavesOf(row.Result)),
+        Block { TrailingExpr: { } trailing } => ListLeavesOf(trailing),
+        _ => [],
+    };
 
     /// <summary>Records the seed of every <c>fold</c> an annotated value
     /// routes to, through the same branches <see cref="CheckValue"/> routes a
@@ -880,8 +909,9 @@ public static class NumericNarrowingAnalyzer
     {
         switch (Unwrap(value))
         {
-            case CallExpr fold when FoldSeedOf(fold) is ListExpr seed:
-                ctx.TargetedFoldSeeds.Add(seed);
+            case CallExpr fold when FoldSeedOf(fold) is { } seed:
+                foreach (var leaf in ListLeavesOf(seed))
+                    ctx.TargetedFoldSeeds.Add(leaf);
                 return;
             case IfExpr ife:
                 RegisterTargetedFoldSeeds(ife.ThenBranch, ctx);

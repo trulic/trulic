@@ -3760,9 +3760,10 @@ public static class ExpressionEmitter
             parts[0] = $"({seedWidth})({parts[0]})";
         // A list seed is the accumulator, and the accumulator is the value the
         // fold gives its slot: the seed takes that slot through the list owner,
-        // as a list literal at a declared `List<T>` does (#784).
+        // as a list literal at a declared `List<T>` does (#784). An `if` or
+        // `match` seed routes each branch to the slot the same way.
         if (arguments.Count == 2
-            && IsListBuilder(arguments[0])
+            && (IsListBuilder(arguments[0]) || arguments[0] is IfExpr or MatchExpr)
             && slots.ResultSlot is { } resultSlot
             && EmitListAtSlot(arguments[0], resultSlot) is { } seed)
         {
