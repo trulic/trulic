@@ -2,20 +2,17 @@ module Probe.Emitting
 
 // Round-3 adjudication evidence (PR #640): a function that emits an intent
 // gets host type `DomainOutcome<T>` from `FunctionEmitter`, and a call site
-// lowers verbatim — so a `match` over the call is a switch over
-// `DomainOutcome<Status>`, not over `Status`. Analysis must therefore decline
-// to type such a call rather than reason over the declared success type.
-// `Relay` pins that the TRANSITIVE case (no `emit` in its own body) wraps
-// identically, which is why the poison reads the inferred-emits map codegen
-// consumes rather than looking for `emit` statements.
+// lowered verbatim — so a `match` over the call was a switch over
+// `DomainOutcome<Status>`, not over `Status` (CS0029, CS0103). `Relay` pins
+// that the TRANSITIVE case (no `emit` in its own body) wraps identically, which
+// is why every reader consults the inferred-emits map codegen consumes rather
+// than looking for `emit` statements.
 //
-// The fingerprint is CS0029 + CS0103, not CS0029 + CS8121: the arms emit BARE.
-// Both owners refuse to read this call as its declared `Status` — the
-// call-return index poisons the spelling, and the rewrite's `CallResultType`
-// declines a wrapper rather than annotating it as its success type — so no
-// subject domain resolves and the patterns are never qualified to
-// `Status.Variants.Draft`. That agreement is the point; which Roslyn error an
-// already-illegal program lands on is not. #669 is unchanged and still open.
+// Fixed by the call-site lowering (#694, #669): the call is hoisted ahead of
+// its statement, its intents merge into the caller's bag, and the statement
+// reads `.Result`. The call therefore denotes `Status` in a body, the
+// call-return index types it, and the arms qualify to `Status.Variants.Draft`.
+// The `emits` rows re-take that the relayed intent is not dropped.
 
 union Ping {
   Pinged(N: Integer)

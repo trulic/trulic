@@ -42,7 +42,8 @@ public class TemporalMemberAnalysisTierTests
             pure LetGood(at: Instant, zone: Zone): DateTime { let local = A.Source(at); return local.in(zone); }
             pure BadArgument(at: Instant, day: Date): DateTime { return at.in(day); }
             contextual Emits(at: Instant, zone: Zone): DateTime { emit AuditEvent.Seen(at); return A.Source(at).in(zone); }
-            contextual ThroughEmits(at: Instant, zone: Zone): DateTime { return Emits(at, zone).in(zone); }
+            contextual Stamp(at: Instant): Instant { emit AuditEvent.Seen(at); return at; }
+            contextual ThroughEmits(at: Instant, zone: Zone): DateTime { return Stamp(at).in(zone); }
             """,
         };
         var original = sources.Select(TrulicParser.Parse).ToList();
@@ -70,7 +71,9 @@ public class TemporalMemberAnalysisTierTests
             "9:84|Instant|Zone",
             "10:61|Instant|Date",
             "11:88|Instant|Zone",
-            "12:69|?|Zone",
+            // An emitting callee's call denotes its declared type: the
+            // call-site lowering hoists it and reads `.Result` (#694).
+            "13:69|Instant|Zone",
         }, actualSites);
         Assert.Equal(new[]
         {

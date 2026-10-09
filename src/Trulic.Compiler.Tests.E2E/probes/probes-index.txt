@@ -180,9 +180,13 @@
 680-unpinned-subject-same-named-qualified-head
 683-a-literal-in-a-some-payload
 688-total-member-pattern-over-scalar
+694-a-projection-handler-calls-an-emitting-function
+694-a-verify-row-matches-over-an-emitting-subject
+694-an-effectful-call-in-a-conditional-position
 698-trait-argument-conformance
 704-bare-call-foreign-rejecting-namesake
 706-value-named-bytes-calls-a-member
+707-a-rejecting-call-in-expression-position
 709-field-named-after-type-parameter
 712-unresolved-example-value
 712-unresolved-verify-expectation

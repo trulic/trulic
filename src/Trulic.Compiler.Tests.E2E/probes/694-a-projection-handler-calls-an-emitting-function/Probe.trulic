@@ -1,0 +1,50 @@
+module Probe
+
+rationale {
+  A projection handler that calls an emitting function has no intents bag to
+  merge the callee's intents into, so the call-site lowering declines there and
+  the call reaches the host compiler as its `DomainOutcome` wrapper.
+
+  A handler is a fold step, not an intent producer: it has no `__intents`
+  bag, and merging into one that does not exist is worse than the wrapper. The
+  decline is recorded here so the gap is measured rather than assumed.
+}
+
+union Ping {
+  Pinged(N: Integer)
+}
+
+union Ev {
+  Tick(G: Integer)
+}
+
+shape Counter {
+  Total: Integer
+}
+
+/// Pings and returns the number.
+pure Send(n: Integer): Integer
+  verify "pings" {
+    (1) == 1 emits [Ping.Pinged { N: 1 }]
+  }
+{
+  emit Ping.Pinged { N: n };
+  return n;
+}
+
+projection Counter handles Ev {
+  init {
+    Total: 0,
+  }
+
+  when Tick(evt) {
+    let n = Send(evt.G);
+    return Counter { Total: state.Total + n };
+  }
+
+  verify "adds the payload" {
+    [
+      Ev.Tick { G: 2 },
+    ] is { Total: 2 }
+  }
+}

@@ -1,14 +1,15 @@
 module Probe
 
 rationale {
-  A rejecting call CHAINED to another member, or written in an ARGUMENT, keeps
-  the `Result` wrapper and reaches Roslyn.
+  A rejecting call CHAINED to another member, or written in an ARGUMENT, kept
+  the `Result` wrapper and reached Roslyn (CS1061, CS1503).
 
-  The propagation the emitter does for a rejecting call is a STATEMENT rule: a
-  `let` binds the value and returns the error, a `return` passes the whole
-  result through, and an expression statement checks it. Nothing consults it
-  inside an expression. So the receiver of the next member, and the argument of
-  the next call, are the wrapper rather than the value.
+  The propagation the emitter does for a rejecting call was a STATEMENT rule:
+  nothing consulted it inside an expression, so the receiver of the next
+  member, and the argument of the next call, were the wrapper rather than the
+  value. The call-site lowering (#694) hoists each rejecting call ahead of its
+  statement in evaluation order, so both now see the value and the rows
+  re-take the answer.
 
   This is NOT the calendar shift's own defect. An ordinary rejecting function
   does the same with no time type in the program, which is why both spellings

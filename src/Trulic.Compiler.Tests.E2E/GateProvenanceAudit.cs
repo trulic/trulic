@@ -1080,7 +1080,7 @@ internal static class GateProvenanceAudit
                 + "qualifier spellings the reference lists plus the alias rule and the "
                 + "unimported union, and the class names the cells the language cannot spell"),
             ["QualifiedRejectingCallE2ETests"] = new(
-                Unowned, "EveryCallSpelling_EmitsCompilableCSharp",
+                Unowned, "EveryCallSpellingAndPosition_EmitsCompilableCSharp",
                 "the import forms and the hosts are hand-kept. A call spelling reaches emit "
                 + "through the rewriter and through the author's own qualifier, and neither "
                 + "route is asked what spellings it can produce"),

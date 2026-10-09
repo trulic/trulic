@@ -20,7 +20,11 @@ rationale {
   uncompiled `impl` file, and those say nothing about the language.
 
   One hop out from the surface #796 widened: the same table, one operand whose
-  type the binder reports and the emitter does not carry.
+  type the binder reports and the emitter did not carry.
+
+  The call-site lowering (#694, #707) hoists the rejecting call ahead of the
+  statement, so the operator sees the instant the binder reported and the row
+  re-takes the sum.
 }
 
 /// The fault a reading can report.

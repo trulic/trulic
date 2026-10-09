@@ -1,0 +1,32 @@
+module Probe
+
+rationale {
+  A verify row that matches over `it` applied to an emitting function sees the
+  `DomainOutcome` wrapper, not the value.
+
+  In a function body the call-site lowering hoists an emitting call and reads
+  it through `.Result`, so analysis types the call as its declared return type
+  and the arms are qualified against it. A verify row is lowered by the
+  manifest emitter, which applies `it` itself and does not hoist, so the
+  qualified arms meet the wrapper there. #651 owns the manifest rewrite.
+}
+
+union Ping {
+  Pinged(N: Integer)
+}
+
+union Status {
+  Draft
+  Active
+}
+
+/// Pings and returns a status.
+pure Send(n: Integer): Status
+  verify "a matched subject" {
+    (match it(1) { Draft => 1
+      Active => 2 }) == 1
+  }
+{
+  emit Ping.Pinged { N: n };
+  return Status.Draft;
+}

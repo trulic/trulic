@@ -128,6 +128,17 @@ internal static class UfcsRewriter
     [ThreadStatic]
     private static bool _csharpEmissionPath;
 
+    /// <summary>
+    /// Whether the expression under rewrite sits in a code root the emitter
+    /// lowers through <c>ExpressionEmitter.EmitBlock</c> — a function body or
+    /// a projection handler — where the call-site lowering (#694) hoists an
+    /// emitting call and reads it through <c>.Result</c>, so the call denotes
+    /// its success type there. A verify row is not such a root: the manifest
+    /// lowers it on its own and the wrapper stays (#651).
+    /// </summary>
+    [ThreadStatic]
+    private static bool _hoistedRoot;
+
     [ThreadStatic]
     private static ModuleAnalysis? _moduleAnalysis;
 
@@ -444,6 +455,7 @@ internal static class UfcsRewriter
             _visibleModuleQualifiers = null;
             _codeGenPath = false;
             _csharpEmissionPath = false;
+            _hoistedRoot = false;
             _transitionFieldRefs = null;
             _aliasBaseByName = null;
             _aliasByTypeRef = null;
@@ -760,7 +772,7 @@ internal static class UfcsRewriter
 
         var body = func.Body is null
             ? null
-            : RewriteBlock(func.Body, new Dictionary<string, TypeRef>(paramScope, StringComparer.Ordinal), functionsByName, typeFieldsByName);
+            : RewriteHoistedRoot(func.Body, new Dictionary<string, TypeRef>(paramScope, StringComparer.Ordinal), functionsByName, typeFieldsByName);
 
         var checks = func.Checks
             .Select(c => RewriteCheckClause(c, paramScope, functionsByName, typeFieldsByName))
@@ -1235,7 +1247,7 @@ internal static class UfcsRewriter
             scope[handler.BindingName] = TypeRef.Simple(handler.EventVariantName);
             return handler with
             {
-                Body = RewriteBlock(handler.Body, scope, functionsByName, typeFieldsByName),
+                Body = RewriteHoistedRoot(handler.Body, scope, functionsByName, typeFieldsByName),
             };
         }
 
@@ -1250,8 +1262,28 @@ internal static class UfcsRewriter
 
         return handler with
         {
-            Body = RewriteBlock(handler.Body, scope, functionsByName, handlerTypeFields),
+            Body = RewriteHoistedRoot(handler.Body, scope, functionsByName, handlerTypeFields),
         };
+    }
+
+    /// <summary>A block the emitter lowers through <c>EmitBlock</c>; see
+    /// <see cref="_hoistedRoot"/>.</summary>
+    private static Block RewriteHoistedRoot(
+        Block block,
+        Dictionary<string, TypeRef> scope,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+    {
+        var outer = _hoistedRoot;
+        _hoistedRoot = true;
+        try
+        {
+            return RewriteBlock(block, scope, functionsByName, typeFieldsByName);
+        }
+        finally
+        {
+            _hoistedRoot = outer;
+        }
     }
 
     /// <summary>
@@ -2258,12 +2290,19 @@ internal static class UfcsRewriter
 
         // Does the emitted signature wrap the success type? Only IntentInferrer
         // knows, and only over a module set. A miss is NOT DETERMINED.
+        // In a hoisted root an emitting callee's call is read through
+        // `.Result` (#694), so it denotes the success type there; the wrapper
+        // remains where the manifest lowers the call itself. A callee that
+        // also rejects keeps `Result<DomainOutcome<T>, E>`: its handling
+        // `match` is not hoisted.
         TypeRef? inner = null;
         if (_calleeEmits is not null
             && _calleeOwners is not null
             && _calleeOwners.TryGetValue(callee, out var owner)
             && _calleeEmits.TryGetValue((owner, callee.Name), out var emits))
-            inner = emits ? new TypeRef("DomainOutcome", [success], location) : success;
+            inner = emits && !(_hoistedRoot && rejects is null)
+                ? new TypeRef("DomainOutcome", [success], location)
+                : success;
 
         // No rejection: the decline PROPAGATES. Returning `declared` here would
         // be an optimistic decline, which is a positive claim wearing a

@@ -11,8 +11,11 @@ using Xunit;
 namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
-/// A call denotes the shape the EMITTER gives it, not the return type the author
-/// wrote.
+/// A call denotes the shape the EMITTER gives it at the CALL SITE, not the
+/// return type the author wrote: a rejecting callee's call is a
+/// <c>Result</c> wherever a <c>match</c> handles it, and an emitting callee's
+/// call — <c>DomainOutcome&lt;T&gt;</c> at the declaration — is hoisted and
+/// read through <c>.Result</c> (#694), so it denotes its <c>T</c>.
 /// <para>
 /// This is the one place in this area where asserting on
 /// <c>MatchExpr.SubjectIsBoolean</c> is the right instrument rather than the
@@ -142,15 +145,15 @@ public class CallResultShapeTests
     /// path is not a safe decline but the same unreachable fallback.
     /// </summary>
     [Fact]
-    public void TheEmittingTwinItself_StillWraps()
+    public void TheEmittingTwinItself_IsReadThroughTheHoist()
     {
         var subject = SubjectOf([EmittingTwin, CallsTheTwin], "App", "Pick");
 
-        Assert.False(subject.SubjectIsBoolean,
-            "`Lib.Read` emits, so its emitted signature is `DomainOutcome<bool>` and the subject is "
-            + "NOT Boolean.");
-        Assert.Equal(2, MatchArmSubsumption.ClosingArmIndex(subject));
-        Assert.Equal(3, MatchArmSubsumption.LiveArms(subject).Count);
+        Assert.True(subject.SubjectIsBoolean,
+            "`Lib.Read` emits, so its emitted signature is `DomainOutcome<bool>`; the call site "
+            + "hoists the call and the subject reads `.Result` (#694), so the subject IS Boolean.");
+        Assert.Equal(1, MatchArmSubsumption.ClosingArmIndex(subject));
+        Assert.Equal(2, MatchArmSubsumption.LiveArms(subject).Count);
     }
 
     private static System.Collections.Generic.IEnumerable<AstNode> Descend(AstNode node)
@@ -364,9 +367,11 @@ public class CallResultShapeTests
 
     /// <param name="Emitted">The C# shape `FunctionEmitter.BuildReturnType` gives the call.</param>
     /// <param name="Annotates">
-    /// Whether `SubjectIsBoolean` may be set. Only the unwrapped shape may:
-    /// every wrapper is a generic instantiation, which `ResolvesToBoolean`
-    /// refuses, so reporting one is safe as well as honest.
+    /// Whether `SubjectIsBoolean` may be set: the unwrapped shape, and the
+    /// `DomainOutcome&lt;T&gt;` shape the call-site hoist reads through
+    /// `.Result` (#694). A `Result` wrapper is what a handling `match` sees,
+    /// and it is a generic instantiation, which `ResolvesToBoolean` refuses,
+    /// so reporting one is safe as well as honest.
     /// </param>
     private sealed record WrapperShape(
         string Emitted, bool Annotates, string Source, string Function = "Read");
@@ -383,12 +388,14 @@ public class CallResultShapeTests
     /// Every wrapper `FunctionEmitter.BuildReturnType` can produce, crossed
     /// against what `CallResultType` reports.
     /// <para>
-    /// A "decline" on `DomainOutcome&lt;T&gt;` implemented as RETURNING THE
+    /// A "decline" on a `Result` wrapper implemented as RETURNING THE
     /// DECLARED TYPE ANYWAY is not a decline; it is a positive claim wearing a
     /// decline's name, and it is strictly worse than a CS8510: the annotation is
     /// set, the match closes on the literal pair, and a live wildcard is dropped
     /// from the emitted switch AND flagged dead by TRULIC2049, on a program that
-    /// compiles.
+    /// compiles. A `DomainOutcome&lt;T&gt;` wrapper is the opposite case since
+    /// #694: the subject reads the hoisted call's `.Result`, so the declared
+    /// type is the positive claim and a decline would keep a dead wildcard.
     /// </para>
     /// <para>
     /// The arm COUNT is the instrument, not a diagnostic: a literal pattern
@@ -421,7 +428,7 @@ public class CallResultShapeTests
                 {{ThreeArms}}
                 }
                 """),
-            ["emits"] = new("DomainOutcome<T>", false, $$"""
+            ["emits"] = new("DomainOutcome<T>", true, $$"""
                 module App
 
                 union Ev {
@@ -439,7 +446,7 @@ public class CallResultShapeTests
                 {{ThreeArms}}
                 }
                 """),
-            ["emits transitively"] = new("DomainOutcome<T>", false, $$"""
+            ["emits transitively"] = new("DomainOutcome<T>", true, $$"""
                 module App
 
                 union Ev {
@@ -511,7 +518,7 @@ public class CallResultShapeTests
             // "does not emit" here and "emits" when the emitter re-runs it on
             // the lowered tree — the rewriter annotating Boolean while the
             // emitter wraps.
-            ["emits transitively through UFCS"] = new("DomainOutcome<T>", false, $$"""
+            ["emits transitively through UFCS"] = new("DomainOutcome<T>", true, $$"""
                 module App
 
                 union Ev {
@@ -552,7 +559,7 @@ public class CallResultShapeTests
             // capitalized — the parser branches on casing, not on meaning — so
             // it is a third spelling of one call and needs its own cell, exactly
             // as the subject-shape grid needed a `ufcs` route.
-            ["emits transitively through a DOTTED call"] = new("DomainOutcome<T>", false, """
+            ["emits transitively through a DOTTED call"] = new("DomainOutcome<T>", true, """
                 module App
 
                 union Ev {
@@ -607,7 +614,7 @@ public class CallResultShapeTests
 
             // A contextual callee reaches the resolver, so it reaches this
             // hazard too.
-            ["contextual that emits"] = new("DomainOutcome<T>", false, $$"""
+            ["contextual that emits"] = new("DomainOutcome<T>", true, $$"""
                 module App
 
                 union Ev {

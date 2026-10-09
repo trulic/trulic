@@ -161,6 +161,7 @@
 | TRULIC2136 | DuplicateEnumAlias |
 | TRULIC2137 | EnumDiscriminantOutOfRange |
 | TRULIC2138 | EnumMemberApplied |
+| TRULIC2139 | EffectfulCallInConditionalPosition |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

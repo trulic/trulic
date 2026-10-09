@@ -1,0 +1,358 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+using Xunit;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// Effect lowering at the call site (#694): a rejecting or emitting call is
+/// hoisted ahead of its statement, unwrapped once, and read where it stood.
+/// Two grids and the execution facts.
+/// <list type="number">
+///   <item>Every CONDITIONAL position <c>AstWalk.ConditionalEdges</c> names —
+///   an if-expression branch, a match-expression arm and guard, the right
+///   operand of <c>&amp;&amp;</c> and <c>||</c>, a lambda body, a
+///   decision-table row — refuses the call with exactly one
+///   <c>TRULIC2139</c>, for a rejecting and for an emitting callee. A hoist
+///   ahead of the test would run the call when the program says it must not.</item>
+///   <item>Every UNCONDITIONAL position beside those — the condition of an
+///   <c>if</c> statement, the left operand of <c>&amp;&amp;</c>, a table's
+///   input, a call argument, a list element, a binary operand, and the
+///   subject of a <c>match</c> over an emitting callee — is clean under
+///   analysis and the emitted C# compiles. The rejecting-callee match subject
+///   is the handling form (#860) and is not a cell here.</item>
+///   <item>The lowering RUNS: an emitting callee's intents reach the caller's
+///   outcome, once per call; a rejecting callee's rejection returns the
+///   caller's <c>Result</c> as an error; a caller that reads both returns the
+///   value through both wrappers.</item>
+/// </list>
+/// The derived grids in <c>QualifiedRejectingCallE2ETests</c> cross spellings
+/// and hosts for the rejecting callee; the probe
+/// <c>probes/694-an-effectful-call-in-a-conditional-position</c> carries the
+/// refusal at corpus altitude. This class is the position axis, both callees.
+/// </summary>
+public class CallSiteEffectLoweringE2ETests
+{
+    private const string Declarations = """
+        /// A failure.
+        error E {
+          Bad(Why: String)
+        }
+
+        /// An intent.
+        union Ping {
+          Pinged(N: Integer)
+        }
+
+        /// Doubles a number, refusing negatives.
+        pure Risky(n: Integer): Integer
+          rejects E
+          verify "doubles a non-negative number" {
+            (2) == 4
+            (-1) rejects E.Bad
+          }
+        {
+          if (n < 0) {
+            reject E.Bad("negative");
+          }
+          return n * 2;
+        }
+
+        /// Pings and doubles a number.
+        pure Send(n: Integer): Integer
+          verify "pings and doubles" {
+            (2) == 4 emits [Ping.Pinged { N: 2 }]
+          }
+        {
+          emit Ping.Pinged { N: n };
+          return n * 2;
+        }
+
+        /// Returns its input.
+        pure Quiet(n: Integer): Integer
+          verify "returns its input" {
+            (2) == 2
+          }
+        {
+          return n;
+        }
+        """;
+
+    /// <summary>
+    /// Where the call sits in the host's body. <c>CALL</c> is the callee name.
+    /// <paramref name="Expected"/> is the host's answer for input 2 over a
+    /// doubling callee and <paramref name="ForZero"/> its answer for 0, so
+    /// the rows re-take both under <c>compile verify</c> where the cell is
+    /// accepted (two rows, because a decision table asks for two traces).
+    /// A table's INPUT is a name by grammar, so that unconditional edge has
+    /// no cell: a call cannot be written there.
+    /// </summary>
+    public sealed record Position(string Id, string Body, int Expected, int ForZero, bool Conditional);
+
+    private static readonly Position[] Positions =
+    [
+        // --- conditional: refused ------------------------------------------
+        new("if-expression-branch", "return if (n > 0) { CALL(n) } else { 0 };", 4, 0, Conditional: true),
+        new("match-expression-arm", "return match n > 0 {\n    true => CALL(n)\n    false => 0\n  };", 4, 0, Conditional: true),
+        new("match-guard", "return match n {\n    _ when CALL(n) > 0 => 1\n    _ => 0\n  };", 1, 0, Conditional: true),
+        new("and-right-operand", "let ok = n > 0 && CALL(n) > 0;\n  return if (ok) { 1 } else { 0 };", 1, 0, Conditional: true),
+        new("or-right-operand", "let ok = n < 0 || CALL(n) > 0;\n  return if (ok) { 1 } else { 0 };", 1, 0, Conditional: true),
+        new("lambda-body", "let ys = [n].map(x => CALL(x));\n  return ys.length;", 1, 1, Conditional: true),
+        new("table-row", "return table (n) {\n    (> 0) => CALL(n)\n    (_) => 0\n  };", 4, 0, Conditional: true),
+
+        // --- unconditional: hoisted ----------------------------------------
+        new("if-statement-condition", "if (CALL(n) > 0) {\n    return 1;\n  }\n  return 0;", 1, 0, Conditional: false),
+        new("and-left-operand", "let ok = CALL(n) > 0 && n > 0;\n  return if (ok) { 1 } else { 0 };", 1, 0, Conditional: false),
+        new("call-argument", "return Quiet(CALL(n));", 4, 0, Conditional: false),
+        new("list-element", "return [CALL(n)].length;", 1, 1, Conditional: false),
+        new("binary-operand", "return CALL(n) + 1;", 5, 1, Conditional: false),
+        new("match-subject", "return match CALL(n) {\n    4 => 1\n    _ => 0\n  };", 1, 0, Conditional: false),
+    ];
+
+    public static TheoryData<string, string> Cells()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var position in Positions)
+        {
+            data.Add("emitting-callee", position.Id);
+            // A rejecting call as a `match` subject is the handling form
+            // (language reference §4.2), owned by #860: not a lowering cell.
+            if (position.Id != "match-subject")
+                data.Add("rejecting-callee", position.Id);
+        }
+        return data;
+    }
+
+    private static string Program(bool rejects, Position position)
+    {
+        var call = rejects ? "Risky" : "Send";
+        var rejectsClause = rejects ? "\n  rejects E" : "";
+        return $$"""
+            module Cs.App
+
+            {{Declarations}}
+
+            /// The host.
+            pure Host(n: Integer): Integer{{rejectsClause}}
+              verify "answers for 2 and for 0" {
+                (2) == {{position.Expected}}
+                (0) == {{position.ForZero}}
+              }
+            {
+              {{position.Body.Replace("CALL", call, StringComparison.Ordinal)}}
+            }
+            """;
+    }
+
+    [Theory]
+    [MemberData(nameof(Cells))]
+    public void EveryPosition_IsRefusedWhenConditional_AndLoweredOtherwise(string callee, string positionId)
+    {
+        var position = Positions.Single(p => p.Id == positionId);
+        var rejects = callee == "rejecting-callee";
+        var module = TrulicParser.Parse(Program(rejects, position));
+        var what = $"{callee}/{positionId}";
+
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+
+        if (position.Conditional)
+        {
+            var refusal = Assert.Single(errors);
+            Assert.Equal(DiagnosticCodes.EffectfulCallInConditionalPosition, refusal.Code);
+            Assert.Contains(rejects ? "which rejects 'E'" : "which emits", refusal.Message, StringComparison.Ordinal);
+            Assert.Contains("Function 'Host'", refusal.Message, StringComparison.Ordinal);
+            return;
+        }
+
+        Assert.True(errors.Count == 0,
+            $"{what}: semantic analysis reported errors:\n" + string.Join(
+                Environment.NewLine, errors.Select(d => $"  {d.Code}: {d.Message}")));
+        var assembly = Load([module], ["App.trulic"], what);
+        var host = Function(assembly, "Cs.App", "AppFunctions", "Host");
+        var outcome = host.Invoke(null, [2L])!;
+        if (rejects)
+        {
+            Assert.False((bool)Member(outcome, "IsError"));
+            Assert.Equal((long)position.Expected, Member(outcome, "Value"));
+            Assert.True((bool)Member(host.Invoke(null, [-1L])!, "IsError"));
+        }
+        else
+        {
+            Assert.Equal((long)position.Expected, Member(outcome, "Result"));
+            Assert.Single((IEnumerable<object>)Member(outcome, "Intents"));
+        }
+    }
+
+    /// <summary>
+    /// The emitted text, not only its behaviour: the hoist is what reads the
+    /// call where it stood, so the temp and the unwrapped read must both be
+    /// present, and the unconditional cells must not carry the wrapper type
+    /// into the expression.
+    /// </summary>
+    [Theory]
+    [InlineData("emitting-callee", "binary-operand", ".Intents", ".Result + 1")]
+    [InlineData("rejecting-callee", "binary-operand", ".IsError", ".Value + 1")]
+    [InlineData("emitting-callee", "match-subject", ".Intents", ".Result switch")]
+    public void TheHoistedCall_IsReadThroughItsTemp(string callee, string positionId, string unwrap, string read)
+    {
+        var position = Positions.Single(p => p.Id == positionId);
+        var module = TrulicParser.Parse(Program(callee == "rejecting-callee", position));
+        var text = string.Join("\n", CodeGenPipeline.EmitProject([module], ["App.trulic"], config: null)
+            .Select(e => e.SourceText));
+
+        Assert.Contains("var @__trulic_r0 = ", text, StringComparison.Ordinal);
+        Assert.Contains("@__trulic_r0" + unwrap, text, StringComparison.Ordinal);
+        Assert.Contains("@__trulic_r0" + read, text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACallerReadingBothCallees_ReturnsThroughBothWrappers_AndMergesIntentsOncePerCall()
+    {
+        var module = TrulicParser.Parse($$"""
+            module Cs.App
+
+            {{Declarations}}
+
+            /// Reads an emitting and a rejecting callee in one expression.
+            pure Both(n: Integer): Integer
+              rejects E
+              verify "adds both doublings" {
+                (2) == 8 emits [Ping.Pinged { N: 2 }]
+                (-1) rejects E.Bad
+              }
+            {
+              return Send(n) + Risky(n);
+            }
+
+            /// Reads an emitting callee twice.
+            pure Twice(n: Integer): Integer
+              verify "pings twice" {
+                (2) == 8 emits [Ping.Pinged { N: 2 }, Ping.Pinged { N: 2 }]
+              }
+            {
+              return Send(n) + Send(n);
+            }
+
+            /// Reads an emitting callee through a sibling that emits transitively.
+            pure Relay(n: Integer): Integer
+              verify "relays the ping" {
+                (2) == 5 emits [Ping.Pinged { N: 2 }]
+              }
+            {
+              let doubled = Send(n);
+              return doubled + 1;
+            }
+
+            /// Reads the relay: the intent arrives once, not once per hop.
+            pure ThroughRelay(n: Integer): Integer
+              verify "the ping arrives once" {
+                (2) == 6 emits [Ping.Pinged { N: 2 }]
+              }
+            {
+              return Relay(n) + 1;
+            }
+            """);
+        var assembly = Load([module], ["App.trulic"], "both callees in one expression");
+
+        var both = Function(assembly, "Cs.App", "AppFunctions", "Both");
+        var accepted = both.Invoke(null, [2L])!;
+        Assert.False((bool)Member(accepted, "IsError"));
+        var outcome = Member(accepted, "Value");
+        Assert.Equal(8L, Member(outcome, "Result"));
+        Assert.Single((IEnumerable<object>)Member(outcome, "Intents"));
+        var rejected = both.Invoke(null, [-1L])!;
+        Assert.True((bool)Member(rejected, "IsError"));
+        Assert.Equal("negative", Member(Member(rejected, "Error"), "Why"));
+
+        var twice = Function(assembly, "Cs.App", "AppFunctions", "Twice").Invoke(null, [2L])!;
+        Assert.Equal(8L, Member(twice, "Result"));
+        Assert.Equal(2, ((IEnumerable<object>)Member(twice, "Intents")).Count());
+
+        var relayed = Function(assembly, "Cs.App", "AppFunctions", "ThroughRelay").Invoke(null, [2L])!;
+        Assert.Equal(6L, Member(relayed, "Result"));
+        Assert.Single((IEnumerable<object>)Member(relayed, "Intents"));
+    }
+
+    /// <summary>
+    /// The refusal's position list and the hoist's skip list are one list:
+    /// <see cref="AstWalk.ConditionalEdges"/>. A kind added to the walk with a
+    /// conditional edge fails here until the grid carries a cell for it.
+    /// </summary>
+    [Fact]
+    public void TheConditionalGrid_CoversEveryConditionalEdgeTheWalkDeclares()
+    {
+        var module = TrulicParser.Parse(Program(rejects: false,
+            new("all", string.Join("\n  ", Positions.Where(p => p.Conditional).Select(p => p.Body)), 0, 0, true)));
+        var kinds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var function in module.Declarations.OfType<FunctionDecl>())
+            foreach (var node in Descend(function.Body!))
+                foreach (var (_, conditional) in AstWalk.ConditionalEdges(node))
+                    if (conditional) kinds.Add(node.GetType().Name);
+
+        Assert.Equal(
+            ["BinaryExpr", "IfExpr", "LambdaExpr", "MatchExpr", "TableExpr"],
+            kinds.OrderBy(k => k, StringComparer.Ordinal).ToArray());
+    }
+
+    private static IEnumerable<AstNode> Descend(AstNode node)
+    {
+        yield return node;
+        foreach (var child in AstWalk.Children(node))
+            foreach (var descendant in Descend(child))
+                yield return descendant;
+    }
+
+    // -----------------------------------------------------------------
+    // Harness
+    // -----------------------------------------------------------------
+
+    private static Assembly Load(
+        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string> paths, string what)
+    {
+        var emitted = CodeGenPipeline.EmitProject(modules, paths, config: null).ToList();
+        var compilation = CSharpCompilation.Create(
+            "CallSiteEffectLowering_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        var roslyn = compilation.GetDiagnostics()
+            .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(roslyn.Count == 0,
+            $"{what}: the emitted project does not compile:\n" + string.Join(
+                Environment.NewLine, roslyn.Select(d => $"  {d.Id} {d.Location}: {d.GetMessage()}")));
+
+        using var pe = new MemoryStream();
+        var result = compilation.Emit(pe);
+        Assert.True(result.Success, $"{what}: emit failed");
+        return Assembly.Load(pe.ToArray());
+    }
+
+    private static MethodInfo Function(Assembly assembly, string ns, string className, string name) =>
+        (assembly.GetType($"{ns}.{className}")
+         ?? throw new InvalidOperationException($"Type '{ns}.{className}' not found in the emitted assembly"))
+            .GetMethod(name, BindingFlags.Public | BindingFlags.Static)
+        ?? throw new InvalidOperationException($"Method '{name}' not found on '{ns}.{className}'");
+
+    private static object Member(object instance, string name)
+    {
+        var type = instance.GetType();
+        return (type.GetProperty(name)?.GetValue(instance)
+                ?? type.GetField(name)?.GetValue(instance))
+               ?? throw new InvalidOperationException(
+                   $"'{name}' is not a readable member of '{type.FullName}'");
+    }
+}

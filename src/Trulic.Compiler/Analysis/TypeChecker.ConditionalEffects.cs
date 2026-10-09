@@ -1,0 +1,198 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+
+namespace Trulic.Compiler.Analysis;
+
+/// <summary>
+/// The refusal half of the call-site effect lowering (#694). The emitter
+/// hoists a rejecting or emitting call ahead of its statement
+/// (<c>ExpressionEmitter.EmitHoistPrelude</c>), which it can only do for a
+/// position the statement evaluates unconditionally. A call under a
+/// conditional edge of an EXPRESSION — <see cref="AstWalk.ConditionalEdges"/>
+/// names them — is refused here as
+/// <see cref="DiagnosticCodes.EffectfulCallInConditionalPosition"/>, so it
+/// neither reaches the host compiler as a spliced wrapper (#707) nor compiles
+/// with its intents dropped (#669).
+/// <para>
+/// Only a call the lowering would otherwise propagate is refused: a rejecting
+/// callee whose channel the caller carries, or an emitting callee. A rejecting
+/// call the caller cannot carry is already <see cref="DiagnosticCodes.UnhandledRejection"/>,
+/// <see cref="DiagnosticCodes.IncompatibleRejection"/> or
+/// <see cref="DiagnosticCodes.ProjectionRejectionWithoutContract"/>, and a
+/// rejecting call that is the subject of a <c>match</c> is the handling form,
+/// which is not propagated wherever it sits.
+/// </para>
+/// </summary>
+public sealed partial class TypeChecker
+{
+    private void CheckEffectfulCallsInConditionalPositions(ModuleDecl module)
+    {
+        var functionsByName = RejectionSites.IndexModuleFunctions(module);
+
+        foreach (var func in module.Declarations.OfType<FunctionDecl>())
+        {
+            if (func.Body is null) continue;
+            WalkStatementContext(func.Body, func.Rejects, $"Function '{func.Name}'", module, functionsByName);
+        }
+
+        foreach (var projection in module.Declarations.OfType<ProjectionDecl>())
+        {
+            foreach (var handler in projection.Handlers)
+            {
+                WalkStatementContext(handler.Body, projection.Rejects,
+                    $"Projection '{projection.Name}' handler for '{handler.EventVariantName}'",
+                    module, functionsByName);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A block is a statement context: each statement hoists its own calls, so
+    /// the walk restarts unconditional at every statement, including the
+    /// blocks of an <c>if</c> statement and the arms of a statement-shaped
+    /// <c>match</c> (its guards stay conditional: they sit in the case label).
+    /// </summary>
+    private void WalkStatementContext(
+        Block block, TypeRef? callerRejects, string host, ModuleDecl module,
+        Dictionary<string, FunctionDecl> functionsByName)
+    {
+        foreach (var statement in block.Statements)
+            WalkStatement(statement, callerRejects, host, module, functionsByName);
+        if (block.TrailingExpr is not null)
+            WalkStatement(block.TrailingExpr, callerRejects, host, module, functionsByName);
+    }
+
+    private void WalkStatement(
+        AstNode statement, TypeRef? callerRejects, string host, ModuleDecl module,
+        Dictionary<string, FunctionDecl> functionsByName)
+    {
+        switch (statement)
+        {
+            case IfStatement ifs:
+                Walk(ifs.Condition, null, callerRejects, host, module, functionsByName);
+                WalkStatementContext(ifs.ThenBlock, callerRejects, host, module, functionsByName);
+                if (ifs.ElseBlock is not null)
+                    WalkStatementContext(ifs.ElseBlock, callerRejects, host, module, functionsByName);
+                return;
+            case MatchExpr match when BlockReturnSemantics.IsStatementShaped(match):
+                WalkStatementMatch(match, callerRejects, host, module, functionsByName);
+                return;
+            case ExprStatement { Expression: MatchExpr match } when BlockReturnSemantics.IsStatementShaped(match):
+                WalkStatementMatch(match, callerRejects, host, module, functionsByName);
+                return;
+            default:
+                Walk(statement, null, callerRejects, host, module, functionsByName);
+                return;
+        }
+    }
+
+    private void WalkStatementMatch(
+        MatchExpr match, TypeRef? callerRejects, string host, ModuleDecl module,
+        Dictionary<string, FunctionDecl> functionsByName)
+    {
+        Walk(match.Subject, null, callerRejects, host, module, functionsByName, matchSubject: true);
+        foreach (var arm in match.Arms)
+        {
+            if (arm.Guard is not null)
+                Walk(arm.Guard, "a match guard", callerRejects, host, module, functionsByName);
+            if (arm.Body is Block armBlock)
+                WalkStatementContext(armBlock, callerRejects, host, module, functionsByName);
+            else
+                WalkStatement(arm.Body, callerRejects, host, module, functionsByName);
+        }
+    }
+
+    /// <param name="position">The conditional position the walk is under, or
+    /// null while every edge so far was unconditional.</param>
+    private void Walk(
+        AstNode node, string? position, TypeRef? callerRejects, string host, ModuleDecl module,
+        Dictionary<string, FunctionDecl> functionsByName, bool matchSubject = false)
+    {
+        if (node is CallExpr call && position is not null)
+        {
+            var effect = EffectOf(call, callerRejects, module, functionsByName, matchSubject);
+            if (effect is not null)
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.EffectfulCallInConditionalPosition,
+                    $"{host} calls {effect} in {position}, which runs only on some paths; "
+                    + "bind the call with `let` before the expression, or write the `if` or `match` as a statement",
+                    DiagnosticSeverity.Error,
+                    call.Location));
+            }
+        }
+
+        foreach (var (child, conditional) in AstWalk.ConditionalEdges(node))
+        {
+            var childPosition = conditional ? PositionName(node, child) : position;
+            Walk(child, childPosition, callerRejects, host, module, functionsByName,
+                matchSubject: node is MatchExpr match && ReferenceEquals(child, match.Subject));
+        }
+    }
+
+    private static string PositionName(AstNode parent, AstNode child) => parent switch
+    {
+        IfExpr => "an `if` expression branch",
+        MatchExpr match when match.Arms.Any(arm => ReferenceEquals(arm.Guard, child)) => "a match guard",
+        MatchExpr => "a `match` expression arm",
+        BinaryExpr chain => $"the right operand of `{chain.Operator}`",
+        LambdaExpr => "a lambda body",
+        TableExpr => "a decision-table row",
+        _ => "a conditional position",
+    };
+
+    /// <summary>
+    /// How the lowering would describe the call it propagates, or null when it
+    /// would not propagate this call at all.
+    /// </summary>
+    private string? EffectOf(
+        CallExpr call, TypeRef? callerRejects, ModuleDecl module,
+        Dictionary<string, FunctionDecl> functionsByName, bool matchSubject)
+    {
+        // A civil conversion the caller's channel carries (#797).
+        if (_conversions is not null && _conversions.TryGetValue(call, out var member))
+        {
+            return !matchSubject
+                   && callerRejects is not null
+                   && string.Equals(callerRejects.Name, member.Rejects, StringComparison.Ordinal)
+                ? $"{TemporalRejection.Describe(member)}, which rejects '{member.Rejects}'"
+                : null;
+        }
+
+        (string? Qualifier, string Name)? spelling = call.Target switch
+        {
+            IdentifierExpr id => (null, id.Name),
+            QualifiedIdentifierExpr { Parts.Count: >= 2 } qid
+                => (string.Join(".", qid.Parts.Take(qid.Parts.Count - 1)), qid.Parts[qid.Parts.Count - 1]),
+            _ => null,
+        };
+        if (spelling is not { } site)
+            return null;
+        var callee = ResolveCallee(site.Qualifier, site.Name, functionsByName, out var declaringModule);
+        if (callee is null)
+            return null;
+        var written = site.Qualifier is null ? site.Name : site.Qualifier + "." + site.Name;
+
+        var calleeRejects = ExternContracts.GetEffectiveRejects(callee);
+        var propagatesRejection = calleeRejects is not null
+            && !matchSubject
+            && callerRejects is not null
+            && IncompatibleChannel(callerRejects, calleeRejects, declaringModule) is null;
+        var emits = _activeAnalysis!.CallEmits(call.Target);
+        // An emitting callee that also rejects, as a `match` subject, is the
+        // handling form over `Result<DomainOutcome<T>, E>` and is not hoisted.
+        if (matchSubject && calleeRejects is not null)
+            emits = false;
+
+        return (propagatesRejection, emits) switch
+        {
+            (true, true) => $"'{written}', which rejects '{calleeRejects!.Name}' and emits",
+            (true, false) => $"'{written}', which rejects '{calleeRejects!.Name}'",
+            (false, true) => $"'{written}', which emits",
+            _ => null,
+        };
+    }
+}

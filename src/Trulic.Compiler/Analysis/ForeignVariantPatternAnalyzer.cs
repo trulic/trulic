@@ -505,9 +505,9 @@ public static class ForeignVariantPatternAnalyzer
     /// <remarks>
     /// <para>The predicate is <see cref="BoundSite.UntypedCallbacks"/> and
     /// nothing wider. A <c>let</c> can never enter that set — only the binder's
-    /// lambda walk adds to it — which is what keeps
+    /// lambda walk adds to it — which is what kept
     /// <c>probes/640-emitting-callee-match-subject</c> silent BY CONSTRUCTION
-    /// rather than by a list of exceptions. An earlier attempt used "bound and
+    /// rather than by a list of exceptions, while its <c>let</c> was untyped. An earlier attempt used "bound and
     /// untyped", which fired on that probe.</para>
     /// <para>The grammar says the same thing one step earlier, which is the
     /// complete answer to "could a <c>let</c> ever shadow a name already in the

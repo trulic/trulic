@@ -1789,18 +1789,18 @@ public class GuardedArmExhaustivenessTests
     }
 
     [Fact]
-    public void EmittingCallee_GuardedMatch_IsNotJudged()
+    public void EmittingCallee_GuardedMatch_IsJudged()
     {
-        // Adjudicated against the EMITTER: a
-        // function that directly or transitively emits an intent gets host
-        // type DomainOutcome<T> (FunctionEmitter wraps via the InferEmits
-        // map), and a call site lowers verbatim — `Send(n) switch` over a
-        // DomainOutcome<Status> (measured: CS8121 on every arm, CS0029 on a
-        // let). The index claiming the declared T would judge this guarded
-        // match against a domain the subject does not have, so the spelling
-        // declines and TRULIC2097 says nothing — matching the repo rule that
-        // analysis never answers about code the emitter cannot lower.
-        Assert.Empty(GuardedArmErrorsTwoModules("""
+        // Adjudicated against the EMITTER: a function that directly or
+        // transitively emits an intent gets host type DomainOutcome<T>
+        // (FunctionEmitter wraps via the InferEmits map), and the call site
+        // hoists the call and reads `.Result` (#694) — `match Send(n)` is a
+        // switch over a Status. So the index claims the declared T, and a
+        // guarded non-total match over it (Cancelled uncovered, Active
+        // guarded) is diagnosed in both the direct and the transitive form
+        // instead of silently shipping the runtime throw. Until #694 the call
+        // site lowered verbatim and the spelling declined.
+        var diags = GuardedArmErrorsTwoModules("""
             module Test.Guarded
             import Other.Lib
             pure DescribeDirect(n: Integer, p: Boolean): String {
@@ -1833,7 +1833,9 @@ public class GuardedArmExhaustivenessTests
             pure Relay(n: Integer): Status {
               return Send(n);
             }
-            """));
+            """);
+        Assert.Equal(2, diags.Count);
+        Assert.All(diags, d => Assert.Equal(DiagnosticCodes.GuardedArmCannotCloseMatch, d.Code));
     }
 
     [Fact]
