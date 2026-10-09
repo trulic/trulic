@@ -404,4 +404,53 @@ type Price: Decimal
         var d = Analyze($"module T\n\nerror E {{\n  Bad\n}}\n\nshape S {{\n  {body} rejects E.Bad\n}}\n");
         Assert.Empty(d);
     }
+
+    public static TheoryData<string, string, string, string, string, bool> UnrepresentableComparisonCells()
+    {
+        var cells = new TheoryData<string, string, string, string, string, bool>();
+        foreach (var type in new[] { "Integer", "Int64", "Int32" })
+        foreach (var operand in new[] { "v", "(if (v > 0) { v } else { v })", "(match v { _ => v })",
+                     "(table (v) { (_) => v })", "(v + 0)", "Read(v)" })
+        foreach (var surface in new[] { "check", "body" })
+        foreach (var op in new[] { "<", "<=", ">", ">=", "==", "!=" })
+        foreach (var literal in new[] { "9223372036854775808", "-9223372036854775809" })
+        foreach (var reversed in new[] { false, true })
+            cells.Add(type, operand, surface, op, literal, reversed);
+        return cells;
+    }
+
+    [Fact]
+    public void TheUnrepresentableComparisonCube_HasEveryCell()
+    {
+        Assert.Equal(864, UnrepresentableComparisonCells().Count);
+    }
+
+    [Theory]
+    [MemberData(nameof(UnrepresentableComparisonCells))]
+    public void Refuses_AnUnrepresentableComparisonLiteral(
+        string type, string operand, string surface, string op, string literal, bool reversed)
+    {
+        var comparison = reversed ? $"{literal} {op} {operand}" : $"{operand} {op} {literal}";
+        var source = $"module T\npure Read(v: {type}): {type} {{ return v; }}\n"
+            + (surface == "check"
+                ? $"pure F(v: {type}): Boolean\n  check {comparison} rejects E.Bad\n{{ return true; }}\n"
+                : $"pure F(v: {type}): Boolean {{ return {comparison}; }}\n");
+        var diagnostic = Assert.Single(Analyze(source));
+        Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal($"integer literal `{literal}` is outside the runtime integer range "
+            + $"[-9223372036854775808, 9223372036854775807] for this `{type}` comparison", diagnostic.Message);
+        var literalOffset = source.IndexOf(literal, System.StringComparison.Ordinal);
+        Assert.Equal(source[..literalOffset].Count(c => c == '\n') + 1, diagnostic.Location.Line);
+        Assert.Equal(literalOffset - source.LastIndexOf('\n', literalOffset), diagnostic.Location.Column);
+    }
+
+    [Fact]
+    public void Refuses_TheReportedIfWrapperWithALiteralBranch()
+    {
+        var source = "module T\npure F(v: Integer): Boolean { return (if (v > 0) { v } else { 0 }) < 9223372036854775808; }";
+        var diagnostic = Assert.Single(Analyze(source));
+        Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+    }
 }

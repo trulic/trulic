@@ -27,7 +27,8 @@ internal static class ExpressionTypes
         BoundType? ElementType,
         IReadOnlyList<BoundType> ElementTypes);
 
-    internal readonly record struct ExpressionSite(SourceLocation Location, SourceLocation? End);
+    internal readonly record struct ExpressionSite(
+        SourceLocation Location, SourceLocation? End, int ReceiverSegment = 0);
 
     /// <summary>The wildcard pattern <c>_</c> (matches every value).</summary>
     public static bool IsWildcard(AstNode pattern) =>
@@ -612,6 +613,28 @@ internal static class ExpressionTypes
                 var key = new ExpressionSite(site.Node.Location, site.Node.End);
                 if (type is not null && !results.ContainsKey(key))
                     results.Add(key, type);
+                if (site.Node is QualifiedIdentifierExpr path)
+                {
+                    for (var index = 1; index < path.Parts.Count; index++)
+                    {
+                        AstNode receiver = index == 1
+                            ? new IdentifierExpr(path.Parts[0], path.Location)
+                            : new QualifiedIdentifierExpr([.. path.Parts.Take(index)], path.Location);
+                        RecordReceiver(receiver, index);
+                    }
+                }
+                else if (site.Node is MemberAccessExpr member)
+                {
+                    RecordReceiver(member.Object, 1);
+                }
+
+                void RecordReceiver(AstNode receiver, int segment)
+                {
+                    var receiverType = ResolveBoundType(
+                        receiver, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+                    if (receiverType is not null)
+                        results[new ExpressionSite(site.Node.Location, site.Node.End, segment)] = receiverType;
+                }
             }
         }
         return results;
