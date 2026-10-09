@@ -725,7 +725,7 @@ public class DocumentationMarkdownEmitterTests
             - **Demo.V** — verification `Double` / verify `Basic`
 
 
-            """,
+            """.Replace("\r\n", "\n", StringComparison.Ordinal),
             section);
     }
 
