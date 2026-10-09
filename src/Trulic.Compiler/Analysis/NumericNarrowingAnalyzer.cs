@@ -399,6 +399,11 @@ public static class NumericNarrowingAnalyzer
         public HashSet<AstNode> InferredLetLeaves
         { get; init; } = new(ByReference.Instance);
 
+        /// <summary>Every annotated <c>let</c> whose value a walk has checked
+        /// against the annotation, by node identity, so the function-body walk
+        /// and the module-wide walk check each one once.</summary>
+        public HashSet<AstNode> CheckedLets { get; } = new(ByReference.Instance);
+
         /// <summary>Every list literal that seeds a <c>fold</c>, by node
         /// identity, recorded as the value walk passes the call.</summary>
         public HashSet<AstNode> FoldSeeds { get; } = new(ByReference.Instance);
@@ -526,6 +531,7 @@ public static class NumericNarrowingAnalyzer
                     break;
 
                 case LetStatement { TypeAnnotation: { } annotation } let:
+                    ctx.CheckedLets.Add(let);
                     CheckValue(let.Value, annotation, ctx);
                     break;
 
@@ -593,7 +599,7 @@ public static class NumericNarrowingAnalyzer
     {
         switch (Unwrap(value))
         {
-            case ListExpr list when DirectListElementTarget(requiredType, ctx) is { } elementType:
+            case ListExpr list when ListElementTarget(requiredType, ctx) is { } elementType:
                 ctx.DirectListTargets.Add(list);
                 foreach (var element in list.Elements)
                     CheckValue(element, elementType, ctx, source);
@@ -619,16 +625,17 @@ public static class NumericNarrowingAnalyzer
                 // therefore takes the slot the way a bare literal does, and the
                 // emitter threads the same slot into it; a seed that is an
                 // `if`, `match` or `table` of literals routes each result the
-                // same way. The slot is recorded whatever its type — an alias
-                // over a list, a variant payload — so the empty-seed rule never
-                // refuses a seed a declared type reaches; only a direct
-                // `List<T>` checks the elements.
-                if (SlotResolvesToAList(requiredType, ctx))
+                // same way. At a slot that binds to a list through any alias
+                // the leaves are recorded, so the empty-seed rule never refuses
+                // a seed a declared list type reaches; where the slot also
+                // carries its element — a variant payload reaches here as a
+                // bare `List` — the seed takes it as a bare literal does.
+                if (SlotBindsToAList(requiredType, ctx))
                 {
                     foreach (var leaf in ListLeavesOf(seed))
                         ctx.TargetedFoldSeeds.Add(leaf);
                 }
-                if (DirectListElementTarget(requiredType, ctx) is not null)
+                if (ListElementTarget(requiredType, ctx) is not null)
                 {
                     CheckValue(seed, requiredType, ctx, source);
                     return;
@@ -647,16 +654,16 @@ public static class NumericNarrowingAnalyzer
     }
 
     /// <summary>True when <paramref name="requiredType"/> binds to a list
-    /// through any alias: the slots whose element the emitter can write
-    /// into a fold seed (#784).</summary>
-    private static bool SlotResolvesToAList(TypeRef requiredType, Context ctx) =>
-        ctx.Analysis is { } analysis
-        && analysis.BindType(requiredType) is { } bound
-        && (analysis.ResolveBaseType(bound)?.Base ?? bound).Identity is BoundTypeIdentity.BuiltIn { Name: "List" };
+    /// through any alias, whether or not the slot spells its element.</summary>
+    private static bool SlotBindsToAList(TypeRef requiredType, Context ctx) =>
+        ListSlotOf(requiredType, ctx)?.Identity is BoundTypeIdentity.BuiltIn { Name: "List" };
 
-    private static TypeRef? DirectListElementTarget(TypeRef requiredType, Context ctx)
+    /// <summary>The element type of a slot that binds to a list through any
+    /// alias — the type the emitter writes into a list built there — or null
+    /// where the slot is no list or spells no element.</summary>
+    private static TypeRef? ListElementTarget(TypeRef requiredType, Context ctx)
     {
-        var target = ctx.Analysis?.BindType(requiredType);
+        var target = ListSlotOf(requiredType, ctx);
         return target is
         {
             Identity: BoundTypeIdentity.BuiltIn { Name: "List" },
@@ -665,6 +672,13 @@ public static class NumericNarrowingAnalyzer
             ? target.TypeArguments[0].Type
             : null;
     }
+
+    /// <summary>The base the slot's type resolves to through any alias, or
+    /// the bound type itself; null where the type does not bind.</summary>
+    private static BoundType? ListSlotOf(TypeRef requiredType, Context ctx) =>
+        ctx.Analysis is { } analysis && analysis.BindType(requiredType) is { } bound
+            ? analysis.ResolveBaseType(bound)?.Base ?? bound
+            : null;
 
     /// <summary>Unwraps the <c>ExprStatement</c> a plain match-arm body is stored
     /// in, so its inner expression is classified rather than the wrapper.</summary>
@@ -755,11 +769,12 @@ public static class NumericNarrowingAnalyzer
                 ctx.FoldSeeds.Add(leaf);
         }
         // An annotated `let` in a root WalkReturns does not see — a projection
-        // handler's body — declares the type its fold fills (#784). The
-        // emitter coerces the value to the annotation there as it does in a
-        // function body, so the seed is targeted.
-        if (node is LetStatement { TypeAnnotation: { } letType } annotatedLet && SlotResolvesToAList(letType, ctx))
-            RegisterTargetedFoldSeeds(annotatedLet.Value, ctx);
+        // handler's body, a lambda's block — declares the slot its value fills
+        // (#784). The emitter coerces the value to the annotation there as it
+        // does in a function body, so the value takes the same check; a `let`
+        // WalkReturns already checked is not checked twice.
+        if (node is LetStatement { TypeAnnotation: { } letType } annotatedLet && ctx.CheckedLets.Add(annotatedLet))
+            CheckValue(annotatedLet.Value, letType, ctx);
         switch (node)
         {
             case ListExpr list when !ctx.DirectListTargets.Contains(list):
@@ -917,46 +932,10 @@ public static class NumericNarrowingAnalyzer
 
     /// <summary>The list literals a seed is made of: the literal itself, or
     /// each result of an <c>if</c>, <c>match</c>, <c>table</c> or block the
-    /// seed routes through, which is the routing <see cref="CheckValue"/>
-    /// gives a slot. Empty for any other seed.</summary>
-    private static IEnumerable<ListExpr> ListLeavesOf(AstNode seed) => Unwrap(seed) switch
-    {
-        ListExpr list => [list],
-        IfExpr ife => ListLeavesOf(ife.ThenBranch).Concat(ListLeavesOf(ife.ElseBranch)),
-        MatchExpr match => match.Arms.SelectMany(arm => ListLeavesOf(arm.Body)),
-        TableExpr table => table.Rows.SelectMany(row => ListLeavesOf(row.Result)),
-        Block { TrailingExpr: { } trailing } => ListLeavesOf(trailing),
-        _ => [],
-    };
-
-    /// <summary>Records the seed of every <c>fold</c> an annotated value
-    /// routes to, through the same branches <see cref="CheckValue"/> routes a
-    /// slot through: <c>if</c>, <c>match</c>, <c>table</c> and a block's
-    /// trailing expression. Registration only; the slot's own checks run in
-    /// <see cref="WalkReturns"/> where the root is a function body.</summary>
-    private static void RegisterTargetedFoldSeeds(AstNode value, Context ctx)
-    {
-        switch (Unwrap(value))
-        {
-            case CallExpr fold when FoldSeedOf(fold) is { } seed:
-                foreach (var leaf in ListLeavesOf(seed))
-                    ctx.TargetedFoldSeeds.Add(leaf);
-                return;
-            case IfExpr ife:
-                RegisterTargetedFoldSeeds(ife.ThenBranch, ctx);
-                RegisterTargetedFoldSeeds(ife.ElseBranch, ctx);
-                return;
-            case MatchExpr match:
-                foreach (var arm in match.Arms) RegisterTargetedFoldSeeds(arm.Body, ctx);
-                return;
-            case TableExpr table:
-                foreach (var row in table.Rows) RegisterTargetedFoldSeeds(row.Result, ctx);
-                return;
-            case Block { TrailingExpr: { } trailing }:
-                RegisterTargetedFoldSeeds(trailing, ctx);
-                return;
-        }
-    }
+    /// seed routes through (<see cref="ResultFlow.Leaves"/>), which is the
+    /// routing <see cref="CheckValue"/> gives a slot. Empty for any other seed.</summary>
+    private static IEnumerable<ListExpr> ListLeavesOf(AstNode seed) =>
+        ResultFlow.Leaves(seed).OfType<ListExpr>();
 
     /// <summary>
     /// An empty list literal in a position nothing types (#784): the value of

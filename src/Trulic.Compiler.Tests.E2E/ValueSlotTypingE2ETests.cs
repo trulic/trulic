@@ -529,6 +529,59 @@ public class ValueSlotTypingE2ETests
             }
             """);
 
+    /// <summary>A seed element the slot's element refuses is refused where
+    /// the slot is an alias over a list, as at the list itself: the alias
+    /// resolves to its base list before the elements are checked.</summary>
+    [Fact]
+    public void AWideSeedElementAtAnAliasOverAList_IsRefused() =>
+        AssertRefused("""
+            module Test.Seed
+            type Items: List<Integer>
+            pure Keep(xs: List<Integer>): Items
+              verify "v" { ([1]) == [1] }
+            {
+              return xs.fold([true], acc => x => acc);
+            }
+            """,
+            DiagnosticCodes.ScalarSlotTypeMismatch,
+            "a `Boolean` cannot fill the `Integer` slot required here: a `Boolean` is not an `Integer`, "
+            + "and this language defines no conversion between them.");
+
+    /// <summary>An annotated <c>let</c> in a projection handler is a slot the
+    /// function walk does not see: its value takes the annotation's check, so
+    /// a seed element the element type refuses is refused there too.</summary>
+    [Fact]
+    public void AWideSeedElementInAHandlersAnnotatedLet_IsRefused() =>
+        AssertRefused("""
+            module Test.Seed
+
+            union Ev {
+              Bump(N: Integer)
+            }
+
+            shape Tally {
+              Items: List<Integer>
+            }
+
+            projection Tally handles Ev {
+              init {
+                Items: [],
+              }
+
+              when Bump(e) {
+                let items: List<Integer> = state.Items.fold([true], acc => x => acc);
+                return state with { Items: items.add(e.N) };
+              }
+
+              verify "one bump" {
+                [Ev.Bump(1)] is { Items: [1] }
+              }
+            }
+            """,
+            DiagnosticCodes.ScalarSlotTypeMismatch,
+            "a `Boolean` cannot fill the `Integer` slot required here: a `Boolean` is not an `Integer`, "
+            + "and this language defines no conversion between them.");
+
     /// <summary>An annotated <c>let</c> in a projection handler declares the
     /// type its fold fills, and the handler is a root the function walk does
     /// not see. The seed is targeted, under an <c>if</c> branch too, so the
