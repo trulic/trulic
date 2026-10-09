@@ -1942,18 +1942,20 @@ public sealed class IntrinsicReceiverGridTests
                     ? $"r.{member.Name}"
                     : $"r.{member.Name}(other)")));
 
-    /// <summary>Carried applications and non-rejecting time members × alias depth × receiver root × call form.
+    /// <summary>Carried applications and non-rejecting time members × alias depth × receiver root × call form × temporal argument alias depth.
     /// Rejecting time calls use the rejection harness; this cube does not cover imported aliases or invalid arguments.</summary>
-    public static TheoryData<string, string, string, int, string> AliasLoweringCells()
+    public static TheoryData<string, string, string, int, string, int> AliasLoweringCells()
     {
-        var data = new TheoryData<string, string, string, int, string>();
+        var data = new TheoryData<string, string, string, int, string, int>();
         foreach (var (kind, member, application) in AliasApplications())
         foreach (var depth in new[] { 1, 2 })
         foreach (var root in new[] { "value", "call-result", "example-path" })
+        foreach (var argumentDepth in TemporalMembers.Of(kind, member)?.Argument is not null
+                     ? new[] { 0, 1, 2 } : new[] { 0 })
         {
-            data.Add(kind, member, application, depth, root);
+            data.Add(kind, member, application, depth, root, argumentDepth);
             if (IntrinsicMemberCalls.ZeroArgument(member) && !application.EndsWith(')'))
-                data.Add(kind, member, application + "()", depth, root);
+                data.Add(kind, member, application + "()", depth, root, argumentDepth);
         }
         return data;
     }
@@ -1962,7 +1964,7 @@ public sealed class IntrinsicReceiverGridTests
     public void TheAliasLoweringCube_HasEveryCell()
     {
         var cells = AliasLoweringCells();
-        Assert.Equal(660, cells.Count);
+        Assert.Equal(756, cells.Count);
         Assert.Equal(120, AliasRefusalCells().Count);
         Assert.Equal(cells.Count, cells.Select(cell => string.Join("/", cell)).Distinct(StringComparer.Ordinal).Count());
     }
@@ -1970,7 +1972,7 @@ public sealed class IntrinsicReceiverGridTests
     [Theory]
     [MemberData(nameof(AliasLoweringCells))]
     public void AnAliasIntrinsic_RunsLikeItsBase(
-        string kind, string member, string application, int depth, string root)
+        string kind, string member, string application, int depth, string root, int argumentDepth)
     {
         var declared = Declared[kind];
         var value = kind == "Map" ? "Map<String, Integer> { \"a\": 1 }" : ExampleValue[kind];
@@ -1985,7 +1987,9 @@ public sealed class IntrinsicReceiverGridTests
         };
         var argumentType = TemporalMembers.Of(kind, member)?.Argument;
         var otherType = argumentType ?? declared;
-        var aliasOtherType = argumentType == kind ? alias : otherType;
+        var aliasOtherType = argumentDepth switch { 1 => "Other", 2 => "Other2", _ => otherType };
+        if (argumentDepth > 0) aliases += $"\ntype Other: {otherType}";
+        if (argumentDepth > 1) aliases += "\ntype Other2: Other";
         var otherValue = argumentType is null ? value : ExampleValue[argumentType];
         var applied = System.Text.RegularExpressions.Regex.Replace(application, @"\br\b", receiver);
         var module = TrulicParser.Parse($$"""
