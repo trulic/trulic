@@ -14,7 +14,7 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class DocumentationJsonEmitter
 {
-    internal const string ArtifactVersion = "0.18";
+    internal const string ArtifactVersion = "0.19";
 
     private static readonly JsonWriterOptions WriterOptions = new()
     {

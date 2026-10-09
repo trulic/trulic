@@ -117,7 +117,7 @@ entity Order : Billable {
       Paid => Draft because "Payment cannot be undone"
     }
 
-    verify "lifecycle" {
+    verify "lifecycle" fulfills("SPEC-LIFE-001") {
       Confirm(Order.Draft) is { Status: OrderStatus.Confirmed }
     }
   }

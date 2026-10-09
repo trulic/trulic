@@ -14,7 +14,15 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.18 — 2026-10 (current)
+## 0.19 — 2026-10 (current)
+
+A projection's `verifications` objects gain an optional `fulfills` array, as
+the function and `transitionGraph` ones already carried, because a verify
+header now takes the clause (#978). A `requirementAnchor` of kind
+`verification` names exactly one owner: `function`, `shape` (a transitions
+block) or the new `projection`.
+
+## 0.18 — 2026-10
 
 Modules gain a required `enums` array (#353). Each entry carries the
 declaration's `name`, `docs`, and `members`; each member carries its

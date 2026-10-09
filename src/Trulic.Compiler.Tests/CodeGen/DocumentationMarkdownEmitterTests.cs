@@ -780,6 +780,85 @@ public class DocumentationMarkdownEmitterTests
         Assert.Contains("- **counts** — fulfills `REQ-9`\n", md);
     }
 
+    private const string VerifyFulfillsOnThreeSites = """
+        module Test.VerifyTrackers
+
+        union Status {
+          Draft
+          Active
+        }
+
+        shape Order {
+          Status: Status
+          transitions on Status {
+            Activate() {
+              Draft => Active
+            }
+
+            verify "activates" fulfills("REQ-1") {
+              Activate(Order.Draft) == Order.Draft with { Status: Status.Active }
+            }
+          }
+        }
+
+        pure Double(n: Integer): Integer
+          verify "Basic" fulfills("REQ-2") {
+            (2) == 4
+          }
+        {
+          return n + n;
+        }
+
+        projection Count handles OrderEvent {
+          init {
+            Total: 0
+          }
+
+          when Placed(evt) {
+            return state with { Total: state.Total + 1 };
+          }
+
+          verify "counts" fulfills("REQ-3") {
+            [OrderEvent.Placed { Id: 1 }] is { Total: 1 }
+          }
+        }
+        """;
+
+    [Fact]
+    public void VerifyHeaderFulfills_LinksTheTrackerOnEveryVerificationSite()
+    {
+        var config = new TrulicProjectConfig(
+            new Dictionary<string, string> { ["REQ"] = "https://example.com/req/{id}" },
+            new Dictionary<string, ConfigSeverityOverride>());
+
+        var md = DocumentationMarkdownEmitter.Emit(TrulicParser.Parse(VerifyFulfillsOnThreeSites), config, out var diagnostics);
+
+        Assert.Contains("- **activates** — fulfills [REQ-1](https://example.com/req/1)\n", md);
+        Assert.Contains("- **Basic** — fulfills [REQ-2](https://example.com/req/2)\n", md);
+        Assert.Contains("- **counts** — fulfills [REQ-3](https://example.com/req/3)\n", md);
+        Assert.Empty(diagnostics);
+    }
+
+    [Fact]
+    public void VerifyHeaderFulfills_UnknownTrackerPrefix_WarnsOnceAtEveryVerificationSite()
+    {
+        var config = new TrulicProjectConfig(
+            new Dictionary<string, string> { ["JIRA"] = "https://example.com/jira/{id}" },
+            new Dictionary<string, ConfigSeverityOverride>());
+
+        var md = DocumentationMarkdownEmitter.Emit(TrulicParser.Parse(VerifyFulfillsOnThreeSites), config, out var diagnostics);
+
+        Assert.Contains("- **activates** — fulfills `REQ-1`\n", md);
+        Assert.Contains("- **Basic** — fulfills `REQ-2`\n", md);
+        Assert.Contains("- **counts** — fulfills `REQ-3`\n", md);
+        // One warning per rendered reference: the three verify lines, plus
+        // the function's aggregate `**Fulfills:**` line, which lists its
+        // verify references again (as it does for a proof's).
+        Assert.Equal(4, diagnostics.Count);
+        Assert.All(diagnostics, d => Assert.Equal(DiagnosticCodes.FulfillsUnknownTracker, d.Code));
+        Assert.Equal(["REQ-1", "REQ-2", "REQ-2", "REQ-3"], diagnostics.Select(d => d.Message[(d.Message.IndexOf('\'') + 1)..d.Message.IndexOf('\'', d.Message.IndexOf('\'') + 1)]).Order());
+    }
+
     // =========================================================================
     // EmitTagGovernance — repo-wide Tag Governance page
     // =========================================================================

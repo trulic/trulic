@@ -46,11 +46,12 @@ public class AliasVerifyAnalysisTests
               verify "boundary" fulfills("SPEC-1") { (1) == 1 }
             """);
 
-        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
-            .Where(d => d.Severity == DiagnosticSeverity.Error)
-            .ToList();
+        var error = Assert.Single(SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
 
-        Assert.Contains(errors, d => d.Message.Contains("cannot declare `fulfills` targets", StringComparison.Ordinal));
+        Assert.Equal(DiagnosticCodes.TypeMismatch, error.Code);
+        Assert.Equal("Type-alias verify block 'boundary' cannot declare `fulfills` targets.", error.Message);
+        Assert.Equal((6, 3), (error.Location.Line, error.Location.Column));
     }
 
     [Fact]

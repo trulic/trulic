@@ -155,7 +155,7 @@ stateDiagram-v2
 
 **Verified transitions:**
 
-- **lifecycle**
+- **lifecycle** — fulfills `SPEC-LIFE-001`
   - `Confirm(Order.Draft)` is { Status: OrderStatus.Confirmed }
 
 ## Functions

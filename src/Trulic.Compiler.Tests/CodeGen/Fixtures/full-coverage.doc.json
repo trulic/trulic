@@ -1,5 +1,5 @@
 {
-  "version": "0.18",
+  "version": "0.19",
   "modules": [
     {
       "name": "Test.FullCoverage",
@@ -352,6 +352,9 @@
                       ]
                     }
                   }
+                ],
+                "fulfills": [
+                  "SPEC-LIFE-001"
                 ]
               }
             ]
@@ -535,6 +538,17 @@
           "kind": "verification",
           "verification": "counts placements",
           "projection": "OrderCount"
+        }
+      ]
+    },
+    {
+      "id": "SPEC-LIFE-001",
+      "fulfilledBy": [
+        {
+          "module": "Test.FullCoverage",
+          "kind": "verification",
+          "verification": "lifecycle",
+          "shape": "Order"
         }
       ]
     }
