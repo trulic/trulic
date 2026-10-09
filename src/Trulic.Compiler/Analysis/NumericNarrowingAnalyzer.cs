@@ -392,12 +392,15 @@ public static class NumericNarrowingAnalyzer
         /// identity, recorded as the value walk passes the call.</summary>
         public HashSet<AstNode> FoldSeeds { get; } = new(ByReference.Instance);
 
-        /// <summary>The fold seeds a declared slot reached, by node identity:
-        /// recorded by <see cref="CheckValue"/> for EVERY slot that targets the
-        /// fold, whatever its type, and by the annotated <c>let</c> walk. A
-        /// seed in <see cref="FoldSeeds"/> and not here is one no declared
-        /// type reaches, which is the only evidence the empty-seed rule
-        /// refuses on (#784).</summary>
+        /// <summary>The fold seeds a declared list slot reached, by node
+        /// identity: recorded by <see cref="CheckValue"/> for every slot that
+        /// targets the fold and resolves to a list — a direct <c>List&lt;T&gt;</c>,
+        /// an alias over one, a variant payload of one — and by the annotated
+        /// <c>let</c> walk. A slot of another type gives the seed no element
+        /// (the emitter's scalar path writes the bare literal), so it does not
+        /// count. A seed in <see cref="FoldSeeds"/> and not here is one no
+        /// declared list type reaches, which is the only evidence the
+        /// empty-seed rule refuses on (#784).</summary>
         public HashSet<AstNode> TargetedFoldSeeds { get; } = new(ByReference.Instance);
 
         /// <summary>The binder's scope at <paramref name="node"/>, or the
@@ -605,8 +608,11 @@ public static class NumericNarrowingAnalyzer
                 // over a list, a variant payload — so the empty-seed rule never
                 // refuses a seed a declared type reaches; only a direct
                 // `List<T>` checks the elements.
-                foreach (var leaf in ListLeavesOf(seed))
-                    ctx.TargetedFoldSeeds.Add(leaf);
+                if (SlotResolvesToAList(requiredType, ctx))
+                {
+                    foreach (var leaf in ListLeavesOf(seed))
+                        ctx.TargetedFoldSeeds.Add(leaf);
+                }
                 if (DirectListElementTarget(requiredType, ctx) is not null)
                 {
                     CheckValue(seed, requiredType, ctx, source);
@@ -624,6 +630,14 @@ public static class NumericNarrowingAnalyzer
                 return;
         }
     }
+
+    /// <summary>True when <paramref name="requiredType"/> binds to a list
+    /// through any alias: the slots whose element the emitter can write
+    /// into a fold seed (#784).</summary>
+    private static bool SlotResolvesToAList(TypeRef requiredType, Context ctx) =>
+        ctx.Analysis is { } analysis
+        && analysis.BindType(requiredType) is { } bound
+        && (analysis.ResolveBaseType(bound)?.Base ?? bound).Identity is BoundTypeIdentity.BuiltIn { Name: "List" };
 
     private static TypeRef? DirectListElementTarget(TypeRef requiredType, Context ctx)
     {
@@ -729,7 +743,7 @@ public static class NumericNarrowingAnalyzer
         // handler's body — declares the type its fold fills (#784). The
         // emitter coerces the value to the annotation there as it does in a
         // function body, so the seed is targeted.
-        if (node is LetStatement { TypeAnnotation: not null } annotatedLet)
+        if (node is LetStatement { TypeAnnotation: { } letType } annotatedLet && SlotResolvesToAList(letType, ctx))
             RegisterTargetedFoldSeeds(annotatedLet.Value, ctx);
         switch (node)
         {
@@ -932,7 +946,7 @@ public static class NumericNarrowingAnalyzer
     /// <summary>
     /// An empty list literal in a position nothing types (#784): the value of
     /// an unannotated <c>let</c>, or the seed of a <c>fold</c> whose result no
-    /// slot targets. The emitter has no element type to write, and the host
+    /// list slot targets. The emitter has no element type to write, and the host
     /// would report CS0411 over code the author never wrote. Any other
     /// untargeted position declines: the emitter may still infer it from a
     /// sibling, and a wrong refusal there is non-overridable. The reason is
@@ -946,7 +960,7 @@ public static class NumericNarrowingAnalyzer
         var position = ctx.InferredLetValues.Contains(list)
             ? "the value of a `let` that states no type"
             : ctx.FoldSeeds.Contains(list) && !ctx.TargetedFoldSeeds.Contains(list)
-                ? "the seed of a `fold` whose result no declared type targets"
+                ? "the seed of a `fold` whose result no declared list type targets"
                 : null;
         if (position is null)
             return;

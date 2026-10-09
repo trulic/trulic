@@ -1579,6 +1579,21 @@ public static class ExpressionEmitter
             return converted;
         }
 
+        // An intrinsic call at an alias over a list takes the alias's base
+        // list as its slot (#1075, #784): `xs.map(x => 1)` at
+        // `type Items: List<Integer>` is then the `TrulicList<long>` the alias
+        // takes, not the `TrulicList<int>` the host infers alone. The binder
+        // types the call, so the branch above that needs no source type does
+        // not reach it.
+        if (targetType is not null
+            && _typeAnalysis is { } listAliasAnalysis
+            && listAliasAnalysis.BindType(targetType) is { } listAliasTarget
+            && listAliasAnalysis.ResolveBaseType(listAliasTarget) is { AliasHops: > 0 } listAlias
+            && EmitIntrinsicCallAtListSlot(value, listAlias.Base.Type) is { } atBaseList)
+        {
+            return atBaseList;
+        }
+
         // Legacy fallback for direct emitter tests that do not install the
         // module analysis used by the production pipeline.
         if (targetType is not null && AliasChain(targetType) is { Count: > 2 } chain)
@@ -3760,8 +3775,8 @@ public static class ExpressionEmitter
             parts[0] = $"({seedWidth})({parts[0]})";
         // A list seed is the accumulator, and the accumulator is the value the
         // fold gives its slot: the seed takes that slot through the list owner,
-        // as a list literal at a declared `List<T>` does (#784). An `if` or
-        // `match` seed routes each branch to the slot the same way.
+        // as a list literal at a declared `List<T>` does (#784). An `if`,
+        // `match` or `table` seed routes each result to the slot the same way.
         if (arguments.Count == 2
             && (IsListBuilder(arguments[0]) || arguments[0] is IfExpr or MatchExpr)
             && slots.ResultSlot is { } resultSlot
@@ -3769,6 +3784,11 @@ public static class ExpressionEmitter
         {
             parts[0] = seed;
         }
+        // A `table` seed takes the slot through the branch slot a `match` at
+        // an `Option` slot takes (EmitBranchesAtSlot): each row's result is
+        // coerced at it.
+        if (arguments.Count == 2 && arguments[0] is TableExpr tableSeed && slots.ResultSlot is { } tableSlot)
+            parts[0] = EmitTableAtSlot(tableSeed, tableSlot);
         return string.Join(", ", parts);
     }
 
@@ -4602,8 +4622,24 @@ public static class ExpressionEmitter
         || pattern is LiteralExpr
         || pattern is UnaryExpr { Operand: LiteralExpr };
 
+    /// <summary>A <c>table</c> whose every row result takes <paramref name="slot"/>.</summary>
+    private static string EmitTableAtSlot(TableExpr table, Analysis.BoundType slot)
+    {
+        _branchSlot = slot;
+        try
+        {
+            return EmitTable(table);
+        }
+        finally
+        {
+            _branchSlot = null;
+        }
+    }
+
     private static string EmitTable(TableExpr table)
     {
+        var slot = TakeBranchSlot();
+        Func<AstNode, string>? emitResult = slot is null ? null : body => EmitBranchValue(body, slot);
         // #42 branch instrumentation: one branch ID per table, outcome =
         // row index. Tables emit as switch expressions so we wrap each
         // row Result in WithBranch<T> (same shape as EmitMatch above).
@@ -4627,7 +4663,7 @@ public static class ExpressionEmitter
             var patternStr = patterns.Count == 1
                 ? patterns[0]
                 : $"({string.Join(", ", patterns)})";
-            var recordedResult = EmitRecordedOutcome(tableBranchId, rowIndex, row.Result);
+            var recordedResult = EmitRecordedOutcome(tableBranchId, rowIndex, row.Result, emitResult);
             sb.AppendLine($"            {patternStr} => {recordedResult},");
         }
         sb.Append("        }");

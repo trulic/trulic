@@ -22,10 +22,15 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class ValueSlotTypingE2ETests
 {
+    /// <summary>Every verify row the module writes runs and passes: the row
+    /// count is read off the source, so a row that disappears from the output
+    /// fails as a row that fails does.</summary>
     private static void AssertRowsPass(string source)
     {
         var rows = ListSlotElementGridTests.RunRows([source], withActual: true);
-        Assert.NotEmpty(rows);
+        var written = System.Text.RegularExpressions.Regex.Count(source, "^\\s*verify \"", System.Text.RegularExpressions.RegexOptions.Multiline);
+        Assert.True(written > 0, "the cell writes no verify row");
+        Assert.Equal(written, rows.Count);
         Assert.All(rows, row => Assert.EndsWith(": Pass", row, StringComparison.Ordinal));
     }
 
@@ -321,6 +326,16 @@ public class ValueSlotTypingE2ETests
               return xs.fold(if (keep) { [] } else { [0] }, acc => x => acc.add(x));
             }
 
+            pure Tabled(xs: List<Integer>, keep: Boolean): List<Integer>
+              verify "a seed under a table" { ([1], true) == [1] }
+              verify "the other row" { ([1], false) == [0, 1] }
+            {
+              return xs.fold(table (keep) {
+                (true) => []
+                (false) => [0]
+              }, acc => x => acc.add(x));
+            }
+
             pure Matched(xs: List<Integer>, keep: Boolean): List<Integer>
               verify "a seed under a match" { ([1], true) == [1] }
               verify "the other arm" { ([1], false) == [0, 1] }
@@ -349,8 +364,9 @@ public class ValueSlotTypingE2ETests
     /// each naming its position and the typed spelling.</summary>
     [Theory]
     [InlineData("let seed = [];\n  return xs.fold(seed, acc => x => acc.add(x)).length;", "the value of a `let` that states no type")]
-    [InlineData("let n = xs.fold([], acc => x => acc.add(x));\n  return n.length;", "the seed of a `fold` whose result no declared type targets")]
-    [InlineData("let n = xs.fold(if (xs.length > 0) { [] } else { [0] }, acc => x => acc.add(x));\n  return n.length;", "the seed of a `fold` whose result no declared type targets")]
+    [InlineData("let n = xs.fold([], acc => x => acc.add(x));\n  return n.length;", "the seed of a `fold` whose result no declared list type targets")]
+    [InlineData("let n = xs.fold(if (xs.length > 0) { [] } else { [0] }, acc => x => acc.add(x));\n  return n.length;", "the seed of a `fold` whose result no declared list type targets")]
+    [InlineData("return xs.fold([], acc => x => acc.add(x)).length;", "the seed of a `fold` whose result no declared list type targets")]
     public void AnEmptyListNothingTypes_IsRefused(string body, string position)
     {
         var source = $$"""
@@ -511,8 +527,8 @@ public class ValueSlotTypingE2ETests
     // ---------------------------------------------------------------- #1075
 
     /// <summary>A constant callback gives the slot's element: <c>Integer</c>,
-    /// <c>Int32</c> and <c>Decimal</c> returns, a <c>table</c> and a
-    /// <c>match</c> of literals. Where no slot reaches the callback — the
+    /// <c>Int32</c> and <c>Decimal</c> returns, an alias over a list, a
+    /// <c>table</c> and a <c>match</c> of literals. Where no slot reaches the callback — the
     /// receiver of another call, a nested <c>map</c> — it is emitted as
     /// written and the host infers <c>int</c>, which an <c>Int32</c> slot
     /// takes; the <c>Integer</c> half of that position is the probe
@@ -521,6 +537,8 @@ public class ValueSlotTypingE2ETests
     public void AConstantMapCallback_GivesTheSlotsElement() =>
         AssertRowsPass("""
             module Test.Callback
+
+            type Items: List<Integer>
 
             pure Ones(xs: List<Integer>): List<Integer>
               verify "an Integer slot" { ([6, 7]) == [1, 1] }
@@ -558,6 +576,12 @@ public class ValueSlotTypingE2ETests
                 6 => -1
                 _ => 1
               });
+            }
+
+            pure Aliased(xs: List<Integer>): Items
+              verify "an alias over a list" { ([6, 7]) == [1, 1] }
+            {
+              return xs.map(x => 1);
             }
 
             pure Reversed(xs: List<Integer>): List<Int32>
