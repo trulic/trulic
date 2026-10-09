@@ -2548,7 +2548,7 @@ public static class ExpressionEmitter
             "length" => $"{EmittedTypeNames.TrulicString}.Length({receiver})",
             "text" => $"{EmittedTypeNames.TrulicText}.Of({receiver})",
             _ when Analysis.IntrinsicMemberCalls.ZeroArgument(segment)
-                => TryEmitMemberIntrinsic($"{receiver}.{segment}", "", [], default)
+                => TryEmitMemberIntrinsic($"{receiver}.{segment}", static () => "", [], default)
                    ?? $"{receiver}.{CommonEmitter.EscapeCSharpIdentifier(segment)}",
             _ => DeclaredMember(receiver, segment),
         };
@@ -3378,14 +3378,19 @@ public static class ExpressionEmitter
         }
         // The member is the last segment of the emitted target, the text the
         // suffix rules below match on.
-        var args = IntrinsicReceiverOf(call.Target) is { } argumentReceiver
+        // Emitted once, and only by the route that writes them: a `fold`
+        // lowers its arguments through EmitAggregateArgs, and emitting them
+        // here as well would allocate a second set of branch ids for a seed
+        // the output never carries.
+        string? emittedArgs = null;
+        string Args() => emittedArgs ??= IntrinsicReceiverOf(call.Target) is { } argumentReceiver
             ? EmitMemberArguments(argumentReceiver, target[(target.LastIndexOf('.') + 1)..], call.Arguments, slots)
             : string.Join(", ", call.Arguments.Select(Emit));
 
         if (TypedIntrinsicName(call.Target) is { } typed && !LoweredBeforeTheirSignature.Contains(typed))
-            return EmitDeclaredCall(call, target, args);
+            return EmitDeclaredCall(call, target, Args());
 
-        if (TryEmitMemberIntrinsic(target, args, call.Arguments, slots) is { } memberIntrinsic)
+        if (TryEmitMemberIntrinsic(target, Args, call.Arguments, slots) is { } memberIntrinsic)
             return memberIntrinsic;
 
         // A `contextual` callee carries one required parameter per declared
@@ -3393,7 +3398,7 @@ public static class ExpressionEmitter
         // same name. The manifest emitter has threaded these since capabilities
         // existed; an ordinary body call did not, so the two call paths
         // disagreed about the same signature (#655).
-        return EmitDeclaredCall(call, target, args);
+        return EmitDeclaredCall(call, target, Args());
     }
 
     /// <summary>
@@ -3410,7 +3415,7 @@ public static class ExpressionEmitter
     /// </summary>
     private static string? TryEmitMemberIntrinsic(
         string target,
-        string args,
+        Func<string> emitArgs,
         IReadOnlyList<AstNode> arguments,
         IntrinsicCallSlots slots)
     {
@@ -3419,6 +3424,9 @@ public static class ExpressionEmitter
             if (!target.EndsWith(lowering.Suffix)) continue;
             var obj = CallbackReceiver(
                 lowering, target.Substring(0, target.Length - lowering.Suffix.Length));
+            // An `Aggregate` writes its arguments through EmitAggregateArgs
+            // alone, so they are not emitted here.
+            var args = lowering is { Route: MemberLoweringRoute.Scalar, HostMember: ".Aggregate" } ? "" : emitArgs();
             switch (lowering.Route)
             {
                 case MemberLoweringRoute.Native:
@@ -3505,9 +3513,8 @@ public static class ExpressionEmitter
         if (operation.Signature is null)
         {
             var target = value + "." + operation.Name;
-            var emittedArguments = EmitMemberArguments(receiver, operation.Name, arguments, slots);
             return TryEmitMemberIntrinsic(
-                       target, emittedArguments, arguments,
+                       target, () => EmitMemberArguments(receiver, operation.Name, arguments, slots), arguments,
                        slots)
                 ?? throw new InvalidOperationException("Unknown collection operation.");
         }
@@ -3569,15 +3576,19 @@ public static class ExpressionEmitter
         return $"{CommonEmitter.EscapeCSharpIdentifier(callback.Parameter)} => ({width})({Emit(body)})";
     }
 
-    /// <summary>The C# width of a list slot's element where that element is
-    /// a built-in numeric scalar, else null.</summary>
+    /// <summary>The C# type of a list slot's element where that element is
+    /// a whole number or a decimal, <c>Byte</c> included, through any alias
+    /// over one; else null. The element is rendered as bound — an alias keeps
+    /// its own name — so the callback's value is the list's element exactly,
+    /// which is what the host's <c>TrulicList&lt;T&gt;</c> needs.</summary>
     private static string? ListElementWidth(Analysis.BoundType? slot) =>
         slot is not null
         && _typeAnalysis is { } analysis
         && analysis.ResolveBaseType(slot)?.Base is
             { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "List" }, TypeArguments: [{ } element] }
-        && analysis.ResolveBaseType(element)?.Base.Identity is Analysis.BoundTypeIdentity.BuiltIn scalar
-            ? FoldWidth(scalar.Name)
+        && analysis.ResolveBaseType(element)?.Base.Identity is Analysis.BoundTypeIdentity.BuiltIn { Name: var scalar }
+        && (Analysis.ScalarSlotFit.IsNumeric(scalar) || scalar == "Byte")
+            ? CommonEmitter.ResolveBoundType(element, BoundTypeNamespace)
             : null;
 
     /// <summary>A value whose every leaf is an integer literal, negated or
@@ -3764,33 +3775,39 @@ public static class ExpressionEmitter
     /// </summary>
     private static string EmitAggregateArgs(IReadOnlyList<AstNode> arguments, IntrinsicCallSlots slots)
     {
+        // Each argument is emitted exactly once: the seed's emitter is chosen
+        // before anything is written, because every emission of a branchy
+        // seed allocates branch ids the output must carry.
         var parts = new string[arguments.Count];
         for (var i = 0; i < arguments.Count; i++)
         {
             parts[i] = i == arguments.Count - 1 && arguments[i] is LambdaExpr lam
                 ? EmitUncurriedBinaryLambda(lam)
-                : Emit(arguments[i]);
+                : i == 0 && arguments.Count == 2 && slots.ResultSlot is { } resultSlot
+                   && EmitSeedAtListSlot(arguments[0], resultSlot) is { } seed
+                    ? seed
+                    : Emit(arguments[i]);
         }
         if (slots.FoldSeedWidth is { } seedWidth && arguments.Count == 2 && IsIntegerLiteralShaped(arguments[0]))
             parts[0] = $"({seedWidth})({parts[0]})";
-        // A list seed is the accumulator, and the accumulator is the value the
-        // fold gives its slot: the seed takes that slot through the list owner,
-        // as a list literal at a declared `List<T>` does (#784). An `if`,
-        // `match` or `table` seed routes each result to the slot the same way.
-        if (arguments.Count == 2
-            && (IsListBuilder(arguments[0]) || arguments[0] is IfExpr or MatchExpr)
-            && slots.ResultSlot is { } resultSlot
-            && EmitListAtSlot(arguments[0], resultSlot) is { } seed)
-        {
-            parts[0] = seed;
-        }
-        // A `table` seed takes the slot through the branch slot a `match` at
-        // an `Option` slot takes (EmitBranchesAtSlot): each row's result is
-        // coerced at it.
-        if (arguments.Count == 2 && arguments[0] is TableExpr tableSeed && slots.ResultSlot is { } tableSlot)
-            parts[0] = EmitTableAtSlot(tableSeed, tableSlot);
         return string.Join(", ", parts);
     }
+
+    /// <summary>
+    /// A list seed is the accumulator, and the accumulator is the value the
+    /// fold gives its slot: the seed takes that slot through the list owner,
+    /// as a list literal at a declared <c>List&lt;T&gt;</c> does (#784). An
+    /// <c>if</c> or <c>match</c> seed routes each branch to the slot the same
+    /// way, and a <c>table</c> seed takes the slot through the branch slot a
+    /// <c>match</c> at an <c>Option</c> slot takes (EmitBranchesAtSlot). Null
+    /// for any other seed.
+    /// </summary>
+    private static string? EmitSeedAtListSlot(AstNode seed, Analysis.BoundType slot) =>
+        seed is TableExpr table
+            ? EmitTableAtSlot(table, slot)
+            : IsListBuilder(seed) || seed is IfExpr or MatchExpr
+                ? EmitListAtSlot(seed, slot)
+                : null;
 
     private static string EmitUncurriedBinaryLambda(LambdaExpr lambda)
     {
@@ -3854,7 +3871,7 @@ public static class ExpressionEmitter
         if (Analysis.IntrinsicCallSignatures.Named(ma.MemberName).Count > 0
             && !LoweredBeforeTheirSignature.Contains(ma.MemberName))
             return target;
-        return TryEmitMemberIntrinsic(target, "", [], default) ?? target;
+        return TryEmitMemberIntrinsic(target, static () => "", [], default) ?? target;
     }
 
     /// <summary>

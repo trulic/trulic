@@ -527,8 +527,8 @@ public class ValueSlotTypingE2ETests
     // ---------------------------------------------------------------- #1075
 
     /// <summary>A constant callback gives the slot's element: <c>Integer</c>,
-    /// <c>Int32</c> and <c>Decimal</c> returns, an alias over a list, a
-    /// <c>table</c> and a <c>match</c> of literals. Where no slot reaches the callback — the
+    /// <c>Int32</c>, <c>Byte</c> and <c>Decimal</c> returns, an alias over a
+    /// list, an alias element, a <c>table</c> and a <c>match</c> of literals. Where no slot reaches the callback — the
     /// receiver of another call, a nested <c>map</c> — it is emitted as
     /// written and the host infers <c>int</c>, which an <c>Int32</c> slot
     /// takes; the <c>Integer</c> half of that position is the probe
@@ -539,6 +539,7 @@ public class ValueSlotTypingE2ETests
             module Test.Callback
 
             type Items: List<Integer>
+            type Count: Int32
 
             pure Ones(xs: List<Integer>): List<Integer>
               verify "an Integer slot" { ([6, 7]) == [1, 1] }
@@ -580,6 +581,18 @@ public class ValueSlotTypingE2ETests
 
             pure Aliased(xs: List<Integer>): Items
               verify "an alias over a list" { ([6, 7]) == [1, 1] }
+            {
+              return xs.map(x => 1);
+            }
+
+            pure Bytes(xs: List<Integer>): List<Byte>
+              verify "a Byte slot" { ([6, 7]) == [1, 1] }
+            {
+              return xs.map(x => 1);
+            }
+
+            pure Counts(xs: List<Integer>): List<Count>
+              verify "an alias element" { ([6, 7]) == [1, 1] }
             {
               return xs.map(x => 1);
             }

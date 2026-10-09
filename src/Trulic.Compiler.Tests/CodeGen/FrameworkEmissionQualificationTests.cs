@@ -57,6 +57,7 @@ public class FrameworkEmissionQualificationTests
         new("ExpressionEmitter.cs", "FoldWidth", "Int64", 1),
         new("ExpressionEmitter.cs", "IntrinsicConstructors", "List", 1),
         new("ExpressionEmitter.cs", "IsListRepeat", "List", 1),
+        new("ExpressionEmitter.cs", "ListElementWidth", "Byte", 1),
         new("ExpressionEmitter.cs", "ListElementWidth", "List", 1),
         new("ExpressionEmitter.cs", "SignedMinimumOf", "Int32", 1),
         new("ExpressionEmitter.cs", "StageConstructExpectation", "List", 1),
