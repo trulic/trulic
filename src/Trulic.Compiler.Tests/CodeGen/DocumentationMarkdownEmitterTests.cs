@@ -664,6 +664,122 @@ public class DocumentationMarkdownEmitterTests
         Assert.Contains("**Demo.Tr** — transition on `Order` — `Activate: Draft -> Active`", md);
     }
 
+    [Fact]
+    public void EmitRequirements_NamesTheOwnerOfEveryVerifyHeaderAnchor()
+    {
+        var modules = ParseModules("""
+            module Demo.V
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                }
+
+                verify "activates" fulfills("REQ-7") {
+                  Activate(Order.Draft) == Order.Draft with { Status: Status.Active }
+                }
+              }
+            }
+
+            pure Double(n: Integer): Integer
+              verify "Basic" fulfills("REQ-7") {
+                (2) == 4
+              }
+            {
+              return n + n;
+            }
+
+            projection Count handles OrderEvent {
+              init {
+                Total: 0
+              }
+
+              when Placed(evt) {
+                return state with { Total: state.Total + 1 };
+              }
+
+              verify "counts" fulfills("REQ-7") {
+                [OrderEvent.Placed { Id: 1 }] is { Total: 1 }
+              }
+            }
+            """);
+
+        // Anchors sort by (module, kind, function, verify name): the two
+        // function-less verifications come first, by their block name.
+        var md = DocumentationMarkdownEmitter.EmitRequirements(modules);
+        Assert.NotNull(md);
+        var section = md[md.IndexOf("## REQ-7", StringComparison.Ordinal)..];
+        Assert.Equal(
+            """
+            ## REQ-7
+
+            - **Demo.V** — verification on `Order` / verify `activates`
+            - **Demo.V** — verification on `Count` / verify `counts`
+            - **Demo.V** — verification `Double` / verify `Basic`
+
+
+            """,
+            section);
+    }
+
+    [Fact]
+    public void VerifyHeaderFulfills_RendersOnEveryVerificationSite()
+    {
+        var md = EmitMarkdown("""
+            module Test.VerifyFulfills
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                }
+
+                verify "activates" fulfills("JIRA-42") {
+                  Activate(Order.Draft) == Order.Draft with { Status: Status.Active }
+                }
+              }
+            }
+
+            pure Double(n: Integer): Integer
+              verify "Basic" fulfills("SPEC-104-B", "GH-123") {
+                (2) == 4
+              }
+            {
+              return n + n;
+            }
+
+            projection Count handles OrderEvent {
+              init {
+                Total: 0
+              }
+
+              when Placed(evt) {
+                return state with { Total: state.Total + 1 };
+              }
+
+              verify "counts" fulfills("REQ-9") {
+                [OrderEvent.Placed { Id: 1 }] is { Total: 1 }
+              }
+            }
+            """);
+        Assert.Contains("- **Basic** — fulfills `SPEC-104-B`, `GH-123`\n", md);
+        Assert.Contains("- **activates** — fulfills `JIRA-42`\n", md);
+        Assert.Contains("- **counts** — fulfills `REQ-9`\n", md);
+    }
+
     // =========================================================================
     // EmitTagGovernance — repo-wide Tag Governance page
     // =========================================================================

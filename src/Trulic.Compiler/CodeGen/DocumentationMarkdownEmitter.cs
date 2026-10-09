@@ -30,7 +30,8 @@ public static class DocumentationMarkdownEmitter
         sb.Append("# Requirements Coverage\n\n");
         sb.Append("Every `fulfills(\"<id>\")` annotation in the repo, grouped by ");
         sb.Append("reference id (e.g. `REQ-*`, `SPEC-*`, `GH-*`, `JIRA-*`). ");
-        sb.Append("Anchors point at the fulfilling function, verification, ");
+        sb.Append("Anchors point at the fulfilling function, verification ");
+        sb.Append("(on a function, a transitions block, or a projection), ");
         sb.Append("proof, conjecture, or transition arrow.\n\n");
 
         foreach (var req in requirements)
@@ -45,7 +46,12 @@ public static class DocumentationMarkdownEmitter
                         sb.Append(" `").Append(anchor.Function).Append('`');
                         break;
                     case "verification":
-                        sb.Append(" `").Append(anchor.Function).Append('`');
+                        if (anchor.Function.Length > 0)
+                            sb.Append(" `").Append(anchor.Function).Append('`');
+                        else if (anchor.Shape is not null)
+                            sb.Append(" on `").Append(anchor.Shape).Append('`');
+                        else if (anchor.Projection is not null)
+                            sb.Append(" on `").Append(anchor.Projection).Append('`');
                         if (anchor.Verification is not null)
                             sb.Append(" / verify `").Append(anchor.Verification).Append('`');
                         break;
@@ -924,6 +930,9 @@ public static class DocumentationMarkdownEmitter
                     if (v.Doc is not null)
                         sb.Append(" — ").Append(EscapePipe(SummarizeDoc(v.Doc)));
                     AppendStatus(sb, verificationStatus, TargetOf(moduleName, p.Name), DocVerificationStatus.Verify, v.Location);
+                    if (v.Fulfills.Count > 0)
+                        sb.Append(" — fulfills ")
+                          .Append(string.Join(", ", v.Fulfills.Select(f => $"`{f}`")));
                     sb.Append('\n');
                     foreach (var assertion in v.Assertions)
                         sb.Append("  - ").Append(FormatVerifyAssertion(assertion)).Append('\n');

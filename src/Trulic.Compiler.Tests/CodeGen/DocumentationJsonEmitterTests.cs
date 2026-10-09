@@ -2259,20 +2259,17 @@ public class DocumentationJsonEmitterTests
     [Fact]
     public void Requirements_AggregatesFulfilsAcrossModulesAndKinds()
     {
-        // REQ-7 is fulfilled by a function in module A and by a
-        // transition arrow in module B. The view should surface one
-        // entry listing both sites, sorted deterministically by
-        // (module, kind). (Verification-kind anchors would exercise a
-        // per-verify `fulfills` clause, but the parser currently leaves
-        // that AST slot empty — it's reserved for a future syntax
-        // extension, so we don't assert on it here.)
+        // REQ-7 is fulfilled by a function and its verify block in module
+        // A, and by a transition arrow, a transitions-block verify and a
+        // projection verify in module B. The view surfaces one entry that
+        // lists every site, sorted by (module, kind, owner).
         var json = EmitJson(
             """
             module Demo.A
 
             pure Double(n: Integer): Integer
               fulfills("REQ-7")
-              verify "Basic" {
+              verify "Basic" fulfills("REQ-7") {
                 (2) == 4
               }
             {
@@ -2293,6 +2290,24 @@ public class DocumentationJsonEmitterTests
                 Activate() {
                   Draft => Active fulfills("REQ-7")
                 }
+
+                verify "activates" fulfills("REQ-7") {
+                  Activate(Order.Draft) == Order.Draft with { Status: Status.Active }
+                }
+              }
+            }
+
+            projection Count handles OrderEvent {
+              init {
+                Total: 0
+              }
+
+              when Placed(evt) {
+                return state with { Total: state.Total + 1 };
+              }
+
+              verify "counts" fulfills("REQ-7") {
+                [OrderEvent.Placed { Id: 1 }] is { Total: 1 }
               }
             }
             """);
@@ -2303,16 +2318,95 @@ public class DocumentationJsonEmitterTests
         var req = reqs[0];
         Assert.Equal("REQ-7", req.GetProperty("id").GetString());
         var sites = req.GetProperty("fulfilledBy");
-        Assert.Equal(2, sites.GetArrayLength());
+        Assert.Equal(5, sites.GetArrayLength());
 
         Assert.Equal("Demo.A", sites[0].GetProperty("module").GetString());
         Assert.Equal("function", sites[0].GetProperty("kind").GetString());
         Assert.Equal("Double", sites[0].GetProperty("function").GetString());
 
-        Assert.Equal("Demo.B", sites[1].GetProperty("module").GetString());
-        Assert.Equal("transition", sites[1].GetProperty("kind").GetString());
-        Assert.Equal("Order", sites[1].GetProperty("shape").GetString());
-        Assert.Equal("Activate: Draft -> Active", sites[1].GetProperty("transition").GetString());
+        Assert.Equal("Demo.A", sites[1].GetProperty("module").GetString());
+        Assert.Equal("verification", sites[1].GetProperty("kind").GetString());
+        Assert.Equal("Double", sites[1].GetProperty("function").GetString());
+        Assert.Equal("Basic", sites[1].GetProperty("verification").GetString());
+
+        Assert.Equal("Demo.B", sites[2].GetProperty("module").GetString());
+        Assert.Equal("transition", sites[2].GetProperty("kind").GetString());
+        Assert.Equal("Order", sites[2].GetProperty("shape").GetString());
+        Assert.Equal("Activate: Draft -> Active", sites[2].GetProperty("transition").GetString());
+
+        // The two owner-less verifications sort by block name; each names
+        // exactly one owner.
+        Assert.Equal("Demo.B", sites[3].GetProperty("module").GetString());
+        Assert.Equal("verification", sites[3].GetProperty("kind").GetString());
+        Assert.Equal("activates", sites[3].GetProperty("verification").GetString());
+        Assert.Equal("Order", sites[3].GetProperty("shape").GetString());
+        Assert.False(sites[3].TryGetProperty("function", out _));
+        Assert.False(sites[3].TryGetProperty("projection", out _));
+
+        Assert.Equal("Demo.B", sites[4].GetProperty("module").GetString());
+        Assert.Equal("verification", sites[4].GetProperty("kind").GetString());
+        Assert.Equal("counts", sites[4].GetProperty("verification").GetString());
+        Assert.Equal("Count", sites[4].GetProperty("projection").GetString());
+        Assert.False(sites[4].TryGetProperty("function", out _));
+        Assert.False(sites[4].TryGetProperty("shape", out _));
+    }
+
+    [Fact]
+    public void VerifyHeaderFulfills_AppearsOnEveryVerificationSite()
+    {
+        var json = EmitJson("""
+            module Test.VerifyFulfills
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                }
+
+                verify "activates" fulfills("JIRA-42") {
+                  Activate(Order.Draft) == Order.Draft with { Status: Status.Active }
+                }
+              }
+            }
+
+            pure Double(n: Integer): Integer
+              verify "Basic" fulfills("SPEC-104-B", "GH-123") {
+                (2) == 4
+              }
+            {
+              return n + n;
+            }
+
+            projection Count handles OrderEvent {
+              init {
+                Total: 0
+              }
+
+              when Placed(evt) {
+                return state with { Total: state.Total + 1 };
+              }
+
+              verify "counts" fulfills("REQ-9") {
+                [OrderEvent.Placed { Id: 1 }] is { Total: 1 }
+              }
+            }
+            """);
+        var module = ParseJson(json).RootElement.GetProperty("modules")[0];
+
+        var function = module.GetProperty("functions")[0].GetProperty("verifications")[0];
+        Assert.Equal(["SPEC-104-B", "GH-123"], function.GetProperty("fulfills").EnumerateArray().Select(e => e.GetString()));
+
+        var shape = module.GetProperty("shapes")[0].GetProperty("transitionGraph").GetProperty("verifications")[0];
+        Assert.Equal(["JIRA-42"], shape.GetProperty("fulfills").EnumerateArray().Select(e => e.GetString()));
+
+        var projection = module.GetProperty("projections")[0].GetProperty("verifications")[0];
+        Assert.Equal(["REQ-9"], projection.GetProperty("fulfills").EnumerateArray().Select(e => e.GetString()));
     }
 
     [Fact]

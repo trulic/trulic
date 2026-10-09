@@ -829,6 +829,29 @@ public class SymbolGraphTests
         Assert.Equal(4, spec2[0].Span.Line);
     }
 
+    [Fact]
+    public void References_FulfillsId_OnAVerifyHeader_ResolvesToTheReference()
+    {
+        var graph = BuildGraph(("file:///verify-specs.trulic", """
+            module Refs.VerifySpecs
+
+            pure Double(x: Integer): Integer
+              verify "doubles" fulfills("SPEC-001", "SPEC-002") {
+                (2) == 4
+              }
+            {
+              return x * 2;
+            }
+            """));
+
+        var spec1 = Assert.Single(graph.GetReferences(new SymbolKey(SymbolKind.FulfillsId, "", "", "SPEC-001")));
+        var spec2 = Assert.Single(graph.GetReferences(new SymbolKey(SymbolKind.FulfillsId, "", "", "SPEC-002")));
+        Assert.Equal(UsageKind.Fulfills, spec1.Usage);
+        Assert.Equal(4, spec1.Span.Line);
+        Assert.Equal(4, spec2.Span.Line);
+        Assert.True(spec2.Span.Column > spec1.Span.Column);
+    }
+
     // -------------------------------------------------------------------------
     // References: locals (parameters, let bindings)
     // -------------------------------------------------------------------------

@@ -1616,8 +1616,7 @@ public sealed partial class Parser
         var loc = Loc;
         Advance(); // verify
 
-        var name = ExpectVerifyName();
-        Expect(TokenKind.LBrace, "to open the verify block");
+        var (name, fulfills) = ParseVerifyHeader();
         SkipNewlines();
 
         var assertions = new List<VerifyAssertion>();
@@ -1631,7 +1630,21 @@ public sealed partial class Parser
 
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, "to close the verify block");
-        return Spanned(new VerifyBlock(name, assertions, Array.Empty<string>(), loc) { Doc = doc });
+        return Spanned(new VerifyBlock(name, assertions, fulfills, loc) { Doc = doc });
+    }
+
+    /// <summary>
+    /// The header every verify site shares: the required name, an optional
+    /// <c>fulfills(...)</c> list, and the opening brace (§6.8).
+    /// </summary>
+    private (string Name, IReadOnlyList<string> Fulfills) ParseVerifyHeader()
+    {
+        var name = ExpectVerifyName();
+        var fulfills = Kind == TokenKind.Fulfills
+            ? ParseFulfillsClause()
+            : (IReadOnlyList<string>)Array.Empty<string>();
+        Expect(TokenKind.LBrace, "to open the verify block");
+        return (name, fulfills);
     }
 
     private string ExpectVerifyName() =>
@@ -2352,8 +2365,7 @@ public sealed partial class Parser
         var loc = Loc;
         Advance(); // verify
 
-        var name = ExpectVerifyName();
-        Expect(TokenKind.LBrace, "to open the verify block");
+        var (name, fulfills) = ParseVerifyHeader();
         SkipNewlines();
 
         var assertions = new List<VerifyAssertion>();
@@ -2367,7 +2379,7 @@ public sealed partial class Parser
 
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, "to close the verify block");
-        return Spanned(new VerifyBlock(name, assertions, Array.Empty<string>(), loc) { Doc = doc });
+        return Spanned(new VerifyBlock(name, assertions, fulfills, loc) { Doc = doc });
     }
 
     private VerifyAssertion ParseTransitionVerifyAssertion()
@@ -2397,8 +2409,7 @@ public sealed partial class Parser
         var loc = Loc;
         Advance(); // verify
 
-        var name = ExpectVerifyName();
-        Expect(TokenKind.LBrace, "to open the verify block");
+        var (name, fulfills) = ParseVerifyHeader();
         SkipNewlines();
 
         var assertions = new List<VerifyAssertion>();
@@ -2412,7 +2423,7 @@ public sealed partial class Parser
 
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, "to close the verify block");
-        return Spanned(new VerifyBlock(name, assertions, Array.Empty<string>(), loc) { Doc = doc });
+        return Spanned(new VerifyBlock(name, assertions, fulfills, loc) { Doc = doc });
     }
 
     private VerifyAssertion ParseProjectionVerifyAssertion(ProjectionVerifyContext context)

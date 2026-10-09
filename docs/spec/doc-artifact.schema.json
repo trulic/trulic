@@ -582,7 +582,8 @@
                 "type": "array",
                 "items": { "$ref": "#/$defs/verifyAssertion" },
                 "description": "Each assertion folds the input event list through the projection from its initial state and asserts on the result."
-              }
+              },
+              "fulfills": { "type": "array", "items": { "type": "string" } }
             }
           },
           "description": "Verify blocks declared inside the projection. Each block fixes the expected state for one or more event sequences and is also discharged as a generated xUnit test."
@@ -637,12 +638,13 @@
       "properties": {
         "module": { "type": "string", "description": "Module containing the fulfilling site." },
         "kind": { "type": "string", "enum": ["function", "verification", "proof", "conjecture", "transition", "moduleVc"], "description": "Which annotation-bearing AST node surfaced this requirement. `moduleVc` covers whole-module verification conditions synthesized per ADR-0003 / #201." },
-        "function": { "type": "string", "description": "Function name. Present for `function`, `verification`, `proof`, and `conjecture` kinds; absent for `transition` (which lives on a shape/entity instead)." },
-        "verification": { "type": "string", "description": "Verify-block name. Present only when `kind` is `verification`." },
+        "function": { "type": "string", "description": "Function name. Present for `function`, `proof`, and `conjecture` kinds and for a `verification` on a function; absent for `transition` and for a `verification` in a transitions block or a projection." },
+        "verification": { "type": "string", "description": "Verify-block name. Present only when `kind` is `verification`. Exactly one of `function`, `shape`, or `projection` names the block's owner." },
         "proof": { "type": "string", "description": "Proof-block name. Present only when `kind` is `proof`." },
         "conjecture": { "type": "string", "description": "Conjecture-block name. Present only when `kind` is `conjecture`." },
-        "shape": { "type": "string", "description": "Shape or entity name. Present only when `kind` is `transition`." },
+        "shape": { "type": "string", "description": "Shape or entity name. Present when `kind` is `transition`, or when `kind` is `verification` and the block sits in that shape's or entity's transitions block." },
         "transition": { "type": "string", "description": "Transition label in the form `<transition-name>: <source> -> <target>`. Present only when `kind` is `transition`." },
+        "projection": { "type": "string", "description": "Projection name. Present only when `kind` is `verification` and the block sits in that projection." },
         "moduleVcClaim": { "type": "string", "enum": ["rejectionCompleteness", "invariantPreservation", "checkSatisfiability", "matchExhaustivenessUnderGuards", "decisionTableCoverage", "decisionTableReachability"], "description": "Module-VC claim family. Present only when `kind` is `moduleVc`. Mirrors the `Claim` field on the runtime `VerificationResult` record (ADR-0003)." }
       }
     },

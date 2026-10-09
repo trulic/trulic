@@ -164,11 +164,11 @@ stateDiagram-v2
 
 Returns whether an order can still be cancelled.
 
-**Fulfills:** `SPEC-CANCEL-001`
+**Fulfills:** `SPEC-CANCEL-001`, `SPEC-CANCEL-002`
 
 **Verified behaviors:**
 
-- **Draft and Confirmed are cancellable**
+- **Draft and Confirmed are cancellable** — fulfills `SPEC-CANCEL-002`
   - `OrderStatus.Draft` == true
   - `OrderStatus.Paid` == false
 
@@ -210,6 +210,6 @@ Total: 0
 
 **Verified behaviors:**
 
-- **counts placements**
+- **counts placements** — fulfills `SPEC-COUNT-001`
   - `[OrderEvent.OrderPlaced { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }]` is { Total: 1 }
 
