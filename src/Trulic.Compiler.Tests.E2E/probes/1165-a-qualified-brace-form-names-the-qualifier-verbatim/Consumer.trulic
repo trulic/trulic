@@ -9,8 +9,8 @@ import Test.LibV as V { Crate }
 // Roslyn reports CS0246. The full module path is the one qualifier that
 // survives, because it is also the emitted namespace.
 //
-// Recorded here rather than filed: the same brace-form resolution is #763's,
-// and this is a second face of it.
+// The same brace-form resolution split is tracked in #1165; this is one of its
+// faces.
 
 pure Make(n: Integer): Crate
   verify "makes" {

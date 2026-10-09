@@ -1027,8 +1027,8 @@ describe("P13 — the proof and conjecture header contract", () => {
 });
 
 describe("P14 — the verify header contract", () => {
-  // `DocBuilder.BuildVerifyBlock` writes `verify "<label>" {` on one line, and
-  // the label is not optional: `Parser.ExpectVerifyName` calls
+  // `DocBuilder.BuildVerifyBlock` writes `verify "<label>" [fulfills(...)] {` on
+  // one line, and the label is not optional: `Parser.ParseVerifyHeader` calls
   // `Expect(TokenKind.StringLiteral)`. Both verify rules scope that shape.
   const STANDALONE = ['verify "counts the rows" {', "  (1) == 1", "}"].join("\n");
   const ATTACHED = [

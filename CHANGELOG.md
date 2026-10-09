@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A `verify` header takes a `fulfills` clause (#978, #977).** `verify "Heavy Surcharge" fulfills("SPEC-104-B", "GH-123") {` parses on a function, in a transitions block and in a projection, as §6.8 documents and as `proof` already did; the parser answered `TRULIC1001` before. The formatter writes the list back, the doc artifact carries it on every verification, and the Requirements Coverage view anchors a transitions-block or projection verify by its owner. A type-alias verify still refuses the clause at analysis.
 - **First-class aggregates `sum`, `count`, `min` and `max` (#750).** The four
   most common rule operations no longer need a seed and a curried `fold`:
   `entries.sum(e => e.Spent)`, `entries.count(e => e.Spent > 1.0)`,

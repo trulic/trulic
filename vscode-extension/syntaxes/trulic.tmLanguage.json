@@ -493,7 +493,7 @@
       ]
     },
     "verify": {
-      "comment": "The rule scopes a verify header on one line: the keyword, a required escape-aware label, an optional `fulfills(...)` list, and the opening brace — `DocBuilder.BuildVerifyBlock` writes the label and the brace, and `docs/language-reference.md` attaches the list. Every other layout — a header over two lines, a block with no label — falls to `#keywords` and the LSP's semantic tokens.",
+      "comment": "The rule scopes a verify header on one line: the keyword, a required escape-aware label, an optional `fulfills(...)` list, and the opening brace — `DocBuilder.BuildVerifyBlock` writes the label, the list and the brace, and `Parser.ParseVerifyHeader` reads them. Every other layout — a header over two lines, a block with no label — falls to `#keywords` and the LSP's semantic tokens.",
       "name": "meta.verify.trulic",
       "begin": "(?m)^\\s*(verify)\\b\\s+(\"(?:[^\"\\\\]|\\\\.)*\")(?:\\s+(fulfills\\s*\\(\\s*\"(?:[^\"\\\\]|\\\\.)*\"(?:\\s*,\\s*\"(?:[^\"\\\\]|\\\\.)*\")*\\s*\\)))?\\s*(\\{)",
       "beginCaptures": {

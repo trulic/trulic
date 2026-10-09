@@ -35,6 +35,26 @@ public class AliasVerifyAnalysisTests
     }
 
     [Fact]
+    public void AliasVerifyHeaderWithFulfills_IsRefusedAtAnalysis()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.AliasVerifyAnalysis
+
+            error BoundaryError { NotPositive }
+            type Positive: Integer
+              check value > 0 rejects BoundaryError.NotPositive
+              verify "boundary" fulfills("SPEC-1") { (1) == 1 }
+            """);
+
+        var error = Assert.Single(SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+
+        Assert.Equal(DiagnosticCodes.TypeMismatch, error.Code);
+        Assert.Equal("Type-alias verify block 'boundary' cannot declare `fulfills` targets.", error.Message);
+        Assert.Equal((6, 3), (error.Location.Line, error.Location.Column));
+    }
+
+    [Fact]
     public void ValidAliasRows_AreAccepted()
     {
         var module = TrulicParser.Parse("""

@@ -117,7 +117,7 @@ entity Order : Billable {
       Paid => Draft because "Payment cannot be undone"
     }
 
-    verify "lifecycle" {
+    verify "lifecycle" fulfills("SPEC-LIFE-001") {
       Confirm(Order.Draft) is { Status: OrderStatus.Confirmed }
     }
   }
@@ -137,7 +137,7 @@ entity Order : Billable {
 /// Returns whether an order can still be cancelled.
 pure CanCancel(status: OrderStatus): Boolean
   fulfills("SPEC-CANCEL-001")
-  verify "Draft and Confirmed are cancellable" {
+  verify "Draft and Confirmed are cancellable" fulfills("SPEC-CANCEL-002") {
     (OrderStatus.Draft) == true
     (OrderStatus.Paid) == false
   }
@@ -206,7 +206,7 @@ projection OrderCount handles OrderEvent {
     return state with { Total: state.Total + 1 };
   }
 
-  verify "counts placements" {
+  verify "counts placements" fulfills("SPEC-COUNT-001") {
     [ OrderEvent.OrderPlaced { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" } ] is { Total: 1 }
   }
 }
