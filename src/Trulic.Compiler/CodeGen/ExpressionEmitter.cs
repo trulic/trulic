@@ -3547,9 +3547,17 @@ public static class ExpressionEmitter
             && ElementArgumentSlot(receiver, member, index) is { } slot
             && EmitListAtSlot(argument, slot) is { } list
                 ? list
-                : member == "map" && EmitConstantCallback(argument, slots.ResultSlot) is { } callback
+                : GivesEveryElement(member, index) && EmitConstantCallback(argument, slots.ResultSlot) is { } callback
                     ? callback
                     : Emit(argument)));
+
+    /// <summary>Whether argument <paramref name="index"/> of <paramref name="member"/>
+    /// is the callback that gives every element of the list the call returns,
+    /// as the intrinsic contract states it (<c>LambdaList</c>): <c>map</c>.</summary>
+    private static bool GivesEveryElement(string member, int index) =>
+        Analysis.IntrinsicCallSignatures.CollectionOperation(member) is
+            { ResultKind: Analysis.CollectionResultKind.LambdaList, ResultArgumentIndex: var callback }
+        && callback == index;
 
     /// <summary>
     /// A <c>map</c> callback whose body is a whole-number constant, at the

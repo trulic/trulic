@@ -15,6 +15,17 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// </summary>
 internal static class ResultFlow
 {
+    /// <summary>Whether a value branches: its result is one of several
+    /// leaves rather than the value itself, through the <c>ExprStatement</c>
+    /// an arm body is stored in. A consumer that types a value by its slot
+    /// asks this and then types each of <see cref="Leaves"/>.</summary>
+    public static bool Branches(AstNode value) => value switch
+    {
+        ExprStatement statement => Branches(statement.Expression),
+        IfExpr or MatchExpr or TableExpr or Block => true,
+        _ => false,
+    };
+
     /// <summary>
     /// Every leaf a value's result flows from: each branch of an <c>if</c>,
     /// each arm body of a <c>match</c>, each row result of a <c>table</c>, the

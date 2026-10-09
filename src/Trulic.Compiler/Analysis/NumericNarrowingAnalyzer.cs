@@ -597,6 +597,16 @@ public static class NumericNarrowingAnalyzer
     /// </summary>
     private static void CheckValue(AstNode value, TypeRef requiredType, Context ctx, string? source = null)
     {
+        // A value that branches is each of its results: a row's result is the
+        // table's value as an arm's body is a match's (#888), and the
+        // decision-table spelling of a program the match spelling refuses is
+        // refused the same way. The binder owns which values branch.
+        if (ResultFlow.Branches(value))
+        {
+            foreach (var leaf in ResultFlow.Leaves(value))
+                CheckValue(leaf, requiredType, ctx, source);
+            return;
+        }
         switch (Unwrap(value))
         {
             case ListExpr list when ListElementTarget(requiredType, ctx) is { } elementType:
@@ -604,20 +614,13 @@ public static class NumericNarrowingAnalyzer
                 foreach (var element in list.Elements)
                     CheckValue(element, elementType, ctx, source);
                 return;
-            case IfExpr ife:
-                CheckValue(ife.ThenBranch, requiredType, ctx, source);
-                CheckValue(ife.ElseBranch, requiredType, ctx, source);
-                return;
-            case MatchExpr match:
-                foreach (var arm in match.Arms)
-                    CheckValue(arm.Body, requiredType, ctx, source);
-                return;
-            case TableExpr table:
-                // A row's result is the table's value, as an arm's body is a
-                // match's (#888): the decision-table spelling of a program the
-                // match spelling refuses is refused the same way.
-                foreach (var row in table.Rows)
-                    CheckValue(row.Result, requiredType, ctx, source);
+            case CallExpr map when ConstantCallbackOf(map) is { } body
+                                   && ListElementTarget(requiredType, ctx) is { } mappedElement:
+                // A `map` callback that gives a constant gives the element of
+                // the list the call fills (#1075): the emitter writes the
+                // callback at the slot's element, so a constant the element
+                // cannot hold is refused as it is at the element itself.
+                CheckValue(body, mappedElement, ctx, source);
                 return;
             case CallExpr fold when FoldSeedOf(fold) is { } seed && ListLeavesOf(seed).Any():
                 // A fold's seed is its accumulator, and the accumulator is the
@@ -642,9 +645,6 @@ public static class NumericNarrowingAnalyzer
                 }
                 ReportIfNarrowing(fold, requiredType, ctx, source);
                 ReportIfSlotMismatch(fold, requiredType, ctx, source);
-                return;
-            case Block block when block.TrailingExpr is not null:
-                CheckValue(block.TrailingExpr, requiredType, ctx, source);
                 return;
             case var unwrapped:
                 ReportIfNarrowing(unwrapped, requiredType, ctx, source);
@@ -928,6 +928,32 @@ public static class NumericNarrowingAnalyzer
             && index >= 0 && index < call.Arguments.Count
                 ? call.Arguments[index]
                 : null;
+    }
+
+    /// <summary>The body of a callback that gives every element of the list
+    /// the call fills — the operation the intrinsic contract marks
+    /// <see cref="CollectionResultKind.LambdaList"/> — where that body is a
+    /// constant in every leaf (<see cref="IsConstant"/>): the value the emitter
+    /// writes at the slot's element (#1075). Null for any other call.</summary>
+    private static AstNode? ConstantCallbackOf(CallExpr call)
+    {
+        var member = call.Target switch
+        {
+            MemberAccessExpr access => access.MemberName,
+            QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[path.Parts.Count - 1],
+            _ => null,
+        };
+        if (member is null
+            || !IntrinsicMemberCalls.IsReserved(member)
+            || IntrinsicCallSignatures.CollectionOperation(member) is not
+                { ResultKind: CollectionResultKind.LambdaList, ResultArgumentIndex: var index }
+            || index < 0 || index >= call.Arguments.Count
+            || call.Arguments[index] is not LambdaExpr { Body: var body })
+        {
+            return null;
+        }
+        var leaves = ResultFlow.Leaves(body).ToList();
+        return leaves.Count > 0 && leaves.All(IsConstant) ? body : null;
     }
 
     /// <summary>The list literals a seed is made of: the literal itself, or

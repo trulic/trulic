@@ -1187,6 +1187,12 @@ public class OperandTypeGridTests
             nameof(OptionTypingGridTests)),
         ["WithExpr"] = new("a `with` update of an aggregate's field", nameof(OptionTypingGridTests)),
 
+        // A constant `map` callback (#1075): the callback's body takes the
+        // element of the list the call fills, a slot one layer down from
+        // the scalar positions this grid crosses.
+        ["LambdaExpr"] = new("the callback of a constant `map` call, judged by its body at the list's element",
+            nameof(ValueSlotTypingE2ETests)),
+
         ["FunctionDecl"] = new("a declaration, not a slot", CoveredBy: null),
         ["IdentifierExpr"] = new("a name, not a slot", CoveredBy: null),
         ["QualifiedIdentifierExpr"] = new("a name, not a slot", CoveredBy: null),
@@ -1260,6 +1266,16 @@ public class OperandTypeGridTests
             ?? throw new InvalidOperationException("NumericNarrowingAnalyzer.Analyze not found.");
 
         var dispatched = IlProbe.DispatchedAstTypeNamesFrom(analyze, analyzer);
+        // The slot owner routes a value that branches through the binder's
+        // result-flow walk (`Binding/ResultFlow`), so the kinds that walk
+        // dispatches on are the owner's sites too: an `if` branch is a slot
+        // position because the walk hands each branch to the owner.
+        var resultFlow = typeof(SemanticAnalyzer).Assembly
+            .GetType("Trulic.Compiler.Analysis.Binding.ResultFlow")
+            ?? throw new InvalidOperationException("ResultFlow not found.");
+        var leaves = resultFlow.GetMethod("Leaves", BindingFlags.Public | BindingFlags.Static)
+            ?? throw new InvalidOperationException("ResultFlow.Leaves not found.");
+        dispatched.UnionWith(IlProbe.DispatchedAstTypeNamesFrom(leaves, resultFlow));
 
         var uncovered = dispatched
             .Where(n => !PositionsCovering.ContainsKey(n) && !PositionDeclines.ContainsKey(n))

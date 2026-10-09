@@ -529,6 +529,28 @@ public class ValueSlotTypingE2ETests
             }
             """);
 
+    /// <summary>A constant <c>map</c> callback takes the slot's element in
+    /// analysis as it does in the emitter: a constant the element cannot hold
+    /// is refused at the callback as at the element itself, directly and as
+    /// the one leaf of a branching body that does not fit.</summary>
+    [Theory]
+    [InlineData("xs.map(x => true)")]
+    [InlineData("xs.map(x => if (x > 0) { true } else { 0 })")]
+    [InlineData("xs.map(x => table (x) {\n    (0) => 0\n    (_) => true\n  })")]
+    public void AConstantMapCallbackTheElementRefuses_IsRefused(string value) =>
+        AssertRefused($$"""
+            module Test.Callback
+            pure Flags(xs: List<Integer>): List<Integer>
+              verify "v" { ([1]) == [1] }
+              verify "w" { ([0]) == [0] }
+            {
+              return {{value}};
+            }
+            """,
+            DiagnosticCodes.ScalarSlotTypeMismatch,
+            "a `Boolean` cannot fill the `Integer` slot required here: a `Boolean` is not an `Integer`, "
+            + "and this language defines no conversion between them.");
+
     /// <summary>A seed element the slot's element refuses is refused where
     /// the slot is an alias over a list, as at the list itself: the alias
     /// resolves to its base list before the elements are checked.</summary>
