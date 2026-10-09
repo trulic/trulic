@@ -628,18 +628,14 @@ public static class NumericNarrowingAnalyzer
                 // therefore takes the slot the way a bare literal does, and the
                 // emitter threads the same slot into it; a seed that is an
                 // `if`, `match` or `table` of literals routes each result the
-                // same way. At a slot that binds to a list through any alias
-                // the leaves are recorded, so the empty-seed rule never refuses
-                // a seed a declared list type reaches; where the slot also
-                // carries its element — a variant payload reaches here as a
-                // bare `List` — the seed takes it as a bare literal does.
-                if (SlotBindsToAList(requiredType, ctx))
+                // same way. At a slot that is a list through any alias the
+                // leaves are recorded, so the empty-seed rule never refuses a
+                // seed a declared list type reaches, and the seed takes the
+                // slot as a bare literal does.
+                if (ListElementTarget(requiredType, ctx) is not null)
                 {
                     foreach (var leaf in ListLeavesOf(seed))
                         ctx.TargetedFoldSeeds.Add(leaf);
-                }
-                if (ListElementTarget(requiredType, ctx) is not null)
-                {
                     CheckValue(seed, requiredType, ctx, source);
                     return;
                 }
@@ -652,11 +648,6 @@ public static class NumericNarrowingAnalyzer
                 return;
         }
     }
-
-    /// <summary>True when <paramref name="requiredType"/> binds to a list
-    /// through any alias, whether or not the slot spells its element.</summary>
-    private static bool SlotBindsToAList(TypeRef requiredType, Context ctx) =>
-        ListSlotOf(requiredType, ctx)?.Identity is BoundTypeIdentity.BuiltIn { Name: "List" };
 
     /// <summary>The element type of a slot that binds to a list through any
     /// alias — the type the emitter writes into a list built there — or null
@@ -894,7 +885,7 @@ public static class NumericNarrowingAnalyzer
                 {
                     if (payloads[i] is not { } declared)
                         continue;
-                    CheckValue(ctorCall.Arguments[i], TypeRef.Simple(declared), ctx,
+                    CheckValue(ctorCall.Arguments[i], declared, ctx,
                         $"payload {i + 1} of {DescribeCallee(ctorCall.Target, "variant")}");
                 }
                 break;
@@ -1139,7 +1130,7 @@ public static class NumericNarrowingAnalyzer
     /// bare key — the same key the pattern door uses, so a value and a pattern
     /// over one variant cannot be typed differently.
     /// </summary>
-    private static List<string?>? VariantPayloadSlots(CallExpr call, Context ctx)
+    private static List<TypeRef?>? VariantPayloadSlots(CallExpr call, Context ctx)
     {
         if (ctx.Analysis is not { } analysis)
             return null;
@@ -1158,12 +1149,14 @@ public static class NumericNarrowingAnalyzer
         var scope = ctx.TypeScope;
 
         var variant = qualified.Parts[^1];
-        var payloads = new List<string?>(call.Arguments.Count);
+        // The whole declared type, so a payload's element (`List<Integer>`)
+        // reaches the value as a return's does.
+        var payloads = new List<TypeRef?>(call.Arguments.Count);
         var any = false;
         for (var i = 0; i < call.Arguments.Count; i++)
         {
-            var declared = analysis.VariantPayloadTypeName(owner, variant, i);
-            if (declared is not null && !scope.MemberTypeMeansTheSame(owner, declared))
+            var declared = analysis.VariantPayloadTypeRef(owner, variant, i);
+            if (declared is not null && !scope.MemberTypeMeansTheSame(owner, declared.Name))
                 declared = null;
             any |= declared is not null;
             payloads.Add(declared);

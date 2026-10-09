@@ -317,6 +317,33 @@ public class ValueSlotTypingE2ETests
             }
             """);
 
+    /// <summary>A variant payload is a slot with its element: a constant
+    /// <c>map</c> callback and a <c>fold</c> seed element at a payload the
+    /// variant declares as a list are checked against that element, as at a
+    /// return.</summary>
+    [Theory]
+    [InlineData("List<Integer>", "List<Integer>, w: Integer", "xs.map(x => true)",
+        "a `Boolean` cannot fill the `Integer` slot required here by payload 1 of variant 'Held.Full': "
+        + "a `Boolean` is not an `Integer`, and this language defines no conversion between them.")]
+    [InlineData("List<Int32>", "List<Int32>, w: Int64", "xs.fold([w], acc => x => acc.add(x))",
+        "an `Int64` cannot fill the `Int32` slot required here by payload 1 of variant 'Held.Full': "
+        + "an `Int64` holds values an `Int32` cannot. Narrowing is never implicit here \u2014 declare the value "
+        + "as an `Int32` (a `let` takes an annotation), or widen the slot.")]
+    public void AListValueAtAVariantPayload_TakesThePayloadsElement(
+        string payload, string parameters, string value, string message) =>
+        AssertRefused($$"""
+            module Test.Payload
+            union Held {
+              Empty
+              Full(Items: {{payload}})
+            }
+            pure Wrap(xs: {{parameters}}): Held
+              verify "v" { ([5], 9) == Held.Empty }
+            {
+              return Held.Full({{value}});
+            }
+            """, DiagnosticCodes.ScalarSlotTypeMismatch, message);
+
     /// <summary>A constant <c>map</c> callback at a <c>List&lt;Decimal&gt;</c>
     /// spells a whole number past <c>ulong</c> as the element does, direct or
     /// as a result of its <c>if</c>, negated or not.</summary>
