@@ -11,6 +11,14 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <c>fold</c> (#784), and a <c>map</c> callback that gives a whole-number
 /// constant (#1075). A legal cell compiles and its rows pass; a refused cell
 /// pins the one Trulic diagnostic, so the host never arbitrates.
+/// <para>
+/// <b>The position axes here are hand-kept.</b> The positions a slot types
+/// belong to <c>ExpressionEmitter.EmitCoerced</c> and the analyzer's
+/// <c>CheckValue</c>, and nothing derives the lists below from either, so a
+/// position the language adds joins the emitter and never joins these cells.
+/// What a missing position costs is the defect class of #1035 itself: a value
+/// analysis accepts and the host refuses, or a refusal of a program that runs.
+/// </para>
 /// </summary>
 public class ValueSlotTypingE2ETests
 {
@@ -187,6 +195,61 @@ public class ValueSlotTypingE2ETests
             }
             """, DiagnosticCodes.LiteralPatternTypeMismatch);
 
+    /// <summary>Where nothing types the negation, the minimum keeps the
+    /// binder's <c>Integer</c> width: an untargeted <c>let</c>, arithmetic
+    /// over it, and a constant-folded expression all stay 64-bit, and an
+    /// <c>Int32</c> slot's minimum takes part in <c>int</c> arithmetic. Before
+    /// the untargeted spelling was named <c>int.MinValue</c>, the first two
+    /// threw <c>OverflowException</c> and the third was CS0220.</summary>
+    [Fact]
+    public void TheSignedMinimum_KeepsTheIntegerWidthWhereNothingTypesIt() =>
+        AssertRowsPass("""
+            module Test.Minimum
+
+            pure Negated(): Integer
+              verify "a negated untargeted let" { () == 2147483648 }
+            {
+              let x = -2147483648;
+              return -x;
+            }
+
+            pure Below(): Integer
+              verify "one below the minimum" { () == -2147483649 }
+            {
+              return -2147483648 - 1;
+            }
+
+            pure Twice(): Integer
+              verify "negated twice" { () == 2147483648 }
+            {
+              return -(-2147483648);
+            }
+
+            pure Narrow(): Int32
+              verify "Int32 arithmetic over the minimum" { () == -2147483647 }
+            {
+              let x: Int32 = -2147483648;
+              return x + 1;
+            }
+            """);
+
+    /// <summary>The analyzer reads an untargeted minimum at the same width:
+    /// a <c>let</c> that states no type binds <c>Integer</c>, so returning
+    /// it at an <c>Int32</c> is the ordinary slot mismatch, as one past the
+    /// <c>int</c> range is. Both sides draw the boundary at what the emitter
+    /// spells bare.</summary>
+    [Fact]
+    public void AnUntargetedMinimum_IsTheIntegerWidthToTheAnalyzerToo() =>
+        AssertRefused("""
+            module Test.Minimum
+            pure Narrow(): Int32
+              verify "v" { () == 0 }
+            {
+              let n = -2147483648;
+              return n;
+            }
+            """, DiagnosticCodes.ScalarSlotTypeMismatch);
+
     /// <summary>An integer literal past <c>ulong</c> at a <c>Decimal</c> is a
     /// representable value and compiles as a decimal constant.</summary>
     [Fact]
@@ -287,12 +350,21 @@ public class ValueSlotTypingE2ETests
     /// <summary>The silence corpus: every position that types an empty list
     /// stays quiet and runs. A return, an argument, a verify row's input, an
     /// annotated <c>let</c>, a field, an <c>example</c>, a <c>with</c> update,
-    /// a typed <c>let</c> over the typed spelling, and <c>==</c> against a
-    /// declared operand.</summary>
+    /// a typed <c>let</c> over the typed spelling, <c>==</c> against a
+    /// declared operand, and a <c>fold</c> seed at an alias over a list and
+    /// at a variant payload — two slots that reach the fold without being a
+    /// direct <c>List&lt;T&gt;</c>.</summary>
     [Fact]
     public void AnEmptyListASlotTypes_StaysQuietAndRuns() =>
         AssertRowsPass("""
             module Test.Seed
+
+            type Items: List<Integer>
+
+            union Held {
+              Nothing
+              Full(Items: List<Integer>)
+            }
 
             shape Bag {
               Items: List<Integer>
@@ -300,6 +372,22 @@ public class ValueSlotTypingE2ETests
               example Empty {
                 Items: []
               }
+            }
+
+            pure Aliased(xs: List<Integer>): Items
+              verify "a fold seed at an alias over a list" { ([1, 2]) == [1, 2] }
+            {
+              return xs.fold([], acc => x => acc.add(x));
+            }
+
+            pure Wrapped(xs: List<Integer>): Integer
+              verify "a fold seed at a variant payload" { ([1, 2]) == 2 }
+            {
+              let held = Held.Full(xs.fold([], acc => x => acc.add(x)));
+              return match held {
+                Full(items) => items.length
+                Nothing => 0
+              };
             }
 
             pure Count(xs: List<Integer>): Integer
@@ -344,11 +432,71 @@ public class ValueSlotTypingE2ETests
             }
             """);
 
+    /// <summary>An annotated <c>let</c> in a projection handler declares the
+    /// type its fold fills, and the handler is a root the function walk does
+    /// not see. The seed is targeted, so the module is clean and compiles.</summary>
+    [Fact]
+    public void AFoldSeedInAHandlersAnnotatedLet_IsTargeted()
+    {
+        var outcome = InvariantClassifier.ClassifySources([("Cell.trulic", """
+            module Test.Seed
+
+            union Ev {
+              Bump(N: Integer)
+            }
+
+            shape Tally {
+              Items: List<Integer>
+            }
+
+            projection Tally handles Ev {
+              init {
+                Items: [],
+              }
+
+              when Bump(e) {
+                let items: List<Integer> = state.Items.fold([], acc => x => acc.add(x));
+                return state with { Items: items.add(e.N) };
+              }
+
+              verify "one bump" {
+                [Ev.Bump(1)] is { Items: [1] }
+              }
+            }
+            """)]);
+
+        Assert.Equal("clean", outcome.Status);
+    }
+
+    /// <summary>A <c>proof</c> row never reaches the host, and the host is the
+    /// rule's reason, so an empty seed in one is not refused.</summary>
+    [Fact]
+    public void AnEmptySeedInAProofRow_IsNotRefused()
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module Test.Seed
+            pure Copy(xs: List<Integer>): List<Integer>
+              verify "v" { ([1]) == [1] }
+              proof "a copy is the list" forall (xs: List<Integer>) where xs.length <= 3 {
+                (xs) == xs.fold([], acc => x => acc.add(x))
+              }
+            {
+              return xs;
+            }
+            """)]).Diagnostics;
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.ListLiteralNeedsElementType);
+    }
+
     // ---------------------------------------------------------------- #1075
 
     /// <summary>A constant callback gives the slot's element: <c>Integer</c>,
     /// <c>Int32</c> and <c>Decimal</c> returns, a <c>table</c> and a
-    /// <c>match</c> of literals, and an untargeted <c>let</c>.</summary>
+    /// <c>match</c> of literals. Where no slot reaches the callback — the
+    /// receiver of another call, a nested <c>map</c> — it is emitted as
+    /// written and the host infers <c>int</c>, which an <c>Int32</c> slot
+    /// takes; the <c>Integer</c> half of that position is the probe
+    /// <c>1075-an-untargeted-constant-map-callback</c>.</summary>
     [Fact]
     public void AConstantMapCallback_GivesTheSlotsElement() =>
         AssertRowsPass("""
@@ -392,11 +540,16 @@ public class ValueSlotTypingE2ETests
               });
             }
 
-            pure Counted(xs: List<Integer>): Integer
-              verify "an untargeted let" { ([6, 7]) == 2 }
+            pure Reversed(xs: List<Integer>): List<Int32>
+              verify "a chained receiver" { ([6, 7]) == [1, 1] }
             {
-              let ones = xs.map(x => 1);
-              return ones.length;
+              return xs.map(x => 1).reverse();
+            }
+
+            pure Nested(xss: List<List<Integer>>): List<List<Int32>>
+              verify "a nested map" { ([[6], [7, 8]]) == [[0], [0, 0]] }
+            {
+              return xss.map(xs => xs.map(x => 0));
             }
 
             pure Same(xs: List<Integer>): List<Integer>

@@ -1218,6 +1218,12 @@ internal static class GateProvenanceAudit
                 "the corpus modules are read from their directories, so the claim that no "
                 + "shipped match needs a guard to close it covers whatever is committed",
                 Owner.Filling("examples/ and stdlib/")),
+            ["ValueSlotTypingE2ETests"] = new(
+                StatedUnowned, "TheSignedMinimum_CompilesAndRunsInEveryPosition",
+                "the position axes — the slots a negative literal, a fold seed and a constant "
+                + "callback fill — are hand-kept lists inside each cell, and the class states that "
+                + "they are not derived from EmitCoerced or CheckValue and what a missing position "
+                + "costs"),
             ["TableCellTypingGridTests"] = new(
                 StatedUnowned, "TheClassVerdict_IsTheSameInBothConstructs_AndAgreesWithRoslyn",
                 "the RANGE half is derived from two owners — the names from "

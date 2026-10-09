@@ -1583,7 +1583,11 @@ public static class DiagnosticCodes
     /// argument type is <see cref="IntrinsicArgumentType"/>.</summary>
     public const string IntrinsicCallTypeMismatch = "TRULIC2120";
 
-    /// <summary>An untargeted list literal has known elements with incompatible owned types.</summary>
+    /// <summary>An untargeted list literal has no element type: its known
+    /// elements have incompatible owned types, or it is empty in a position
+    /// nothing types — the value of an unannotated <c>let</c>, the seed of a
+    /// <c>fold</c> no declared type reaches (#784). The remedy for the empty
+    /// literal is the typed spelling <c>List&lt;T&gt; { }</c>.</summary>
     public const string ListLiteralNeedsElementType = "TRULIC2121";
 
     /// <summary>

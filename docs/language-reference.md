@@ -3055,7 +3055,7 @@ target. For example, `[1, q]` where `q: Quantity` accepts `List<Quantity>` or
 `TRULIC2121` names those exact choices only when all elements fit them. Unknown
 elements remain untyped, and nested containers do not widen recursively.
 The empty literal `[]` takes its element type from the slot it fills; where
-no slot types it (§3.9.6), the typed empty list `List<T> { }` spells the
+no slot types it (§3.9.8), the typed empty list `List<T> { }` spells the
 element, as `Map<K, V> { }` does for a map.
 
 ```trulic ignore

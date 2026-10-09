@@ -1711,6 +1711,15 @@ public static class ExpressionEmitter
         // resolution this method does not have.
         if (typeUntypedNone && targetType is not null && IsUntypedNone(value))
             return TypedNone(value, CommonEmitter.ResolveType(targetType));
+        // The `Int32` minimum at a slot that declares the width (#676): the
+        // slot positively types the literal, so its named constant is right
+        // here and nowhere the binder's `Integer` width applies (EmitUnary).
+        if (targetType is { Name: "Int32", TypeArgs.Count: 0 }
+            && value is UnaryExpr { Operator: "-", Operand: var negatedAtInt32 }
+            && SignedMinimumOf(negatedAtInt32, "Int32") is { } int32Minimum)
+        {
+            return int32Minimum;
+        }
         // `Some(x)` infers its element type from the emitted argument, which
         // for an integer literal is `int` — not the `long`/`decimal` the
         // declared target carries. A boxed Option<int> never equals an
@@ -2419,11 +2428,15 @@ public static class ExpressionEmitter
     private static string EmitIntegerLiteral(string raw) =>
         long.TryParse(raw, out var v)
             ? v > int.MaxValue || v < int.MinValue ? raw + "L" : raw
-            : ulong.TryParse(raw, out _) || !raw.All(char.IsDigit)
+            : ulong.TryParse(raw, out _)
                 ? raw
-                // Past `ulong`, only a `Decimal` slot can hold the value (the
-                // integral widths refuse it as out of range, TRULIC2101), so
-                // the literal is a decimal constant rather than CS1021 (#676).
+                // Past `ulong` the host has no integral literal (CS1021), so
+                // the spelling is a decimal constant: right at a `Decimal`
+                // slot, which is the one slot the value fits (#676). In a
+                // value position no rule refuses it for a whole-number slot,
+                // so there it reaches the host as CS0266 rather than CS1021
+                // (#1045). The lexer strips digit separators and a hex literal
+                // is `HexByte`, so the raw text here is digits only.
                 : raw + "m";
 
     /// <summary>
@@ -2720,7 +2733,7 @@ public static class ExpressionEmitter
             && negLit.Kind is LiteralKind.Integer or LiteralKind.Decimal
             && Analysis.ScalarSlotFit.IsNumeric(negType))
         {
-            return negType != "Decimal" && SignedMinimumOf(negLit) is { } minimum
+            return negType != "Decimal" && SignedMinimumOf(negLit, negType) is { } minimum
                 ? minimum
                 : $"checked(-({EmitNumericLiteralForTarget(negType, negLit)}))";
         }
@@ -2895,7 +2908,13 @@ public static class ExpressionEmitter
 
     private static string EmitUnary(UnaryExpr un)
     {
-        if (un.Operator == "-" && SignedMinimumOf(un.Operand) is { } minimum)
+        // Nothing types this negation, so it keeps the binder's `Integer`
+        // width: only the `long` minimum is named here (#676). The `int`
+        // minimum is named where a slot positively types the literal `Int32`
+        // (EmitOperand, EmitCoercedCore, a pattern over an `Int32` subject);
+        // an untargeted `-2147483648` stays the `long` it always was, so
+        // `let x = -2147483648; return -x;` keeps its 64-bit arithmetic.
+        if (un.Operator == "-" && SignedMinimumOf(un.Operand, width: null) is { } minimum)
             return minimum;
         var operand = Emit(un.Operand);
         var op = CommonEmitter.MapOperator(un.Operator);
@@ -2913,18 +2932,44 @@ public static class ExpressionEmitter
     /// is one past the width it names: <c>2147483648</c> is a <c>uint</c> and
     /// <c>9223372036854775808</c> a <c>ulong</c>, and negating either gives a
     /// constant the width cannot hold (CS0266) or no operator at all (CS0023).
-    /// <c>int.MinValue</c> fits an <c>Int32</c> slot and widens to an
-    /// <c>Integer</c> one, which is what a bare in-range literal does.
+    /// <c>long.MinValue</c> is the <c>Integer</c>/<c>Int64</c> width every
+    /// untargeted whole number already has, so it answers at any
+    /// <paramref name="width"/>; <c>int.MinValue</c> is a C# <c>int</c>, and
+    /// an <c>int</c> where the binder says <c>Integer</c> changes the width of
+    /// every arithmetic over it, so it answers only where the slot positively
+    /// types the literal <c>Int32</c>.
     /// </summary>
-    private static string? SignedMinimumOf(AstNode operand) =>
+    private static string? SignedMinimumOf(AstNode operand, string? width) =>
         operand is LiteralExpr { Kind: LiteralKind.Integer, RawValue: var raw }
         && ulong.TryParse(raw, out var magnitude)
             ? magnitude switch
             {
-                2147483648UL => "int.MinValue",
+                2147483648UL when width == "Int32" => "int.MinValue",
                 9223372036854775808UL => "long.MinValue",
                 _ => null,
             }
+            : null;
+
+    /// <summary>A negated integer literal at a pattern over
+    /// <paramref name="subject"/>: the signed minimum of the subject's width
+    /// is its named constant (#676), any other pattern is emitted as written.
+    /// A constant pattern takes the subject's type, so a <c>long</c> minimum
+    /// over an <c>int</c> subject is CS0266 and nothing wider than the
+    /// subject can spell it.</summary>
+    private static string EmitPatternOver(AstNode pattern, AstNode? subject) =>
+        pattern is UnaryExpr { Operator: "-", Operand: var negated }
+        && subject is not null
+        && SignedMinimumOf(negated, ScalarWidthOf(subject)) is { } minimum
+            ? minimum
+            : EmitPattern(pattern);
+
+    /// <summary>The built-in scalar the binder types <paramref name="value"/>
+    /// as, through any alias, else null.</summary>
+    private static string? ScalarWidthOf(AstNode value) =>
+        SourceTypeOf(value) is { } bound
+        && _typeAnalysis is { } analysis
+        && analysis.ResolveBaseType(bound)?.Base.Identity is Analysis.BoundTypeIdentity.BuiltIn { Name: var name }
+            ? name
             : null;
 
     // The canonical list of reserved intrinsic member-call names lives in
@@ -3231,11 +3276,7 @@ public static class ExpressionEmitter
 
     private static string EmitCall(CallExpr call, IntrinsicCallSlots slots = default)
     {
-        slots = slots with
-        {
-            FoldSeedWidth = slots.FoldSeedWidth ?? BoundFoldWidth(call),
-            ResultSlot = slots.ResultSlot ?? SourceTypeOf(call),
-        };
+        slots = slots with { FoldSeedWidth = slots.FoldSeedWidth ?? BoundFoldWidth(call) };
         // The compile-time constructors — total, bounded companions to the
         // `[...]` literal (`List.Repeat(item, count)` builds a count-sized list)
         // and the literal-argument-only `Bytes` decoders (runtime/partial
@@ -3497,11 +3538,17 @@ public static class ExpressionEmitter
     /// Trulic slot for it declares. The cast reads the slot's element where the
     /// slot is a list of a built-in numeric scalar, and Trulic's <c>Integer</c>
     /// width otherwise, as an all-literal list does (<see cref="EmitList"/>).
+    /// With no slot (an unannotated <c>let</c>, a receiver of another call)
+    /// the callback is emitted as written and the host infers it, as before.
     /// </summary>
     private static string? EmitConstantCallback(AstNode argument, Analysis.BoundType? resultSlot)
     {
-        if (argument is not LambdaExpr callback || !IsWholeNumberConstantShaped(callback.Body))
+        if (resultSlot is null
+            || argument is not LambdaExpr callback
+            || !IsWholeNumberConstantShaped(callback.Body))
+        {
             return null;
+        }
         var width = ListElementWidth(resultSlot) ?? CommonEmitter.MapType("Integer");
         var body = callback.Body is ExprStatement { Expression: var inner } ? inner : callback.Body;
         return $"{CommonEmitter.EscapeCSharpIdentifier(callback.Parameter)} => ({width})({Emit(body)})";
@@ -4153,7 +4200,7 @@ public static class ExpressionEmitter
                 // C# reads a bare `_` in a switch *statement* label as a constant
                 // expression (CS0103), unlike a switch expression where the
                 // discard pattern is spelled `_`.
-                var pattern = isWildcard ? "var _" : EmitPattern(arm.Pattern);
+                var pattern = isWildcard ? "var _" : EmitPatternOver(arm.Pattern, match.Subject);
                 var guard = hasGuard ? $" when {EmitGuard(arm.Guard!)}" : "";
                 sb.AppendLine($"{indent}    case {pattern}{guard}:");
             }
@@ -4346,7 +4393,7 @@ public static class ExpressionEmitter
         foreach (var (arm, armIndex) in liveArms)
         {
             var hasGuard = arm.Guard is not null;
-            var pattern = EmitPattern(arm.Pattern);
+            var pattern = EmitPatternOver(arm.Pattern, match.Subject);
             var guard = hasGuard ? $" when {EmitGuard(arm.Guard!)}" : "";
             // Inject recording inline via WithBranch<T> so the switch
             // expression's type inference still works on the arm result.
@@ -4573,7 +4620,9 @@ public static class ExpressionEmitter
         for (int rowIndex = 0; rowIndex < table.Rows.Count; rowIndex++)
         {
             var row = table.Rows[rowIndex];
-            var patterns = row.Patterns.Select(EmitPattern).ToList();
+            var patterns = row.Patterns
+                .Select((pattern, index) => EmitPatternOver(pattern, index < table.InputVars.Count ? table.InputVars[index] : null))
+                .ToList();
             var patternStr = patterns.Count == 1
                 ? patterns[0]
                 : $"({string.Join(", ", patterns)})";

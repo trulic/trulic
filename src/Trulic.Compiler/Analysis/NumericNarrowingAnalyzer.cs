@@ -19,7 +19,10 @@ namespace Trulic.Compiler.Analysis;
 /// whole-number result is usable where an integer is required.
 /// The same target walk reports
 /// <see cref="DiagnosticCodes.ListLiteralNeedsElementType"/> when a list literal
-/// has known conflicting element types and no direct <c>List&lt;T&gt;</c> target.
+/// has known conflicting element types and no direct <c>List&lt;T&gt;</c> target,
+/// and when an empty list literal sits where nothing types it — the value of
+/// an unannotated <c>let</c>, the seed of a <c>fold</c> no declared type
+/// reaches (#784).
 ///
 /// <para>
 /// <b>Soundness goal.</b> No plain <c>/</c> whose <c>Decimal</c> result lands in
@@ -386,9 +389,16 @@ public static class NumericNarrowingAnalyzer
         { get; init; } = new(ByReference.Instance);
 
         /// <summary>Every list literal that seeds a <c>fold</c>, by node
-        /// identity, recorded as the value walk passes the call. One not also
-        /// in <see cref="DirectListTargets"/> has no slot.</summary>
+        /// identity, recorded as the value walk passes the call.</summary>
         public HashSet<AstNode> FoldSeeds { get; } = new(ByReference.Instance);
+
+        /// <summary>The fold seeds a declared slot reached, by node identity:
+        /// recorded by <see cref="CheckValue"/> for EVERY slot that targets the
+        /// fold, whatever its type, and by the annotated <c>let</c> walk. A
+        /// seed in <see cref="FoldSeeds"/> and not here is one no declared
+        /// type reaches, which is the only evidence the empty-seed rule
+        /// refuses on (#784).</summary>
+        public HashSet<AstNode> TargetedFoldSeeds { get; } = new(ByReference.Instance);
 
         /// <summary>The binder's scope at <paramref name="node"/>, or the
         /// root's when the walk did not reach it — declining upward rather
@@ -585,13 +595,22 @@ public static class NumericNarrowingAnalyzer
                 foreach (var row in table.Rows)
                     CheckValue(row.Result, requiredType, ctx, source);
                 return;
-            case CallExpr fold when FoldSeedOf(fold) is ListExpr seed
-                                    && DirectListElementTarget(requiredType, ctx) is not null:
+            case CallExpr fold when FoldSeedOf(fold) is ListExpr seed:
                 // A fold's seed is its accumulator, and the accumulator is the
                 // value the fold leaves in this slot (#784). The seed literal
                 // therefore takes the slot the way a bare literal does, and the
-                // emitter threads the same slot into it.
-                CheckValue(seed, requiredType, ctx, source);
+                // emitter threads the same slot into it. The slot is recorded
+                // whatever its type — an alias over a list, a variant payload —
+                // so the empty-seed rule never refuses a seed a declared type
+                // reaches; only a direct `List<T>` checks the elements.
+                ctx.TargetedFoldSeeds.Add(seed);
+                if (DirectListElementTarget(requiredType, ctx) is not null)
+                {
+                    CheckValue(seed, requiredType, ctx, source);
+                    return;
+                }
+                ReportIfNarrowing(fold, requiredType, ctx, source);
+                ReportIfSlotMismatch(fold, requiredType, ctx, source);
                 return;
             case Block block when block.TrailingExpr is not null:
                 CheckValue(block.TrailingExpr, requiredType, ctx, source);
@@ -700,6 +719,15 @@ public static class NumericNarrowingAnalyzer
     {
         if (node is CallExpr foldCall && FoldSeedOf(foldCall) is ListExpr foldSeed)
             ctx.FoldSeeds.Add(foldSeed);
+        // An annotated `let` in a root WalkReturns does not see — a projection
+        // handler's body — declares the type its fold fills (#784). The
+        // emitter coerces the value to the annotation there as it does in a
+        // function body, so the seed is targeted.
+        if (node is LetStatement { TypeAnnotation: not null, Value: CallExpr letFold }
+            && FoldSeedOf(letFold) is ListExpr letSeed)
+        {
+            ctx.TargetedFoldSeeds.Add(letSeed);
+        }
         switch (node)
         {
             case ListExpr list when !ctx.DirectListTargets.Contains(list):
@@ -852,13 +880,17 @@ public static class NumericNarrowingAnalyzer
     /// slot targets. The emitter has no element type to write, and the host
     /// would report CS0411 over code the author never wrote. Any other
     /// untargeted position declines: the emitter may still infer it from a
-    /// sibling, and a wrong refusal there is non-overridable.
+    /// sibling, and a wrong refusal there is non-overridable. The reason is
+    /// the host's, so only the executable surface is refused: a <c>proof</c>
+    /// or <c>conjecture</c> row never reaches it (docs/agents/compiler.md).
     /// </summary>
     private static void ReportUntypedEmptyList(ListExpr list, Context ctx)
     {
+        if (ctx.Surface != Surface.Executable)
+            return;
         var position = ctx.InferredLetValues.Contains(list)
             ? "the value of a `let` that states no type"
-            : ctx.FoldSeeds.Contains(list)
+            : ctx.FoldSeeds.Contains(list) && !ctx.TargetedFoldSeeds.Contains(list)
                 ? "the seed of a `fold` whose result no declared type targets"
                 : null;
         if (position is null)

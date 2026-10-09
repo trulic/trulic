@@ -13,6 +13,7 @@
 1045-an-out-of-range-integer-literal-reaches-the-host
 1057-same-name-facade-alias
 1075-a-constant-map-callback
+1075-an-untargeted-constant-map-callback
 1076-recursive-option-alias
 1079-a-length-in-a-lambda
 1079-a-member-after-head-is-not-judged
