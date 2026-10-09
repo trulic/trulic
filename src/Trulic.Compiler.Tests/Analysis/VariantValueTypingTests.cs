@@ -508,8 +508,7 @@ public class VariantValueTypingTests
         // site and read through `.Result` in every consumer position a body
         // has (#694, ExpressionEmitter.EmitHoistPrelude) — so the call
         // denotes the declared T exactly as a non-emitting sibling's does.
-        // Direct and transitive emitters type under every spelling. (Until
-        // #694 the index poisoned them, because a call site lowered verbatim.)
+        // Direct and transitive emitters type under every spelling.
         var consumer = TrulicParser.Parse("""
             module Test.Consumer
 

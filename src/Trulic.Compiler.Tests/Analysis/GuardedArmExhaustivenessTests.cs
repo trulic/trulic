@@ -1798,8 +1798,7 @@ public class GuardedArmExhaustivenessTests
         // switch over a Status. So the index claims the declared T, and a
         // guarded non-total match over it (Cancelled uncovered, Active
         // guarded) is diagnosed in both the direct and the transitive form
-        // instead of silently shipping the runtime throw. Until #694 the call
-        // site lowered verbatim and the spelling declined.
+        // instead of silently shipping the runtime throw.
         var diags = GuardedArmErrorsTwoModules("""
             module Test.Guarded
             import Other.Lib

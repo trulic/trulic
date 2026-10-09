@@ -611,8 +611,7 @@ public class UnknownVariantPatternTests
         // boundary, but its call is hoisted at the call site and the subject
         // reads `.Result` (#694) — so the subject's value IS the declared
         // union, and a pattern it does not declare is refused exactly as it
-        // is over a non-emitting callee (the twin below). Until #694 the call
-        // site lowered verbatim and this spelling declined.
+        // is over a non-emitting callee (the twin below).
         var diag = Assert.Single(Analyze("""
             module Q
             union Ping {

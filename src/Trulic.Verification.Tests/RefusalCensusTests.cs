@@ -658,8 +658,6 @@ public class RefusalCensusTests
         Assert.Equal(
             new[] { "Verify" },
             census.ReasonlessByClaim.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray());
-        // 16 until the call-site effect lowering (#694) made the verify rows
-        // of probes 640, 796, 798 and 707 execute to their stated values.
         Assert.Equal(11, census.ReasonlessByClaim["Verify"]);
     }
 
@@ -689,9 +687,6 @@ public class RefusalCensusTests
         Assert.Equal(
             new (string State, int Count)[]
             {
-                // 157 until the call-site effect lowering (#694) flipped probes
-                // 640, 796 and 798 to clean, added probe 707, and let the
-                // rows of probes 796 and 860-a discharge their rejection VCs.
                 ("Verified", 167),
                 ("Refused", 5),
                 ("Failed", 3),

@@ -102,61 +102,67 @@ public static partial class ExpressionEmitter
         ref int tempCounter, AstNode? exempt)
     {
         var registered = new List<AstNode>();
-        var counter = tempCounter;
-        Hoist(root, matchSubjectPosition: false);
-        tempCounter = counter;
+        Hoist(sb, root, indent, resultReturnType, resultErrorType, rejectingFunctions,
+            ref tempCounter, exempt, registered, matchSubjectPosition: false);
         return registered;
+    }
 
-        void Hoist(AstNode node, bool matchSubjectPosition)
+    private static void Hoist(
+        StringBuilder sb, AstNode node, string indent,
+        string? resultReturnType, string? resultErrorType,
+        IReadOnlyDictionary<string, string>? rejectingFunctions,
+        ref int tempCounter, AstNode? exempt, List<AstNode> registered, bool matchSubjectPosition)
+    {
+        foreach (var (child, conditional) in AstWalk.ConditionalEdges(node))
         {
-            foreach (var (child, conditional) in AstWalk.ConditionalEdges(node))
+            if (!conditional)
             {
-                if (!conditional)
-                    Hoist(child, matchSubjectPosition: node is MatchExpr);
+                Hoist(sb, child, indent, resultReturnType, resultErrorType, rejectingFunctions,
+                    ref tempCounter, exempt, registered, matchSubjectPosition: node is MatchExpr);
             }
-
-            if (node is not CallExpr call || ReferenceEquals(node, exempt))
-                return;
-            // A call that is the subject of a `match` and rejects on any
-            // channel is the handling form (language reference §4.2): its
-            // arms read the Result, so it is not propagated, whether or not
-            // it also emits. An emitting-only subject has no handling form.
-            if (matchSubjectPosition && RejectsOnAnyChannel(call, rejectingFunctions))
-                return;
-            var rejects = IsSameTypeRejectingCall(call, resultErrorType, rejectingFunctions)
-                && ResolvesInTheVisibleRegistry(call);
-            var emits = IsEmittingCall(call) && _intentsBagInScope;
-            if (!rejects && !emits)
-                return;
-
-            var temp = $"@__trulic_r{counter++}";
-            string text;
-            try
-            {
-                text = Emit(call);
-            }
-            catch
-            {
-                ReleaseHoisted(registered);
-                throw;
-            }
-            sb.AppendLine($"{indent}var {temp} = {text};");
-            var value = temp;
-            if (rejects)
-            {
-                sb.AppendLine($"{indent}if ({temp}.IsError) return {EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({temp}.Error);");
-                value += ".Value";
-            }
-            if (emits)
-            {
-                sb.AppendLine($"{indent}__intents.AddRange({value}.Intents);");
-                value += ".Result";
-            }
-            _hoisted ??= new Dictionary<AstNode, string>(
-                RejectionSites.ReferenceComparer<AstNode>.Instance);
-            _hoisted[call] = value;
-            registered.Add(call);
         }
+
+        if (node is not CallExpr call || ReferenceEquals(node, exempt))
+            return;
+        // A call that is the subject of a `match` and rejects on any
+        // channel is the handling form (language reference §4.2): its
+        // arms read the Result, so it is not propagated, whether or not
+        // it also emits. An emitting-only subject has no handling form.
+        if (matchSubjectPosition && RejectsOnAnyChannel(call, rejectingFunctions))
+            return;
+        var rejects = IsSameTypeRejectingCall(call, resultErrorType, rejectingFunctions)
+            && ResolvesInTheVisibleRegistry(call);
+        var emits = IsEmittingCall(call) && _intentsBagInScope;
+        if (!rejects && !emits)
+            return;
+
+        var temp = $"@__trulic_r{tempCounter++}";
+        string text;
+        try
+        {
+            text = Emit(call);
+        }
+        catch
+        {
+            ReleaseHoisted(registered);
+            throw;
+        }
+        sb.AppendLine($"{indent}var {temp} = {text};");
+        var value = temp;
+        if (rejects)
+        {
+            sb.AppendLine($"{indent}if ({temp}.IsError) return {EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({temp}.Error);");
+            value += ".Value";
+        }
+        if (emits)
+        {
+            sb.AppendLine($"{indent}__intents.AddRange({value}.Intents);");
+            value += ".Result";
+        }
+        _hoisted ??= new Dictionary<AstNode, string>(
+            RejectionSites.ReferenceComparer<AstNode>.Instance);
+        _hoisted[call] = value;
+        registered.Add(call);
     }
 
     /// <summary>

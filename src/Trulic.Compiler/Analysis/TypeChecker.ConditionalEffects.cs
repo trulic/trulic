@@ -43,11 +43,24 @@ public sealed partial class TypeChecker
             foreach (var handler in projection.Handlers)
             {
                 var host = $"Projection '{projection.Name}' handler for '{handler.EventVariantName}'";
-                WalkStatementContext(handler.Body, projection.Rejects, host, module, functionsByName);
+                _inHandler = true;
+                try
+                {
+                    WalkStatementContext(handler.Body, projection.Rejects, host, module, functionsByName);
+                }
+                finally
+                {
+                    _inHandler = false;
+                }
                 RefuseEmittingCallsInHandler(handler.Body, host, functionsByName);
             }
         }
     }
+
+    /// <summary>Whether the walk is inside a projection handler, where an
+    /// emitting call is TRULIC2140 in every position and the conditional
+    /// rule reports only rejections.</summary>
+    private bool _inHandler;
 
     /// <summary>
     /// A projection handler carries no intents bag: the emitter leaves an
@@ -71,7 +84,9 @@ public sealed partial class TypeChecker
                 DiagnosticSeverity.Error,
                 call.Location));
         }
-        foreach (var child in AstWalk.Children(node))
+        // Evaluated children only: a match-arm or table-row pattern `Ready(v)`
+        // parses as a CallExpr and names no function.
+        foreach (var child in AstWalk.EvaluatedChildren(node))
             RefuseEmittingCallsInHandler(child, host, functionsByName);
     }
 
@@ -193,7 +208,7 @@ public sealed partial class TypeChecker
             return !matchSubject
                    && callerRejects is not null
                    && string.Equals(callerRejects.Name, member.Rejects, StringComparison.Ordinal)
-                ? $"{TemporalRejection.Describe(member)}, which rejects '{member.Rejects}'"
+                ? $"{TemporalRejection.Describe(member)} (which rejects '{member.Rejects}')"
                 : null;
         }
 
@@ -209,7 +224,7 @@ public sealed partial class TypeChecker
             && !matchSubject
             && callerRejects is not null
             && IncompatibleChannel(callerRejects, calleeRejects, declaringModule) is null;
-        var emits = _activeAnalysis!.CallEmits(call.Target);
+        var emits = !_inHandler && _activeAnalysis!.CallEmits(call.Target);
         // An emitting callee that also rejects, as a `match` subject, is the
         // handling form over `Result<DomainOutcome<T>, E>` and is not hoisted.
         if (matchSubject && calleeRejects is not null)
@@ -217,9 +232,9 @@ public sealed partial class TypeChecker
 
         return (propagatesRejection, emits) switch
         {
-            (true, true) => $"'{written}', which rejects '{calleeRejects!.Name}' and emits",
-            (true, false) => $"'{written}', which rejects '{calleeRejects!.Name}'",
-            (false, true) => $"'{written}', which emits",
+            (true, true) => $"'{written}' (which rejects '{calleeRejects!.Name}' and emits)",
+            (true, false) => $"'{written}' (which rejects '{calleeRejects!.Name}')",
+            (false, true) => $"'{written}' (which emits)",
             _ => null,
         };
     }

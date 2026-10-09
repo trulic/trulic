@@ -260,7 +260,7 @@ public class QualifiedRejectingCallE2ETests
 
     [Theory]
     [MemberData(nameof(Cells))]
-    public void EveryCallSpellingAndPosition_EmitsCompilableCSharp(
+    public void EveryCallSpellingAndPosition_CompilesAndAnswers(
         string callee, string layout, string spelling, string host, string positionId)
     {
         var rejects = callee == "rejecting-callee";

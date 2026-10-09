@@ -275,6 +275,89 @@ public class CallSiteEffectLoweringE2ETests
     }
 
     /// <summary>
+    /// A match-arm pattern <c>Ready(v)</c> parses as a call over <c>Ready</c>
+    /// and names no function, so the handler refusal (TRULIC2140) must not
+    /// fire on it when an emitting function shares the name. The twin is the
+    /// same handler calling that function, which is refused.
+    /// </summary>
+    [Theory]
+    [InlineData("let add = match k {\n      Ready(v) => v\n      Idle => 0\n    };", new string[0])]
+    [InlineData("let add = Ready(evt.G);", new[] { "TRULIC2140" })]
+    public void AHandlerPatternNamedLikeAnEmittingFunction_IsNotACall(string statement, string[] expected)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Cs.App
+
+            /// An intent.
+            union Ping {
+              Pinged(N: Integer)
+            }
+
+            /// A kind.
+            union Kind {
+              Ready(V: Integer)
+              Idle
+            }
+
+            /// An input event.
+            union Ev {
+              Tick(G: Integer)
+            }
+
+            /// A running total.
+            shape Counter {
+              Total: Integer
+            }
+
+            /// Pings and returns the number.
+            pure Ready(n: Integer): Integer
+              verify "pings" {
+                (2) == 2 emits [Ping.Pinged { N: 2 }]
+              }
+            {
+              emit Ping.Pinged { N: n };
+              return n;
+            }
+
+            /// Classifies a number.
+            pure KindOf(n: Integer): Kind
+              verify "classifies" {
+                (2) == Kind.Ready(2)
+                (0) == Kind.Idle
+              }
+            {
+              return if (n > 0) { Kind.Ready(n) } else { Kind.Idle };
+            }
+
+            projection Counter handles Ev {
+              init {
+                Total: 0,
+              }
+
+              when Tick(evt) {
+                let k = KindOf(evt.G);
+                {{statement}}
+                return Counter { Total: state.Total + add };
+              }
+
+              verify "adds the payload" {
+                [
+                  Ev.Tick { G: 2 },
+                ] is { Total: 2 }
+              }
+            }
+            """);
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => d.Code)
+            .OrderBy(c => c, StringComparer.Ordinal)
+            .ToList();
+        Assert.Equal(expected, errors);
+        if (expected.Length == 0)
+            Load([module], ["App.trulic"], "a handler pattern named like an emitting function");
+    }
+
+    /// <summary>
     /// A BARE call resolves in the module's own registry, not in the
     /// project-wide rejection map: a foreign rejecting function that shares
     /// the spelling of the module's own total function must not make an

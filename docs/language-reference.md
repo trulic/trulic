@@ -3790,9 +3790,9 @@ over an emitting call all see the value
 
 A call the statement evaluates only on SOME paths cannot be hoisted ahead of the
 test without running it when the program says it must not. A rejecting or
-emitting call in an `if` expression branch, a `match` arm of either form's
-expression or a `match` guard of either form, the right operand of `&&` or
-`||`, a lambda body or a decision-table row is therefore refused with
+emitting call in an `if` expression branch, an arm of a `match` expression, a
+guard of a `match` of either form, the right operand of `&&` or `||`, a lambda
+body or a decision-table row is therefore refused with
 **`TRULIC2139`** (`probes/694-an-effectful-call-in-a-conditional-position`).
 The remedy is the statement form of `if` or `match`, whose blocks propagate on
 their own; a `let` before the expression also works, and it runs the call on
