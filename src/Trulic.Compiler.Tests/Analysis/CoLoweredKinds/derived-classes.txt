@@ -29,9 +29,12 @@ ExpressionEmitter.Emit
       via ExpressionEmitter.ElementArgumentSlot
       via ExpressionEmitter.EmitIntrinsicArgument
       via ExpressionEmitter.EmitIntrinsicOperation
+      via ExpressionEmitter.EmitListAtSlot
       via ExpressionEmitter.EmitMemberArguments
       via ExpressionEmitter.EmitReceiver
+      via ExpressionEmitter.EmitResultsAtSlot
       via ExpressionEmitter.IntrinsicOperationOf
+      via ExpressionEmitter.IsListBuilder
       via ExpressionEmitter.SourceTypeOf
       reached by AliasMixingAnalyzer BoundaryParserTypeAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer BytesReceiverAnalyzer CallArityAnalyzer CallCapabilityAnalyzer ComparisonOperatorAnalyzer ComplexityAnalyzer DivisionGuardAnalyzer EntityIdentityAnalyzer ExternTaintAnalyzer ForeignVariantPatternAnalyzer GenericCheckVisibilityAnalyzer GuardCapabilityAnalyzer IfRejectPreconditionAnalyzer ImplicitRenderingAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer IntrinsicReceiverAnalyzer MemberSurfaceAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RecursionAnalyzer RejectionRowAnalyzer ScalarArithmeticAnalyzer ScalarEqualityAnalyzer ScalarLiteralSpellingAnalyzer SemanticAnalyzer TaintAnalyzer TemporalArithmeticAnalyzer TemporalMemberAnalyzer TraitEqualityAnalyzer TransitionAnalyzer TransitionGraphAnalyzer UndefinedReferenceAnalyzer VariantConstructionAnalyzer VerifyExpectationAnalyzer
 

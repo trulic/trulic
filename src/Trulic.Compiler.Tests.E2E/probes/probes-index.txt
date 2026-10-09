@@ -7,6 +7,7 @@
 1033-a-map-walked-through-values
 1034-framework-date-name-capture
 1035-a-whole-number-past-its-slots-range
+1035-b-constant-arithmetic-folds-at-int
 1036-a-count-over-a-string-at-an-int32-slot
 1036-a-fold-over-a-string-accumulates-at-int
 1036-a-member-after-an-intrinsic-on-a-path

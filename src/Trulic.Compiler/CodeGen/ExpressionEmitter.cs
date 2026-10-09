@@ -803,15 +803,18 @@ public static class ExpressionEmitter
             if (value is ConstructExpr nested)
                 return EmitConstruct(nested, Value);
             // A list in a branch: the condition is authored and staged, and
-            // only the selected branch is evaluated and converted.
-            if (value is IfExpr conditional && target is not null && IsListBuilder(conditional))
+            // only the selected branch is evaluated and converted. Whether
+            // the value builds a list is asked of the value, whatever its
+            // kind (IsListBuilder); the kind then picks the lowering.
+            var buildsAList = target is not null && IsListBuilder(value);
+            if (buildsAList && value is IfExpr conditional)
             {
                 var condition = Stage(Emit(conditional.Condition));
                 var thenValue = Branch(condition, conditional.ThenBranch, target);
                 var elseValue = Branch($"!{condition}", conditional.ElseBranch, target);
                 return $"({condition} ? {thenValue} : {elseValue})";
             }
-            if (value is MatchExpr match && target is not null && IsListBuilder(match)
+            if (buildsAList && value is MatchExpr match
                 && match.Arms.All(arm => !BindsAName(arm.Pattern)))
             {
                 var arm = Stage(EmitArmSelector(match));
@@ -1851,7 +1854,7 @@ public static class ExpressionEmitter
         // Each result takes the slot, so a branch that is an alias value or a
         // list of another spelling lands as it does alone (#1139), and an
         // empty row result takes the slot's element (#888).
-        if (value is IfExpr or MatchExpr or TableExpr)
+        if (Analysis.Binding.ResultFlow.Branches(value))
         {
             if (emitElement is not null || emitCount is not null)
                 return null;
@@ -1914,19 +1917,13 @@ public static class ExpressionEmitter
         value is IfExpr ? $"(({csType})({Emit(value)}))" : $"default({csType})";
 
     /// <summary>
-    /// A list literal, a <c>List.Repeat</c>, or an <c>if</c> or <c>match</c>
-    /// with one of them in a branch at any depth: the values that take the
-    /// list type of their slot (<see cref="EmitListAtSlot"/>).
+    /// A list literal, a <c>List.Repeat</c>, or a value one of whose result
+    /// leaves (<see cref="Analysis.Binding.ResultFlow"/>) is one at any
+    /// depth: the values that take the list type of their slot
+    /// (<see cref="EmitListAtSlot"/>).
     /// </summary>
-    private static bool IsListBuilder(AstNode node) => node switch
-    {
-        ListExpr => true,
-        IfExpr conditional => IsListBuilder(conditional.ThenBranch) || IsListBuilder(conditional.ElseBranch),
-        MatchExpr match => match.Arms.Any(arm => IsListBuilder(arm.Body)),
-        TableExpr table => table.Rows.Any(row => IsListBuilder(row.Result)),
-        ExprStatement statement => IsListBuilder(statement.Expression),
-        _ => IsListRepeat(node),
-    };
+    private static bool IsListBuilder(AstNode node) =>
+        Analysis.Binding.ResultFlow.Leaves(node).Any(leaf => leaf is ListExpr || IsListRepeat(leaf));
 
     private static bool IsListRepeat(AstNode node) =>
         node is CallExpr { Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] } } call
@@ -4365,7 +4362,8 @@ public static class ExpressionEmitter
             : EmitCoerced(body is ExprStatement { Expression: var inner } ? inner : body, slot);
 
     /// <summary>
-    /// An <c>if</c>, <c>match</c> or <c>table</c> value whose type is not the
+    /// A branching value (<see cref="Analysis.Binding.ResultFlow.Branches"/>:
+    /// an <c>if</c>, <c>match</c> or <c>table</c>) whose type is not the
     /// slot's: each result takes the slot, so a branch of another payload
     /// number converts, a <c>None</c> branch takes the slot's type, and the
     /// signed minimum at an <c>Int32</c> slot is named in the row that holds
@@ -4374,7 +4372,7 @@ public static class ExpressionEmitter
     /// </summary>
     private static string? EmitBranchesAtSlot(AstNode value, Analysis.BoundType target)
     {
-        if (value is not (IfExpr or MatchExpr or TableExpr)
+        if (!Analysis.Binding.ResultFlow.Branches(value)
             || SourceTypeOf(value) is { } source && Analysis.ModuleAnalysis.SameType(source, target))
         {
             return null;
