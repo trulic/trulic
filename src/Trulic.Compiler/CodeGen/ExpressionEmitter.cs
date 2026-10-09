@@ -1738,6 +1738,8 @@ public static class ExpressionEmitter
         {
             return int32Minimum;
         }
+        if (WideDecimalConstant(value, targetType?.Name) is { } wideDecimal)
+            return wideDecimal;
         // `Some(x)` infers its element type from the emitted argument, which
         // for an integer literal is `int` — not the `long`/`decimal` the
         // declared target carries. A boxed Option<int> never equals an
@@ -2438,18 +2440,16 @@ public static class ExpressionEmitter
     /// integer literals adapt to the surrounding numeric width).
     /// </summary>
     private static string EmitIntegerLiteral(string raw) =>
-        long.TryParse(raw, out var v)
-            ? v > int.MaxValue || v < int.MinValue ? raw + "L" : raw
-            : ulong.TryParse(raw, out _)
-                ? raw
-                // Past `ulong` the host has no integral literal (CS1021), so
-                // the spelling is a decimal constant: right at a `Decimal`
-                // slot, which is the one slot the value fits (#676). In a
-                // value position no rule refuses it for a whole-number slot,
-                // so there it reaches the host as CS0266 rather than CS1021
-                // (#1045). The lexer strips digit separators and a hex literal
-                // is `HexByte`, so the raw text here is digits only.
-                : raw + "m";
+        long.TryParse(raw, out var v) && (v > int.MaxValue || v < int.MinValue)
+            ? raw + "L"
+            // Past `long` the spelling is the host's: a `ulong` literal, or
+            // past `ulong` no integral literal at all (CS1021). The binder
+            // types every untargeted whole number `Integer`, so no other
+            // width is right here; a `Decimal` slot spells the constant it
+            // fits (EmitCoercedCore, EmitNumericLiteralForTarget). The lexer
+            // strips digit separators and a hex literal is `HexByte`, so the
+            // raw text here is digits only.
+            : raw;
 
     /// <summary>
     /// Emits a dotted name. A leading <b>import qualifier</b> is stripped first
@@ -2908,6 +2908,35 @@ public static class ExpressionEmitter
     }
 
     /// <summary>
+    /// An integer literal past <c>ulong</c>, negated or not, where the slot
+    /// or the subject is of <paramref name="width"/> <c>Decimal</c> (#676):
+    /// the host has no integral literal for it, and that is the one width
+    /// that holds it, so it is spelled as the decimal constant it is. Null
+    /// elsewhere: every smaller literal keeps the host's implicit conversion,
+    /// and no other width holds the value.
+    /// </summary>
+    private static string? WideDecimalConstant(AstNode value, string? width)
+    {
+        if (width is not "Decimal")
+            return null;
+        var (negated, operand) = value is UnaryExpr { Operator: "-", Operand: var inner }
+            ? (true, inner)
+            : (false, value);
+        if (PastUlong(operand) is not { } wide)
+            return null;
+        var constant = EmitNumericLiteralForTarget(width, wide);
+        return negated ? $"checked(-({constant}))" : constant;
+    }
+
+    /// <summary>An integer literal past <c>ulong</c>, the widest integral
+    /// literal the host spells; null for any other node.</summary>
+    private static LiteralExpr? PastUlong(AstNode node) =>
+        node is LiteralExpr { Kind: LiteralKind.Integer, RawValue: var raw } literal
+        && !ulong.TryParse(raw, out _)
+            ? literal
+            : null;
+
+    /// <summary>
     /// A numeric literal the binder target-typed to a numeric scalar. A
     /// <c>Decimal</c> target needs the <c>m</c> suffix so
     /// <c>TrulicEquality.AreEqual</c> infers one type; whole-number targets
@@ -2962,18 +2991,26 @@ public static class ExpressionEmitter
             }
             : null;
 
-    /// <summary>A negated integer literal at a pattern over
-    /// <paramref name="subject"/>: the signed minimum of the subject's width
-    /// is its named constant (#676), any other pattern is emitted as written.
-    /// A constant pattern takes the subject's type, so a <c>long</c> minimum
-    /// over an <c>int</c> subject is CS0266 and nothing wider than the
-    /// subject can spell it.</summary>
-    private static string EmitPatternOver(AstNode pattern, AstNode? subject) =>
-        pattern is UnaryExpr { Operator: "-", Operand: var negated }
-        && subject is not null
-        && SignedMinimumOf(negated, ScalarWidthOf(subject)) is { } minimum
-            ? minimum
-            : EmitPattern(pattern);
+    /// <summary>A literal pattern over <paramref name="subject"/> at the
+    /// subject's width (#676): a negated integer literal at the signed
+    /// minimum of that width is its named constant, an integer literal past
+    /// <c>ulong</c> over a <c>Decimal</c> subject is a decimal constant
+    /// (<see cref="WideDecimalConstant"/>), and any other pattern is emitted
+    /// as written. A constant pattern takes the subject's type, so a
+    /// <c>long</c> minimum over an <c>int</c> subject is CS0266 and nothing
+    /// wider than the subject can spell it.</summary>
+    private static string EmitPatternOver(AstNode pattern, AstNode? subject)
+    {
+        if (subject is null)
+            return EmitPattern(pattern);
+        var width = ScalarWidthOf(subject);
+        if (pattern is UnaryExpr { Operator: "-", Operand: var negated }
+            && SignedMinimumOf(negated, width) is { } minimum)
+        {
+            return minimum;
+        }
+        return WideDecimalConstant(pattern, width) ?? EmitPattern(pattern);
+    }
 
     /// <summary>The built-in scalar the binder types <paramref name="value"/>
     /// as, through any alias, else null.</summary>

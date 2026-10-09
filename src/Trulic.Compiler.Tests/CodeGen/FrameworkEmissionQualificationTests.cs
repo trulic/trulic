@@ -46,6 +46,7 @@ public class FrameworkEmissionQualificationTests
         new("ExpressionEmitter.cs", "EmitCoercedCore", "Int32", 3),
         new("ExpressionEmitter.cs", "EmitCoercedCore", "Int64", 1),
         new("ExpressionEmitter.cs", "EmitCoercedCore", "List", 1),
+        new("ExpressionEmitter.cs", "WideDecimalConstant", "Decimal", 1),
         new("ExpressionEmitter.cs", "EmitIndexedSegments", "List", 1),
         new("ExpressionEmitter.cs", "EmitIntrinsicCallAtListSlot", "List", 1),
         new("ExpressionEmitter.cs", "ElementArgumentSlot", "List", 1),

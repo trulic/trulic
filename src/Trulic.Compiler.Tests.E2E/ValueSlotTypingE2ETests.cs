@@ -34,15 +34,19 @@ public class ValueSlotTypingE2ETests
         Assert.All(rows, row => Assert.EndsWith(": Pass", row, StringComparison.Ordinal));
     }
 
-    /// <summary>The refusal is the only error, and its message is
-    /// <paramref name="message"/> whole where one is given.</summary>
-    private static void AssertRefused(string source, string code, string? message = null)
+    /// <summary>The refusal is the only error, its message is
+    /// <paramref name="message"/> whole where one is given, and it points
+    /// <paramref name="at"/> (line, column) where one is given.</summary>
+    private static void AssertRefused(
+        string source, string code, string? message = null, (int Line, int Column)? at = null)
     {
         var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
         var refusal = Assert.Single(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal(code, refusal.Code);
         if (message is not null)
             Assert.Equal(message, refusal.Message);
+        if (at is { } location)
+            Assert.Equal(location, (refusal.Location.Line, refusal.Location.Column));
     }
 
     // ---------------------------------------------------------------- #888
@@ -313,6 +317,27 @@ public class ValueSlotTypingE2ETests
             }
             """);
 
+    /// <summary>An integer literal past <c>ulong</c> that no <c>Decimal</c>
+    /// slot types keeps its integral spelling, so the host refuses it
+    /// (CS1021) rather than running the program at another width: the binder
+    /// types it <c>Integer</c>, and a constant past that width is the range
+    /// gap the probe <c>1035-a-whole-number-past-its-slots-range</c> pins.</summary>
+    [Fact]
+    public void AnUntargetedIntegerLiteralPastUlong_StaysIntegral()
+    {
+        var outcome = InvariantClassifier.ClassifySources([("Cell.trulic", """
+            module Test.Wide
+            pure Big(): Boolean
+              verify "v" { () == true }
+            {
+              let n = 20000000000000000000;
+              return n > 0;
+            }
+            """)]);
+        Assert.Equal("invariant-violation", outcome.Status);
+        Assert.Equal(["CS1021"], outcome.DiagnosticCodes);
+    }
+
     // ---------------------------------------------------------------- #784
 
     /// <summary>A <c>fold</c>'s list seed fills the slot the fold fills: a
@@ -398,14 +423,16 @@ public class ValueSlotTypingE2ETests
     /// <summary>The two positions no slot types are refused in Trulic words,
     /// each naming its position and the typed spelling: the value of an
     /// unannotated <c>let</c>, direct or a result of its <c>if</c>, and the
-    /// seed of an untargeted <c>fold</c>.</summary>
+    /// seed of an untargeted <c>fold</c>. The refusal points at the empty
+    /// list itself (<paramref name="column"/> on the body's first line), not
+    /// at the <c>let</c>, the <c>if</c> or the call around it.</summary>
     [Theory]
-    [InlineData("let seed = [];\n  return xs.fold(seed, acc => x => acc.add(x)).length;", "the value of a `let` that states no type")]
-    [InlineData("let seed = if (xs.length > 0) { [] } else { [0] };\n  return seed.length;", "the value of a `let` that states no type")]
-    [InlineData("let n = xs.fold([], acc => x => acc.add(x));\n  return n.length;", "the seed of a `fold` whose result no declared list type targets")]
-    [InlineData("let n = xs.fold(if (xs.length > 0) { [] } else { [0] }, acc => x => acc.add(x));\n  return n.length;", "the seed of a `fold` whose result no declared list type targets")]
-    [InlineData("return xs.fold([], acc => x => acc.add(x)).length;", "the seed of a `fold` whose result no declared list type targets")]
-    public void AnEmptyListNothingTypes_IsRefused(string body, string position)
+    [InlineData("let seed = [];\n  return xs.fold(seed, acc => x => acc.add(x)).length;", "the value of a `let` that states no type", 14)]
+    [InlineData("let seed = if (xs.length > 0) { [] } else { [0] };\n  return seed.length;", "the value of a `let` that states no type", 35)]
+    [InlineData("let n = xs.fold([], acc => x => acc.add(x));\n  return n.length;", "the seed of a `fold` whose result no declared list type targets", 19)]
+    [InlineData("let n = xs.fold(if (xs.length > 0) { [] } else { [0] }, acc => x => acc.add(x));\n  return n.length;", "the seed of a `fold` whose result no declared list type targets", 40)]
+    [InlineData("return xs.fold([], acc => x => acc.add(x)).length;", "the seed of a `fold` whose result no declared list type targets", 18)]
+    public void AnEmptyListNothingTypes_IsRefused(string body, string position, int column)
     {
         var source = $$"""
             module Test.Seed
@@ -419,7 +446,8 @@ public class ValueSlotTypingE2ETests
             source,
             DiagnosticCodes.ListLiteralNeedsElementType,
             $"An empty list literal here is {position}, so it has no element type. "
-            + "Write the typed empty list `List<T> { }`, or declare the type the value fills.");
+            + "Write the typed empty list `List<T> { }`, or declare the type the value fills.",
+            at: (5, column));
     }
 
     /// <summary>The silence corpus: every position that types an empty list
