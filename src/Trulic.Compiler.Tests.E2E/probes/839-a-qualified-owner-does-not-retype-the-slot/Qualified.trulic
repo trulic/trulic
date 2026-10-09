@@ -15,7 +15,7 @@ import Test.LibQ { Box }
 // is accepted for.
 //
 // The MODULE PATH is the qualifier here because the alias and last-segment
-// spellings do not survive codegen — `probes/839-a-qualified-brace-form-names-
+// spellings do not survive codegen — `probes/1165-a-qualified-brace-form-names-
 // the-qualifier-verbatim` records that, and it is the emitter's, not this rule's.
 
 type Count: Integer

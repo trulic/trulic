@@ -51,6 +51,7 @@
 1159-a-list-literal-in-some-at-an-option-of-list-argument
 1160-a-whole-number-constant-out-of-the-range-of-an-int32-slot
 1164-a-parameter-in-a-construct-expectation
+1165-a-qualified-brace-form-names-the-qualifier-verbatim
 1165-a-qualified-brace-form-read-as-the-imported-shape
 1165-a-qualified-brace-form-the-check-does-not-reach
 1167-none-compared-with-a-non-option-runs-as-the-default
@@ -283,7 +284,6 @@
 839-a-drifting-parameter-does-not-hand-the-node-to-another-door
 839-a-forall-binding-shadows-its-parameter
 839-a-positional-capability-is-a-typed-slot
-839-a-qualified-brace-form-names-the-qualifier-verbatim
 839-a-qualified-owner-does-not-retype-the-slot
 839-a-transition-row-head-that-names-no-entry
 839-ambiguous-transition-entry-in-a-row
