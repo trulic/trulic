@@ -664,6 +664,201 @@ public class DocumentationMarkdownEmitterTests
         Assert.Contains("**Demo.Tr** — transition on `Order` — `Activate: Draft -> Active`", md);
     }
 
+    [Fact]
+    public void EmitRequirements_NamesTheOwnerOfEveryVerifyHeaderAnchor()
+    {
+        var modules = ParseModules("""
+            module Demo.V
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                }
+
+                verify "activates" fulfills("REQ-7") {
+                  Activate(Order.Draft) == Order.Draft with { Status: Status.Active }
+                }
+              }
+            }
+
+            pure Double(n: Integer): Integer
+              verify "Basic" fulfills("REQ-7") {
+                (2) == 4
+              }
+            {
+              return n + n;
+            }
+
+            projection Count handles OrderEvent {
+              init {
+                Total: 0
+              }
+
+              when Placed(evt) {
+                return state with { Total: state.Total + 1 };
+              }
+
+              verify "counts" fulfills("REQ-7") {
+                [OrderEvent.Placed { Id: 1 }] is { Total: 1 }
+              }
+            }
+            """);
+
+        // Anchors sort by (module, kind, function, verify name): the two
+        // function-less verifications come first, by their block name.
+        var md = DocumentationMarkdownEmitter.EmitRequirements(modules);
+        Assert.NotNull(md);
+        var section = md[md.IndexOf("## REQ-7", StringComparison.Ordinal)..];
+        Assert.Equal(
+            """
+            ## REQ-7
+
+            - **Demo.V** — verification on `Order` / verify `activates`
+            - **Demo.V** — verification on `Count` / verify `counts`
+            - **Demo.V** — verification `Double` / verify `Basic`
+
+
+            """,
+            section);
+    }
+
+    [Fact]
+    public void VerifyHeaderFulfills_RendersOnEveryVerificationSite()
+    {
+        var md = EmitMarkdown("""
+            module Test.VerifyFulfills
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                }
+
+                verify "activates" fulfills("JIRA-42") {
+                  Activate(Order.Draft) == Order.Draft with { Status: Status.Active }
+                }
+              }
+            }
+
+            pure Double(n: Integer): Integer
+              verify "Basic" fulfills("SPEC-104-B", "GH-123") {
+                (2) == 4
+              }
+            {
+              return n + n;
+            }
+
+            projection Count handles OrderEvent {
+              init {
+                Total: 0
+              }
+
+              when Placed(evt) {
+                return state with { Total: state.Total + 1 };
+              }
+
+              verify "counts" fulfills("REQ-9") {
+                [OrderEvent.Placed { Id: 1 }] is { Total: 1 }
+              }
+            }
+            """);
+        Assert.Contains("- **Basic** — fulfills `SPEC-104-B`, `GH-123`\n", md);
+        Assert.Contains("- **activates** — fulfills `JIRA-42`\n", md);
+        Assert.Contains("- **counts** — fulfills `REQ-9`\n", md);
+    }
+
+    private const string VerifyFulfillsOnThreeSites = """
+        module Test.VerifyTrackers
+
+        union Status {
+          Draft
+          Active
+        }
+
+        shape Order {
+          Status: Status
+          transitions on Status {
+            Activate() {
+              Draft => Active
+            }
+
+            verify "activates" fulfills("REQ-1") {
+              Activate(Order.Draft) == Order.Draft with { Status: Status.Active }
+            }
+          }
+        }
+
+        pure Double(n: Integer): Integer
+          verify "Basic" fulfills("REQ-2") {
+            (2) == 4
+          }
+        {
+          return n + n;
+        }
+
+        projection Count handles OrderEvent {
+          init {
+            Total: 0
+          }
+
+          when Placed(evt) {
+            return state with { Total: state.Total + 1 };
+          }
+
+          verify "counts" fulfills("REQ-3") {
+            [OrderEvent.Placed { Id: 1 }] is { Total: 1 }
+          }
+        }
+        """;
+
+    [Fact]
+    public void VerifyHeaderFulfills_LinksTheTrackerOnEveryVerificationSite()
+    {
+        var config = new TrulicProjectConfig(
+            new Dictionary<string, string> { ["REQ"] = "https://example.com/req/{id}" },
+            new Dictionary<string, ConfigSeverityOverride>());
+
+        var md = DocumentationMarkdownEmitter.Emit(TrulicParser.Parse(VerifyFulfillsOnThreeSites), config, out var diagnostics);
+
+        Assert.Contains("- **activates** — fulfills [REQ-1](https://example.com/req/1)\n", md);
+        Assert.Contains("- **Basic** — fulfills [REQ-2](https://example.com/req/2)\n", md);
+        Assert.Contains("- **counts** — fulfills [REQ-3](https://example.com/req/3)\n", md);
+        Assert.Empty(diagnostics);
+    }
+
+    [Fact]
+    public void VerifyHeaderFulfills_UnknownTrackerPrefix_WarnsOnceAtEveryVerificationSite()
+    {
+        var config = new TrulicProjectConfig(
+            new Dictionary<string, string> { ["JIRA"] = "https://example.com/jira/{id}" },
+            new Dictionary<string, ConfigSeverityOverride>());
+
+        var md = DocumentationMarkdownEmitter.Emit(TrulicParser.Parse(VerifyFulfillsOnThreeSites), config, out var diagnostics);
+
+        Assert.Contains("- **activates** — fulfills `REQ-1`\n", md);
+        Assert.Contains("- **Basic** — fulfills `REQ-2`\n", md);
+        Assert.Contains("- **counts** — fulfills `REQ-3`\n", md);
+        // One warning per rendered reference: the three verify lines, plus
+        // the function's aggregate `**Fulfills:**` line, which lists its
+        // verify references again (as it does for a proof's).
+        Assert.Equal(4, diagnostics.Count);
+        Assert.All(diagnostics, d => Assert.Equal(DiagnosticCodes.FulfillsUnknownTracker, d.Code));
+        Assert.Equal(["REQ-1", "REQ-2", "REQ-2", "REQ-3"], diagnostics.Select(d => d.Message[(d.Message.IndexOf('\'') + 1)..d.Message.IndexOf('\'', d.Message.IndexOf('\'') + 1)]).Order());
+    }
+
     // =========================================================================
     // EmitTagGovernance — repo-wide Tag Governance page
     // =========================================================================

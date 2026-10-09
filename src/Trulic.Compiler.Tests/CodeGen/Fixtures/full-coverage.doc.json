@@ -1,5 +1,5 @@
 {
-  "version": "0.18",
+  "version": "0.19",
   "modules": [
     {
       "name": "Test.FullCoverage",
@@ -352,6 +352,9 @@
                       ]
                     }
                   }
+                ],
+                "fulfills": [
+                  "SPEC-LIFE-001"
                 ]
               }
             ]
@@ -371,7 +374,8 @@
             }
           ],
           "fulfills": [
-            "SPEC-CANCEL-001"
+            "SPEC-CANCEL-001",
+            "SPEC-CANCEL-002"
           ],
           "verifications": [
             {
@@ -395,6 +399,9 @@
                     "value": "false"
                   }
                 }
+              ],
+              "fulfills": [
+                "SPEC-CANCEL-002"
               ]
             }
           ]
@@ -490,6 +497,9 @@
                     ]
                   }
                 }
+              ],
+              "fulfills": [
+                "SPEC-COUNT-001"
               ]
             }
           ]
@@ -506,6 +516,39 @@
           "module": "Test.FullCoverage",
           "kind": "function",
           "function": "CanCancel"
+        }
+      ]
+    },
+    {
+      "id": "SPEC-CANCEL-002",
+      "fulfilledBy": [
+        {
+          "module": "Test.FullCoverage",
+          "kind": "verification",
+          "function": "CanCancel",
+          "verification": "Draft and Confirmed are cancellable"
+        }
+      ]
+    },
+    {
+      "id": "SPEC-COUNT-001",
+      "fulfilledBy": [
+        {
+          "module": "Test.FullCoverage",
+          "kind": "verification",
+          "verification": "counts placements",
+          "projection": "OrderCount"
+        }
+      ]
+    },
+    {
+      "id": "SPEC-LIFE-001",
+      "fulfilledBy": [
+        {
+          "module": "Test.FullCoverage",
+          "kind": "verification",
+          "verification": "lifecycle",
+          "shape": "Order"
         }
       ]
     }

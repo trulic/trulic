@@ -99,7 +99,7 @@ pure AddItem(order: Order, item: LineItem): Order
             Items.contains(LineItem.Standard),
         }
     }
-    verify "rejects past the limit" {
+    verify "rejects past the limit" fulfills("SPEC-ADD-002") {
         (Order.Draft, LineItem.Standard) rejects OrderError.TooManyItems { Current: 11, Max: 10 }
     }
 {

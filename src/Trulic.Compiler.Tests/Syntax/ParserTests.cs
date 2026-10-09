@@ -2615,6 +2615,103 @@ pure Greet(user: User): String
     }
 
     [Fact]
+    public void FulfillsOnFunctionVerifyHeader_Parses()
+    {
+        var module = Parse("""
+            module Test.Fulfills
+
+            pure Double(n: Integer): Integer
+              verify "Basic" fulfills("SPEC-104-B", "GH-123") {
+                (2) == 4
+              }
+            {
+              return n + n;
+            }
+            """);
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var verify = Assert.Single(func.VerifyBlocks);
+        Assert.Equal("Basic", verify.Name);
+        Assert.Equal(["SPEC-104-B", "GH-123"], verify.Fulfills);
+        Assert.Single(verify.Assertions);
+    }
+
+    [Fact]
+    public void FulfillsOnTransitionVerifyHeader_Parses()
+    {
+        var module = Parse("""
+            module Test.Fulfills
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                }
+
+                verify "activation rules" fulfills("JIRA-42") {
+                  Activate(Order.Pending) == Order.Pending with { Status: Status.Active }
+                }
+              }
+            }
+            """);
+        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var verify = Assert.Single(shape.Transitions!.VerifyBlocks);
+        Assert.Equal("activation rules", verify.Name);
+        Assert.Equal(["JIRA-42"], verify.Fulfills);
+        Assert.Single(verify.Assertions);
+    }
+
+    [Fact]
+    public void FulfillsOnProjectionVerifyHeader_Parses()
+    {
+        var module = Parse("""
+            module Test.Fulfills
+
+            projection Dashboard handles OrderEvent {
+              init {
+                Count: 0
+              }
+
+              when OrderSubmitted(evt) {
+                return state with { Count: state.Count + 1 };
+              }
+
+              verify "counts submissions" fulfills("REQ-9") {
+                [ OrderEvent.OrderSubmitted { Id: 1 } ] is { Count: 1 }
+              }
+            }
+            """);
+        var decl = module.Declarations.OfType<ProjectionDecl>().Single();
+        var verify = Assert.Single(decl.VerifyBlocks);
+        Assert.Equal("counts submissions", verify.Name);
+        Assert.Equal(["REQ-9"], verify.Fulfills);
+        Assert.Single(verify.Assertions);
+    }
+
+    [Fact]
+    public void VerifyHeaderWithoutFulfills_HasNoReferences()
+    {
+        var module = Parse("""
+            module Test.Fulfills
+
+            pure Double(n: Integer): Integer
+              verify "Basic" {
+                (2) == 4
+              }
+            {
+              return n + n;
+            }
+            """);
+        var verify = Assert.Single(module.Declarations.OfType<FunctionDecl>().Single().VerifyBlocks);
+        Assert.Empty(verify.Fulfills);
+    }
+
+    [Fact]
     public void FulfillsOnTransition_Parses()
     {
         var module = Parse("""

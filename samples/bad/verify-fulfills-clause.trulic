@@ -1,5 +1,0 @@
-module Test.VerifyFulfills
-
-pure Inc(n: Integer): Integer
-  verify "x" fulfills("SPEC-1") { (1) == 2 }
-{ return n + 1; }

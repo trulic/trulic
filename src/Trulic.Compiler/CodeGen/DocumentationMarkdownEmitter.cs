@@ -30,7 +30,8 @@ public static class DocumentationMarkdownEmitter
         sb.Append("# Requirements Coverage\n\n");
         sb.Append("Every `fulfills(\"<id>\")` annotation in the repo, grouped by ");
         sb.Append("reference id (e.g. `REQ-*`, `SPEC-*`, `GH-*`, `JIRA-*`). ");
-        sb.Append("Anchors point at the fulfilling function, verification, ");
+        sb.Append("Anchors point at the fulfilling function, verification ");
+        sb.Append("(on a function, a transitions block, or a projection), ");
         sb.Append("proof, conjecture, or transition arrow.\n\n");
 
         foreach (var req in requirements)
@@ -45,7 +46,12 @@ public static class DocumentationMarkdownEmitter
                         sb.Append(" `").Append(anchor.Function).Append('`');
                         break;
                     case "verification":
-                        sb.Append(" `").Append(anchor.Function).Append('`');
+                        if (anchor.Function.Length > 0)
+                            sb.Append(" `").Append(anchor.Function).Append('`');
+                        else if (anchor.Shape is not null)
+                            sb.Append(" on `").Append(anchor.Shape).Append('`');
+                        else if (anchor.Projection is not null)
+                            sb.Append(" on `").Append(anchor.Projection).Append('`');
                         if (anchor.Verification is not null)
                             sb.Append(" / verify `").Append(anchor.Verification).Append('`');
                         break;
@@ -348,7 +354,7 @@ public static class DocumentationMarkdownEmitter
 
         var projections = module.Declarations.OfType<ProjectionDecl>().ToList();
         if (projections.Count > 0)
-            WriteProjectionsSection(sb, projections, module.Name, verificationStatus);
+            WriteProjectionsSection(sb, projections, module.Name, config, diagnostics, verificationStatus);
 
         return sb.ToString();
     }
@@ -543,7 +549,7 @@ public static class DocumentationMarkdownEmitter
             if (s.Examples.Count > 0)
                 WriteExamplesSection(sb, s.Examples, s.Fields, redactingTagNames);
             if (s.Transitions is not null)
-                WriteTransitionDiagram(sb, s.Transitions, s.Fields, unionsInModule, diagnostics, TargetOf(moduleName, s.Name), verificationStatus);
+                WriteTransitionDiagram(sb, s.Transitions, s.Fields, unionsInModule, config, diagnostics, TargetOf(moduleName, s.Name), verificationStatus);
         }
     }
 
@@ -570,7 +576,7 @@ public static class DocumentationMarkdownEmitter
             if (e.Examples.Count > 0)
                 WriteExamplesSection(sb, e.Examples, e.Fields, redactingTagNames);
             if (e.Transitions is not null)
-                WriteTransitionDiagram(sb, e.Transitions, e.Fields, unionsInModule, diagnostics, TargetOf(moduleName, e.Name), verificationStatus);
+                WriteTransitionDiagram(sb, e.Transitions, e.Fields, unionsInModule, config, diagnostics, TargetOf(moduleName, e.Name), verificationStatus);
         }
     }
 
@@ -699,12 +705,7 @@ public static class DocumentationMarkdownEmitter
                     if (v.Doc is not null)
                         sb.Append(" — ").Append(EscapePipe(SummarizeDoc(v.Doc)));
                     AppendStatus(sb, verificationStatus, targetFunction, DocVerificationStatus.Verify, v.Location);
-                    if (v.Fulfills.Count > 0)
-                    {
-                        var rendered = v.Fulfills.Select(x => RenderFulfillsRef(x, config, diagnostics, v.Location));
-                        sb.Append(" — fulfills ")
-                          .Append(string.Join(", ", rendered));
-                    }
+                    AppendFulfills(sb, v, config, diagnostics);
                     sb.Append('\n');
                     foreach (var assertion in v.Assertions)
                     {
@@ -822,6 +823,15 @@ public static class DocumentationMarkdownEmitter
             sb.Append(" _[").Append(status).Append("]_");
     }
 
+    /// <summary>The verify header's references, each through the tracker
+    /// links, so every verify site renders the clause the same way.</summary>
+    private static void AppendFulfills(StringBuilder sb, VerifyBlock v, TrulicProjectConfig config, List<Diagnostic> diagnostics)
+    {
+        if (v.Fulfills.Count == 0) return;
+        var rendered = v.Fulfills.Select(x => RenderFulfillsRef(x, config, diagnostics, v.Location));
+        sb.Append(" — fulfills ").Append(string.Join(", ", rendered));
+    }
+
     /// <summary>
     /// Render a structured fulfills reference, applying tracker link
     /// substitution. Emits <see cref="DiagnosticCodes.FulfillsUnknownTracker"/>
@@ -859,7 +869,7 @@ public static class DocumentationMarkdownEmitter
         return $"`{id}`";
     }
 
-    private static void WriteProjectionsSection(StringBuilder sb, List<ProjectionDecl> projections, string moduleName, IReadOnlyDictionary<string, string>? verificationStatus)
+    private static void WriteProjectionsSection(StringBuilder sb, List<ProjectionDecl> projections, string moduleName, TrulicProjectConfig config, List<Diagnostic> diagnostics, IReadOnlyDictionary<string, string>? verificationStatus)
     {
         sb.Append("## Projections\n\n");
         foreach (var p in projections)
@@ -924,6 +934,7 @@ public static class DocumentationMarkdownEmitter
                     if (v.Doc is not null)
                         sb.Append(" — ").Append(EscapePipe(SummarizeDoc(v.Doc)));
                     AppendStatus(sb, verificationStatus, TargetOf(moduleName, p.Name), DocVerificationStatus.Verify, v.Location);
+                    AppendFulfills(sb, v, config, diagnostics);
                     sb.Append('\n');
                     foreach (var assertion in v.Assertions)
                         sb.Append("  - ").Append(FormatVerifyAssertion(assertion)).Append('\n');
@@ -1037,6 +1048,7 @@ public static class DocumentationMarkdownEmitter
         TransitionsBlock transitions,
         IReadOnlyList<FieldDecl> fields,
         IReadOnlyList<UnionDecl> unionsInModule,
+        TrulicProjectConfig config,
         List<Diagnostic> diagnostics,
         string targetDeclaration,
         IReadOnlyDictionary<string, string>? verificationStatus)
@@ -1048,7 +1060,7 @@ public static class DocumentationMarkdownEmitter
         if (transitions.Entries.Count > 0 || transitions.Forbidden.Count > 0)
             WriteTransitionStateDiagram(sb, transitions, fields, unionsInModule, diagnostics);
 
-        WriteTransitionVerifications(sb, transitions, targetDeclaration, verificationStatus);
+        WriteTransitionVerifications(sb, transitions, config, diagnostics, targetDeclaration, verificationStatus);
     }
 
     private static void WriteTransitionStateDiagram(
@@ -1117,6 +1129,8 @@ public static class DocumentationMarkdownEmitter
     private static void WriteTransitionVerifications(
         StringBuilder sb,
         TransitionsBlock transitions,
+        TrulicProjectConfig config,
+        List<Diagnostic> diagnostics,
         string targetDeclaration,
         IReadOnlyDictionary<string, string>? verificationStatus)
     {
@@ -1129,9 +1143,7 @@ public static class DocumentationMarkdownEmitter
                 if (v.Doc is not null)
                     sb.Append(" — ").Append(EscapePipe(SummarizeDoc(v.Doc)));
                 AppendStatus(sb, verificationStatus, targetDeclaration, DocVerificationStatus.Verify, v.Location);
-                if (v.Fulfills.Count > 0)
-                    sb.Append(" — fulfills ")
-                      .Append(string.Join(", ", v.Fulfills.Select(f => $"`{f}`")));
+                AppendFulfills(sb, v, config, diagnostics);
                 sb.Append('\n');
                 foreach (var assertion in v.Assertions)
                     sb.Append("  - ").Append(FormatVerifyAssertion(assertion)).Append('\n');
