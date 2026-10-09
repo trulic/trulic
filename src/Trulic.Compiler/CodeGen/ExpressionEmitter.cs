@@ -3590,71 +3590,50 @@ public static class ExpressionEmitter
         && callback == index;
 
     /// <summary>
-    /// A <c>map</c> callback whose body is a whole-number constant, at the
-    /// width of the list the call gives (#1075); null for any other argument.
-    /// The host infers a lambda's
-    /// result from its body, so <c>x =&gt; 1</c> is an <c>int</c> lambda and
-    /// the call a <c>TrulicList&lt;int&gt;</c>, against the <c>long</c> every
-    /// Trulic slot for it declares. The cast reads the slot's element where the
-    /// slot is a list of a built-in numeric scalar, and Trulic's <c>Integer</c>
-    /// width otherwise, as an all-literal list does (<see cref="EmitList"/>).
-    /// With no slot (an unannotated <c>let</c>, a receiver of another call)
-    /// the callback is emitted as written and the host infers it, as before.
+    /// A <c>map</c> callback whose body is a constant, at the element of the
+    /// list the call gives (#1075); null for any other argument. The host
+    /// infers a lambda's result from its body, so <c>x =&gt; 1</c> is an
+    /// <c>int</c> lambda and <c>x =&gt; "2026-01-01"</c> a <c>string</c> one,
+    /// against the element every Trulic slot for the call declares. The body
+    /// lands at the element (<see cref="EmitCoerced(AstNode, Analysis.BoundType, bool)"/>)
+    /// and the cast names it, so each constant is spelled as the element
+    /// spells it. The constants are the ones the slot owner target-types
+    /// (<see cref="Analysis.NumericNarrowingAnalyzer.IsConstant"/>), so the
+    /// lowering and the check cover the same callbacks. With no slot (an
+    /// unannotated <c>let</c>, a receiver of another call) the callback is
+    /// emitted as written and the host infers it, as before.
     /// </summary>
     private static string? EmitConstantCallback(AstNode argument, Analysis.BoundType? resultSlot)
     {
-        if (resultSlot is null
-            || argument is not LambdaExpr callback
-            || !IsWholeNumberConstantShaped(callback.Body))
+        if (argument is not LambdaExpr callback
+            || !IsConstantShaped(callback.Body)
+            || ListElementOf(resultSlot) is not { } element)
         {
             return null;
         }
         var body = callback.Body is ExprStatement { Expression: var inner } ? inner : callback.Body;
-        var element = NumericListElement(resultSlot);
-        var width = element is null
-            ? CommonEmitter.MapType("Integer")
-            : CommonEmitter.ResolveBoundType(element, BoundTypeNamespace);
-        // The body lands at the element before the cast, so each constant is
-        // spelled as the element spells it (a decimal past `ulong`, a signed
-        // minimum), not as the host reads a bare literal.
-        var value = element is null ? Emit(body) : EmitCoerced(body, element);
-        return $"{CommonEmitter.EscapeCSharpIdentifier(callback.Parameter)} => ({width})({value})";
+        var width = CommonEmitter.ResolveBoundType(element, BoundTypeNamespace);
+        return $"{CommonEmitter.EscapeCSharpIdentifier(callback.Parameter)} => ({width})({EmitCoerced(body, element)})";
     }
 
-    /// <summary>The C# type of a list slot's element where that element is
-    /// a whole number or a decimal, <c>Byte</c> included, through any alias
-    /// over one; else null. The element is rendered as bound — an alias keeps
-    /// its own name — so the callback's value is the list's element exactly,
-    /// which is what the host's <c>TrulicList&lt;T&gt;</c> needs.</summary>
-    private static string? ListElementWidth(Analysis.BoundType? slot) =>
-        NumericListElement(slot) is { } element
-            ? CommonEmitter.ResolveBoundType(element, BoundTypeNamespace)
-            : null;
-
-    /// <summary>The element of a list slot where that element is a whole
-    /// number or a decimal, <c>Byte</c> included, through any alias over one,
-    /// as bound; else null.</summary>
-    private static Analysis.BoundType? NumericListElement(Analysis.BoundType? slot) =>
+    /// <summary>The element of a list slot, through any alias over the list,
+    /// as bound; null where the slot is not a list.</summary>
+    private static Analysis.BoundType? ListElementOf(Analysis.BoundType? slot) =>
         slot is not null
         && _typeAnalysis is { } analysis
         && analysis.ResolveBaseType(slot)?.Base is
             { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "List" }, TypeArguments: [{ } element] }
-        && analysis.ResolveBaseType(element)?.Base.Identity is Analysis.BoundTypeIdentity.BuiltIn { Name: var scalar }
-        && (Analysis.ScalarSlotFit.IsNumeric(scalar) || scalar == "Byte")
             ? element
             : null;
 
-    /// <summary>A value whose every result leaf is a whole-number constant
-    /// (<see cref="Analysis.Binding.ExpressionTypes.IsWholeNumberConstant"/>):
+    /// <summary>A value whose every result leaf is a constant the slot owner
+    /// target-types (<see cref="Analysis.NumericNarrowingAnalyzer.IsConstant"/>):
     /// the constant itself, or an <c>if</c>, <c>match</c> or <c>table</c> each
-    /// of whose results is one (<see cref="Analysis.Binding.ResultFlow"/>). The
-    /// host types such a value as an <c>int</c> on its own, and the slot owner
-    /// target-types exactly these constants to a slot, so the cast and the
-    /// check cover the same values.</summary>
-    private static bool IsWholeNumberConstantShaped(AstNode node)
+    /// of whose results is one (<see cref="Analysis.Binding.ResultFlow"/>).</summary>
+    private static bool IsConstantShaped(AstNode node)
     {
         var leaves = Analysis.Binding.ResultFlow.Leaves(node).ToList();
-        return leaves.Count > 0 && leaves.All(Analysis.Binding.ExpressionTypes.IsWholeNumberConstant);
+        return leaves.Count > 0 && leaves.All(Analysis.NumericNarrowingAnalyzer.IsConstant);
     }
 
     /// <summary>

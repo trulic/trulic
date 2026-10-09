@@ -317,6 +317,39 @@ public class ValueSlotTypingE2ETests
             }
             """);
 
+    /// <summary>Every constant the slot owner target-types lands at the
+    /// list's element in a <c>map</c> callback, not only a whole number: a
+    /// string literal that spells a <c>Date</c>, a decimal literal, a string
+    /// built by <c>+</c>, and a constant each result of an <c>if</c> gives.</summary>
+    [Fact]
+    public void AConstantCallbackOfAnyKind_GivesTheSlotsElement() =>
+        AssertRowsPass("""
+            module Test.Kinds
+            pure Days(xs: List<Integer>): List<Date>
+              verify "a date spelled by a string" { ([5]) == [Date("2026-01-01")] }
+            {
+              return xs.map(x => "2026-01-01");
+            }
+
+            pure Halves(xs: List<Integer>): List<Decimal>
+              verify "a decimal literal" { ([5]) == [1.5] }
+            {
+              return xs.map(x => 1.5);
+            }
+
+            pure Names(xs: List<Integer>): List<String>
+              verify "a string built by +" { ([5]) == ["ab"] }
+            {
+              return xs.map(x => "a" + "b");
+            }
+
+            pure Flags(xs: List<Integer>): List<Boolean>
+              verify "a branch each" { ([5, -5]) == [true, false] }
+            {
+              return xs.map(x => if (x > 0) { true } else { false });
+            }
+            """);
+
     /// <summary>A variant payload is a slot with its element: a constant
     /// <c>map</c> callback and a <c>fold</c> seed element at a payload the
     /// variant declares as a list are checked against that element, as at a
