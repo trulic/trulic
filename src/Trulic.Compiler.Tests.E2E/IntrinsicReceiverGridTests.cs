@@ -1881,21 +1881,22 @@ public sealed class IntrinsicReceiverGridTests
         CompileOrFail(module, $"{apply} over {declared}");
     }
 
-    /// <summary>One refused member per declarable kind × alias depth × receiver root.
-    /// Other refused names stay in the base-receiver grid; imported aliases and invalid arguments are outside this cube.</summary>
-    public static TheoryData<string, int, string> AliasRefusalCells()
+    /// <summary>One refused member per declarable kind × alias depth × receiver root × declaration route.
+    /// Other refused names stay in the base-receiver grid; invalid arguments are outside this cube.</summary>
+    public static TheoryData<string, int, string, string> AliasRefusalCells()
     {
-        var data = new TheoryData<string, int, string>();
+        var data = new TheoryData<string, int, string, string>();
         foreach (var kind in Declared.Keys)
         foreach (var depth in new[] { 1, 2 })
         foreach (var root in new[] { "value", "call-result", "example-path" })
-            data.Add(kind, depth, root);
+        foreach (var route in new[] { "local", "imported" })
+            data.Add(kind, depth, root, route);
         return data;
     }
 
     [Theory]
     [MemberData(nameof(AliasRefusalCells))]
-    public void AnAliasReceiver_KeepsItsBaseRefusal(string kind, int depth, string root)
+    public void AnAliasReceiver_KeepsItsBaseRefusal(string kind, int depth, string root, string route)
     {
         var alias = depth == 1 ? "A" : "B";
         var receiver = root switch
@@ -1909,7 +1910,7 @@ public sealed class IntrinsicReceiverGridTests
         var aliases = $"type A: {Declared[kind]}" + (depth == 2 ? "\ntype B: A" : "");
         string Source(string declared, string declarations) => $$"""
             module Probe.AliasRefusal
-            {{declarations}}
+            {{(route == "imported" ? "import Probe.AliasLibrary" : declarations)}}
             shape Holder {
               Value: {{declared}}
               example Sample { Value: {{ExampleValue[kind]}} }
@@ -1920,12 +1921,13 @@ public sealed class IntrinsicReceiverGridTests
               return 0;
             }
             """;
-        List<Diagnostic> Errors(string source) => Analyze(source).Where(d =>
+        List<Diagnostic> Errors(string source, string declarations) =>
+            SemanticAnalyzer.Analyze(AliasModules(TrulicParser.Parse(source), declarations, route)).Diagnostics.Where(d =>
             d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification).ToList();
-        var control = Assert.Single(Errors(Source(Declared[kind], "")));
+        var control = Assert.Single(Errors(Source(Declared[kind], ""), ""));
         Assert.Equal(DiagnosticCodes.IntrinsicMemberReceiver, control.Code);
         var source = Source(alias, aliases);
-        var refusal = Assert.Single(Errors(source));
+        var refusal = Assert.Single(Errors(source, aliases));
         Assert.Equal(control.Code, refusal.Code);
         Assert.Equal(control.Message.Replace(
             $"not a member of '{kind}'", $"not a member of '{alias}', an alias over '{kind}'", StringComparison.Ordinal),
@@ -1942,20 +1944,21 @@ public sealed class IntrinsicReceiverGridTests
                     ? $"r.{member.Name}"
                     : $"r.{member.Name}(other)")));
 
-    /// <summary>Carried applications and non-rejecting time members × alias depth × receiver root × call form × temporal argument alias depth.
-    /// Rejecting time calls use the rejection harness; this cube does not cover imported aliases or invalid arguments.</summary>
-    public static TheoryData<string, string, string, int, string, int> AliasLoweringCells()
+    /// <summary>Carried applications and non-rejecting time members × alias depth × receiver root × call form × temporal argument alias depth × declaration route.
+    /// Rejecting time calls use the rejection harness; this cube does not cover invalid arguments.</summary>
+    public static TheoryData<string, string, string, int, string, int, string> AliasLoweringCells()
     {
-        var data = new TheoryData<string, string, string, int, string, int>();
+        var data = new TheoryData<string, string, string, int, string, int, string>();
         foreach (var (kind, member, application) in AliasApplications())
         foreach (var depth in new[] { 1, 2 })
         foreach (var root in new[] { "value", "call-result", "example-path" })
         foreach (var argumentDepth in TemporalMembers.Of(kind, member)?.Argument is not null
                      ? new[] { 0, 1, 2 } : new[] { 0 })
+        foreach (var route in new[] { "local", "imported" })
         {
-            data.Add(kind, member, application, depth, root, argumentDepth);
+            data.Add(kind, member, application, depth, root, argumentDepth, route);
             if (IntrinsicMemberCalls.ZeroArgument(member) && !application.EndsWith(')'))
-                data.Add(kind, member, application + "()", depth, root, argumentDepth);
+                data.Add(kind, member, application + "()", depth, root, argumentDepth, route);
         }
         return data;
     }
@@ -1964,15 +1967,20 @@ public sealed class IntrinsicReceiverGridTests
     public void TheAliasLoweringCube_HasEveryCell()
     {
         var cells = AliasLoweringCells();
-        Assert.Equal(756, cells.Count);
-        Assert.Equal(120, AliasRefusalCells().Count);
+        Assert.Equal(1512, cells.Count);
+        Assert.Equal(240, AliasRefusalCells().Count);
+        foreach (var route in new[] { "local", "imported" })
+        {
+            Assert.Equal(756, cells.Count(cell => (string)cell[6] == route));
+            Assert.Equal(120, AliasRefusalCells().Count(cell => (string)cell[3] == route));
+        }
         Assert.Equal(cells.Count, cells.Select(cell => string.Join("/", cell)).Distinct(StringComparer.Ordinal).Count());
     }
 
     [Theory]
     [MemberData(nameof(AliasLoweringCells))]
     public void AnAliasIntrinsic_RunsLikeItsBase(
-        string kind, string member, string application, int depth, string root, int argumentDepth)
+        string kind, string member, string application, int depth, string root, int argumentDepth, string route)
     {
         var declared = Declared[kind];
         var value = kind == "Map" ? "Map<String, Integer> { \"a\": 1 }" : ExampleValue[kind];
@@ -1995,7 +2003,7 @@ public sealed class IntrinsicReceiverGridTests
         var module = TrulicParser.Parse($$"""
             module Probe.AliasLowering
 
-            {{aliases}}
+            {{(route == "imported" ? "import Probe.AliasLibrary" : aliases)}}
             shape Holder {
               Value: {{alias}}
               example Sample { Value: {{value}} }
@@ -2009,16 +2017,17 @@ public sealed class IntrinsicReceiverGridTests
               return ({{applied}}).text == Base({{value}}, {{otherValue}}, dur);
             }
             """);
-        Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d =>
+        var modules = AliasModules(module, aliases, route);
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze(modules).Diagnostics, d =>
             d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification);
-        var emitted = CSharpEmitter.Emit(module).ToList();
+        var emitted = modules.SelectMany(item => CSharpEmitter.Emit(item, allModules: modules)).ToList();
         var compilation = CSharpCompilation.Create(
             "AliasLowering_" + Guid.NewGuid().ToString("N"),
             emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
             RoslynReferences.Shared,
             new CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
         using var stream = new MemoryStream();
-        RoslynCompilationAssert.EmitOrFail(compilation, stream, emitted, $"{kind}.{member}/{depth}/{root}");
+        RoslynCompilationAssert.EmitOrFail(compilation, stream, emitted, $"{kind}.{member}/{depth}/{root}/{route}");
         var context = new System.Runtime.Loader.AssemblyLoadContext("AliasLowering", isCollectible: true);
         try
         {
@@ -2032,6 +2041,14 @@ public sealed class IntrinsicReceiverGridTests
             context.Unload();
         }
     }
+
+    private static IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> AliasModules(
+        Trulic.Compiler.Ast.ModuleDecl module, string aliases, string route) => route switch
+    {
+        "local" => [module],
+        "imported" => [TrulicParser.Parse($"module Probe.AliasLibrary\n{aliases}\n"), module],
+        _ => throw new ArgumentOutOfRangeException(nameof(route)),
+    };
 
     /// <summary>
     /// Which built-ins the table declines is measured, not asserted. A name the
