@@ -1777,12 +1777,14 @@ public static class DiagnosticCodes
     public const string EmittingCallInProjectionHandler = "TRULIC2140";
 
     /// <summary>
-    /// A function's <c>check</c> clause calls a function that rejects on the
-    /// caller's channel or emits (#694). A <c>check</c> is a precondition the
-    /// emitter lowers as a plain predicate ahead of the body and the solver
-    /// reads as one, so the call-site lowering has no statement to hoist the
-    /// call ahead of; the position is refused here rather than reaching the
-    /// host compiler as its wrapper.
+    /// A <c>check</c> clause calls a function that rejects or emits (#694):
+    /// on the function's own channel for a function's <c>check</c>, on any
+    /// channel for the <c>check</c> of a type alias, a shape, an entity or a
+    /// transition arrow, which carries none. A <c>check</c> is a predicate
+    /// the emitter lowers verbatim and the solver reads as one, so the
+    /// call-site lowering has no statement to hoist the call ahead of; the
+    /// position is refused here rather than reaching the host compiler as
+    /// its wrapper.
     /// </summary>
     public const string EffectfulCallInCheckClause = "TRULIC2141";
 

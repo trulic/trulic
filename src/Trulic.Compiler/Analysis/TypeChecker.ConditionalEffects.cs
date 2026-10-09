@@ -35,10 +35,24 @@ public sealed partial class TypeChecker
         foreach (var func in module.Declarations.OfType<FunctionDecl>())
         {
             var host = $"Function '{func.Name}'";
-            foreach (var check in func.Checks)
-                RefuseEffectfulCallsInCheck(check.Condition, func.Rejects, host, module, functionsByName, matchSubject: false);
+            RefuseEffectfulCallsInChecks(func.Checks, func.Rejects, host, module, functionsByName);
             if (func.Body is null) continue;
             WalkStatementContext(func.Body, func.Rejects, host, module, functionsByName);
+        }
+
+        // A declaration's `check` carries no rejection channel: any rejecting
+        // or emitting callee is refused there.
+        foreach (var alias in module.Declarations.OfType<TypeAliasDecl>())
+            RefuseEffectfulCallsInChecks(alias.Checks, null, $"Alias '{alias.Name}'", module, functionsByName);
+        foreach (var shape in module.Declarations.OfType<ShapeDecl>())
+        {
+            RefuseEffectfulCallsInChecks(shape.Checks, null, $"Shape '{shape.Name}'", module, functionsByName);
+            RefuseEffectfulCallsInTransitionChecks(shape.Transitions, $"shape '{shape.Name}'", module, functionsByName);
+        }
+        foreach (var entity in module.Declarations.OfType<EntityDecl>())
+        {
+            RefuseEffectfulCallsInChecks(entity.Checks, null, $"Entity '{entity.Name}'", module, functionsByName);
+            RefuseEffectfulCallsInTransitionChecks(entity.Transitions, $"entity '{entity.Name}'", module, functionsByName);
         }
 
         foreach (var projection in module.Declarations.OfType<ProjectionDecl>())
@@ -93,21 +107,46 @@ public sealed partial class TypeChecker
             RefuseEmittingCallsInHandler(child, host, functionsByName);
     }
 
+    private void RefuseEffectfulCallsInTransitionChecks(
+        TransitionsBlock? transitions, string owner, ModuleDecl module,
+        Dictionary<string, FunctionDecl> functionsByName)
+    {
+        if (transitions is null) return;
+        foreach (var entry in transitions.Entries)
+        {
+            foreach (var arrow in entry.Arrows)
+                RefuseEffectfulCallsInChecks(arrow.Checks, null, $"Transition '{entry.Name}' of {owner}", module, functionsByName);
+        }
+    }
+
+    private void RefuseEffectfulCallsInChecks(
+        IReadOnlyList<CheckClause> checks, TypeRef? callerRejects, string host, ModuleDecl module,
+        Dictionary<string, FunctionDecl> functionsByName)
+    {
+        foreach (var check in checks)
+        {
+            RefuseEffectfulCallsInCheck(check.Condition, callerRejects, anyRejection: callerRejects is null,
+                host, module, functionsByName, matchSubject: false);
+        }
+    }
+
     /// <summary>
-    /// A <c>check</c> clause is lowered as a plain predicate ahead of the body
-    /// (<c>FunctionEmitter</c>), with no statement of its own to hoist a call
-    /// ahead of, and the solver reads it as a predicate too. So a call the
-    /// lowering would propagate is refused in every position of the condition
-    /// (<see cref="DiagnosticCodes.EffectfulCallInCheckClause"/>). The
-    /// <c>check</c> of a shape, an entity, an alias or a transition carries no
-    /// rejection channel and is not walked here.
+    /// A <c>check</c> clause is lowered as a plain predicate (ahead of a
+    /// function's body in <c>FunctionEmitter</c>, in a declaration's validator
+    /// otherwise), with no statement of its own to hoist a call ahead of, and
+    /// the solver reads it as a predicate too. So a call the lowering would
+    /// propagate is refused in every position of the condition
+    /// (<see cref="DiagnosticCodes.EffectfulCallInCheckClause"/>). A
+    /// declaration's <c>check</c> carries no rejection channel at all, so
+    /// <paramref name="anyRejection"/> refuses a callee rejecting on any
+    /// channel there.
     /// </summary>
     private void RefuseEffectfulCallsInCheck(
-        AstNode node, TypeRef? callerRejects, string host, ModuleDecl module,
+        AstNode node, TypeRef? callerRejects, bool anyRejection, string host, ModuleDecl module,
         Dictionary<string, FunctionDecl> functionsByName, bool matchSubject)
     {
         if (node is CallExpr call
-            && EffectOf(call, callerRejects, module, functionsByName, matchSubject) is { } effect)
+            && EffectOf(call, callerRejects, module, functionsByName, matchSubject, anyRejection) is { } effect)
         {
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.EffectfulCallInCheckClause,
@@ -118,7 +157,7 @@ public sealed partial class TypeChecker
         }
         foreach (var child in AstWalk.EvaluatedChildren(node))
         {
-            RefuseEffectfulCallsInCheck(child, callerRejects, host, module, functionsByName,
+            RefuseEffectfulCallsInCheck(child, callerRejects, anyRejection, host, module, functionsByName,
                 matchSubject: node is MatchExpr match && ReferenceEquals(child, match.Subject));
         }
     }
@@ -229,11 +268,12 @@ public sealed partial class TypeChecker
 
     /// <summary>
     /// How the lowering would describe the call it propagates, or null when it
-    /// would not propagate this call at all.
+    /// would not propagate this call at all. With <paramref name="anyRejection"/>
+    /// a callee rejecting on any channel counts, for a host that carries none.
     /// </summary>
     private string? EffectOf(
         CallExpr call, TypeRef? callerRejects, ModuleDecl module,
-        Dictionary<string, FunctionDecl> functionsByName, bool matchSubject)
+        Dictionary<string, FunctionDecl> functionsByName, bool matchSubject, bool anyRejection = false)
     {
         // A civil conversion the caller's channel carries (#797).
         if (_conversions is not null && _conversions.TryGetValue(call, out var member))
@@ -255,8 +295,9 @@ public sealed partial class TypeChecker
         var calleeRejects = ExternContracts.GetEffectiveRejects(callee);
         var propagatesRejection = calleeRejects is not null
             && !matchSubject
-            && callerRejects is not null
-            && IncompatibleChannel(callerRejects, calleeRejects, declaringModule) is null;
+            && (anyRejection
+                || (callerRejects is not null
+                    && IncompatibleChannel(callerRejects, calleeRejects, declaringModule) is null));
         var emits = !_inHandler && _activeAnalysis!.CallEmits(call.Target);
         // An emitting callee that also rejects, as a `match` subject, is the
         // handling form over `Result<DomainOutcome<T>, E>` and is not hoisted.

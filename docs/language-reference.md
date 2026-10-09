@@ -3802,11 +3802,13 @@ Two hosts are outside this lowering, and both refuse the call. A projection
 handler carries no intents, so an emitting call anywhere in a handler is
 refused with **`TRULIC2140`**
 (`probes/694-a-projection-handler-calls-an-emitting-function`). A `check`
-clause is lowered as a plain predicate ahead of the body, with no statement to
-hoist a call ahead of, so a rejecting or emitting call anywhere in a `check`
-condition is refused with **`TRULIC2141`**
-(`probes/694-an-effectful-call-in-a-check-clause`); bind the call in the body
-and test its value there.
+clause is lowered as a plain predicate, with no statement to hoist a call ahead
+of, so a rejecting or emitting call anywhere in a `check` condition is refused
+with **`TRULIC2141`** (`probes/694-an-effectful-call-in-a-check-clause`): in a
+function's `check`, a callee rejecting on the function's channel or emitting;
+in the `check` of a type alias, a shape, an entity or a transition arrow, which
+carries no channel, a callee rejecting on any channel or emitting. Bind the
+call in a function body and test its value there.
 
 A rejecting call that is the SUBJECT of a `match` is the handling form (§4.2)
 and is not propagated; what its arms see is #860.

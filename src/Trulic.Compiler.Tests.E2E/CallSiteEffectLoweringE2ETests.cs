@@ -222,6 +222,67 @@ public class CallSiteEffectLoweringE2ETests
         Assert.Equal(LocationOfCall(source, call), refusal.Location);
     }
 
+    /// <summary>
+    /// A declaration's <c>check</c> carries no rejection channel, so a callee
+    /// rejecting on any channel, or emitting, is refused there at the call;
+    /// the quiet callee is clean and the declaration's validator runs it.
+    /// </summary>
+    [Theory]
+    [InlineData("shape", "Risky")]
+    [InlineData("shape", "Send")]
+    [InlineData("entity", "Risky")]
+    [InlineData("entity", "Send")]
+    [InlineData("alias", "Risky")]
+    [InlineData("alias", "Send")]
+    [InlineData("transition", "Risky")]
+    [InlineData("transition", "Send")]
+    [InlineData("shape", "Quiet")]
+    [InlineData("entity", "Quiet")]
+    [InlineData("alias", "Quiet")]
+    [InlineData("transition", "Quiet")]
+    public void AnEffectfulCallInADeclarationCheck_IsRefusedAtTheCall(string kind, string callee)
+    {
+        var declaration = kind switch
+        {
+            "shape" => "/// A guarded number.\nshape Guarded {\n  N: Integer\n  check CALL(N) > 0 rejects E.Bad(\"small\")\n}",
+            "entity" => "/// A guarded entity.\nentity Guarded {\n  Id: String\n  N: Integer\n  check CALL(N) > 0 rejects E.Bad(\"small\")\n}",
+            "alias" => "/// A guarded alias.\ntype Guarded: Integer\n  check CALL(value) > 0 rejects E.Bad(\"small\")",
+            _ => "/// A state.\nunion Phase {\n  Open\n  Closed\n}\n\n/// A guarded entity.\nentity Guarded {\n  Id: String\n  N: Integer\n  Phase: Phase\n\n  transitions on Phase {\n    Close() {\n      Open => Closed\n        check CALL(N) > 0 rejects E.Bad(\"small\")\n    }\n\n    verify \"closes a positive entity\" {\n      Close(Guarded { Id: \"a\", N: 2, Phase: Phase.Open }) is { Phase: Phase.Closed }\n      Close(Guarded { Id: \"a\", N: 0, Phase: Phase.Open }) rejects E.Bad\n    }\n  }\n}",
+        };
+        var source = $$"""
+            module Cs.App
+
+            {{Declarations}}
+
+            {{declaration.Replace("CALL", callee, StringComparison.Ordinal)}}
+            """;
+        var module = TrulicParser.Parse(source);
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        if (callee == "Quiet")
+        {
+            Assert.Empty(errors);
+            Load([module], ["App.trulic"], $"a quiet call in a {kind} check");
+            return;
+        }
+        var refusal = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.EffectfulCallInCheckClause, refusal.Code);
+        var host = kind switch
+        {
+            "shape" => "Shape 'Guarded'",
+            "entity" => "Entity 'Guarded'",
+            "alias" => "Alias 'Guarded'",
+            _ => "Transition 'Close' of entity 'Guarded'",
+        };
+        var effect = callee == "Risky" ? "(which rejects 'E')" : "(which emits)";
+        Assert.Contains($"{host} calls '{callee}' {effect} in a `check` clause", refusal.Message, StringComparison.Ordinal);
+        var index = source.IndexOf(callee + "(", source.IndexOf("Guarded", StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.Equal(
+            new SourceLocation(1 + source.Take(index).Count(c => c == '\n'), index - source.LastIndexOf('\n', index)),
+            refusal.Location);
+    }
+
     [Fact]
     public void AQuietCallInACheckClause_IsClean_AndGuardsTheHost()
     {
