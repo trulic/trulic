@@ -824,6 +824,20 @@ internal static class ExpressionTypes
         _ => false,
     };
 
+    /// <summary>A whole-number constant: an integer literal, its negation, or
+    /// <c>+</c>, <c>-</c> or <c>*</c> over two. The shape the slot owner
+    /// target-types to any numeric slot (<c>ConstantSpellsSlot</c>) and the
+    /// emitter therefore spells at the slot's width, so the two agree on which
+    /// constants a slot types.</summary>
+    internal static bool IsWholeNumberConstant(AstNode node) => node switch
+    {
+        LiteralExpr { Kind: LiteralKind.Integer } => true,
+        UnaryExpr { Operator: "-" } negated => IsWholeNumberConstant(negated.Operand),
+        BinaryExpr { Operator: "+" or "-" or "*" } arithmetic =>
+            IsWholeNumberConstant(arithmetic.Left) && IsWholeNumberConstant(arithmetic.Right),
+        _ => false,
+    };
+
     /// <summary>The body of a <c>fold</c>'s curried callback and the scope it
     /// is read in: the accumulator and the element bound.</summary>
     internal sealed record FoldCallbackBody(

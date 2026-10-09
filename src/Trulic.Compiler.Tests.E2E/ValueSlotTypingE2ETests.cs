@@ -666,7 +666,8 @@ public class ValueSlotTypingE2ETests
 
     /// <summary>A constant callback gives the slot's element: <c>Integer</c>,
     /// <c>Int32</c>, <c>Byte</c> and <c>Decimal</c> returns, an alias over a
-    /// list, an alias element, a <c>table</c> and a <c>match</c> of literals. Where no slot reaches the callback — the
+    /// list and a chain of two, an alias element, a <c>table</c> and a
+    /// <c>match</c> of literals, and constant arithmetic. Where no slot reaches the callback — the
     /// receiver of another call, a nested <c>map</c> — it is emitted as
     /// written and the host infers <c>int</c>, which an <c>Int32</c> slot
     /// takes; the <c>Integer</c> half of that position is the probe
@@ -678,6 +679,8 @@ public class ValueSlotTypingE2ETests
 
             type Items: List<Integer>
             type Count: Int32
+            type Base: List<Integer>
+            type Outer: Base
 
             pure Ones(xs: List<Integer>): List<Integer>
               verify "an Integer slot" { ([6, 7]) == [1, 1] }
@@ -751,6 +754,18 @@ public class ValueSlotTypingE2ETests
               verify "a callback that is no constant" { ([6, 7]) == [6, 7] }
             {
               return xs.map(x => x);
+            }
+
+            pure Summed(xs: List<Integer>): List<Integer>
+              verify "a constant arithmetic callback" { ([6, 7]) == [3, 3] }
+            {
+              return xs.map(x => 1 + 2);
+            }
+
+            pure Chained(xs: List<Integer>): Outer
+              verify "a chained alias over a list" { ([6, 7]) == [1, 1] }
+            {
+              return xs.map(x => 1);
             }
             """);
 }

@@ -3599,19 +3599,18 @@ public static class ExpressionEmitter
             ? CommonEmitter.ResolveBoundType(element, BoundTypeNamespace)
             : null;
 
-    /// <summary>A value whose every leaf is an integer literal, negated or
-    /// not: the literal itself, or an <c>if</c>, <c>match</c> or <c>table</c>
-    /// each of whose results is one. The host types such a value as an
-    /// <c>int</c> on its own.</summary>
-    private static bool IsWholeNumberConstantShaped(AstNode node) => node switch
+    /// <summary>A value whose every result leaf is a whole-number constant
+    /// (<see cref="Analysis.Binding.ExpressionTypes.IsWholeNumberConstant"/>):
+    /// the constant itself, or an <c>if</c>, <c>match</c> or <c>table</c> each
+    /// of whose results is one (<see cref="Analysis.Binding.ResultFlow"/>). The
+    /// host types such a value as an <c>int</c> on its own, and the slot owner
+    /// target-types exactly these constants to a slot, so the cast and the
+    /// check cover the same values.</summary>
+    private static bool IsWholeNumberConstantShaped(AstNode node)
     {
-        ExprStatement statement => IsWholeNumberConstantShaped(statement.Expression),
-        IfExpr conditional => IsWholeNumberConstantShaped(conditional.ThenBranch)
-                              && IsWholeNumberConstantShaped(conditional.ElseBranch),
-        MatchExpr match => match.Arms.Count > 0 && match.Arms.All(arm => IsWholeNumberConstantShaped(arm.Body)),
-        TableExpr table => table.Rows.Count > 0 && table.Rows.All(row => IsWholeNumberConstantShaped(row.Result)),
-        _ => IsIntegerLiteralShaped(node),
-    };
+        var leaves = Analysis.Binding.ResultFlow.Leaves(node).ToList();
+        return leaves.Count > 0 && leaves.All(Analysis.Binding.ExpressionTypes.IsWholeNumberConstant);
+    }
 
     /// <summary>
     /// The type of argument <paramref name="index"/> of <paramref name="member"/>
