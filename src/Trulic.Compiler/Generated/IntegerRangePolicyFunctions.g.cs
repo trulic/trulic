@@ -30,7 +30,7 @@ public static class IntegerRangePolicyFunctions
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "outsideOperandRange", outsideOperandRange);
         #line default
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(2, "deadBoundary", deadBoundary);
-        #line 28 "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic"
+        #line 32 "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic"
         return (outsideHostRange, outsideOperandRange, deadBoundary) switch
         {
             (true, _, _) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 0, RangeJudgment.Unrepresentable),

@@ -18,7 +18,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Judge_Range_outcomes_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic",
-            Line: 18,
+            Line: 22,
             Column: 5,
             Block: "Range outcomes",
             LogicHash: 17396028530868296882UL,
@@ -48,7 +48,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Judge_Range_outcomes_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic",
-            Line: 19,
+            Line: 23,
             Column: 5,
             Block: "Range outcomes",
             LogicHash: 17396028530868296882UL,
@@ -78,7 +78,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Judge_Range_outcomes_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic",
-            Line: 20,
+            Line: 24,
             Column: 5,
             Block: "Range outcomes",
             LogicHash: 17396028530868296882UL,
@@ -108,7 +108,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Judge_Range_outcomes_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic",
-            Line: 21,
+            Line: 25,
             Column: 5,
             Block: "Range outcomes",
             LogicHash: 17396028530868296882UL,
@@ -138,7 +138,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Judge_Range_outcomes_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic",
-            Line: 22,
+            Line: 26,
             Column: 5,
             Block: "Range outcomes",
             LogicHash: 17396028530868296882UL,
@@ -168,7 +168,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Judge_Range_outcomes_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic",
-            Line: 23,
+            Line: 27,
             Column: 5,
             Block: "Range outcomes",
             LogicHash: 17396028530868296882UL,
@@ -198,7 +198,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Judge_Range_outcomes_Case7",
             SourceFile: "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic",
-            Line: 24,
+            Line: 28,
             Column: 5,
             Block: "Range outcomes",
             LogicHash: 17396028530868296882UL,
@@ -228,7 +228,7 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Judge_Range_outcomes_Case8",
             SourceFile: "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic",
-            Line: 25,
+            Line: 29,
             Column: 5,
             Block: "Range outcomes",
             LogicHash: 17396028530868296882UL,

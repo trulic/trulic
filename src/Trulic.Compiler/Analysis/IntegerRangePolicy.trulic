@@ -13,7 +13,11 @@ union RangeJudgment {
   DeadBoundary
 }
 
-pure Judge(outsideHostRange: Boolean, outsideOperandRange: Boolean, deadBoundary: Boolean): RangeJudgment
+pure Judge(
+  outsideHostRange: Boolean,
+  outsideOperandRange: Boolean,
+  deadBoundary: Boolean
+): RangeJudgment
   verify "Range outcomes" {
     (false, false, false) == RangeJudgment.Accepted
     (false, false, true) == RangeJudgment.DeadBoundary
