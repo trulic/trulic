@@ -398,6 +398,44 @@ public class ValueSlotTypingE2ETests
             }
             """);
 
+    /// <summary>A <c>match</c> staged inside a verify expectation (an alias
+    /// over a list in a shape field) emits each pattern over its subject as
+    /// the ordinary <c>match</c> does: the <c>Int32</c> minimum is named and a
+    /// literal past <c>ulong</c> over a <c>Decimal</c> subject is a decimal
+    /// constant.</summary>
+    [Fact]
+    public void APatternInAStagedExpectationMatch_IsEmittedOverItsSubject() =>
+        AssertRowsPass("""
+            module Test.Staged
+            type Integers: List<Integer>
+            shape Box { Values: Integers }
+
+            pure Narrow(): Int32
+              verify "the minimum" { () == -2147483648 }
+            {
+              return -2147483648;
+            }
+
+            pure Wide(): Decimal
+              verify "past ulong" { () == 20000000000000000000.0 }
+            {
+              return 20000000000000000000;
+            }
+
+            pure Build(): Box
+              verify "the Int32 minimum arm" { () == Box { Values: match Narrow() {
+                -2147483648 => [1]
+                _ => []
+              } } }
+              verify "the wide decimal arm" { () == Box { Values: match Wide() {
+                20000000000000000000 => [1]
+                _ => []
+              } } }
+            {
+              return Box { Values: [1] };
+            }
+            """);
+
     /// <summary>An integer literal past <c>ulong</c> that no <c>Decimal</c>
     /// slot types keeps its integral spelling, so the host refuses it
     /// (CS1021) rather than running the program at another width: the binder

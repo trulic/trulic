@@ -932,11 +932,13 @@ public static class ExpressionEmitter
     private static bool BindsAName(AstNode pattern) =>
         pattern is CallExpr or ConstructExpr or SomeExpr;
 
-    /// <summary>The index of the arm a <c>match</c> selects, or -1.</summary>
+    /// <summary>The index of the arm a <c>match</c> selects, or -1. Each
+    /// pattern is emitted over the subject (<see cref="EmitPatternOver"/>),
+    /// as the ordinary <c>match</c> lowering emits it.</summary>
     private static string EmitArmSelector(MatchExpr match)
     {
         var arms = LiveArms(match).Select(live =>
-            $"{EmitPattern(live.Arm.Pattern)}{(live.Arm.Guard is null ? "" : $" when {EmitGuard(live.Arm.Guard)}")} => {live.Index}");
+            $"{EmitPatternOver(live.Arm.Pattern, match.Subject)}{(live.Arm.Guard is null ? "" : $" when {EmitGuard(live.Arm.Guard)}")} => {live.Index}");
         var fallback = Analysis.MatchArmSubsumption.ExhaustsEmittedSwitch(match) ? "" : ", _ => -1";
         return $"({Emit(match.Subject)} switch {{ {string.Join(", ", arms)}{fallback} }})";
     }
