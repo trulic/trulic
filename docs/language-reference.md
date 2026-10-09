@@ -919,7 +919,10 @@ are `TRULIC2115`; declare the slot `Integer`. Arithmetic is judged where every
 operand is a number: an integer literal takes the other operand's type, and the
 result is the wider operand. A `fold` accumulates at its seed's type, and an
 integer-literal seed takes the slot the fold fills, as the literal would. With
-no slot it is an `Integer`, or a `Decimal` when the callback gives one. So
+no slot it is an `Integer`, or a `Decimal` when the callback gives one. A
+decision-table row's result fills the table's slot as a `match` arm's body
+does, so `(Ready(b)) => b` with `b: Int64` at an `Int32` return is
+`TRULIC2115` in both spellings. So
 `xs.fold(0, acc => x => acc + x)` over a `List<Int32>` fits an `Int32` slot, and
 over a `List<Integer>` it is `TRULIC2115` there. `DateTime` does not fit an
 `Instant` slot, and that one is the reason this rule is a soundness floor rather
@@ -3051,6 +3054,9 @@ target. For example, `[1, q]` where `q: Quantity` accepts `List<Quantity>` or
 `List<Integer>`; that target selects alias validation or base unwrapping.
 `TRULIC2121` names those exact choices only when all elements fit them. Unknown
 elements remain untyped, and nested containers do not widen recursively.
+The empty literal `[]` takes its element type from the slot it fills; where
+no slot types it (§3.9.6), the typed empty list `List<T> { }` spells the
+element, as `Map<K, V> { }` does for a map.
 
 ```trulic ignore
 let orders: List<Order> = [Order.Draft, Order.Confirmed]
@@ -3137,7 +3143,12 @@ not by method-style factories:
   `if (c) { xs } else { [] }` at a `List<Integer>` return compiles.
   When neither operand of `==` gives a type, §3.7.5 gives the rule.
   So `[None]` is a `List<Option<Integer>>` in such a slot, and
-  `List.Repeat(0, 4)` is a `List<Integer>`.
+  `List.Repeat(0, 4)` is a `List<Integer>`. The seed of a `fold` fills the
+  slot the fold fills, so `xs.fold([], acc => x => acc.add(x))` at a
+  `List<Integer>` return seeds a `List<Integer>`. The empty literal `[]` in a
+  position no slot types — the value of a `let` that states no type, or the
+  seed of a `fold` whose result nothing declares — is `TRULIC2121`; write the
+  typed empty list `List<T> { }` there, as `List<Integer> { }`.
 - `Result<T, E>` — bodied functions never construct `Result` directly; a `rejects`
   clause and a plain success return produce it (an explicit `Result<...>` return is
   extern-only, `TRULIC2044`). Only an `extern`'s host implementation builds the

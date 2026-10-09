@@ -1770,10 +1770,25 @@ public static class ExpressionEmitter
         if (value is CallExpr call
             && targetType is { Name: "Integer" or "Int64" or "Int32" or "Decimal", TypeArgs.Count: 0 })
         {
-            return EmitCall(call, foldSeedWidth: CommonEmitter.MapType(targetType.Name));
+            return EmitCall(call, new IntrinsicCallSlots(CommonEmitter.MapType(targetType.Name), null));
         }
+        if (EmitIntrinsicCallAtListSlot(value, targetType) is { } atListSlot)
+            return atListSlot;
         return Emit(value);
     }
+
+    /// <summary>
+    /// An intrinsic call at a list slot, with the slot threaded into its
+    /// arguments: a <c>fold</c>'s list seed (#784) and a <c>map</c>'s constant
+    /// callback (#1075) take it. Null for any other call or slot.
+    /// </summary>
+    private static string? EmitIntrinsicCallAtListSlot(AstNode value, TypeRef? targetType) =>
+        value is CallExpr call
+        && targetType is { Name: "List", TypeArgs.Count: 1 }
+        && IntrinsicReceiverOf(call.Target) is not null
+        && _typeAnalysis?.BindType(targetType) is { } listSlot
+            ? EmitCall(call, new IntrinsicCallSlots(null, listSlot))
+            : null;
 
     /// <summary>
     /// The element type of a list slot: the bound type where the module
@@ -2402,9 +2417,14 @@ public static class ExpressionEmitter
     /// integer literals adapt to the surrounding numeric width).
     /// </summary>
     private static string EmitIntegerLiteral(string raw) =>
-        long.TryParse(raw, out var v) && (v > int.MaxValue || v < int.MinValue)
-            ? raw + "L"
-            : raw;
+        long.TryParse(raw, out var v)
+            ? v > int.MaxValue || v < int.MinValue ? raw + "L" : raw
+            : ulong.TryParse(raw, out _) || !raw.All(char.IsDigit)
+                ? raw
+                // Past `ulong`, only a `Decimal` slot can hold the value (the
+                // integral widths refuse it as out of range, TRULIC2101), so
+                // the literal is a decimal constant rather than CS1021 (#676).
+                : raw + "m";
 
     /// <summary>
     /// Emits a dotted name. A leading <b>import qualifier</b> is stripped first
@@ -2500,7 +2520,7 @@ public static class ExpressionEmitter
             "length" => $"{EmittedTypeNames.TrulicString}.Length({receiver})",
             "text" => $"{EmittedTypeNames.TrulicText}.Of({receiver})",
             _ when Analysis.IntrinsicMemberCalls.ZeroArgument(segment)
-                => TryEmitMemberIntrinsic($"{receiver}.{segment}", "", [], null)
+                => TryEmitMemberIntrinsic($"{receiver}.{segment}", "", [], default)
                    ?? $"{receiver}.{CommonEmitter.EscapeCSharpIdentifier(segment)}",
             _ => DeclaredMember(receiver, segment),
         };
@@ -2700,7 +2720,9 @@ public static class ExpressionEmitter
             && negLit.Kind is LiteralKind.Integer or LiteralKind.Decimal
             && Analysis.ScalarSlotFit.IsNumeric(negType))
         {
-            return $"checked(-({EmitNumericLiteralForTarget(negType, negLit)}))";
+            return negType != "Decimal" && SignedMinimumOf(negLit) is { } minimum
+                ? minimum
+                : $"checked(-({EmitNumericLiteralForTarget(negType, negLit)}))";
         }
 
         return Emit(operand);
@@ -2873,6 +2895,8 @@ public static class ExpressionEmitter
 
     private static string EmitUnary(UnaryExpr un)
     {
+        if (un.Operator == "-" && SignedMinimumOf(un.Operand) is { } minimum)
+            return minimum;
         var operand = Emit(un.Operand);
         var op = CommonEmitter.MapOperator(un.Operator);
         // Guard unary negation: `checked(-x)` throws on the single overflowing
@@ -2881,6 +2905,27 @@ public static class ExpressionEmitter
             return $"checked(-({operand}))";
         return $"{op}({operand})";
     }
+
+    /// <summary>
+    /// A negated integer literal at the exact minimum of a signed width, as
+    /// the host's named constant; null for any other operand (#676). C# types a
+    /// bare literal by its own magnitude, so the magnitude of a signed minimum
+    /// is one past the width it names: <c>2147483648</c> is a <c>uint</c> and
+    /// <c>9223372036854775808</c> a <c>ulong</c>, and negating either gives a
+    /// constant the width cannot hold (CS0266) or no operator at all (CS0023).
+    /// <c>int.MinValue</c> fits an <c>Int32</c> slot and widens to an
+    /// <c>Integer</c> one, which is what a bare in-range literal does.
+    /// </summary>
+    private static string? SignedMinimumOf(AstNode operand) =>
+        operand is LiteralExpr { Kind: LiteralKind.Integer, RawValue: var raw }
+        && ulong.TryParse(raw, out var magnitude)
+            ? magnitude switch
+            {
+                2147483648UL => "int.MinValue",
+                9223372036854775808UL => "long.MinValue",
+                _ => null,
+            }
+            : null;
 
     // The canonical list of reserved intrinsic member-call names lives in
     // Analysis (IntrinsicMemberCalls) so the UfcsRewriter can consult it
@@ -3172,9 +3217,25 @@ public static class ExpressionEmitter
             _ => false,
         };
 
-    private static string EmitCall(CallExpr call, string? foldSeedWidth = null)
+    /// <summary>
+    /// What the position of an intrinsic call tells the call's arguments.
+    /// <see cref="ResultSlot"/> is the type the call's value fills: the slot a
+    /// targeted call lands in, else the binder's type for the call. A
+    /// <c>fold</c> seeds with a value of that type (#784), and a <c>map</c>
+    /// callback that gives a whole-number constant gives one of its element
+    /// (#1075). <see cref="FoldSeedWidth"/> is the C# width of an untargeted
+    /// fold's integer-literal seed (#1083).
+    /// </summary>
+    private readonly record struct IntrinsicCallSlots(
+        string? FoldSeedWidth, Analysis.BoundType? ResultSlot);
+
+    private static string EmitCall(CallExpr call, IntrinsicCallSlots slots = default)
     {
-        foldSeedWidth ??= BoundFoldWidth(call);
+        slots = slots with
+        {
+            FoldSeedWidth = slots.FoldSeedWidth ?? BoundFoldWidth(call),
+            ResultSlot = slots.ResultSlot ?? SourceTypeOf(call),
+        };
         // The compile-time constructors — total, bounded companions to the
         // `[...]` literal (`List.Repeat(item, count)` builds a count-sized list)
         // and the literal-argument-only `Bytes` decoders (runtime/partial
@@ -3209,7 +3270,7 @@ public static class ExpressionEmitter
         if (IntrinsicOperationOf(call) is { } operation
             && IntrinsicReceiverOf(call.Target) is { } intrinsicReceiver)
         {
-            return EmitIntrinsicOperation(operation, intrinsicReceiver, call.Arguments, foldSeedWidth);
+            return EmitIntrinsicOperation(operation, intrinsicReceiver, call.Arguments, slots);
         }
 
         // `at.in(zone)` — the one projection that takes a zone (#795,
@@ -3262,13 +3323,13 @@ public static class ExpressionEmitter
         // The member is the last segment of the emitted target, the text the
         // suffix rules below match on.
         var args = IntrinsicReceiverOf(call.Target) is { } argumentReceiver
-            ? EmitMemberArguments(argumentReceiver, target[(target.LastIndexOf('.') + 1)..], call.Arguments)
+            ? EmitMemberArguments(argumentReceiver, target[(target.LastIndexOf('.') + 1)..], call.Arguments, slots)
             : string.Join(", ", call.Arguments.Select(Emit));
 
         if (TypedIntrinsicName(call.Target) is { } typed && !LoweredBeforeTheirSignature.Contains(typed))
             return EmitDeclaredCall(call, target, args);
 
-        if (TryEmitMemberIntrinsic(target, args, call.Arguments, foldSeedWidth) is { } memberIntrinsic)
+        if (TryEmitMemberIntrinsic(target, args, call.Arguments, slots) is { } memberIntrinsic)
             return memberIntrinsic;
 
         // A `contextual` callee carries one required parameter per declared
@@ -3295,7 +3356,7 @@ public static class ExpressionEmitter
         string target,
         string args,
         IReadOnlyList<AstNode> arguments,
-        string? foldSeedWidth)
+        IntrinsicCallSlots slots)
     {
         foreach (var lowering in MemberLowerings)
         {
@@ -3322,7 +3383,7 @@ public static class ExpressionEmitter
                 case MemberLoweringRoute.Scalar:
                 {
                     var scalarArgs = lowering.HostMember == ".Aggregate"
-                        ? EmitAggregateArgs(arguments, foldSeedWidth)
+                        ? EmitAggregateArgs(arguments, slots)
                         : args;
                     return string.IsNullOrEmpty(scalarArgs)
                         ? $"{obj}{lowering.HostMember}()"
@@ -3379,7 +3440,7 @@ public static class ExpressionEmitter
         Analysis.IntrinsicOperations.Found operation,
         AstNode receiver,
         IReadOnlyList<AstNode> arguments,
-        string? foldSeedWidth = null)
+        IntrinsicCallSlots slots = default)
     {
         if (!operation.HasCompletePlan)
             throw new InvalidOperationException(
@@ -3388,10 +3449,10 @@ public static class ExpressionEmitter
         if (operation.Signature is null)
         {
             var target = value + "." + operation.Name;
-            var emittedArguments = EmitMemberArguments(receiver, operation.Name, arguments);
+            var emittedArguments = EmitMemberArguments(receiver, operation.Name, arguments, slots);
             return TryEmitMemberIntrinsic(
                        target, emittedArguments, arguments,
-                       foldSeedWidth)
+                       slots)
                 ?? throw new InvalidOperationException("Unknown collection operation.");
         }
         var args = arguments.Select((argument, index) =>
@@ -3416,13 +3477,60 @@ public static class ExpressionEmitter
     /// takes that type through the list owner; every other argument emits as
     /// written.
     /// </summary>
-    private static string EmitMemberArguments(AstNode receiver, string member, IReadOnlyList<AstNode> arguments) =>
+    private static string EmitMemberArguments(
+        AstNode receiver, string member, IReadOnlyList<AstNode> arguments, IntrinsicCallSlots slots = default) =>
         string.Join(", ", arguments.Select((argument, index) =>
             IsListBuilder(argument)
             && ElementArgumentSlot(receiver, member, index) is { } slot
             && EmitListAtSlot(argument, slot) is { } list
                 ? list
-                : Emit(argument)));
+                : member == "map" && EmitConstantCallback(argument, slots.ResultSlot) is { } callback
+                    ? callback
+                    : Emit(argument)));
+
+    /// <summary>
+    /// A <c>map</c> callback whose body is a whole-number constant, at the
+    /// width of the list the call gives (#1075); null for any other argument.
+    /// The host infers a lambda's
+    /// result from its body, so <c>x =&gt; 1</c> is an <c>int</c> lambda and
+    /// the call a <c>TrulicList&lt;int&gt;</c>, against the <c>long</c> every
+    /// Trulic slot for it declares. The cast reads the slot's element where the
+    /// slot is a list of a built-in numeric scalar, and Trulic's <c>Integer</c>
+    /// width otherwise, as an all-literal list does (<see cref="EmitList"/>).
+    /// </summary>
+    private static string? EmitConstantCallback(AstNode argument, Analysis.BoundType? resultSlot)
+    {
+        if (argument is not LambdaExpr callback || !IsWholeNumberConstantShaped(callback.Body))
+            return null;
+        var width = ListElementWidth(resultSlot) ?? CommonEmitter.MapType("Integer");
+        var body = callback.Body is ExprStatement { Expression: var inner } ? inner : callback.Body;
+        return $"{CommonEmitter.EscapeCSharpIdentifier(callback.Parameter)} => ({width})({Emit(body)})";
+    }
+
+    /// <summary>The C# width of a list slot's element where that element is
+    /// a built-in numeric scalar, else null.</summary>
+    private static string? ListElementWidth(Analysis.BoundType? slot) =>
+        slot is not null
+        && _typeAnalysis is { } analysis
+        && analysis.ResolveBaseType(slot)?.Base is
+            { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "List" }, TypeArguments: [{ } element] }
+        && analysis.ResolveBaseType(element)?.Base.Identity is Analysis.BoundTypeIdentity.BuiltIn scalar
+            ? FoldWidth(scalar.Name)
+            : null;
+
+    /// <summary>A value whose every leaf is an integer literal, negated or
+    /// not: the literal itself, or an <c>if</c>, <c>match</c> or <c>table</c>
+    /// each of whose results is one. The host types such a value as an
+    /// <c>int</c> on its own.</summary>
+    private static bool IsWholeNumberConstantShaped(AstNode node) => node switch
+    {
+        ExprStatement statement => IsWholeNumberConstantShaped(statement.Expression),
+        IfExpr conditional => IsWholeNumberConstantShaped(conditional.ThenBranch)
+                              && IsWholeNumberConstantShaped(conditional.ElseBranch),
+        MatchExpr match => match.Arms.Count > 0 && match.Arms.All(arm => IsWholeNumberConstantShaped(arm.Body)),
+        TableExpr table => table.Rows.Count > 0 && table.Rows.All(row => IsWholeNumberConstantShaped(row.Result)),
+        _ => IsIntegerLiteralShaped(node),
+    };
 
     /// <summary>
     /// The type of argument <paramref name="index"/> of <paramref name="member"/>
@@ -3582,7 +3690,7 @@ public static class ExpressionEmitter
     /// <summary>
     /// Emits <c>Aggregate</c> arguments, uncurrying the trailing lambda.
     /// When a targeted position determined the accumulator width
-    /// (<paramref name="seedWidth"/>, set by <see cref="EmitCoerced"/> for the
+    /// (<see cref="IntrinsicCallSlots.FoldSeedWidth"/>, set by <see cref="EmitCoerced"/> for the
     /// built-in numeric scalars), a seeded fold's integer-literal seed —
     /// negation included, the same shapes
     /// <c>ManifestEmitter.LiteralCastType</c> coerces (322cbf0) and
@@ -3592,7 +3700,7 @@ public static class ExpressionEmitter
     /// decimal literal already carries the <c>m</c> suffix, and a non-literal
     /// seed carries its own declared type.
     /// </summary>
-    private static string EmitAggregateArgs(IReadOnlyList<AstNode> arguments, string? seedWidth)
+    private static string EmitAggregateArgs(IReadOnlyList<AstNode> arguments, IntrinsicCallSlots slots)
     {
         var parts = new string[arguments.Count];
         for (var i = 0; i < arguments.Count; i++)
@@ -3601,8 +3709,18 @@ public static class ExpressionEmitter
                 ? EmitUncurriedBinaryLambda(lam)
                 : Emit(arguments[i]);
         }
-        if (seedWidth is not null && arguments.Count == 2 && IsIntegerLiteralShaped(arguments[0]))
+        if (slots.FoldSeedWidth is { } seedWidth && arguments.Count == 2 && IsIntegerLiteralShaped(arguments[0]))
             parts[0] = $"({seedWidth})({parts[0]})";
+        // A list seed is the accumulator, and the accumulator is the value the
+        // fold gives its slot: the seed takes that slot through the list owner,
+        // as a list literal at a declared `List<T>` does (#784).
+        if (arguments.Count == 2
+            && IsListBuilder(arguments[0])
+            && slots.ResultSlot is { } resultSlot
+            && EmitListAtSlot(arguments[0], resultSlot) is { } seed)
+        {
+            parts[0] = seed;
+        }
         return string.Join(", ", parts);
     }
 
@@ -3668,7 +3786,7 @@ public static class ExpressionEmitter
         if (Analysis.IntrinsicCallSignatures.Named(ma.MemberName).Count > 0
             && !LoweredBeforeTheirSignature.Contains(ma.MemberName))
             return target;
-        return TryEmitMemberIntrinsic(target, "", [], null) ?? target;
+        return TryEmitMemberIntrinsic(target, "", [], default) ?? target;
     }
 
     /// <summary>

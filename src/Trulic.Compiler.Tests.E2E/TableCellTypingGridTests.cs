@@ -105,9 +105,8 @@ public class TableCellTypingGridTests
     }
 
     /// <summary>The same two constructs as the body of a lambda whose parameter
-    /// is the subject. The lambda answers with a <c>Boolean</c>, because an
-    /// <c>Integer</c> lambda result mis-emits for a reason of its own
-    /// (#1075).</summary>
+    /// is the subject. The lambda answers with a <c>Boolean</c>, so the cell
+    /// measures the pattern alone and not the lambda's result width.</summary>
     private static string LambdaSource(Construct construct, string type, string sample, string pattern)
     {
         var body = construct == Construct.Match
@@ -197,14 +196,9 @@ public class TableCellTypingGridTests
     /// THE RANGE HALF, at the boundary of each integral host type. The classes
     /// agree in every cell here, so nothing in the class half can reach this
     /// question: the smallest and largest value the column can hold are quiet,
-    /// and one past each is refused.
-    /// <para>
-    /// The <c>Lo</c> row of a SIGNED width is quiet and still does not compile —
-    /// the emitter picks an integer literal's suffix from its own magnitude
-    /// rather than the target's (<b>#676</b>). That is asserted as it IS rather
-    /// than as it should be, in <see cref="TheSignedMinimum_IsQuietAndStillMisEmitted"/>,
-    /// so the day #676 lands this test names the rows waiting for it.
-    /// </para>
+    /// and one past each is refused. The <c>Lo</c> row of a signed width is
+    /// quiet and compiles: the emitter names the minimum as the host's constant
+    /// (#676), so Roslyn arbitrates it like every other row.
     /// </summary>
     [Theory]
     [MemberData(nameof(RangeCells))]
@@ -219,26 +213,6 @@ public class TableCellTypingGridTests
         // Expected AND measured: the committed expectation says what the rule
         // must do, Roslyn says whether that is right.
         Assert.Equal(expectedRefused, verdicts[Construct.Table]);
-    }
-
-    /// <summary>
-    /// #676's cells, in both constructs. The value is IN range, so the rule is
-    /// right to stay quiet, and the emitted C# is broken for a reason that
-    /// belongs to the emitter's suffix choice. Delete this together with #676
-    /// and let the boundary grid arbitrate those rows with Roslyn.
-    /// </summary>
-    [Theory]
-    [MemberData(nameof(SignedMinimumCells))]
-    public void TheSignedMinimum_IsQuietAndStillMisEmitted(string type, string literal)
-    {
-        foreach (var construct in Enum.GetValues<Construct>())
-        {
-            var module = TrulicParser.Parse(Source(construct, type, SampleFor(type), literal));
-            Assert.DoesNotContain(
-                SemanticAnalyzer.Analyze([module]).Diagnostics,
-                d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch);
-            Assert.NotEmpty(LiteralPatternTypingGridTests.RoslynErrors(module));
-        }
     }
 
     /// <summary>
@@ -346,22 +320,11 @@ public class TableCellTypingGridTests
         var data = new TheoryData<string, string, bool, bool>();
         foreach (var (name, lo, hi) in IntegralColumns())
         {
-            // The exact Lo of a signed width is in range and still mis-emitted
-            // (#676), so Roslyn cannot arbitrate that one row; its own test
-            // pins it.
-            data.Add(name, Text(lo), false, lo == 0);
+            data.Add(name, Text(lo), false, true);
             data.Add(name, Text(hi), false, true);
             data.Add(name, Text(lo - 1), true, true);
             data.Add(name, Text(hi + 1), true, true);
         }
-        return data;
-    }
-
-    public static TheoryData<string, string> SignedMinimumCells()
-    {
-        var data = new TheoryData<string, string>();
-        foreach (var (name, lo, _) in IntegralColumns().Where(c => c.Lo < 0))
-            data.Add(name, Text(lo));
         return data;
     }
 

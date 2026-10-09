@@ -385,6 +385,11 @@ public static class NumericNarrowingAnalyzer
         public HashSet<AstNode> InferredLetValues
         { get; init; } = new(ByReference.Instance);
 
+        /// <summary>Every list literal that seeds a <c>fold</c>, by node
+        /// identity, recorded as the value walk passes the call. One not also
+        /// in <see cref="DirectListTargets"/> has no slot.</summary>
+        public HashSet<AstNode> FoldSeeds { get; } = new(ByReference.Instance);
+
         /// <summary>The binder's scope at <paramref name="node"/>, or the
         /// root's when the walk did not reach it — declining upward rather
         /// than answering with a scope that is not this node's.</summary>
@@ -573,6 +578,21 @@ public static class NumericNarrowingAnalyzer
                 foreach (var arm in match.Arms)
                     CheckValue(arm.Body, requiredType, ctx, source);
                 return;
+            case TableExpr table:
+                // A row's result is the table's value, as an arm's body is a
+                // match's (#888): the decision-table spelling of a program the
+                // match spelling refuses is refused the same way.
+                foreach (var row in table.Rows)
+                    CheckValue(row.Result, requiredType, ctx, source);
+                return;
+            case CallExpr fold when FoldSeedOf(fold) is ListExpr seed
+                                    && DirectListElementTarget(requiredType, ctx) is not null:
+                // A fold's seed is its accumulator, and the accumulator is the
+                // value the fold leaves in this slot (#784). The seed literal
+                // therefore takes the slot the way a bare literal does, and the
+                // emitter threads the same slot into it.
+                CheckValue(seed, requiredType, ctx, source);
+                return;
             case Block block when block.TrailingExpr is not null:
                 CheckValue(block.TrailingExpr, requiredType, ctx, source);
                 return;
@@ -678,10 +698,15 @@ public static class NumericNarrowingAnalyzer
     /// </summary>
     private static void WalkValueSites(AstNode node, Context ctx)
     {
+        if (node is CallExpr foldCall && FoldSeedOf(foldCall) is ListExpr foldSeed)
+            ctx.FoldSeeds.Add(foldSeed);
         switch (node)
         {
             case ListExpr list when !ctx.DirectListTargets.Contains(list):
-                ReportUntargetedListConflict(list, ctx);
+                if (list.Elements.Count == 0)
+                    ReportUntypedEmptyList(list, ctx);
+                else
+                    ReportUntargetedListConflict(list, ctx);
                 break;
             case WithExpr with
                 when ctx.Analysis is { } withAnalysis
@@ -804,6 +829,51 @@ public static class NumericNarrowingAnalyzer
 
         foreach (var child in AstWalk.EvaluatedChildren(node))
             WalkValueSites(child, ctx);
+    }
+
+    /// <summary>The list literal a <c>fold</c> call seeds with, or null for
+    /// any other call. The spelling is the emitter's (<c>xs.fold(seed, f)</c>
+    /// as a member access or a dotted path); <c>fold</c> is a reserved
+    /// intrinsic name, so no declaration can claim it.</summary>
+    private static AstNode? FoldSeedOf(CallExpr call) =>
+        call.Arguments.Count == 2
+        && call.Target switch
+        {
+            MemberAccessExpr { MemberName: "fold" } => true,
+            QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[path.Parts.Count - 1] == "fold",
+            _ => false,
+        }
+            ? call.Arguments[0]
+            : null;
+
+    /// <summary>
+    /// An empty list literal in a position nothing types (#784): the value of
+    /// an unannotated <c>let</c>, or the seed of a <c>fold</c> whose result no
+    /// slot targets. The emitter has no element type to write, and the host
+    /// would report CS0411 over code the author never wrote. Any other
+    /// untargeted position declines: the emitter may still infer it from a
+    /// sibling, and a wrong refusal there is non-overridable.
+    /// </summary>
+    private static void ReportUntypedEmptyList(ListExpr list, Context ctx)
+    {
+        var position = ctx.InferredLetValues.Contains(list)
+            ? "the value of a `let` that states no type"
+            : ctx.FoldSeeds.Contains(list)
+                ? "the seed of a `fold` whose result no declared type targets"
+                : null;
+        if (position is null)
+            return;
+        ctx.Diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.ListLiteralNeedsElementType,
+            $"An empty list literal here is {position}, so it has no element type. "
+            + "Write the typed empty list `List<T> { }`, or declare the type the value fills.",
+            DiagnosticSeverity.Error,
+            list.Location)
+        {
+            Length = list.End is { } end && end.Line == list.Location.Line
+                ? System.Math.Max(1, end.Column - list.Location.Column)
+                : 1,
+        });
     }
 
     private static void ReportUntargetedListConflict(ListExpr list, Context ctx)

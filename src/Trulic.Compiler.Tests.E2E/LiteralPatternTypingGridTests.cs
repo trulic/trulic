@@ -263,14 +263,10 @@ public class LiteralPatternTypingGridTests
     /// `Hi`, `Hi+1`, plus a hexadecimal spelling and a digit-separated one.
     /// </para>
     /// <para>
-    /// SUB-CUBES NOT COVERED, named rather than dropped, both belonging to
-    /// <b>#676</b> — the emitter picks an integer literal's suffix from its own
-    /// magnitude rather than the target's:
-    /// the exact `Lo` of a signed width (`-2147483648` is in range and emits
-    /// CS0266), and an integer literal decimal can hold whose emitted form
-    /// exceeds `ulong` (`20000000000000000000`, CS1021). The analyzer is
-    /// correctly silent on both; asserting them here would make #676's bug this
-    /// rule's contract.
+    /// The exact `Lo` of a signed width and an integer literal past `ulong`
+    /// over a `Decimal` are in range, quiet, and compile: the emitter names
+    /// the signed minimum as the host's constant and suffixes the wide literal
+    /// as a decimal, so Roslyn arbitrates those rows like any other (#676).
     /// </para>
     /// </summary>
     [Theory]
@@ -282,15 +278,18 @@ public class LiteralPatternTypingGridTests
     [InlineData("Byte", "0xFF", false)]
     [InlineData("Byte", "0x100", true)]
     [InlineData("Byte", "-0x1", true)]
+    [InlineData("Int32", "-2147483648", false)]
     [InlineData("Int32", "-2147483647", false)]
     [InlineData("Int32", "2147483647", false)]
     [InlineData("Int32", "2147483648", true)]
     [InlineData("Int32", "-2147483649", true)]
     [InlineData("Int32", "0xFFFFFFFF", true)]
     [InlineData("Int32", "1_000", false)]
+    [InlineData("Int64", "-9223372036854775808", false)]
     [InlineData("Int64", "-9223372036854775807", false)]
     [InlineData("Int64", "9223372036854775807", false)]
     [InlineData("Int64", "9223372036854775808", true)]
+    [InlineData("Integer", "-9223372036854775808", false)]
     [InlineData("Integer", "-9223372036854775807", false)]
     [InlineData("Integer", "9223372036854775807", false)]
     [InlineData("Integer", "9223372036854775808", true)]
@@ -303,6 +302,7 @@ public class LiteralPatternTypingGridTests
     // the one a magnitude comparison would pass: three digits inside MaxValue's
     // leading digits and still unrepresentable.
     [InlineData("Decimal", "9223372036854775808", false)]
+    [InlineData("Decimal", "20000000000000000000", false)]
     [InlineData("Decimal", "1.5", false)]
     [InlineData("Decimal", "-1.5", false)]
     [InlineData("Decimal", "0.00000000000000000000000000001", false)]
@@ -341,33 +341,6 @@ public class LiteralPatternTypingGridTests
             $"{literal} over {subjectType}: TRULIC2101 {(refused ? "fired" : "declined")}, "
             + "Roslyn reported "
             + (roslynErrors.Length == 0 ? "nothing" : string.Join(",", roslynErrors)));
-    }
-
-    [Theory]
-    // #676's cells, asserted as they ARE rather than as they should be, so the
-    // day it is fixed this fails and points at the grid rows waiting for them.
-    [InlineData("Int32", "-2147483648", "CS0266")]
-    [InlineData("Int64", "-9223372036854775808", "CS0023")]
-    public void TheExactMinimumOfASignedWidth_IsInRangeAndStillMisEmitted(
-        string subjectType, string literal, string expectedRoslyn)
-    {
-        var module = TrulicParser.Parse($$"""
-            module Test.Grid
-            pure Pick(v: {{subjectType}}): Integer {
-              return match v {
-                {{literal}} => 1
-                _ => 2
-              };
-            }
-            """);
-
-        // The value is in range, so this rule is right to say nothing.
-        Assert.DoesNotContain(
-            SemanticAnalyzer.Analyze([module]).Diagnostics,
-            d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch);
-
-        // …and the emitted C# is broken for a reason that belongs to #676.
-        Assert.Equal([expectedRoslyn], RoslynErrors(module));
     }
 
     /// <summary>

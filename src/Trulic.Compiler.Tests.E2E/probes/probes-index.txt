@@ -12,6 +12,7 @@
 1036-color-color-value-of-an-imported-union
 1045-an-out-of-range-integer-literal-reaches-the-host
 1057-same-name-facade-alias
+1075-a-constant-map-callback
 1076-recursive-option-alias
 1079-a-length-in-a-lambda
 1079-a-member-after-head-is-not-judged
@@ -183,6 +184,7 @@
 688-total-member-pattern-over-scalar
 698-trait-argument-conformance
 704-bare-call-foreign-rejecting-namesake
+705-a-list-of-bytes-in-an-untargeted-let
 706-value-named-bytes-calls-a-member
 709-field-named-after-type-parameter
 712-unresolved-example-value
@@ -322,6 +324,7 @@
 881-an-option-payload-loses-qualified-variant-rooting
 882-an-option-payload-divisor-is-refused
 887-division-in-a-check-clause
+888-a-table-row-result-at-a-return-slot
 951-deep-string-alias-check
 956-equality-row-binding-scope
 961-alias-coercion-past-two-hops
