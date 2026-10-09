@@ -416,6 +416,7 @@
 990-total-arm-after-a-relational-pair
 990-total-arm-after-an-exhaustive-pair
 994-a-rejecting-call-in-an-arrow
+994-a-rejecting-call-in-an-arrow-payload
 994-bare-self-as-an-argument
 994-payload-only-arrow-carries-no-obligation
 994-transition-parameter-named-self
