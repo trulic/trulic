@@ -1,0 +1,49 @@
+module Probe
+
+rationale {
+  A projection handler that calls an emitting function is refused.
+
+  A handler is a fold step, not an intent producer: it carries no intents bag
+  to merge the callee's intents into, so the call-site lowering has nowhere to
+  put them. Before the refusal the call reached the host compiler as its
+  `DomainOutcome` wrapper (CS0019). The refusal names the call and the handler.
+}
+
+union Ping {
+  Pinged(N: Integer)
+}
+
+union Ev {
+  Tick(G: Integer)
+}
+
+shape Counter {
+  Total: Integer
+}
+
+/// Pings and returns the number.
+pure Send(n: Integer): Integer
+  verify "pings" {
+    (1) == 1 emits [Ping.Pinged { N: 1 }]
+  }
+{
+  emit Ping.Pinged { N: n };
+  return n;
+}
+
+projection Counter handles Ev {
+  init {
+    Total: 0,
+  }
+
+  when Tick(evt) {
+    let n = Send(evt.G);
+    return Counter { Total: state.Total + n };
+  }
+
+  verify "adds the payload" {
+    [
+      Ev.Tick { G: 2 },
+    ] is { Total: 2 }
+  }
+}

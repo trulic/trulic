@@ -161,8 +161,8 @@ public class MapCallbackVariantPatternTests
 
     /// <summary>
     /// A callback whose call has an UNTYPED receiver has no type at all: the
-    /// receiver is a <c>let</c> over an emitting callee, which the binder does
-    /// not type (<c>probes/640-emitting-callee-match-subject</c>).
+    /// receiver is a <c>let</c> over a rejecting callee, which the binder does
+    /// not type (a <c>Result</c>, not its success type).
     /// </summary>
     [Fact]
     public void AVariantArmOverAnUntypedCallback_IsRefused()
@@ -170,8 +170,8 @@ public class MapCallbackVariantPatternTests
         var errors = Diagnostics("""
             module Test.UntypedCallback
 
-            union Ping {
-              Pinged(N: Integer)
+            error E {
+              Bad
             }
 
             union Status {
@@ -180,15 +180,16 @@ public class MapCallbackVariantPatternTests
             }
 
             pure Send(n: Integer): List<Status>
-              verify "emits and returns" {
-                (1) == [Status.Online] emits [Ping.Pinged { N: 1 }]
+              rejects E
+              verify "returns" {
+                (1) == [Status.Online]
               }
             {
-              emit Ping.Pinged { N: n };
               return [Status.Online];
             }
 
             pure Pick(n: Integer): Boolean
+              rejects E
               verify "picks" { (1) == true }
             {
               let s = Send(n);
@@ -210,17 +211,17 @@ public class MapCallbackVariantPatternTests
     // ---- silence ------------------------------------------------------------
 
     /// <summary>
-    /// A `let` whose initializer is untypeable — the shape
+    /// A `let` over an emitting callee — the shape
     /// `probes/640-emitting-callee-match-subject` holds, and the measured false
-    /// positive of the earlier "bound and untyped" predicate. A `let` never
-    /// enters `UntypedCallbacks`, so this is silent by construction.
+    /// positive of the earlier "bound and untyped" predicate while that `let`
+    /// was untyped. A `let` never enters `UntypedCallbacks`, so this is silent
+    /// by construction, whether or not the binder types it (it does, since
+    /// #694).
     /// </summary>
     /// <remarks>
-    /// The program is NOT clean: it is the recorded invariant violation #669
-    /// tracks, which the probe classifies as `invariant-violation CS0029
-    /// CS0103`. What this asserts is narrower and is the whole point — TRULIC2124
-    /// is not among its diagnostics, so this code did not widen into a case
-    /// another owner holds.
+    /// What this asserts is narrower than cleanness and is the whole point —
+    /// TRULIC2124 is not among its diagnostics, so this code did not widen into
+    /// a case another owner holds.
     /// </remarks>
     [Fact]
     public void AMatchOverAnUntypeableLet_DoesNotReachThisCode()

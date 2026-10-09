@@ -42,7 +42,8 @@ public class TemporalMemberAnalysisTierTests
             pure LetGood(at: Instant, zone: Zone): DateTime { let local = A.Source(at); return local.in(zone); }
             pure BadArgument(at: Instant, day: Date): DateTime { return at.in(day); }
             contextual Emits(at: Instant, zone: Zone): DateTime { emit AuditEvent.Seen(at); return A.Source(at).in(zone); }
-            contextual ThroughEmits(at: Instant, zone: Zone): DateTime { return Emits(at, zone).in(zone); }
+            contextual Stamp(at: Instant): Instant { emit AuditEvent.Seen(at); return at; }
+            contextual ThroughEmits(at: Instant, zone: Zone): DateTime { return Stamp(at).in(zone); }
             """,
         };
         var original = sources.Select(TrulicParser.Parse).ToList();
@@ -70,7 +71,9 @@ public class TemporalMemberAnalysisTierTests
             "9:84|Instant|Zone",
             "10:61|Instant|Date",
             "11:88|Instant|Zone",
-            "12:69|?|Zone",
+            // An emitting callee's call denotes its declared type: the
+            // call-site lowering hoists it and reads `.Result` (#694).
+            "13:69|Instant|Zone",
         }, actualSites);
         Assert.Equal(new[]
         {
@@ -80,6 +83,25 @@ public class TemporalMemberAnalysisTierTests
         Assert.Equal(
             new[] { "TRULIC2113|Error|10:61|1|`.in` takes a `Zone`, and `day` is a `Date`." },
             starved.Select(Describe).ToArray());
+    }
+
+    [Fact]
+    public void AnEmittingCalleeReturningADateTime_IsRefusedByTheMemberRule_NotByTheHostCompiler()
+    {
+        // An emitting callee's call denotes its declared type (#694), so `.in`
+        // over one that returns a DateTime is TRULIC2111 here, where it used
+        // to reach Roslyn as CS1061 on a DomainOutcome<DateTime>.
+        var module = TrulicParser.Parse("""
+            module App.Measure
+            union AuditEvent { Seen(At: Instant) }
+            contextual Emits(at: Instant, zone: Zone): DateTime { emit AuditEvent.Seen(at); return at.in(zone); }
+            contextual ThroughEmits(at: Instant, zone: Zone): DateTime { return Emits(at, zone).in(zone); }
+            """);
+        var rewritten = UfcsRewriter.RewriteModule(module, allModules: [module]);
+        var diag = Assert.Single(TemporalMemberAnalyzer.Analyze(
+            module, ModuleAnalysis.Build(rewritten, [rewritten])));
+        Assert.Equal("TRULIC2111", diag.Code);
+        Assert.Contains("`Emits(…)` is a `DateTime`", diag.Message, StringComparison.Ordinal);
     }
 
     private static string[] DescribeSites(ModuleDecl module, ModuleAnalysis analysis) =>

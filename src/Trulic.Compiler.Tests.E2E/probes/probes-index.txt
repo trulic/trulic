@@ -181,9 +181,13 @@
 680-unpinned-subject-same-named-qualified-head
 683-a-literal-in-a-some-payload
 688-total-member-pattern-over-scalar
+694-a-projection-handler-calls-an-emitting-function
+694-an-effectful-call-in-a-check-clause
+694-an-effectful-call-in-a-conditional-position
 698-trait-argument-conformance
 704-bare-call-foreign-rejecting-namesake
 706-value-named-bytes-calls-a-member
+707-a-rejecting-call-in-expression-position
 709-field-named-after-type-parameter
 712-unresolved-example-value
 712-unresolved-verify-expectation
@@ -412,6 +416,7 @@
 990-total-arm-after-a-relational-pair
 990-total-arm-after-an-exhaustive-pair
 994-a-rejecting-call-in-an-arrow
+994-a-rejecting-call-in-an-arrow-payload
 994-bare-self-as-an-argument
 994-payload-only-arrow-carries-no-obligation
 994-transition-parameter-named-self

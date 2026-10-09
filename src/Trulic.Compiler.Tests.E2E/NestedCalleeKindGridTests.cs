@@ -44,7 +44,21 @@ public class NestedCalleeKindGridTests
 
         /// <summary>`Caller`'s declared return type.</summary>
         public string Ret { get; init; } = "Boolean";
+
+        /// <summary>
+        /// The error codes analysis reports for the cell. Empty for a program
+        /// the pipeline emits; <c>TRULIC2139</c> where the emitting call sits
+        /// in a position the statement evaluates only on some paths (#694):
+        /// the call-site lowering hoists an emitting call ahead of its
+        /// statement, which it cannot do for a call the program may not run,
+        /// so the refusal rule declines the cell. The inference still walks
+        /// the kind — the signature assertion holds either way — and a
+        /// refused cell pins that the two agree about WHICH call it is.
+        /// </summary>
+        public string[] Errors { get; init; } = [];
     }
+
+    private static readonly string[] Conditional = ["TRULIC2139"];
 
     private const string Wrapped = "public static global::Trulic.Runtime.DomainOutcome<bool> Caller(long n)";
     private const string Plain = "public static bool Caller(long n)";
@@ -63,7 +77,8 @@ public class NestedCalleeKindGridTests
         ["BinaryExpr — Log(n) == true"] =
             new("return LogB(n) == true;", "true", "false", Wrapped),
         ["MatchExpr — arm body"] =
-            new("return match n > 0 {\n    true => LogB(n)\n    false => false\n  };", "true", "false", Wrapped),
+            new("return match n > 0 {\n    true => LogB(n)\n    false => false\n  };", "true", "false", Wrapped)
+            { Errors = Conditional },
         ["MemberAccessExpr — UFCS n.Log()"] =
             new("return n.LogB();", "true", "false", Wrapped),
         // `xs.map(x => …)` is the surface syntax — `Parser.ParseCallArg` is the
@@ -73,7 +88,7 @@ public class NestedCalleeKindGridTests
         // reason is a claim, and this one was refuted by asking the parser.
         ["LambdaExpr — lambda body"] =
             new("return xs.map(x => LogB(x));", "[true]", "[false]", WrappedList)
-            { Param = "xs: List<Integer>", Ret = "List<Boolean>" },
+            { Param = "xs: List<Integer>", Ret = "List<Boolean>", Errors = Conditional },
         ["ConstructExpr — shape field value"] =
             new("let b = Box { Size: LogI(n) };\n  return b.Size > 0;", "true", "false", Wrapped),
         ["WithExpr — with-update value"] =
@@ -87,7 +102,8 @@ public class NestedCalleeKindGridTests
         ["UnaryExpr — !Log(n)"] =
             new("return !LogB(n);", "false", "true", Wrapped),
         ["IfExpr — branch of an if EXPRESSION"] =
-            new("return if (n > 0) { LogB(n) } else { false };", "true", "false", Wrapped),
+            new("return if (n > 0) { LogB(n) } else { false };", "true", "false", Wrapped)
+            { Errors = Conditional },
         ["IndexExpr — index operand"] =
             new("return [false, true][LogI(n)];", "true", "false", Wrapped),
         ["ListExpr — list element"] =
@@ -97,7 +113,8 @@ public class NestedCalleeKindGridTests
         ["RoundedDivisionExpr — rounded operand"] =
             new("return (LogD(n) / 2.00 rounded HalfUp to 2) > 0.00;", "true", "true", Wrapped),
         ["TableExpr — row result"] =
-            new("return table (n) {\n    (> 0) => LogB(n)\n    (_) => false\n  };", "true", "false", Wrapped),
+            new("return table (n) {\n    (> 0) => LogB(n)\n    (_) => false\n  };", "true", "false", Wrapped)
+            { Errors = Conditional },
 
         // --- the DIRECT-emit walk, which had the same shape -------------------
         // `CollectEmitRefs` was a second hand-rolled switch in the same class,
@@ -181,7 +198,8 @@ public class NestedCalleeKindGridTests
     /// <summary>
     /// Every cell's fixture is a program the pipeline would actually emit — a
     /// parse-only fixture would make the signature assertion a claim about
-    /// something `compile check` rejects.
+    /// something `compile check` rejects — or one whose only refusal is the
+    /// conditional-position rule the cell states (<see cref="Cell.Errors"/>).
     /// </summary>
     [Theory]
     [MemberData(nameof(CellNames))]
@@ -195,7 +213,7 @@ public class NestedCalleeKindGridTests
             .OrderBy(c => c, StringComparer.Ordinal)
             .ToList();
 
-        Assert.Equal(Array.Empty<string>(), errors);
+        Assert.Equal(Cells[name].Errors, errors);
     }
 
     [Theory]
