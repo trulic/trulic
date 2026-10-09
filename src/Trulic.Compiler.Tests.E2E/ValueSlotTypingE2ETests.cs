@@ -398,6 +398,35 @@ public class ValueSlotTypingE2ETests
             }
             """);
 
+    /// <summary>A leading comparison pattern compares its operand at the
+    /// subject's width as a bare literal pattern does: the <c>Int32</c>
+    /// minimum is named, and a literal past <c>ulong</c> over a
+    /// <c>Decimal</c> subject is a decimal constant.</summary>
+    [Fact]
+    public void ALeadingComparisonPattern_ComparesAtTheSubjectsWidth() =>
+        AssertRowsPass("""
+            module Test.Leading
+            pure Low(n: Int32): Integer
+              verify "the minimum" { (-2147483648) == 1 }
+              verify "above it" { (5) == 2 }
+            {
+              return match n {
+                <= (-2147483648) => 1
+                _ => 2
+              };
+            }
+
+            pure Wide(d: Decimal): Integer
+              verify "past ulong" { (20000000000000000000.0) == 1 }
+              verify "below it" { (1.5) == 2 }
+            {
+              return match d {
+                >= (20000000000000000000) => 1
+                _ => 2
+              };
+            }
+            """);
+
     /// <summary>A <c>match</c> staged inside a verify expectation (an alias
     /// over a list in a shape field) emits each pattern over its subject as
     /// the ordinary <c>match</c> does: the <c>Int32</c> minimum is named and a

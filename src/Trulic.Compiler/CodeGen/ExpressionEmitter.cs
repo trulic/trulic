@@ -2990,9 +2990,10 @@ public static class ExpressionEmitter
             : null;
 
     /// <summary>A literal pattern over <paramref name="subject"/> at the
-    /// subject's width (#676): a negated integer literal at the signed
-    /// minimum of that width is its named constant, an integer literal past
-    /// <c>ulong</c> over a <c>Decimal</c> subject is a decimal constant
+    /// subject's width (#676), bare or as the operand of a leading
+    /// comparison: a negated integer literal at the signed minimum of that
+    /// width is its named constant, an integer literal past <c>ulong</c> over
+    /// a <c>Decimal</c> subject is a decimal constant
     /// (<see cref="WideDecimalConstant"/>), and any other pattern is emitted
     /// as written. A constant pattern takes the subject's type, so a
     /// <c>long</c> minimum over an <c>int</c> subject is CS0266 and nothing
@@ -3002,12 +3003,17 @@ public static class ExpressionEmitter
         if (subject is null)
             return EmitPattern(pattern);
         var width = ScalarWidthOf(subject);
-        if (pattern is UnaryExpr { Operator: "-", Operand: var negated }
-            && SignedMinimumOf(negated, width) is { } minimum)
-        {
-            return minimum;
-        }
-        return WideDecimalConstant(pattern, width) ?? EmitPattern(pattern);
+        // A leading comparison, `>= (-2147483648)`, compares its operand at
+        // the subject's width as a bare literal pattern does.
+        var comparison = ComparisonPatterns.AsLeadingOperatorPattern(pattern);
+        var operand = comparison?.Operand ?? pattern;
+        var spelled = operand is UnaryExpr { Operator: "-", Operand: var negated }
+            && SignedMinimumOf(negated, width) is { } minimum
+                ? minimum
+                : WideDecimalConstant(operand, width);
+        return comparison is { } leading
+            ? $"{leading.Operator} {spelled ?? Emit(leading.Operand)}"
+            : spelled ?? EmitPattern(pattern);
     }
 
     /// <summary>The built-in scalar the binder types <paramref name="value"/>
