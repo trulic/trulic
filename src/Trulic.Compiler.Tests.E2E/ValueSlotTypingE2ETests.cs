@@ -34,13 +34,15 @@ public class ValueSlotTypingE2ETests
         Assert.All(rows, row => Assert.EndsWith(": Pass", row, StringComparison.Ordinal));
     }
 
-    private static void AssertRefused(string source, string code, string? messagePart = null)
+    /// <summary>The refusal is the only error, and its message is
+    /// <paramref name="message"/> whole where one is given.</summary>
+    private static void AssertRefused(string source, string code, string? message = null)
     {
         var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
-        var refusal = Assert.Single(diagnostics, d => d.Code == code);
-        Assert.Equal(DiagnosticSeverity.Error, refusal.Severity);
-        if (messagePart is not null)
-            Assert.Contains(messagePart, refusal.Message, StringComparison.Ordinal);
+        var refusal = Assert.Single(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(code, refusal.Code);
+        if (message is not null)
+            Assert.Equal(message, refusal.Message);
     }
 
     // ---------------------------------------------------------------- #888
@@ -89,7 +91,11 @@ public class ValueSlotTypingE2ETests
                 (_) => 0
               };
             }
-            """, DiagnosticCodes.ScalarSlotTypeMismatch, "`Int32` slot");
+            """,
+            DiagnosticCodes.ScalarSlotTypeMismatch,
+            "an `Int64` cannot fill the `Int32` slot required here: an `Int64` holds values an `Int32` cannot. "
+            + "Narrowing is never implicit here — declare the value as an `Int32` (a `let` takes an annotation), "
+            + "or widen the slot.");
 
     /// <summary>A row result that fits stays quiet and runs: a literal, a
     /// narrow binder, and a narrow parameter at an <c>Int32</c> return.</summary>
@@ -123,7 +129,9 @@ public class ValueSlotTypingE2ETests
 
     /// <summary>Every position a negative literal fills, at the minimum of
     /// each signed width: a return, an annotated <c>let</c>, a match arm, a
-    /// table row, a list element, a call argument and a verify row's value.</summary>
+    /// table row, a list element, a call argument, a verify row's value, and
+    /// the result of an <c>if</c>, a <c>match</c> and a <c>table</c> returned
+    /// at the width.</summary>
     [Theory]
     [MemberData(nameof(SignedMinimums))]
     public void TheSignedMinimum_CompilesAndRunsInEveryPosition(string width, string literal) =>
@@ -179,6 +187,33 @@ public class ValueSlotTypingE2ETests
               verify "a body call argument" { () == {{literal}} }
             {
               return Echo({{literal}});
+            }
+
+            pure Chosen(c: Boolean): {{width}}
+              verify "an if result" { (true) == {{literal}} }
+              verify "the other if result" { (false) == 0 }
+            {
+              return if (c) { {{literal}} } else { 0 };
+            }
+
+            pure Matched(c: Boolean): {{width}}
+              verify "a match result" { (true) == {{literal}} }
+              verify "the other match result" { (false) == 0 }
+            {
+              return match c {
+                true => {{literal}}
+                false => 0
+              };
+            }
+
+            pure Tabled(c: Boolean): {{width}}
+              verify "a table result" { (true) == {{literal}} }
+              verify "the other table result" { (false) == 0 }
+            {
+              return table (c) {
+                (true) => {{literal}}
+                (false) => 0
+              };
             }
             """);
 
@@ -361,9 +396,12 @@ public class ValueSlotTypingE2ETests
             """);
 
     /// <summary>The two positions no slot types are refused in Trulic words,
-    /// each naming its position and the typed spelling.</summary>
+    /// each naming its position and the typed spelling: the value of an
+    /// unannotated <c>let</c>, direct or a result of its <c>if</c>, and the
+    /// seed of an untargeted <c>fold</c>.</summary>
     [Theory]
     [InlineData("let seed = [];\n  return xs.fold(seed, acc => x => acc.add(x)).length;", "the value of a `let` that states no type")]
+    [InlineData("let seed = if (xs.length > 0) { [] } else { [0] };\n  return seed.length;", "the value of a `let` that states no type")]
     [InlineData("let n = xs.fold([], acc => x => acc.add(x));\n  return n.length;", "the seed of a `fold` whose result no declared list type targets")]
     [InlineData("let n = xs.fold(if (xs.length > 0) { [] } else { [0] }, acc => x => acc.add(x));\n  return n.length;", "the seed of a `fold` whose result no declared list type targets")]
     [InlineData("return xs.fold([], acc => x => acc.add(x)).length;", "the seed of a `fold` whose result no declared list type targets")]
@@ -377,17 +415,21 @@ public class ValueSlotTypingE2ETests
               {{body}}
             }
             """;
-        AssertRefused(source, DiagnosticCodes.ListLiteralNeedsElementType, position);
-        AssertRefused(source, DiagnosticCodes.ListLiteralNeedsElementType, "`List<T> { }`");
+        AssertRefused(
+            source,
+            DiagnosticCodes.ListLiteralNeedsElementType,
+            $"An empty list literal here is {position}, so it has no element type. "
+            + "Write the typed empty list `List<T> { }`, or declare the type the value fills.");
     }
 
     /// <summary>The silence corpus: every position that types an empty list
     /// stays quiet and runs. A return, an argument, a verify row's input, an
     /// annotated <c>let</c>, a field, an <c>example</c>, a <c>with</c> update,
     /// a typed <c>let</c> over the typed spelling, <c>==</c> against a
-    /// declared operand, and a <c>fold</c> seed at an alias over a list and
+    /// declared operand, a <c>fold</c> seed at an alias over a list and
     /// at a variant payload — two slots that reach the fold without being a
-    /// direct <c>List&lt;T&gt;</c>.</summary>
+    /// direct <c>List&lt;T&gt;</c> — and a <c>table</c> row result at a
+    /// return and at an annotated <c>let</c>.</summary>
     [Fact]
     public void AnEmptyListASlotTypes_StaysQuietAndRuns() =>
         AssertRowsPass("""
@@ -463,6 +505,27 @@ public class ValueSlotTypingE2ETests
               verify "a non-empty operand" { ([1]) == false }
             {
               return xs == [];
+            }
+
+            pure Rowed(c: Boolean): List<Integer>
+              verify "a table row result at a return" { (true) == [] }
+              verify "the other row" { (false) == [1] }
+            {
+              return table (c) {
+                (true) => []
+                (false) => [1]
+              };
+            }
+
+            pure RowedLet(c: Boolean): Integer
+              verify "a table row result at an annotated let" { (true) == 0 }
+              verify "the other row at the let" { (false) == 1 }
+            {
+              let xs: List<Integer> = table (c) {
+                (true) => []
+                (false) => [1]
+              };
+              return xs.length;
             }
             """);
 

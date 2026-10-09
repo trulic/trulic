@@ -106,6 +106,7 @@ public static class NumericNarrowingAnalyzer
             if (!lookup.ContainsKey(m.Name))
                 lookup[m.Name] = m;
 
+        var unannotatedLets = UnannotatedLetValues(module);
         var (scopes, types, boundTypes, binders, letValues) = BinderMaps(module, analysis);
         var ctx = new Context(
             symbols,
@@ -121,7 +122,8 @@ public static class NumericNarrowingAnalyzer
             BoundTypes = boundTypes,
             Binders = binders,
             LetValues = letValues,
-            InferredLetValues = UnannotatedLetValues(module),
+            InferredLetValues = unannotatedLets.Values,
+            InferredLetLeaves = unannotatedLets.Leaves,
             VisibleAliases = VisibleAliases.For(module, modules),
         };
 
@@ -388,6 +390,15 @@ public static class NumericNarrowingAnalyzer
         public HashSet<AstNode> InferredLetValues
         { get; init; } = new(ByReference.Instance);
 
+        /// <summary>
+        /// The list literals the initializer of an unannotated <c>let</c>
+        /// routes a result through (<see cref="ListLeavesOf"/>), by node
+        /// identity: the leaf of an <c>if</c>, <c>match</c>, <c>table</c> or
+        /// block takes the binding's host type as the initializer does.
+        /// </summary>
+        public HashSet<AstNode> InferredLetLeaves
+        { get; init; } = new(ByReference.Instance);
+
         /// <summary>Every list literal that seeds a <c>fold</c>, by node
         /// identity, recorded as the value walk passes the call.</summary>
         public HashSet<AstNode> FoldSeeds { get; } = new(ByReference.Instance);
@@ -484,17 +495,21 @@ public static class NumericNarrowingAnalyzer
     /// <c>let n = 1</c> from a <c>let n: Integer = 1</c> that binds the same
     /// initializer text to the same inferred name.
     /// </summary>
-    private static HashSet<AstNode> UnannotatedLetValues(ModuleDecl module)
+    private static (HashSet<AstNode> Values, HashSet<AstNode> Leaves) UnannotatedLetValues(ModuleDecl module)
     {
         var values = new HashSet<AstNode>(ByReference.Instance);
+        var leaves = new HashSet<AstNode>(ByReference.Instance);
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
             Collect(root.Node);
-        return values;
+        return (values, leaves);
 
         void Collect(AstNode node)
         {
             if (node is LetStatement { TypeAnnotation: null } let)
+            {
                 values.Add(let.Value);
+                leaves.UnionWith(ListLeavesOf(let.Value));
+            }
             foreach (var child in AstWalk.Children(node))
                 Collect(child);
         }
@@ -957,7 +972,7 @@ public static class NumericNarrowingAnalyzer
     {
         if (ctx.Surface != Surface.Executable)
             return;
-        var position = ctx.InferredLetValues.Contains(list)
+        var position = ctx.InferredLetValues.Contains(list) || ctx.InferredLetLeaves.Contains(list)
             ? "the value of a `let` that states no type"
             : ctx.FoldSeeds.Contains(list) && !ctx.TargetedFoldSeeds.Contains(list)
                 ? "the seed of a `fold` whose result no declared list type targets"

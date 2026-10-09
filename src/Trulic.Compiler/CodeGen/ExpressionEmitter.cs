@@ -1848,15 +1848,14 @@ public static class ExpressionEmitter
         {
             return null;
         }
-        // Each branch takes the slot, so a branch that is an alias value or a
-        // list of another spelling lands as it does alone (#1139).
-        if (value is IfExpr or MatchExpr)
+        // Each result takes the slot, so a branch that is an alias value or a
+        // list of another spelling lands as it does alone (#1139), and an
+        // empty row result takes the slot's element (#888).
+        if (value is IfExpr or MatchExpr or TableExpr)
         {
             if (emitElement is not null || emitCount is not null)
                 return null;
-            string Branch(AstNode branch) =>
-                EmitCoerced(branch is ExprStatement statement ? statement.Expression : branch, slot);
-            return value is IfExpr conditional ? EmitIfExpr(conditional, Branch) : EmitMatch((MatchExpr)value, Branch);
+            return EmitResultsAtSlot(value, slot);
         }
         var list = EmitListForElement(value, new ListElement(element, element.Type), emitElement, emitCount);
         return list is not null && resolved.AliasHops > 0 ? RewrapAlias(list, resolved) : list;
@@ -1924,6 +1923,7 @@ public static class ExpressionEmitter
         ListExpr => true,
         IfExpr conditional => IsListBuilder(conditional.ThenBranch) || IsListBuilder(conditional.ElseBranch),
         MatchExpr match => match.Arms.Any(arm => IsListBuilder(arm.Body)),
+        TableExpr table => table.Rows.Any(row => IsListBuilder(row.Result)),
         ExprStatement statement => IsListBuilder(statement.Expression),
         _ => IsListRepeat(node),
     };
@@ -4358,20 +4358,28 @@ public static class ExpressionEmitter
             : EmitCoerced(body is ExprStatement { Expression: var inner } ? inner : body, slot);
 
     /// <summary>
-    /// An <c>if</c> or <c>match</c> value at an <c>Option</c> slot: each
-    /// branch takes the slot, so a branch of another payload number converts
-    /// and a <c>None</c> branch takes the slot's type. Null for any other
-    /// value or slot.
+    /// An <c>if</c>, <c>match</c> or <c>table</c> value whose type is not the
+    /// slot's: each result takes the slot, so a branch of another payload
+    /// number converts, a <c>None</c> branch takes the slot's type, and the
+    /// signed minimum at an <c>Int32</c> slot is named in the row that holds
+    /// it (#676, #888). Null for any other value, and for one the binder
+    /// already types as the slot.
     /// </summary>
     private static string? EmitBranchesAtSlot(AstNode value, Analysis.BoundType target)
     {
-        if (value is not (IfExpr or MatchExpr)
-            || OptionPayloadOf(target) is null
+        if (value is not (IfExpr or MatchExpr or TableExpr)
             || SourceTypeOf(value) is { } source && Analysis.ModuleAnalysis.SameType(source, target))
         {
             return null;
         }
-        _branchSlot = target;
+        return EmitResultsAtSlot(value, target);
+    }
+
+    /// <summary>The value's <c>if</c>, <c>match</c> or <c>table</c> lowering
+    /// with every result coerced at <paramref name="slot"/> (EmitBranchValue).</summary>
+    private static string EmitResultsAtSlot(AstNode value, Analysis.BoundType slot)
+    {
+        _branchSlot = slot;
         try
         {
             return Emit(value);
