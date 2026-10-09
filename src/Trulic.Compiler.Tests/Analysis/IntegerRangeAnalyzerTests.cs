@@ -70,7 +70,9 @@ type Huge: Integer
 ");
         var hit = Assert.Single(d);
         Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, hit.Code);
-        Assert.Contains("outside that range", hit.Message);
+        Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
+        Assert.Equal("integer literal `99999999999999999999999999` is outside the runtime integer range "
+            + "[-9223372036854775808, 9223372036854775807] for this `Integer` comparison", hit.Message);
     }
 
     [Fact]
@@ -452,5 +454,100 @@ type Price: Decimal
         var diagnostic = Assert.Single(Analyze(source));
         Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, diagnostic.Code);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+    }
+
+    [Fact]
+    public void ThePolicy_MapsAllEightFactCombinations()
+    {
+        var outcomes = new List<string>();
+        foreach (var outsideHost in new[] { false, true })
+        foreach (var outsideOperand in new[] { false, true })
+        foreach (var deadBoundary in new[] { false, true })
+        {
+            var outcome = global::Trulic.Compiler.Analysis.IntegerRangePolicy.IntegerRangePolicyFunctions.Judge(
+                outsideHost, outsideOperand, deadBoundary);
+            outcomes.Add(outcome.GetType().Name);
+        }
+
+        Assert.Equal(8, outcomes.Count);
+        Assert.Equal(1, outcomes.Count(x => x == "Accepted"));
+        Assert.Equal(1, outcomes.Count(x => x == "DeadBoundary"));
+        Assert.Equal(2, outcomes.Count(x => x == "OutsideOperandRange"));
+        Assert.Equal(4, outcomes.Count(x => x == "Unrepresentable"));
+    }
+
+    [Fact]
+    public void Refuses_AnUnrepresentableLiteralInEveryEmittedRootButNotAClaimRoot()
+    {
+        var source = """
+            module T
+
+            tag Limit {
+              Value: Boolean
+            }
+
+            shape S {
+              N: Integer
+              @Limit(Value: S.Start.N < 9223372036854775808)
+              B: Boolean
+
+              example Start {
+                N: 1
+                B: S.Start.N < 9223372036854775808
+              }
+            }
+
+            pure F(v: Integer): Boolean
+              verify "row" { (1) == S.Start.N < 9223372036854775808 }
+              proof "claim" forall (v: Integer) where v < 9223372036854775808 {
+                (v) == v < 9223372036854775808
+              }
+              conjecture "claim" forall (v: Integer) where v < 9223372036854775808 {
+                (v) == v < 9223372036854775808
+              }
+            {
+              return v < 9223372036854775808;
+            }
+            """;
+
+        var diagnostics = Analyze(source);
+        Assert.Equal(4, diagnostics.Count);
+        Assert.All(diagnostics, diagnostic =>
+        {
+            Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, diagnostic.Code);
+            Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        });
+        Assert.Equal([9, 14, 19, 27], diagnostics.Select(d => d.Location.Line).OrderBy(x => x));
+    }
+
+    [Fact]
+    public void ImportedAndLocalAliases_UseTheirBoundBaseIdentity()
+    {
+        var lib = TrulicParser.Parse("module Lib\ntype Count: Integer\n");
+        var main = TrulicParser.Parse("""
+            module Main
+            import Lib
+            type Local: Count
+            pure Read(v: Local): Local { return v; }
+            pure F(v: Count): Boolean {
+              return Read(v) < 9223372036854775808;
+            }
+            """);
+
+        var diagnostic = Assert.Single(IntegerRangeAnalyzer.Analyze(main, [lib, main]));
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal("integer literal `9223372036854775808` is outside the runtime integer range "
+            + "[-9223372036854775808, 9223372036854775807] for this `Local` comparison", diagnostic.Message);
+    }
+
+    [Fact]
+    public void DecimalComparisons_WithLargeIntegerLiteralsStaySilent()
+    {
+        Assert.Empty(Analyze("""
+            module T
+            pure F(v: Decimal): Boolean {
+              return (if (v > 0.0) { v } else { 0.0 }) < 79228162514264337593543950335;
+            }
+            """));
     }
 }

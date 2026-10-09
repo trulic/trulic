@@ -205,10 +205,6 @@ public sealed class EntryFieldRuleGridTests
         // A table over a receiver with no declared type yields no VC, which
         // is the safe direction; typing it moves VCs and their fingerprints.
         ["DecisionTableGenerator"] = "proof tier: the table declines",
-        // The range rule judges a `check` clause, and its code is a warning,
-        // which this grid does not read. IntegerRangeAnalyzerTests holds an
-        // entry field and an element in each callback position (#1150).
-        ["IntegerRangeAnalyzer"] = "a warning on a check clause; IntegerRangeAnalyzerTests holds the callbacks",
         // A match subject's domain is read from its bound type first; the
         // name is the flat-scope fallback. ForeignVariantPatternAnalyzer's
         // template crosses a match subject.

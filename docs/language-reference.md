@@ -669,6 +669,13 @@ Example C# mapping:
 | `Zone`      | `Trulic.Runtime.Zone`  | Zone rules, from the bundled release. A scalar, not a union — nothing closes the zone set, so no `match` is written over one. Three constructors, below. |
 | `DayOfWeek` | `Trulic.Runtime.DayOfWeek` | The day a `Date` falls on. A built-in closed union of seven variants, matched by variant name. |
 
+An emitted comparison against `Integer`, `Int64`, or `Int32` must use an integer
+literal inside the `Int64` runtime range. `TRULIC2054` refuses a larger or
+smaller literal at its source, including through a typed wrapper, call, or
+alias. A representable literal outside an `Int32` operand's range remains an
+advisory `TRULIC2054` when it makes a `check` dead. Proof and conjecture rows use
+unbounded integers and do not take this emission rule (ADR-0008).
+
 **An instant is not a label.** `Instant` names one point on the timeline, and it
 always knows its offset. `DateTime` names a day and a time of day. A reader
 places it in some zone the value does not carry.
