@@ -434,7 +434,8 @@ public class ValueSlotTypingE2ETests
 
     /// <summary>An annotated <c>let</c> in a projection handler declares the
     /// type its fold fills, and the handler is a root the function walk does
-    /// not see. The seed is targeted, so the module is clean and compiles.</summary>
+    /// not see. The seed is targeted, under an <c>if</c> branch too, so the
+    /// module is clean and compiles.</summary>
     [Fact]
     public void AFoldSeedInAHandlersAnnotatedLet_IsTargeted()
     {
@@ -456,7 +457,8 @@ public class ValueSlotTypingE2ETests
 
               when Bump(e) {
                 let items: List<Integer> = state.Items.fold([], acc => x => acc.add(x));
-                return state with { Items: items.add(e.N) };
+                let kept: List<Integer> = if (e.N > 0) { items.fold([], acc => x => acc.add(x)) } else { [] };
+                return state with { Items: kept.add(e.N) };
               }
 
               verify "one bump" {

@@ -6,7 +6,9 @@ module Probe.UntargetedConstantMapCallback
 // no type — the host infers an `int` lambda, so the binding is a
 // `TrulicList<int>` and returning it at the `List<Integer>` the binder says
 // it is fails in Roslyn (CS0029). Analysis has no list-element slot rule, so
-// `compile check` accepts the module.
+// `compile check` accepts the module. The same class covers every untargeted
+// position at an `Integer` element slot: a receiver of another call
+// (`xs.map(x => 1).reverse()`) and a nested map (`xss.map(xs => xs.map(x => 0))`).
 
 pure Ones(xs: List<Integer>): List<Integer>
   verify "an untargeted let returned at an Integer list" {

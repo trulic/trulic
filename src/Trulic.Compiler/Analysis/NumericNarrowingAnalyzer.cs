@@ -723,11 +723,8 @@ public static class NumericNarrowingAnalyzer
         // handler's body — declares the type its fold fills (#784). The
         // emitter coerces the value to the annotation there as it does in a
         // function body, so the seed is targeted.
-        if (node is LetStatement { TypeAnnotation: not null, Value: CallExpr letFold }
-            && FoldSeedOf(letFold) is ListExpr letSeed)
-        {
-            ctx.TargetedFoldSeeds.Add(letSeed);
-        }
+        if (node is LetStatement { TypeAnnotation: not null } annotatedLet)
+            RegisterTargetedFoldSeeds(annotatedLet.Value, ctx);
         switch (node)
         {
             case ListExpr list when !ctx.DirectListTargets.Contains(list):
@@ -873,6 +870,34 @@ public static class NumericNarrowingAnalyzer
         }
             ? call.Arguments[0]
             : null;
+
+    /// <summary>Records the seed of every <c>fold</c> an annotated value
+    /// routes to, through the same branches <see cref="CheckValue"/> routes a
+    /// slot through: <c>if</c>, <c>match</c>, <c>table</c> and a block's
+    /// trailing expression. Registration only; the slot's own checks run in
+    /// <see cref="WalkReturns"/> where the root is a function body.</summary>
+    private static void RegisterTargetedFoldSeeds(AstNode value, Context ctx)
+    {
+        switch (Unwrap(value))
+        {
+            case CallExpr fold when FoldSeedOf(fold) is ListExpr seed:
+                ctx.TargetedFoldSeeds.Add(seed);
+                return;
+            case IfExpr ife:
+                RegisterTargetedFoldSeeds(ife.ThenBranch, ctx);
+                RegisterTargetedFoldSeeds(ife.ElseBranch, ctx);
+                return;
+            case MatchExpr match:
+                foreach (var arm in match.Arms) RegisterTargetedFoldSeeds(arm.Body, ctx);
+                return;
+            case TableExpr table:
+                foreach (var row in table.Rows) RegisterTargetedFoldSeeds(row.Result, ctx);
+                return;
+            case Block { TrailingExpr: { } trailing }:
+                RegisterTargetedFoldSeeds(trailing, ctx);
+                return;
+        }
+    }
 
     /// <summary>
     /// An empty list literal in a position nothing types (#784): the value of
