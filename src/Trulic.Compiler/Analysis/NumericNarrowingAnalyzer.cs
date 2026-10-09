@@ -622,16 +622,24 @@ public static class NumericNarrowingAnalyzer
                 // cannot hold is refused as it is at the element itself.
                 CheckValue(body, mappedElement, ctx, source);
                 return;
-            case CallExpr fold when FoldSeedOf(fold) is { } seed && ListLeavesOf(seed).Any():
+            case CallExpr repeat when ListBuilders.IsRepeat(repeat)
+                                      && ListElementTarget(requiredType, ctx) is { } repeatedElement:
+                // `List.Repeat(item, count)` builds the list of its slot as a
+                // literal does (#1132): the emitter writes the item at the
+                // slot's element, so the item takes the element here as a
+                // literal's elements do, at a return or as a fold's seed.
+                CheckValue(repeat.Arguments[0], repeatedElement, ctx, source);
+                return;
+            case CallExpr fold when FoldSeedOf(fold) is { } seed && ListBuilders.Leaves(seed).Any():
                 // A fold's seed is its accumulator, and the accumulator is the
                 // value the fold leaves in this slot (#784). The seed literal
                 // therefore takes the slot the way a bare literal does, and the
                 // emitter threads the same slot into it; a seed that is an
                 // `if`, `match` or `table` of literals routes each result the
                 // same way. At a slot that is a list through any alias the
-                // leaves are recorded, so the empty-seed rule never refuses a
-                // seed a declared list type reaches, and the seed takes the
-                // slot as a bare literal does.
+                // literal leaves are recorded, so the empty-seed rule never
+                // refuses a seed a declared list type reaches, and the seed
+                // takes the slot as a bare literal or a `List.Repeat` does.
                 if (ListElementTarget(requiredType, ctx) is not null)
                 {
                     foreach (var leaf in ListLeavesOf(seed))

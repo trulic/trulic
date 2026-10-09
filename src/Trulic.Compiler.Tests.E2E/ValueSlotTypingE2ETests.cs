@@ -568,6 +568,49 @@ public class ValueSlotTypingE2ETests
             }
             """);
 
+    /// <summary>A <c>List.Repeat</c> seed is a list builder as a literal is,
+    /// so its item takes the slot's element: a narrowing item is refused as
+    /// a literal's element is, and a widening one runs.</summary>
+    [Fact]
+    public void AListRepeatSeed_TakesTheSlotsElement() =>
+        AssertRowsPass("""
+            module Test.Seed
+            pure Widened(xs: List<Int32>, n: Int32): List<Int64>
+              verify "the seed widens" { ([2], 1) == [1, 2] }
+            {
+              return xs.fold(List.Repeat(n, 1), acc => x => acc.add(x));
+            }
+            pure Seeded(xs: List<Int32>): List<Int32>
+              verify "a literal item" { ([2]) == [1, 2] }
+            {
+              return xs.fold(List.Repeat(1, 1), acc => x => acc.add(x));
+            }
+            """);
+
+    /// <summary>The item of a <c>List.Repeat</c> at a list slot is refused
+    /// in Trulic words where the slot's element cannot hold it, as a fold's
+    /// seed and at a return; the host refused both before (CS1503). The
+    /// refusal points at the item.</summary>
+    [Theory]
+    [InlineData("List<Int32>, w: Int64", "List<Int32>", "return xs.fold(List.Repeat(w, 1), acc => x => acc.add(x));", 30,
+        "an `Int64` cannot fill the `Int32` slot required here: an `Int64` holds values an `Int32` cannot. "
+        + "Narrowing is never implicit here \u2014 declare the value as an `Int32` (a `let` takes an annotation), or widen the slot.")]
+    [InlineData("List<Integer>", "List<Integer>", "return List.Repeat(true, 1);", 22,
+        "a `Boolean` cannot fill the `Integer` slot required here: a `Boolean` is not an `Integer`, "
+        + "and this language defines no conversion between them.")]
+    public void AListRepeatItemTheElementRefuses_IsRefused(string parameters, string result, string body, int column, string message) =>
+        AssertRefused($$"""
+            module Test.Seed
+            pure Build(xs: {{parameters}}): {{result}}
+              verify "v" { ([1]) == [1] }
+            {
+              {{body}}
+            }
+            """,
+            DiagnosticCodes.ScalarSlotTypeMismatch,
+            message,
+            at: (5, column));
+
     /// <summary>The two positions no slot types are refused in Trulic words,
     /// each naming its position and the typed spelling: the value of an
     /// unannotated <c>let</c>, direct or a result of its <c>if</c>, and the

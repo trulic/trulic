@@ -1930,7 +1930,8 @@ public static class ExpressionEmitter
         Analysis.Binding.ResultFlow.Leaves(node).Any(leaf => leaf is ListExpr || IsListRepeat(leaf));
 
     private static bool IsListRepeat(AstNode node) =>
-        node is CallExpr { Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] } } call
+        node is CallExpr call
+        && Analysis.Binding.ListBuilders.IsRepeat(call)
         && IntrinsicConstructorFor(call) is not null;
 
     /// <summary>

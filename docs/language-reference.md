@@ -3147,8 +3147,10 @@ not by method-style factories:
   slot the fold fills, so `xs.fold([], acc => x => acc.add(x))` at a
   `List<Integer>` return seeds a `List<Integer>`. The empty literal `[]` in a
   position no slot types — the value of a `let` that states no type, or the
-  seed of a `fold` whose result nothing declares — is `TRULIC2121`; write the
-  typed empty list `List<T> { }` there, as `List<Integer> { }`.
+  seed of a `fold` whose result nothing declares — is `TRULIC2121` in code
+  the host compiles; write the typed empty list `List<T> { }` there, as
+  `List<Integer> { }`. A `proof` or `conjecture` row never reaches the host,
+  so the same `[]` in one is not refused.
 - `Result<T, E>` — bodied functions never construct `Result` directly; a `rejects`
   clause and a plain success return produce it (an explicit `Result<...>` return is
   extern-only, `TRULIC2044`). Only an `extern`'s host implementation builds the
