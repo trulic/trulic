@@ -1,2 +1,2 @@
-status: invariant-violation CS0220
+status: clean
 issue: #1035

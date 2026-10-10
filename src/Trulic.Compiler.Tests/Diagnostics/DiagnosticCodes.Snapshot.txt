@@ -147,6 +147,7 @@ TRULIC2138	EnumMemberApplied
 TRULIC2139	EffectfulCallInConditionalPosition
 TRULIC2140	EmittingCallInProjectionHandler
 TRULIC2141	EffectfulCallInCheckClause
+TRULIC2142	WholeNumberConstantOutsideSlotRange
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

@@ -2,15 +2,12 @@ module Probe.ConstantArithmeticFoldsAtInt
 
 // Whole-number constant arithmetic past the host's `int` (#1035). A
 // whole-number constant, `2147483647 + 1`, is target-typed to the numeric
-// slot it fills, and an `Integer` holds its value, but its operands emit as
-// bare `int` literals and the host folds the sum in checked mode before any
-// widening applies: CS0220, the operation overflows at compile time. The
-// same position class: a return, a list element, and a constant `map`
-// callback at a `List<Integer>` slot, which the emitter casts to the element
-// (`(long)(checked(2147483647 + 1))`). A whole-number constant spelled at
-// the width of the slot it fills, operand by operand, is the missing piece,
-// the sibling of the range rule `1035-a-whole-number-past-its-slots-range`
-// asks for.
+// slot it fills, and an `Integer` holds its value, but its operands emitted
+// as bare `int` literals and the host folded the sum in checked mode before
+// any widening applied: CS0220, the operation overflows at compile time. The
+// emitter now spells constant arithmetic at the slot's width, operand by
+// operand (`2147483647L + 1L`), after the slot owner has judged the folded
+// value against that width (`TRULIC2142`), so the program runs.
 
 pure Past(): Integer
   verify "constant arithmetic past int at an Integer return" {

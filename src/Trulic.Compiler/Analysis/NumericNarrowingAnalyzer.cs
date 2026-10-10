@@ -651,11 +651,95 @@ public static class NumericNarrowingAnalyzer
                 ReportIfSlotMismatch(fold, requiredType, ctx, source);
                 return;
             case var unwrapped:
+                ReportIfConstantOutsideRange(unwrapped, requiredType, ctx, source);
                 ReportIfNarrowing(unwrapped, requiredType, ctx, source);
                 ReportIfSlotMismatch(unwrapped, requiredType, ctx, source);
                 return;
         }
     }
+
+    /// <summary>
+    /// A whole-number constant at a slot of a built-in numeric width is judged
+    /// by its VALUE (#1035, <c>TRULIC2142</c>): the slot target-types the
+    /// constant, so the host saw a constant its type cannot hold (CS0031,
+    /// CS0266, CS0220) or no literal at all (CS1021). The constant is folded
+    /// exactly (<see cref="WholeNumberConstants"/>) and read against the range
+    /// the emitter's type mapping gives the width. A <c>Some</c> of a constant
+    /// at an <c>Option</c> slot is judged at the payload, as the bare constant
+    /// is. An alias slot declines as every rule here does
+    /// (<see cref="IsTheBuiltInItself"/>); a width with no host range declines.
+    /// </summary>
+    private static void ReportIfConstantOutsideRange(
+        AstNode value, TypeRef requiredType, Context ctx, string? source)
+    {
+        var where = source is null ? "here" : $"here by {source}";
+        if (requiredType is { Name: "Option", TypeArgs: [{ } payload] }
+            && !ctx.VisibleAliases.Shadows("Option")
+            && Unwrap(value) is SomeExpr some)
+        {
+            ReportConstantOutsideRange(some.Value, payload, some, requiredType.Format(), where, ctx);
+            return;
+        }
+        ReportConstantOutsideRange(value, requiredType, value, requiredType.Format(), where, ctx);
+    }
+
+    /// <summary>The untargeted sibling: the value of a <c>let</c> that states
+    /// no type is the binder's <c>Integer</c>, so a constant past that width
+    /// is refused where the host refused the literal (CS1021) or folded the
+    /// arithmetic at <c>int</c> (CS0220).</summary>
+    private static void ReportIfInferredLetConstantOutsideRange(LetStatement let, Context ctx) =>
+        ReportConstantOutsideRange(
+            let.Value, new TypeRef("Integer", [], let.Value.Location), let.Value, "Integer",
+            "here by a `let` that states no type, which binds a whole number as an `Integer`", ctx,
+            widen: "annotate the `let` as");
+
+    private static void ReportConstantOutsideRange(
+        AstNode constant, TypeRef width, AstNode at, string slotSpelling, string where, Context ctx,
+        string widen = "widen the slot to")
+    {
+        // The width is read by name, so a user alias that shadows the built-in
+        // declines as every rule here does; `Byte` lowers to the host's own
+        // `Byte` and is not a scalar the ABI maps, so the range table, not
+        // `IsTheBuiltInItself`, says which names are bounded numbers.
+        if (width.TypeArgs.Count != 0 || ctx.VisibleAliases.Shadows(width.Name))
+            return;
+        if (WholeNumberConstants.Fold(constant) is not { } value || HostRangeOf(width.Name) is not var (lo, hi))
+            return;
+        if (value >= lo && value <= hi)
+            return;
+        var spelled = CodeGen.TrulicExpressionFormatter.Format(at);
+        var folded = WholeNumberConstants.IsArithmetic(constant) ? $" (its value is {value})" : string.Empty;
+        var remedy = NarrowestHolderOf(value) is { } holder
+            ? $"Write a value in that range, or {widen} {ScalarSlotFit.Describe(holder)}, which holds it"
+            : "Write a value in that range; no built-in number holds this one";
+        ctx.Diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
+            $"`{spelled}`{folded} cannot fill the `{slotSpelling}` slot required {where}: "
+            + $"{ScalarSlotFit.Describe(width.Name)} holds {lo} to {hi}. {remedy}.",
+            DiagnosticSeverity.Error,
+            at.Location));
+    }
+
+    /// <summary>The values a built-in width holds, read off the host type the
+    /// emitter maps it to, so the table is the host's; null for a name that
+    /// maps to no bounded number.</summary>
+    private static (System.Numerics.BigInteger Lo, System.Numerics.BigInteger Hi)? HostRangeOf(string width) =>
+        CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(width) switch
+        {
+            "Byte" or "byte" => (byte.MinValue, byte.MaxValue),
+            "int" => (int.MinValue, int.MaxValue),
+            "long" => (long.MinValue, long.MaxValue),
+            "decimal" => (new System.Numerics.BigInteger(decimal.MinValue), new System.Numerics.BigInteger(decimal.MaxValue)),
+            _ => null,
+        };
+
+    /// <summary>The narrowest built-in width whose range holds
+    /// <paramref name="value"/>, for the remedy; null past <c>Decimal</c>.</summary>
+    private static string? NarrowestHolderOf(System.Numerics.BigInteger value) =>
+        WidthsNarrowestFirst
+            .FirstOrDefault(width => HostRangeOf(width) is var (lo, hi) && value >= lo && value <= hi);
+
+    private static readonly string[] WidthsNarrowestFirst = ["Int32", "Integer", "Decimal"];
 
     /// <summary>The element type of a slot that binds to a list through any
     /// alias — the type the emitter writes into a list built there — or null
@@ -774,6 +858,8 @@ public static class NumericNarrowingAnalyzer
         // WalkReturns already checked is not checked twice.
         if (node is LetStatement { TypeAnnotation: { } letType } annotatedLet && ctx.CheckedLets.Add(annotatedLet))
             CheckValue(annotatedLet.Value, letType, ctx);
+        if (node is LetStatement { TypeAnnotation: null } inferredLet)
+            ReportIfInferredLetConstantOutsideRange(inferredLet, ctx);
         switch (node)
         {
             case ListExpr list when !ctx.DirectListTargets.Contains(list):
@@ -1403,6 +1489,11 @@ public static class NumericNarrowingAnalyzer
             ReportIfOptionPayloadMismatch(value, requiredType, ctx, source);
             return;
         }
+        if (requiredType is { Name: "List", TypeArgs.Count: 1 } && !ctx.VisibleAliases.Shadows(slotName))
+        {
+            ReportIfListElementMismatch(value, requiredType, ctx, source);
+            return;
+        }
         if (!IsTheBuiltInItself(slotName, ctx))
             return;
         if (TargetTypesToItsSlot(value, slotName))
@@ -1511,6 +1602,62 @@ public static class NumericNarrowingAnalyzer
     /// through nested <c>Option</c> types. An alias on either side declines,
     /// as the scalar rule does.
     /// </summary>
+    /// <summary>
+    /// A declared list at a <c>List</c> slot is judged at its element (#1035):
+    /// the emitter converts no element of a value it did not build, so
+    /// <c>TrulicList&lt;long&gt;</c> at a <c>TrulicList&lt;int&gt;</c> slot
+    /// was the host's CS0029 in both directions, where a bare <c>Integer</c>
+    /// at an <c>Int32</c> slot was already <c>TRULIC2115</c>. A list the slot
+    /// builds — a literal, a <c>List.Repeat</c>, a constant <c>map</c>
+    /// callback, a targeted <c>fold</c> seed — never reaches here: those take
+    /// the slot's element above. Both elements must positively be a governed
+    /// built-in scalar; a nested container, a shape and a type parameter
+    /// decline, and the slot resolves through its own alias as the
+    /// <c>Option</c> rule's does.
+    /// </summary>
+    private static void ReportIfListElementMismatch(
+        AstNode value, TypeRef requiredType, Context ctx, string? source)
+    {
+        var scopes = Scopes.At(value, ctx);
+        if (ctx.Analysis!.BindType(requiredType) is not { } slotType
+            || Binding.ExpressionTypes.ResolveBoundType(
+                Unwrap(value), scopes.Scope, scopes.Types, scopes.BoundTypes, ctx.Analysis!, scopes.Binders)
+            is not { } valueType)
+        {
+            return;
+        }
+        if (ScalarListElementOf(valueType, ctx) is not { } valueBase
+            || ScalarListElementOf(slotType, ctx) is not { } slotBase
+            || !IsTheBuiltInItself(valueBase, ctx)
+            || !IsTheBuiltInItself(slotBase, ctx)
+            || !ScalarSlotFit.Governs(valueBase, slotBase)
+            || string.Equals(valueBase, slotBase, System.StringComparison.Ordinal))
+        {
+            return;
+        }
+        var where = source is null ? "here" : $"here by {source}";
+        ctx.Diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.ScalarSlotTypeMismatch,
+            $"{ScalarSlotFit.DescribeCapitalised(valueType.Type.Format())} cannot fill the "
+            + $"`{slotType.Type.Format()}` slot required {where}: a list converts none of its "
+            + $"elements, and {ScalarSlotFit.Describe(valueBase)} element is not {ScalarSlotFit.Describe(slotBase)} one. "
+            + $"Declare the value as a `{slotType.Type.Format()}` (a `let` takes an annotation), "
+            + $"or declare the slot as a `{valueType.Type.Format()}`.",
+            DiagnosticSeverity.Error,
+            value.Location));
+    }
+
+    /// <summary>The built-in scalar element of a <c>List</c>, through the
+    /// alias chain of the list itself; null for any other type.</summary>
+    private static string? ScalarListElementOf(BoundType type, Context ctx) =>
+        ctx.Analysis!.ResolveBaseType(type)?.Base is
+        {
+            Identity: BoundTypeIdentity.BuiltIn { Name: "List" },
+            TypeArguments: [{ Identity: BoundTypeIdentity.BuiltIn { Name: var element }, TypeArguments.Count: 0 }],
+        }
+            ? element
+            : null;
+
     private static void ReportIfOptionPayloadMismatch(
         AstNode value, TypeRef requiredType, Context ctx, string? source)
     {
@@ -1722,7 +1869,13 @@ public static class NumericNarrowingAnalyzer
         {
             LiteralExpr { Kind: LiteralKind.Integer } lit => TheEmitterSpellsItBare(lit.RawValue),
             UnaryExpr { Operator: "-" } neg => Follows(neg.Operand),
-            BinaryExpr { Operator: "+" or "-" or "*" } b => Follows(b.Left) && Follows(b.Right),
+            // Arithmetic whose folded value is past `int` is spelled `long` by
+            // the emitter (ExpressionEmitter.UntargetedConstantArithmeticPastInt),
+            // the boundary a single literal draws, so the binding is a `long`.
+            BinaryExpr { Operator: "+" or "-" or "*" } b =>
+                Follows(b.Left) && Follows(b.Right)
+                && WholeNumberConstants.Fold(b) is { } folded
+                && folded <= int.MaxValue && folded >= int.MinValue,
             IdentifierExpr id when lets.TryGetValue(id.Name, out var bound)
                 && ctx.InferredLetValues.Contains(bound) => Follows(bound),
             _ => false,

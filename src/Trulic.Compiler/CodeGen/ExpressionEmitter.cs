@@ -1770,6 +1770,8 @@ public static partial class ExpressionEmitter
         }
         if (WideDecimalConstant(value, targetType?.Name) is { } wideDecimal)
             return wideDecimal;
+        if (ConstantArithmeticAt(value, targetType) is { } arithmetic)
+            return arithmetic;
         // `Some(x)` infers its element type from the emitted argument, which
         // for an integer literal is `int` — not the `long`/`decimal` the
         // declared target carries. A boxed Option<int> never equals an
@@ -2745,6 +2747,8 @@ public static partial class ExpressionEmitter
         }
         if (EmitOptionOrdering(bin) is { } optionOrdering)
             return optionOrdering;
+        if (UntargetedConstantArithmeticPastInt(bin) is { } wide)
+            return wide;
         var left = EmitOperand(bin.Left);
         var right = EmitOperand(bin.Right);
         var op = CommonEmitter.MapOperator(bin.Operator);
@@ -3033,6 +3037,54 @@ public static partial class ExpressionEmitter
         var constant = EmitNumericLiteralForTarget(width, wide);
         return negated ? $"checked(-({constant}))" : constant;
     }
+
+    /// <summary>
+    /// Constant arithmetic at a numeric slot, each literal spelled at the
+    /// slot's width (#1035). The host folds a constant expression at its
+    /// literals' own type, so <c>2147483647 + 1</c> at an <c>Integer</c>
+    /// overflowed at compile time (CS0220) before the widening to <c>long</c>
+    /// applied, and a literal past <c>ulong</c> inside a sum at a
+    /// <c>Decimal</c> was no literal at all (CS1021). Spelled
+    /// <c>2147483647L + 1L</c> and <c>…m</c>, the fold happens at the width
+    /// the slot declares, and the slot owner has already judged the folded
+    /// value against that width (<c>TRULIC2142</c>). Null for a bare literal
+    /// and a negated bare literal (<see cref="EmitIntegerLiteral"/>,
+    /// <see cref="WideDecimalConstant"/> and <see cref="SignedMinimumOf"/>
+    /// spell those), for a slot that is not <c>Integer</c>, <c>Int64</c> or
+    /// <c>Decimal</c> (an <c>int</c> fold is the <c>Int32</c> width, and a
+    /// <c>Byte</c> constant in range converts), and for any other value.
+    /// </summary>
+    private static string? ConstantArithmeticAt(AstNode value, TypeRef? target) =>
+        target is { TypeArgs.Count: 0, Name: "Integer" or "Int64" or "Decimal" }
+        && value is not UnaryExpr { Operand: LiteralExpr }
+        && Analysis.Binding.WholeNumberConstants.IsArithmetic(value)
+            ? Analysis.Binding.WholeNumberConstants.Render(
+                value,
+                literal => literal.RawValue + (CommonEmitter.MapType(target.Name) == "decimal" ? "m" : "L"),
+                negated => $"checked(-({negated}))")
+            : null;
+
+    /// <summary>
+    /// Constant arithmetic nothing types whose folded value is past
+    /// <c>int</c> and within <c>long</c>, spelled with <c>L</c> on every
+    /// literal (#1035). The binder types an untargeted whole number
+    /// <c>Integer</c>; the host folds <c>2147483647 + 1</c> at <c>int</c> and
+    /// overflows at compile time (CS0220), where a single literal past
+    /// <c>int</c> already takes the suffix (<see cref="EmitIntegerLiteral"/>).
+    /// The slot owner draws the same line for an unannotated <c>let</c> over
+    /// such a value (<c>NumericNarrowingAnalyzer.BoundToAWholeNumberConstant</c>),
+    /// so the binding is a <c>long</c> to both. Null for arithmetic that
+    /// folds within <c>int</c>, which stays the host's <c>int</c>, and for a
+    /// value past <c>long</c>, which the slot owner refuses.
+    /// </summary>
+    private static string? UntargetedConstantArithmeticPastInt(BinaryExpr bin) =>
+        Analysis.Binding.WholeNumberConstants.IsArithmetic(bin)
+        && Analysis.Binding.WholeNumberConstants.Fold(bin) is { } folded
+        && (folded > int.MaxValue || folded < int.MinValue)
+        && folded >= long.MinValue && folded <= long.MaxValue
+            ? Analysis.Binding.WholeNumberConstants.Render(
+                bin, literal => literal.RawValue + "L", negated => $"checked(-({negated}))")
+            : null;
 
     /// <summary>An integer literal past <c>ulong</c>, the widest integral
     /// literal the host spells; null for any other node.</summary>
@@ -3691,9 +3743,32 @@ public static partial class ExpressionEmitter
             && ElementArgumentSlot(receiver, member, index) is { } slot
             && EmitListAtSlot(argument, slot) is { } list
                 ? list
-                : GivesEveryElement(member, index) && EmitConstantCallback(argument, slots.ResultSlot) is { } callback
+                : GivesEveryElement(member, index) && EmitElementCallback(argument, slots.ResultSlot) is { } callback
                     ? callback
                     : Emit(argument)));
+
+    /// <summary>
+    /// The callback that gives every element of the list a call fills, at the
+    /// slot's element: a constant body is cast to the element
+    /// (<see cref="EmitConstantCallback"/>), and a body at a list element,
+    /// <c>xss.map(xs =&gt; xs.map(x =&gt; 0))</c> at a <c>List&lt;List&lt;Int32&gt;&gt;</c>,
+    /// lands at that element so the inner call takes it as its slot and its
+    /// own constant callback is cast there rather than inferred by the host.
+    /// Null for any other callback, which emits as written.
+    /// </summary>
+    private static string? EmitElementCallback(AstNode argument, Analysis.BoundType? resultSlot)
+    {
+        if (EmitConstantCallback(argument, resultSlot) is { } constant)
+            return constant;
+        if (argument is LambdaExpr callback
+            && ListElementOf(resultSlot) is { } element
+            && ListElementOf(element) is not null)
+        {
+            var body = callback.Body is ExprStatement { Expression: var inner } ? inner : callback.Body;
+            return $"{CommonEmitter.EscapeCSharpIdentifier(callback.Parameter)} => {EmitCoerced(body, element)}";
+        }
+        return null;
+    }
 
     /// <summary>Whether argument <paramref name="index"/> of <paramref name="member"/>
     /// is the callback that gives every element of the list the call returns,
@@ -3721,7 +3796,7 @@ public static partial class ExpressionEmitter
     {
         if (argument is not LambdaExpr callback
             || !IsConstantShaped(callback.Body)
-            || ListElementOf(resultSlot) is not { } element)
+            || (ListElementOf(resultSlot) ?? BinderElementOf(callback.Body)) is not { } element)
         {
             return null;
         }
@@ -3729,6 +3804,22 @@ public static partial class ExpressionEmitter
         var width = CommonEmitter.ResolveBoundType(element, BoundTypeNamespace);
         return $"{CommonEmitter.EscapeCSharpIdentifier(callback.Parameter)} => ({width})({EmitCoerced(body, element)})";
     }
+
+    /// <summary>
+    /// The element the binder gives a constant callback no slot reaches
+    /// (#1075): an <c>Integer</c> where every result is a whole-number
+    /// constant, because the host would infer an <c>int</c> lambda and the
+    /// binding would be a <c>TrulicList&lt;int&gt;</c> against the binder's
+    /// <c>List&lt;Integer&gt;</c> (CS0029 at the first slot it fills). Null
+    /// for any other constant, whose host inference agrees with the binder: a
+    /// string, a Boolean, a decimal literal spelled <c>m</c>.
+    /// </summary>
+    private static Analysis.BoundType? BinderElementOf(AstNode body) =>
+        _typeAnalysis is { } analysis
+        && Analysis.Binding.ResultFlow.Leaves(body)
+            .All(leaf => Analysis.Binding.WholeNumberConstants.Fold(leaf) is not null)
+            ? analysis.BuiltInType("Integer", body.Location)
+            : null;
 
     /// <summary>The element of a list slot, through any alias over the list,
     /// as bound; null where the slot is not a list.</summary>

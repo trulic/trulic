@@ -933,6 +933,23 @@ wanted. Going the other way is written out: `.at(zone)` above, or one of its two
 total alternatives. The conversion is never implicit, because the zone is the
 part the value does not carry and the machine must not supply it.
 
+**A whole-number constant is judged by its value (`TRULIC2142`).** A constant
+takes the type of the slot it fills, so its value must fit that width: `256` at
+a `Byte`, `2147483648` or `2147483647 + 1` at an `Int32`, a literal past
+`9223372036854775807` at an `Integer`, and `Some(300)` at an `Option<Byte>` are
+refused, and the refusal names the width that holds the value. Constant
+arithmetic (`+`, `-`, `*` and negation over whole numbers) is folded exactly
+and judged as one value, and the emitter spells it at the slot's width, so
+`2147483647 + 1` at an `Integer` return gives 2147483648 where the host folded
+it at 32 bits before. The value of a `let` that states no type is an `Integer`,
+so constant arithmetic past 32 bits binds as one, and a constant past that
+width needs the annotation that holds it, `Decimal`.
+A `Decimal` slot holds every whole number up to its own range. A list the
+binder types fills only a `List` slot of the same element: a `List<Integer>` at a
+`List<Int32>` slot, or the reverse, is `TRULIC2115`, because a list converts
+none of its elements; a list literal, a `List.Repeat`, a constant `map`
+callback and a `fold` seed take the slot's element instead.
+
 **An `Option` slot judges its payload one layer down (#1147).** An `Option` of
 a number fills an `Option` slot of another number at each position above. The
 slot also reaches each branch of an `if` or a `match` at the slot and each

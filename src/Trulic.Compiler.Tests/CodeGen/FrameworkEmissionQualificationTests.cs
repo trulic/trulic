@@ -42,6 +42,8 @@ public class FrameworkEmissionQualificationTests
         new("DocumentationMarkdownEmitter.cs", "WriteFieldsTable", "Type", 1),
         new("EmittedTypeNames.cs", "DayOfWeek", "DayOfWeek", 1),
         new("EmittedTypeNames.cs", "ForTag", "Attribute", 1),
+        new("ExpressionEmitter.cs", "ConstantArithmeticAt", "Decimal", 1),
+        new("ExpressionEmitter.cs", "ConstantArithmeticAt", "Int64", 1),
         new("ExpressionEmitter.cs", "EmitCoercedCore", "Decimal", 1),
         new("ExpressionEmitter.cs", "EmitCoercedCore", "Int32", 3),
         new("ExpressionEmitter.cs", "EmitCoercedCore", "Int64", 1),

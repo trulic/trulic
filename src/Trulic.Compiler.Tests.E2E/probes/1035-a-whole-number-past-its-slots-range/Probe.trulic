@@ -1,15 +1,13 @@
 module Probe.WholeNumberPastByte
 
-// A whole-number literal past the range of the slot it fills (#1035). The
-// slot rule target-types a whole-number constant to any numeric slot and
-// declines a `Byte` slot (`ScalarSlotFit` governs Int32, Int64, Integer and
-// Decimal), so `256` at an annotated `Byte` and `2147483648` at an `Int32`
-// are both accepted by `compile check` and refused by the host: CS0031, a
-// constant the type cannot hold, or CS0266 where the literal is spelled
-// `long`. The same position class: a return, a list element, and a constant
-// `map` callback at a `List<Byte>` or `List<Int32>` slot, which the emitter
-// casts to the element (`(byte)(256)`). A range rule for whole-number
-// constants is the missing piece, not a slot.
+// A whole-number literal past the range of the slot it fills (#1035). A
+// constant takes the type of its slot, so `256` at an annotated `Byte` was
+// accepted by `compile check` and refused by the host as a constant the type
+// cannot hold (CS0031). The slot owner now folds the constant and judges its
+// value against the width's range: `TRULIC2142`, naming the width that holds
+// it. The same position class: a return, a list element, a `Some` payload, a
+// verify row input and a constant `map` callback at a `List<Byte>` or
+// `List<Int32>` slot, pinned by `ValueSlotTypingE2ETests`.
 
 pure Past(): Byte
   verify "a byte annotated let past the range" { () == 1 }

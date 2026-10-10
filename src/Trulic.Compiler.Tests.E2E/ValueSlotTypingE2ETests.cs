@@ -466,14 +466,13 @@ public class ValueSlotTypingE2ETests
             """);
 
     /// <summary>An integer literal past <c>ulong</c> that no <c>Decimal</c>
-    /// slot types keeps its integral spelling, so the host refuses it
-    /// (CS1021) rather than running the program at another width: the binder
-    /// types it <c>Integer</c>, and a constant past that width is the range
-    /// gap the probe <c>1035-a-whole-number-past-its-slots-range</c> pins.</summary>
+    /// slot types is the binder's <c>Integer</c>, and a value past that width
+    /// is refused in Trulic words rather than reaching the host as no literal
+    /// at all (CS1021). The refusal points at the literal and names the
+    /// annotation that holds it.</summary>
     [Fact]
-    public void AnUntargetedIntegerLiteralPastUlong_StaysIntegral()
-    {
-        var outcome = InvariantClassifier.ClassifySources([("Cell.trulic", """
+    public void AnUntargetedIntegerLiteralPastUlong_IsRefused() =>
+        AssertRefused("""
             module Test.Wide
             pure Big(): Boolean
               verify "v" { () == true }
@@ -481,9 +480,199 @@ public class ValueSlotTypingE2ETests
               let n = 20000000000000000000;
               return n > 0;
             }
-            """)]);
-        Assert.Equal("invariant-violation", outcome.Status);
-        Assert.Equal(["CS1021"], outcome.DiagnosticCodes);
+            """,
+            DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
+            "`20000000000000000000` cannot fill the `Integer` slot required here by a `let` that states no type, "
+            + "which binds a whole number as an `Integer`: an `Integer` holds -9223372036854775808 to "
+            + "9223372036854775807. Write a value in that range, or annotate the `let` as a `Decimal`, which holds it.",
+            at: (5, 11));
+
+    // ------------------------------------------------- the range rule (#1035)
+
+    /// <summary>A whole-number constant is judged by its value against the
+    /// width of the slot it fills, at every position the slot owner walks: an
+    /// annotated <c>let</c>, a return, a verify row input, a <c>Some</c>
+    /// payload and constant arithmetic, whose folded value the message
+    /// states. The host refused each as a constant the type cannot hold
+    /// (CS0031, CS0266, CS0220, CS1503) or no literal at all (CS1021); the
+    /// refusal is the one error, points at the constant and names the width
+    /// that holds it.</summary>
+    [Theory]
+    [InlineData("Byte", "let b: Byte = 256;\n  return b;", 17, "Byte", "`256`", "a `Byte` holds 0 to 255",
+        "Write a value in that range, or widen the slot to an `Int32`, which holds it")]
+    [InlineData("Int32", "return 2147483648;", 10, "Int32", "`2147483648`",
+        "an `Int32` holds -2147483648 to 2147483647",
+        "Write a value in that range, or widen the slot to an `Integer`, which holds it")]
+    [InlineData("Int32", "return 2147483647 + 1;", 10, "Int32", "`2147483647 + 1` (its value is 2147483648)",
+        "an `Int32` holds -2147483648 to 2147483647",
+        "Write a value in that range, or widen the slot to an `Integer`, which holds it")]
+    [InlineData("Integer", "return -9223372036854775809;", 10, "Integer", "`-9223372036854775809`",
+        "an `Integer` holds -9223372036854775808 to 9223372036854775807",
+        "Write a value in that range, or widen the slot to a `Decimal`, which holds it")]
+    [InlineData("Decimal", "return 100000000000000000000000000000;", 10, "Decimal", "`100000000000000000000000000000`",
+        "a `Decimal` holds -79228162514264337593543950335 to 79228162514264337593543950335",
+        "Write a value in that range; no built-in number holds this one")]
+    [InlineData("Option<Byte>", "return Some(300);", 10, "Option<Byte>", "`Some(300)`", "a `Byte` holds 0 to 255",
+        "Write a value in that range, or widen the slot to an `Int32`, which holds it")]
+    public void AWholeNumberConstantPastItsSlotsRange_IsRefused(
+        string result, string body, int column, string slot, string spelled, string holds, string remedy) =>
+        AssertRefused($$"""
+            module Test.Range
+            pure Past(): {{result}}
+              verify "v" { () == 1 }
+            {
+              {{body}}
+            }
+            """,
+            DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
+            $"{spelled} cannot fill the `{slot}` slot required here: {holds}. {remedy}.",
+            at: (5, column));
+
+    /// <summary>A verify row input is a slot the owner walks, so a constant
+    /// past the parameter's width is refused there too, naming the
+    /// parameter.</summary>
+    [Fact]
+    public void AVerifyRowInputPastItsParametersRange_IsRefused() =>
+        AssertRefused("""
+            module Test.Range
+            pure Same(b: Byte): Byte
+              verify "row" { (300) == 300 }
+            {
+              return b;
+            }
+            """,
+            DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
+            "`300` cannot fill the `Byte` slot required here by parameter 'b' of function 'Same': a `Byte` holds "
+            + "0 to 255. Write a value in that range, or widen the slot to an `Int32`, which holds it.",
+            at: (3, 19));
+
+    /// <summary>Constant arithmetic in range is spelled at the slot's width,
+    /// so the host folds it there: <c>2147483647 + 1</c> at an
+    /// <c>Integer</c> was CS0220 (folded at <c>int</c>), a sum past
+    /// <c>ulong</c> at a <c>Decimal</c> was CS1021, and a negated sum and a
+    /// <c>Byte</c> sum in range convert as a constant does.</summary>
+    [Fact]
+    public void ConstantArithmeticInRange_FoldsAtTheSlotsWidth() =>
+        AssertRowsPass("""
+            module Test.Range
+            pure PastInt(): Integer
+              verify "past int at an Integer" { () == 2147483648 }
+            {
+              return 2147483647 + 1;
+            }
+            pure NegatedPastInt(): Integer
+              verify "negated past int" { () == -2147483648 }
+            {
+              return -(2147483647 + 1);
+            }
+            pure PastUlong(): Decimal
+              verify "past ulong at a Decimal" { () == 20000000000000000001 }
+            {
+              return 20000000000000000000 + 1;
+            }
+            pure Narrow(): Int32
+              verify "a negated sum at an Int32" { () == -5 }
+            {
+              return -(2 + 3);
+            }
+            pure Small(): Byte
+              verify "a sum at a Byte" { () == 250 }
+            {
+              return 200 + 50;
+            }
+            """);
+
+    /// <summary>Constant arithmetic nothing types folds at the binder's
+    /// <c>Integer</c> once its value is past <c>int</c>, as a single literal
+    /// past <c>int</c> does: the binding runs where the host folded it at
+    /// <c>int</c> (CS0220), and returned at an <c>Int32</c> it is the
+    /// <c>Integer</c> the binder says, refused as a bare <c>Integer</c> is.</summary>
+    [Fact]
+    public void UntargetedConstantArithmeticPastInt_IsTheBindersInteger()
+    {
+        AssertRowsPass("""
+            module Test.Range
+            pure Wide(): Integer
+              verify "an untargeted sum past int" { () == 2147483648 }
+            {
+              let n = 2147483647 + 1;
+              return n;
+            }
+            pure Narrow(): Int32
+              verify "an untargeted sum within int" { () == 3 }
+            {
+              let n = 1 + 2;
+              return n;
+            }
+            """);
+        AssertRefused("""
+            module Test.Range
+            pure Wide(): Int32
+              verify "v" { () == 1 }
+            {
+              let n = 2147483647 + 1;
+              return n;
+            }
+            """,
+            DiagnosticCodes.ScalarSlotTypeMismatch,
+            "an `Integer` cannot fill the `Int32` slot required here: an `Integer` holds values an `Int32` cannot. "
+            + "Narrowing is never implicit here \u2014 declare the value as an `Int32` (a `let` takes an annotation), "
+            + "or widen the slot.",
+            at: (6, 10));
+    }
+
+    // ------------------------------- a list at a list slot (#1035, #1075)
+
+    /// <summary>A constant <c>map</c> callback no slot reaches takes the
+    /// binder's <c>Integer</c> element, so the binding returned at a
+    /// <c>List&lt;Integer&gt;</c> runs; it was CS0029 (a
+    /// <c>TrulicList&lt;int&gt;</c>) before.</summary>
+    [Fact]
+    public void AnUntargetedConstantCallback_IsTheBindersElement() =>
+        AssertRowsPass("""
+            module Test.Untargeted
+            pure Ones(xs: List<Integer>): List<Integer>
+              verify "an untargeted let" { ([6, 7]) == [1, 1] }
+            {
+              let ones = xs.map(x => 1);
+              return ones;
+            }
+            pure Sums(xs: List<Integer>): List<Integer>
+              verify "constant arithmetic past int" { ([6]) == [2147483648] }
+            {
+              let wide = xs.map(x => 2147483647 + 1);
+              return wide;
+            }
+            """);
+
+    /// <summary>A declared list at a <c>List</c> slot of another built-in
+    /// element is refused at the element, in both directions, for the
+    /// binding of an untargeted constant callback and for a chain whose
+    /// receiver is one: the emitter converts no element of a value it did not
+    /// build, so the host refused each (CS0029).</summary>
+    [Theory]
+    [InlineData("List<Integer>", "List<Int32>", "return xs;", 5, 10)]
+    [InlineData("List<Int32>", "List<Integer>", "return xs;", 5, 10)]
+    [InlineData("List<Integer>", "List<Int32>", "let ones = xs.map(x => 1);\n  return ones;", 6, 10)]
+    [InlineData("List<Integer>", "List<Int32>", "return xs.map(x => 1).reverse();", 5, 10)]
+    public void ADeclaredListAtAListSlotOfAnotherElement_IsRefused(
+        string parameter, string result, string body, int line, int column)
+    {
+        var valueElement = parameter[5..^1];
+        var slotElement = result[5..^1];
+        AssertRefused($$"""
+            module Test.Lists
+            pure Same(xs: {{parameter}}): {{result}}
+              verify "v" { ([1]) == [1] }
+            {
+              {{body}}
+            }
+            """,
+            DiagnosticCodes.ScalarSlotTypeMismatch,
+            $"A value of type `{parameter}` cannot fill the `{result}` slot required here: a list converts none of "
+            + $"its elements, and {ScalarSlotFit.Describe(valueElement)} element is not {ScalarSlotFit.Describe(slotElement)} one. "
+            + $"Declare the value as a `{result}` (a `let` takes an annotation), or declare the slot as a `{parameter}`.",
+            at: (line, column));
     }
 
     // ---------------------------------------------------------------- #784
@@ -887,10 +1076,11 @@ public class ValueSlotTypingE2ETests
     /// <c>Int32</c>, <c>Byte</c> and <c>Decimal</c> returns, an alias over a
     /// list and a chain of two, an alias element, a <c>table</c> and a
     /// <c>match</c> of literals, and constant arithmetic. Where no slot reaches the callback — the
-    /// receiver of another call, a nested <c>map</c> — it is emitted as
-    /// written and the host infers <c>int</c>, which an <c>Int32</c> slot
-    /// takes; the <c>Integer</c> half of that position is the probe
-    /// <c>1075-an-untargeted-constant-map-callback</c>.</summary>
+    /// receiver of another call — it is the binder's <c>Integer</c>, so the
+    /// chain fills a <c>List&lt;Integer&gt;</c> (and a <c>List&lt;Int32&gt;</c>
+    /// slot refuses it, see
+    /// <see cref="ADeclaredListAtAListSlotOfAnotherElement_IsRefused"/>); a
+    /// nested <c>map</c> takes the outer slot's element as its own slot.</summary>
     [Fact]
     public void AConstantMapCallback_GivesTheSlotsElement() =>
         AssertRowsPass("""
@@ -957,7 +1147,7 @@ public class ValueSlotTypingE2ETests
               return xs.map(x => 1);
             }
 
-            pure Reversed(xs: List<Integer>): List<Int32>
+            pure Reversed(xs: List<Integer>): List<Integer>
               verify "a chained receiver" { ([6, 7]) == [1, 1] }
             {
               return xs.map(x => 1).reverse();

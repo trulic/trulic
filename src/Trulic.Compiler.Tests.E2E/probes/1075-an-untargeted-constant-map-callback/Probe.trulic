@@ -1,14 +1,14 @@
 module Probe.UntargetedConstantMapCallback
 
-// #1075, the untargeted half, deferred under #1035. A `map` callback whose body
-// is a whole-number constant gives the element of the slot the call fills.
-// Where no declared slot reaches the call — the value of a `let` that states
-// no type — the host infers an `int` lambda, so the binding is a
-// `TrulicList<int>` and returning it at the `List<Integer>` the binder says
-// it is fails in Roslyn (CS0029). Analysis has no list-element slot rule, so
-// `compile check` accepts the module. The same class covers every untargeted
-// position at an `Integer` element slot: a receiver of another call
-// (`xs.map(x => 1).reverse()`) and a nested map (`xss.map(xs => xs.map(x => 0))`).
+// #1075, the untargeted half. A `map` callback whose body is a whole-number
+// constant gives the element of the slot the call fills. Where no declared
+// slot reaches the call — the value of a `let` that states no type — the host
+// inferred an `int` lambda, so the binding was a `TrulicList<int>` and
+// returning it at the `List<Integer>` the binder says it is failed in Roslyn
+// (CS0029). The emitter now writes an untargeted whole-number callback at the
+// binder's `Integer`, and a declared list at a list slot of another element
+// is `TRULIC2115`, so the binding and the slot agree or the program is
+// refused in Trulic words.
 
 pure Ones(xs: List<Integer>): List<Integer>
   verify "an untargeted let returned at an Integer list" {
