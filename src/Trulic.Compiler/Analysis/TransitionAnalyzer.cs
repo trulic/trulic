@@ -1365,6 +1365,11 @@ public static class TransitionAnalyzer
         List<VariantDomain>? visibleUnions = null;
         foreach (var arm in match.Arms)
         {
+            if (arm.Pattern is SomeExpr or NoneExpr)
+            {
+                ReportOptionArmOverHandling(arm, handling, subjectText, analysis, diagnostics);
+                continue;
+            }
             if (RejectionSites.ValueBinding(handling, arm.Pattern) is not { } binding)
                 continue;
             ReportBareNameOverHandling(
@@ -1486,6 +1491,42 @@ public static class TransitionAnalyzer
             + "never reads it; check the spelling, or write `_`",
             DiagnosticSeverity.Error,
             arm.Pattern.Location));
+    }
+
+    /// <summary>
+    /// A <c>Some</c> or <c>None</c> arm over the handling form (language
+    /// reference §4.2). It names no kind, and the handling form reads only a
+    /// binding, a literal or a comparison as a test of the success value, so
+    /// the arm would test the error union. Over an <c>Option</c> success type it
+    /// names a variant of that type (TRULIC2098); over any other it names
+    /// nothing the subject has (TRULIC2100).
+    /// </summary>
+    private static void ReportOptionArmOverHandling(
+        MatchArm arm,
+        RejectionHandling handling,
+        string subjectText,
+        ModuleAnalysis? analysis,
+        List<Diagnostic> diagnostics)
+    {
+        var pattern = DescribeSubject(arm.Pattern);
+        var overOption = analysis?.BindType(handling.Success) is { } bound
+            ? analysis.ResolveBaseType(bound)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" }
+            : string.Equals(handling.Success.Name, "Option", StringComparison.Ordinal);
+        diagnostics.Add(overOption
+            ? new Diagnostic(
+                DiagnosticCodes.ForeignUnionVariantPattern,
+                $"Pattern '{pattern}' is a variant of 'Option', the success type of '{subjectText}', not a "
+                + $"kind of '{handling.Errors.Name}', so the arm would test the rejection. Write "
+                + "`v => match v { Some(x) => … None => … }`: bind the value and match it in the arm body",
+                DiagnosticSeverity.Error,
+                arm.Pattern.Location)
+            : new Diagnostic(
+                DiagnosticCodes.UnknownVariantPattern,
+                $"Pattern '{pattern}' is not a kind of '{handling.Errors.Name}', and the success type of "
+                + $"'{subjectText}' is not an Option, so the arm can never match. To test the success value, "
+                + "bind the value and match it in the arm body",
+                DiagnosticSeverity.Error,
+                arm.Pattern.Location));
     }
 
     /// <summary>
