@@ -942,4 +942,83 @@ public class TraitConformanceIssue397Tests
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitNotSatisfied);
         Assert.Single(diagnostics);
     }
+
+    // A match over a rejecting call is the handling form (language reference
+    // §4.2): a bare binding takes the success value and a kind's payload
+    // binding takes its field. Each is typed as the non-handling arms are, so
+    // a trait-typed one still refuses `==`.
+    private const string HandlingFormLibrary = """
+        module Test.Eq
+        trait Auditable {
+          Recorded: Integer
+        }
+        error Fault {
+          Bad(Value: Auditable)
+        }
+        pure Keep(a: Auditable): Auditable
+          rejects Fault
+          check a.Recorded > 0 rejects Fault.Bad(a)
+        {
+          return a;
+        }
+        pure Count(a: Auditable): Integer
+          rejects Fault
+          check a.Recorded > 0 rejects Fault.Bad(a)
+        {
+          return a.Recorded;
+        }
+        """;
+
+    [Fact]
+    public void EqualityOnTraitTypedSuccessBinding_OverTheHandlingForm_ProducesTRULIC2079()
+    {
+        var diagnostics = Analyze(HandlingFormLibrary + """
+
+            pure F(a: Auditable): Boolean {
+              return match Keep(a) {
+                Bad(_) => false
+                v => v == v
+              };
+            }
+            """);
+
+        var d = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+        Assert.Equal(23, d.Location.Line);
+    }
+
+    [Theory]
+    [InlineData("Bad(v) => v == v")]
+    [InlineData("Bad { Value: v } => v == v")]
+    [InlineData("Fault.Bad(v) => v == v")]
+    public void EqualityOnTraitTypedKindPayloadBinding_OverTheHandlingForm_ProducesTRULIC2079(string arm)
+    {
+        var diagnostics = Analyze(HandlingFormLibrary + $$"""
+
+            pure F(a: Auditable): Boolean {
+              return match Count(a) {
+                {{arm}}
+                n => n > 0
+              };
+            }
+            """);
+
+        var d = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+        Assert.Equal(22, d.Location.Line);
+    }
+
+    [Fact]
+    public void EqualityOnANonTraitSuccessBinding_OverTheHandlingForm_NotFlagged()
+    {
+        var diagnostics = Analyze(HandlingFormLibrary + """
+
+            pure F(a: Auditable): Boolean {
+              return match Count(a) {
+                Bad(_) => false
+                n => n == 3
+              };
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
 }

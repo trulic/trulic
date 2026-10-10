@@ -231,18 +231,28 @@ public static class TraitEqualityAnalyzer
                 // (`Holds(Value: <trait>)`) must still be flagged, while a
                 // non-trait payload correctly shadows an outer name of the same
                 // name.
-                var subjectType = ResolveTypeName(match.Subject, scope, table);
-                var union = subjectType is null
-                    ? null
-                    : table.ResolveType(subjectType)?.Declaration as UnionDecl;
-
                 // The handling form's arms answer the error union and the
-                // success value, never the success type's variants.
+                // success value, never the success type's variants: a kind's
+                // payload binding is typed by its field, and the value binding
+                // by the success type.
                 var handling = RejectionSites.HandlingOf(match);
+                var subjectType = handling is null ? ResolveTypeName(match.Subject, scope, table) : null;
+                var variants = handling is not null
+                    ? table.ResolveType(handling.Errors.Name, includeErrorTypes: true)?.Declaration switch
+                    {
+                        ErrorDecl error => error.Variants,
+                        UnionDecl errorUnion => errorUnion.Variants,
+                        _ => null,
+                    }
+                    : subjectType is null
+                        ? null
+                        : (table.ResolveType(subjectType)?.Declaration as UnionDecl)?.Variants;
                 foreach (var arm in match.Arms)
                 {
                     var armScope = new Dictionary<string, string>(scope, System.StringComparer.Ordinal);
-                    BindArmPattern(arm.Pattern, handling is null ? union : null, armScope, handling);
+                    BindArmPattern(arm.Pattern, variants, armScope, handling);
+                    if (RejectionSites.ValueBinding(handling, arm.Pattern) is { } value)
+                        armScope[value.Name] = handling!.Success.Name;
                     Walk(arm.Guard, armScope, table, diagnostics);
                     Walk(arm.Body, armScope, table, diagnostics);
                 }
@@ -256,7 +266,7 @@ public static class TraitEqualityAnalyzer
                 // reads them.
                 var unions = tableExpr.InputVars
                     .Select(input => ResolveTypeName(input, scope, table) is { } columnType
-                        ? table.ResolveType(columnType)?.Declaration as UnionDecl
+                        ? (table.ResolveType(columnType)?.Declaration as UnionDecl)?.Variants
                         : null)
                     .ToList();
                 foreach (var input in tableExpr.InputVars)
@@ -308,18 +318,19 @@ public static class TraitEqualityAnalyzer
     /// named-record patterns (<c>E.V { Field: x }</c>) map by field name.
     /// </summary>
     private static void BindArmPattern(
-        AstNode pattern, UnionDecl? union, Dictionary<string, string> armScope, RejectionHandling? handling = null)
+        AstNode pattern, IReadOnlyList<UnionVariant>? variants, Dictionary<string, string> armScope,
+        RejectionHandling? handling = null)
     {
         foreach (var name in Binding.ExpressionTypes.ArmBoundNames(pattern, handling))
             armScope.Remove(name);
 
-        if (union is null)
+        if (variants is null)
             return;
 
         var variantName = ExtractVariantName(pattern);
         var variant = variantName is null
             ? null
-            : union.Variants.FirstOrDefault(v => string.Equals(v.Name, variantName, System.StringComparison.Ordinal));
+            : variants.FirstOrDefault(v => string.Equals(v.Name, variantName, System.StringComparison.Ordinal));
         if (variant is null)
             return;
 
