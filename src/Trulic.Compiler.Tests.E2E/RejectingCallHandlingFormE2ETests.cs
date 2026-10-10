@@ -130,6 +130,10 @@ public class RejectingCallHandlingFormE2ETests
             AcceptedIsValue: true, NeedsPayloadKind: true),
         new("binding-in-guard-and-body", "K1 => fallback\nK2 => fallback\nv when v > LIMIT => v\n_ => OTHER",
             AcceptedIsValue: true),
+        // Read only in the guard, the binding is still read, so TRULIC2100
+        // stays silent.
+        new("binding-read-only-in-the-guard", "K1 => fallback\nK2 => fallback\nv when v > LIMIT => OTHER\n_ => OTHER",
+            AcceptedIsValue: false),
     ];
 
     private static readonly string[] Hosts = ["expression", "statement", "projection-handler"];
@@ -153,24 +157,28 @@ public class RejectingCallHandlingFormE2ETests
         var kinds = KindsOf(subject);
         return shape.Arms
             .Replace("OWNER", subject.Owner, StringComparison.Ordinal)
+            .Replace("TYPO", Misspelled(kinds[0]), StringComparison.Ordinal)
             .Replace("K1", kinds[0], StringComparison.Ordinal)
             .Replace("K2", kinds[1], StringComparison.Ordinal)
             .Replace("OTHER", subject.Other, StringComparison.Ordinal)
             .Replace("LIMIT", subject.Threshold, StringComparison.Ordinal);
     }
 
+    /// <summary>A kind with its last letter dropped, as a typo spells it.</summary>
+    private static string Misspelled(string kind) => kind[..^1];
+
     /// <summary>
     /// The program for one cell: the library (always, so the import exists
     /// for every subject) and the app module holding the host.
     /// </summary>
     private static (IReadOnlyList<ModuleDecl> Modules, IReadOnlyList<string> Paths, string App) Program(
-        Subject subject, string arms, string host, string rows = "")
+        Subject subject, string arms, string host, string rows = "", string declarations = "")
     {
         var app = $$"""
             module Hf.App
 
             import Hf.Lib as L
-
+            {{declarations}}
             {{HostSource(subject, arms, host, rows)}}
             """;
         if (subject.Id == "bare-call")
@@ -412,6 +420,172 @@ public class RejectingCallHandlingFormE2ETests
         Assert.Equal(-1L, function.Invoke(null, [-3L, -1L]));
     }
 
+    /// <summary>
+    /// A success type that is an alias over a primitive. The alias emits as a
+    /// record over its base, so a literal or comparison arm must test the
+    /// primitive it wraps, as it does over an alias-typed subject.
+    /// <paramref name="Inputs"/> and <paramref name="Answers"/> pair up, in
+    /// Trulic's spelling and in C#'s.
+    /// </summary>
+    public sealed record AliasSuccess(
+        string Id, string Alias, string Base, string Arms,
+        string[] Inputs, string[] Answers, object[] HostInputs, object[] HostAnswers);
+
+    private static readonly AliasSuccess[] AliasSuccesses =
+    [
+        new("integer-alias", "Count", "Integer",
+            "DivideByZero => -1\n4 => 100\n> 4 => 200\nc when c > 1 => c\n_ => 7",
+            ["2", "3", "1", "-1", "0"], ["100", "200", "2", "7", "-1"],
+            [2L, 3L, 1L, -1L, 0L], [100L, 200L, 2L, 7L, -1L]),
+        new("decimal-alias", "Ratio", "Decimal",
+            "DivideByZero => -1.0\n1.5 => 100.0\n> 3.0 => 200.0\nr when r > 1.0 => r\n_ => 7.0",
+            ["0.75", "2.0", "1.0", "0.25", "0.0"], ["100.0", "200.0", "2.0", "7.0", "-1.0"],
+            [0.75m, 2.0m, 1.0m, 0.25m, 0.0m], [100.0m, 200.0m, 2.0m, 7.0m, -1.0m]),
+    ];
+
+    public static TheoryData<string, string> AliasSuccessCells()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var alias in AliasSuccesses)
+            foreach (var host in Hosts)
+                data.Add(alias.Id, host);
+        return data;
+    }
+
+    private static string AliasSuccessSource(AliasSuccess alias, string host)
+    {
+        var two = alias.Base == "Integer" ? "2" : "2.0";
+        var zero = alias.Base == "Integer" ? "0" : "0.0";
+        var rows = alias.Inputs.Zip(alias.Answers).ToList();
+        var arms = alias.Arms.Split('\n');
+        string body;
+        switch (host)
+        {
+            case "expression":
+                body = $$"""
+                    /// The host.
+                    pure Host(n: {{alias.Base}}): {{alias.Base}}
+                      verify "answers for each input" {
+                    {{string.Concat(rows.Select(r => $"    ({r.First}) == {r.Second}\n"))}}  }
+                    {
+                      return match Risky(n) {
+                        {{string.Join("\n    ", arms)}}
+                      };
+                    }
+                    """;
+                break;
+            case "statement":
+                body = $$"""
+                    /// The host.
+                    pure Host(n: {{alias.Base}}): {{alias.Base}}
+                      verify "answers for each input" {
+                    {{string.Concat(rows.Select(r => $"    ({r.First}) == {r.Second}\n"))}}  }
+                    {
+                      match Risky(n) {
+                        {{string.Join("\n    ", arms.Select(arm =>
+                        {
+                            var split = arm.IndexOf(" => ", StringComparison.Ordinal);
+                            return $"{arm[..split]} => {{\n      return {arm[(split + 4)..]};\n    }}";
+                        }))}}
+                      };
+                    }
+                    """;
+                break;
+            case "projection-handler":
+                body = $$"""
+                    /// The last answer.
+                    shape Seen {
+                      Last: {{alias.Base}}
+                    }
+
+                    /// An input event.
+                    union Ev {
+                      Tick(G: {{alias.Base}})
+                    }
+
+                    projection Seen handles Ev {
+                      init {
+                        Last: {{zero}},
+                      }
+
+                      when Tick(evt) {
+                        return Seen {
+                          Last: match Risky(evt.G) {
+                            {{string.Join("\n        ", arms)}}
+                          },
+                        };
+                      }
+
+                      verify "answers for each input" {
+                    {{string.Concat(rows.Select(r => $"    [Ev.Tick {{ G: {r.First} }}] is {{ Last: {r.Second} }}\n"))}}  }
+                    }
+                    """;
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(host), host, "unknown host");
+        }
+        return $$"""
+            module Hf.Alias
+
+            /// A failure.
+            error MathError {
+              DivideByZero
+            }
+
+            /// A success value over a primitive.
+            type {{alias.Alias}}: {{alias.Base}}
+
+            /// Doubles a number, refusing zero.
+            pure Risky(n: {{alias.Base}}): {{alias.Alias}}
+              rejects MathError
+              check n != {{zero}} rejects MathError.DivideByZero
+              verify "doubles a nonzero number" {
+                ({{two}}) == {{alias.Alias}}({{two}} * {{two}})
+                ({{zero}}) rejects MathError.DivideByZero
+              }
+            {
+              return {{alias.Alias}}(n * {{two}});
+            }
+
+            {{body}}
+            """;
+    }
+
+    /// <summary>
+    /// A literal or comparison arm over an alias-typed success value tests the
+    /// primitive the alias wraps, in every host, and a binding still takes the
+    /// alias value.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(AliasSuccessCells))]
+    public void ALiteralOrComparisonArm_OverAnAliasSuccess_ReadsThePrimitive(string aliasId, string host)
+    {
+        var alias = AliasSuccesses.Single(a => a.Id == aliasId);
+        var source = AliasSuccessSource(alias, host);
+        var assembly = Load([TrulicParser.Parse(source)], ["Alias.trulic"], $"{aliasId}/{host}");
+        var answers = alias.HostInputs.Zip(alias.HostAnswers).ToList();
+
+        if (host == "projection-handler")
+        {
+            var projection = assembly.GetType("Hf.Alias.SeenProjection")
+                ?? throw new InvalidOperationException("SeenProjection not emitted");
+            var apply = projection.GetMethod("Apply", BindingFlags.Public | BindingFlags.Static)!;
+            var initial = projection.GetProperty("Initial", BindingFlags.Public | BindingFlags.Static)!
+                .GetValue(null);
+            var tick = assembly.GetType("Hf.Alias.Ev")!.GetMethod("Tick", BindingFlags.Public | BindingFlags.Static)!;
+            foreach (var (input, expected) in answers)
+            {
+                var state = apply.Invoke(null, [initial, tick.Invoke(null, [input])])!;
+                Assert.Equal(expected, Member(state, "Last"));
+            }
+            return;
+        }
+
+        var function = Function(assembly, "Hf.Alias", "AliasFunctions", "Host");
+        foreach (var (input, expected) in answers)
+            Assert.Equal(expected, function.Invoke(null, [input]));
+    }
+
     // -----------------------------------------------------------------
     // Refusals
     // -----------------------------------------------------------------
@@ -423,8 +597,21 @@ public class RejectingCallHandlingFormE2ETests
     /// diagnostic the program draws, so a second rule describing the same
     /// defect fails the cell.
     /// </summary>
+    /// <param name="Declarations">Declarations the app module adds for the
+    /// refusal, such as a union whose variant an arm names.</param>
     public sealed record Refusal(
-        string Id, string Arms, string Code, string Names, int AtArm, bool IsError, string[] All);
+        string Id, string Arms, string Code, string Names, int AtArm, bool IsError, string[] All,
+        string Declarations = "");
+
+    private const string ColorUnion = """
+
+        /// A colour, unrelated to any call.
+        union Color {
+          Red
+          Green
+        }
+
+        """;
 
     private static readonly Refusal[] Refusals =
     [
@@ -446,26 +633,33 @@ public class RejectingCallHandlingFormE2ETests
             "TRULIC2086", "'K1'", 2, IsError: false, ["TRULIC2086"]),
         new("guarded-binding-closes-nothing", "K1 => fallback\nK2 => fallback\nv when v > LIMIT => v",
             "TRULIC2097", "arm 3", 3, IsError: true, ["TRULIC2077", "TRULIC2097"]),
+        new("misspelled-kind-before-wildcard", "TYPO => fallback\n_ => OTHER",
+            "TRULIC2100", "'TYPO'", 1, IsError: true, ["TRULIC2100"]),
+        new("misspelled-kind-before-the-kind", "TYPO => fallback\nK1 => fallback",
+            "TRULIC2100", "'TYPO'", 1, IsError: true, ["TRULIC2077", "TRULIC2100"]),
+        new("variant-of-an-unrelated-union", "K1 => fallback\nK2 => fallback\nRed => OTHER",
+            "TRULIC2098", "'Color'", 3, IsError: true, ["TRULIC2098"], ColorUnion),
     ];
 
-    public static TheoryData<string, string> RefusalCells()
+    public static TheoryData<string, string, string> RefusalCells()
     {
-        var data = new TheoryData<string, string>();
+        var data = new TheoryData<string, string, string>();
         foreach (var subject in Subjects)
             foreach (var refusal in Refusals)
-                data.Add(subject.Id, refusal.Id);
+                foreach (var host in Hosts)
+                    data.Add(subject.Id, refusal.Id, host);
         return data;
     }
 
     [Theory]
     [MemberData(nameof(RefusalCells))]
-    public void EveryRefusal_HasItsCodeNameAndLocation(string subjectId, string refusalId)
+    public void EveryRefusal_HasItsCodeNameAndLocation(string subjectId, string refusalId, string host)
     {
         var subject = Subjects.Single(s => s.Id == subjectId);
         var refusal = Refusals.Single(r => r.Id == refusalId);
         var kinds = KindsOf(subject);
         var arms = ArmsFor(subject, new Shape(refusal.Id, refusal.Arms, AcceptedIsValue: false));
-        var (modules, _, app) = Program(subject, arms, "expression");
+        var (modules, _, app) = Program(subject, arms, host, declarations: refusal.Declarations);
 
         var reported = SemanticAnalyzer.Analyze(modules).Diagnostics
             .Where(d => d.Code.StartsWith("TRULIC20", StringComparison.Ordinal)
@@ -475,9 +669,10 @@ public class RejectingCallHandlingFormE2ETests
         Assert.True(
             refusal.All.Order(StringComparer.Ordinal).SequenceEqual(
                 reported.Select(d => d.Code).Order(StringComparer.Ordinal)),
-            $"{subjectId}/{refusalId}: expected [{string.Join(", ", refusal.All)}], got:\n{listing}");
+            $"{subjectId}/{refusalId}/{host}: expected [{string.Join(", ", refusal.All)}], got:\n{listing}");
 
         var names = refusal.Names
+            .Replace("TYPO", Misspelled(kinds[0]), StringComparison.Ordinal)
             .Replace("K1", kinds[0], StringComparison.Ordinal)
             .Replace("K2", kinds[1], StringComparison.Ordinal);
         var diagnostic = Assert.Single(reported, d =>
@@ -486,19 +681,25 @@ public class RejectingCallHandlingFormE2ETests
             refusal.IsError ? Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
                 : Trulic.Compiler.Diagnostics.DiagnosticSeverity.Warning,
             diagnostic.Severity);
-        Assert.Equal(LocationOf(app, arms, refusal.AtArm), diagnostic.Location);
+        Assert.Equal(LocationOf(app, arms, host, refusal.AtArm), diagnostic.Location);
     }
 
     /// <summary>
     /// Where the <paramref name="arm"/>-th arm starts in <paramref name="app"/>
-    /// (one-based), or the <c>match</c> keyword for 0.
+    /// (one-based), or the <c>match</c> keyword for 0, in any host. Each host
+    /// writes an arm's pattern and its <c>=&gt;</c> as the arms spell them and
+    /// rewrites only the body, so the pattern with its arrow finds the arm.
     /// </summary>
-    private static SourceLocation LocationOf(string app, string arms, int arm)
+    private static SourceLocation LocationOf(string app, string arms, string host, int arm)
     {
-        var index = app.IndexOf("match ", app.IndexOf("pure Host", StringComparison.Ordinal), StringComparison.Ordinal);
+        var anchor = host == "projection-handler" ? "when Tick(evt)" : "pure Host";
+        var index = app.IndexOf("match ", app.IndexOf(anchor, StringComparison.Ordinal), StringComparison.Ordinal);
         var armTexts = arms.Split('\n');
         for (var i = 0; i < arm; i++)
-            index = app.IndexOf(armTexts[i], index + 1, StringComparison.Ordinal);
+        {
+            var pattern = armTexts[i][..(armTexts[i].IndexOf(" => ", StringComparison.Ordinal) + 4)];
+            index = app.IndexOf(pattern, index + 1, StringComparison.Ordinal);
+        }
         var line = 1 + app.Take(index).Count(c => c == '\n');
         var column = index - app.LastIndexOf('\n', index);
         return new SourceLocation(line, column);
