@@ -1596,13 +1596,6 @@ public static class NumericNarrowingAnalyzer
             : null;
 
     /// <summary>
-    /// The slot rule one <c>Option</c> layer down (#1147): a value of an
-    /// <c>Option</c> of one built-in scalar at an <c>Option</c> slot of another
-    /// is judged by <see cref="ScalarSlotFit.PayloadAccepts"/>, layer by layer
-    /// through nested <c>Option</c> types. An alias on either side declines,
-    /// as the scalar rule does.
-    /// </summary>
-    /// <summary>
     /// A declared list at a <c>List</c> slot is judged at its element (#1035):
     /// the emitter converts no element of a value it did not build, so
     /// <c>TrulicList&lt;long&gt;</c> at a <c>TrulicList&lt;int&gt;</c> slot
@@ -1658,6 +1651,13 @@ public static class NumericNarrowingAnalyzer
             ? element
             : null;
 
+    /// <summary>
+    /// The slot rule one <c>Option</c> layer down (#1147): a value of an
+    /// <c>Option</c> of one built-in scalar at an <c>Option</c> slot of another
+    /// is judged by <see cref="ScalarSlotFit.PayloadAccepts"/>, layer by layer
+    /// through nested <c>Option</c> types. An alias on either side declines,
+    /// as the scalar rule does.
+    /// </summary>
     private static void ReportIfOptionPayloadMismatch(
         AstNode value, TypeRef requiredType, Context ctx, string? source)
     {
