@@ -1164,15 +1164,20 @@ internal sealed class DocumentSymbolWalker
         WalkExpr(match.Subject);
         var subjectType = InferType(match.Subject);
         var handling = RejectionSites.HandlingOf(match, _handlingForms);
+        // A kind arm names a variant of the callee's error union, read in the
+        // module that declares it, never of the success type.
+        var errors = handling is null ? null : _analysis.ErrorDomainOf(handling);
 
         foreach (var arm in match.Arms)
         {
             // Pattern variables (e.g. Cancelled(reason)) bind locals for the
             // arm body; over the handling form a bare binding takes the
             // success value (§4.2).
-            var patternLocals = CollectPatternLocals(arm.Pattern, subjectType, handling);
+            var patternLocals = CollectPatternLocals(arm.Pattern, subjectType, handling, errors);
 
-            WalkPattern(arm.Pattern, name => SubjectVariantKey(match.Subject, name));
+            WalkPattern(arm.Pattern, name => handling is null
+                ? SubjectVariantKey(match.Subject, name)
+                : ErrorVariantKey(errors, name));
 
             WithLocals(_containerFunction, patternLocals, () =>
             {
@@ -1264,8 +1269,17 @@ internal sealed class DocumentSymbolWalker
         _inPattern = wasInPattern;
     }
 
+    /// <summary>The variant of a handling form's error union that a kind
+    /// arm names, or null for a name the union does not declare in source.</summary>
+    private SymbolKey? ErrorVariantKey(VariantDomain? errors, string name) =>
+        errors is { DeclaringModule: { } module } && errors.Declares(name)
+        && DeclaredInSource(module, errors.Name, name)
+            ? new SymbolKey(SymbolKind.Variant, module, errors.Name, name)
+            : null;
+
     private Dictionary<string, string?> CollectPatternLocals(
-        AstNode pattern, string? subjectTypeName, RejectionHandling? handling = null)
+        AstNode pattern, string? subjectTypeName, RejectionHandling? handling = null,
+        VariantDomain? errors = null)
     {
         var locals = new Dictionary<string, string?>(StringComparer.Ordinal);
 
@@ -1283,7 +1297,9 @@ internal sealed class DocumentSymbolWalker
         if (pattern is CallExpr { Target: IdentifierExpr targetId } call)
         {
             // Closed(reason) -> reason binds the variant's payload field
-            var variantFields = VariantFieldsOf(subjectTypeName, targetId.Name);
+            var variantFields = handling is null
+                ? VariantFieldsOf(subjectTypeName, targetId.Name)
+                : errors?.PayloadOf(targetId.Name);
             for (var i = 0; i < call.Arguments.Count; i++)
             {
                 if (call.Arguments[i] is IdentifierExpr binding && binding.Name != "_")

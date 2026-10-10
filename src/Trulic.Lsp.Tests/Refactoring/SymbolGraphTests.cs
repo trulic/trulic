@@ -914,6 +914,64 @@ public class SymbolGraphTests
         Assert.Equal([19, 35], refs.Select(r => r.Span.Column).OrderBy(c => c).ToArray());
     }
 
+    private const string HandlingKindsModule = """
+        module Refs.Kinds
+
+        shape Box {
+          Size: Integer
+        }
+
+        error Fault {
+          Empty
+          Bad(Item: Box)
+        }
+
+        pure Take(n: Integer): Integer
+          rejects Fault
+          check n > 0 rejects Fault.Empty
+        {
+          return n;
+        }
+
+        pure TakeOr(n: Integer): Integer
+        {
+          return match Take(n) {
+            Empty => 0
+            Bad(item) => item.Size
+            taken => taken
+          };
+        }
+        """;
+
+    /// <summary>
+    /// A kind arm of the handling form names a variant of the callee's error
+    /// union, not of the success type, so a bare kind reaches the variant's
+    /// declaration.
+    /// </summary>
+    [Fact]
+    public void References_HandlingFormKindArm_ReachesTheErrorVariant()
+    {
+        var graph = BuildGraph(("file:///kinds.trulic", HandlingKindsModule));
+
+        var empty = graph.GetReferences(new SymbolKey(SymbolKind.Variant, "Refs.Kinds", "Fault", "Empty"));
+        Assert.Contains(empty, r => r.Span.Line == 22 && r.Span.Column == 5);
+        var bad = graph.GetReferences(new SymbolKey(SymbolKind.Variant, "Refs.Kinds", "Fault", "Bad"));
+        Assert.Contains(bad, r => r.Span.Line == 23 && r.Span.Column == 5);
+    }
+
+    /// <summary>
+    /// A kind's payload binding has the payload field's declared type, so a
+    /// member read through it resolves to the field.
+    /// </summary>
+    [Fact]
+    public void References_HandlingFormPayloadLocal_ResolvesItsMembers()
+    {
+        var graph = BuildGraph(("file:///kinds.trulic", HandlingKindsModule));
+
+        var size = graph.GetReferences(new SymbolKey(SymbolKind.Field, "Refs.Kinds", "Box", "Size"));
+        Assert.Contains(size, r => r.Span.Line == 23 && r.Span.Column == 23);
+    }
+
     // -------------------------------------------------------------------------
     // Verify context
     // -------------------------------------------------------------------------
