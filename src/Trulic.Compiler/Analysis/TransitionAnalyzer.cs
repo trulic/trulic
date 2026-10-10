@@ -1362,25 +1362,13 @@ public static class TransitionAnalyzer
             ? DomainOfBoundType(bound, analysis, symbols)
             : null;
         var subjectText = DescribeSubject(match.Subject);
+        List<VariantDomain>? visibleUnions = null;
         foreach (var arm in match.Arms)
         {
-            // A bare name binds the success value even when the success type
-            // declares it as a variant, so such an arm would bind where the
-            // author meant to match.
-            if (RejectionSites.ValueBinding(handling, arm.Pattern) is { } binding
-                && value?.VariantNames is { } successVariants
-                && successVariants.Contains(binding.Name))
-            {
-                diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.ForeignUnionVariantPattern,
-                    $"Pattern '{binding.Name}' is a variant of '{value.UnionName}', the success type of "
-                    + $"'{subjectText}', not a kind of '{handling.Errors.Name}'. Over a rejecting call a bare "
-                    + "name that names no kind binds the success value, so this arm binds it and matches "
-                    + $"every value. Bind the value and match it in the arm body, as `v => match v {{ "
-                    + $"{binding.Name} => … }}`, or rename the binding.",
-                    DiagnosticSeverity.Error,
-                    arm.Pattern.Location));
-            }
+            if (RejectionSites.ValueBinding(handling, arm.Pattern) is not { } binding)
+                continue;
+            ReportBareNameOverHandling(
+                arm, binding, handling, value, subjectText, symbols, ref visibleUnions, diagnostics);
         }
         foreach (var (arm, i) in MatchArmSubsumption.LiveArms(match))
         {
@@ -1439,6 +1427,81 @@ public static class TransitionAnalyzer
                 arm.Location));
         }
     }
+
+    /// <summary>
+    /// The two rules that keep a bare name over the handling form from binding
+    /// where the author meant a kind (language reference §4.2, §4.7.6). A bare
+    /// name that names no kind binds the success value, so a misspelled kind
+    /// would bind silently and match every value. A name that any visible
+    /// union declares as a variant is TRULIC2098: the author named a variant,
+    /// and over a rejecting call it would bind. A name no union declares that
+    /// the arm's guard and body never read is TRULIC2100: a binding nobody
+    /// reads is a misspelled kind or an arm that wants <c>_</c>.
+    /// </summary>
+    private static void ReportBareNameOverHandling(
+        MatchArm arm,
+        IdentifierExpr binding,
+        RejectionHandling handling,
+        SubjectDomain? value,
+        string subjectText,
+        SymbolTable symbols,
+        ref List<VariantDomain>? visibleUnions,
+        List<Diagnostic> diagnostics)
+    {
+        const string binds = "Over a rejecting call a bare name that names no kind binds the success value, "
+            + "so this arm binds it and matches every value.";
+        if (value?.VariantNames is { } successVariants && successVariants.Contains(binding.Name))
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ForeignUnionVariantPattern,
+                $"Pattern '{binding.Name}' is a variant of '{value.UnionName}', the success type of "
+                + $"'{subjectText}', not a kind of '{handling.Errors.Name}'. {binds} Bind the value and "
+                + $"match it in the arm body, as `v => match v {{ {binding.Name} => … }}`, or rename the binding.",
+                DiagnosticSeverity.Error,
+                arm.Pattern.Location));
+            return;
+        }
+
+        visibleUnions ??= symbols.AllTypes
+            .Select(entry => VariantDomains.DomainOf(entry, symbols))
+            .OfType<VariantDomain>()
+            .ToList();
+        if (visibleUnions.FirstOrDefault(domain => domain.Declares(binding.Name)) is { } owner)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ForeignUnionVariantPattern,
+                $"Pattern '{binding.Name}' is a variant of '{owner.Name}', not a kind of "
+                + $"'{handling.Errors.Name}', the error union of '{subjectText}'. {binds} Name a kind "
+                + $"of '{handling.Errors.Name}', or rename the binding.",
+                DiagnosticSeverity.Error,
+                arm.Pattern.Location));
+            return;
+        }
+
+        if (Reads(arm.Guard, binding.Name) || Reads(arm.Body, binding.Name))
+            return;
+        diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.UnknownVariantPattern,
+            $"Pattern '{binding.Name}' names no kind of '{handling.Errors.Name}', and as a binding the arm "
+            + "never reads it; check the spelling, or write `_`",
+            DiagnosticSeverity.Error,
+            arm.Pattern.Location));
+    }
+
+    /// <summary>
+    /// Whether the evaluated code under <paramref name="node"/> names
+    /// <paramref name="name"/>. A pattern position is a binder, not a read, so
+    /// the walk is <see cref="AstWalk.EvaluatedChildren"/>; a nested binder of
+    /// the same name still counts as a read, which can only keep a binding
+    /// from being refused.
+    /// </summary>
+    private static bool Reads(AstNode? node, string name) =>
+        node switch
+        {
+            null => false,
+            IdentifierExpr id => string.Equals(id.Name, name, StringComparison.Ordinal),
+            _ => AstWalk.EvaluatedChildren(node).Any(child => Reads(child, name)),
+        };
 
     /// <summary>
     /// The rules decided by the arms alone: an arm a wildcard shadows
