@@ -159,13 +159,16 @@ public static class ScalarEqualityAnalyzer
         // where a bare `b == 300` compares two values.
         if (OptionPayloadOutsideElementRange(node, scope, site, analysis) is { } outside)
         {
-            var element = string.Equals(outside.Element, outside.ElementBase, System.StringComparison.Ordinal)
-                ? $"a `{outside.Element}` holds {outside.Range}"
-                : $"a `{outside.Element}` is a `{outside.ElementBase}`, which holds {outside.Range}";
+            // The element's base is a built-in the article table knows; a
+            // declared element is named without one (`ScalarSlotFit.Describe`).
+            var article = ScalarSlotFit.ArticleFor(outside.ElementBase) ?? "a";
+            var holds = string.Equals(outside.Element, outside.ElementBase, System.StringComparison.Ordinal)
+                ? $"{article} `{outside.ElementBase}` holds {outside.Range}"
+                : $"`{outside.Element}` is {article} `{outside.ElementBase}`, which holds {outside.Range}";
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.OptionPayloadOutsideElementRange,
-                $"`Some({Spelling(outside.Payload)})` is compared with an "
-                + $"`Option<{outside.Element}>`, and {element}, so the payload cannot fill it. "
+                $"`{Spelling(outside.Payload, outside.Depth)}` is compared with "
+                + $"`{outside.Compared}`; {holds}, so the payload cannot fill it. "
                 + "Write a payload in that range.",
                 DiagnosticSeverity.Error,
                 node.Location));
@@ -187,7 +190,7 @@ public static class ScalarEqualityAnalyzer
     /// such payload or it fits. The alias rule declines a payload this names,
     /// so a site reports the one refusal: the payload cannot be built at all.
     /// </summary>
-    internal static (AstNode Payload, string Element, string ElementBase, string Range)?
+    internal static (AstNode Payload, int Depth, string Compared, string Element, string ElementBase, string Range)?
         OptionPayloadOutsideElementRange(
             BinaryExpr node,
             IReadOnlyDictionary<string, string> scope,
@@ -196,17 +199,24 @@ public static class ScalarEqualityAnalyzer
         ExpressionTypes.OptionPayloadConstant(node, scope, site, analysis) is { } payload
         && TransitionAnalyzer.LiteralOutsideHostRange(
             payload.ElementBase, payload.Payload, out var range)
-            ? (payload.Payload, payload.Element, payload.ElementBase, range)
+            ? (payload.Payload, payload.Depth, payload.Compared, payload.Element, payload.ElementBase, range)
             : null;
 
-    /// <summary>The payload as written, sign included; the range reader
-    /// admits a literal or a signed literal only.</summary>
-    private static string Spelling(AstNode payload) => payload switch
+    /// <summary>The operand as written: the payload, sign included, in its
+    /// <c>Some</c> layers. The range reader admits a literal or a signed
+    /// literal only.</summary>
+    private static string Spelling(AstNode payload, int depth)
     {
-        UnaryExpr { Operand: LiteralExpr lit } u => u.Operator + lit.RawValue,
-        LiteralExpr lit => lit.RawValue,
-        _ => "…",
-    };
+        var inner = payload switch
+        {
+            UnaryExpr { Operand: LiteralExpr lit } u => u.Operator + lit.RawValue,
+            LiteralExpr lit => lit.RawValue,
+            _ => "…",
+        };
+        for (var layer = 0; layer < depth; layer++)
+            inner = $"Some({inner})";
+        return inner;
+    }
 
     private static void CheckPair(
         string? left,
