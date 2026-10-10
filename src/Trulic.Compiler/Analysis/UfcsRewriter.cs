@@ -1637,7 +1637,13 @@ internal static class UfcsRewriter
                 // kinds of the error union and a binding arm takes the value.
                 var handling = HandlingFormOfSubject(subject, scope, functionsByName, out var handledErrors);
                 if (handling is not null)
+                {
                     domain = handledErrors;
+                    // A literal or comparison arm tests the primitive the
+                    // success alias wraps, as over an alias-typed subject.
+                    if (SubjectAliasEntry(handling.Success).Entry is { Depth: > 0 } successAlias)
+                        handling = handling with { SuccessAliasHops = successAlias.Depth };
+                }
                 var outerPatternValueNames = _patternValueNames;
                 var arms = match.Arms
                     .Select(arm =>

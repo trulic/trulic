@@ -198,6 +198,14 @@ public record MatchExpr(
 public sealed record RejectionHandling(
     TypeRef Success, TypeRef Errors, string? ErrorsModule, IReadOnlyList<string> Kinds)
 {
+    /// <summary>
+    /// How many aliases <see cref="Success"/> wraps its primitive in: 1 for
+    /// <c>type Count: Integer</c>, 2 for an alias over that alias. The emitted
+    /// alias is a record over its base, so a literal or comparison arm tests
+    /// the primitive through that many <c>Value</c> properties.
+    /// </summary>
+    public int SuccessAliasHops { get; init; }
+
     /// <summary>Value equality over the kinds, so two rewrites of one
     /// program compare equal.</summary>
     public bool Equals(RejectionHandling? other) =>
@@ -205,7 +213,8 @@ public sealed record RejectionHandling(
         && Success == other.Success
         && Errors == other.Errors
         && string.Equals(ErrorsModule, other.ErrorsModule, System.StringComparison.Ordinal)
-        && System.Linq.Enumerable.SequenceEqual(Kinds, other.Kinds);
+        && System.Linq.Enumerable.SequenceEqual(Kinds, other.Kinds)
+        && SuccessAliasHops == other.SuccessAliasHops;
 
     public override int GetHashCode() =>
         unchecked((Success.GetHashCode() * 397) ^ Errors.GetHashCode() ^ Kinds.Count);

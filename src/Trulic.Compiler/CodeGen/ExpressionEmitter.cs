@@ -4359,7 +4359,8 @@ public static partial class ExpressionEmitter
     /// <summary>
     /// An arm's pattern. Over the handling form (<see cref="MatchExpr.Handling"/>)
     /// the scrutinee is the callee's <c>Result</c>: a kind tests the error, a
-    /// binding, literal or comparison tests the success value, and <c>_</c>
+    /// binding, literal or comparison tests the success value, through the
+    /// <c>Value</c> of each alias the success type wraps, and <c>_</c>
     /// matches either.
     /// </summary>
     private static string EmitArmPattern(MatchExpr match, AstNode pattern)
@@ -4369,9 +4370,14 @@ public static partial class ExpressionEmitter
             return EmitPattern(pattern);
         if (Analysis.RejectionSites.ValueBinding(handling, pattern) is { } binding)
             return $"{{ IsError: false, Value: var {CommonEmitter.EscapeCSharpIdentifier(binding.Name)} }}";
-        return Analysis.RejectionSites.IsValueArm(handling, pattern)
-            ? $"{{ IsError: false, Value: {EmitPattern(pattern)} }}"
-            : $"{{ IsError: true, Error: {EmitPattern(pattern)} }}";
+        if (!Analysis.RejectionSites.IsValueArm(handling, pattern))
+            return $"{{ IsError: true, Error: {EmitPattern(pattern)} }}";
+        // An alias over a primitive emits as a record, and a constant or
+        // relational pattern applies only to the primitive it wraps.
+        var value = EmitPattern(pattern);
+        for (var i = 0; i < handling.SuccessAliasHops; i++)
+            value = $"{{ Value: {value} }}";
+        return $"{{ IsError: false, Value: {value} }}";
     }
 
     private static string EmitPattern(AstNode pattern) => pattern switch
