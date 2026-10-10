@@ -1663,6 +1663,11 @@ internal sealed class ModuleAnalysis
                 declaration.Module.Name, declaration.Declaration, injectionScope);
     }
 
+    /// <summary>The error union of a handling form, read in the module that
+    /// declares it (<see cref="RejectionSites.ErrorDomainOf"/>).</summary>
+    internal VariantDomain? ErrorDomainOf(RejectionHandling handling) =>
+        RejectionSites.ErrorDomainOf(handling, _moduleLookup);
+
     internal VariantDomains.InjectionScope VariantInjectionScope() =>
         VariantDomains.InjectionScope.Build([.. _moduleLookup.Values]);
 

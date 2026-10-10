@@ -991,6 +991,97 @@ public class RejectingCallHandlingFormE2ETests
             diagnostic.Location);
     }
 
+    // -----------------------------------------------------------------
+    // A kind's payload is typed by the union its callee declares
+    // -----------------------------------------------------------------
+
+    /// <summary>
+    /// A kind arm's payload binding takes its field's type in the error union
+    /// the callee declares, read in the module that declares it. The consumer
+    /// imports only the callee, and declares a kind of the same name whose
+    /// payload is an Integer; read by name here, <c>why</c> would be that
+    /// Integer and <c>why.length</c> refused.
+    /// </summary>
+    [Fact]
+    public void AKindPayload_IsTypedByTheUnionTheCalleeDeclares()
+    {
+        var app = """
+            module Hf.App
+
+            import Hf.Lib as L { Risky }
+
+            /// A local failure whose kind shares the library's name.
+            error OtherError {
+              Bad(Why: Integer)
+            }
+
+            /// The host.
+            pure Host(n: Integer): Integer
+              verify "answers" {
+                (2) == 4
+                (0) == 0
+                (-3) == 8
+              }
+            {
+              return match L.Risky(n) {
+                DivideByZero => 0
+                Bad(why) => why.length
+                v => v
+              };
+            }
+            """;
+        var assembly = Load(
+            [TrulicParser.Parse(LibrarySource), TrulicParser.Parse(app)], ["Lib.trulic", "App.trulic"],
+            "kind payload under a selective import");
+
+        var host = Function(assembly, "Hf.App", "AppFunctions", "Host");
+        Assert.Equal(4L, host.Invoke(null, [2L]));
+        Assert.Equal(0L, host.Invoke(null, [0L]));
+        Assert.Equal(8L, host.Invoke(null, [-3L]));
+    }
+
+    /// <summary>
+    /// The same, where the consumer declares a union of the same name: the
+    /// arm reaches the library's union through the import qualifier, and its
+    /// payload is the library's String. Analysis only: the emitter does not
+    /// yet qualify a pattern spelled through an import that does not name the
+    /// union, on this path as on any other <c>match</c>.
+    /// </summary>
+    [Fact]
+    public void AKindPayload_IsTypedByTheUnionTheCalleeDeclares_OverASameNamedLocalUnion()
+    {
+        var app = """
+            module Hf.App
+
+            import Hf.Lib as L { Risky }
+
+            /// A local failure of the library's name.
+            error MathError {
+              Bad(Why: Integer)
+            }
+
+            /// The host.
+            pure Host(n: Integer): Integer
+              verify "answers" {
+                (2) == 4
+                (0) == 0
+                (-3) == 8
+              }
+            {
+              return match L.Risky(n) {
+                L.MathError.DivideByZero => 0
+                L.MathError.Bad(why) => why.length
+                v => v
+              };
+            }
+            """;
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(LibrarySource), TrulicParser.Parse(app)])
+            .Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code} {d.Location}: {d.Message}");
+        Assert.Empty(errors);
+    }
+
     /// <summary>
     /// The subject axis names every kind its error union declares, and no
     /// other: the arms above are written from <see cref="KindsOf"/>, so a kind

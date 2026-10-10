@@ -200,7 +200,7 @@ public static class ForeignVariantPatternAnalyzer
                 // The handling form: a kind arm answers to the callee's error
                 // union, and a value arm (a binding, a literal, a comparison)
                 // to its success value, which no variant rule judges.
-                if (ErrorUnionOf(handling, moduleLookup) is not { } errors)
+                if (RejectionSites.ErrorDomainOf(handling, moduleLookup) is not { } errors)
                     return;
                 var subjectText = $"match subject '{TransitionAnalyzer.DescribeSubject(match.Subject)}'";
                 foreach (var arm in match.Arms)
@@ -703,20 +703,6 @@ public static class ForeignVariantPatternAnalyzer
         return name is null
             || RejectionSites.ResolveCallee(qualifier, name, symbols, functions) is not { } callee
             || ExternContracts.GetEffectiveRejects(callee) is not null;
-    }
-
-    /// <summary>The error union a handling form's kinds belong to, read in
-    /// the module that declares it.</summary>
-    private static VariantDomain? ErrorUnionOf(
-        RejectionHandling handling,
-        IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
-    {
-        if (string.Equals(handling.ErrorsModule, VariantDomains.BuiltInModule, StringComparison.Ordinal))
-            return VariantDomains.BuiltInErrorDomains.FirstOrDefault(d =>
-                string.Equals(d.Name, handling.Errors.Name, StringComparison.Ordinal));
-        return handling.ErrorsModule is { } owner && moduleLookup.TryGetValue(owner, out var module)
-            ? VariantDomains.BuildIndex(module, null, moduleLookup).DomainOf(handling.Errors.Name)
-            : null;
     }
 
     /// <summary>

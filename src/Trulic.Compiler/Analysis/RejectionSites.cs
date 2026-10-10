@@ -146,6 +146,24 @@ internal static class RejectionSites
             : null;
 
     /// <summary>
+    /// The error union a handling form's kinds belong to, read in the module
+    /// that declares it (<see cref="RejectionHandling.ErrorsModule"/>), never
+    /// by its name in the reading module: a consumer may declare a union of
+    /// the same name, or not see the callee's union at all.
+    /// </summary>
+    public static VariantDomain? ErrorDomainOf(
+        RejectionHandling handling,
+        IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+    {
+        if (string.Equals(handling.ErrorsModule, VariantDomains.BuiltInModule, StringComparison.Ordinal))
+            return VariantDomains.BuiltInErrorDomains.FirstOrDefault(d =>
+                string.Equals(d.Name, handling.Errors.Name, StringComparison.Ordinal));
+        return handling.ErrorsModule is { } owner && moduleLookup.TryGetValue(owner, out var module)
+            ? VariantDomains.BuildIndex(module, null, moduleLookup).DomainOf(handling.Errors.Name)
+            : null;
+    }
+
+    /// <summary>
     /// The handling form a <c>match</c> is over, or null. The rewritten tree
     /// carries it on the node; a consumer of the tree as written passes the
     /// rewritten module's forms by location (<see cref="HandlingFormsByLocation"/>).

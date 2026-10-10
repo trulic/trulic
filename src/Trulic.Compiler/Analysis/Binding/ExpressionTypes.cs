@@ -2110,11 +2110,18 @@ internal static class ExpressionTypes
     {
         if (RejectionSites.HandlingOf(match) is not { } handling)
             return ExtendWithArmBindings(arm.Pattern, scope, analysis, subjectOwner, subjectType);
-        if (RejectionSites.ValueBinding(handling, arm.Pattern) is not { } value)
-            return ExtendWithArmBindings(arm.Pattern, scope, analysis, handling.Errors.Name);
         var armScope = new Dictionary<string, string>(System.StringComparer.Ordinal);
         foreach (var kv in scope) armScope[kv.Key] = kv.Value;
-        armScope[value.Name] = ScopeName(handling.Success, analysis);
+        if (RejectionSites.ValueBinding(handling, arm.Pattern) is { } value)
+        {
+            armScope[value.Name] = ScopeName(handling.Success, analysis);
+            return armScope;
+        }
+        foreach (var (name, type) in KindPayloadBindings(arm.Pattern, handling, analysis))
+        {
+            if (type is not null) armScope[name] = ScopeName(type, analysis);
+            else armScope.Remove(name);
+        }
         return armScope;
     }
 
@@ -2126,9 +2133,40 @@ internal static class ExpressionTypes
     {
         if (RejectionSites.HandlingOf(match) is not { } handling)
             return ArmBindingTypeRefs(arm.Pattern, subjectType, subjectOwner, analysis);
-        return RejectionSites.ValueBinding(handling, arm.Pattern) is { } value
-            ? [(value.Name, handling.Success)]
-            : ArmBindingTypeRefs(arm.Pattern, null, handling.Errors.Name, analysis);
+        if (RejectionSites.ValueBinding(handling, arm.Pattern) is { } value)
+            return [(value.Name, handling.Success)];
+        return analysis is null
+            ? []
+            : KindPayloadBindings(arm.Pattern, handling, analysis)
+                .Where(binding => binding.Type is not null)
+                .Select(binding => (binding.Name, binding.Type!));
+    }
+
+    /// <summary>
+    /// The names a kind arm of the handling form binds, each with its payload
+    /// field's declared type in the error union's domain, read in the module
+    /// that declares the union (<see cref="RejectionSites.ErrorDomainOf"/>), so
+    /// a consumer's own union of the same name never answers. A name with no
+    /// field to read (a nested binder, an unknown kind) carries null and is
+    /// dropped from the scope, as <see cref="ExtendWithArmBindings(AstNode, IReadOnlyDictionary{string, string}, ModuleAnalysis, string?, TypeRef?)"/>
+    /// drops it.
+    /// </summary>
+    private static IEnumerable<(string Name, TypeRef? Type)> KindPayloadBindings(
+        AstNode pattern, RejectionHandling handling, ModuleAnalysis analysis)
+    {
+        var variant = MatchArmSubsumption.VariantName(pattern);
+        var payload = variant is null ? null : analysis.ErrorDomainOf(handling)?.PayloadOf(variant);
+        foreach (var position in ArmBindingPositions(pattern))
+        {
+            if (position.Name == "_") continue;
+            var field = payload is null ? null
+                : position.Field is not null
+                    ? payload.FirstOrDefault(f => string.Equals(f.Name, position.Field, System.StringComparison.Ordinal))
+                    : position.Positional >= 0 && position.Positional < payload.Count
+                        ? payload[position.Positional]
+                        : null;
+            yield return (position.Name, field?.Type);
+        }
     }
 
     /// <summary>The names an arm of <paramref name="match"/> binds: its
