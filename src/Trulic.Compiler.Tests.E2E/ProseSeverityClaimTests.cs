@@ -285,14 +285,8 @@ public class ProseSeverityClaimTests
                 .OrderBy(c => c, StringComparer.Ordinal));
         // The exact number of severity sentences the harvest reads, so a
         // sentence the harvester stops reading fails here even when its code
-        // stays named by another sentence.
-        // 104 until §3.1 stated that a `Some` payload against an alias element
-        // is refused as `a == 0` over an `Age` is (#970). The 105th claim is
-        // TRULIC2094's error severity. 106 and 107 are TRULIC2139's error
-        // severity, stated in §4.3 and in the callee-`check` paragraph, and
-        // 108 and 109 are TRULIC2140's and TRULIC2141's in §4.3 (#694). The
-        // 110th is TRULIC2143's in §3.1, the payload outside the element's
-        // range (#1160).
+        // stays named by another sentence. A code can be claimed by more than
+        // one sentence, so the count is not the length of the list above.
         Assert.Equal(110, harvest.Claims.Count());
         Assert.Equal(10, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
