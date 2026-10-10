@@ -1225,11 +1225,13 @@ internal static class GateProvenanceAudit
                 + "shipped match needs a guard to close it covers whatever is committed",
                 Owner.Filling("examples/ and stdlib/")),
             ["ValueSlotTypingE2ETests"] = new(
-                StatedUnowned, "TheSignedMinimum_CompilesAndRunsInEveryPosition",
-                "the position axes — the slots a negative literal, a fold seed and a constant "
-                + "callback fill — are hand-kept lists inside each cell, and the class states that "
-                + "they are not derived from EmitCoerced or CheckValue and what a missing position "
-                + "costs"),
+                Derived, "EveryValuePosition_IsTypedByItsSlotOwnerOrDeclined",
+                "the positions are every node-carrying property the AST declares, read by "
+                + "reflection, and the typed ones are read from the IL of CheckValue's and "
+                + "EmitCoerced's callers; a position neither owner types is declined by name with "
+                + "a reason, and a decline an owner now types, or that the AST no longer declares, "
+                + "fails. The per-fix cells sample positions by hand and claim no set",
+                Owner.Resolving("Trulic.Compiler.Analysis.NumericNarrowingAnalyzer", "CheckValue")),
             ["TableCellTypingGridTests"] = new(
                 StatedUnowned, "TheClassVerdict_IsTheSameInBothConstructs_AndAgreesWithRoslyn",
                 "the RANGE half is derived from two owners — the names from "

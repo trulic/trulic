@@ -12,15 +12,17 @@ namespace Trulic.Compiler.Tests.E2E;
 /// constant (#1075). A legal cell compiles and its rows pass; a refused cell
 /// pins the one Trulic diagnostic, so the host never arbitrates.
 /// <para>
-/// <b>The position axes here are hand-kept.</b> The positions a slot types
-/// belong to <c>ExpressionEmitter.EmitCoerced</c> and the analyzer's
-/// <c>CheckValue</c>, and nothing derives the lists below from either, so a
-/// position the language adds joins the emitter and never joins these cells.
-/// What a missing position costs is the defect class of #1035 itself: a value
-/// analysis accepts and the host refuses, or a refusal of a program that runs.
+/// <b>The set of positions is derived; the cells sample it.</b> Each cell
+/// writes the positions its fix touched, by hand. Which value positions the AST
+/// declares, and which owner types each, is
+/// <see cref="EveryValuePosition_IsTypedByItsSlotOwnerOrDeclined"/>'s claim: it
+/// reflects the positions off the AST and reads the typed ones out of
+/// <c>NumericNarrowingAnalyzer.CheckValue</c>'s and
+/// <c>ExpressionEmitter.EmitCoerced</c>'s IL, so a position the language adds
+/// fails there until an owner types it or it is declined with a reason.
 /// </para>
 /// </summary>
-public class ValueSlotTypingE2ETests
+public partial class ValueSlotTypingE2ETests
 {
     /// <summary>Every verify row the module writes runs and passes: the row
     /// count is read off the source, so a row that disappears from the output
@@ -131,14 +133,15 @@ public class ValueSlotTypingE2ETests
         { "Integer", "-9223372036854775808" },
     };
 
-    /// <summary>Every position a negative literal fills, at the minimum of
-    /// each signed width: a return, an annotated <c>let</c>, a match arm, a
-    /// table row, a list element, a call argument, a verify row's value, and
-    /// the result of an <c>if</c>, a <c>match</c> and a <c>table</c> returned
-    /// at the width.</summary>
+    /// <summary>A negative literal at the minimum of each signed width, in
+    /// each position #676 touched: a return, an annotated <c>let</c>, a match
+    /// arm, a table row, a list element, a call argument, a verify row's value,
+    /// and the result of an <c>if</c>, a <c>match</c> and a <c>table</c>
+    /// returned at the width. The positions are a sample; the set is
+    /// <see cref="EveryValuePosition_IsTypedByItsSlotOwnerOrDeclined"/>'s.</summary>
     [Theory]
     [MemberData(nameof(SignedMinimums))]
-    public void TheSignedMinimum_CompilesAndRunsInEveryPosition(string width, string literal) =>
+    public void TheSignedMinimum_CompilesAndRunsInTheSampledPositions(string width, string literal) =>
         AssertRowsPass($$"""
             module Test.Minimum
 
