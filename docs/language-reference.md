@@ -3770,6 +3770,83 @@ The remedy is to **handle** the rejection rather than propagate it. A call whose
 result is the subject of a `match` raises no compatibility obligation. The two
 channels may then differ freely.
 
+**The handling form.** A `match` whose subject is a call that can reject matches
+the call's outcome, not only its success value. The call is a function that
+declares `rejects`, or a civil conversion that rejects, such as
+`local.at(zone)` or `day.plus(span)`. Each arm is one of four kinds:
+
+- A **kind** of the callee's error union, bare (`DivideByZero`), qualified
+  (`MathError.DivideByZero`) or with a payload (`Bad(why)`, `Bad { Why: why }`).
+  The arm runs when the call rejects with that kind.
+- A **binding**: a bare name that names no kind. It binds the success value, and
+  it is the one place where a bare name at the top of an arm binds (§4.7.6).
+- A **literal** or a **comparison** (`0 =>`, `> 3 =>`), which tests the success
+  value.
+- The wildcard `_`, which takes a kind and a success value alike.
+
+```trulic emit
+module Docs.HandlingForm
+
+/// A failure of the count-down.
+error MathError {
+  DivideByZero
+  Bad(Why: String)
+}
+
+/// Counts down, refusing zero and negatives.
+pure Predecessor(n: Integer): Integer
+  rejects MathError
+  check n != 0 rejects MathError.DivideByZero
+  verify "counts down" {
+    (4) == 3
+    (0) rejects MathError.DivideByZero
+    (-2) rejects MathError.Bad
+  }
+{
+  if (n < 0) {
+    reject MathError.Bad("negative");
+  }
+  return n - 1;
+}
+
+/// Handles every outcome of the count-down in place.
+pure PredecessorOr(n: Integer): Integer
+  verify "each outcome reaches its own arm" {
+    (4) == 3
+    (0) == -1
+    (-2) == 8
+  }
+{
+  return match Predecessor(n) {
+    DivideByZero => -1
+    Bad(why) => why.length
+    previous => previous
+  };
+}
+```
+
+The match is exhaustive when every kind has an arm and the success value has an
+unguarded binding or `_`. A missing kind, or a missing success arm, is
+**`TRULIC2077`** (warning). A guarded arm does not close the match, so a
+guarded arm in a match that its unguarded arms do not close is **`TRULIC2097`**. An arm after the first
+unguarded binding is unreachable (**`TRULIC2049`**), as is an arm after `_`. A
+qualified or payload kind that the union does not declare is **`TRULIC2100`**. A
+bare name that names no kind is a binding, so a misspelled bare kind binds the
+success value; the missing-kind warning still names the kind it leaves out. A
+bare name that the success type declares as a variant is **`TRULIC2098`**: it
+would bind rather than match, so bind the value and match it in the arm body.
+`RejectingCallHandlingFormE2ETests` crosses the subject, the arm shape and the
+host, and runs the emitted program.
+
+Three subjects are not the handling form. A callee that both rejects and emits
+has an outcome no arm can name
+(`probes/860-b-a-match-over-a-rejecting-and-emitting-call`). A `let` bound from
+a rejecting call propagates at the `let` (§4.3), so a `match` over the name sees
+the success value only. A nested `it(args)` in a `verify` row is lowered after
+analysis, so the emitted program reads it as the handling form while the
+analyzers do not judge its kinds
+(`probes/651-nested-it-on-a-wrapped-subject`).
+
 ## 4.3 Operators See Plain Values
 
 Arithmetic and comparison operators always operate on **plain values**, never on
@@ -3811,7 +3888,7 @@ carries no channel, a callee rejecting on any channel or emitting. Bind the
 call in a function body and test its value there.
 
 A rejecting call that is the SUBJECT of a `match` is the handling form (§4.2)
-and is not propagated; what its arms see is #860.
+and is not propagated: its arms see the kinds and the success value.
 
 Equality on `String` is ordinal (§3.1.2); on `Decimal` it is value-based and
 scale-insignificant (§3.1.3).
@@ -4171,7 +4248,7 @@ pure DiscountTier(amount: Money): String {
 }
 ```
 
-**A bare name is a variant, not a binding.** Trulic has no binding pattern. A bare name at the top of an arm or a `table` cell names a variant of the subject's union. Over a subject whose type declares no variants — a built-in such as `Integer`, `String`, `Date`, `Option` or `List`, a shape, an entity, or an alias over one of them — no variant answers the name, so `TRULIC2100` (error, non-overridable) refuses it. In a `match` arm, write `_`, a literal or a comparison instead, and read the subject in a guard. In a `table` cell, write `_`, a literal or a comparison, and read the input in the row's result. A name that spells the subject's own type, such as `Box =>` over a `Box`, is refused with a message of its own: Trulic has no type pattern, so write `_`. A bare name in a payload position, as in `Circle(r)` or `Some(v)`, binds, unless the type of the position declares it as a variant (see **A bare name in a payload** below). Three subjects are not judged: a subject the binder cannot type, which includes a `let` bound from a rejecting call (`probes/1109-a-bare-name-over-a-let-from-a-rejecting-call`), and a call that can reject or a `Result` value, whose arms may name the rejection kinds ([#860](https://github.com/trulic/trulic/issues/860)).
+**A bare name is a variant, not a binding.** Trulic has no binding pattern. A bare name at the top of an arm or a `table` cell names a variant of the subject's union. Over a subject whose type declares no variants — a built-in such as `Integer`, `String`, `Date`, `Option` or `List`, a shape, an entity, or an alias over one of them — no variant answers the name, so `TRULIC2100` (error, non-overridable) refuses it. In a `match` arm, write `_`, a literal or a comparison instead, and read the subject in a guard. In a `table` cell, write `_`, a literal or a comparison, and read the input in the row's result. A name that spells the subject's own type, such as `Box =>` over a `Box`, is refused with a message of its own: Trulic has no type pattern, so write `_`. A bare name in a payload position, as in `Circle(r)` or `Some(v)`, binds, unless the type of the position declares it as a variant (see **A bare name in a payload** below). There is one exception: over a call that can reject, a bare name that names no kind of the callee's error union binds the success value (the handling form, §4.2). Two subjects are not judged: a subject the binder cannot type, which includes a `let` bound from a rejecting call (`probes/1109-a-bare-name-over-a-let-from-a-rejecting-call`), and a `Result` value, whose arms may name the rejection kinds.
 
 ```trulic ignore
 match n {                      // n: Integer
@@ -4502,7 +4579,7 @@ match s {                      // s: Shape
 
 This arm is equally dead, and codegen lowered the name verbatim, so the author saw only a raw host error over generated code they never wrote. It is refused with `TRULIC2100` (error, non-overridable), naming the pattern and the union it answers to: its own qualifier when it carries one, the subject's union when it is bare. The two codes **partition** the space of patterns the subject's union does not declare — a name some visible union declares is `TRULIC2098`, a name none declares is `TRULIC2100` — so exactly one fires per pattern and neither ever states an ownership claim that is not backed by a declaration.
 
-`TRULIC2100` also refuses a bare name over a subject whose type declares no variants at all, such as an `Integer`, a `String`, an `Option`, a shape or an alias over a primitive. There is no union to answer the name, and Trulic has no binding pattern, so the arm can never match (§4.7.6). The rule does not judge a subject that may be a rejecting call: a call to a function that declares `rejects`, an alias construction, or a member call that rejects, such as `day.plus(span)`. The binder types such a call by its success type, while its arms may name the rejection kinds ([#860](https://github.com/trulic/trulic/issues/860)). A `Result` value is not judged for the same reason. A member call that cannot reject, such as `xs.count(x => x > 0)`, is judged. The call form of a zero-argument member, such as `s.length()`, is judged as its parenless form (`probes/1105-a-bare-name-over-a-zero-argument-call-form`).
+`TRULIC2100` also refuses a bare name over a subject whose type declares no variants at all, such as an `Integer`, a `String`, an `Option`, a shape or an alias over a primitive. There is no union to answer the name, and Trulic has no binding pattern, so the arm can never match (§4.7.6). Over a rejecting call, the handling form (§4.2), the rule judges a qualified or payload pattern against the callee's error union, and a bare name that names no kind binds the success value. The rule does not judge an alias construction, whose checks can reject, or a `Result` value, whose arms may name the rejection kinds. A member call that cannot reject, such as `xs.count(x => x > 0)`, is judged. The call form of a zero-argument member, such as `s.length()`, is judged as its parenless form (`probes/1105-a-bare-name-over-a-zero-argument-call-form`).
 
 Both fire only where the subject's union is **positively typed** — the analyzer never infers the subject's union from the arm names. An **alias over a union** does pin: the alias renames the union, so its subject admits exactly that union's variants, and the chain is walked to reach them (the same resolution the value rule below uses). The subject pins through the same propagation the totality rule above uses — a call result by the callee's declared return type, a `let` by its annotation or its initializer's type. Where it genuinely does not pin — an unresolved nested return type, an ambiguous callee, a callee whose return type name means a different declaration in the calling module (`probes/680-unpinned-subject-same-named-qualified-head`), or a `let` whose initializer is itself untypeable — the arm stays undiagnosed and the program reaches the host compiler with the same error the codes exist to replace; for `TRULIC2098` that gap has an extra cost, because the rule is a *gate* rather than a repair and the verification tier still types the bindings from the pattern's own qualifier.
 
@@ -5888,7 +5965,7 @@ proof "<label>" [ fulfills("<req>", ...) ] forall (<binding>, ...) [ where <cond
 
 ### 6.9.2 Discharge
 
-The day-one SMT tier covers linear arithmetic over `Integer`, booleans, equality and ordering, member access (as uninterpreted projections), and conditional expressions. A returning guard clause uses the rest of its block as the false branch, so `if (c) { return a; } return b;` encodes like `if (c) { return a; } else { return b; }`. Function calls are inlined for visible in-module functions, in a `check` clause and a decision-table guard or `let` as well as in a body: the callee gets a fresh lexical frame, its arguments and its return answer to their declared slots, and its own `check` clauses are assumed as facts under the path that reaches the call. A callee whose body this module cannot see — imported, or reached through an extern — is refused because its body is opaque under the encoding, and so is a recursive callee, which is a finite unfolding with no fixed point this tier builds. The exact whole-number division `rounded Floor to 0` states over (§6.9.3) encodes in these positions too, on the same shape and sort test the proof tier applies; every other rounding mode refuses. It reads a `match`: the subject is encoded once, the arms fold into a conditional chain in source order, a literal arm compares against the subject, a wildcard or a variant arm matches, a payload binding reads an uninterpreted accessor, and a `when` guard conjoins to its arm. A union subject keeps its uninterpreted sort — a wider reading is not a wider equality (§3.7.5) — and gains two facts the tier asserts about it: it is one of the union's variants, and it is not two of them. Six forms the tier does not state are `Refused` with the form named: a nested pattern, a payload slot that is itself a pattern, a block-bodied arm, arms naming two unions, arms that do not close the subject's domain, and a union whose effective variant list the binder cannot pin. `RefusalCause.UnencodedMatchExpression` in `src/Trulic.Verification/SmtEncodingPolicy.trulic` carries the same list, and the refusal census counts what the corpus reaches of it. It does **not** read a decision table or a lambda anywhere a claim reaches: a `proof` whose row, `where` clause or inlined body holds one of those is `Unverified` with **TRULIC3007**, whatever the expression is made of. The sampler's interpreter reads the `match` too, so a claim holding one gets the same answer from both tiers. It reads two pattern forms — a literal and the wildcard — with a `when` guard evaluated after the pattern, and an arm body that is an expression or a block. A guard and a body read the subject by the name its declaration gave it: Trulic has no arm-local binding pattern, so the interpreter binds nothing and neither does the solver. It does **not** read a variant pattern, and it does not need to: it draws `Integer`, `Int32`, `Int64`, `Decimal` and `Boolean`, so a conjecture whose binding is a union is refused at the BINDING with the missing generator named (**TRULIC3008**), one step before the match. A pattern form neither tier reads — a comparison predicate, or a negative literal, which parses as a unary expression rather than a literal — is `Unverified` with the form named. A subject no arm takes is `Unverified` too, and it is not a defect: the emitted program throws there, and the defect set is closed (§3.11). It still reads neither a decision table nor a lambda, so a `conjecture` holding one of those declines with the same code the proof tier uses.
+The day-one SMT tier covers linear arithmetic over `Integer`, booleans, equality and ordering, member access (as uninterpreted projections), and conditional expressions. A returning guard clause uses the rest of its block as the false branch, so `if (c) { return a; } return b;` encodes like `if (c) { return a; } else { return b; }`. Function calls are inlined for visible in-module functions, in a `check` clause and a decision-table guard or `let` as well as in a body: the callee gets a fresh lexical frame, its arguments and its return answer to their declared slots, and its own `check` clauses are assumed as facts under the path that reaches the call. A callee whose body this module cannot see — imported, or reached through an extern — is refused because its body is opaque under the encoding, and so is a recursive callee, which is a finite unfolding with no fixed point this tier builds. The exact whole-number division `rounded Floor to 0` states over (§6.9.3) encodes in these positions too, on the same shape and sort test the proof tier applies; every other rounding mode refuses. It reads a `match`: the subject is encoded once, the arms fold into a conditional chain in source order, a literal arm compares against the subject, a wildcard or a variant arm matches, a payload binding reads an uninterpreted accessor, and a `when` guard conjoins to its arm. A union subject keeps its uninterpreted sort — a wider reading is not a wider equality (§3.7.5) — and gains two facts the tier asserts about it: it is one of the union's variants, and it is not two of them. Seven forms the tier does not state are `Refused` with the form named: a nested pattern, a payload slot that is itself a pattern, a block-bodied arm, arms naming two unions, arms that do not close the subject's domain, a match over a rejecting call (the handling form, §4.2), whose subject is an outcome this tier has no sort for, and a union whose effective variant list the binder cannot pin. `RefusalCause.UnencodedMatchExpression` in `src/Trulic.Verification/SmtEncodingPolicy.trulic` carries the same list, and the refusal census counts what the corpus reaches of it. It does **not** read a decision table or a lambda anywhere a claim reaches: a `proof` whose row, `where` clause or inlined body holds one of those is `Unverified` with **TRULIC3007**, whatever the expression is made of. The sampler's interpreter reads the `match` too, so a claim holding one gets the same answer from both tiers. It reads two pattern forms — a literal and the wildcard — with a `when` guard evaluated after the pattern, and an arm body that is an expression or a block. A guard and a body read the subject by the name its declaration gave it. The one arm-local binding of the subject is the handling form's success binding (§4.2), and neither tier reads that form: the solver refuses it as above, and the interpreter, which reads a rejection as a rejected sample, is `Unverified` with the form named (`RefusalCensusTests.AProofOverTheHandlingForm_RefusesWithTheFormNamed`, `ConjectureSamplerMatchTests.AMatchOverARejectingCall_NamesTheForm`). Neither tier reads a binding arm as a variant arm. It does **not** read a variant pattern, and it does not need to: it draws `Integer`, `Int32`, `Int64`, `Decimal` and `Boolean`, so a conjecture whose binding is a union is refused at the BINDING with the missing generator named (**TRULIC3008**), one step before the match. A pattern form neither tier reads — a comparison predicate, or a negative literal, which parses as a unary expression rather than a literal — is `Unverified` with the form named. A subject no arm takes is `Unverified` too, and it is not a defect: the emitted program throws there, and the defect set is closed (§3.11). It still reads neither a decision table nor a lambda, so a `conjecture` holding one of those declines with the same code the proof tier uses.
 
 An inlined callee's `check` preconditions are assumed **under the condition that reaches the call**. A `check` is a fact about the arguments the callee accepts, so it holds wherever the callee's value is used and says nothing about a path the call does not lie on. The tier writes that condition — the *guard* — as it descends, and assumes `guard ⇒ check`:
 
