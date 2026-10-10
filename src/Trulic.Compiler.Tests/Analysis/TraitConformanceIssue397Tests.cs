@@ -1050,4 +1050,51 @@ public class TraitConformanceIssue397Tests
         var d = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
         Assert.Equal(line, d.Location.Line);
     }
+
+    // The success binding takes the callee's success type as it is bound in
+    // the callee's module: a consumer that does not import the trait, or
+    // declares a shape of the same name, still compares a trait.
+    private const string TraitReturningLibrary = """
+        module Test.Found
+        trait Auditable {
+          Recorded: Integer
+        }
+        shape Log : Auditable {
+          Recorded: Integer
+        }
+        error Fault {
+          Bad
+        }
+        pure Find(n: Integer): Auditable
+          rejects Fault
+          check n > 0 rejects Fault.Bad
+        {
+          return Log { Recorded: n };
+        }
+        """;
+
+    [Theory]
+    [InlineData("", 9)]
+    [InlineData("shape Auditable {\n  Recorded: Integer\n}\n", 12)]
+    public void EqualityOnATraitTypedSuccessBinding_OfAnUnimportedTrait_ProducesTRULIC2079(string local, int line)
+    {
+        var consumer = $$"""
+            module Test.App
+
+            import Test.Found { Find }
+
+            {{local}}
+            pure F(n: Integer): Boolean {
+              return match Find(n) {
+                Bad => false
+                v => v == v
+              };
+            }
+            """;
+        var diagnostics = SemanticAnalyzer.Analyze(
+            [TrulicParser.Parse(TraitReturningLibrary), TrulicParser.Parse(consumer)]).Diagnostics;
+
+        var d = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+        Assert.Equal(line, d.Location.Line);
+    }
 }

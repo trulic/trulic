@@ -261,9 +261,10 @@ public static class TraitEqualityAnalyzer
                 foreach (var arm in match.Arms)
                 {
                     var armScope = new Dictionary<string, string>(scope, System.StringComparer.Ordinal);
-                    BindArmPattern(arm.Pattern, variants, armScope, handling);
+                    BindArmPattern(arm.Pattern, variants, armScope, handling,
+                        handling is null ? null : type => BoundTypeName(type, analysis));
                     if (RejectionSites.ValueBinding(handling, arm.Pattern) is { } value)
-                        armScope[value.Name] = handling!.Success.Name;
+                        armScope[value.Name] = BoundTypeName(handling!.Success, analysis);
                     Walk(arm.Guard, armScope, table, diagnostics, analysis);
                     Walk(arm.Body, armScope, table, diagnostics, analysis);
                 }
@@ -328,10 +329,13 @@ public static class TraitEqualityAnalyzer
     /// patterns (<c>Holds(x)</c>) map arguments to variant fields by position;
     /// named-record patterns (<c>E.V { Field: x }</c>) map by field name.
     /// </summary>
+    /// <param name="typeName">How a payload field's declared type is named in
+    /// the scope; by default its written name.</param>
     private static void BindArmPattern(
         AstNode pattern, IReadOnlyList<UnionVariant>? variants, Dictionary<string, string> armScope,
-        RejectionHandling? handling = null)
+        RejectionHandling? handling = null, System.Func<TypeRef, string>? typeName = null)
     {
+        typeName ??= type => type.Name;
         foreach (var name in Binding.ExpressionTypes.ArmBoundNames(pattern, handling))
             armScope.Remove(name);
 
@@ -350,14 +354,14 @@ public static class TraitEqualityAnalyzer
             case CallExpr call:
                 for (var i = 0; i < call.Arguments.Count && i < variant.Fields.Count; i++)
                     if (call.Arguments[i] is IdentifierExpr id && id.Name != "_")
-                        armScope[id.Name] = variant.Fields[i].Type.Name;
+                        armScope[id.Name] = typeName(variant.Fields[i].Type);
                 break;
             case ConstructExpr ctor:
                 foreach (var assignment in ctor.Assignments)
                     if (assignment is FieldAssignment { Value: IdentifierExpr id } fa
                         && id.Name != "_" && fa.Path.Count > 0
                         && variant.Fields.FirstOrDefault(f => f.Name == fa.Path[0]) is { } field)
-                        armScope[id.Name] = field.Type.Name;
+                        armScope[id.Name] = typeName(field.Type);
                 break;
         }
     }
@@ -457,8 +461,29 @@ public static class TraitEqualityAnalyzer
         var typeName = ResolveTypeName(node, scope, table);
         if (typeName is null)
             return null;
+        if (typeName.StartsWith(BoundTraitPrefix, System.StringComparison.Ordinal))
+            return typeName[BoundTraitPrefix.Length..];
         return table.ResolveType(typeName)?.Declaration is TraitDecl ? typeName : null;
     }
+
+    /// <summary>
+    /// Marks a scope entry whose type the module's analysis bound to a trait,
+    /// in the module that wrote the type. A type name holds no space, so the
+    /// mark cannot be a declared name, and this module's table, which may not
+    /// see the trait or may name a different type by it, is not asked.
+    /// </summary>
+    private const string BoundTraitPrefix = "trait ";
+
+    /// <summary>
+    /// The scope name of a type the handling form reads from another
+    /// declaration (the callee's success type, an error union's payload
+    /// field): marked when the analysis binds it to a trait, else as written.
+    /// </summary>
+    private static string BoundTypeName(TypeRef type, ModuleAnalysis? analysis) =>
+        analysis?.BindType(type) is { } bound
+        && analysis.ResolvedDeclarationOf(bound)?.Declaration is TraitDecl trait
+            ? BoundTraitPrefix + trait.Name
+            : type.Name;
 
     private static string? ResolveTypeName(AstNode node, Dictionary<string, string> scope, SymbolTable table)
     {
