@@ -154,6 +154,22 @@ public static class ScalarEqualityAnalyzer
         // a body site carries its own, and a lowered row carries its subject.
         var (left, right) = ExpressionTypes.OperandBaseTypes(
             node, scope, site.Types, site.BoundTypes, analysis, site.Binders);
+        // A whole-number payload the element's host type cannot hold is
+        // refused before any other reading (#1160): the payload is converted
+        // to the element, where a bare `b == 300` compares two values.
+        if (ExpressionTypes.OptionPayloadConstant(node, scope, site, analysis) is { } payload
+            && TransitionAnalyzer.LiteralOutsideHostRange(
+                payload.ElementBase, payload.Payload, out var range))
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.OptionPayloadOutsideElementRange,
+                $"`Some({Spelling(payload.Payload)})` is compared with an `Option` whose element "
+                + $"is `{payload.ElementBase}`, which holds {range}, so the payload cannot fill "
+                + "it. Write a payload in that range.",
+                DiagnosticSeverity.Error,
+                node.Location));
+            return;
+        }
         var leftDeclared = ExpressionTypes.TypeNameOf(node.Left, scope, analysis);
         var rightDeclared = ExpressionTypes.TypeNameOf(node.Right, scope, analysis);
         if (checkAliasOwner)
@@ -162,6 +178,15 @@ public static class ScalarEqualityAnalyzer
             left, right, node.Operator, node.Location,
             leftDeclared, rightDeclared, analysis, diagnostics);
     }
+
+    /// <summary>The payload as written, sign included; the range reader
+    /// admits a literal or a signed literal only.</summary>
+    private static string Spelling(AstNode payload) => payload switch
+    {
+        UnaryExpr { Operand: LiteralExpr lit } u => u.Operator + lit.RawValue,
+        LiteralExpr lit => lit.RawValue,
+        _ => "…",
+    };
 
     private static void CheckPair(
         string? left,

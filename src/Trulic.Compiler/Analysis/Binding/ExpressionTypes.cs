@@ -1582,6 +1582,29 @@ internal static class ExpressionTypes
             ? (payload.Element, payload.ElementBase)
             : null;
 
+    /// <summary>
+    /// The numeric payload of a <c>Some(&lt;constant&gt;)</c> comparison
+    /// operand, with its sign, and the host-mapped base of the element it is
+    /// compared with (#1160): the node a range rule reads, where
+    /// <see cref="SpelledOptionPayloadElement"/> answers the alias rule. A
+    /// text payload has no range and is declined.
+    /// </summary>
+    internal static (AstNode Payload, string ElementBase)? OptionPayloadConstant(
+        BinaryExpr node,
+        IReadOnlyDictionary<string, string> scope,
+        SiteTypes site,
+        ModuleAnalysis analysis)
+    {
+        if (OptionPayloadLiteral(node, scope, site.Types, site.BoundTypes, analysis, site.Binders)
+                is not { } payload
+            || payload.Literal.Kind == LiteralKind.String)
+        {
+            return null;
+        }
+        var side = payload.OnLeft ? node.Left : node.Right;
+        return side is SomeExpr some ? (some.Value, payload.ElementBase) : null;
+    }
+
     private static OptionPayload? OptionPayloadLiteral(
         BinaryExpr node,
         IReadOnlyDictionary<string, string> scope,

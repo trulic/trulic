@@ -2099,8 +2099,13 @@ public static class TransitionAnalyzer
     /// from its own magnitude rather than the target's, tracked as #676.
     /// Refusing it would be a false positive on a representable value.
     /// </para>
+    /// <para>
+    /// Also the range reader of a <c>Some(&lt;constant&gt;)</c> comparison
+    /// payload (<see cref="ScalarEqualityAnalyzer"/>, #1160), so a pattern and
+    /// a payload bound the same literal the same way.
+    /// </para>
     /// </summary>
-    private static bool LiteralOutsideHostRange(string terminal, AstNode pattern, out string range)
+    internal static bool LiteralOutsideHostRange(string terminal, AstNode pattern, out string range)
     {
         range = string.Empty;
         var described = string.Empty;

@@ -307,7 +307,11 @@ public class OptionPayloadLiteralE2ETests
     /// element is the element against the literal's own base, exactly as
     /// <c>count == 1.5</c> over an <c>Integer</c> is. One analyzer, both
     /// spellings, in a body comparison and in a row expectation; the pair
-    /// that is accepted stays silent.
+    /// that is accepted stays silent. A whole number the element's host
+    /// type cannot hold, <c>Some(300)</c> over an <c>Option&lt;Byte&gt;</c>,
+    /// is refused too: the payload is converted to the element, where the
+    /// bare <c>b == 300</c> compares two values. The exact bounds are
+    /// accepted (#1160).
     /// </summary>
     [Theory]
     [InlineData("body", "Integer", "1.5", DiagnosticCodes.MismatchedScalarEquality)]
@@ -316,6 +320,15 @@ public class OptionPayloadLiteralE2ETests
     [InlineData("body", "Duration", "\"180.00:00:00\"", null)]
     [InlineData("row", "Integer", "1.5", DiagnosticCodes.MismatchedScalarEquality)]
     [InlineData("row", "Decimal", "1.5", null)]
+    [InlineData("body", "Byte", "300", DiagnosticCodes.OptionPayloadOutsideElementRange)]
+    [InlineData("body", "Byte", "-1", DiagnosticCodes.OptionPayloadOutsideElementRange)]
+    [InlineData("body", "Byte", "0x100", DiagnosticCodes.OptionPayloadOutsideElementRange)]
+    [InlineData("body", "Byte", "255", null)]
+    [InlineData("body", "Int32", "3000000000", DiagnosticCodes.OptionPayloadOutsideElementRange)]
+    [InlineData("body", "Int32", "-2147483648", null)]
+    [InlineData("body", "Integer", "9223372036854775808", DiagnosticCodes.OptionPayloadOutsideElementRange)]
+    [InlineData("row", "Byte", "300", DiagnosticCodes.OptionPayloadOutsideElementRange)]
+    [InlineData("row", "Int32", "3000000000", DiagnosticCodes.OptionPayloadOutsideElementRange)]
     public void APayloadThatDoesNotSpellTheElement_IsRefusedLikeABareLiteral(
         string position, string element, string payload, string? code)
     {
