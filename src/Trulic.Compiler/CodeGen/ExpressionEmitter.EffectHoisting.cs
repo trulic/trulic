@@ -118,16 +118,18 @@ public static partial class ExpressionEmitter
             if (!conditional)
             {
                 Hoist(sb, child, indent, resultReturnType, resultErrorType, rejectingFunctions,
-                    ref tempCounter, exempt, registered, matchSubjectPosition: node is MatchExpr);
+                    ref tempCounter, exempt, registered, matchSubjectPosition: node is MatchExpr { Handling: not null });
             }
         }
 
         if (node is not CallExpr call || ReferenceEquals(node, exempt))
             return;
-        // A call that is the subject of a `match` and rejects on any
-        // channel is the handling form (language reference §4.2): its
-        // arms read the Result, so it is not propagated, whether or not
-        // it also emits. An emitting-only subject has no handling form.
+        // A call that is the subject of a handling-form `match` (language
+        // reference §4.2) is read by its arms as the Result, so it is not
+        // propagated. A match the rewriter did not read as the handling form,
+        // such as one over a callee that both rejects and emits, handles no
+        // rejection: its subject propagates and unwraps like any other call,
+        // as the rejection call graph (RejectionSites.Unhandled) counts it.
         if (matchSubjectPosition && RejectsOnAnyChannel(call, rejectingFunctions))
             return;
         var rejects = IsSameTypeRejectingCall(call, resultErrorType, rejectingFunctions)

@@ -42,7 +42,10 @@ internal static class RejectionSites
 
     /// <summary>
     /// Yields every <see cref="CallExpr"/> that is the direct subject of a
-    /// <c>match</c> — these are explicitly handled. Yields the call node itself
+    /// <c>match</c> read as the handling form (<see cref="MatchExpr.Handling"/>
+    /// set) — these are explicitly handled. A match over a call the handling
+    /// form excludes, such as a callee that both rejects and emits, handles
+    /// nothing, so its call stays a rejecting site. Yields the call node itself
     /// (not its name), so the caller keys handled state on site identity, and
     /// regardless of whether the subject was written bare (<c>Parse(x)</c>) or
     /// qualified (<c>E1.Parse(x)</c>). The traversal recurses through the shared
@@ -51,7 +54,7 @@ internal static class RejectionSites
     /// </summary>
     public static IEnumerable<CallExpr> FindMatchSubjectCallSites(AstNode node)
     {
-        if (node is MatchExpr { Subject: CallExpr subjectCall })
+        if (node is MatchExpr { Subject: CallExpr subjectCall, Handling: not null })
             yield return subjectCall;
         foreach (var child in AstWalk.Children(node))
             foreach (var site in FindMatchSubjectCallSites(child))
@@ -62,7 +65,7 @@ internal static class RejectionSites
     /// The rejecting sites under <paramref name="root"/> that no <c>match</c>
     /// handles: every resolvable call (<see cref="FindCallSites"/>) and every
     /// rejecting civil conversion in <paramref name="conversions"/>, less the
-    /// direct subjects of a <c>match</c>. The rejection call graph
+    /// direct subjects of a handling-form <c>match</c>. The rejection call graph
     /// (<see cref="TypeChecker"/>) and the coverage obligations
     /// (<see cref="ContractValidator"/>) both read this one collector.
     /// </summary>

@@ -50,6 +50,48 @@ public class RejectionSiteAgreementTests
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.ProjectionRejectionWithoutContract);
     }
 
+    /// <summary>
+    /// A match over a callee that both rejects and emits is not the handling
+    /// form (language reference §4.2), so its arms handle no rejection: the
+    /// call is an unhandled rejecting site, and a caller with no
+    /// <c>rejects</c> contract is TRULIC2027.
+    /// </summary>
+    [Fact]
+    public void AMatchOverARejectingAndEmittingCall_HandlesNoRejection()
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module Agree
+
+            error MathError {
+              Bad(Why: String)
+            }
+
+            union Ping {
+              Pinged(N: Integer)
+            }
+
+            pure Both(n: Integer): Integer
+              rejects MathError
+            {
+              emit Ping.Pinged { N: n };
+              if (n < 0) {
+                reject MathError.Bad("negative");
+              }
+              return n * 2;
+            }
+
+            pure Host(n: Integer): Integer {
+              return match Both(n) {
+                4 => 1
+                _ => 0
+              };
+            }
+            """)]).Diagnostics;
+
+        var unhandled = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UnhandledRejection);
+        Assert.Equal(21, unhandled.Location.Line);
+    }
+
     private static string Source(string spelling, string host, bool handled)
     {
         var call = spelling == "conversion" ? "local.at(zone)" : "Moment(local, zone)";

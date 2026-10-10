@@ -624,6 +624,13 @@ public class TypeCheckerTests
             && d.Message.Contains("PaymentError"));
     }
 
+    /// <summary>The handling form the rewriter records on a match over a
+    /// rejecting call (language reference §4.2). A hand-built tree skips the
+    /// rewriter, so a test that means the handling form says so; the checker
+    /// reads only that it is set.</summary>
+    private static readonly RejectionHandling HandlingForm =
+        new(TypeRef.Simple("String"), TypeRef.Simple("Error"), null, []);
+
     [Fact]
     public void Function_CallsRejecter_InMatchSubject_NoErrors()
     {
@@ -660,7 +667,7 @@ public class TypeCheckerTests
                                 new LiteralExpr(LiteralKind.String, "ok", Loc),
                                 Loc)
                         ],
-                        Loc),
+                        Loc) { Handling = HandlingForm },
                     Loc)
             ], null, Loc),
             null, [], Loc);
@@ -791,7 +798,7 @@ public class TypeCheckerTests
                                     null,
                                     new LiteralExpr(LiteralKind.String, "", Loc),
                                     Loc)],
-                                Loc),
+                                Loc) { Handling = HandlingForm },
                             Loc)],
                         Loc),
                     Loc)
@@ -839,7 +846,7 @@ public class TypeCheckerTests
                             null,
                             new LiteralExpr(LiteralKind.String, "ok", Loc),
                             Loc)],
-                        Loc),
+                        Loc) { Handling = HandlingForm },
                     Loc),
                 new LetStatement("unhandled", null,
                     new CallExpr(
@@ -895,7 +902,7 @@ public class TypeCheckerTests
                             null,
                             new LiteralExpr(LiteralKind.String, "ok", Loc),
                             Loc)],
-                        Loc),
+                        Loc) { Handling = HandlingForm },
                     Loc),
                 new LetStatement("unhandled", null,
                     new CallExpr(

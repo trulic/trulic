@@ -35,7 +35,11 @@ public class ProjectionRejectionTests
         var module = TrulicParser.Parse(source);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        return new ContractValidator(symbols).Validate(module).ToList();
+        // The validator reads the rewritten program, as SemanticAnalyzer
+        // hands it over: a match over a rejecting call handles it only once
+        // the rewriter has recorded the handling form.
+        var rewritten = UfcsRewriter.RewriteModule(module, symbols);
+        return new ContractValidator(symbols).Validate(rewritten).ToList();
     }
 
     // ---- No contract: reject-capable operations are refused -----------------

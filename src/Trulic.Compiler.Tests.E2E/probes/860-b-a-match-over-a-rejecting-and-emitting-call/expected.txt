@@ -1,2 +1,2 @@
-status: invariant-violation CS0029
-issue: #860
+status: clean
+issue: #694

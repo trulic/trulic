@@ -3847,7 +3847,9 @@ the value and match it in the arm body, as `v => match v { Some(x) => … None =
 host, and runs the emitted program.
 
 Three subjects are not the handling form. A callee that both rejects and emits
-has an outcome no arm can name
+has an outcome no arm can name, so a `match` over its call handles no
+rejection: the call propagates like any other, under the caller's `rejects`
+contract or as **`TRULIC2027`** without one, and the arms read the success value
 (`probes/860-b-a-match-over-a-rejecting-and-emitting-call`). A `let` bound from
 a rejecting call propagates at the `let` (§4.3), so a `match` over the name sees
 the success value only. A nested `it(args)` in a `verify` row is lowered after
