@@ -1013,10 +1013,10 @@ is. The element is the one the operand declares, through an alias over the
 `Option`; an element that is an alias takes the alias, as a constant takes the
 other operand's type (§3.3), unless the alias carries a `check`: then the
 payload is refused as `a == 0` over an `Adult` is (`TRULIC2094`), because it
-has not passed that check. A whole-number payload the element's host type
-cannot hold, `o == Some(300)` over an `Option<Byte>`, is refused
-(`TRULIC2143`), because the payload is converted to the element, where the
-bare `b == 300` converts nothing and compares two values. A `Some(0)` in a
+has not passed that check. A payload the element's host type cannot hold,
+`o == Some(300)` over an `Option<Byte>`, is refused (`TRULIC2143`) and
+nothing else is said of it, because the payload is converted to the element,
+where the bare `b == 300` converts nothing and compares two values. A `Some(0)` in a
 slot, a row input or a row expectation, takes the alias the slot declares.
 
 The rule answers only where both sides ARE a governed built-in scalar. An

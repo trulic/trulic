@@ -1589,7 +1589,7 @@ internal static class ExpressionTypes
     /// <see cref="SpelledOptionPayloadElement"/> answers the alias rule. A
     /// text payload has no range and is declined.
     /// </summary>
-    internal static (AstNode Payload, string ElementBase)? OptionPayloadConstant(
+    internal static (AstNode Payload, string Element, string ElementBase)? OptionPayloadConstant(
         BinaryExpr node,
         IReadOnlyDictionary<string, string> scope,
         SiteTypes site,
@@ -1602,7 +1602,9 @@ internal static class ExpressionTypes
             return null;
         }
         var side = payload.OnLeft ? node.Left : node.Right;
-        return side is SomeExpr some ? (some.Value, payload.ElementBase) : null;
+        return side is SomeExpr some
+            ? (some.Value, payload.Element.Type.Name, payload.ElementBase)
+            : null;
     }
 
     private static OptionPayload? OptionPayloadLiteral(

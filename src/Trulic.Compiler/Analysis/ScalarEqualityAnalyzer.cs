@@ -154,18 +154,19 @@ public static class ScalarEqualityAnalyzer
         // a body site carries its own, and a lowered row carries its subject.
         var (left, right) = ExpressionTypes.OperandBaseTypes(
             node, scope, site.Types, site.BoundTypes, analysis, site.Binders);
-        // A whole-number payload the element's host type cannot hold is
-        // refused before any other reading (#1160): the payload is converted
-        // to the element, where a bare `b == 300` compares two values.
-        if (ExpressionTypes.OptionPayloadConstant(node, scope, site, analysis) is { } payload
-            && TransitionAnalyzer.LiteralOutsideHostRange(
-                payload.ElementBase, payload.Payload, out var range))
+        // A payload the element's host type cannot hold is refused before
+        // any other reading (#1160): the payload is converted to the element,
+        // where a bare `b == 300` compares two values.
+        if (OptionPayloadOutsideElementRange(node, scope, site, analysis) is { } outside)
         {
+            var element = string.Equals(outside.Element, outside.ElementBase, System.StringComparison.Ordinal)
+                ? $"a `{outside.Element}` holds {outside.Range}"
+                : $"a `{outside.Element}` is a `{outside.ElementBase}`, which holds {outside.Range}";
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.OptionPayloadOutsideElementRange,
-                $"`Some({Spelling(payload.Payload)})` is compared with an `Option` whose element "
-                + $"is `{payload.ElementBase}`, which holds {range}, so the payload cannot fill "
-                + "it. Write a payload in that range.",
+                $"`Some({Spelling(outside.Payload)})` is compared with an "
+                + $"`Option<{outside.Element}>`, and {element}, so the payload cannot fill it. "
+                + "Write a payload in that range.",
                 DiagnosticSeverity.Error,
                 node.Location));
             return;
@@ -178,6 +179,25 @@ public static class ScalarEqualityAnalyzer
             left, right, node.Operator, node.Location,
             leftDeclared, rightDeclared, analysis, diagnostics);
     }
+
+    /// <summary>
+    /// The <c>Some(&lt;constant&gt;)</c> payload of <paramref name="node"/>
+    /// that the compared element's host type cannot hold, with the element,
+    /// its base and the range it holds (#1160); <c>null</c> where there is no
+    /// such payload or it fits. The alias rule declines a payload this names,
+    /// so a site reports the one refusal: the payload cannot be built at all.
+    /// </summary>
+    internal static (AstNode Payload, string Element, string ElementBase, string Range)?
+        OptionPayloadOutsideElementRange(
+            BinaryExpr node,
+            IReadOnlyDictionary<string, string> scope,
+            ExpressionTypes.SiteTypes site,
+            ModuleAnalysis analysis) =>
+        ExpressionTypes.OptionPayloadConstant(node, scope, site, analysis) is { } payload
+        && TransitionAnalyzer.LiteralOutsideHostRange(
+            payload.ElementBase, payload.Payload, out var range)
+            ? (payload.Payload, payload.Element, payload.ElementBase, range)
+            : null;
 
     /// <summary>The payload as written, sign included; the range reader
     /// admits a literal or a signed literal only.</summary>

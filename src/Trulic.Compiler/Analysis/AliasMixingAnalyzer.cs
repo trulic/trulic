@@ -110,6 +110,8 @@ public static class AliasMixingAnalyzer
         // takes the alias as a constant takes the other operand's type below.
         if (ExpressionTypes.SpelledOptionPayloadElement(comparison, scope, site, analysis) is { } payload
             && analysis.CollectInheritedChecks(payload.Element.Type.Name).Count > 0
+            && ScalarEqualityAnalyzer.OptionPayloadOutsideElementRange(
+                comparison, scope, site, analysis) is null
             && JudgeComparison(
                 comparison, payload.Element.Type.Name, payload.ElementBase, inside: false,
                 analysis, diagnostics))

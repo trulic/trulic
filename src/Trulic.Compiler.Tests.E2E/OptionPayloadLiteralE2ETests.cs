@@ -311,7 +311,8 @@ public class OptionPayloadLiteralE2ETests
     /// type cannot hold, <c>Some(300)</c> over an <c>Option&lt;Byte&gt;</c>,
     /// is refused too: the payload is converted to the element, where the
     /// bare <c>b == 300</c> compares two values. The exact bounds are
-    /// accepted (#1160).
+    /// accepted (#1160). A fractional payload past <c>Decimal</c> is the
+    /// same crossing.
     /// </summary>
     [Theory]
     [InlineData("body", "Integer", "1.5", DiagnosticCodes.MismatchedScalarEquality)]
@@ -327,6 +328,7 @@ public class OptionPayloadLiteralE2ETests
     [InlineData("body", "Int32", "3000000000", DiagnosticCodes.OptionPayloadOutsideElementRange)]
     [InlineData("body", "Int32", "-2147483648", null)]
     [InlineData("body", "Integer", "9223372036854775808", DiagnosticCodes.OptionPayloadOutsideElementRange)]
+    [InlineData("body", "Decimal", "79228162514264337593543950336.0", DiagnosticCodes.OptionPayloadOutsideElementRange)]
     [InlineData("row", "Byte", "300", DiagnosticCodes.OptionPayloadOutsideElementRange)]
     [InlineData("row", "Int32", "3000000000", DiagnosticCodes.OptionPayloadOutsideElementRange)]
     public void APayloadThatDoesNotSpellTheElement_IsRefusedLikeABareLiteral(
@@ -393,6 +395,35 @@ public class OptionPayloadLiteralE2ETests
             .ToList();
 
         Assert.Equal([], errors);
+    }
+
+    /// <summary>A payload a constrained alias element cannot hold is refused
+    /// for its range alone, in a body and in a row: it cannot be built, so
+    /// the alias rule has nothing to judge (#1160).</summary>
+    [Theory]
+    [InlineData("return o == Some(300);", "")]
+    [InlineData("return o;", "verify \"wide\" { (None) == Some(300) }")]
+    public void APayloadAConstrainedAliasElementCannotHold_IsRefusedOnce(string body, string row)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Test.OptionAliasRange
+
+            type Flag: Byte
+              check value <= 1 rejects NotAFlag
+
+            pure Wide(o: Option<Flag>): Option<Flag>
+              verify "none" { (None) == None }
+              {{row}}
+            {
+              {{body}}
+            }
+            """);
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => d.Code)
+            .ToList();
+
+        Assert.Equal([DiagnosticCodes.OptionPayloadOutsideElementRange], errors);
     }
 
     /// <summary>A payload that does not spell an alias element is the
