@@ -639,6 +639,10 @@ public class RejectingCallHandlingFormE2ETests
             "TRULIC2100", "'TYPO'", 1, IsError: true, ["TRULIC2077", "TRULIC2100"]),
         new("variant-of-an-unrelated-union", "K1 => fallback\nK2 => fallback\nRed => OTHER",
             "TRULIC2098", "'Color'", 3, IsError: true, ["TRULIC2098"], ColorUnion),
+        new("some-arm-over-a-plain-value", "K1 => fallback\nK2 => fallback\nSome(x) => fallback\n_ => OTHER",
+            "TRULIC2100", "'Some(x)'", 3, IsError: true, ["TRULIC2100"]),
+        new("none-arm-over-a-plain-value", "K1 => fallback\nK2 => fallback\nNone => fallback\n_ => OTHER",
+            "TRULIC2100", "'None'", 3, IsError: true, ["TRULIC2100"]),
     ];
 
     public static TheoryData<string, string, string> RefusalCells()
@@ -703,6 +707,65 @@ public class RejectingCallHandlingFormE2ETests
         var line = 1 + app.Take(index).Count(c => c == '\n');
         var column = index - app.LastIndexOf('\n', index);
         return new SourceLocation(line, column);
+    }
+
+    /// <summary>
+    /// Over a callee whose success type is an <c>Option</c>, a <c>Some</c> or
+    /// <c>None</c> arm names a variant of the success type, not a kind, so it
+    /// is TRULIC2098 at the pattern: the arm would test the error union. The
+    /// value is matched by binding it and matching it in the arm body.
+    /// </summary>
+    [Theory]
+    [InlineData("Some(x) => x", "'Some(x)'")]
+    [InlineData("None => 0", "'None'")]
+    public void ASomeOrNoneArm_OverAnOptionSuccess_IsRefusedAtThePattern(string arm, string names)
+    {
+        var app = $$"""
+            module Hf.Opt
+
+            /// A failure.
+            error MathError {
+              DivideByZero
+            }
+
+            /// Wraps a nonzero number.
+            pure RiskyOpt(n: Integer): Option<Integer>
+              rejects MathError
+              check n != 0 rejects MathError.DivideByZero
+              verify "wraps a nonzero number" {
+                (4) == Some(4)
+                (0) rejects MathError.DivideByZero
+              }
+            {
+              return Some(n);
+            }
+
+            /// The host.
+            pure Host(n: Integer): Integer
+              verify "answers" {
+                (4) == 4
+                (0) == -1
+              }
+            {
+              return match RiskyOpt(n) {
+                DivideByZero => -1
+                {{arm}}
+                _ => 7
+              };
+            }
+            """;
+        var reported = SemanticAnalyzer.Analyze([TrulicParser.Parse(app)]).Diagnostics
+            .Where(d => d.Code.StartsWith("TRULIC20", StringComparison.Ordinal)
+                        || d.Code.StartsWith("TRULIC21", StringComparison.Ordinal))
+            .ToList();
+        var diagnostic = Assert.Single(reported);
+        Assert.Equal("TRULIC2098", diagnostic.Code);
+        Assert.Contains(names, diagnostic.Message, StringComparison.Ordinal);
+        Assert.EndsWith("bind the value and match it in the arm body", diagnostic.Message, StringComparison.Ordinal);
+        var index = app.IndexOf(arm, StringComparison.Ordinal);
+        Assert.Equal(
+            new SourceLocation(1 + app.Take(index).Count(c => c == '\n'), index - app.LastIndexOf('\n', index)),
+            diagnostic.Location);
     }
 
     /// <summary>
