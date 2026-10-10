@@ -11,6 +11,12 @@ namespace Trulic.Compiler.Analysis;
 /// callee name.</summary>
 internal readonly record struct RejectionCallSite(CallExpr Call, string? Qualifier, string Name);
 
+/// <summary>The rejecting sites under a body that no <c>match</c> handles
+/// (<see cref="RejectionSites.Unhandled"/>).</summary>
+internal readonly record struct UnhandledSites(
+    IReadOnlyList<RejectionCallSite> Calls,
+    IReadOnlyList<(CallExpr Call, TemporalMembers.Member Member)> Conversions);
+
 /// <summary>
 /// The single owner of "which operations in this body can reject". Both the
 /// rejection call graph (<see cref="TypeChecker"/>, which turns the answer into
@@ -22,6 +28,8 @@ internal readonly record struct RejectionCallSite(CallExpr Call, string? Qualifi
 /// </summary>
 internal static class RejectionSites
 {
+    private static readonly IReadOnlyDictionary<CallExpr, TemporalMembers.Member> NoConversions =
+        new Dictionary<CallExpr, TemporalMembers.Member>();
 
     /// <summary>Every <c>reject</c> statement under a node, via the shared
     /// <see cref="AstWalk.Children"/> surface so a reject nested in any
@@ -51,6 +59,26 @@ internal static class RejectionSites
         foreach (var child in AstWalk.Children(node))
             foreach (var site in FindMatchSubjectCallSites(child))
                 yield return site;
+    }
+
+    /// <summary>
+    /// The rejecting sites under <paramref name="root"/> that no <c>match</c>
+    /// handles: every resolvable call (<see cref="FindCallSites"/>) and every
+    /// rejecting civil conversion in <paramref name="conversions"/>, less the
+    /// direct subjects of a <c>match</c>. The rejection call graph
+    /// (<see cref="TypeChecker"/>) and the coverage obligations
+    /// (<see cref="ContractValidator"/>) both read this one collector.
+    /// </summary>
+    public static UnhandledSites Unhandled(
+        AstNode? root, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
+    {
+        if (root is null) return new UnhandledSites([], []);
+        var handled = NewCallSiteSet();
+        foreach (var subject in FindMatchSubjectCallSites(root))
+            handled.Add(subject);
+        return new UnhandledSites(
+            FindCallSites(root).Where(site => !handled.Contains(site.Call)).ToList(),
+            TemporalRejectionSites.Under(root, conversions).Where(site => !handled.Contains(site.Call)).ToList());
     }
 
     /// <summary>
@@ -188,14 +216,8 @@ internal static class RejectionSites
         foreach (var _ in FindRejectStatements(root))
             return true;
 
-        var handled = NewCallSiteSet();
-        foreach (var subject in FindMatchSubjectCallSites(root))
-            handled.Add(subject);
-
-        foreach (var site in FindCallSites(root))
+        foreach (var site in Unhandled(root, NoConversions).Calls)
         {
-            if (handled.Contains(site.Call))
-                continue;
             var callee = resolveCallee(site.Qualifier, site.Name);
             if (callee is not null && ExternContracts.GetEffectiveRejects(callee) is not null)
                 return true;

@@ -644,13 +644,14 @@ public sealed class ContractValidator
 
     /// <summary>
     /// The rejections a civil conversion under <paramref name="root"/> can
-    /// produce — one per KIND per site, written against the union the
+    /// produce — one per KIND per site no <c>match</c> handles
+    /// (<see cref="RejectionSites.Unhandled"/>), written against the union the
     /// conversion declares, so the closed-set check and the obligation counter
     /// read them exactly as they read a written <c>reject</c>.
     /// </summary>
     private IEnumerable<RejectionUse> ConversionRejectionUses(AstNode? root)
     {
-        foreach (var (call, member) in TemporalRejectionSites.Under(root, _conversions))
+        foreach (var (call, member) in RejectionSites.Unhandled(root, _conversions).Conversions)
             foreach (var kind in TemporalMembers.RejectionKindsOf(member.Receiver, member.Name))
                 yield return new RejectionUse(kind, member.Rejects, call.Location);
     }
