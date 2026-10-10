@@ -3770,9 +3770,10 @@ The remedy is to **handle** the rejection rather than propagate it. A call whose
 result is the subject of a `match` raises no compatibility obligation. The two
 channels may then differ freely.
 
-**The handling form.** A `match` whose subject is a call that can reject matches
-the call's outcome, not only its success value. The call is a function that
-declares `rejects`, or a civil conversion that rejects, such as
+**The handling form.** A `match` whose subject is a call that can reject and
+does not emit matches the call's outcome, not only its success value. The call
+is a function that declares `rejects` and does not emit, or a civil conversion
+that rejects, such as
 `local.at(zone)` or `day.plus(span)`. Each arm is one of four kinds:
 
 - A **kind** of the callee's error union, bare (`DivideByZero`), qualified
@@ -3828,8 +3829,11 @@ pure PredecessorOr(n: Integer): Integer
 The match is exhaustive when every kind has an arm and the success value has an
 unguarded binding or `_`. A missing kind, or a missing success arm, is
 **`TRULIC2077`** (warning). A guarded arm does not close the match, so a
-guarded arm in a match that its unguarded arms do not close is **`TRULIC2097`**. An arm after the first
-unguarded binding is unreachable (**`TRULIC2049`**), as is an arm after `_`. A
+guarded arm in a match that its unguarded arms do not close is **`TRULIC2097`**. The first
+unguarded binding closes only the success value: an arm after it that can only
+match the success value (another binding, a literal or a comparison) is
+unreachable (**`TRULIC2049`**), and a kind arm after it stays reachable. Any arm
+after `_` is unreachable (**`TRULIC2049`**). A
 qualified or payload kind that the union does not declare is **`TRULIC2100`**. A
 bare name that names no kind is a binding, so two rules keep a misspelled kind
 from binding the success value in silence. A bare name that any visible union
@@ -3897,8 +3901,9 @@ in the `check` of a type alias, a shape, an entity or a transition arrow, which
 carries no channel, a callee rejecting on any channel or emitting. Bind the
 call in a function body and test its value there.
 
-A rejecting call that is the SUBJECT of a `match` is the handling form (§4.2)
-and is not propagated: its arms see the kinds and the success value.
+A rejecting call that does not emit and is the SUBJECT of a `match` is the
+handling form (§4.2) and is not propagated: its arms see the kinds and the
+success value.
 
 Equality on `String` is ordinal (§3.1.2); on `Decimal` it is value-based and
 scale-insignificant (§3.1.3).
@@ -4258,7 +4263,7 @@ pure DiscountTier(amount: Money): String {
 }
 ```
 
-**A bare name is a variant, not a binding.** Trulic has no binding pattern. A bare name at the top of an arm or a `table` cell names a variant of the subject's union. Over a subject whose type declares no variants — a built-in such as `Integer`, `String`, `Date`, `Option` or `List`, a shape, an entity, or an alias over one of them — no variant answers the name, so `TRULIC2100` (error, non-overridable) refuses it. In a `match` arm, write `_`, a literal or a comparison instead, and read the subject in a guard. In a `table` cell, write `_`, a literal or a comparison, and read the input in the row's result. A name that spells the subject's own type, such as `Box =>` over a `Box`, is refused with a message of its own: Trulic has no type pattern, so write `_`. A bare name in a payload position, as in `Circle(r)` or `Some(v)`, binds, unless the type of the position declares it as a variant (see **A bare name in a payload** below). There is one exception: over a call that can reject, a bare name that names no kind of the callee's error union binds the success value (the handling form, §4.2). Two rules keep the partition there: a bare name that any visible union declares as a variant is `TRULIC2098`, and a binding that the arm's guard and body never read is `TRULIC2100`. A `Some` or `None` arm there is `TRULIC2098` over an `Option` success type and `TRULIC2100` over any other. Two subjects are not judged: a subject the binder cannot type, which includes a `let` bound from a rejecting call (`probes/1109-a-bare-name-over-a-let-from-a-rejecting-call`), and a `Result` value, whose arms may name the rejection kinds.
+**A bare name is a variant, not a binding.** Trulic has no binding pattern. A bare name at the top of an arm or a `table` cell names a variant of the subject's union. Over a subject whose type declares no variants — a built-in such as `Integer`, `String`, `Date`, `Option` or `List`, a shape, an entity, or an alias over one of them — no variant answers the name, so `TRULIC2100` (error, non-overridable) refuses it. In a `match` arm, write `_`, a literal or a comparison instead, and read the subject in a guard. In a `table` cell, write `_`, a literal or a comparison, and read the input in the row's result. A name that spells the subject's own type, such as `Box =>` over a `Box`, is refused with a message of its own: Trulic has no type pattern, so write `_`. A bare name in a payload position, as in `Circle(r)` or `Some(v)`, binds, unless the type of the position declares it as a variant (see **A bare name in a payload** below). There is one exception: over a call that can reject and does not emit, a bare name that names no kind of the callee's error union binds the success value (the handling form, §4.2). Two rules keep the partition there: a bare name that any visible union declares as a variant is `TRULIC2098`, and a binding that the arm's guard and body never read is `TRULIC2100`. A `Some` or `None` arm there is `TRULIC2098` over an `Option` success type and `TRULIC2100` over any other. Two subjects are not judged: a subject the binder cannot type, which includes a `let` bound from a rejecting call (`probes/1109-a-bare-name-over-a-let-from-a-rejecting-call`), and a `Result` value, whose arms may name the rejection kinds.
 
 ```trulic ignore
 match n {                      // n: Integer
@@ -4589,7 +4594,7 @@ match s {                      // s: Shape
 
 This arm is equally dead, and codegen lowered the name verbatim, so the author saw only a raw host error over generated code they never wrote. It is refused with `TRULIC2100` (error, non-overridable), naming the pattern and the union it answers to: its own qualifier when it carries one, the subject's union when it is bare. The two codes **partition** the space of patterns the subject's union does not declare — a name some visible union declares is `TRULIC2098`, a name none declares is `TRULIC2100` — so exactly one fires per pattern and neither ever states an ownership claim that is not backed by a declaration.
 
-`TRULIC2100` also refuses a bare name over a subject whose type declares no variants at all, such as an `Integer`, a `String`, an `Option`, a shape or an alias over a primitive. There is no union to answer the name, and Trulic has no binding pattern, so the arm can never match (§4.7.6). Over a rejecting call, the handling form (§4.2), the rule judges a qualified or payload pattern against the callee's error union, and a bare name that names no kind binds the success value. The rule does not judge an alias construction, whose checks can reject, or a `Result` value, whose arms may name the rejection kinds. A member call that cannot reject, such as `xs.count(x => x > 0)`, is judged. The call form of a zero-argument member, such as `s.length()`, is judged as its parenless form (`probes/1105-a-bare-name-over-a-zero-argument-call-form`).
+`TRULIC2100` also refuses a bare name over a subject whose type declares no variants at all, such as an `Integer`, a `String`, an `Option`, a shape or an alias over a primitive. There is no union to answer the name, and Trulic has no binding pattern, so the arm can never match (§4.7.6). Over a call that rejects and does not emit, the handling form (§4.2), the rule judges a qualified or payload pattern against the callee's error union, and a bare name that names no kind binds the success value. The rule does not judge an alias construction, whose checks can reject, or a `Result` value, whose arms may name the rejection kinds. A member call that cannot reject, such as `xs.count(x => x > 0)`, is judged. The call form of a zero-argument member, such as `s.length()`, is judged as its parenless form (`probes/1105-a-bare-name-over-a-zero-argument-call-form`).
 
 Both fire only where the subject's union is **positively typed** — the analyzer never infers the subject's union from the arm names. An **alias over a union** does pin: the alias renames the union, so its subject admits exactly that union's variants, and the chain is walked to reach them (the same resolution the value rule below uses). The subject pins through the same propagation the totality rule above uses — a call result by the callee's declared return type, a `let` by its annotation or its initializer's type. Where it genuinely does not pin — an unresolved nested return type, an ambiguous callee, a callee whose return type name means a different declaration in the calling module (`probes/680-unpinned-subject-same-named-qualified-head`), or a `let` whose initializer is itself untypeable — the arm stays undiagnosed and the program reaches the host compiler with the same error the codes exist to replace; for `TRULIC2098` that gap has an extra cost, because the rule is a *gate* rather than a repair and the verification tier still types the bindings from the pattern's own qualifier.
 
