@@ -3355,4 +3355,34 @@ public class TaintAnalyzerTests
             """);
         Assert.Empty(diags);
     }
+
+    // The kind's payload is read in the error union the callee declares, in
+    // its module: the consumer imports only the callee, and in the second
+    // cell declares an untagged union of the same name.
+    [Theory]
+    [InlineData("", "Gone(why) => why")]
+    [InlineData("error Fault {\n  Gone(Why: String)\n}\n", "Test.Taint.Fault.Gone(why) => why")]
+    public void HandlingForm_KindPayloadBinding_TakesTheFieldsTags_OverAnUnimportedErrorUnion(
+        string local, string arm)
+    {
+        var consumer = $$"""
+            module Test.App
+
+            import Test.Taint { Count, Public }
+
+            {{local}}
+            pure Leak(n: Integer): @Public String
+            {
+              return match Count(n) {
+                {{arm}}
+                _ => "counted"
+              };
+            }
+            """;
+        var diags = SemanticAnalyzer.Analyze([TrulicParser.Parse(HandlingFormTaint), TrulicParser.Parse(consumer)])
+            .Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.TagDeclassificationViolation)
+            .ToList();
+        Assert.Single(diags);
+    }
 }

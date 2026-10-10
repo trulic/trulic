@@ -50,6 +50,7 @@ public static class TaintAnalyzer
         var diagnostics = new List<Diagnostic>();
         var ctx = new TaintContext(module, symbols, allModuleTables);
         var analysis = ModuleAnalysis.Build(module, allModules);
+        ctx.Analysis = analysis;
         foreach (var root in CodeRootEnumerator.Enumerate(module)
                      .Where(root => root.Kind == CodeRootKind.FunctionBody))
         foreach (var site in BoundSites.Collect(root, analysis, node => node is WithExpr))
@@ -156,6 +157,10 @@ public static class TaintAnalyzer
     private sealed class TaintContext
     {
         public Dictionary<(SourceLocation, SourceLocation?), (string ModuleName, string Name)> UpdateTargets { get; } = new();
+
+        /// <summary>The module's analysis, through which a handling form's
+        /// error union is read in the module that declares it.</summary>
+        public ModuleAnalysis? Analysis { get; set; }
         private readonly SymbolTable _symbols;
         private readonly Dictionary<string, TagDecl> _tagDecls = new();
         private readonly Dictionary<string, Dictionary<string, HashSet<string>>> _fieldTagsCache = new();
@@ -798,8 +803,10 @@ public static class TaintAnalyzer
                     new HashSet<string>(subject.Tags),
                     new HashSet<string>(subject.DirectTags),
                     handling.Success.Name);
-            else
-                BindTopPattern(arm.Pattern, subject.Tags, subject.DirectTags, handling.Errors.Name, ctx, scope);
+            else if (arm.Pattern is not IdentifierExpr)
+                BindVariantPattern(
+                    arm.Pattern, subject.Tags, handling.Errors.Name, ctx, scope,
+                    ctx.Analysis?.ErrorDomainOf(handling));
             return scope;
         }
         BindTopPattern(arm.Pattern, subject.Tags, subject.DirectTags, subject.TypeName, ctx, scope);
@@ -962,12 +969,16 @@ public static class TaintAnalyzer
     /// fields are resolved by the qualified pattern name, or (for a bare
     /// variant) through the subject's declared type.
     /// </summary>
+    /// <param name="errors">The error union of a handling form's kind arm,
+    /// read in the module that declares it; its variant's fields answer in
+    /// place of a lookup by name in this module.</param>
     private static void BindVariantPattern(
         AstNode pattern,
         HashSet<string> subjectTags,
         string? subjectType,
         TaintContext ctx,
-        LocalScope scope)
+        LocalScope scope,
+        VariantDomain? errors = null)
     {
         IReadOnlyList<string>? head = pattern switch
         {
@@ -981,13 +992,15 @@ public static class TaintAnalyzer
         var ownerParts = head is { Count: >= 3 } && head[head.Count - 2] == "Variants"
             ? head.Count - 2
             : head?.Count - 1;
-        var fields = head switch
-        {
-            { Count: >= 2 } => ctx.GetVariantFields(
-                string.Join(".", head.Take(ownerParts!.Value)), head[head.Count - 1]),
-            { Count: 1 } when subjectType is not null => ctx.GetVariantFields(subjectType, head[0]),
-            _ => null,
-        };
+        var fields = errors is not null && head is { Count: >= 1 }
+            ? errors.PayloadOf(head[head.Count - 1])
+            : head switch
+            {
+                { Count: >= 2 } => ctx.GetVariantFields(
+                    string.Join(".", head.Take(ownerParts!.Value)), head[head.Count - 1]),
+                { Count: 1 } when subjectType is not null => ctx.GetVariantFields(subjectType, head[0]),
+                _ => null,
+            };
 
         IEnumerable<(FieldDecl? Field, AstNode Pattern)> positions = pattern switch
         {
@@ -1003,6 +1016,9 @@ public static class TaintAnalyzer
             _ => Enumerable.Empty<(FieldDecl?, AstNode)>(),
         };
 
+        // A field's tag propagates as its declaring module says, as a shape
+        // field's does (GetFieldTags).
+        var tagContext = errors?.DeclaringModule is { } declaring ? ctx.ContextForModule(declaring) : ctx;
         foreach (var (field, subPattern) in positions)
         {
             var tags = subjectTags;
@@ -1012,7 +1028,7 @@ public static class TaintAnalyzer
                 fieldType = field.Type.Name;
                 foreach (var tag in field.Tags)
                 {
-                    if (!ctx.IsPropagating(tag.Name))
+                    if (!tagContext.IsPropagating(tag.Name))
                         continue;
                     if (ReferenceEquals(tags, subjectTags))
                         tags = new HashSet<string>(subjectTags);
