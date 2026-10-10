@@ -944,12 +944,18 @@ so `2147483647 + 1` at an `Integer` return gives 2147483648 where the host
 folded it at 32 bits before, and `(9223372036854775807 + 1) - 1` gives
 9223372036854775807 where the host overflowed on the way. The value of a `let` that states no type is an `Integer`,
 so constant arithmetic past 32 bits binds as one, and a constant past that
-width needs the annotation that holds it, `Decimal`.
+width needs the annotation that holds it, `Decimal`. An alias over a width is
+judged at that width: `2147483648` at a `Count` declared `Int32` is refused, and
+the refusal names both.
 A `Decimal` slot holds every whole number up to its own range. A list the
 binder types fills only a `List` slot of the same element: a `List<Integer>` at a
 `List<Int32>` slot, or the reverse, is `TRULIC2115`, because a list converts
 none of its elements; a list literal, a `List.Repeat`, a constant `map`
-callback and a `fold` seed take the slot's element instead.
+callback and a `fold` seed take the slot's element instead. A scalar fills no
+`List` slot and a list literal fills no scalar slot, so `xs.map(x => true)` at a
+`List<List<Integer>>` and `xs.map(x => [1])` at a `List<Integer>` are
+`TRULIC2115`; a `map` callback at a list element takes that element as its
+slot, so `xs.map(x => [1])` at a `List<List<Integer>>` runs.
 
 **An `Option` slot judges its payload one layer down (#1147).** An `Option` of
 a number fills an `Option` slot of another number at each position above. The

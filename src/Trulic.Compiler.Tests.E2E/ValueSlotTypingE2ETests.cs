@@ -653,6 +653,114 @@ public partial class ValueSlotTypingE2ETests
             at: (6, 10));
     }
 
+    /// <summary>An alias over a width is judged at that width: the slot is
+    /// bound by its own declaration, so <c>type Count: Int32</c> resolves
+    /// to the <c>Int32</c> range, at a return and at the element of an
+    /// aliased list. The host converted an in-range <c>int</c> into the
+    /// alias and refused the constant otherwise (CS0031, CS0266).</summary>
+    [Fact]
+    public void AWholeNumberConstantPastAnAliasedSlotsRange_IsRefused()
+    {
+        AssertRefused("""
+            module Test.Range
+            type Count: Int32
+            pure Past(): Count
+              verify "v" { () == 1 }
+            {
+              return 2147483648;
+            }
+            """,
+            DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
+            "`2147483648` cannot fill the `Count` slot required here: `Count` is an `Int32`, which holds "
+            + "-2147483648 to 2147483647. Write a value in that range, or widen the slot to an `Integer`, which holds it.",
+            at: (6, 10));
+        AssertRefused("""
+            module Test.Range
+            type Count: Int32
+            type Counts: List<Count>
+            pure Past(): Counts
+              verify "v" { () == [1] }
+            {
+              return [2147483648];
+            }
+            """,
+            DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
+            "`2147483648` cannot fill the `Count` slot required here: `Count` is an `Int32`, which holds "
+            + "-2147483648 to 2147483647. Write a value in that range, or widen the slot to an `Integer`, which holds it.",
+            at: (7, 11));
+        AssertRowsPass("""
+            module Test.Range
+            type Count: Int32
+            pure Exact(): Count
+              verify "an exact fold at an alias" { () == 2147483647 }
+            {
+              return (2147483647 + 1) - 1;
+            }
+            pure Small(): Count
+              verify "a constant in range at an alias" { () == 5 }
+            {
+              return 5;
+            }
+            """);
+    }
+
+    /// <summary>A scalar fills no list and a list fills no scalar, at the
+    /// element a <c>map</c> callback gives: the body of a callback at a list
+    /// element lands at that element, so <c>true</c> or <c>1</c> at a
+    /// <c>List&lt;List&lt;Integer&gt;&gt;</c> is refused as a scalar at a
+    /// list, a literal's element is judged at the inner element, and a
+    /// literal at a scalar element is refused as a list at a scalar. The host
+    /// cast a <c>bool</c> or an <c>int</c> to a <c>TrulicList&lt;long&gt;</c>
+    /// before (CS0030), or converted no list to a <c>long</c> (CS0029).</summary>
+    [Theory]
+    [InlineData("List<List<Integer>>", "return xs.map(x => true);", 22,
+        "A `Boolean` cannot fill the `List<Integer>` slot required here: a `Boolean` is not a list, and this "
+        + "language defines no conversion between them. Write a list, or declare the slot as a `Boolean`.")]
+    [InlineData("List<List<Integer>>", "return xs.map(x => 1);", 22,
+        "An `Integer` cannot fill the `List<Integer>` slot required here: an `Integer` is not a list, and this "
+        + "language defines no conversion between them. Write a list, or declare the slot as an `Integer`.")]
+    [InlineData("List<List<Integer>>", "return xs.map(x => [true]);", 23,
+        "a `Boolean` cannot fill the `Integer` slot required here: a `Boolean` is not an `Integer`, and this "
+        + "language defines no conversion between them.")]
+    [InlineData("List<Integer>", "return xs.map(x => [1]);", 22,
+        "a value of type `List<Integer>` cannot fill the `Integer` slot required here: a value of type "
+        + "`List<Integer>` is not an `Integer`, and this language defines no conversion between them.")]
+    public void AValueOfTheWrongShapeAtACallbacksElement_IsRefused(string result, string body, int column, string message) =>
+        AssertRefused($$"""
+            module Test.Nested
+            pure Nested(xs: List<Integer>): {{result}}
+              verify "v" { ([1]) == [] }
+            {
+              {{body}}
+            }
+            """,
+            DiagnosticCodes.ScalarSlotTypeMismatch,
+            message,
+            at: (5, column));
+
+    /// <summary>A list the callback builds at a list element takes that
+    /// element, so its own elements take the inner element.</summary>
+    [Fact]
+    public void AListCallbackAtAListElement_TakesTheElement() =>
+        AssertRowsPass("""
+            module Test.Nested
+            pure Ones(xs: List<Integer>): List<List<Integer>>
+              verify "a literal at the element" { ([6, 7]) == [[1], [1]] }
+            {
+              return xs.map(x => [1]);
+            }
+            pure Each(xs: List<Integer>): List<List<Integer>>
+              verify "the parameter at the inner element" { ([6]) == [[6]] }
+            {
+              return xs.map(x => [x]);
+            }
+            pure Summed(xs: List<Integer>): List<List<Int32>>
+              verify "constant arithmetic at the inner element" { ([6]) == [[3]] }
+            {
+              return xs.map(x => [1 + 2]);
+            }
+            """);
+
     // ------------------------------- a list at a list slot (#1035, #1075)
 
     /// <summary>A constant <c>map</c> callback no slot reaches takes the
