@@ -123,6 +123,9 @@ public class RejectingCallHandlingFormE2ETests
     [
         new("kinds-and-wildcard", "K1 => fallback\nK2 => fallback\n_ => OTHER", AcceptedIsValue: false),
         new("kinds-and-binding", "K1 => fallback\nK2 => fallback\nv => v", AcceptedIsValue: true),
+        // The binding closes only the success value: a kind after it is
+        // reachable (a second binding there is TRULIC2049, see Refusals).
+        new("kind-after-the-binding", "K1 => fallback\nv => v\nK2 => fallback", AcceptedIsValue: true),
         new("qualified-kinds-and-binding", "OWNER.K1 => fallback\nOWNER.K2 => fallback\nv => v", AcceptedIsValue: true),
         new("payload-kind-positional", "K1 => fallback\nBad(why) => fallback + why.length - why.length\nv => v",
             AcceptedIsValue: true, NeedsPayloadKind: true),
