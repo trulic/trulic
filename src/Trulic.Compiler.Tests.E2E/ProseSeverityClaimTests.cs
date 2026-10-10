@@ -266,7 +266,7 @@ public class ProseSeverityClaimTests
         string[] claimedCodes =
         [
             "TRULIC1006", "TRULIC1007", "TRULIC2002", "TRULIC2003", "TRULIC2020", "TRULIC2026",
-            "TRULIC2028", "TRULIC2029", "TRULIC2030", "TRULIC2038", "TRULIC2041", "TRULIC2042",
+            "TRULIC2027", "TRULIC2028", "TRULIC2029", "TRULIC2030", "TRULIC2038", "TRULIC2041", "TRULIC2042",
             "TRULIC2043", "TRULIC2044", "TRULIC2045", "TRULIC2048", "TRULIC2049", "TRULIC2051",
             "TRULIC2052", "TRULIC2053", "TRULIC2064", "TRULIC2067", "TRULIC2070", "TRULIC2071",
             "TRULIC2072", "TRULIC2073", "TRULIC2076", "TRULIC2077", "TRULIC2079", "TRULIC2082",
@@ -292,7 +292,9 @@ public class ProseSeverityClaimTests
         // severity, stated in §4.3 and in the callee-`check` paragraph, and
         // 108 and 109 are TRULIC2140's and TRULIC2141's in §4.3 (#694). 110 is
         // TRULIC2077's warning severity for the handling form in §4.2 (#860).
-        Assert.Equal(110, harvest.Claims.Count());
+        // 111 is TRULIC2027's error severity for a match over a callee that
+        // both rejects and emits, which is not the handling form (§4.2).
+        Assert.Equal(111, harvest.Claims.Count());
         Assert.Equal(11, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 
