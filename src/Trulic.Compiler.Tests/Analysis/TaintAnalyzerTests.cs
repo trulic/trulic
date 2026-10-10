@@ -3274,4 +3274,85 @@ public class TaintAnalyzerTests
 
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagBlockingViolation);
     }
+
+    // A match over a rejecting call is the handling form (language reference
+    // §4.2), read off the rewritten program, so these run the whole analyzer.
+    // The success binding takes the subject's tags, and a kind's payload
+    // binding takes its field's tags from the error union.
+    private const string HandlingFormTaint = """
+        module Test.Taint
+
+        tag PII propagates
+        tag Public
+
+        error Fault {
+          Gone(@PII Why: String)
+        }
+
+        pure Keep(secret: @PII String): @PII String
+          rejects Fault
+          check secret.length > 0 rejects Fault.Gone(secret)
+        {
+          return secret;
+        }
+
+        pure Count(n: Integer): Integer
+          rejects Fault
+          check n > 0 rejects Fault.Gone("none")
+        {
+          return n;
+        }
+        """;
+
+    private static List<Diagnostic> Declassifications(string host) =>
+        SemanticAnalyzer.Analyze([TrulicParser.Parse(HandlingFormTaint + "\n\n" + host)]).Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.TagDeclassificationViolation)
+            .ToList();
+
+    [Fact]
+    public void HandlingForm_SuccessBinding_KeepsTheSubjectsTags()
+    {
+        var diags = Declassifications("""
+            pure Leak(secret: @PII String, fallback: @Public String): @Public String
+            {
+              return match Keep(secret) {
+                Gone(_) => fallback
+                value => value
+              };
+            }
+            """);
+        Assert.Single(diags);
+    }
+
+    [Theory]
+    [InlineData("Gone(why) => why")]
+    [InlineData("Gone { Why: why } => why")]
+    public void HandlingForm_KindPayloadBinding_TakesTheFieldsTags(string arm)
+    {
+        var diags = Declassifications($$"""
+            pure Leak(n: Integer): @Public String
+            {
+              return match Count(n) {
+                {{arm}}
+                _ => "counted"
+              };
+            }
+            """);
+        Assert.Single(diags);
+    }
+
+    [Fact]
+    public void HandlingForm_AnUntaggedSuccessBinding_IsNotADeclassification()
+    {
+        var diags = Declassifications("""
+            pure Shown(n: Integer): @Public Integer
+            {
+              return match Count(n) {
+                Gone(_) => 0
+                value => value
+              };
+            }
+            """);
+        Assert.Empty(diags);
+    }
 }

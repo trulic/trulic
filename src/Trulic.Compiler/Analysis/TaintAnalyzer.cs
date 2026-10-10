@@ -762,7 +762,8 @@ public static class TaintAnalyzer
     private readonly record struct MatchSubject(
         HashSet<string> Tags,
         HashSet<string> DirectTags,
-        string? TypeName);
+        string? TypeName,
+        RejectionHandling? Handling = null);
 
     /// <summary>Infer the subject's taint and declared type, once per match.</summary>
     private static MatchSubject InferMatchSubject(
@@ -772,12 +773,16 @@ public static class TaintAnalyzer
         LocalScope locals) =>
         new(InferExpressionTags(match.Subject, func, ctx, locals),
             InferDirectTags(match.Subject, func, ctx, locals),
-            ResolveSubjectTypeName(match.Subject, func, ctx, locals));
+            ResolveSubjectTypeName(match.Subject, func, ctx, locals),
+            RejectionSites.HandlingOf(match));
 
     /// <summary>
     /// A match arm's local scope: the enclosing locals extended with the arm's
     /// pattern bindings, each carrying the destructured subject's taint (#467).
     /// Destructuring a tagged value through a pattern must not launder its tag.
+    /// Over the handling form (language reference §4.2) the value binding takes
+    /// the subject's tags and the success type, and a kind's payload resolves
+    /// its fields through the error union, not the success type.
     /// </summary>
     private static LocalScope ArmScope(
         MatchSubject subject,
@@ -786,6 +791,17 @@ public static class TaintAnalyzer
         LocalScope locals)
     {
         var scope = new LocalScope(locals);
+        if (subject.Handling is { } handling)
+        {
+            if (RejectionSites.ValueBinding(handling, arm.Pattern) is { } value)
+                scope.Bind(value.Name,
+                    new HashSet<string>(subject.Tags),
+                    new HashSet<string>(subject.DirectTags),
+                    handling.Success.Name);
+            else
+                BindTopPattern(arm.Pattern, subject.Tags, subject.DirectTags, handling.Errors.Name, ctx, scope);
+            return scope;
+        }
         BindTopPattern(arm.Pattern, subject.Tags, subject.DirectTags, subject.TypeName, ctx, scope);
         return scope;
     }
@@ -960,10 +976,15 @@ public static class TaintAnalyzer
             ConstructExpr ctor => ctor.Type.Name.Split('.'),
             _ => null,
         };
+        // The rewriter writes a qualified variant as `Union.Variants.Variant`;
+        // the owner is the union, not its `Variants` segment.
+        var ownerParts = head is { Count: >= 3 } && head[head.Count - 2] == "Variants"
+            ? head.Count - 2
+            : head?.Count - 1;
         var fields = head switch
         {
             { Count: >= 2 } => ctx.GetVariantFields(
-                string.Join(".", head.Take(head.Count - 1)), head[head.Count - 1]),
+                string.Join(".", head.Take(ownerParts!.Value)), head[head.Count - 1]),
             { Count: 1 } when subjectType is not null => ctx.GetVariantFields(subjectType, head[0]),
             _ => null,
         };
