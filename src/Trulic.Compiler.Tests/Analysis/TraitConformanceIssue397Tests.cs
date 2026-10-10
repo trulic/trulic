@@ -1021,4 +1021,33 @@ public class TraitConformanceIssue397Tests
 
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
     }
+
+    // The kind arms' error union is the one the callee declares, read in its
+    // module. The consumer below does not import it, and in the second cell
+    // declares a union of the same name whose `Bad` carries an Integer.
+    [Theory]
+    [InlineData("", "Bad(v) => v == v", 8)]
+    [InlineData("error Fault {\n  Bad(Value: Integer)\n}\n", "Test.Eq.Fault.Bad(v) => v == v", 11)]
+    public void EqualityOnTraitTypedKindPayloadBinding_OverAnUnimportedErrorUnion_ProducesTRULIC2079(
+        string local, string arm, int line)
+    {
+        var consumer = $$"""
+            module Test.App
+
+            import Test.Eq { Count, Auditable }
+
+            {{local}}
+            pure F(a: Auditable): Boolean {
+              return match Count(a) {
+                {{arm}}
+                n => n > 0
+              };
+            }
+            """;
+        var diagnostics = SemanticAnalyzer.Analyze(
+            [TrulicParser.Parse(HandlingFormLibrary), TrulicParser.Parse(consumer)]).Diagnostics;
+
+        var d = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+        Assert.Equal(line, d.Location.Line);
+    }
 }

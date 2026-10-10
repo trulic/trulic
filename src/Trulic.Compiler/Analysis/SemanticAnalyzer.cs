@@ -571,7 +571,8 @@ public sealed class SemanticAnalyzer
         // on the rewritten AST with the module's symbol table so operand types
         // resolve as codegen sees them.
         foreach (var module in rewrittenModules)
-            AddModuleDiagnostics(module.Name, TraitEqualityAnalyzer.Analyze(module, tables[module.Name]));
+            AddModuleDiagnostics(module.Name, TraitEqualityAnalyzer.Analyze(
+                module, tables[module.Name], analyses.For(module)));
 
         // Phase 20: enforce type-parameter parametricity in generic shape/entity
         // checks (#399 case 1). A value whose declared type is one of the
