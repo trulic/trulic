@@ -500,14 +500,15 @@ public class VariantValueTypingTests
     }
 
     [Fact]
-    public void EmittingCallee_PoisonsItsSpellings_NonEmittingSiblingStaysTyped()
+    public void EmittingCallee_IsTypedAsItsDeclaredReturn_LikeItsNonEmittingSibling()
     {
         // A function that directly or transitively emits an intent returns
         // DomainOutcome<T> at the host boundary (FunctionEmitter wraps via
-        // the same InferEmits map this poison consumes), and a call site
-        // lowers verbatim — so its call does not denote the declared T at
-        // any consumer position. Direct and transitive emitters poison every
-        // spelling; a non-emitting sibling in the same module keeps its type.
+        // the same InferEmits map), but a call to it is hoisted at the call
+        // site and read through `.Result` in every consumer position a body
+        // has (#694, ExpressionEmitter.EmitHoistPrelude) — so the call
+        // denotes the declared T exactly as a non-emitting sibling's does.
+        // Direct and transitive emitters type under every spelling.
         var consumer = TrulicParser.Parse("""
             module Test.Consumer
 
@@ -539,17 +540,23 @@ public class VariantValueTypingTests
             }
             """);
         var analysis = ModuleAnalysis.Build(consumer, [consumer, lib]);
-        // Direct emitter: bare and qualified spellings decline.
-        Assert.Null(ExpressionTypes.ResolveDeclaredType(
+        // Direct emitter: bare and qualified spellings type.
+        Assert.Equal("Status", ExpressionTypes.ResolveDeclaredType(
             TrulicParser.ParseExpression("Send(1)"), EmptyScope, analysis));
-        Assert.Null(ExpressionTypes.ResolveDeclaredType(
+        Assert.Equal("Status", ExpressionTypes.ResolveDeclaredType(
             TrulicParser.ParseExpression("Emit.Send(1)"), EmptyScope, analysis));
-        // Transitive emitter: same class, same decline.
-        Assert.Null(ExpressionTypes.ResolveDeclaredType(
+        // Transitive emitter: same class, same answer.
+        Assert.Equal("Status", ExpressionTypes.ResolveDeclaredType(
             TrulicParser.ParseExpression("Relay(1)"), EmptyScope, analysis));
-        // The silence twin: a non-emitting sibling stays typed.
+        // The non-emitting sibling, for the same answer.
         Assert.Equal("Status", ExpressionTypes.ResolveDeclaredType(
             TrulicParser.ParseExpression("Quiet(1)"), EmptyScope, analysis));
+        // The emits index itself, which the call-site lowering's refusal
+        // rule reads (TRULIC2139): the emitters answer true, the sibling false.
+        Assert.True(analysis.CallEmits(TrulicParser.ParseExpression("Send")));
+        Assert.True(analysis.CallEmits(TrulicParser.ParseExpression("Emit.Send")));
+        Assert.True(analysis.CallEmits(TrulicParser.ParseExpression("Relay")));
+        Assert.False(analysis.CallEmits(TrulicParser.ParseExpression("Quiet")));
     }
 
     [Fact]

@@ -56,6 +56,57 @@ internal static class AstWalk
     }
 
     /// <summary>
+    /// <see cref="EvaluatedChildren"/>, each edge flagged CONDITIONAL when the
+    /// child is evaluated only on some paths: an if-expression branch, a
+    /// match-expression arm body or guard, the right operand of
+    /// <c>&amp;&amp;</c> / <c>||</c>, a lambda body, a decision-table row.
+    /// <para>
+    /// The one list of such positions (#694). The call-site lowering
+    /// (<c>ExpressionEmitter.EmitHoistPrelude</c>) hoists an effectful call
+    /// ahead of its statement only from an unconditional edge, and
+    /// <see cref="TypeChecker"/> refuses one under a conditional edge
+    /// (<see cref="Diagnostics.DiagnosticCodes.EffectfulCallInConditionalPosition"/>),
+    /// so the two cannot disagree about a position. The statement forms of
+    /// <c>if</c> and <c>match</c> are not here: their blocks are statement
+    /// contexts of their own.
+    /// </para>
+    /// </summary>
+    public static IEnumerable<(AstNode Child, bool Conditional)> ConditionalEdges(AstNode node)
+    {
+        switch (node)
+        {
+            case IfExpr ife:
+                yield return (ife.Condition, false);
+                yield return (ife.ThenBranch, true);
+                yield return (ife.ElseBranch, true);
+                break;
+            case MatchExpr match:
+                yield return (match.Subject, false);
+                foreach (var arm in match.Arms)
+                {
+                    if (arm.Guard is not null) yield return (arm.Guard, true);
+                    yield return (arm.Body, true);
+                }
+                break;
+            case BinaryExpr { Operator: "&&" or "||" } chain:
+                yield return (chain.Left, false);
+                yield return (chain.Right, true);
+                break;
+            case LambdaExpr lambda:
+                yield return (lambda.Body, true);
+                break;
+            case TableExpr table:
+                foreach (var input in table.InputVars) yield return (input, false);
+                foreach (var row in table.Rows) yield return (row.Result, true);
+                break;
+            default:
+                foreach (var child in EvaluatedChildren(node))
+                    yield return (child, false);
+                break;
+        }
+    }
+
+    /// <summary>
     /// The complement of <see cref="EvaluatedChildren"/>: the PATTERN edges,
     /// and nothing else. Together the two partition <see cref="Children"/>.
     /// <para>

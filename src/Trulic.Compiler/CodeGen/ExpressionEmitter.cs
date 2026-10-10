@@ -7,7 +7,7 @@ namespace Trulic.Compiler.CodeGen;
 /// <summary>
 /// Translates Trulic AST expression/statement nodes to C# source text.
 /// </summary>
-public static class ExpressionEmitter
+public static partial class ExpressionEmitter
 {
     /// <summary>
     /// Per-function branch-ID counter for #42 trace fingerprinting. Reset
@@ -683,6 +683,10 @@ public static class ExpressionEmitter
         _calleeParams = null;
         _visibleRejects = null;
         _emittingDomains = null;
+        _visibleEmits = null;
+        _hoisted = null;
+        _ownEmits = null;
+        _intentsBagInScope = false;
         _calleeParamsFromBuild = null;
         _aliasCalls = null;
         _declaredTypeNames = null;
@@ -715,6 +719,10 @@ public static class ExpressionEmitter
         && _calleeParams is null
         && _visibleRejects is null
         && _emittingDomains is null
+        && _visibleEmits is null
+        && _hoisted is null
+        && _ownEmits is null
+        && !_intentsBagInScope
         && _calleeParamsFromBuild is null
         && _aliasCalls is null
         && _declaredTypeNames is null
@@ -1074,6 +1082,7 @@ public static class ExpressionEmitter
             return;
         _visibleRejects = null;
         _emittingDomains = null;
+        _visibleEmits = null;
     }
 
     /// <summary>
@@ -1097,6 +1106,7 @@ public static class ExpressionEmitter
         }
         _visibleRejects = null;
         _emittingDomains = null;
+        _visibleEmits = null;
         _calleeParamsFromBuild = map;
         return map;
     }
@@ -1121,7 +1131,22 @@ public static class ExpressionEmitter
     {
         var map = new Dictionary<string, IReadOnlyList<Ast.ParamDecl>>(StringComparer.Ordinal);
         var rejects = new Dictionary<string, ErrorChannel>(StringComparer.Ordinal);
+        var emits = new HashSet<string>(StringComparer.Ordinal);
         var domainsByModule = new Dictionary<string, Analysis.VariantDomainIndex>(StringComparer.Ordinal);
+        // Each owner's inferred-emits map, the one `CSharpEmitter` shapes that
+        // owner's declarations from — so "does this callee wrap in
+        // DomainOutcome" is read where it was decided (#694).
+        var emitsByModule = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
+
+        IReadOnlyDictionary<string, string> EmitsOf(Ast.ModuleDecl module)
+        {
+            if (!emitsByModule.TryGetValue(module.Name, out var inferred))
+            {
+                inferred = Analysis.IntentInferrer.InferEmits(module, allModules, moduleLookup);
+                emitsByModule[module.Name] = inferred;
+            }
+            return inferred;
+        }
 
         Analysis.VariantDomainIndex DomainsOf(Ast.ModuleDecl module)
         {
@@ -1146,10 +1171,13 @@ public static class ExpressionEmitter
                 rejects[fn.Name] = new ErrorChannel(
                     typeName, DomainsOf(owner).DomainOf(typeName)?.DeclaringModule);
             }
+            if (EmitsOf(owner).ContainsKey(fn.Name))
+                emits.Add(fn.Name);
         }
 
         _visibleRejects = rejects;
         _emittingDomains = DomainsOf(emittingModule);
+        _visibleEmits = emits;
         _calleeParamsFromBuild = map;
         return map;
     }
@@ -1962,6 +1990,8 @@ public static class ExpressionEmitter
     /// <summary>Emits a C# expression from an AST node.</summary>
     public static string Emit(AstNode node) => node switch
     {
+        // A call the statement's prelude hoisted reads as its temp (#694).
+        { } hoisted when HoistedTextOf(hoisted) is { } hoistedText => hoistedText,
         LiteralExpr { Kind: LiteralKind.String } lit
             when _literalOperandTypes is { } typed
                  && typed.TryGetValue(lit.Location, out var scalarType)
@@ -2074,8 +2104,33 @@ public static class ExpressionEmitter
         string? resultReturnType = null, string? resultErrorType = null,
         IReadOnlyDictionary<string, string>? rejectingFunctions = null)
     {
+        // One temp counter per BODY, not per block: a nested block's temps
+        // share the enclosing C# scope, so a counter restarted per block
+        // names an outer temp again (CS0136).
+        if (_blockDepth == 0)
+            _tempCounter = 0;
+        _blockDepth++;
+        try
+        {
+            return EmitBlockCore(block, indent, resultReturnType, resultErrorType, rejectingFunctions, ref _tempCounter);
+        }
+        finally
+        {
+            _blockDepth--;
+        }
+    }
+
+    [ThreadStatic]
+    private static int _tempCounter;
+
+    [ThreadStatic]
+    private static int _blockDepth;
+
+    private static string EmitBlockCore(Block block, string indent,
+        string? resultReturnType, string? resultErrorType,
+        IReadOnlyDictionary<string, string>? rejectingFunctions, ref int tempCounter)
+    {
         var sb = new StringBuilder();
-        var tempCounter = 0;
         foreach (var stmt in block.Statements)
         {
             sb.Append(EmitStatement(stmt, indent, resultReturnType, resultErrorType, rejectingFunctions, ref tempCounter));
@@ -2087,12 +2142,23 @@ public static class ExpressionEmitter
             // A statement-shaped match (arms that return/reject via blocks)
             // lowers to a switch statement; its arms drive control flow
             // directly, so it must not be wrapped in `return Result.Ok(...)`.
-            if (block.TrailingExpr is MatchExpr trailingMatch && BlockReturnSemantics.IsStatementShaped(trailingMatch))
-                sb.Append(EmitMatchStatement(trailingMatch, indent, resultReturnType, resultErrorType, rejectingFunctions, ref tempCounter));
-            else if (IsSameTypeRejectingCall(block.TrailingExpr, resultErrorType, rejectingFunctions))
-                sb.AppendLine($"{indent}return {Emit(block.TrailingExpr)};");
-            else
-                sb.AppendLine($"{indent}return {EmitResultOk(block.TrailingExpr, resultReturnType, resultErrorType)};");
+            var propagated = StatementRulePropagates(block.TrailingExpr, resultErrorType, rejectingFunctions);
+            var hoisted = EmitHoistPrelude(sb, block.TrailingExpr, indent,
+                resultReturnType, resultErrorType, rejectingFunctions, ref tempCounter,
+                exempt: propagated ? block.TrailingExpr : null);
+            try
+            {
+                if (block.TrailingExpr is MatchExpr trailingMatch && BlockReturnSemantics.IsStatementShaped(trailingMatch))
+                    sb.Append(EmitMatchStatement(trailingMatch, indent, resultReturnType, resultErrorType, rejectingFunctions, ref tempCounter));
+                else if (propagated)
+                    sb.AppendLine($"{indent}return {Emit(block.TrailingExpr)};");
+                else
+                    sb.AppendLine($"{indent}return {EmitResultOk(block.TrailingExpr, resultReturnType, resultErrorType)};");
+            }
+            finally
+            {
+                ReleaseHoisted(hoisted);
+            }
         }
         return sb.ToString();
     }
@@ -2108,6 +2174,38 @@ public static class ExpressionEmitter
         // the next statement re-asserts its own #line, so synthetic code never
         // inherits a user location.
         sb.Append(LineDirective(node.Location, indent));
+        // The hoist reads the statement's straight-line expression positions;
+        // the blocks an `if` or a statement-shaped `match` carries hoist inside
+        // themselves. The top-level value the statement rule propagates on its
+        // own is exempt, and its arguments are not.
+        var (hoistRoot, exempt) = node switch
+        {
+            LetStatement let => (let.Value, StatementRulePropagates(let.Value, resultErrorType, rejectingFunctions) ? let.Value : null),
+            ReturnStatement ret => (ret.Value, StatementRulePropagates(ret.Value, resultErrorType, rejectingFunctions) ? ret.Value : null),
+            RejectStatement rej => (rej.Error, null),
+            EmitStatement emit => (emit.Event, null),
+            IfStatement ifs => (ifs.Condition, null),
+            ExprStatement { Expression: MatchExpr matchExprStmt } => (matchExprStmt, null),
+            ExprStatement expr => (expr.Expression, StatementRulePropagates(expr.Expression, resultErrorType, rejectingFunctions) ? expr.Expression : null),
+            _ => (node, null),
+        };
+        var hoisted = EmitHoistPrelude(sb, hoistRoot, indent,
+            resultReturnType, resultErrorType, rejectingFunctions, ref tempCounter, exempt);
+        try
+        {
+            EmitStatementCore(sb, node, indent, resultReturnType, resultErrorType, rejectingFunctions, ref tempCounter);
+        }
+        finally
+        {
+            ReleaseHoisted(hoisted);
+        }
+        return sb.ToString();
+    }
+
+    private static void EmitStatementCore(StringBuilder sb, AstNode node, string indent,
+        string? resultReturnType, string? resultErrorType,
+        IReadOnlyDictionary<string, string>? rejectingFunctions, ref int tempCounter)
+    {
         switch (node)
         {
             case LetStatement let:
@@ -2115,7 +2213,7 @@ public static class ExpressionEmitter
                 // keyword) declares `@event` — matching how body references to
                 // it lower via EmitIdentifier — instead of uncompilable C#.
                 var letName = CommonEmitter.EscapeCSharpIdentifier(let.Name);
-                if (IsSameTypeRejectingCall(let.Value, resultErrorType, rejectingFunctions))
+                if (StatementRulePropagates(let.Value, resultErrorType, rejectingFunctions))
                 {
                     var temp = $"@__trulic_r{tempCounter++}";
                     sb.AppendLine($"{indent}var {temp} = {Emit(let.Value)};");
@@ -2149,7 +2247,7 @@ public static class ExpressionEmitter
                 break;
 
             case ReturnStatement ret:
-                if (IsSameTypeRejectingCall(ret.Value, resultErrorType, rejectingFunctions))
+                if (StatementRulePropagates(ret.Value, resultErrorType, rejectingFunctions))
                 {
                     // Both return Result<T, E> — pass through directly
                     sb.AppendLine($"{indent}return {Emit(ret.Value)};");
@@ -2181,8 +2279,8 @@ public static class ExpressionEmitter
             case IfStatement ifs:
                 // #42 branch instrumentation — same ID for then and else;
                 // outcome distinguishes (1 = then taken, 0 = else taken).
-                // The branch ID is allocated up-front before recursing so
-                // nested branches get larger IDs than this one.
+                // The branch ID is allocated before the blocks are emitted,
+                // so the branches inside them get larger IDs than this one.
                 var ifBranchId = _emitBranchTracking ? NextBranchId() : 0;
                 if (_emitBranchTracking)
                 {
@@ -2226,11 +2324,17 @@ public static class ExpressionEmitter
                 break;
 
             case ExprStatement expr:
-                if (IsSameTypeRejectingCall(expr.Expression, resultErrorType, rejectingFunctions))
+                if (StatementRulePropagates(expr.Expression, resultErrorType, rejectingFunctions))
                 {
                     var temp = $"@__trulic_r{tempCounter++}";
                     sb.AppendLine($"{indent}var {temp} = {Emit(expr.Expression)};");
                     sb.AppendLine($"{indent}if ({temp}.IsError) return {EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({temp}.Error);");
+                }
+                else if (HoistedTextOf(expr.Expression) is not null)
+                {
+                    // The prelude already ran the call and merged its intents;
+                    // its value is discarded, and a bare temp read is not a
+                    // statement (CS0201).
                 }
                 else
                 {
@@ -2243,7 +2347,6 @@ public static class ExpressionEmitter
                 sb.AppendLine($"{indent}{Emit(node)};");
                 break;
         }
-        return sb.ToString();
     }
 
     /// <summary>Backward-compatible overload for callers that don't need rejection propagation.</summary>
@@ -3330,6 +3433,8 @@ public static class ExpressionEmitter
 
     private static string EmitCall(CallExpr call, IntrinsicCallSlots slots = default)
     {
+        if (HoistedTextOf(call) is { } hoisted)
+            return hoisted;
         slots = slots with { FoldSeedWidth = slots.FoldSeedWidth ?? BoundFoldWidth(call) };
         // The compile-time constructors — total, bounded companions to the
         // `[...]` literal (`List.Repeat(item, count)` builds a count-sized list)

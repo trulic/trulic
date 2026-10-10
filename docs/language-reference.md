@@ -3790,27 +3790,41 @@ Arithmetic and comparison operators always operate on **plain values**, never on
 behavior never depend on invisible context, in keeping with the language's
 explicitness stance.
 
-The intended reading is that a fallible sub-expression rejects at its own call
-boundary (`rejects` propagation) and the operator that follows sees the unwrapped
-value. **That propagation is not generated today.** Propagation is a STATEMENT
-rule: a `let` binds the value and returns the error, a `return` passes the whole
-result through, and an expression statement checks it. Nothing consults it inside
-an expression. Two consequences, and they differ:
+A fallible sub-expression rejects at its own call boundary (`rejects`
+propagation) and the operator that follows sees the unwrapped value. The
+compiler generates that propagation at the CALL SITE: before a statement runs,
+every rejecting call in it is evaluated in order, and the caller returns the
+rejection as soon as one call rejects. The same lowering reads an emitting
+callee's value and merges its intents into the caller's. So `Risky(n) + 1`,
+`Risky(Risky(n))`, `Box { Value: Risky(n) }`, `Risky(n).text` and a `match`
+over an emitting call all see the value
+(`probes/707-a-rejecting-call-in-expression-position`,
+`probes/640-emitting-callee-match-subject`).
 
-- A rejecting call written as an **operand** of an arithmetic or comparison
-  operator reaches the host compiler as its `Result`, and the build fails there
-  (`CS0019`; a `match` arm and a decision-table row fail as an argument
-  conversion, `CS1503`). `probes/798-a-rejecting-shift-chained-and-passed`
-  records the class.
-- A rejecting call read through a **member access** compiles, because the member
-  is read off the `Result` wrapper. `Predecessor(n).text` renders the wrapper
-  instead of the value and drops the rejection —
-  `probes/860-a-rejecting-call-rendered-in-place` records it as `clean`, which is
-  the point: the invariant that gate checks holds, and the ANSWER is still wrong.
+A call the statement evaluates only on SOME paths cannot be hoisted ahead of the
+test without running it when the program says it must not. A rejecting or
+emitting call in an `if` expression branch, an arm of a `match` expression, a
+guard of a `match` of either form, the right operand of `&&` or `||`, a lambda
+body or a decision-table row is therefore refused with
+**`TRULIC2139`** (`probes/694-an-effectful-call-in-a-conditional-position`).
+The remedy is the statement form of `if` or `match`, whose blocks propagate on
+their own; a `let` before the expression also works, and it runs the call on
+every path, which is a different program when the test was meant to gate it.
 
-So an operator reaches a fallible call's value only through a `let` or a separate
-function that unwraps it first, and a member access reaches something else
-entirely.
+Two hosts are outside this lowering, and both refuse the call. A projection
+handler carries no intents, so an emitting call anywhere in a handler is
+refused with **`TRULIC2140`**
+(`probes/694-a-projection-handler-calls-an-emitting-function`). A `check`
+clause is lowered as a plain predicate, with no statement to hoist a call ahead
+of, so a rejecting or emitting call anywhere in a `check` condition is refused
+with **`TRULIC2141`** (`probes/694-an-effectful-call-in-a-check-clause`): in a
+function's `check`, a callee rejecting on the function's channel or emitting;
+in the `check` of a type alias, a shape, an entity or a transition arrow, which
+carries no channel, a callee rejecting on any channel or emitting. Bind the
+call in a function body and test its value there.
+
+A rejecting call that is the SUBJECT of a `match` is the handling form (§4.2)
+and is not propagated; what its arms see is #860.
 
 Equality on `String` is ordinal (§3.1.2); on `Decimal` it is value-based and
 scale-insignificant (§3.1.3).
@@ -5908,7 +5922,7 @@ Nothing is dropped, and this is what a reader should take from the table: an `if
 
 The rule reads the same in all three places, and each is asked for itself. A row's branch is that row's: a sibling row keeps its own antecedent, and so does the enclosing body, whose calls the row's branch does not gate. A `where` clause is one expression for the block, and a clause assumed true was evaluated to true, so every conjunct of its top-level `&&` spine was reached.
 
-The **callee-`check`** half of the guard is met most often in a `proof` row, in a `where` clause, and in an `if` inside a function body, for a reason worth knowing. A callee carrying a `check` declares `rejects`, and a rejecting call cannot be an operand of an arithmetic or comparison operator (§4.3) — so a body usually reaches such a callee through a `return` an `if` statement can branch. It is not a boundary: read through a member access the same call compiles (`probes/860-a-rejecting-call-rendered-in-place`), so `n > 0 && Guarded(n).text == "2"` is a program, and its `check` is assumed under the `&&` row of the table like any other. The table is the rule; this paragraph is only where a reader meets it.
+The **callee-`check`** half of the guard is met most often in a `proof` row, in a `where` clause, and in an `if` inside a function body, for a reason worth knowing. A callee carrying a `check` declares `rejects`, and in a function body a rejecting call under the right operand of `&&` is refused (`TRULIC2139`, §4.3) — so a body usually reaches such a callee through a `return` an `if` statement can branch. The left operand is not a boundary: `Guarded(n).text == "2" && n > 0` is a program, and its `check` is assumed under the first row of the table, unguarded, like any other left operand. A `proof` row and a `where` clause are not walked by `TRULIC2139`, so the `&&` row applies there as written. The table is the rule; this paragraph is only where a reader meets it.
 
 The **defect-freedom** half has no such limit: any `&&` or `||` the encoder reads carries its guard, in a row and in a function body alike. A body that writes `return x < 1000 && x * x < 1000000;` has its product discharged under the bound beside it, whatever the claim's own rows are made of. A `where` clause is not on that list, and the reason is the domain rule in §6.9.3 rather than a limit of the guard: the tier raises no defect-freedom obligation there for a guard to carry.
 

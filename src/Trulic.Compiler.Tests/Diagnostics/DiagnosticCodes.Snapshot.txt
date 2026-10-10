@@ -144,6 +144,9 @@ TRULIC2135	DuplicateEnumDiscriminant
 TRULIC2136	DuplicateEnumAlias
 TRULIC2137	EnumDiscriminantOutOfRange
 TRULIC2138	EnumMemberApplied
+TRULIC2139	EffectfulCallInConditionalPosition
+TRULIC2140	EmittingCallInProjectionHandler
+TRULIC2141	EffectfulCallInCheckClause
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember
