@@ -428,11 +428,14 @@ public class RejectingCallHandlingFormE2ETests
     /// record over its base, so a literal or comparison arm must test the
     /// primitive it wraps, as it does over an alias-typed subject.
     /// <paramref name="Inputs"/> and <paramref name="Answers"/> pair up, in
-    /// Trulic's spelling and in C#'s.
+    /// Trulic's spelling and in C#'s. <paramref name="Over"/>, when set, is
+    /// a second alias between <paramref name="Alias"/> and the primitive, so
+    /// the arms test the primitive through two <c>Value</c> hops.
     /// </summary>
     public sealed record AliasSuccess(
         string Id, string Alias, string Base, string Arms,
-        string[] Inputs, string[] Answers, object[] HostInputs, object[] HostAnswers);
+        string[] Inputs, string[] Answers, object[] HostInputs, object[] HostAnswers,
+        string? Over = null);
 
     private static readonly AliasSuccess[] AliasSuccesses =
     [
@@ -444,6 +447,11 @@ public class RejectingCallHandlingFormE2ETests
             "DivideByZero => -1.0\n1.5 => 100.0\n> 3.0 => 200.0\nr when r > 1.0 => r\n_ => 7.0",
             ["0.75", "2.0", "1.0", "0.25", "0.0"], ["100.0", "200.0", "2.0", "7.0", "-1.0"],
             [0.75m, 2.0m, 1.0m, 0.25m, 0.0m], [100.0m, 200.0m, 2.0m, 7.0m, -1.0m]),
+        new("integer-alias-two-hops", "Tally", "Integer",
+            "DivideByZero => -1\n4 => 100\n> 4 => 200\nc when c > 1 => c\n_ => 7",
+            ["2", "3", "1", "-1", "0"], ["100", "200", "2", "7", "-1"],
+            [2L, 3L, 1L, -1L, 0L], [100L, 200L, 2L, 7L, -1L],
+            Over: "Count"),
     ];
 
     public static TheoryData<string, string> AliasSuccessCells()
@@ -535,8 +543,9 @@ public class RejectingCallHandlingFormE2ETests
               DivideByZero
             }
 
-            /// A success value over a primitive.
-            type {{alias.Alias}}: {{alias.Base}}
+            {{(alias.Over is null
+                ? $"/// A success value over a primitive.\ntype {alias.Alias}: {alias.Base}"
+                : $"/// A count.\ntype {alias.Over}: {alias.Base}\n\n/// A success value over the count.\ntype {alias.Alias}: {alias.Over}")}}
 
             /// Doubles a number, refusing zero.
             pure Risky(n: {{alias.Base}}): {{alias.Alias}}
@@ -565,6 +574,15 @@ public class RejectingCallHandlingFormE2ETests
     {
         var alias = AliasSuccesses.Single(a => a.Id == aliasId);
         var source = AliasSuccessSource(alias, host);
+        if (alias.Over is not null)
+        {
+            // Two alias hops: the value pattern reaches the primitive through
+            // the success alias's `Value` and the inner alias's `Value`.
+            var emitted = string.Concat(CodeGenPipeline
+                .EmitProject([TrulicParser.Parse(source)], ["Alias.trulic"], config: null)
+                .Select(e => e.SourceText));
+            Assert.Contains("IsError: false, Value: { Value: { Value: 4 } }", emitted, StringComparison.Ordinal);
+        }
         var assembly = Load([TrulicParser.Parse(source)], ["Alias.trulic"], $"{aliasId}/{host}");
         var answers = alias.HostInputs.Zip(alias.HostAnswers).ToList();
 
