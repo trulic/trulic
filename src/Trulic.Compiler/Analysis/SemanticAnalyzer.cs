@@ -282,7 +282,9 @@ public sealed class SemanticAnalyzer
         {
             var module = modules[moduleIndex];
             AddModuleDiagnostics(
-                module.Name, UndefinedReferenceAnalyzer.Analyze(module, tables[module.Name], modules));
+                module.Name, UndefinedReferenceAnalyzer.Analyze(
+                    module, tables[module.Name], modules,
+                    RejectionSites.HandlingFormsByLocation(rewrittenModules[moduleIndex])));
             // `in` is a reserved member-call name, so every receiver reaches
             // the emitter and only an `Instant` has a projection to lower
             // (TRULIC2111, ADR-0029). Runs on the original AST for the reason

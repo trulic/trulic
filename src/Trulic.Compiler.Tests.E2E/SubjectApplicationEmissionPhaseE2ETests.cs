@@ -26,12 +26,16 @@ namespace Trulic.Compiler.Tests.E2E;
 /// return type stays wrapped, and no single observable shows that.
 /// </para>
 /// <para>
-/// The four wrapped cells are invariant violations, and this grid pins them
-/// rather than fixes them: a nested <c>it(args)</c> emits the wrapper itself, so
-/// the C# constant patterns face a <c>Result&lt;,&gt;</c> or
-/// <c>DomainOutcome&lt;&gt;</c> scrutinee (CS0029). That defect is independent
-/// of the fallback — it is the same on both sides of #651 — and it is recorded
-/// in <c>artifacts/ship-plan-689/deferred.md</c>.
+/// Three of the four wrapped cells are invariant violations, and this grid pins
+/// them rather than fixes them: a nested <c>it(args)</c> emits the wrapper
+/// itself, so the C# constant patterns face a <c>DomainOutcome&lt;&gt;</c>
+/// scrutinee (CS0029). That defect is independent of the fallback — it is the
+/// same on both sides of #651 — and it is recorded in
+/// <c>artifacts/ship-plan-689/deferred.md</c>. The <c>rejects</c> cell is clean:
+/// its lowered call is a match over a rejecting call, which the emitter lowers
+/// as the handling form (language reference §4.2), so a literal arm reads the
+/// success value. Analysis does not see the lowered call, so it does not judge
+/// the uncovered kinds (<c>probes/651-nested-it-on-a-wrapped-subject</c>).
 /// </para>
 /// <para>
 /// <b>The axis is derived from the emitter.</b>
@@ -90,7 +94,7 @@ public class SubjectApplicationEmissionPhaseE2ETests
                     """),
             ]),
             // An effective `rejects` wraps the success type in Result<T, E>.
-            ["rejects"] = new("global::Trulic.Runtime.Result<bool, Err>", 1, "invariant-violation CS0029",
+            ["rejects"] = new("global::Trulic.Runtime.Result<bool, Err>", 1, "clean",
             [
                 ("App.trulic", $$"""
                     module App

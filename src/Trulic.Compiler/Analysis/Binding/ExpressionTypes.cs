@@ -2099,6 +2099,50 @@ internal static class ExpressionTypes
     }
 
     /// <summary>
+    /// The scope an arm of <paramref name="match"/> sees. Over the handling
+    /// form (<see cref="RejectionSites.HandlingOf"/>) a binding arm binds the
+    /// success value at the callee's success type, and a kind arm's payload
+    /// types from the error union; any other match reads its subject.
+    /// </summary>
+    public static Dictionary<string, string> ExtendWithArmBindings(
+        MatchExpr match, MatchArm arm, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis,
+        string? subjectOwner, TypeRef? subjectType)
+    {
+        if (RejectionSites.HandlingOf(match) is not { } handling)
+            return ExtendWithArmBindings(arm.Pattern, scope, analysis, subjectOwner, subjectType);
+        if (RejectionSites.ValueBinding(handling, arm.Pattern) is not { } value)
+            return ExtendWithArmBindings(arm.Pattern, scope, analysis, handling.Errors.Name);
+        var armScope = new Dictionary<string, string>(System.StringComparer.Ordinal);
+        foreach (var kv in scope) armScope[kv.Key] = kv.Value;
+        armScope[value.Name] = ScopeName(handling.Success, analysis);
+        return armScope;
+    }
+
+    /// <summary>The declared types an arm of <paramref name="match"/> binds,
+    /// read as <see cref="ExtendWithArmBindings(MatchExpr, MatchArm, IReadOnlyDictionary{string, string}, ModuleAnalysis, string?, TypeRef?)"/>
+    /// reads them.</summary>
+    public static IEnumerable<(string Name, TypeRef Type)> ArmBindingTypeRefs(
+        MatchExpr match, MatchArm arm, TypeRef? subjectType, string? subjectOwner, ModuleAnalysis? analysis)
+    {
+        if (RejectionSites.HandlingOf(match) is not { } handling)
+            return ArmBindingTypeRefs(arm.Pattern, subjectType, subjectOwner, analysis);
+        return RejectionSites.ValueBinding(handling, arm.Pattern) is { } value
+            ? [(value.Name, handling.Success)]
+            : ArmBindingTypeRefs(arm.Pattern, null, handling.Errors.Name, analysis);
+    }
+
+    /// <summary>The names an arm of <paramref name="match"/> binds: its
+    /// pattern's, or the success value a binding arm of the handling form
+    /// takes.</summary>
+    public static IEnumerable<string> ArmBoundNames(MatchExpr match, MatchArm arm) =>
+        ArmBoundNames(arm.Pattern, RejectionSites.HandlingOf(match));
+
+    /// <summary>The identifier nodes an arm of <paramref name="match"/>
+    /// binds, as <see cref="ArmBoundNames(MatchExpr, MatchArm)"/>.</summary>
+    public static IEnumerable<IdentifierExpr> ArmBindingIdentifiers(MatchExpr match, MatchArm arm) =>
+        ArmBindingIdentifiers(arm.Pattern, RejectionSites.HandlingOf(match));
+
+    /// <summary>
     /// A match arm pattern binds payload variables (<c>Bumped(amount)</c>,
     /// <c>Bumped(Amount: amount)</c>) that its guard/body see. Type each
     /// binding from the matched variant's payload field: positional index i →
@@ -2412,9 +2456,9 @@ internal static class ExpressionTypes
     /// binders renamed.
     /// </para>
     /// </summary>
-    public static IEnumerable<string> ArmBoundNames(AstNode pattern)
+    public static IEnumerable<string> ArmBoundNames(AstNode pattern, RejectionHandling? handling = null)
     {
-        foreach (var binding in ArmBindingIdentifiers(pattern))
+        foreach (var binding in ArmBindingIdentifiers(pattern, handling))
             yield return binding.Name;
     }
 
@@ -2423,6 +2467,14 @@ internal static class ExpressionTypes
     /// same source order as <see cref="ArmBoundNames"/>. Consumers that need a
     /// definition span use these nodes instead of re-walking pattern shapes.
     /// </summary>
+    /// <param name="pattern">The arm or row pattern.</param>
+    /// <param name="handling">The handling form the arm's <c>match</c> is
+    /// over, if any: its binding arm binds the success value
+    /// (<see cref="RejectionSites.ValueBinding"/>).</param>
+    public static IEnumerable<IdentifierExpr> ArmBindingIdentifiers(AstNode pattern, RejectionHandling? handling) =>
+        RejectionSites.ValueBinding(handling, pattern) is { } value ? [value] : ArmBindingIdentifiers(pattern);
+
+    /// <summary>The identifier nodes a pattern binds outside any handling form.</summary>
     public static IEnumerable<IdentifierExpr> ArmBindingIdentifiers(AstNode pattern)
     {
         switch (pattern)

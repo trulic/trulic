@@ -394,6 +394,11 @@ public class EmissionBoundaryMatchGridTests
             [DiagnosticCodes.NonExhaustiveMatch] =
                 "the comparison-pattern catch-all advisory (#289) is a warning about an OPEN "
                 + "domain, not about text the emitter drops or mistypes",
+            [DiagnosticCodes.ForeignUnionVariantPattern] =
+                "the handling form's refusal of a success-type variant written bare is an error, "
+                + "so no refused program reaches the emitter; "
+                + "GuardedArmExhaustivenessTests.RejectingCallee_ASuccessVariantWrittenBare_IsRefused "
+                + "pins it",
         };
 
     /// <summary>

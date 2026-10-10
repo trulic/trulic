@@ -305,6 +305,7 @@
 860-a-conversion-in-a-zone-with-no-transitions
 860-a-match-handled-conversion-under-another-channel
 860-a-rejecting-call-rendered-in-place
+860-b-a-match-over-a-rejecting-and-emitting-call
 860-match-handles-a-rejecting-call
 874-a-nested-option-payload-resolves
 874-a-nested-some-payload-takes-the-variants-type

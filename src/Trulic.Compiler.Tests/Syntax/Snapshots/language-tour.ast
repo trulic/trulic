@@ -439,6 +439,7 @@ ModuleDecl @1:1-199:3
                   Kind: Boolean
                   RawValue: "false"
           SubjectIsBoolean: false
+          Handling: <null>
       Doc: DocComment @124:1-124:54
         Text: "Returns whether an order can still be cancelled."
       Fulfills: ["SPEC-CANCEL-001"]
@@ -536,6 +537,7 @@ ModuleDecl @1:1-199:3
                   TrailingComma: false
                   OptionAliasWrap: false
           SubjectIsBoolean: false
+          Handling: <null>
       Doc: DocComment @143:1-146:40
         Text: "Records the submission of a draft order by emitting a tracking event.\nThe Status change itself goes through the Confirm transition — a direct\n`with { Status: … }` write is rejected (TRULIC2092) because Status is\ngoverned by the transitions block."
       Fulfills: []

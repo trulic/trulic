@@ -1,0 +1,567 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
+using Xunit;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// The handling form (language reference §4.2, #860): a <c>match</c> whose
+/// subject is a rejecting call names the rejection kinds of the callee's error
+/// union in its arms, and a binding arm (<c>v =&gt; …</c>) takes the success
+/// value.
+/// <para>
+/// The clean grid crosses three axes: the SUBJECT (a bare call, a call through
+/// an import qualifier, a civil conversion), the ARM SHAPE, and the HOST (a
+/// function body in expression form, the statement form, a projection
+/// handler). Every cell analyses clean, compiles under Roslyn, and the host
+/// answers for an accepted and for a rejected input. The refusal grid crosses
+/// the subject with each refusal the form has, and pins the code, the name the
+/// message carries, and the exact location.
+/// </para>
+/// <para>
+/// The kinds each subject names are read from the error union's declaration
+/// (<see cref="KindsOf"/>), and <see cref="EverySubject_NamesTheKindsItsErrorUnionDeclares"/>
+/// crosses them against <see cref="VariantDomains"/>. The arm-shape, host and
+/// refusal axes are hand-kept and nothing crosses them: a shape missing here is
+/// a shape no test runs. A payload kind has no cell over the civil conversion,
+/// because its built-in error union declares no payload.
+/// </para>
+/// </summary>
+public class RejectingCallHandlingFormE2ETests
+{
+    /// <summary>A rejecting subject and how to call its host.</summary>
+    /// <param name="Owner">The error union, as an arm spells a qualified kind.</param>
+    /// <param name="Value">The success type, which the host returns.</param>
+    /// <param name="Other">A value of the success type that no input produces, as Trulic spells it.</param>
+    /// <param name="Threshold">A value of the success type below the accepted one.</param>
+    public sealed record Subject(
+        string Id,
+        string Owner,
+        string Value,
+        bool HasPayloadKind,
+        string Parameters,
+        string Call,
+        string HandlerCall,
+        string Other,
+        string Threshold);
+
+    private static readonly Subject[] Subjects =
+    [
+        new("bare-call", "MathError", "Integer", HasPayloadKind: true,
+            "n: Integer", "Risky(n)", "Risky(evt.G)", "0", "3"),
+        new("qualified-call", "L.MathError", "Integer", HasPayloadKind: true,
+            "n: Integer", "L.Risky(n)", "L.Risky(evt.G)", "0", "3"),
+        new("civil-conversion", "DaylightSavingFault", "Instant", HasPayloadKind: false,
+            "local: DateTime, zone: Zone", "local.at(zone)", "evt.At.at(Zone.Of(\"Europe/Stockholm\"))",
+            "Instant(\"2000-01-01T00:00:00Z\")", "Instant(\"2001-01-01T00:00:00Z\")"),
+    ];
+
+    /// <summary>
+    /// The kinds a subject's error union declares, in declaration order, read
+    /// from the owner of variant domains rather than written here.
+    /// </summary>
+    private static List<string> KindsOf(Subject subject) =>
+        subject.Owner == "DaylightSavingFault"
+            ? VariantDomains.DaylightSavingFaultDomain().EffectiveVariants.Select(v => v.Name).ToList()
+            : LibraryDomain().EffectiveVariants.Select(v => v.Name).ToList();
+
+    private static VariantDomain LibraryDomain()
+    {
+        var library = TrulicParser.Parse(LibrarySource);
+        return VariantDomains.DomainOf(
+                   library.Name,
+                   library.Declarations.OfType<ErrorDecl>().Single(),
+                   VariantDomains.InjectionScope.Build([library]))
+               ?? throw new InvalidOperationException("the library declares its error union");
+    }
+
+    private const string LibrarySource = """
+        module Hf.Lib
+
+        /// A failure.
+        error MathError {
+          DivideByZero
+          Bad(Why: String)
+        }
+
+        /// Doubles a number, refusing zero and negatives.
+        pure Risky(n: Integer): Integer
+          rejects MathError
+          check n != 0 rejects MathError.DivideByZero
+          verify "doubles a positive number" {
+            (2) == 4
+            (0) rejects MathError.DivideByZero
+            (-3) rejects MathError.Bad
+          }
+        {
+          if (n < 0) {
+            reject MathError.Bad("negative");
+          }
+          return n * 2;
+        }
+        """;
+
+    /// <summary>
+    /// An arm shape. <c>K1</c>/<c>K2</c> are the subject's first and second
+    /// kind, <c>OWNER</c> its error union, <c>OTHER</c> a value of the success
+    /// type no input produces, <c>LIMIT</c> a value below the accepted one.
+    /// <paramref name="AcceptedIsValue"/> says whether an accepted input
+    /// answers with its value (or with <c>OTHER</c>).
+    /// </summary>
+    public sealed record Shape(string Id, string Arms, bool AcceptedIsValue, bool NeedsPayloadKind = false);
+
+    private static readonly Shape[] Shapes =
+    [
+        new("kinds-and-wildcard", "K1 => fallback\nK2 => fallback\n_ => OTHER", AcceptedIsValue: false),
+        new("kinds-and-binding", "K1 => fallback\nK2 => fallback\nv => v", AcceptedIsValue: true),
+        new("qualified-kinds-and-binding", "OWNER.K1 => fallback\nOWNER.K2 => fallback\nv => v", AcceptedIsValue: true),
+        new("payload-kind-positional", "K1 => fallback\nBad(why) => fallback + why.length - why.length\nv => v",
+            AcceptedIsValue: true, NeedsPayloadKind: true),
+        new("payload-kind-named", "K1 => fallback\nBad { Why: why } => fallback + why.length - why.length\nv => v",
+            AcceptedIsValue: true, NeedsPayloadKind: true),
+        new("binding-in-guard-and-body", "K1 => fallback\nK2 => fallback\nv when v > LIMIT => v\n_ => OTHER",
+            AcceptedIsValue: true),
+    ];
+
+    private static readonly string[] Hosts = ["expression", "statement", "projection-handler"];
+
+    public static TheoryData<string, string, string> Cells()
+    {
+        var data = new TheoryData<string, string, string>();
+        foreach (var subject in Subjects)
+            foreach (var shape in Shapes)
+            {
+                if (shape.NeedsPayloadKind && !subject.HasPayloadKind)
+                    continue;
+                foreach (var host in Hosts)
+                    data.Add(subject.Id, shape.Id, host);
+            }
+        return data;
+    }
+
+    private static string ArmsFor(Subject subject, Shape shape)
+    {
+        var kinds = KindsOf(subject);
+        return shape.Arms
+            .Replace("OWNER", subject.Owner, StringComparison.Ordinal)
+            .Replace("K1", kinds[0], StringComparison.Ordinal)
+            .Replace("K2", kinds[1], StringComparison.Ordinal)
+            .Replace("OTHER", subject.Other, StringComparison.Ordinal)
+            .Replace("LIMIT", subject.Threshold, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The program for one cell: the library (always, so the import exists
+    /// for every subject) and the app module holding the host.
+    /// </summary>
+    private static (IReadOnlyList<ModuleDecl> Modules, IReadOnlyList<string> Paths, string App) Program(
+        Subject subject, string arms, string host, string rows = "")
+    {
+        var app = $$"""
+            module Hf.App
+
+            import Hf.Lib as L
+
+            {{HostSource(subject, arms, host, rows)}}
+            """;
+        if (subject.Id == "bare-call")
+        {
+            app = app.Replace("import Hf.Lib as L", LibrarySource
+                .Replace("module Hf.Lib", "", StringComparison.Ordinal), StringComparison.Ordinal);
+            return ([TrulicParser.Parse(app)], ["App.trulic"], app);
+        }
+        return (
+            [TrulicParser.Parse(LibrarySource), TrulicParser.Parse(app)],
+            ["Lib.trulic", "App.trulic"],
+            app);
+    }
+
+    private static string Indent(string text, string indent) =>
+        string.Join("\n" + indent, text.Split('\n'));
+
+    /// <param name="rows">The answers the host owes, one <c>(input, answer)</c>
+    /// pair per row, as Trulic spells them; empty for a refusal.</param>
+    private static string HostSource(Subject subject, string arms, string host, string rows)
+    {
+        var verify = FunctionVerify(subject, rows);
+        switch (host)
+        {
+            case "expression":
+                return $$"""
+                    /// The host.
+                    pure Host({{subject.Parameters}}, fallback: {{subject.Value}}): {{subject.Value}}{{verify}}
+                    {
+                      return match {{subject.Call}} {
+                        {{Indent(arms, "    ")}}
+                      };
+                    }
+                    """;
+            case "statement":
+            {
+                var blockArms = string.Join("\n", arms.Split('\n').Select(arm =>
+                {
+                    var split = arm.IndexOf(" => ", StringComparison.Ordinal);
+                    return $"{arm[..split]} => {{\n  return {arm[(split + 4)..]};\n}}";
+                }));
+                return $$"""
+                    /// The host.
+                    pure Host({{subject.Parameters}}, fallback: {{subject.Value}}): {{subject.Value}}{{verify}}
+                    {
+                      match {{subject.Call}} {
+                        {{Indent(blockArms, "    ")}}
+                      };
+                    }
+                    """;
+            }
+            case "projection-handler":
+            {
+                var payload = subject.Value == "Integer" ? "G: Integer" : "At: DateTime";
+                var initial = subject.Value == "Integer" ? "-1" : "Instant(\"1999-01-01T00:00:00Z\")";
+                var handlerArms = arms.Replace("fallback", "state.Last", StringComparison.Ordinal);
+                return $$"""
+                    /// The last value seen.
+                    shape Seen {
+                      Last: {{subject.Value}}
+                    }
+
+                    /// An input event.
+                    union Ev {
+                      Tick({{payload}})
+                    }
+
+                    projection Seen handles Ev {
+                      init {
+                        Last: {{initial}},
+                      }
+
+                      when Tick(evt) {
+                        return Seen {
+                          Last: match {{subject.HandlerCall}} {
+                            {{Indent(handlerArms, "        ")}}
+                          },
+                        };
+                      }{{ProjectionVerify(subject, rows)}}
+                    }
+                    """;
+            }
+            default:
+                throw new ArgumentOutOfRangeException(nameof(host), host, "unknown host");
+        }
+    }
+
+    // -----------------------------------------------------------------
+    // Inputs and answers, in the host's C# vocabulary
+    // -----------------------------------------------------------------
+
+    private static readonly DateTimeOffset Fallback = new(1999, 1, 1, 0, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset OtherInstant = new(2000, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    /// <summary>
+    /// The host's inputs and answers for a subject, in C# and as a Trulic
+    /// <c>verify</c> row spells them: an input the callee accepts and the
+    /// success value it gives, an input it rejects with each kind, an accepted
+    /// input whose value is not above the threshold (and its value), the
+    /// host's fallback, and the value no input produces.
+    /// </summary>
+    private sealed record Answers(
+        object Accepted, object Value, object Rejected, object RejectedOtherwise,
+        object Low, object LowValue, object Fallback, object Other,
+        string[] Inputs, string[] Values, string FallbackText);
+
+    private static Answers AnswersFor(Subject subject) =>
+        subject.Value == "Integer"
+            ? new Answers(2L, 4L, 0L, -3L, 1L, 2L, -1L, 0L,
+                ["2", "0", "-3", "1"], ["4", "2"], "-1")
+            : new Answers(
+                new DateTime(2026, 1, 15, 10, 0, 0),
+                new DateTimeOffset(2026, 1, 15, 9, 0, 0, TimeSpan.Zero),
+                new DateTime(2026, 3, 29, 2, 30, 0),
+                new DateTime(2026, 10, 25, 2, 30, 0),
+                new DateTime(2000, 6, 1, 10, 0, 0),
+                new DateTimeOffset(2000, 6, 1, 8, 0, 0, TimeSpan.Zero),
+                Fallback,
+                OtherInstant,
+                ["DateTime(\"2026-01-15T10:00\")", "DateTime(\"2026-03-29T02:30\")",
+                 "DateTime(\"2026-10-25T02:30\")", "DateTime(\"2000-06-01T10:00\")"],
+                ["Instant(\"2026-01-15T09:00:00Z\")", "Instant(\"2000-06-01T08:00:00Z\")"],
+                "Instant(\"1999-01-01T00:00:00Z\")");
+
+    /// <summary>
+    /// What each input answers under a shape of the clean grid, one
+    /// <c>input|answer</c> line per input, so <c>compile verify</c> re-takes
+    /// the cell. An input is the subject's first argument.
+    /// </summary>
+    private static string RowsFor(Subject subject, Shape shape)
+    {
+        var given = AnswersFor(subject);
+        var accepted = shape.AcceptedIsValue ? given.Values[0] : subject.Other;
+        var low = shape.AcceptedIsValue && shape.Id != "binding-in-guard-and-body" ? given.Values[1] : subject.Other;
+        return string.Join("\n",
+            $"{given.Inputs[0]}|{accepted}",
+            $"{given.Inputs[1]}|{given.FallbackText}",
+            $"{given.Inputs[2]}|{given.FallbackText}",
+            $"{given.Inputs[3]}|{low}");
+    }
+
+    private static IEnumerable<(string Input, string Answer)> Pairs(string rows) =>
+        rows.Length == 0
+            ? []
+            : rows.Split('\n').Select(row => (row[..row.IndexOf('|', StringComparison.Ordinal)],
+                row[(row.IndexOf('|', StringComparison.Ordinal) + 1)..]));
+
+    private static string FunctionVerify(Subject subject, string rows)
+    {
+        if (rows.Length == 0)
+            return "";
+        var zone = subject.Value == "Integer" ? "" : ", Zone.Of(\"Europe/Stockholm\")";
+        var fallback = AnswersFor(subject).FallbackText;
+        return "\n  verify \"answers for each input\" {\n"
+            + string.Concat(Pairs(rows).Select(p => $"    ({p.Input}{zone}, {fallback}) == {p.Answer}\n"))
+            + "  }";
+    }
+
+    private static string ProjectionVerify(Subject subject, string rows)
+    {
+        if (rows.Length == 0)
+            return "";
+        var field = subject.Value == "Integer" ? "G" : "At";
+        return "\n\n  verify \"answers for each input\" {\n"
+            + string.Concat(Pairs(rows).Select(p => $"    [Ev.Tick {{ {field}: {p.Input} }}] is {{ Last: {p.Answer} }}\n"))
+            + "  }";
+    }
+
+    private static object FallbackFor(Subject subject) => AnswersFor(subject).Fallback;
+
+    private static object[] HostArguments(Subject subject, object input) =>
+        subject.Value == "Integer"
+            ? [input, FallbackFor(subject)]
+            : [input, global::Trulic.Runtime.Zone.Of("Europe/Stockholm")!, FallbackFor(subject)];
+
+    [Theory]
+    [MemberData(nameof(Cells))]
+    public void EveryCell_IsCleanCompilesAndAnswers(string subjectId, string shapeId, string host)
+    {
+        var subject = Subjects.Single(s => s.Id == subjectId);
+        var shape = Shapes.Single(s => s.Id == shapeId);
+        var (modules, paths, _) = Program(subject, ArmsFor(subject, shape), host, RowsFor(subject, shape));
+        var assembly = Load(modules, paths, $"{subjectId}/{shapeId}/{host}");
+
+        var given = AnswersFor(subject);
+        var answers = new (object Input, object Expected)[]
+        {
+            (given.Accepted, shape.AcceptedIsValue ? given.Value : given.Other),
+            (given.Rejected, given.Fallback),
+            (given.RejectedOtherwise, given.Fallback),
+            (given.Low, shape.AcceptedIsValue && shape.Id != "binding-in-guard-and-body" ? given.LowValue : given.Other),
+        };
+
+        if (host == "projection-handler")
+        {
+            var projection = assembly.GetType("Hf.App.SeenProjection")
+                ?? throw new InvalidOperationException("SeenProjection not emitted");
+            var apply = projection.GetMethod("Apply", BindingFlags.Public | BindingFlags.Static)!;
+            var initial = projection.GetProperty("Initial", BindingFlags.Public | BindingFlags.Static)!
+                .GetValue(null);
+            var tick = assembly.GetType("Hf.App.Ev")!.GetMethod("Tick", BindingFlags.Public | BindingFlags.Static)!;
+            foreach (var (input, expected) in answers)
+            {
+                var state = apply.Invoke(null, [initial, tick.Invoke(null, [input])])!;
+                Assert.Equal(expected, Member(state, "Last"));
+            }
+            return;
+        }
+
+        var function = Function(assembly, "Hf.App", "AppFunctions", "Host");
+        foreach (var (input, expected) in answers)
+            Assert.Equal(expected, function.Invoke(null, HostArguments(subject, input)));
+    }
+
+    // -----------------------------------------------------------------
+    // Literal and comparison arms read the success value
+    // -----------------------------------------------------------------
+
+    /// <summary>
+    /// A literal or comparison arm applies to the success value: <c>4 =&gt; …</c>
+    /// means "the call succeeded with 4". So the arms below answer 100 for an
+    /// input the callee doubles to 4, 200 for one it doubles above 4, and the
+    /// fallback for each rejection.
+    /// </summary>
+    [Theory]
+    [InlineData("expression")]
+    [InlineData("statement")]
+    public void ALiteralOrComparisonArm_ReadsTheSuccessValue(string host)
+    {
+        var subject = Subjects.Single(s => s.Id == "bare-call");
+        var arms = "DivideByZero => fallback\nBad(why) => fallback\n4 => 100\n> 4 => 200\n_ => 0";
+        var (modules, paths, _) = Program(subject, arms, host, "2|100\n3|200\n1|0\n0|-1\n-3|-1");
+        var assembly = Load(modules, paths, $"literal arms/{host}");
+        var function = Function(assembly, "Hf.App", "AppFunctions", "Host");
+        Assert.Equal(100L, function.Invoke(null, [2L, -1L]));
+        Assert.Equal(200L, function.Invoke(null, [3L, -1L]));
+        Assert.Equal(0L, function.Invoke(null, [1L, -1L]));
+        Assert.Equal(-1L, function.Invoke(null, [0L, -1L]));
+        Assert.Equal(-1L, function.Invoke(null, [-3L, -1L]));
+    }
+
+    // -----------------------------------------------------------------
+    // Refusals
+    // -----------------------------------------------------------------
+
+    /// <summary>
+    /// A refusal: the arms, the diagnostic under test (its code, the text its
+    /// message must carry with <c>K1</c>/<c>K2</c> substituted, and the arm it
+    /// sits on, one-based, or 0 for the <c>match</c> keyword), and every match
+    /// diagnostic the program draws, so a second rule describing the same
+    /// defect fails the cell.
+    /// </summary>
+    public sealed record Refusal(
+        string Id, string Arms, string Code, string Names, int AtArm, bool IsError, string[] All);
+
+    private static readonly Refusal[] Refusals =
+    [
+        new("unknown-qualified-kind", "OWNER.Nope => fallback\n_ => OTHER",
+            "TRULIC2100", "'Nope'", 1, IsError: true, ["TRULIC2100"]),
+        new("unknown-payload-kind", "Nope(x) => fallback\n_ => OTHER",
+            "TRULIC2100", "'Nope'", 1, IsError: true, ["TRULIC2100"]),
+        new("no-kind-and-no-value", "K1 => fallback",
+            "TRULIC2077", "'K2'", 0, IsError: false, ["TRULIC2077", "TRULIC2077"]),
+        new("kinds-and-no-value", "K1 => fallback\nK2 => fallback",
+            "TRULIC2077", "success value", 0, IsError: false, ["TRULIC2077"]),
+        new("value-and-no-kind", "K1 => fallback\nv => v",
+            "TRULIC2077", "'K2'", 0, IsError: false, ["TRULIC2077"]),
+        new("second-binding-arm", "K1 => fallback\nK2 => fallback\nv => v\nw => w",
+            "TRULIC2049", "arm 3 binds the success value", 4, IsError: false, ["TRULIC2049"]),
+        new("arm-after-wildcard", "_ => fallback\nv => v",
+            "TRULIC2049", "wildcard", 2, IsError: false, ["TRULIC2049"]),
+        new("duplicate-kind", "K1 => fallback\nK1 => fallback\n_ => OTHER",
+            "TRULIC2086", "'K1'", 2, IsError: false, ["TRULIC2086"]),
+        new("guarded-binding-closes-nothing", "K1 => fallback\nK2 => fallback\nv when v > LIMIT => v",
+            "TRULIC2097", "arm 3", 3, IsError: true, ["TRULIC2077", "TRULIC2097"]),
+    ];
+
+    public static TheoryData<string, string> RefusalCells()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var subject in Subjects)
+            foreach (var refusal in Refusals)
+                data.Add(subject.Id, refusal.Id);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(RefusalCells))]
+    public void EveryRefusal_HasItsCodeNameAndLocation(string subjectId, string refusalId)
+    {
+        var subject = Subjects.Single(s => s.Id == subjectId);
+        var refusal = Refusals.Single(r => r.Id == refusalId);
+        var kinds = KindsOf(subject);
+        var arms = ArmsFor(subject, new Shape(refusal.Id, refusal.Arms, AcceptedIsValue: false));
+        var (modules, _, app) = Program(subject, arms, "expression");
+
+        var reported = SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Code.StartsWith("TRULIC20", StringComparison.Ordinal)
+                        || d.Code.StartsWith("TRULIC21", StringComparison.Ordinal))
+            .ToList();
+        var listing = string.Join("\n", reported.Select(d => $"  {d.Code} {d.Location}: {d.Message}"));
+        Assert.True(
+            refusal.All.Order(StringComparer.Ordinal).SequenceEqual(
+                reported.Select(d => d.Code).Order(StringComparer.Ordinal)),
+            $"{subjectId}/{refusalId}: expected [{string.Join(", ", refusal.All)}], got:\n{listing}");
+
+        var names = refusal.Names
+            .Replace("K1", kinds[0], StringComparison.Ordinal)
+            .Replace("K2", kinds[1], StringComparison.Ordinal);
+        var diagnostic = Assert.Single(reported, d =>
+            d.Code == refusal.Code && d.Message.Contains(names, StringComparison.Ordinal));
+        Assert.Equal(
+            refusal.IsError ? Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
+                : Trulic.Compiler.Diagnostics.DiagnosticSeverity.Warning,
+            diagnostic.Severity);
+        Assert.Equal(LocationOf(app, arms, refusal.AtArm), diagnostic.Location);
+    }
+
+    /// <summary>
+    /// Where the <paramref name="arm"/>-th arm starts in <paramref name="app"/>
+    /// (one-based), or the <c>match</c> keyword for 0.
+    /// </summary>
+    private static SourceLocation LocationOf(string app, string arms, int arm)
+    {
+        var index = app.IndexOf("match ", app.IndexOf("pure Host", StringComparison.Ordinal), StringComparison.Ordinal);
+        var armTexts = arms.Split('\n');
+        for (var i = 0; i < arm; i++)
+            index = app.IndexOf(armTexts[i], index + 1, StringComparison.Ordinal);
+        var line = 1 + app.Take(index).Count(c => c == '\n');
+        var column = index - app.LastIndexOf('\n', index);
+        return new SourceLocation(line, column);
+    }
+
+    /// <summary>
+    /// The subject axis names every kind its error union declares, and no
+    /// other: the arms above are written from <see cref="KindsOf"/>, so a kind
+    /// added to either union reaches every cell or fails here.
+    /// </summary>
+    [Fact]
+    public void EverySubject_NamesTheKindsItsErrorUnionDeclares()
+    {
+        Assert.Equal(["DivideByZero", "Bad"], KindsOf(Subjects[0]));
+        Assert.Equal(["SkippedByDaylightSaving", "AmbiguousByDaylightSaving"], KindsOf(Subjects[2]));
+    }
+
+    // -----------------------------------------------------------------
+    // Harness
+    // -----------------------------------------------------------------
+
+    private static Assembly Load(
+        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string> paths, string what)
+    {
+        var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            $"{what}: semantic analysis reported errors:\n" + string.Join(
+                Environment.NewLine, errors.Select(d => $"  {d.Code} {d.Location}: {d.Message}")));
+
+        var emitted = CodeGenPipeline.EmitProject(modules, paths, config: null).ToList();
+        var compilation = CSharpCompilation.Create(
+            "RejectingCallHandlingForm_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        var roslyn = compilation.GetDiagnostics()
+            .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(roslyn.Count == 0,
+            $"{what}: the emitted project does not compile:\n" + string.Join(
+                Environment.NewLine, roslyn.Select(d => $"  {d.Id} {d.Location}: {d.GetMessage()}")));
+
+        using var pe = new MemoryStream();
+        var result = compilation.Emit(pe);
+        Assert.True(result.Success, $"{what}: emit failed");
+        return Assembly.Load(pe.ToArray());
+    }
+
+    private static MethodInfo Function(Assembly assembly, string ns, string className, string name) =>
+        (assembly.GetType($"{ns}.{className}")
+         ?? throw new InvalidOperationException($"Type '{ns}.{className}' not found in the emitted assembly"))
+            .GetMethod(name, BindingFlags.Public | BindingFlags.Static)
+        ?? throw new InvalidOperationException($"Method '{name}' not found on '{ns}.{className}'");
+
+    private static object Member(object instance, string name)
+    {
+        var type = instance.GetType();
+        return (type.GetProperty(name)?.GetValue(instance)
+                ?? type.GetField(name)?.GetValue(instance))
+               ?? throw new InvalidOperationException(
+                   $"'{name}' is not a readable member of '{type.FullName}'");
+    }
+}

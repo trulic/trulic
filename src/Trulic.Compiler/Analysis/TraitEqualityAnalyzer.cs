@@ -236,10 +236,13 @@ public static class TraitEqualityAnalyzer
                     ? null
                     : table.ResolveType(subjectType)?.Declaration as UnionDecl;
 
+                // The handling form's arms answer the error union and the
+                // success value, never the success type's variants.
+                var handling = RejectionSites.HandlingOf(match);
                 foreach (var arm in match.Arms)
                 {
                     var armScope = new Dictionary<string, string>(scope, System.StringComparer.Ordinal);
-                    BindArmPattern(arm.Pattern, union, armScope);
+                    BindArmPattern(arm.Pattern, handling is null ? union : null, armScope, handling);
                     Walk(arm.Guard, armScope, table, diagnostics);
                     Walk(arm.Body, armScope, table, diagnostics);
                 }
@@ -304,9 +307,10 @@ public static class TraitEqualityAnalyzer
     /// patterns (<c>Holds(x)</c>) map arguments to variant fields by position;
     /// named-record patterns (<c>E.V { Field: x }</c>) map by field name.
     /// </summary>
-    private static void BindArmPattern(AstNode pattern, UnionDecl? union, Dictionary<string, string> armScope)
+    private static void BindArmPattern(
+        AstNode pattern, UnionDecl? union, Dictionary<string, string> armScope, RejectionHandling? handling = null)
     {
-        foreach (var name in Binding.ExpressionTypes.ArmBoundNames(pattern))
+        foreach (var name in Binding.ExpressionTypes.ArmBoundNames(pattern, handling))
             armScope.Remove(name);
 
         if (union is null)

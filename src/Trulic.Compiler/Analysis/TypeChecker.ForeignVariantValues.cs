@@ -894,7 +894,7 @@ public sealed partial class TypeChecker
                 foreach (var arm in match.Arms)
                 {
                     HashSet<string>? armBound = null;
-                    foreach (var bound in ExpressionTypes.ArmBoundNames(arm.Pattern))
+                    foreach (var bound in ExpressionTypes.ArmBoundNames(match, arm))
                     {
                         armBound ??= CopyBound(boundNames);
                         armBound.Add(bound);

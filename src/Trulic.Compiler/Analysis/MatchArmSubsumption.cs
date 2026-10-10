@@ -63,12 +63,24 @@ internal static class MatchArmSubsumption
     {
         var live = new List<(MatchArm Arm, int Index)>();
         var closingIndex = ClosingArmIndex(match, subjectIsBoolean);
+        var handling = RejectionSites.HandlingOf(match);
+        var valueClosingIndex = ValueClosingArmIndex(match);
         var coveredVariants = new HashSet<string>(System.StringComparer.Ordinal);
         for (int i = 0; i < match.Arms.Count; i++)
         {
             var arm = match.Arms[i];
             if (closingIndex >= 0 && i > closingIndex)
                 continue;
+
+            // Over the handling form a value arm reads the success value and
+            // names no kind; one after the arm that binds that value is dead.
+            if (handling is not null && RejectionSites.IsValueArm(handling, arm.Pattern))
+            {
+                if (valueClosingIndex >= 0 && i > valueClosingIndex)
+                    continue;
+                live.Add((arm, i));
+                continue;
+            }
 
             var variant = VariantName(arm.Pattern);
             if (variant is not null && coveredVariants.Contains(variant))
@@ -120,6 +132,25 @@ internal static class MatchArmSubsumption
     /// </summary>
     public static int ClosingArmIndex(MatchExpr match) =>
         ClosingArmIndex(match, match.SubjectIsBoolean);
+
+    /// <summary>
+    /// Over the handling form (<see cref="MatchExpr.Handling"/>), the index of
+    /// the first unguarded arm that binds the success value, after which no
+    /// value arm can fire; <c>-1</c> for any other match or when no arm
+    /// binds it. Kind arms after it stay reachable.
+    /// </summary>
+    public static int ValueClosingArmIndex(MatchExpr match)
+    {
+        var handling = RejectionSites.HandlingOf(match);
+        if (handling is null) return -1;
+        for (var i = 0; i < match.Arms.Count; i++)
+        {
+            if (match.Arms[i].Guard is null
+                && RejectionSites.ValueBinding(handling, match.Arms[i].Pattern) is not null)
+                return i;
+        }
+        return -1;
+    }
 
     /// <remarks>
     /// The Boolean pair is recognised here rather than through

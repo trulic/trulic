@@ -384,15 +384,14 @@ public sealed class ValuePathPatternTests : IDisposable
     }
 
     /// <summary>
-    /// A subject that may be a rejecting call is not judged: its arms may name
-    /// the rejection kinds (#860), while the binder types the call by its
-    /// success type. A function call and a member call that rejects are both
-    /// crossed; the binder types the member call as an <c>Instant</c>, so only the
-    /// decline keeps that arm silent. The host error that remains is #860's
+    /// A subject that is a rejecting call is the handling form (language
+    /// reference §4.2): a qualified arm is judged against the callee's error
+    /// union, not the success type, so a kind of that union is silent. A
+    /// function call and a civil conversion are both crossed
     /// (<c>probes/860-match-handles-a-rejecting-call</c>).
     /// </summary>
     [Fact]
-    public void ARejectionKindOverARejectingCall_IsNotJudged()
+    public void ARejectionKindOverARejectingCall_IsJudgedAgainstTheErrorUnion()
     {
         var source = Header + """
             error MathError {

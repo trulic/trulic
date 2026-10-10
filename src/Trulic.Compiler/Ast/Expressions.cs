@@ -176,6 +176,39 @@ public record MatchExpr(
     /// </para>
     /// </summary>
     public bool SubjectIsBoolean { get; init; }
+
+    /// <summary>
+    /// The handling form (language reference §4.2), when the subject is a
+    /// rejecting call: its arms name the kinds of <see cref="RejectionHandling.Errors"/>
+    /// and a binding arm takes the <see cref="RejectionHandling.Success"/>
+    /// value. Never written by the parser: <see cref="Analysis.UfcsRewriter"/>
+    /// records the answer of <see cref="Analysis.RejectionSites.HandlingFormOf(FunctionDecl, bool, Analysis.VariantDomain?)"/>
+    /// when it types the subject, and every later consumer reads it through
+    /// <see cref="Analysis.RejectionSites.HandlingOf"/>. Null means the subject
+    /// is not the handling form, or was not determined.
+    /// </summary>
+    public RejectionHandling? Handling { get; init; }
+}
+
+/// <summary>
+/// What a <c>match</c> over a rejecting call is over: the callee's success
+/// type and its error union, with the kinds that union declares and the module
+/// that declares it.
+/// </summary>
+public sealed record RejectionHandling(
+    TypeRef Success, TypeRef Errors, string? ErrorsModule, IReadOnlyList<string> Kinds)
+{
+    /// <summary>Value equality over the kinds, so two rewrites of one
+    /// program compare equal.</summary>
+    public bool Equals(RejectionHandling? other) =>
+        other is not null
+        && Success == other.Success
+        && Errors == other.Errors
+        && string.Equals(ErrorsModule, other.ErrorsModule, System.StringComparison.Ordinal)
+        && System.Linq.Enumerable.SequenceEqual(Kinds, other.Kinds);
+
+    public override int GetHashCode() =>
+        unchecked((Success.GetHashCode() * 397) ^ Errors.GetHashCode() ^ Kinds.Count);
 }
 
 public record MatchArm(

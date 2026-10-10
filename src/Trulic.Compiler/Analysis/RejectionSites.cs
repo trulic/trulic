@@ -22,6 +22,7 @@ internal readonly record struct RejectionCallSite(CallExpr Call, string? Qualifi
 /// </summary>
 internal static class RejectionSites
 {
+
     /// <summary>Every <c>reject</c> statement under a node, via the shared
     /// <see cref="AstWalk.Children"/> surface so a reject nested in any
     /// expression or statement form is reached.</summary>
@@ -87,6 +88,85 @@ internal static class RejectionSites
             foreach (var site in FindCallSites(child))
                 yield return site;
     }
+
+    /// <summary>
+    /// The handling form (language reference §4.2) of a call to
+    /// <paramref name="callee"/> as a <c>match</c> subject: the callee's
+    /// success type and its effective error union, whose kinds the arms name.
+    /// Null when the callee does not reject, when it also emits (its call is
+    /// <c>Result&lt;DomainOutcome&lt;T&gt;, E&gt;</c>, which has no handling
+    /// form: <c>probes/860-b-a-match-over-a-rejecting-and-emitting-call</c>),
+    /// or when <paramref name="errors"/>, the error union's domain, did not
+    /// resolve: an unknown kind list would read every bare name as a binding.
+    /// </summary>
+    public static RejectionHandling? HandlingFormOf(FunctionDecl callee, bool emits, VariantDomain? errors) =>
+        !emits && errors is not null && ExternContracts.GetEffectiveRejects(callee) is { } rejects
+            ? new RejectionHandling(
+                ExternContracts.GetSuccessType(callee), rejects, errors.DeclaringModule,
+                errors.EffectiveVariants.Select(v => v.Name).ToList())
+            : null;
+
+    /// <summary>The handling form of a rejecting civil conversion
+    /// (<see cref="TemporalRejectionSites"/>), whose error union is built in.</summary>
+    public static RejectionHandling? HandlingFormOf(TemporalMembers.Member member, SourceLocation location) =>
+        member.Rejects is { } rejects
+        && VariantDomains.BuiltInErrorDomains.FirstOrDefault(d =>
+               string.Equals(d.Name, rejects, StringComparison.Ordinal)) is { } errors
+            ? new RejectionHandling(
+                new TypeRef(member.Result, [], location), new TypeRef(rejects, [], location),
+                VariantDomains.BuiltInModule, errors.EffectiveVariants.Select(v => v.Name).ToList())
+            : null;
+
+    /// <summary>
+    /// The handling form a <c>match</c> is over, or null. The rewritten tree
+    /// carries it on the node; a consumer of the tree as written passes the
+    /// rewritten module's forms by location (<see cref="HandlingFormsByLocation"/>).
+    /// </summary>
+    public static RejectionHandling? HandlingOf(
+        MatchExpr match, IReadOnlyDictionary<SourceLocation, RejectionHandling>? byLocation = null) =>
+        match.Handling
+        ?? (byLocation is not null && byLocation.TryGetValue(match.Location, out var handling) ? handling : null);
+
+    /// <summary>Every handling form in a rewritten module, keyed by the
+    /// location of its <c>match</c>.</summary>
+    public static IReadOnlyDictionary<SourceLocation, RejectionHandling> HandlingFormsByLocation(ModuleDecl rewritten)
+    {
+        var forms = new Dictionary<SourceLocation, RejectionHandling>();
+        foreach (var root in Binding.ExpressionRootEnumerator.Enumerate(rewritten))
+            Collect(root.Node);
+        return forms;
+
+        void Collect(AstNode node)
+        {
+            if (node is MatchExpr { Handling: { } handling } match)
+                forms[match.Location] = handling;
+            foreach (var child in AstWalk.Children(node))
+                Collect(child);
+        }
+    }
+
+    /// <summary>
+    /// The binding of the success value an arm of the handling form writes:
+    /// a bare name at the top of the arm that names no kind of the error
+    /// union. Every other pattern binds no success value.
+    /// </summary>
+    public static IdentifierExpr? ValueBinding(RejectionHandling? handling, AstNode pattern) =>
+        handling is not null
+        && pattern is IdentifierExpr { Name: not "_" } id
+        && !handling.Kinds.Contains(id.Name)
+            ? id
+            : null;
+
+    /// <summary>
+    /// Whether an arm of the handling form matches the success value rather
+    /// than a kind: a binding, a literal, or a comparison. A wildcard matches
+    /// both and is neither.
+    /// </summary>
+    public static bool IsValueArm(RejectionHandling handling, AstNode pattern) =>
+        ValueBinding(handling, pattern) is not null
+        || pattern is LiteralExpr
+        || pattern is UnaryExpr { Operand: LiteralExpr }
+        || ComparisonPatterns.IsLeadingOperatorPattern(pattern);
 
     /// <summary>A set keyed on call-site identity rather than the structural
     /// equality every AST record has — one handled <c>match Parse(x)</c> must

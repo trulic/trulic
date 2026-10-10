@@ -1,26 +1,18 @@
 module App
 
-// COMMITTED BROKEN. The residue #651 measured and did not fix.
-//
 // `it(args)` lowers to a plain call on the function under test. `Flip` rejects,
-// so its emitted signature is `Result<bool, Err>`, and the lowering inserts no
-// unwrap — the C# constant patterns face the wrapper, and Roslyn refuses them
-// (CS0029). `ManifestEmitter` unwraps the row's OWN subject result; a NESTED
-// application gets no such treatment. An emitting subject fails the same way
-// through `DomainOutcome<bool>`.
+// so its emitted signature is `Result<bool, Err>`. #651 measured this as CS0029:
+// the C# constant patterns faced the wrapper.
 //
-// The fallback arm is correct here and stays: a wrapper is not a Boolean, so the
-// literal pair does not close the switch. #651 changed which subjects keep the
-// arm; it left this status where it was, in both directions.
+// The call is now a match over a rejecting call, which the emitter lowers as the
+// handling form (language reference §4.2), so the literal arms read the success
+// value and the row runs. The fallback arm stays, because a kind no arm names
+// still reaches it.
 //
-// Either answer is a language decision. The lowering can unwrap, and a rejection
-// inside a row then has no reporting path; or the compiler can refuse the form
-// with a diagnostic of its own.
-//
-// `expected.txt` cites the pull request that measured this, per probes/README.md
-// — no issue exists yet. The number there is a placeholder the publisher
-// replaces. `SubjectApplicationEmissionPhaseE2ETests` holds the whole wrapping
-// grid, and `651-` names the round this came out of, as `602-` does next door.
+// What remains is analysis. `it(args)` is not lowered when the analyzers run, so
+// they do not judge the kinds the arms leave uncovered (TRULIC2077 does not
+// fire). An emitting subject still fails through `DomainOutcome<bool>`;
+// `SubjectApplicationEmissionPhaseE2ETests` holds that whole grid.
 
 error Err {
   Bad

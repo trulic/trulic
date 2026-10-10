@@ -349,12 +349,12 @@ public class CallSiteEffectLoweringE2ETests
     }
 
     /// <summary>
-    /// A <c>match</c> whose subject both rejects and emits is the handling
-    /// form over <c>Result&lt;DomainOutcome&lt;T&gt;, E&gt;</c>: the hoist
-    /// leaves it alone, as it leaves a rejecting-only subject, and the
-    /// analyzer does not refuse it. No arm can name that value today
-    /// (#860 owns the handling form), so the cell is pinned at the host
-    /// compiler, in both directions.
+    /// A <c>match</c> whose subject both rejects and emits is over
+    /// <c>Result&lt;DomainOutcome&lt;T&gt;, E&gt;</c>: the hoist leaves it
+    /// alone, as it leaves a rejecting-only subject, and the analyzer does not
+    /// refuse it. The handling form excludes this callee, so no arm can name
+    /// that value (<c>probes/860-b-a-match-over-a-rejecting-and-emitting-call</c>),
+    /// and the cell is pinned at the host compiler, in both directions.
     /// </summary>
     [Fact]
     public void ABothEffectMatchSubject_IsTheHandlingForm_AndIsNotHoisted()

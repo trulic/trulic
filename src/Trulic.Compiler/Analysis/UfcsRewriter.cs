@@ -143,6 +143,13 @@ internal static class UfcsRewriter
     private static ModuleAnalysis? _moduleAnalysis;
 
     /// <summary>
+    /// The modules a handling-form callee's error union resolves in, on both
+    /// paths: the analyzers read the form as the emitter does.
+    /// </summary>
+    [ThreadStatic]
+    private static IReadOnlyDictionary<string, ModuleDecl>? _handlingScope;
+
+    /// <summary>
     /// The union each bare variant value takes from its slot, keyed by the
     /// location of the variant name (<see cref="TypeChecker.BareVariantValues"/>).
     /// The rewrite qualifies each one as the author could have: <c>Nothing</c>
@@ -470,6 +477,7 @@ internal static class UfcsRewriter
             _localFunctionNames = null;
             _qualifyLocalCalls = false;
             _moduleAnalysis = null;
+            _handlingScope = null;
             _bareVariantValues = null;
             _barePayloadVariants = null;
         }
@@ -666,6 +674,8 @@ internal static class UfcsRewriter
         }
 
         _codeGenPath = symbols is null;
+        var everyModule = scopeLookup ?? BuildModuleLookup([module]);
+        _handlingScope = everyModule;
 
         // Built on both paths, from the SAME module set on each (#602). The
         // Boolean-subject annotation gates
@@ -689,7 +699,7 @@ internal static class UfcsRewriter
             // rewrite. The chain itself is already unfolded, per link in its own
             // declaring scope, by BuildVisibleAliasIndex above; nothing here
             // walks it a second time.
-            _moduleLookup = scopeLookup ?? BuildModuleLookup([module]);
+            _moduleLookup = everyModule;
             _domainsByModule = new Dictionary<string, VariantDomainIndex>(StringComparer.Ordinal);
             _rewrittenModuleName = module.Name;
 
@@ -1623,6 +1633,11 @@ internal static class UfcsRewriter
                     : legacySubject
                         ? ResolveVariantDomain(subjectType, subjectAlias)
                         : null;
+                // A rejecting call is the handling form: its arms name the
+                // kinds of the error union and a binding arm takes the value.
+                var handling = HandlingFormOfSubject(subject, scope, functionsByName, out var handledErrors);
+                if (handling is not null)
+                    domain = handledErrors;
                 var outerPatternValueNames = _patternValueNames;
                 var arms = match.Arms
                     .Select(arm =>
@@ -1645,6 +1660,11 @@ internal static class UfcsRewriter
                             ?? (subjectType is { } typed ? _moduleAnalysis?.BindType(typed) : null);
                         var pattern = NameBarePayloadVariants(arm.Pattern);
                         var armScope = ArmScope(scope, pattern, domain, subjectType);
+                        if (RejectionSites.ValueBinding(handling, pattern) is { } valueBinding)
+                        {
+                            armScope = CopyScope(scope);
+                            armScope[valueBinding.Name] = handling!.Success;
+                        }
                         try
                         {
                             _patternValueNames = scope;
@@ -1678,7 +1698,8 @@ internal static class UfcsRewriter
                             }
                         : legacySubject && subjectType is not null
                           && ResolvesToBoolean(subjectType, subjectAlias.Entry),
-                    Subject = MaybeUnwrapMatchSubject(
+                    Handling = handling,
+                    Subject = handling is not null ? subject : MaybeUnwrapMatchSubject(
                         match, subject, subjectType, subjectAlias.Entry,
                         subjectResolution?.AliasHops, domain, arms,
                         optionAliasHops: subjectResolution is
@@ -2314,6 +2335,77 @@ internal static class UfcsRewriter
         // generic instantiation already declines downstream, so an undetermined
         // inner shape costs precision and not soundness.
         return new TypeRef("Result", [inner ?? success, rejects], location);
+    }
+
+    /// <summary>
+    /// The handling form a lowered <c>match</c> subject is, decided by
+    /// <see cref="RejectionSites.HandlingFormOf(FunctionDecl, bool, VariantDomain?)"/>
+    /// for a called function and by <see cref="TemporalRejectionSites.RejectingMember"/>
+    /// for a civil conversion, with the error union's domain the arms are
+    /// qualified against. A callee whose emits answer is missing declines.
+    /// </summary>
+    private static RejectionHandling? HandlingFormOfSubject(
+        AstNode subject,
+        IReadOnlyDictionary<string, TypeRef> scope,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        out VariantSubjectDomain? errors)
+    {
+        errors = null;
+        if (subject is not CallExpr call)
+            return null;
+        if (CalledFunction(call, scope, functionsByName) is { } callee)
+        {
+            if (ExternContracts.GetEffectiveRejects(callee) is not { } rejects
+                || _calleeOwners is null || !_calleeOwners.TryGetValue(callee, out var owner)
+                || _calleeEmits is null || !_calleeEmits.TryGetValue((owner, callee.Name), out var emits)
+                || _handlingScope is null || !_handlingScope.TryGetValue(owner, out var ownerModule))
+                return null;
+            var declared = VariantDomains.BuildIndex(ownerModule, null, _handlingScope).DomainOf(rejects.Name);
+            errors = SubjectDomainOf(declared);
+            return RejectionSites.HandlingFormOf(callee, emits, declared);
+        }
+        if (_moduleAnalysis is null)
+            return null;
+        var namedScope = scope.ToDictionary(
+            pair => pair.Key, pair => ExpressionTypes.ScopeName(pair.Value, _moduleAnalysis), StringComparer.Ordinal);
+        if (TemporalRejectionSites.RejectingMember(call, namedScope, _moduleAnalysis) is not { } member
+            || RejectionSites.HandlingFormOf(member, call.Location) is not { } conversion)
+            return null;
+        errors = SubjectDomainOf(VariantDomains.BuiltInErrorDomains.FirstOrDefault(d =>
+            string.Equals(d.Name, conversion.Errors.Name, StringComparison.Ordinal)));
+        return conversion;
+    }
+
+    private static VariantSubjectDomain? SubjectDomainOf(VariantDomain? domain) =>
+        domain is null
+            ? null
+            : new VariantSubjectDomain(
+                domain.Name,
+                new HashSet<string>(domain.EffectiveVariants.Select(v => v.Name), StringComparer.Ordinal),
+                0,
+                domain.DeclaringModule,
+                domain);
+
+    /// <summary>The function a bare or qualified call names, resolved as
+    /// <see cref="TryResolveExprType"/> resolves it.</summary>
+    private static FunctionDecl? CalledFunction(
+        CallExpr call,
+        IReadOnlyDictionary<string, TypeRef> scope,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName)
+    {
+        switch (call.Target)
+        {
+            case IdentifierExpr id:
+                return functionsByName.TryGetValue(id.Name, out var function) ? function : null;
+            case QualifiedIdentifierExpr qid:
+                if (functionsByName.TryGetValue(string.Join(".", qid.Parts), out var qualified))
+                    return qualified;
+                if (ConstructsAVariantPath(qid, scope))
+                    return null;
+                return functionsByName.TryGetValue(qid.Parts[^1], out var lastPart) ? lastPart : null;
+            default:
+                return null;
+        }
     }
 
     /// <summary>

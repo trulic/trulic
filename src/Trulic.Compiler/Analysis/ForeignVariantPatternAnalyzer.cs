@@ -195,6 +195,24 @@ public static class ForeignVariantPatternAnalyzer
         var patternScope = new PatternScope(moduleLookup, consumingModule);
         switch (site.Node)
         {
+            case MatchExpr match when RejectionSites.HandlingOf(match) is { } handling:
+            {
+                // The handling form: a kind arm answers to the callee's error
+                // union, and a value arm (a binding, a literal, a comparison)
+                // to its success value, which no variant rule judges.
+                if (ErrorUnionOf(handling, moduleLookup) is not { } errors)
+                    return;
+                var subjectText = $"match subject '{TransitionAnalyzer.DescribeSubject(match.Subject)}'";
+                foreach (var arm in match.Arms)
+                {
+                    if (ExpressionTypes.IsWildcard(arm.Pattern) || RejectionSites.IsValueArm(handling, arm.Pattern))
+                        continue;
+                    CheckPattern(
+                        arm.Pattern, errors, subjectText, symbols, analysis, injectionScope, patternScope,
+                        Site.MatchArm, diagnostics);
+                }
+                return;
+            }
             case MatchExpr match:
             {
                 var matchSubject = ValuePathSubjectOf(
@@ -287,7 +305,7 @@ public static class ForeignVariantPatternAnalyzer
     /// of the subject expression, so an intrinsic result, an alias whose base an
     /// import hides and an <c>Option</c>'s type argument all type. A subject
     /// that may be a rejecting call declines, because its arms may name the
-    /// rejection kinds (#860).
+    /// rejection kinds (language reference §4.2).
     /// </summary>
     private static DeclaredTypeSubject? ValuePathSubjectOf(
         AstNode subjectExpr,
@@ -605,7 +623,7 @@ public static class ForeignVariantPatternAnalyzer
     /// built-in that is no variant domain, or at a declared shape or entity. A
     /// type parameter, a trait, or a type the binder cannot follow is neither,
     /// so both halves are null. A <c>Result</c> is neither too: its arms may
-    /// name the rejection kinds of its error union (#860).
+    /// name the rejection kinds of its error union.
     /// </summary>
     private static (VariantDomain? Union, BoundType? NoVariants) SubjectTypingOf(
         AstNode subject,
@@ -654,9 +672,10 @@ public static class ForeignVariantPatternAnalyzer
             && scope.ContainsKey(path.Parts[0]);
 
     /// <summary>
-    /// Whether a match subject may be a call that rejects. Its arms can then name
-    /// the rejection kinds, which #860 means to be legal, while the binder types the
-    /// call by its success type. The answer comes from the two owners the rejection
+    /// Whether a match subject may be a call that rejects. A subject that is not
+    /// the handling form (an alias construction, or a call the rewriter could not
+    /// resolve) then declines, because its arms may name rejection kinds while the
+    /// binder types the call by its success type. The answer comes from the two owners the rejection
     /// call graph reads: <see cref="RejectionSites"/> for a function, and
     /// <see cref="TemporalRejectionSites"/> for a member call, so an intrinsic or
     /// temporal member that does not reject is judged and <c>day.plus(span)</c> is
@@ -684,6 +703,20 @@ public static class ForeignVariantPatternAnalyzer
         return name is null
             || RejectionSites.ResolveCallee(qualifier, name, symbols, functions) is not { } callee
             || ExternContracts.GetEffectiveRejects(callee) is not null;
+    }
+
+    /// <summary>The error union a handling form's kinds belong to, read in
+    /// the module that declares it.</summary>
+    private static VariantDomain? ErrorUnionOf(
+        RejectionHandling handling,
+        IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+    {
+        if (string.Equals(handling.ErrorsModule, VariantDomains.BuiltInModule, StringComparison.Ordinal))
+            return VariantDomains.BuiltInErrorDomains.FirstOrDefault(d =>
+                string.Equals(d.Name, handling.Errors.Name, StringComparison.Ordinal));
+        return handling.ErrorsModule is { } owner && moduleLookup.TryGetValue(owner, out var module)
+            ? VariantDomains.BuildIndex(module, null, moduleLookup).DomainOf(handling.Errors.Name)
+            : null;
     }
 
     /// <summary>
