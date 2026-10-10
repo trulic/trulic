@@ -549,11 +549,13 @@ public partial class ValueSlotTypingE2ETests
             + "0 to 255. Write a value in that range, or widen the slot to an `Int32`, which holds it.",
             at: (3, 19));
 
-    /// <summary>Constant arithmetic in range is spelled at the slot's width,
-    /// so the host folds it there: <c>2147483647 + 1</c> at an
-    /// <c>Integer</c> was CS0220 (folded at <c>int</c>), a sum past
-    /// <c>ulong</c> at a <c>Decimal</c> was CS1021, and a negated sum and a
-    /// <c>Byte</c> sum in range convert as a constant does.</summary>
+    /// <summary>Constant arithmetic in range is spelled as its folded value
+    /// at the slot's width, so the host folds nothing: <c>2147483647 + 1</c>
+    /// at an <c>Integer</c> was CS0220 (folded at <c>int</c>), a sum past
+    /// <c>ulong</c> at a <c>Decimal</c> was CS1021, a sum whose intermediate
+    /// leaves the width and whose value does not was CS0220 at every width,
+    /// and a negated sum and a <c>Byte</c> sum in range convert as a constant
+    /// does.</summary>
     [Fact]
     public void ConstantArithmeticInRange_FoldsAtTheSlotsWidth() =>
         AssertRowsPass("""
@@ -562,6 +564,21 @@ public partial class ValueSlotTypingE2ETests
               verify "past int at an Integer" { () == 2147483648 }
             {
               return 2147483647 + 1;
+            }
+            pure ExactWide(): Integer
+              verify "an intermediate past long, a value within it" { () == 9223372036854775807 }
+            {
+              return (9223372036854775807 + 1) - 1;
+            }
+            pure ExactNarrow(): Int32
+              verify "an intermediate past int, a value within it" { () == 2147483647 }
+            {
+              return (2147483647 + 1) - 1;
+            }
+            pure ExactMinimum(): Int32
+              verify "a fold to the Int32 minimum" { () == -2147483648 }
+            {
+              return (-2147483647 - 2) + 1;
             }
             pure NegatedPastInt(): Integer
               verify "negated past int" { () == -2147483648 }
@@ -607,6 +624,18 @@ public partial class ValueSlotTypingE2ETests
               let n = 1 + 2;
               return n;
             }
+            pure ExactNarrow(): Int32
+              verify "an untargeted intermediate past int, a value within it" { () == 2147483647 }
+            {
+              let n = (2147483647 + 1) - 1;
+              return n;
+            }
+            pure ExactWide(): Integer
+              verify "an untargeted intermediate past long, a value within it" { () == 9223372036854775807 }
+            {
+              let n = (9223372036854775807 + 1) - 1;
+              return n;
+            }
             """);
         AssertRefused("""
             module Test.Range
@@ -647,6 +676,60 @@ public partial class ValueSlotTypingE2ETests
               return wide;
             }
             """);
+
+    /// <summary>The binder's <c>Integer</c> element of an untargeted constant
+    /// callback is a slot the owner judges by value, so a constant past
+    /// <c>Integer</c> is refused there, as it is at a declared element; the
+    /// host refused the emitted <c>long</c> constant (CS0031) before.</summary>
+    [Fact]
+    public void AnUntargetedConstantCallbackPastInteger_IsRefused() =>
+        AssertRefused("""
+            module Test.Untargeted
+            pure Big(xs: List<Integer>): List<Integer>
+              verify "v" { ([1]) == [1] }
+            {
+              return xs.map(x => 9223372036854775808).reverse();
+            }
+            """,
+            DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
+            "`9223372036854775808` cannot fill the `Integer` slot required here by a `map` callback that no "
+            + "declared list reaches, which gives a whole number as an `Integer`: an `Integer` holds "
+            + "-9223372036854775808 to 9223372036854775807. Write a value in that range, or fill a declared `List` "
+            + "whose element is a `Decimal`, which holds it.",
+            at: (5, 22));
+
+    /// <summary>The value of a <c>let</c> that states no type is each of its
+    /// results where it branches, so a constant past <c>Integer</c> in one
+    /// branch is refused as the bare constant is; the host refused the
+    /// literal of that branch (CS1021) before. A branch in range runs.</summary>
+    [Fact]
+    public void ABranchingUnannotatedLetPastInteger_IsRefused()
+    {
+        AssertRefused("""
+            module Test.Range
+            pure Branch(c: Boolean): Integer
+              verify "v" { (false) == 0 }
+            {
+              let n = if (c) { 20000000000000000000 } else { 0 };
+              return n;
+            }
+            """,
+            DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
+            "`20000000000000000000` cannot fill the `Integer` slot required here by a `let` that states no type, "
+            + "which binds a whole number as an `Integer`: an `Integer` holds -9223372036854775808 to "
+            + "9223372036854775807. Write a value in that range, or annotate the `let` as a `Decimal`, which holds it.",
+            at: (5, 20));
+        AssertRowsPass("""
+            module Test.Range
+            pure Branch(c: Boolean): Integer
+              verify "the branch past int" { (true) == 2147483648 }
+              verify "the other branch" { (false) == 0 }
+            {
+              let n = if (c) { 2147483647 + 1 } else { 0 };
+              return n;
+            }
+            """);
+    }
 
     /// <summary>A declared list at a <c>List</c> slot of another built-in
     /// element is refused at the element, in both directions, for the

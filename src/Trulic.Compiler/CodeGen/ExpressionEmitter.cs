@@ -2747,8 +2747,8 @@ public static partial class ExpressionEmitter
         }
         if (EmitOptionOrdering(bin) is { } optionOrdering)
             return optionOrdering;
-        if (UntargetedConstantArithmeticPastInt(bin) is { } wide)
-            return wide;
+        if (UntargetedConstantArithmetic(bin) is { } constant)
+            return constant;
         var left = EmitOperand(bin.Left);
         var right = EmitOperand(bin.Right);
         var op = CommonEmitter.MapOperator(bin.Operator);
@@ -3039,51 +3039,68 @@ public static partial class ExpressionEmitter
     }
 
     /// <summary>
-    /// Constant arithmetic at a numeric slot, each literal spelled at the
+    /// Constant arithmetic at a numeric slot, its folded value spelled at the
     /// slot's width (#1035). The host folds a constant expression at its
-    /// literals' own type, so <c>2147483647 + 1</c> at an <c>Integer</c>
-    /// overflowed at compile time (CS0220) before the widening to <c>long</c>
-    /// applied, and a literal past <c>ulong</c> inside a sum at a
-    /// <c>Decimal</c> was no literal at all (CS1021). Spelled
-    /// <c>2147483647L + 1L</c> and <c>…m</c>, the fold happens at the width
-    /// the slot declares, and the slot owner has already judged the folded
-    /// value against that width (<c>TRULIC2142</c>). Null for a bare literal
+    /// literals' own type and operation by operation, so <c>2147483647 + 1</c>
+    /// at an <c>Integer</c> overflowed at compile time (CS0220) before the
+    /// widening to <c>long</c> applied, <c>(9223372036854775807 + 1) - 1</c>
+    /// overflowed at <c>long</c> although its value fits, and a literal past
+    /// <c>ulong</c> inside a sum at a <c>Decimal</c> was no literal at all
+    /// (CS1021). The slot owner folds the constant exactly and has judged the
+    /// value against the width (<c>TRULIC2142</c>), so the one value is
+    /// spelled: <c>2147483648L</c>, <c>9223372036854775807L</c>, <c>…m</c>,
+    /// and a signed minimum as its named constant. Null for a bare literal
     /// and a negated bare literal (<see cref="EmitIntegerLiteral"/>,
     /// <see cref="WideDecimalConstant"/> and <see cref="SignedMinimumOf"/>
-    /// spell those), for a slot that is not <c>Integer</c>, <c>Int64</c> or
-    /// <c>Decimal</c> (an <c>int</c> fold is the <c>Int32</c> width, and a
-    /// <c>Byte</c> constant in range converts), and for any other value.
+    /// spell those), for a slot that is not a built-in whole-number or
+    /// <c>Decimal</c> width, for a value the width does not hold (the slot
+    /// owner refused it), and for any other value.
     /// </summary>
     private static string? ConstantArithmeticAt(AstNode value, TypeRef? target) =>
-        target is { TypeArgs.Count: 0, Name: "Integer" or "Int64" or "Decimal" }
+        target is { TypeArgs.Count: 0, Name: "Integer" or "Int64" or "Int32" or "Byte" or "Decimal" }
         && value is not UnaryExpr { Operand: LiteralExpr }
         && Analysis.Binding.WholeNumberConstants.IsArithmetic(value)
-            ? Analysis.Binding.WholeNumberConstants.Render(
-                value,
-                literal => literal.RawValue + (CommonEmitter.MapType(target.Name) == "decimal" ? "m" : "L"),
-                negated => $"checked(-({negated}))")
+        && Analysis.Binding.WholeNumberConstants.Fold(value) is { } folded
+            ? FoldedConstantAt(folded, CommonEmitter.MapType(target.Name))
             : null;
 
+    /// <summary>A folded whole number spelled as a constant of the host type
+    /// <paramref name="hostType"/>; null where that type does not hold it.</summary>
+    private static string? FoldedConstantAt(System.Numerics.BigInteger folded, string hostType) => hostType switch
+    {
+        "decimal" when folded >= new System.Numerics.BigInteger(decimal.MinValue)
+                       && folded <= new System.Numerics.BigInteger(decimal.MaxValue)
+            => folded.ToString(System.Globalization.CultureInfo.InvariantCulture) + "m",
+        "long" when folded == long.MinValue => "long.MinValue",
+        "long" when folded >= long.MinValue && folded <= long.MaxValue
+            => folded.ToString(System.Globalization.CultureInfo.InvariantCulture) + "L",
+        "int" when folded == int.MinValue => "int.MinValue",
+        "int" when folded >= int.MinValue && folded <= int.MaxValue
+            => folded.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        "Byte" or "byte" when folded >= byte.MinValue && folded <= byte.MaxValue
+            => folded.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        _ => null,
+    };
+
     /// <summary>
-    /// Constant arithmetic nothing types whose folded value is past
-    /// <c>int</c> and within <c>long</c>, spelled with <c>L</c> on every
-    /// literal (#1035). The binder types an untargeted whole number
+    /// Constant arithmetic nothing types, spelled as its folded value at the
+    /// binder's width (#1035). The binder types an untargeted whole number
     /// <c>Integer</c>; the host folds <c>2147483647 + 1</c> at <c>int</c> and
-    /// overflows at compile time (CS0220), where a single literal past
-    /// <c>int</c> already takes the suffix (<see cref="EmitIntegerLiteral"/>).
-    /// The slot owner draws the same line for an unannotated <c>let</c> over
-    /// such a value (<c>NumericNarrowingAnalyzer.BoundToAWholeNumberConstant</c>),
-    /// so the binding is a <c>long</c> to both. Null for arithmetic that
-    /// folds within <c>int</c>, which stays the host's <c>int</c>, and for a
-    /// value past <c>long</c>, which the slot owner refuses.
+    /// overflows at compile time (CS0220), and folds
+    /// <c>(2147483647 + 1) - 1</c> the same way although its value fits
+    /// <c>int</c>. A value within <c>int</c> is spelled bare and stays the
+    /// host's <c>int</c>, as a single literal within <c>int</c> is; a value
+    /// past <c>int</c> takes the <c>L</c> suffix, as a single literal past
+    /// <c>int</c> does (<see cref="EmitIntegerLiteral"/>). The slot owner
+    /// draws the same line for an unannotated <c>let</c> over such a value
+    /// (<c>NumericNarrowingAnalyzer.BoundToAWholeNumberConstant</c>). Null for
+    /// a value past <c>long</c>, which the slot owner refuses.
     /// </summary>
-    private static string? UntargetedConstantArithmeticPastInt(BinaryExpr bin) =>
+    private static string? UntargetedConstantArithmetic(BinaryExpr bin) =>
         Analysis.Binding.WholeNumberConstants.IsArithmetic(bin)
         && Analysis.Binding.WholeNumberConstants.Fold(bin) is { } folded
-        && (folded > int.MaxValue || folded < int.MinValue)
         && folded >= long.MinValue && folded <= long.MaxValue
-            ? Analysis.Binding.WholeNumberConstants.Render(
-                bin, literal => literal.RawValue + "L", negated => $"checked(-({negated}))")
+            ? FoldedConstantAt(folded, folded >= int.MinValue && folded <= int.MaxValue ? "int" : "long")
             : null;
 
     /// <summary>An integer literal past <c>ulong</c>, the widest integral

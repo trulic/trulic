@@ -939,9 +939,10 @@ a `Byte`, `2147483648` or `2147483647 + 1` at an `Int32`, a literal past
 `9223372036854775807` at an `Integer`, and `Some(300)` at an `Option<Byte>` are
 refused, and the refusal names the width that holds the value. Constant
 arithmetic (`+`, `-`, `*` and negation over whole numbers) is folded exactly
-and judged as one value, and the emitter spells it at the slot's width, so
-`2147483647 + 1` at an `Integer` return gives 2147483648 where the host folded
-it at 32 bits before. The value of a `let` that states no type is an `Integer`,
+and judged as one value, and the emitter spells that value at the slot's width,
+so `2147483647 + 1` at an `Integer` return gives 2147483648 where the host
+folded it at 32 bits before, and `(9223372036854775807 + 1) - 1` gives
+9223372036854775807 where the host overflowed on the way. The value of a `let` that states no type is an `Integer`,
 so constant arithmetic past 32 bits binds as one, and a constant past that
 width needs the annotation that holds it, `Decimal`.
 A `Decimal` slot holds every whole number up to its own range. A list the

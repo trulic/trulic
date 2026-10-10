@@ -5,9 +5,10 @@ module Probe.ConstantArithmeticFoldsAtInt
 // slot it fills, and an `Integer` holds its value, but its operands emitted
 // as bare `int` literals and the host folded the sum in checked mode before
 // any widening applied: CS0220, the operation overflows at compile time. The
-// emitter now spells constant arithmetic at the slot's width, operand by
-// operand (`2147483647L + 1L`), after the slot owner has judged the folded
-// value against that width (`TRULIC2142`), so the program runs.
+// emitter now spells the folded value at the slot's width (`2147483648L`),
+// after the slot owner has judged it against that width (`TRULIC2142`), so
+// the program runs, and so does a sum whose intermediate leaves the width
+// while its value does not.
 
 pure Past(): Integer
   verify "constant arithmetic past int at an Integer return" {

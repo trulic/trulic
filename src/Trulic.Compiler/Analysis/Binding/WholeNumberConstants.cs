@@ -1,4 +1,3 @@
-using System;
 using System.Globalization;
 using System.Numerics;
 using Trulic.Compiler.Ast;
@@ -47,26 +46,4 @@ internal static class WholeNumberConstants
 
     private static AstNode Unwrapped(AstNode node) =>
         node is ExprStatement statement ? Unwrapped(statement.Expression) : node;
-
-    /// <summary>
-    /// A whole-number constant rendered leaf by leaf: <paramref name="leaf"/>
-    /// spells each integer literal, a negation is <paramref name="negate"/> of
-    /// its operand, and an operator keeps its two operands in parentheses.
-    /// Null where <see cref="Fold"/> is null.
-    /// </summary>
-    public static string? Render(AstNode node, Func<LiteralExpr, string> leaf, Func<string, string> negate)
-    {
-        if (Fold(node) is null)
-            return null;
-        return Spell(node);
-
-        string Spell(AstNode current) => current switch
-        {
-            ExprStatement statement => Spell(statement.Expression),
-            LiteralExpr literal => leaf(literal),
-            UnaryExpr { Operand: var negated } => negate(Spell(negated)),
-            BinaryExpr binary => $"({Spell(binary.Left)} {binary.Operator} {Spell(binary.Right)})",
-            _ => throw new InvalidOperationException("Fold admitted a node Spell does not."),
-        };
-    }
 }

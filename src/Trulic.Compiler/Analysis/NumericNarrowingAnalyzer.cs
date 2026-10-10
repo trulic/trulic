@@ -371,6 +371,12 @@ public static class NumericNarrowingAnalyzer
         public HashSet<AstNode> DirectListTargets
         { get; } = new(ByReference.Instance);
 
+        /// <summary>The constant <c>map</c> callbacks a declared list slot
+        /// reached, which took that slot's element; any other is the binder's
+        /// <c>Integer</c> (#1075).</summary>
+        public HashSet<AstNode> TargetedConstantCallbacks
+        { get; } = new(ByReference.Instance);
+
         /// <summary>
         /// The binder's <c>let</c> defining equations at each node — name to
         /// the initializer that defines it — read from the same
@@ -620,6 +626,7 @@ public static class NumericNarrowingAnalyzer
                 // the list the call fills (#1075): the emitter writes the
                 // callback at the slot's element, so a constant the element
                 // cannot hold is refused as it is at the element itself.
+                ctx.TargetedConstantCallbacks.Add(map);
                 CheckValue(body, mappedElement, ctx, source);
                 return;
             case CallExpr repeat when ListBuilders.IsRepeat(repeat)
@@ -687,11 +694,38 @@ public static class NumericNarrowingAnalyzer
     /// no type is the binder's <c>Integer</c>, so a constant past that width
     /// is refused where the host refused the literal (CS1021) or folded the
     /// arithmetic at <c>int</c> (CS0220).</summary>
-    private static void ReportIfInferredLetConstantOutsideRange(LetStatement let, Context ctx) =>
-        ReportConstantOutsideRange(
-            let.Value, new TypeRef("Integer", [], let.Value.Location), let.Value, "Integer",
-            "here by a `let` that states no type, which binds a whole number as an `Integer`", ctx,
-            widen: "annotate the `let` as");
+    private static void ReportIfInferredLetConstantOutsideRange(LetStatement let, Context ctx)
+    {
+        // A value that branches is each of its results, as CheckValue reads
+        // it: the host spells the literal of the branch taken.
+        foreach (var leaf in ResultFlow.Leaves(let.Value))
+        {
+            ReportConstantOutsideRange(
+                leaf, new TypeRef("Integer", [], leaf.Location), leaf, "Integer",
+                "here by a `let` that states no type, which binds a whole number as an `Integer`", ctx,
+                widen: "annotate the `let` as");
+        }
+    }
+
+    /// <summary>The other untargeted sibling: a constant <c>map</c> callback
+    /// no declared list reaches gives the binder's <c>Integer</c> element
+    /// (#1075), and the emitter writes it at that width, so a constant past
+    /// it is refused where the host refused the constant (CS0031, CS1021).
+    /// Every leaf must be a whole number, the condition under which the
+    /// emitter gives the element (<c>ExpressionEmitter.BinderElementOf</c>).</summary>
+    private static void ReportIfUntargetedCallbackConstantOutsideRange(AstNode body, Context ctx)
+    {
+        var leaves = ResultFlow.Leaves(body).ToList();
+        if (!leaves.All(leaf => WholeNumberConstants.Fold(leaf) is not null))
+            return;
+        foreach (var leaf in leaves)
+        {
+            ReportConstantOutsideRange(
+                leaf, new TypeRef("Integer", [], leaf.Location), leaf, "Integer",
+                "here by a `map` callback that no declared list reaches, which gives a whole number as an `Integer`",
+                ctx, widen: "fill a declared `List` whose element is");
+        }
+    }
 
     private static void ReportConstantOutsideRange(
         AstNode constant, TypeRef width, AstNode at, string slotSpelling, string where, Context ctx,
@@ -860,6 +894,11 @@ public static class NumericNarrowingAnalyzer
             CheckValue(annotatedLet.Value, letType, ctx);
         if (node is LetStatement { TypeAnnotation: null } inferredLet)
             ReportIfInferredLetConstantOutsideRange(inferredLet, ctx);
+        if (node is CallExpr untargetedMap && !ctx.TargetedConstantCallbacks.Contains(untargetedMap)
+            && ConstantCallbackOf(untargetedMap) is { } untargetedBody)
+        {
+            ReportIfUntargetedCallbackConstantOutsideRange(untargetedBody, ctx);
+        }
         switch (node)
         {
             case ListExpr list when !ctx.DirectListTargets.Contains(list):
@@ -1869,13 +1908,16 @@ public static class NumericNarrowingAnalyzer
         {
             LiteralExpr { Kind: LiteralKind.Integer } lit => TheEmitterSpellsItBare(lit.RawValue),
             UnaryExpr { Operator: "-" } neg => Follows(neg.Operand),
-            // Arithmetic whose folded value is past `int` is spelled `long` by
-            // the emitter (ExpressionEmitter.UntargetedConstantArithmeticPastInt),
-            // the boundary a single literal draws, so the binding is a `long`.
+            // Constant arithmetic is spelled as its folded value by the emitter
+            // (ExpressionEmitter.UntargetedConstantArithmetic): bare within
+            // `int`, `long` past it, the boundary a single literal draws, so
+            // the binding follows the value, whatever its intermediates.
+            // Arithmetic over a bound name is not folded and is the host's
+            // arithmetic over the operands' widths.
             BinaryExpr { Operator: "+" or "-" or "*" } b =>
-                Follows(b.Left) && Follows(b.Right)
-                && WholeNumberConstants.Fold(b) is { } folded
-                && folded <= int.MaxValue && folded >= int.MinValue,
+                WholeNumberConstants.Fold(b) is { } folded
+                    ? folded <= int.MaxValue && folded >= int.MinValue
+                    : Follows(b.Left) && Follows(b.Right),
             IdentifierExpr id when lets.TryGetValue(id.Name, out var bound)
                 && ctx.InferredLetValues.Contains(bound) => Follows(bound),
             _ => false,
