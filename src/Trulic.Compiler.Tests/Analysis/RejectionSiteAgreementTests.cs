@@ -7,9 +7,9 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// <summary>
 /// The rejection call graph (<see cref="TypeChecker"/>) and the coverage
 /// obligations (<see cref="ContractValidator"/>) both ask which rejecting
-/// sites in a body no <c>match</c> handles. Before #860 they answered apart:
-/// a match-handled civil conversion was silent in the call graph and was still
-/// TRULIC3004 in the obligations
+/// sites in a body no <c>match</c> handles, and they must give one answer: a
+/// match-handled civil conversion is silent in both, and an unhandled one is
+/// refused by the call graph and counted by the obligations
 /// (<c>probes/860-a-match-handled-conversion-under-another-channel</c>).
 /// <para>
 /// This file feeds each cell to both and compares: under a channel that does not

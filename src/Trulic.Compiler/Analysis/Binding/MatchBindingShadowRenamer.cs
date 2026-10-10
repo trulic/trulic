@@ -536,6 +536,30 @@ internal static class MatchBindingShadowRenamer
     }
 
     /// <summary>
+    /// Bind the arm of a handling-form <c>match</c> (language reference §4.2)
+    /// that binds the success value: the whole pattern is one binder, renamed
+    /// under the same collision rule as <see cref="BindDeclarationSpace"/>,
+    /// when an enclosing scope claims its name or a <c>let</c> in the guard or
+    /// body re-claims it.
+    /// </summary>
+    private static IdentifierExpr BindValueBinding(
+        IdentifierExpr value, AstNode? guard, AstNode body, HashSet<string> enclosing,
+        HashSet<string> spaceBound, Dictionary<string, string> spaceRenames, Counter counter)
+    {
+        var name = value.Name;
+        if (enclosing.Contains(name) || RebindsName(body, name) || (guard is not null && RebindsName(guard, name)))
+        {
+            var fresh = counter.Fresh(name);
+            spaceRenames[name] = fresh;
+            spaceBound.Add(fresh);
+            return new IdentifierExpr(fresh, value.Location);
+        }
+        spaceRenames.Remove(name);
+        spaceBound.Add(name);
+        return value;
+    }
+
+    /// <summary>
     /// Bind one C# DECLARATION SPACE: the patterns whose binders all land in
     /// a single emitted scope — one <c>match</c> arm pattern (shared with its
     /// guard and body), or ALL the column patterns of a <c>table</c> row,
@@ -566,25 +590,6 @@ internal static class MatchBindingShadowRenamer
     /// and not per pattern), which is what makes the two spellings one rule.
     /// </para>
     /// </summary>
-    // A handling-form arm that binds the success value: the whole pattern is
-    // one binder, under the same collision rule as BindDeclarationSpace.
-    private static IdentifierExpr BindValueBinding(
-        IdentifierExpr value, AstNode? guard, AstNode body, HashSet<string> enclosing,
-        HashSet<string> spaceBound, Dictionary<string, string> spaceRenames, Counter counter)
-    {
-        var name = value.Name;
-        if (enclosing.Contains(name) || RebindsName(body, name) || (guard is not null && RebindsName(guard, name)))
-        {
-            var fresh = counter.Fresh(name);
-            spaceRenames[name] = fresh;
-            spaceBound.Add(fresh);
-            return new IdentifierExpr(fresh, value.Location);
-        }
-        spaceRenames.Remove(name);
-        spaceBound.Add(name);
-        return value;
-    }
-
     private static List<AstNode> BindDeclarationSpace(
         IReadOnlyList<AstNode> patterns, AstNode? guard, AstNode body, HashSet<string> enclosing,
         HashSet<string> spaceBound, Dictionary<string, string> spaceRenames, Counter counter)
