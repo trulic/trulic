@@ -83,11 +83,19 @@ public sealed class SymbolGraph
                 continue;
 
             var analysis = ModuleAnalysis.Build(module, modules);
+            var bareVariantValues = TypeChecker.BareVariantValues(module, modules, moduleLookup, calleeEmits);
+            // Which matches are the handling form is the rewriter's decision;
+            // the walk reads the tree as written, so it reads the forms by
+            // the location of their match.
+            var handlingForms = RejectionSites.HandlingFormsByLocation(UfcsRewriter.RewriteModule(
+                module, table, allModules: modules, moduleLookup: moduleLookup,
+                calleeEmits: calleeEmits, bareVariantValues: bareVariantValues));
             var walker = new DocumentSymbolWalker(
                 document.Uri, module, table, tokens, analysis,
                 ForeignVariantPatternAnalyzer.SubjectUnions(module, table, modules, analysis),
                 moduleLookup,
-                TypeChecker.BareVariantValues(module, modules, moduleLookup, calleeEmits));
+                bareVariantValues,
+                handlingForms);
             walker.Walk(definitions, references);
         }
 
@@ -174,6 +182,9 @@ internal sealed class DocumentSymbolWalker
     private string? _predicateSubjectType;
     private SubjectMemberBindings? _predicateSubjectBindings;
 
+    // The handling forms of the module, by the location of their match.
+    private readonly IReadOnlyDictionary<SourceLocation, RejectionHandling>? _handlingForms;
+
     public DocumentSymbolWalker(
         string uri,
         ModuleDecl module,
@@ -182,8 +193,10 @@ internal sealed class DocumentSymbolWalker
         ModuleAnalysis analysis,
         IReadOnlyDictionary<AstNode, VariantDomain> subjectUnions,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
-        IReadOnlyDictionary<SourceLocation, BareVariantValue> bareVariantValues)
+        IReadOnlyDictionary<SourceLocation, BareVariantValue> bareVariantValues,
+        IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms = null)
     {
+        _handlingForms = handlingForms;
         _uri = uri;
         _module = module;
         _table = table;
@@ -1150,11 +1163,14 @@ internal sealed class DocumentSymbolWalker
     {
         WalkExpr(match.Subject);
         var subjectType = InferType(match.Subject);
+        var handling = RejectionSites.HandlingOf(match, _handlingForms);
 
         foreach (var arm in match.Arms)
         {
-            // Pattern variables (e.g. Cancelled(reason)) bind locals for the arm body
-            var patternLocals = CollectPatternLocals(arm.Pattern, subjectType);
+            // Pattern variables (e.g. Cancelled(reason)) bind locals for the
+            // arm body; over the handling form a bare binding takes the
+            // success value (§4.2).
+            var patternLocals = CollectPatternLocals(arm.Pattern, subjectType, handling);
 
             WalkPattern(arm.Pattern, name => SubjectVariantKey(match.Subject, name));
 
@@ -1248,14 +1264,20 @@ internal sealed class DocumentSymbolWalker
         _inPattern = wasInPattern;
     }
 
-    private Dictionary<string, string?> CollectPatternLocals(AstNode pattern, string? subjectTypeName)
+    private Dictionary<string, string?> CollectPatternLocals(
+        AstNode pattern, string? subjectTypeName, RejectionHandling? handling = null)
     {
         var locals = new Dictionary<string, string?>(StringComparer.Ordinal);
 
-        foreach (var binding in ExpressionTypes.ArmBindingIdentifiers(pattern))
+        foreach (var binding in ExpressionTypes.ArmBindingIdentifiers(pattern, handling))
         {
             locals[binding.Name] = null;
             AddDefinition(SymbolKind.Local, "", binding.Name, binding, binding.Location);
+        }
+        if (RejectionSites.ValueBinding(handling, pattern) is { } value)
+        {
+            locals[value.Name] = handling!.Success.Name;
+            return locals;
         }
 
         if (pattern is CallExpr { Target: IdentifierExpr targetId } call)

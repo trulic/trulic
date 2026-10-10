@@ -869,6 +869,51 @@ public class SymbolGraphTests
         Assert.Equal(10, refs[0].Span.Column);
     }
 
+    /// <summary>
+    /// The handling form's success binding (language reference §4.2) is a
+    /// local of the arm: it has a definition at the pattern, and the arm's
+    /// reads are its references, so go-to-definition and rename reach it.
+    /// </summary>
+    [Fact]
+    public void References_HandlingFormSuccessBinding_IsALocal()
+    {
+        const string source = """
+            module Refs.Handling
+
+            error MathError {
+              DivideByZero
+            }
+
+            pure Predecessor(n: Integer): Integer
+              rejects MathError
+              check n > 0 rejects MathError.DivideByZero
+            {
+              return n - 1;
+            }
+
+            pure PredecessorOr(n: Integer): Integer
+            {
+              return match Predecessor(n) {
+                DivideByZero => -1
+                previous when previous > 2 => previous
+                _ => 0
+              };
+            }
+            """;
+        var graph = BuildGraph(("file:///handling.trulic", source));
+        var key = new SymbolKey(SymbolKind.Local, "Refs.Handling", "PredecessorOr", "previous");
+
+        var definition = graph.GetDefinition(key);
+        Assert.NotNull(definition);
+        Assert.Equal(18, definition!.NameSpan.Line);
+        Assert.Equal(5, definition.NameSpan.Column);
+
+        var refs = graph.GetReferences(key);
+        Assert.Equal(2, refs.Count);
+        Assert.All(refs, r => Assert.Equal(18, r.Span.Line));
+        Assert.Equal([19, 35], refs.Select(r => r.Span.Column).OrderBy(c => c).ToArray());
+    }
+
     // -------------------------------------------------------------------------
     // Verify context
     // -------------------------------------------------------------------------
