@@ -1707,6 +1707,7 @@ internal sealed class SmtExprEncoder
     /// </remarks>
     private Expr EncodeMatch(MatchExpr match, IReadOnlyDictionary<string, Expr> env)
     {
+        RefuseHandlingForm(match);
         var subject = Encode(match.Subject, env);
 
         var union = UnionNamedByArms(match);
@@ -1828,6 +1829,7 @@ internal sealed class SmtExprEncoder
         IReadOnlyList<EffectiveVariant>? subjectVariants)
     {
         ArgumentNullException.ThrowIfNull(match);
+        RefuseHandlingForm(match);
 
         // Read the arms BEFORE recording anything. A mismatch refuses, and a
         // refusal that had already written axioms would leave the encoder
@@ -1939,6 +1941,24 @@ internal sealed class SmtExprEncoder
         foreach (var binding in bindings) child[binding.Key] = binding.Value;
         return child;
     }
+
+    /// <summary>
+    /// Refuses the handling form (language reference §4.2), a <c>match</c> over
+    /// a rejecting call. Its subject is the call's outcome, which has no sort
+    /// here, and its arms are kinds of the error union and one binding of the
+    /// success value. Read as an ordinary match, a kind arm would test the
+    /// success value and the binding would refuse as an unknown pattern.
+    /// </summary>
+    internal static void RefuseHandlingForm(MatchExpr match)
+    {
+        if (RejectionSites.HandlingOf(match) is { } handling)
+            throw new EncoderUnknownException(HandlingFormRefusal(handling));
+    }
+
+    private static string HandlingFormRefusal(RejectionHandling handling) =>
+        $"match over `{handling.Errors.Name}` kinds and a success value of type `{handling.Success.Name}` "
+        + "(a match over a rejecting call) is not encoded by the SMT expression encoder: the "
+        + "subject is the call's outcome, which this tier has no sort for";
 
     /// <summary>
     /// The union a match's arms name, or null when no arm carries a variant

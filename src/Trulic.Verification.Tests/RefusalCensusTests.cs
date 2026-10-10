@@ -479,6 +479,41 @@ public class RefusalCensusTests
         Assert.Equal("UnencodedCollectionMember", NameOf(Assert.Single(CausesMatching(row.Reason, row.Message))));
     }
 
+    /// <summary>
+    /// A <c>proof</c> over the handling form (a <c>match</c> over a rejecting
+    /// call) refuses with the form named, on the match cause. Read as an
+    /// ordinary match, a kind arm would test the success value and the binding
+    /// arm would refuse as an unknown pattern.
+    /// </summary>
+    [Fact]
+    public void AProofOverTheHandlingForm_RefusesWithTheFormNamed()
+    {
+        const string source =
+            "module CensusFixture.HandlingForm\n\n"
+            + "error MathError {\n  DivideByZero\n}\n\n"
+            + "pure Predecessor(n: Integer): Integer\n"
+            + "  rejects MathError\n"
+            + "  check n > 0 rejects MathError.DivideByZero\n"
+            + "  verify \"counts down\" {\n    (4) == 3\n    (0) rejects MathError.DivideByZero\n  }\n"
+            + "{\n  return n - 1;\n}\n\n"
+            + "pure PredecessorOr(n: Integer): Integer\n"
+            + "  verify \"handles\" {\n    (4) == 3\n    (0) == -1\n  }\n"
+            + "  proof \"never below minus one\" forall (n) {\n    (n) >= -1\n  }\n"
+            + "{\n  return match Predecessor(n) {\n    DivideByZero => -1\n    previous => previous\n  };\n}\n";
+
+        var rows = RunFixture("HandlingForm", source);
+
+        var row = Assert.Single(rows);
+        Assert.Equal(DemandChannel.EncoderGapUnverified, row.Channel);
+        Assert.Equal(VerificationFailureReason.EncoderError, row.Reason);
+        Assert.Equal("UnencodedMatchExpression", NameOf(Assert.Single(CausesMatching(row.Reason, row.Message))));
+        Assert.Contains(
+            "match over `MathError` kinds and a success value of type `Integer` (a match over a "
+            + "rejecting call) is not encoded by the SMT expression encoder",
+            row.Message,
+            StringComparison.Ordinal);
+    }
+
     // ---- R2: the ranking ---------------------------------------------------
 
     /// <summary>

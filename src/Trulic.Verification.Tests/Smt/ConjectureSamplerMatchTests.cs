@@ -326,6 +326,56 @@ public class ConjectureSamplerMatchTests : IDisposable
     }
 
     /// <summary>
+    /// A match over a rejecting call (the handling form, language reference
+    /// §4.2) is Unverified with the form named. This interpreter reads a
+    /// rejection as a rejected sample, so a kind arm would never run and the
+    /// claim would pass over the inputs that reach it.
+    /// </summary>
+    [Fact]
+    public void AMatchOverARejectingCall_NamesTheForm()
+    {
+        var r = Sample("""
+            module Test.HandlingFormConjecture
+
+            error MathError {
+              DivideByZero
+            }
+
+            pure Predecessor(n: Integer): Integer
+              rejects MathError
+              check n > 0 rejects MathError.DivideByZero
+              verify "counts down" {
+                (4) == 3
+                (0) rejects MathError.DivideByZero
+              }
+            {
+              return n - 1;
+            }
+
+            pure PredecessorOr(n: Integer): Integer
+              verify "the literal arm" { (4) == 30 }
+              verify "the kind arm" { (0) == -1 }
+              verify "the binding arm" { (2) == 1 }
+              conjecture "never below minus one" forall (n) where n > -10 && n < 10 {
+                (n) >= -1
+              }
+            {
+              return match Predecessor(n) {
+                3 => 30
+                DivideByZero => -1
+                previous => previous
+              };
+            }
+            """);
+
+        Assert.Equal(ConjectureSampler.Outcome.Unverified, r.Outcome);
+        Assert.Contains(
+            "match over a rejecting call, whose arms name the kinds of `MathError`",
+            r.Detail, StringComparison.Ordinal);
+        Assert.Null(r.Declined);
+    }
+
+    /// <summary>
     /// The gate, driven. This fixture is the one an earlier revision of this
     /// suite sampled and pinned <c>Verified</c> over: a bare identifier arm,
     /// which Trulic reads as a SPECIFIC VALUE rather than as a catch-all. It

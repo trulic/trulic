@@ -1207,6 +1207,19 @@ public sealed class ConjectureSampler
         /// </remarks>
         private object EvalMatch(MatchExpr match, Dictionary<string, object> env)
         {
+            // The handling form's kind arms answer a rejection, which this
+            // interpreter reads as a rejected sample, never as an arm. The
+            // tree as written carries no annotation, so the callee is asked too.
+            var handled = RejectionSites.HandlingOf(match)?.Errors
+                ?? (match.Subject is CallExpr { Target: IdentifierExpr or QualifiedIdentifierExpr } subjectCall
+                    && _functionsByName.TryGetValue(
+                        subjectCall.Target is IdentifierExpr id ? id.Name : ((QualifiedIdentifierExpr)subjectCall.Target).Parts[^1],
+                        out var subjectCallee)
+                        ? ExternContracts.GetEffectiveRejects(subjectCallee)
+                        : null);
+            if (handled is not null)
+                throw new InterpreterUnknownException(
+                    $"match over a rejecting call, whose arms name the kinds of `{handled.Name}`");
             var subject = Eval(match.Subject, env);
 
             foreach (var arm in match.Arms)
