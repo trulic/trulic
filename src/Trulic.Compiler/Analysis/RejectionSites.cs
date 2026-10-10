@@ -28,9 +28,6 @@ internal readonly record struct UnhandledSites(
 /// </summary>
 internal static class RejectionSites
 {
-    private static readonly IReadOnlyDictionary<CallExpr, TemporalMembers.Member> NoConversions =
-        new Dictionary<CallExpr, TemporalMembers.Member>();
-
     /// <summary>Every <c>reject</c> statement under a node, via the shared
     /// <see cref="AstWalk.Children"/> surface so a reject nested in any
     /// expression or statement form is reached.</summary>
@@ -204,19 +201,25 @@ internal static class RejectionSites
 
     /// <summary>
     /// Whether a body can reject: it contains a <c>reject</c> statement, or it
-    /// calls a rejecting function whose result is not the subject of a
-    /// <c>match</c>. This is exactly the determination that drives
+    /// calls a rejecting function, or makes a rejecting civil conversion
+    /// named in <paramref name="conversions"/>, whose result is not the
+    /// subject of a <c>match</c>. This is exactly the determination that drives
     /// <see cref="Diagnostics.DiagnosticCodes.ProjectionRejectionWithoutContract"/>,
     /// so a body that type-checks under a contract is reject-capable iff this
     /// returns <c>true</c>.
     /// </summary>
     public static bool IsRejectCapable(
-        AstNode root, Func<string?, string, FunctionDecl?> resolveCallee)
+        AstNode root,
+        Func<string?, string, FunctionDecl?> resolveCallee,
+        IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
     {
         foreach (var _ in FindRejectStatements(root))
             return true;
 
-        foreach (var site in Unhandled(root, NoConversions).Calls)
+        var unhandled = Unhandled(root, conversions);
+        if (unhandled.Conversions.Count > 0)
+            return true;
+        foreach (var site in unhandled.Calls)
         {
             var callee = resolveCallee(site.Qualifier, site.Name);
             if (callee is not null && ExternContracts.GetEffectiveRejects(callee) is not null)

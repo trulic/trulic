@@ -465,7 +465,7 @@ public sealed class ContractValidator
 
         foreach (var handler in projection.Handlers)
         {
-            if (RejectionSites.IsRejectCapable(handler.Body, ResolveCallee))
+            if (RejectionSites.IsRejectCapable(handler.Body, ResolveCallee, _conversions))
                 capable.Add(handler.EventVariantName);
         }
         return capable;
