@@ -233,17 +233,14 @@ public static class TraitEqualityAnalyzer
                 // name.
                 // The handling form's arms answer the error union and the
                 // success value, never the success type's variants: a kind's
-                // payload binding is typed by its field, and the value binding
-                // by the success type.
+                // payload binding is typed by its field in the error union's
+                // domain (an injected kind included), and the value binding by
+                // the success type.
                 var handling = RejectionSites.HandlingOf(match);
                 var subjectType = handling is null ? ResolveTypeName(match.Subject, scope, table) : null;
                 var variants = handling is not null
-                    ? table.ResolveType(handling.Errors.Name, includeErrorTypes: true)?.Declaration switch
-                    {
-                        ErrorDecl error => error.Variants,
-                        UnionDecl errorUnion => errorUnion.Variants,
-                        _ => null,
-                    }
+                    ? VariantDomains.DomainOf(
+                        table.ResolveType(handling.Errors.Name, includeErrorTypes: true), table)?.EffectiveVariants
                     : subjectType is null
                         ? null
                         : (table.ResolveType(subjectType)?.Declaration as UnionDecl)?.Variants;
