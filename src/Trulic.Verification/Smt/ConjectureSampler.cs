@@ -95,7 +95,12 @@ public sealed class ConjectureSampler
         ModuleDecl module,
         ulong seed,
         int caseCount = DefaultCaseCount)
-        => Sample(conjecture, enclosingFunction, module, ModuleAnalysis.Build(module), seed, caseCount);
+        => Sample(
+            conjecture, enclosingFunction, module, ModuleAnalysis.Build(module), seed, caseCount,
+            // The tree as written carries no handling form; the rewriter
+            // decides which matches are one, keyed by the match's location.
+            RejectionSites.HandlingFormsByLocation(UfcsRewriter.RewriteModule(
+                module, calleeEmits: UfcsRewriter.BuildCalleeEmits([module]))));
 
     /// <summary>
     /// Internal overload that reuses pre-built per-module lookups so the
@@ -108,7 +113,8 @@ public sealed class ConjectureSampler
         ModuleDecl module,
         ModuleAnalysis analysis,
         ulong seed,
-        int caseCount = DefaultCaseCount)
+        int caseCount = DefaultCaseCount,
+        IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms = null)
     {
         ArgumentNullException.ThrowIfNull(conjecture);
         ArgumentNullException.ThrowIfNull(enclosingFunction);
@@ -119,7 +125,7 @@ public sealed class ConjectureSampler
         // argument checks above stay outside it — a null argument is the
         // caller's defect, not a sample's.
         return RunGuarded(
-            seed, () => SampleCore(conjecture, enclosingFunction, module, analysis, seed, caseCount));
+            seed, () => SampleCore(conjecture, enclosingFunction, module, analysis, seed, caseCount, handlingForms));
     }
 
     /// <summary>
@@ -271,7 +277,8 @@ public sealed class ConjectureSampler
         ModuleDecl module,
         ModuleAnalysis analysis,
         ulong seed,
-        int caseCount)
+        int caseCount,
+        IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms)
     {
         // An extern has no Trulic body the interpreter can evaluate, and
         // sampling against the bundled C# implementation is not supported
@@ -338,7 +345,7 @@ public sealed class ConjectureSampler
         // only up to half its bits.
         var rng = new Random(unchecked((int)(seed ^ (seed >> 32))));
         var widthMap = SamplerWidthMap.Build(enclosingFunction, conjecture, bindings, functionsByName, analysis);
-        var interpreter = new Interpreter(enclosingFunction, functionsByName, widthMap);
+        var interpreter = new Interpreter(enclosingFunction, functionsByName, widthMap, handlingForms);
         // A refined alias narrows the type, so the base type's extremes are all
         // excluded and the alias's OWN bounds become the boundary. They are
         // read off the `check` clauses the binding already carries.
@@ -1074,15 +1081,20 @@ public sealed class ConjectureSampler
         // a mixed-width signature or an aliased Int32 never widens an operation
         // and hides its overflow.
         private readonly SamplerWidthMap _widthMap;
+        // The handling forms of a tree read as written, by match location;
+        // null when the tree is the rewritten one, whose matches carry them.
+        private readonly IReadOnlyDictionary<SourceLocation, RejectionHandling>? _handlingForms;
 
         public Interpreter(
             FunctionDecl enclosing,
             IReadOnlyDictionary<string, FunctionDecl> functionsByName,
-            SamplerWidthMap widthMap)
+            SamplerWidthMap widthMap,
+            IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms)
         {
             _enclosing = enclosing;
             _functionsByName = functionsByName;
             _widthMap = widthMap;
+            _handlingForms = handlingForms;
         }
 
         public object Eval(AstNode node, Dictionary<string, object> env)
@@ -1208,15 +1220,10 @@ public sealed class ConjectureSampler
         private object EvalMatch(MatchExpr match, Dictionary<string, object> env)
         {
             // The handling form's kind arms answer a rejection, which this
-            // interpreter reads as a rejected sample, never as an arm. The
-            // tree as written carries no annotation, so the callee is asked too.
-            var handled = RejectionSites.HandlingOf(match)?.Errors
-                ?? (match.Subject is CallExpr { Target: IdentifierExpr or QualifiedIdentifierExpr } subjectCall
-                    && _functionsByName.TryGetValue(
-                        subjectCall.Target is IdentifierExpr id ? id.Name : ((QualifiedIdentifierExpr)subjectCall.Target).Parts[^1],
-                        out var subjectCallee)
-                        ? ExternContracts.GetEffectiveRejects(subjectCallee)
-                        : null);
+            // interpreter reads as a rejected sample, never as an arm. Which
+            // matches are the form is the rewriter's decision, read off the
+            // node or, for a tree as written, by the match's location.
+            var handled = RejectionSites.HandlingOf(match, _handlingForms)?.Errors;
             if (handled is not null)
                 throw new InterpreterUnknownException(
                     $"match over a rejecting call, whose arms name the kinds of `{handled.Name}`");

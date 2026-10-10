@@ -376,6 +376,89 @@ public class ConjectureSamplerMatchTests : IDisposable
     }
 
     /// <summary>
+    /// A match over a rejecting civil conversion is the handling form too, and
+    /// is named as one. The sampler reads the tree as written here, so it asks
+    /// the rewriter which matches are the form rather than deciding itself.
+    /// </summary>
+    [Fact]
+    public void AMatchOverARejectingConversion_NamesTheForm()
+    {
+        var r = Sample("""
+            module Test.ConversionConjecture
+
+            pure Shifted(n: Integer): Integer
+              verify "the skipped hour" { (5) == -1 }
+              conjecture "never below minus one" forall (n) where n > -10 && n < 10 {
+                (n) >= -1
+              }
+            {
+              return match DateTime("2024-03-31T02:30:00").at(Zone.Of("Europe/Stockholm")) {
+                SkippedByDaylightSaving => -1
+                AmbiguousByDaylightSaving => -1
+                _ => n
+              };
+            }
+            """);
+
+        Assert.Equal(ConjectureSampler.Outcome.Unverified, r.Outcome);
+        Assert.Contains(
+            "match over a rejecting call, whose arms name the kinds of `DaylightSavingFault`",
+            r.Detail, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A match over a callee that both rejects and emits is not the handling
+    /// form (language reference §4.2), so it is not named as one.
+    /// </summary>
+    [Fact]
+    public void AMatchOverARejectingAndEmittingCall_DoesNotNameTheForm()
+    {
+        var r = Sample("""
+            module Test.BothConjecture
+
+            error MathError {
+              Bad(Why: String)
+            }
+
+            union Ping {
+              Pinged(N: Integer)
+            }
+
+            pure Both(n: Integer): Integer
+              rejects MathError
+              check n >= 0 rejects MathError.Bad("negative")
+              verify "pings and doubles" {
+                (2) == 4 emits [Ping.Pinged { N: 2 }]
+                (-1) rejects MathError.Bad
+              }
+            {
+              emit Ping.Pinged { N: n };
+              return n * 2;
+            }
+
+            pure Host(n: Integer): Integer
+              rejects MathError
+              check n > -100 rejects MathError.Bad("too low")
+              verify "answers" {
+                (2) == 1 emits [Ping.Pinged { N: 2 }]
+                (-1) rejects MathError.Bad
+                (-200) rejects MathError.Bad
+              }
+              conjecture "zero or one" forall (n) where n >= 0 && n < 10 {
+                (n) <= 1
+              }
+            {
+              return match Both(n) {
+                4 => 1
+                _ => 0
+              };
+            }
+            """);
+
+        Assert.DoesNotContain("match over a rejecting call", r.Detail ?? "", StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// The gate, driven. This fixture is the one an earlier revision of this
     /// suite sampled and pinned <c>Verified</c> over: a bare identifier arm,
     /// which Trulic reads as a SPECIFIC VALUE rather than as a catch-all. It
