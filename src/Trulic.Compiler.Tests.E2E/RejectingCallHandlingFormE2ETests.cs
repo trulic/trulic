@@ -587,6 +587,229 @@ public class RejectingCallHandlingFormE2ETests
     }
 
     // -----------------------------------------------------------------
+    // An extern callee
+    // -----------------------------------------------------------------
+
+    // An extern call is the handling form too: its error union is the declared
+    // one with the injected `Unexpected` kind, or the built-in `ExternFault`.
+    // It has its own cells rather than a row of `Subjects`, because that union
+    // always carries a third kind: the two-kind arm shapes would leave
+    // `Unexpected` uncovered, and each refusal row's code set would differ for
+    // this subject alone. The host axis is the same.
+
+    private const string ExternSource = """
+        extern module Hf.Ext impl "Ext.impl.cs"
+
+        /// A failure.
+        error MathError {
+          DivideByZero
+          Bad(Why: String)
+        }
+
+        /// Doubles a number in the host, refusing zero and negatives.
+        public extern Risky(n: Integer): Result<Integer, MathError>
+          check n != 0 rejects MathError.DivideByZero
+
+        /// Doubles a number in the host.
+        public extern Plain(n: Integer): Integer
+        """;
+
+    /// <summary>The host implementation: 7 throws, so the wrapper answers
+    /// <c>Unexpected</c>; a negative input rejects with <c>Bad</c>.</summary>
+    private const string ExternImplementation = """
+        using System;
+        using Trulic.Runtime;
+        namespace Hf.Ext;
+        public static partial class ExtFunctions
+        {
+            private static partial Result<long, MathError> Risky__Impl(long n) =>
+                n == 7 ? throw new InvalidOperationException("seven")
+                : n < 0 ? Result.Error<long, MathError>(MathError.Bad("negative"))
+                : Result.Ok<long, MathError>(n * 2);
+
+            private static partial long Plain__Impl(long n) =>
+                n == 7 ? throw new InvalidOperationException("seven") : n * 2;
+        }
+        """;
+
+    /// <summary>An arm shape over an extern call, and what the inputs 2, 0,
+    /// -3 and 7 answer under it.</summary>
+    public sealed record ExternShape(string Id, string Call, string Arms, long[] Answers);
+
+    private static readonly ExternShape[] ExternShapes =
+    [
+        new("kinds-and-binding", "Risky",
+            "DivideByZero => -1\nBad(why) => -2\nUnexpected { Extern: ext, ExceptionType: kind, Detail: detail } => -9\nv => v", [4, -1, -2, -9]),
+        new("kinds-and-wildcard", "Risky", "DivideByZero => -1\nBad(why) => -2\n_ => 0", [0, -1, -2, 0]),
+        new("qualified-injected-kind", "Risky",
+            "MathError.DivideByZero => -1\nMathError.Bad(why) => -2\nMathError.Unexpected { Extern: ext, ExceptionType: kind, Detail: detail } => -9\nv => v",
+            [4, -1, -2, -9]),
+        new("extern-fault", "Plain", "Unexpected { Extern: ext, ExceptionType: kind, Detail: detail } => -9\nv => v", [4, 0, -6, -9]),
+    ];
+
+    private static readonly long[] ExternInputs = [2, 0, -3, 7];
+
+    public static TheoryData<string, string> ExternCells()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var shape in ExternShapes)
+            foreach (var host in Hosts)
+                data.Add(shape.Id, host);
+        return data;
+    }
+
+    /// <param name="answers">What the inputs 2, 0, -3 and 7 answer, for the
+    /// host's verify rows; null for a refusal.</param>
+    private static string ExternApp(string call, string arms, string host, long[]? answers = null)
+    {
+        var rows = answers is null ? [] : ExternInputs.Zip(answers).ToList();
+        var verify = rows.Count == 0
+            ? ""
+            : "\n  verify \"answers for each input\" {\n"
+              + string.Concat(rows.Select(r => $"    ({r.First}) == {r.Second}\n")) + "  }";
+        var projectionVerify = rows.Count == 0
+            ? ""
+            : "\n\n  verify \"answers for each input\" {\n"
+              + string.Concat(rows.Select(r => $"    [Ev.Tick {{ G: {r.First} }}] is {{ Last: {r.Second} }}\n")) + "  }";
+        string Blocks(string text, string indent) => string.Join("\n" + indent, text.Split('\n').Select(arm =>
+        {
+            var split = arm.IndexOf(" => ", StringComparison.Ordinal);
+            return $"{arm[..split]} => {{\n{indent}  return {arm[(split + 4)..]};\n{indent}}}";
+        }));
+        var body = host switch
+        {
+            "expression" => $$"""
+                /// The host.
+                pure Host(n: Integer): Integer{{verify}}
+                {
+                  return match {{call}}(n) {
+                    {{Indent(arms, "    ")}}
+                  };
+                }
+                """,
+            "statement" => $$"""
+                /// The host.
+                pure Host(n: Integer): Integer{{verify}}
+                {
+                  match {{call}}(n) {
+                    {{Blocks(arms, "    ")}}
+                  };
+                }
+                """,
+            "projection-handler" => $$"""
+                /// The last answer.
+                shape Seen {
+                  Last: Integer
+                }
+
+                /// An input event.
+                union Ev {
+                  Tick(G: Integer)
+                }
+
+                projection Seen handles Ev {
+                  init {
+                    Last: 0,
+                  }
+
+                  when Tick(evt) {
+                    return Seen {
+                      Last: match {{call}}(evt.G) {
+                        {{Indent(arms, "        ")}}
+                      },
+                    };
+                  }{{projectionVerify}}
+                }
+                """,
+            _ => throw new ArgumentOutOfRangeException(nameof(host), host, "unknown host"),
+        };
+        return $$"""
+            module Hf.App
+
+            import Hf.Ext
+
+            {{body}}
+            """;
+    }
+
+    /// <summary>
+    /// Each kind of an extern's error union, the injected <c>Unexpected</c>
+    /// among them, reaches its own arm, and a binding takes the success value,
+    /// in every host.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ExternCells))]
+    public void AnExternCall_IsTheHandlingForm_InEveryHost(string shapeId, string host)
+    {
+        var shape = ExternShapes.Single(s => s.Id == shapeId);
+        var app = ExternApp(shape.Call, shape.Arms, host, shape.Answers);
+        var assembly = Load(
+            [TrulicParser.Parse(ExternSource), TrulicParser.Parse(app)], ["Ext.trulic", "App.trulic"],
+            $"extern/{shapeId}/{host}", ExternImplementation);
+        var answers = ExternInputs.Zip(shape.Answers).ToList();
+
+        if (host == "projection-handler")
+        {
+            var projection = assembly.GetType("Hf.App.SeenProjection")
+                ?? throw new InvalidOperationException("SeenProjection not emitted");
+            var apply = projection.GetMethod("Apply", BindingFlags.Public | BindingFlags.Static)!;
+            var initial = projection.GetProperty("Initial", BindingFlags.Public | BindingFlags.Static)!
+                .GetValue(null);
+            var tick = assembly.GetType("Hf.App.Ev")!.GetMethod("Tick", BindingFlags.Public | BindingFlags.Static)!;
+            foreach (var (input, expected) in answers)
+            {
+                var state = apply.Invoke(null, [initial, tick.Invoke(null, [input])])!;
+                Assert.Equal(expected, Member(state, "Last"));
+            }
+            return;
+        }
+
+        var function = Function(assembly, "Hf.App", "AppFunctions", "Host");
+        foreach (var (input, expected) in answers)
+            Assert.Equal(expected, function.Invoke(null, [input]));
+    }
+
+    private static readonly Refusal[] ExternRefusals =
+    [
+        new("injected-kind-left-out", "DivideByZero => -1\nBad(why) => -2\nv => v",
+            "TRULIC2077", "'Unexpected'", 0, IsError: false, ["TRULIC2077"]),
+        new("misspelled-injected-kind", "DivideByZero => -1\nBad(why) => -2\nUnexpectd => 0\n_ => 1",
+            "TRULIC2100", "'Unexpectd'", 3, IsError: true, ["TRULIC2100"]),
+        new("some-arm", "DivideByZero => -1\nBad(why) => -2\nSome(x) => 0\n_ => 1",
+            "TRULIC2100", "'Some(x)'", 3, IsError: true, ["TRULIC2100"]),
+    ];
+
+    public static TheoryData<string, string> ExternRefusalCells()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var refusal in ExternRefusals)
+            foreach (var host in Hosts)
+                data.Add(refusal.Id, host);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(ExternRefusalCells))]
+    public void EveryExternRefusal_HasItsCodeNameAndLocation(string refusalId, string host)
+    {
+        var refusal = ExternRefusals.Single(r => r.Id == refusalId);
+        var app = ExternApp("Risky", refusal.Arms, host);
+        var reported = SemanticAnalyzer.Analyze([TrulicParser.Parse(ExternSource), TrulicParser.Parse(app)])
+            .Diagnostics
+            .Where(d => d.Code.StartsWith("TRULIC20", StringComparison.Ordinal)
+                        || d.Code.StartsWith("TRULIC21", StringComparison.Ordinal))
+            .ToList();
+        var listing = string.Join("\n", reported.Select(d => $"  {d.Code} {d.Location}: {d.Message}"));
+        Assert.True(
+            refusal.All.Order(StringComparer.Ordinal).SequenceEqual(
+                reported.Select(d => d.Code).Order(StringComparer.Ordinal)),
+            $"extern/{refusalId}/{host}: expected [{string.Join(", ", refusal.All)}], got:\n{listing}");
+        var diagnostic = Assert.Single(reported, d =>
+            d.Code == refusal.Code && d.Message.Contains(refusal.Names, StringComparison.Ordinal));
+        Assert.Equal(LocationOf(app, refusal.Arms, host, refusal.AtArm), diagnostic.Location);
+    }
+
+    // -----------------------------------------------------------------
     // Refusals
     // -----------------------------------------------------------------
 
@@ -784,8 +1007,10 @@ public class RejectingCallHandlingFormE2ETests
     // Harness
     // -----------------------------------------------------------------
 
+    /// <param name="hostSources">C# the emitted project needs beside it, such
+    /// as an extern module's implementation.</param>
     private static Assembly Load(
-        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string> paths, string what)
+        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string> paths, string what, params string[] hostSources)
     {
         var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
@@ -797,7 +1022,8 @@ public class RejectingCallHandlingFormE2ETests
         var emitted = CodeGenPipeline.EmitProject(modules, paths, config: null).ToList();
         var compilation = CSharpCompilation.Create(
             "RejectingCallHandlingForm_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName))
+                .Concat(hostSources.Select((source, i) => CSharpSyntaxTree.ParseText(source, path: $"Host{i}.cs"))),
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
