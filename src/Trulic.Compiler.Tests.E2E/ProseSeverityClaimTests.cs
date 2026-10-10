@@ -290,9 +290,10 @@ public class ProseSeverityClaimTests
         // is refused as `a == 0` over an `Age` is (#970). The 105th claim is
         // TRULIC2094's error severity. 106 and 107 are TRULIC2139's error
         // severity, stated in §4.3 and in the callee-`check` paragraph, and
-        // 108 and 109 are TRULIC2140's and TRULIC2141's in §4.3 (#694).
-        Assert.Equal(109, harvest.Claims.Count());
-        Assert.Equal(10, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
+        // 108 and 109 are TRULIC2140's and TRULIC2141's in §4.3 (#694). 110 is
+        // TRULIC2077's warning severity for the handling form in §4.2 (#860).
+        Assert.Equal(110, harvest.Claims.Count());
+        Assert.Equal(11, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 
     /// <summary>
