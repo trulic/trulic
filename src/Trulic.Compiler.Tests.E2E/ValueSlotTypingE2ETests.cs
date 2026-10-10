@@ -761,6 +761,86 @@ public partial class ValueSlotTypingE2ETests
             }
             """);
 
+    /// <summary>An alias over an <c>Option</c> is judged at the payload
+    /// width the <c>Option</c> carries, as the direct spelling is; the host
+    /// resolved the alias and refused the payload (CS1503).</summary>
+    [Fact]
+    public void AWholeNumberPayloadPastAnAliasedOptionsRange_IsRefused() =>
+        AssertRefused("""
+            module Test.Range
+            type Small: Option<Byte>
+            pure Past(): Small
+              verify "v" { () == Some(1) }
+            {
+              return Some(300);
+            }
+            """,
+            DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
+            "`Some(300)` cannot fill the `Small` slot required here: `Small` is an `Option<Byte>`, and a `Byte` holds "
+            + "0 to 255. Write a value in that range, or widen the slot to an `Int32`, which holds it.",
+            at: (6, 10));
+
+    /// <summary>An alias over a <c>List</c> takes the list's element rule:
+    /// a declared list of another element at it is refused as it is at the
+    /// spelled <c>List</c>, and the remedy names the list the alias is. The
+    /// alias conversion received the wrong <c>TrulicList</c> before (CS0029).</summary>
+    [Fact]
+    public void ADeclaredListAtAnAliasOverAList_IsRefusedAtTheElement() =>
+        AssertRefused("""
+            module Test.Range
+            type Items: List<Integer>
+            pure Same(xs: List<Int32>): Items
+              verify "v" { ([1]) == [1] }
+            {
+              return xs;
+            }
+            """,
+            DiagnosticCodes.ScalarSlotTypeMismatch,
+            "A value of type `List<Int32>` cannot fill the `Items` slot required here: a list converts none of its "
+            + "elements, and an `Int32` element is not an `Integer` one. Declare the value as a `List<Integer>` "
+            + "(a `let` takes an annotation), or declare the slot as a `List<Int32>`.",
+            at: (6, 10));
+
+    /// <summary>A <c>map</c> callback whose results are a <c>Some</c>, a
+    /// <c>None</c>, or an <c>if</c> of both takes the slot's <c>Option</c>
+    /// element, so the payload is judged and spelled there; the host inferred
+    /// an <c>Option&lt;int&gt;</c> lambda (CS0029) or nothing at all for a
+    /// bare <c>None</c> (CS0411) before.</summary>
+    [Fact]
+    public void AnOptionCallback_TakesTheSlotsElement()
+    {
+        AssertRowsPass("""
+            module Test.Options
+            pure Somes(xs: List<Integer>): List<Option<Integer>>
+              verify "a Some at the element" { ([1]) == [Some(1)] }
+            {
+              return xs.map(x => Some(1));
+            }
+            pure Nones(xs: List<Integer>): List<Option<Integer>>
+              verify "a None at the element" { ([1]) == [None] }
+            {
+              return xs.map(x => None);
+            }
+            pure Mixed(xs: List<Integer>): List<Option<Int32>>
+              verify "both branches at the element" { ([1, 0]) == [Some(1), None] }
+            {
+              return xs.map(x => if (x > 0) { Some(1) } else { None });
+            }
+            """);
+        AssertRefused("""
+            module Test.Options
+            pure Wide(xs: List<Integer>): List<Option<Byte>>
+              verify "v" { ([1]) == [Some(1)] }
+            {
+              return xs.map(x => Some(300));
+            }
+            """,
+            DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
+            "`Some(300)` cannot fill the `Option<Byte>` slot required here: a `Byte` holds 0 to 255. "
+            + "Write a value in that range, or widen the slot to an `Int32`, which holds it.",
+            at: (5, 22));
+    }
+
     // ------------------------------- a list at a list slot (#1035, #1075)
 
     /// <summary>A constant <c>map</c> callback no slot reaches takes the

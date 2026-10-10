@@ -1192,6 +1192,11 @@ public class OperandTypeGridTests
         // the scalar positions this grid crosses.
         ["LambdaExpr"] = new("the callback of a constant `map` call, judged by its body at the list's element",
             nameof(ValueSlotTypingE2ETests)),
+        // A bare `None` is a result a callback gives: it names the body as one
+        // the slot types (IsTargetTypedBody) so the body lands at the list's
+        // `Option` element; the `None` itself carries no scalar to cross.
+        ["NoneExpr"] = new("a `None` result of a `map` callback, which routes the body to the list's `Option` element",
+            nameof(ValueSlotTypingE2ETests)),
 
         ["FunctionDecl"] = new("a declaration, not a slot", CoveredBy: null),
         ["IdentifierExpr"] = new("a name, not a slot", CoveredBy: null),

@@ -119,6 +119,21 @@ internal static partial class IlProbe
                     handlerStack[clause.FilterOffset] = 1;
             }
 
+            // Every branch target, read ahead of the walk: a backward branch
+            // reaches code the linear pass meets before the branch (a loop
+            // body laid out after its `br` to the check), so an unreachable
+            // instruction resumes the walk only where some branch lands.
+            var targets = new HashSet<int>();
+            for (var index = 0; index < instructions.Count; index++)
+            {
+                var ins = instructions[index];
+                var next = index + 1 < instructions.Count ? instructions[index + 1].Offset : il.Length;
+                if (ins.Op == OpCodes.Switch)
+                    targets.UnionWith(SwitchTargets(il, ins, ins.Op, next));
+                else if (ins.Op.FlowControl is FlowControl.Branch or FlowControl.Cond_Branch)
+                    targets.Add(BranchTarget(il, ins, ins.Op, next));
+            }
+
             var pending = new Dictionary<int, List<HashSet<string>>>();
             var stack = new List<HashSet<string>>();
             var reachable = true;
@@ -166,8 +181,15 @@ internal static partial class IlProbe
                     stack = reachable ? Merge(stack, joined, method) : joined.ToList();
                     reachable = true;
                 }
+                // Code after an unconditional branch, a `ret` or a `throw` is
+                // reached only where a branch lands or a handler starts; an
+                // origin read anywhere else would count as coverage it is not.
+                // A target a forward branch recorded joined above with its
+                // stack; one only a backward branch reaches starts empty.
                 if (!reachable)
                 {
+                    if (!targets.Contains(ins.Offset))
+                        continue;
                     stack = [];
                     reachable = true;
                 }
@@ -178,8 +200,9 @@ internal static partial class IlProbe
                 switch (op.FlowControl)
                 {
                     case FlowControl.Branch:
+                        // `leave` empties the stack and continues at its target.
                         if (op == OpCodes.Leave || op == OpCodes.Leave_S) stack.Clear();
-                        else Record(BranchTarget(il, ins, op, next));
+                        Record(BranchTarget(il, ins, op, next));
                         reachable = false;
                         continue;
                     case FlowControl.Cond_Branch when op == OpCodes.Switch:

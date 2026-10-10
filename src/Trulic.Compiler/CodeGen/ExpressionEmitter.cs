@@ -3767,11 +3767,15 @@ public static partial class ExpressionEmitter
     /// <summary>
     /// The callback that gives every element of the list a call fills, at the
     /// slot's element: a constant body is cast to the element
-    /// (<see cref="EmitConstantCallback"/>), and a body at a list element,
-    /// <c>xss.map(xs =&gt; xs.map(x =&gt; 0))</c> at a <c>List&lt;List&lt;Int32&gt;&gt;</c>,
-    /// lands at that element so the inner call takes it as its slot and its
-    /// own constant callback is cast there rather than inferred by the host.
-    /// Null for any other callback, which emits as written.
+    /// (<see cref="EmitConstantCallback"/>); a body that takes its type from
+    /// its slot (<see cref="Analysis.NumericNarrowingAnalyzer.IsTargetTypedBody"/>:
+    /// a <c>Some</c>, a <c>None</c>, a list literal), or any body at a list or
+    /// <c>Option</c> element, lands at that element, so
+    /// <c>xss.map(xs =&gt; xs.map(x =&gt; 0))</c> at a <c>List&lt;List&lt;Int32&gt;&gt;</c>
+    /// gives the inner call its slot and <c>xs.map(x =&gt; None)</c> at a
+    /// <c>List&lt;Option&lt;Integer&gt;&gt;</c> spells the <c>None</c> the host
+    /// could not infer. The slot owner routes the same bodies to the same
+    /// element. Null for any other callback, which emits as written.
     /// </summary>
     private static string? EmitElementCallback(AstNode argument, Analysis.BoundType? resultSlot)
     {
@@ -3779,13 +3783,21 @@ public static partial class ExpressionEmitter
             return constant;
         if (argument is LambdaExpr callback
             && ListElementOf(resultSlot) is { } element
-            && ListElementOf(element) is not null)
+            && (Analysis.NumericNarrowingAnalyzer.IsTargetTypedBody(callback.Body)
+                || ListElementOf(element) is not null
+                || IsOptionElement(element)))
         {
             var body = callback.Body is ExprStatement { Expression: var inner } ? inner : callback.Body;
-            return $"{CommonEmitter.EscapeCSharpIdentifier(callback.Parameter)} => {EmitCoerced(body, element)}";
+            return $"{CommonEmitter.EscapeCSharpIdentifier(callback.Parameter)} => "
+                + EmitCoerced(body, element, typeUntypedNone: true);
         }
         return null;
     }
+
+    /// <summary>Whether a list's element is an <c>Option</c> through any alias.</summary>
+    private static bool IsOptionElement(Analysis.BoundType element) =>
+        _typeAnalysis is { } analysis
+        && analysis.ResolveBaseType(element)?.Base.Identity is Analysis.BoundTypeIdentity.BuiltIn { Name: "Option" };
 
     /// <summary>Whether argument <paramref name="index"/> of <paramref name="member"/>
     /// is the callback that gives every element of the list the call returns,

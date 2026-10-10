@@ -1793,16 +1793,10 @@ public static class DiagnosticCodes
     public const string EffectfulCallInCheckClause = "TRULIC2141";
 
     /// <summary>
-    /// A whole-number constant at a slot whose width cannot hold its value
-    /// (#1035): <c>256</c> at a <c>Byte</c>, <c>2147483648</c> or
-    /// <c>2147483647 + 1</c> at an <c>Int32</c>, a literal past
-    /// <c>9223372036854775807</c> at an <c>Integer</c> or as the value of a
-    /// <c>let</c> that states no type, which the binder types <c>Integer</c>.
-    /// A constant takes the type of the slot it fills, so the host refused
-    /// these as constants it cannot represent (CS0031, CS0266, CS0220,
-    /// CS1021); the value is judged against the slot's range here instead,
-    /// folded exactly. A <c>Decimal</c> slot holds every integer up to its
-    /// own range, and a value past the slot names the width that holds it.
+    /// A whole-number constant, folded exactly, whose value the width of the
+    /// slot it fills cannot hold (#1035); the untyped <c>let</c> and the
+    /// untargeted constant callback are the binder's <c>Integer</c>. The
+    /// refusal names the width that holds the value.
     /// </summary>
     public const string WholeNumberConstantOutsideSlotRange = "TRULIC2142";
 

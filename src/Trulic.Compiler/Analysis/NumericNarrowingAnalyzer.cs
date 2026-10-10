@@ -622,8 +622,9 @@ public static class NumericNarrowingAnalyzer
                 return;
             case CallExpr map when ElementCallbackBodyOf(map) is { } body
                                    && ListElementTarget(requiredType, ctx) is { } mappedElement
-                                   && (IsConstantBody(body) || ListBuilders.Leaves(body).Any()
-                                       || ListElementTarget(mappedElement, ctx) is not null):
+                                   && (IsTargetTypedBody(body)
+                                       || ListElementTarget(mappedElement, ctx) is not null
+                                       || IsOptionSlot(mappedElement, ctx)):
                 // A `map` callback that gives a constant gives the element of
                 // the list the call fills (#1075): the emitter writes the
                 // callback at the slot's element, so a constant the element
@@ -633,8 +634,9 @@ public static class NumericNarrowingAnalyzer
                 // (ExpressionEmitter.EmitElementCallback), so the body is
                 // judged there: a literal takes the inner element, a scalar
                 // fills no list, a declared list is judged at its element. A
-                // body that builds a list is judged at the element whatever
-                // the element is, because a list fills no scalar element.
+                // body that builds a list or an `Option` is judged at the
+                // element whatever the element is, because a list fills no
+                // scalar element and a `Some` takes its payload from the slot.
                 ctx.TargetedElementCallbacks.Add(map);
                 CheckValue(body, mappedElement, ctx, source);
                 return;
@@ -689,14 +691,42 @@ public static class NumericNarrowingAnalyzer
         AstNode value, TypeRef requiredType, Context ctx, string? source)
     {
         var where = source is null ? "here" : $"here by {source}";
-        if (requiredType is { Name: "Option", TypeArgs: [{ } payload] }
-            && !ctx.VisibleAliases.Shadows("Option")
-            && Unwrap(value) is SomeExpr some)
+        if (Unwrap(value) is SomeExpr some)
         {
-            ReportConstantOutsideRange(some.Value, payload, some, requiredType.Format(), where, ctx);
+            if (OptionPayloadWidthOf(requiredType, ctx) is var (payloadWidth, lead))
+                ReportConstantOutsideRange(some.Value, payloadWidth, lead, some, requiredType.Format(), where, ctx);
             return;
         }
-        ReportConstantOutsideRange(value, requiredType, value, requiredType.Format(), where, ctx);
+        if (WidthOf(requiredType, ctx) is { } width)
+            ReportConstantOutsideRange(value, width, HoldsLead(requiredType.Name, width), value, requiredType.Format(), where, ctx);
+    }
+
+    /// <summary>The subject of "… holds lo to hi": the width itself, or the
+    /// alias the author wrote and the width it is.</summary>
+    private static string HoldsLead(string spelled, string width) =>
+        string.Equals(spelled, width, System.StringComparison.Ordinal)
+            ? ScalarSlotFit.Describe(width)
+            : $"`{spelled}` is {ScalarSlotFit.Describe(width)}, which";
+
+    /// <summary>The width of an <c>Option</c> slot's payload, spelled
+    /// directly or through an alias over the <c>Option</c> (the slot is bound
+    /// by its own declaration), with the lead of its message; null where the
+    /// slot is no <c>Option</c> of a built-in width.</summary>
+    private static (string Width, string Lead)? OptionPayloadWidthOf(TypeRef slot, Context ctx)
+    {
+        if (slot is { Name: "Option", TypeArgs: [{ TypeArgs.Count: 0 } payload] } && !ctx.VisibleAliases.Shadows("Option"))
+            return WidthOf(payload, ctx) is { } direct ? (direct, HoldsLead(payload.Name, direct)) : null;
+        if (ctx.Analysis is not { } analysis
+            || !ctx.VisibleAliases.Shadows(slot.Name)
+            || analysis.BindType(slot) is not { } bound
+            || analysis.ResolveBaseType(bound)?.Base is not
+                { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [{ } payloadType] } option
+            || analysis.ResolveBaseType(payloadType)?.Base is not
+                { Identity: BoundTypeIdentity.BuiltIn { Name: var width }, TypeArguments.Count: 0 })
+        {
+            return null;
+        }
+        return (width, $"`{slot.Name}` is an `{option.Type.Format()}`, and {ScalarSlotFit.Describe(width)}");
     }
 
     /// <summary>The untargeted sibling: the value of a <c>let</c> that states
@@ -710,7 +740,7 @@ public static class NumericNarrowingAnalyzer
         foreach (var leaf in ResultFlow.Leaves(let.Value))
         {
             ReportConstantOutsideRange(
-                leaf, new TypeRef("Integer", [], leaf.Location), leaf, "Integer",
+                leaf, "Integer", ScalarSlotFit.Describe("Integer"), leaf, "Integer",
                 "here by a `let` that states no type, which binds a whole number as an `Integer`", ctx,
                 widen: "annotate the `let` as");
         }
@@ -730,41 +760,31 @@ public static class NumericNarrowingAnalyzer
         foreach (var leaf in leaves)
         {
             ReportConstantOutsideRange(
-                leaf, new TypeRef("Integer", [], leaf.Location), leaf, "Integer",
+                leaf, "Integer", ScalarSlotFit.Describe("Integer"), leaf, "Integer",
                 "here by a `map` callback that no declared list reaches, which gives a whole number as an `Integer`",
                 ctx, widen: "fill a declared `List` whose element is");
         }
     }
 
     private static void ReportConstantOutsideRange(
-        AstNode constant, TypeRef width, AstNode at, string slotSpelling, string where, Context ctx,
+        AstNode constant, string width, string holdsLead, AstNode at, string slotSpelling, string where, Context ctx,
         string widen = "widen the slot to")
     {
-        // A user alias over a width is judged at the width: the slot is bound
-        // by its own declaration, so it resolves to its base without the
-        // name-keyed hazard that makes the scalar rule decline an alias
-        // (ReportIfSlotMismatch), and the host converts an in-range `int`
-        // into the alias where it refused the constant itself. `Byte` lowers
-        // to the host's own `Byte` and is not a scalar the ABI maps, so the
-        // range table, not `IsTheBuiltInItself`, says which names are bounded
-        // numbers.
-        if (width.TypeArgs.Count != 0 || WidthOf(width, ctx) is not { } widthName)
-            return;
-        if (WholeNumberConstants.Fold(constant) is not { } value || HostRangeOf(widthName) is not var (lo, hi))
+        // `Byte` lowers to the host's own `Byte` and is not a scalar the ABI
+        // maps, so the range table, not `IsTheBuiltInItself`, says which
+        // names are bounded numbers.
+        if (WholeNumberConstants.Fold(constant) is not { } value || HostRangeOf(width) is not var (lo, hi))
             return;
         if (value >= lo && value <= hi)
             return;
         var spelled = CodeGen.TrulicExpressionFormatter.Format(at);
         var folded = WholeNumberConstants.IsArithmetic(constant) ? $" (its value is {value})" : string.Empty;
-        var holds = string.Equals(widthName, width.Name, System.StringComparison.Ordinal)
-            ? $"{ScalarSlotFit.Describe(widthName)} holds {lo} to {hi}"
-            : $"`{width.Name}` is {ScalarSlotFit.Describe(widthName)}, which holds {lo} to {hi}";
         var remedy = NarrowestHolderOf(value) is { } holder
             ? $"Write a value in that range, or {widen} {ScalarSlotFit.Describe(holder)}, which holds it"
             : "Write a value in that range; no built-in number holds this one";
         ctx.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
-            $"`{spelled}`{folded} cannot fill the `{slotSpelling}` slot required {where}: {holds}. {remedy}.",
+            $"`{spelled}`{folded} cannot fill the `{slotSpelling}` slot required {where}: {holdsLead} holds {lo} to {hi}. {remedy}.",
             DiagnosticSeverity.Error,
             at.Location));
     }
@@ -774,6 +794,13 @@ public static class NumericNarrowingAnalyzer
     /// slot resolves to no built-in scalar.</summary>
     private static string? WidthOf(TypeRef width, Context ctx)
     {
+        // A user alias over a width is judged at the width: the slot is bound
+        // by its own declaration, so it resolves to its base without the
+        // name-keyed hazard that makes the scalar rule decline an alias
+        // (ReportIfSlotMismatch), and the host converts an in-range `int`
+        // into the alias where it refused the constant itself.
+        if (width.TypeArgs.Count != 0)
+            return null;
         if (!ctx.VisibleAliases.Shadows(width.Name))
             return width.Name;
         return ctx.Analysis is { } analysis
@@ -1099,6 +1126,31 @@ public static class NumericNarrowingAnalyzer
         var leaves = ResultFlow.Leaves(body).ToList();
         return leaves.Count > 0 && leaves.All(IsConstant);
     }
+
+    /// <summary>
+    /// Whether every result leaf of a callback body takes its type from the
+    /// slot it fills rather than carrying one: a constant, a <c>Some</c>, a
+    /// <c>None</c>, or a list a literal or <c>List.Repeat</c> builds. The
+    /// emitter lands such a body at the list's element
+    /// (<c>ExpressionEmitter.EmitElementCallback</c>), and the host would
+    /// otherwise infer the lambda from the body alone (an <c>int</c>, an
+    /// <c>Option&lt;int&gt;</c>, or nothing at all for a bare <c>None</c>).
+    /// One predicate for both owners.
+    /// </summary>
+    public static bool IsTargetTypedBody(AstNode body)
+    {
+        var leaves = ResultFlow.Leaves(body).ToList();
+        return leaves.Count > 0 && leaves.All(leaf =>
+            IsConstant(leaf) || Unwrap(leaf) is SomeExpr || IsNone(leaf) || ListBuilders.Builds(Unwrap(leaf)));
+    }
+
+    /// <summary>A bare <c>None</c>, in each spelling the parser gives it.</summary>
+    private static bool IsNone(AstNode node) =>
+        Unwrap(node) is NoneExpr or IdentifierExpr { Name: "None" } or LiteralExpr { Kind: LiteralKind.None };
+
+    /// <summary>Whether a slot is an <c>Option</c> through any alias.</summary>
+    private static bool IsOptionSlot(TypeRef slot, Context ctx) =>
+        ListSlotOf(slot, ctx) is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments.Count: 1 };
 
     /// <summary>The body of the callback that gives every element of the list
     /// the call fills (the contract's <see cref="CollectionResultKind.LambdaList"/>
@@ -1565,13 +1617,15 @@ public static class NumericNarrowingAnalyzer
         // the wrong primitive (`probes/602-alias-chain-intermediate-collision`,
         // #630). A wrong answer there would be a false non-overridable error on
         // a legal program, so an alias-typed slot declines instead.
+        // The `Option` and `List` rules bind the slot by its own declaration
+        // and read its base, so an alias over either takes the same rule.
         var slotName = requiredType.Name;
-        if (requiredType is { Name: "Option", TypeArgs.Count: 1 } && !ctx.VisibleAliases.Shadows(slotName))
+        if (ListSlotOf(requiredType, ctx) is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments.Count: 1 })
         {
             ReportIfOptionPayloadMismatch(value, requiredType, ctx, source);
             return;
         }
-        if (requiredType is { Name: "List", TypeArgs.Count: 1 } && !ctx.VisibleAliases.Shadows(slotName))
+        if (ListElementTarget(requiredType, ctx) is not null)
         {
             ReportIfListElementMismatch(value, requiredType, ctx, source);
             return;
@@ -1735,12 +1789,13 @@ public static class NumericNarrowingAnalyzer
         {
             return;
         }
+        var slotList = ctx.Analysis!.ResolveBaseType(slotType)?.Base.Type.Format() ?? slotType.Type.Format();
         ctx.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.ScalarSlotTypeMismatch,
             $"{ScalarSlotFit.DescribeCapitalised(valueType.Type.Format())} cannot fill the "
             + $"`{slotType.Type.Format()}` slot required {where}: a list converts none of its "
             + $"elements, and {ScalarSlotFit.Describe(valueBase)} element is not {ScalarSlotFit.Describe(slotBase)} one. "
-            + $"Declare the value as a `{slotType.Type.Format()}` (a `let` takes an annotation), "
+            + $"Declare the value as a `{slotList}` (a `let` takes an annotation), "
             + $"or declare the slot as a `{valueType.Type.Format()}`.",
             DiagnosticSeverity.Error,
             value.Location));

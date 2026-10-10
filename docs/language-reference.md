@@ -946,7 +946,7 @@ folded it at 32 bits before, and `(9223372036854775807 + 1) - 1` gives
 so constant arithmetic past 32 bits binds as one, and a constant past that
 width needs the annotation that holds it, `Decimal`. An alias over a width is
 judged at that width: `2147483648` at a `Count` declared `Int32` is refused, and
-the refusal names both.
+the refusal names both; so is `Some(300)` at an alias over an `Option<Byte>`.
 A `Decimal` slot holds every whole number up to its own range. A list the
 binder types fills only a `List` slot of the same element: a `List<Integer>` at a
 `List<Int32>` slot, or the reverse, is `TRULIC2115`, because a list converts
@@ -955,7 +955,12 @@ callback and a `fold` seed take the slot's element instead. A scalar fills no
 `List` slot and a list literal fills no scalar slot, so `xs.map(x => true)` at a
 `List<List<Integer>>` and `xs.map(x => [1])` at a `List<Integer>` are
 `TRULIC2115`; a `map` callback at a list element takes that element as its
-slot, so `xs.map(x => [1])` at a `List<List<Integer>>` runs.
+slot, so `xs.map(x => [1])` at a `List<List<Integer>>` runs. A callback whose
+every result takes its type from the slot (a constant, a `Some`, a `None`, a
+list literal), or whose element is an `Option`, lands at the element the same
+way: `xs.map(x => None)` at a `List<Option<Integer>>` runs, and
+`xs.map(x => Some(300))` at a `List<Option<Byte>>` is `TRULIC2142`. An alias
+over a `List` or an `Option` takes the same rules as the list or `Option` it is.
 
 **An `Option` slot judges its payload one layer down (#1147).** An `Option` of
 a number fills an `Option` slot of another number at each position above. The
