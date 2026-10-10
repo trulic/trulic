@@ -1173,7 +1173,7 @@ internal sealed class DocumentSymbolWalker
             // Pattern variables (e.g. Cancelled(reason)) bind locals for the
             // arm body; over the handling form a bare binding takes the
             // success value (§4.2).
-            var patternLocals = CollectPatternLocals(arm.Pattern, subjectType, handling, errors);
+            var patternLocals = CollectPatternLocals(arm.Pattern, subjectType, handling);
 
             WalkPattern(arm.Pattern, name => handling is null
                 ? SubjectVariantKey(match.Subject, name)
@@ -1278,8 +1278,7 @@ internal sealed class DocumentSymbolWalker
             : null;
 
     private Dictionary<string, string?> CollectPatternLocals(
-        AstNode pattern, string? subjectTypeName, RejectionHandling? handling = null,
-        VariantDomain? errors = null)
+        AstNode pattern, string? subjectTypeName, RejectionHandling? handling = null)
     {
         var locals = new Dictionary<string, string?>(StringComparer.Ordinal);
 
@@ -1288,18 +1287,25 @@ internal sealed class DocumentSymbolWalker
             locals[binding.Name] = null;
             AddDefinition(SymbolKind.Local, "", binding.Name, binding, binding.Location);
         }
-        if (RejectionSites.ValueBinding(handling, pattern) is { } value)
+        if (handling is not null)
         {
-            locals[value.Name] = handling!.Success.Name;
+            if (RejectionSites.ValueBinding(handling, pattern) is { } value)
+            {
+                locals[value.Name] = handling.Success.Name;
+                return locals;
+            }
+            // A kind's payload, in every spelling (`Bad(x)`, `Fault.Bad(x)`,
+            // `Bad { Item: x }`), takes its field's type in the error union,
+            // as the analysis types it.
+            foreach (var (name, type) in ExpressionTypes.KindPayloadBindings(pattern, handling, _analysis))
+                locals[name] = type?.Name;
             return locals;
         }
 
         if (pattern is CallExpr { Target: IdentifierExpr targetId } call)
         {
             // Closed(reason) -> reason binds the variant's payload field
-            var variantFields = handling is null
-                ? VariantFieldsOf(subjectTypeName, targetId.Name)
-                : errors?.PayloadOf(targetId.Name);
+            var variantFields = VariantFieldsOf(subjectTypeName, targetId.Name);
             for (var i = 0; i < call.Arguments.Count; i++)
             {
                 if (call.Arguments[i] is IdentifierExpr binding && binding.Name != "_")

@@ -2151,7 +2151,7 @@ internal static class ExpressionTypes
     /// dropped from the scope, as <see cref="ExtendWithArmBindings(AstNode, IReadOnlyDictionary{string, string}, ModuleAnalysis, string?, TypeRef?)"/>
     /// drops it.
     /// </summary>
-    private static IEnumerable<(string Name, TypeRef? Type)> KindPayloadBindings(
+    internal static IEnumerable<(string Name, TypeRef? Type)> KindPayloadBindings(
         AstNode pattern, RejectionHandling handling, ModuleAnalysis analysis)
     {
         var variant = MatchArmSubsumption.VariantName(pattern);

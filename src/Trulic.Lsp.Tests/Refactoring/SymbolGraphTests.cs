@@ -972,6 +972,23 @@ public class SymbolGraphTests
         Assert.Contains(size, r => r.Span.Line == 23 && r.Span.Column == 23);
     }
 
+    /// <summary>
+    /// The same typing for the qualified and the named-record spellings of a
+    /// kind's payload.
+    /// </summary>
+    [Theory]
+    [InlineData("Fault.Bad(item) => item.Size", 29)]
+    [InlineData("Bad { Item: item } => item.Size", 32)]
+    public void References_HandlingFormPayloadLocal_ResolvesItsMembers_InEverySpelling(string arm, int column)
+    {
+        var source = HandlingKindsModule.Replace("Bad(item) => item.Size", arm, StringComparison.Ordinal);
+        Assert.Contains(arm, source, StringComparison.Ordinal);
+        var graph = BuildGraph(("file:///kinds.trulic", source));
+
+        var size = graph.GetReferences(new SymbolKey(SymbolKind.Field, "Refs.Kinds", "Box", "Size"));
+        Assert.Contains(size, r => r.Span.Line == 23 && r.Span.Column == column);
+    }
+
     // -------------------------------------------------------------------------
     // Verify context
     // -------------------------------------------------------------------------
