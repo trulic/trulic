@@ -255,6 +255,13 @@ public class AliasWalkConvergenceTests
                     + "symbol-table entry for the unions a bare name over a rejecting call could "
                     + "name (TRULIC2098), the enumeration TypeChecker.BareVariantValues makes; it "
                     + "reads each declaration and follows no chain"),
+            ["src/Trulic.Compiler/Analysis/TraitEqualityAnalyzer.cs"] =
+                (2, 1, "two unrelated questions in one file: the alias mentions walk a constrained "
+                    + "alias declaration's own checks and verify rows with `value` typed as its base "
+                    + "(no chain is followed), and the one domain lookup reads the "
+                    + "handling form's error union by its own name (DomainOf on the resolved entry, no "
+                    + "chain) so a kind's payload binding is typed from the union's EffectiveVariants, "
+                    + "an injected kind included, as VariantOwnershipRatchetTests requires"),
             ["src/Trulic.Compiler/Analysis/ModuleAnalysis.cs"] =
                 (13, 3, "two SEPARATE questions in one file, not one walk: the type-resolution family "
                     + "(base resolution, declared identity, slot compatibility and equality, all retaining each TypeRef's "
