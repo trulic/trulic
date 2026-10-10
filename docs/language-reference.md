@@ -3837,7 +3837,8 @@ declares as a variant, the success type's own or another, is **`TRULIC2098`**:
 it would bind rather than match, so name a kind, or bind the value and match it
 in the arm body. A bare name that no union declares, and that the arm's guard
 and body never read, is **`TRULIC2100`**: a binding the arm never reads is a
-misspelled kind or an arm that wants `_`. So `DivideByZro => fallback` is
+misspelled kind or an arm that wants `_`. A mention under a nested `let`, lambda
+parameter or arm binding of the same name is not a read. So `DivideByZro => fallback` is
 refused, while `c when c > 1 => 0` binds. A `Some` or `None` arm names no kind and
 does not test the success value: over an `Option` success type it is
 **`TRULIC2098`**, and over any other success type it is **`TRULIC2100`**. Bind

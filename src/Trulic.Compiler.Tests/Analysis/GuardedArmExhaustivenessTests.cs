@@ -1568,6 +1568,57 @@ public class GuardedArmExhaustivenessTests
     }
 
     /// <summary>
+    /// A binding over the handling form that the arm never reads is
+    /// TRULIC2100, and a read means a mention the arm's own binding answers: a
+    /// nested <c>let</c> or lambda parameter of the same name hides the
+    /// mentions under it, so a misspelled kind cannot evade the rule by
+    /// re-binding its own name. A mention under a binder of another name is a
+    /// read.
+    /// </summary>
+    [Theory]
+    // A `let` cannot name a PascalCase binding, so the `let` cell shadows a
+    // lowercase binding; a lambda parameter can take a kind's spelling.
+    [InlineData("return match Risky(n) {\n    DivideByZro => [1].count(DivideByZro => DivideByZro > 0)\n    _ => 1\n  };", "DivideByZro")]
+    [InlineData("match Risky(n) {\n    DivideByZero => {\n      return 0;\n    }\n    v => {\n      let v = 1;\n      return v;\n    }\n  };", "v")]
+    [InlineData("return match Risky(n) {\n    DivideByZero => 0\n    v => [1].count(x => x > v)\n  };", null)]
+    [InlineData("match Risky(n) {\n    DivideByZero => {\n      return 0;\n    }\n    v => {\n      let w = v;\n      return w;\n    }\n  };", null)]
+    public void RejectingCallee_ABindingReadOnlyUnderAShadow_IsUnread(string body, string? refused)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Test.Shadow
+
+            error MathError {
+              DivideByZero
+            }
+
+            pure Risky(n: Integer): Integer
+              rejects MathError
+              check n != 0 rejects MathError.DivideByZero
+            {
+              return n;
+            }
+
+            pure Host(n: Integer): Integer {
+              {{body}}
+            }
+            """);
+        var unread = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.UnknownVariantPattern)
+            .ToList();
+        if (refused is null)
+        {
+            Assert.Empty(unread);
+            return;
+        }
+        var d = Assert.Single(unread);
+        Assert.Equal(
+            $"Pattern '{refused}' names no kind of 'MathError', and as a binding the arm never reads it; "
+            + "check the spelling, or write `_`",
+            d.Message);
+        Assert.Equal(refused == "v" ? (19, 5) : (16, 5), (d.Location.Line, d.Location.Column));
+    }
+
+    /// <summary>
     /// The handling form's binding is a bare name, so a variant of the success
     /// union written bare would bind the value rather than match the variant.
     /// TRULIC2098 refuses it, at the arm.

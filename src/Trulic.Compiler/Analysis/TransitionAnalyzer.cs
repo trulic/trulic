@@ -1373,7 +1373,7 @@ public static class TransitionAnalyzer
             if (RejectionSites.ValueBinding(handling, arm.Pattern) is not { } binding)
                 continue;
             ReportBareNameOverHandling(
-                arm, binding, handling, value, subjectText, symbols, ref visibleUnions, diagnostics);
+                arm, binding, handling, value, subjectText, symbols, analysis, ref visibleUnions, diagnostics);
         }
         foreach (var (arm, i) in MatchArmSubsumption.LiveArms(match))
         {
@@ -1450,6 +1450,7 @@ public static class TransitionAnalyzer
         SubjectDomain? value,
         string subjectText,
         SymbolTable symbols,
+        ModuleAnalysis? analysis,
         ref List<VariantDomain>? visibleUnions,
         List<Diagnostic> diagnostics)
     {
@@ -1483,7 +1484,7 @@ public static class TransitionAnalyzer
             return;
         }
 
-        if (Reads(arm.Guard, binding.Name) || Reads(arm.Body, binding.Name))
+        if (ReadsFree(arm.Guard, binding.Name, analysis) || ReadsFree(arm.Body, binding.Name, analysis))
             return;
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.UnknownVariantPattern,
@@ -1530,19 +1531,27 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// Whether the evaluated code under <paramref name="node"/> names
-    /// <paramref name="name"/>. A pattern position is a binder, not a read, so
-    /// the walk is <see cref="AstWalk.EvaluatedChildren"/>; a nested binder of
-    /// the same name still counts as a read, which can only keep a binding
-    /// from being refused.
+    /// Whether <paramref name="node"/> reads <paramref name="name"/> as the
+    /// arm's own binding: some mention of it is not under a nested binder of
+    /// the same name. The binder walk (<see cref="BoundSites"/>) owns scope,
+    /// so a nested <c>let</c>, lambda parameter or arm binding that re-binds
+    /// the name hides the mentions under it. Without a module analysis every
+    /// mention counts, which can only keep a binding from being refused.
     /// </summary>
-    private static bool Reads(AstNode? node, string name) =>
-        node switch
-        {
-            null => false,
-            IdentifierExpr id => string.Equals(id.Name, name, StringComparison.Ordinal),
-            _ => AstWalk.EvaluatedChildren(node).Any(child => Reads(child, name)),
-        };
+    private static bool ReadsFree(AstNode? node, string name, ModuleAnalysis? analysis)
+    {
+        if (node is null || !FreeIdentifiers.ReferencesName(node, name))
+            return false;
+        if (analysis is null)
+            return true;
+        return BoundSites.Collect(
+                node, new Dictionary<string, string>(StringComparer.Ordinal), analysis,
+                Array.Empty<PathGuard>(),
+                candidate => candidate is IdentifierExpr id && string.Equals(id.Name, name, StringComparison.Ordinal)
+                             || candidate is QualifiedIdentifierExpr { Parts.Count: > 0 } path
+                                && string.Equals(path.Parts[0], name, StringComparison.Ordinal))
+            .Any(site => !site.Binders.Contains(name));
+    }
 
     /// <summary>
     /// The rules decided by the arms alone: an arm a wildcard shadows
