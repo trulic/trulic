@@ -410,6 +410,59 @@ public class CallSiteEffectLoweringE2ETests
     }
 
     /// <summary>
+    /// The same subject in a conditional position: the call is not the
+    /// handling form, so it runs only on some paths and is TRULIC2139, at the
+    /// call, as any rejecting and emitting call in an <c>if</c> branch is.
+    /// </summary>
+    [Fact]
+    public void ABothEffectMatchSubject_InAnIfBranch_IsTRULIC2139()
+    {
+        const string source = $$"""
+            module Cs.App
+
+            {{Declarations}}
+
+            /// Pings, doubles, and refuses negatives.
+            pure Both(n: Integer): Integer
+              rejects E
+              verify "pings and doubles a non-negative number" {
+                (2) == 4 emits [Ping.Pinged { N: 2 }]
+                (-1) rejects E.Bad
+              }
+            {
+              emit Ping.Pinged { N: n };
+              return Risky(n);
+            }
+
+            /// The host.
+            pure Host(n: Integer, flag: Boolean): Integer
+              rejects E
+              verify "answers" {
+                (2, false) == 0
+              }
+            {
+              return if (flag) {
+                match Both(n) {
+                  4 => 1
+                  _ => 0
+                }
+              } else {
+                0
+              };
+            }
+            """;
+        var refusal = Assert.Single(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.EffectfulCallInConditionalPosition, refusal.Code);
+        Assert.Contains("'Both' (which rejects 'E' and emits)", refusal.Message, StringComparison.Ordinal);
+        var index = source.IndexOf("Both(n) {", StringComparison.Ordinal);
+        Assert.Equal(
+            new SourceLocation(1 + source.Take(index).Count(c => c == '\n'), index - source.LastIndexOf('\n', index)),
+            refusal.Location);
+    }
+
+    /// <summary>
     /// A match-arm pattern <c>Ready(v)</c> parses as a call over <c>Ready</c>
     /// and names no function, so the handler refusal (TRULIC2140) must not
     /// fire on it when an emitting function shares the name. The twin is the
