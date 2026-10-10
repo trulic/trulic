@@ -1086,6 +1086,65 @@ public class RejectingCallHandlingFormE2ETests
     }
 
     /// <summary>
+    /// A binding that shares a visible union's name binds the success value in
+    /// a block arm as in an expression arm, so a member read through it is
+    /// judged as a read of the value (TRULIC2123), not as a variant of that
+    /// union (TRULIC2099), in both forms.
+    /// </summary>
+    [Theory]
+    [InlineData("return match Find(n) {\n    DivideByZero => Pick.Dot\n    Other => Other.Active\n  };")]
+    [InlineData("match Find(n) {\n    DivideByZero => {\n      Pick.Dot;\n    }\n    Other => {\n      Other.Active;\n    }\n  };")]
+    public void ABindingNamedAsAUnion_IsReadAsTheValue_InEveryArmForm(string body)
+    {
+        var app = $$"""
+            module Hf.Named
+
+            /// A failure.
+            error MathError {
+              DivideByZero
+            }
+
+            /// Another union.
+            union Other {
+              Active
+              Idle
+            }
+
+            /// The success type.
+            union Pick {
+              Dot
+              Wide
+            }
+
+            /// Finds one.
+            pure Find(n: Integer): Pick
+              rejects MathError
+              check n != 0 rejects MathError.DivideByZero
+              verify "finds" {
+                (2) == Pick.Wide
+                (0) rejects MathError.DivideByZero
+              }
+            {
+              return Pick.Wide;
+            }
+
+            /// The host.
+            pure Host(n: Integer): Pick
+              verify "answers" {
+                (2) == Pick.Wide
+              }
+            {
+              {{body}}
+            }
+            """;
+        var codes = SemanticAnalyzer.Analyze([TrulicParser.Parse(app)]).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => d.Code)
+            .ToList();
+        Assert.Equal(["TRULIC2123"], codes);
+    }
+
+    /// <summary>
     /// The subject axis names every kind its error union declares, and no
     /// other: the arms above are written from <see cref="KindsOf"/>, so a kind
     /// added to either union reaches every cell or fails here.

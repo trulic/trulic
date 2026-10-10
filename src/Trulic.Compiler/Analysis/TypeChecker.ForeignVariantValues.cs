@@ -940,9 +940,9 @@ public sealed partial class TypeChecker
                             merged = CopyBound(boundNames);
                         merged!.Add(letName);
                     }
-                    foreach (var arm in returned.ArmsCrossed)
+                    foreach (var crossed in returned.ArmsCrossed)
                     {
-                        foreach (var bound in ExpressionTypes.ArmBoundNames(arm.Pattern))
+                        foreach (var bound in ExpressionTypes.ArmBoundNames(crossed.Match, crossed.Arm))
                         {
                             if (ReferenceEquals(merged, boundNames))
                                 merged = CopyBound(boundNames);
