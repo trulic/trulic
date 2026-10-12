@@ -2370,7 +2370,7 @@ internal static class UfcsRewriter
                 || _handlingScope is null || !_handlingScope.TryGetValue(owner, out var ownerModule))
                 return null;
             var declared = VariantDomains.BuildIndex(ownerModule, null, _handlingScope).DomainOf(rejects.Name);
-            errors = SubjectDomainOf(declared);
+            errors = SubjectDomainOf(declared) is { } calleeErrors ? calleeErrors with { Handling = true } : null;
             return RejectionSites.HandlingFormOf(callee, emits, declared);
         }
         if (_moduleAnalysis is null)
@@ -2802,7 +2802,7 @@ internal static class UfcsRewriter
         if (pattern is QualifiedIdentifierExpr { Parts.Count: >= 2 } qid
             && qid.Parts[^2] != "Variants"
             && variants.Contains(qid.Parts[^1])
-            && QualifierNamesOwner(qid, unionName, declaringModule))
+            && QualifierNamesOwner(qid, domain))
             return isEnum
                 ? new QualifiedIdentifierExpr([emittedUnion, qid.Parts[^1]], qid.Location)
                 : new QualifiedIdentifierExpr([emittedUnion, "Variants", qid.Parts[^1]], qid.Location);
@@ -2819,7 +2819,7 @@ internal static class UfcsRewriter
             var parts = ctor.Type.Name.Split('.');
             var variant = parts[^1];
             var ownerMatches = parts.Length < 2
-                || (parts[^2] != "Variants" && QualifierNamesOwner(ctor, unionName, declaringModule));
+                || (parts[^2] != "Variants" && QualifierNamesOwner(ctor, domain));
             if (ownerMatches && variants.Contains(variant))
             {
                 var payload = domain.Owner?.PayloadOf(variant);
@@ -3193,9 +3193,12 @@ internal static class UfcsRewriter
     /// source for typing arm bindings (#664). <see cref="Owner"/> is null only
     /// when the owner index is unavailable; every consumer must decline
     /// (bind nothing) rather than guess.</summary>
+    /// <param name="Handling">The error union of a handling-form subject, whose
+    /// kind patterns are lowered through the module that declares it
+    /// (<see cref="ModuleAnalysis.HandlingQualifierNames"/>).</param>
     private sealed record VariantSubjectDomain(
         string UnionName, HashSet<string> Variants, int AliasHops, string? DeclaringModule,
-        VariantDomain? Owner = null);
+        VariantDomain? Owner = null, bool Handling = false);
 
     /// <summary>
     /// The scope a match arm's guard/body (or a table row's result) see: the
@@ -4209,11 +4212,21 @@ internal static class UfcsRewriter
     /// pattern verbatim; TRULIC2098 or TRULIC2100 refuses it, and the emitted
     /// C# is the refusal where the subject does not type.
     /// </para>
+    /// <para>
+    /// Over the handling form the qualifier only has to reach the module that
+    /// declares the callee's error union, through any import of it
+    /// (<see cref="ModuleAnalysis.HandlingQualifierNames"/>): analysis judges
+    /// the arm against that union, so the emitted pattern names it too. Only on
+    /// the C# emission path, where the owner is emitted with its namespace: the
+    /// analysis pass keeps the spelling, because a bare re-rooted owner would
+    /// bind to a same-named union of this module.
+    /// </para>
     /// </summary>
-    private static bool QualifierNamesOwner(
-        AstNode pattern, string unionName, string? declaringModule) =>
+    private static bool QualifierNamesOwner(AstNode pattern, VariantSubjectDomain domain) =>
         _moduleAnalysis is not null
-        && _moduleAnalysis.PatternQualifierNames(pattern, unionName, declaringModule);
+        && (domain.Handling && _csharpEmissionPath
+            ? _moduleAnalysis.HandlingQualifierNames(pattern, domain.UnionName, domain.DeclaringModule)
+            : _moduleAnalysis.PatternQualifierNames(pattern, domain.UnionName, domain.DeclaringModule));
 
     /// <summary>
     /// The value names a <c>match</c> arm or <c>table</c> row pattern binds:

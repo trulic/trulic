@@ -3778,7 +3778,10 @@ that rejects, such as
 
 - A **kind** of the callee's error union, bare (`DivideByZero`), qualified
   (`MathError.DivideByZero`) or with a payload (`Bad(why)`, `Bad { Why: why }`).
-  The arm runs when the call rejects with that kind.
+  The arm runs when the call rejects with that kind. A qualified kind can name
+  the union through any import of the module that declares it, also an import
+  that does not name the union: `L.MathError.Bad(why)` under
+  `import Hf.Lib as L { Risky }`.
 - A **binding**: a bare name that names no kind. It binds the success value, and
   it is the one place where a bare name at the top of an arm binds (§4.7.6).
 - A **literal** or a **comparison** (`0 =>`, `> 3 =>`), which tests the success

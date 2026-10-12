@@ -1231,9 +1231,9 @@ public class RejectingCallHandlingFormE2ETests
     /// <summary>
     /// The same, where the consumer declares a union of the same name: the
     /// arm reaches the library's union through the import qualifier, and its
-    /// payload is the library's String. Analysis only: the emitter does not
-    /// yet qualify a pattern spelled through an import that does not name the
-    /// union, on this path as on any other <c>match</c>.
+    /// payload is the library's String. The import does not name the union, and
+    /// the handling form lowers the arm through the union the callee declares,
+    /// so it compiles and runs.
     /// </summary>
     [Fact]
     public void AKindPayload_IsTypedByTheUnionTheCalleeDeclares_OverASameNamedLocalUnion()
@@ -1263,11 +1263,55 @@ public class RejectingCallHandlingFormE2ETests
               };
             }
             """;
-        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(LibrarySource), TrulicParser.Parse(app)])
-            .Diagnostics
-            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
-            .Select(d => $"{d.Code} {d.Location}: {d.Message}");
-        Assert.Empty(errors);
+        var assembly = Load(
+            [TrulicParser.Parse(LibrarySource), TrulicParser.Parse(app)], ["Lib.trulic", "App.trulic"],
+            "qualified kind over a same-named local union");
+
+        var host = Function(assembly, "Hf.App", "AppFunctions", "Host");
+        Assert.Equal(4L, host.Invoke(null, [2L]));
+        Assert.Equal(0L, host.Invoke(null, [0L]));
+        Assert.Equal(8L, host.Invoke(null, [-3L]));
+    }
+
+    /// <summary>
+    /// A kind spelled through an import alias that does not name the error
+    /// union, with no local union of its name, in each kind spelling: the
+    /// handling form lowers it through the union the callee declares.
+    /// </summary>
+    [Theory]
+    [InlineData("L.MathError.Bad(why) => why.length")]
+    [InlineData("L.MathError.Bad { Why: why } => why.length")]
+    [InlineData("Hf.Lib.MathError.Bad(why) => why.length")]
+    public void AKindSpelledThroughAnImportThatDoesNotNameTheUnion_Runs(string arm)
+    {
+        var app = $$"""
+            module Hf.App
+
+            import Hf.Lib as L { Risky }
+
+            /// The host.
+            pure Host(n: Integer): Integer
+              verify "answers" {
+                (2) == 4
+                (0) == 0
+                (-3) == 8
+              }
+            {
+              return match L.Risky(n) {
+                L.MathError.DivideByZero => 0
+                {{arm}}
+                v => v
+              };
+            }
+            """;
+        var assembly = Load(
+            [TrulicParser.Parse(LibrarySource), TrulicParser.Parse(app)], ["Lib.trulic", "App.trulic"],
+            "qualified kind through an import that does not name the union");
+
+        var host = Function(assembly, "Hf.App", "AppFunctions", "Host");
+        Assert.Equal(4L, host.Invoke(null, [2L]));
+        Assert.Equal(0L, host.Invoke(null, [0L]));
+        Assert.Equal(8L, host.Invoke(null, [-3L]));
     }
 
     /// <summary>
