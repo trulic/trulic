@@ -148,6 +148,60 @@ public class HiddenUnionMatchE2ETests
         }
     }
 
+    /// <summary>
+    /// Two imports answer to the qualifier <c>Lib</c>, and both modules
+    /// declare a <c>Fig</c>. The second import lists its <c>Fig</c>, so
+    /// <c>Lib.Fig</c> names that one, and not the <c>Fig</c> the first import
+    /// leaves out.
+    /// </summary>
+    [Fact]
+    public void ATypeOneImportLists_WinsTheQualifiedSpellingOverOneAnotherImportLeavesOut()
+    {
+        var other = """
+            module Hg.Lib
+
+            /// A figure of another library.
+            union Fig {
+              Circle(R: Integer)
+              Square(S: Integer)
+            }
+
+            /// Answers its input.
+            pure Same(n: Integer): Integer
+              verify "answers" {
+                (1) == 1
+              }
+            {
+              return n;
+            }
+            """;
+        var app = """
+            module Hf.App
+
+            import Hf.Lib { Make }
+            import Hg.Lib { Fig, Same }
+
+            /// The host.
+            pure Host(n: Integer): Integer
+              verify "answers" {
+                (2) == 2
+              }
+            {
+              let f: Fig = Lib.Fig.Circle(n);
+              return match f {
+                Circle(r) => r
+                Square(s) => 0 - s
+              };
+            }
+            """;
+        var assembly = Load(
+            [TrulicParser.Parse(LibrarySource), TrulicParser.Parse(other), TrulicParser.Parse(app)],
+            ["Lib.trulic", "Other.trulic", "App.trulic"],
+            "a listed type over a hidden one under one qualifier");
+        var host = Function(assembly, "Hf.App", "AppFunctions", "Host");
+        Assert.Equal(2L, host.Invoke(null, [2L]));
+    }
+
     private static Assembly Load(IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string> paths, string what)
     {
         var errors = SemanticAnalyzer.Analyze(modules).Diagnostics

@@ -108,6 +108,10 @@ public sealed class SymbolTable
     /// <see cref="ResolveType"/> reads it, for a qualified spelling.
     /// </summary>
     private readonly Dictionary<string, SymbolEntry> _qualifiedOnlyTypes = new(StringComparer.Ordinal);
+
+    /// <summary>Qualified spellings that two imports under one qualifier both
+    /// leave out: they name no type.</summary>
+    private readonly HashSet<string> _ambiguousQualifiedOnlyTypes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, SymbolEntry> _functions = new();
     private readonly List<Diagnostic> _diagnostics = new();
     private readonly HashSet<string> _contestedTypeNames = new(System.StringComparer.Ordinal);
@@ -255,9 +259,20 @@ public sealed class SymbolTable
                 continue;
             foreach (var qualifier in qualifiers)
             {
+                // Two imports under one qualifier that both leave the type out
+                // make the spelling ambiguous, as ImportBindings has it; a type
+                // an import lists wins in ResolveType, which reads _types first.
                 var qualifiedName = $"{qualifier}.{entry.Name}";
-                if (!_qualifiedOnlyTypes.ContainsKey(qualifiedName))
+                if (_ambiguousQualifiedOnlyTypes.Contains(qualifiedName))
+                    continue;
+                if (!_qualifiedOnlyTypes.TryGetValue(qualifiedName, out var existing))
                     _qualifiedOnlyTypes[qualifiedName] = own;
+                else if (!string.Equals(existing.ModuleName, own.ModuleName, StringComparison.Ordinal))
+                {
+                    _qualifiedOnlyTypes.Remove(qualifiedName);
+                    _ambiguousQualifiedOnlyTypes.Add(qualifiedName);
+                    _contestedTypeNames.Add(qualifiedName);
+                }
             }
         }
     }

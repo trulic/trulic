@@ -289,6 +289,37 @@ public class ImportBindingsAgreementTests
         Assert.Null(table.ResolveType("Holder"));
     }
 
+    /// <summary>A second module under the qualifier <c>Shared</c> that also
+    /// declares a <c>Holder</c>.</summary>
+    private const string QdSharedWithHolder = """
+        module Qd.Shared
+        union Thing {
+          One
+        }
+        shape Holder {
+          W: Thing
+        }
+        """;
+
+    [Theory]
+    [InlineData("Status", "Thing", null)]
+    [InlineData("Status, Holder", "Thing", "Qc.Shared")]
+    [InlineData("Status", "Thing, Holder", "Qd.Shared")]
+    public void TwoImportsUnderOneQualifier_AgreeOnAHiddenTypeTheyShare(
+        string listedFromQc, string listedFromQd, string? expected)
+    {
+        // Both modules answer to `Shared`. A type both leave out is ambiguous
+        // there; a type one of them lists is that module's.
+        var (table, bindings, _) = Build(QcShared, QdSharedWithHolder, $$"""
+            module P.C
+            import Qc.Shared { {{listedFromQc}} }
+            import Qd.Shared { {{listedFromQd}} }
+            """);
+
+        Assert.Equal(expected, bindings.Bind("Shared", "Holder"));
+        Assert.Equal(expected, table.ResolveType("Shared.Holder")?.ModuleName);
+    }
+
     [Fact]
     public void UnimportedModulePath_BindsNothing()
     {

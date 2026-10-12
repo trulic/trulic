@@ -737,6 +737,7 @@ public static partial class ExpressionEmitter
         && _variantCalls is null
         && _ambiguousBareVariantNames is null
         && _importedTypesByQualifier is null
+        && _hiddenTypesByQualifier is null
         && _calleeCapabilities is null
         && _enclosingCapabilities is null
         && _calleeParams is null
@@ -1410,21 +1411,39 @@ public static partial class ExpressionEmitter
         var map = new Dictionary<(string, string), string>();
         if (moduleLookup is null) return map;
         var shadowed = Analysis.Binding.BoundNames.OfModule(module);
+        // As the binder has it (ImportBindings.For): a type an import lists
+        // wins its spelling, and two imports under one qualifier that both
+        // leave a type out make that spelling name nothing.
+        var listedSpellings = new HashSet<(string, string)>();
+        var ambiguous = new HashSet<(string, string)>();
         foreach (var import in module.Imports)
         {
-            if (import.TypeList.Count == 0
-                || !moduleLookup.TryGetValue(import.ModulePath, out var source))
+            if (!moduleLookup.TryGetValue(import.ModulePath, out var source))
                 continue;
-            var selected = new HashSet<string>(import.TypeList, StringComparer.Ordinal);
+            var selected = import.TypeList.Count > 0
+                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                : null;
             foreach (var qualifier in Analysis.ImportBindings.QualifiersOf(import))
             {
                 if (shadowed.Contains(qualifier.Split('.')[0]))
                     continue;
                 foreach (var name in EmittedTypeNames.DeclaredIn(source))
-                    if (!selected.Contains(name) && !map.ContainsKey((qualifier, name)))
-                        map[(qualifier, name)] = source.Name;
+                {
+                    var key = (qualifier, name);
+                    if (selected is null || selected.Contains(name))
+                        listedSpellings.Add(key);
+                    else if (map.TryGetValue(key, out var existing))
+                    {
+                        if (!string.Equals(existing, source.Name, StringComparison.Ordinal))
+                            ambiguous.Add(key);
+                    }
+                    else
+                        map[key] = source.Name;
+                }
             }
         }
+        foreach (var key in listedSpellings.Concat(ambiguous))
+            map.Remove(key);
         return map;
     }
 
