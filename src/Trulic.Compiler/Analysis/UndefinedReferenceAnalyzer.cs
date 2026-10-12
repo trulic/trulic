@@ -82,9 +82,16 @@ public static class UndefinedReferenceAnalyzer
     public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, SymbolTable symbols) =>
         Analyze(module, symbols, [module]);
 
+    /// <summary>The tree as written carries no handling form, so this entry
+    /// point rewrites the module to learn which matches are one, as the
+    /// pipeline does.</summary>
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules) =>
-        Analyze(module, symbols, allModules, handlingForms: null);
+        Analyze(module, symbols, allModules,
+            RejectionSites.HandlingFormsByLocation(UfcsRewriter.RewriteModule(
+                module, symbols, allModules: allModules,
+                moduleLookup: UfcsRewriter.BuildModuleLookup(allModules),
+                calleeEmits: UfcsRewriter.BuildCalleeEmits(allModules))));
 
     /// <param name="handlingForms">The handling forms of the rewritten module
     /// (<see cref="RejectionSites.HandlingFormsByLocation"/>): this analyzer

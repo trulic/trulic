@@ -2501,4 +2501,70 @@ public class NumericNarrowingAnalyzerTests
             { return n + n; }
             """));
     }
+
+    // A match over a rejecting call is the handling form (language reference
+    // §4.2), read off the rewritten program, so these run the whole analyzer.
+    // A kind arm's payload slots are the error union's, not the success
+    // type's.
+    private const string HandlingFormNarrowing = """
+        module Test.Narrow
+
+        error Fault {
+          Bad(Count: Integer)
+        }
+
+        pure Risky(n: Integer): Integer
+          rejects Fault
+          check n > 0 rejects Fault.Bad(n)
+        {
+          return n;
+        }
+        """;
+
+    [Theory]
+    [InlineData("Bad(4 / 2)", 1)]
+    [InlineData("Bad { Count: 4 / 2 }", 1)]
+    [InlineData("Fault.Bad(4 / 2)", 1)]
+    [InlineData("Bad(2)", 0)]
+    public void HandlingForm_KindPayloadPattern_NarrowsAtTheErrorUnionsField(string arm, int expected)
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(HandlingFormNarrowing + $$"""
+
+            pure Use(n: Integer): Integer {
+              return match Risky(n) {
+                {{arm}} => 0
+                Bad(_) => 2
+                v => v
+              };
+            }
+            """)]).Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.DivisionResultRequiresExplicitRounding)
+            .ToList();
+        Assert.Equal(expected, diagnostics.Count);
+    }
+
+    // The union is read in the module that declares it: the consumer imports
+    // only the callee.
+    [Fact]
+    public void HandlingForm_KindPayloadPattern_NarrowsOverAnUnimportedErrorUnion()
+    {
+        var consumer = """
+            module Test.App
+
+            import Test.Narrow { Risky }
+
+            pure Use(n: Integer): Integer {
+              return match Risky(n) {
+                Bad(4 / 2) => 0
+                Bad(_) => 2
+                v => v
+              };
+            }
+            """;
+        var diagnostics = SemanticAnalyzer.Analyze(
+                [TrulicParser.Parse(HandlingFormNarrowing), TrulicParser.Parse(consumer)]).Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.DivisionResultRequiresExplicitRounding)
+            .ToList();
+        Assert.Single(diagnostics);
+    }
 }
