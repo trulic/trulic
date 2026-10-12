@@ -3782,8 +3782,9 @@ subject of a `match`. The two channels may then differ freely.
 
 **The handling form.** A `match` whose subject is a call that can reject and
 does not emit matches the call's outcome, not only its success value. The call
-is a function that declares `rejects` and does not emit, or a civil conversion
-that rejects, such as
+is a function that declares `rejects` and does not emit, an `extern` function
+(its rejection channel is the declared one, or `ExternFault`), or a civil
+conversion that rejects, such as
 `local.at(zone)` or `day.plus(span)`. Each arm is one of four kinds:
 
 - A **kind** of the callee's error union, bare (`DivideByZero`), qualified
