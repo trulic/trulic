@@ -699,6 +699,82 @@ public class RejectingCallHandlingFormE2ETests
     }
 
     // -----------------------------------------------------------------
+    // A transition host
+    // -----------------------------------------------------------------
+
+    /// <summary>
+    /// In a transition arrow, a binding takes the success value even when the
+    /// host has a field of the same name: the binding shadows the field, as a
+    /// payload binding does. The arrow's verify rows run.
+    /// </summary>
+    [Fact]
+    public void ABindingInATransition_ShadowsTheFieldOfItsName_AndRuns()
+    {
+        const string source = """
+            module Hf.Move
+
+            /// A failure.
+            error MathError {
+              Bad
+            }
+
+            /// A state.
+            union St {
+              Draft
+              Done
+            }
+
+            /// Takes two from a number above three.
+            pure Less(n: Integer): Integer
+              rejects MathError
+              check n > 3 rejects MathError.Bad
+              verify "takes two" {
+                (4) == 2
+                (3) rejects MathError.Bad
+              }
+            {
+              return n - 2;
+            }
+
+            /// A job.
+            shape Job {
+              Status: St
+              Ready: Integer
+
+              transitions on Status {
+                Finish(n: Integer) {
+                  Draft => Done
+                    with { Ready: match Less(n) {
+                      Bad => 0
+                      Ready => Ready
+                    } }
+                }
+
+                verify "finishing records the success value" {
+                  Finish(Job { Status: St.Draft, Ready: 7 }, 4) is { Status: St.Done, Ready: 2 }
+                  Finish(Job { Status: St.Draft, Ready: 7 }, 3) is { Status: St.Done, Ready: 0 }
+                }
+              }
+            }
+            """;
+        var dir = Path.Combine(Path.GetTempPath(), "trulic-handling-transition-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "Move.trulic"), source);
+            var run = Trulic.Verification.VerifyRunner.Run(dir);
+            Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+            var rows = run.Results.Where(r => r.EntryName.StartsWith("Job_", StringComparison.Ordinal)).ToList();
+            Assert.Equal(2, rows.Count);
+            Assert.All(rows, row => Assert.Equal(Trulic.Verification.VerificationState.Verified, row.State));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    // -----------------------------------------------------------------
     // An extern callee
     // -----------------------------------------------------------------
 

@@ -1652,7 +1652,10 @@ internal static class UfcsRewriter
                         // fields across BOTH the guard and the body — a
                         // guard reads the payload the pattern bound just as
                         // the body does.
-                        var shadowed = ShadowTransitionFields([arm.Pattern]);
+                        // Over the handling form a bare binding takes the
+                        // success value, and shadows a field of its name too.
+                        var shadowed = ShadowTransitionFields(
+                            [arm.Pattern], RejectionSites.ValueBinding(handling, arm.Pattern)?.Name);
                         // The pattern's payload bindings enter the guard/body
                         // scope, typed from the subject's variant domain (#664)
                         // — this is what lets a NESTED match over a payload
@@ -4267,7 +4270,9 @@ internal static class UfcsRewriter
     /// only executing the verify catches it.
     /// </para>
     /// </summary>
-    private static List<string>? ShadowTransitionFields(IEnumerable<AstNode> patterns)
+    /// <param name="valueBinding">The name a handling-form arm binds to the
+    /// success value, which no payload walk finds.</param>
+    private static List<string>? ShadowTransitionFields(IEnumerable<AstNode> patterns, string? valueBinding = null)
     {
         if (_transitionFieldRefs is null)
             return null;
@@ -4275,6 +4280,8 @@ internal static class UfcsRewriter
         var bindings = new List<string>();
         foreach (var pattern in patterns)
             CollectPatternBindings(pattern, bindings);
+        if (valueBinding is not null)
+            bindings.Add(valueBinding);
 
         List<string>? removed = null;
         foreach (var name in bindings)
