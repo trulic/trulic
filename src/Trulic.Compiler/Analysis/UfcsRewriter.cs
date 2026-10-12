@@ -2126,13 +2126,14 @@ internal static class UfcsRewriter
     /// <c>L.Fig.Circle(n)</c> in declaration order, or null. A module
     /// qualifier reaches every type its module declares (#694), but the C#
     /// emitter's variant factories hold only the visible unions; the call form
-    /// lowers through the module-qualified path. Only on the C# path, with
-    /// every declared field written once and nothing else.
+    /// lowers through the module-qualified path. Only on an emission path
+    /// (the C# source and the verification manifest), with every declared
+    /// field written once and nothing else.
     /// </summary>
     private static CallExpr? HiddenVariantConstruction(ConstructExpr construct)
     {
         var parts = construct.Type.Name.Split('.');
-        if (!_csharpEmissionPath
+        if (!_codeGenPath
             || parts.Length < 3
             || construct.Type.TypeArgs.Count > 0
             || _importBindings is null

@@ -202,6 +202,57 @@ public class HiddenUnionMatchE2ETests
         Assert.Equal(2L, host.Invoke(null, [2L]));
     }
 
+    /// <summary>
+    /// A verify row builds a value of the hidden union through the qualifier,
+    /// in both construction spellings, and passes it to a function of the
+    /// library. The verification manifest lowers both.
+    /// </summary>
+    [Fact]
+    public void AVerifyRow_BuildsAValueOfTheHiddenUnion_InBothSpellings()
+    {
+        var library = """
+            module Hf.Lib
+
+            /// A figure.
+            union Fig {
+              Circle(R: Integer)
+              Square(S: Integer)
+            }
+
+            /// Measures a figure.
+            pure Size(f: Fig): Integer
+              verify "measures" {
+                (Fig.Circle(1)) == 1
+              }
+            {
+              return match f {
+                Circle(r) => r
+                Square(s) => s
+              };
+            }
+            """;
+        var app = """
+            module Hf.App
+
+            import Hf.Lib as L { Size }
+
+            /// The host.
+            pure Host(n: Integer): Integer
+              verify "answers" {
+                (2) == Size(L.Fig.Circle { R: 2 })
+                (3) == Size(L.Fig.Circle(3))
+              }
+            {
+              return n;
+            }
+            """;
+        var assembly = Load(
+            [TrulicParser.Parse(library), TrulicParser.Parse(app)], ["Lib.trulic", "App.trulic"],
+            "a hidden-union construction in a verify row");
+        var host = Function(assembly, "Hf.App", "AppFunctions", "Host");
+        Assert.Equal(2L, host.Invoke(null, [2L]));
+    }
+
     private static Assembly Load(IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string> paths, string what)
     {
         var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
