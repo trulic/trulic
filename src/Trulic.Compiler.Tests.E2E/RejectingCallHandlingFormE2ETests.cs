@@ -1389,6 +1389,72 @@ public class RejectingCallHandlingFormE2ETests
     }
 
     /// <summary>
+    /// The subject keyword applied in a verify row (<c>it(args)</c>, or a bare
+    /// <c>it</c> for a subject that takes no arguments) calls the function under
+    /// test, so a <c>match</c> over it is the handling form when that function
+    /// rejects. Analysis judges it as the emitter lowers it, in an input and in
+    /// an expectation: a binding arm binds, the uncovered kinds are TRULIC2077,
+    /// and a misspelled kind is TRULIC2100.
+    /// </summary>
+    [Theory]
+    [InlineData("(match it(false) { true => false\n      false => true }) == true", "", "TRULIC2077")]
+    [InlineData("(false) == match it(false) { Bad => false\n      v => v }", "", "")]
+    [InlineData("(false) == match it(false) { Bad => false\n      Bda => false\n      v => v }", "TRULIC2100", "")]
+    [InlineData("(false) == match Pick() { Bad => false\n      v => v > 0 }", "", "")]
+    [InlineData("() == match it { Bad => 1\n      v => v }", "", "", "Pick")]
+    [InlineData("() == match it { v => v }", "", "TRULIC2077", "Pick")]
+    public void ASubjectApplicationInARow_IsTheHandlingForm(
+        string row, string error, string warning, string host = "Flip")
+    {
+        var app = $$"""
+            module App
+
+            error Err {
+              Bad
+            }
+
+            /// Flips one.
+            pure Flip(b: Boolean): Boolean
+              rejects Err
+              check !b rejects Err.Bad
+              verify "flips false" {
+                (false) == true
+              }
+              verify "refuses true" {
+                (true) rejects Err.Bad
+              }
+            {{(host == "Flip" ? "  verify \"applies it\" {\n    " + row + "\n  }" : "")}}
+            {
+              return !b;
+            }
+
+            /// Picks one.
+            contextual Pick(): Integer
+              rejects Err
+              verify "refuses" {
+                () rejects Err.Bad
+              }
+            {{(host == "Pick" ? "  verify \"applies it\" {\n    " + row + "\n  }" : "")}}
+            {
+              reject Err.Bad;
+            }
+            """;
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(app)]).Diagnostics;
+        // `Pick` only rejects, so it has no happy-path row (TRULIC3001).
+        var errors = diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Where(d => d.Code != "TRULIC3001")
+            .Select(d => d.Code)
+            .ToList();
+        Assert.Equal(error.Length == 0 ? [] : [error], errors);
+        var coverage = diagnostics.Where(d => d.Code == "TRULIC2077").ToList();
+        if (warning.Length == 0)
+            Assert.Empty(coverage);
+        else
+            Assert.Contains(coverage, d => d.Message.Contains("does not cover variant 'Bad'"));
+    }
+
+    /// <summary>
     /// The subject axis names every kind its error union declares, and no
     /// other: the arms above are written from <see cref="KindsOf"/>, so a kind
     /// added to either union reaches every cell or fails here.

@@ -306,6 +306,15 @@ internal static class UfcsRewriter
     private static HashSet<string>? _transitionFieldRefs;
 
     /// <summary>
+    /// The function whose verify, proof and conjecture rows are being
+    /// rewritten, which the subject keyword <c>it</c> applies (ADR-0012). Read
+    /// only to find the handling form of a <c>match it(args)</c> subject, so
+    /// analysis judges the same match the emitter lowers. Null elsewhere.
+    /// </summary>
+    [ThreadStatic]
+    private static FunctionDecl? _subjectFunction;
+
+    /// <summary>
     /// Build a reusable module-name lookup with first-wins semantics so duplicate
     /// module names don't throw. Orchestrators that emit per-module should call
     /// this once and pass the result to <see cref="RewriteModule"/> via
@@ -792,17 +801,29 @@ internal static class UfcsRewriter
         // type (the manifest binds `__value = __result.Value`), so seed the
         // predicate scope from that type rather than the `Result` wrapper.
         var verifySubjectScope = BuildSubjectScope(ExternContracts.GetSuccessType(func), typeFieldsByName);
-        var verifyBlocks = func.VerifyBlocks
-            .Select(vb => RewriteVerifyBlock(vb, verifySubjectScope, functionsByName, typeFieldsByName))
-            .ToList();
+        List<VerifyBlock> verifyBlocks;
+        List<ProofBlock> proofBlocks;
+        List<ConjectureBlock> conjectureBlocks;
+        var outerSubject = _subjectFunction;
+        _subjectFunction = func;
+        try
+        {
+            verifyBlocks = func.VerifyBlocks
+                .Select(vb => RewriteVerifyBlock(vb, verifySubjectScope, functionsByName, typeFieldsByName))
+                .ToList();
 
-        var proofBlocks = func.ProofBlocks
-            .Select(pb => RewriteProofBlock(pb, func, functionsByName, typeFieldsByName))
-            .ToList();
+            proofBlocks = func.ProofBlocks
+                .Select(pb => RewriteProofBlock(pb, func, functionsByName, typeFieldsByName))
+                .ToList();
 
-        var conjectureBlocks = func.ConjectureBlocks
-            .Select(cb => RewriteConjectureBlock(cb, func, functionsByName, typeFieldsByName))
-            .ToList();
+            conjectureBlocks = func.ConjectureBlocks
+                .Select(cb => RewriteConjectureBlock(cb, func, functionsByName, typeFieldsByName))
+                .ToList();
+        }
+        finally
+        {
+            _subjectFunction = outerSubject;
+        }
 
         return func with
         {
@@ -2364,9 +2385,15 @@ internal static class UfcsRewriter
         out VariantSubjectDomain? errors)
     {
         errors = null;
-        if (subject is not CallExpr call)
+        // The subject keyword applies the function under test: `it(args)`, or a
+        // bare `it` for one that takes no arguments (ADR-0012).
+        var subjectApplication = _subjectFunction is { } underTest
+            && (subject is CallExpr { Target: ItExpr } || subject is ItExpr && underTest.Params.Count == 0)
+                ? underTest
+                : null;
+        if (subjectApplication is null && subject is not CallExpr)
             return null;
-        if (CalledFunction(call, scope, functionsByName) is { } callee)
+        if ((subjectApplication ?? CalledFunction((CallExpr)subject, scope, functionsByName)) is { } callee)
         {
             if (ExternContracts.GetEffectiveRejects(callee) is not { } rejects
                 || _calleeOwners is null || !_calleeOwners.TryGetValue(callee, out var owner)
@@ -2377,7 +2404,7 @@ internal static class UfcsRewriter
             errors = SubjectDomainOf(declared) is { } calleeErrors ? calleeErrors with { Handling = true } : null;
             return RejectionSites.HandlingFormOf(callee, emits, declared);
         }
-        if (_moduleAnalysis is null)
+        if (_moduleAnalysis is null || subject is not CallExpr call)
             return null;
         var namedScope = scope.ToDictionary(
             pair => pair.Key, pair => ExpressionTypes.ScopeName(pair.Value, _moduleAnalysis), StringComparer.Ordinal);

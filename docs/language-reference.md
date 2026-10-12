@@ -3865,15 +3865,18 @@ the value and match it in the arm body, as `v => match v { Some(x) => … None =
 `RejectingCallHandlingFormE2ETests` crosses the subject, the arm shape and the
 host, and runs the emitted program.
 
-Three subjects are not the handling form. A callee that both rejects and emits
+Two subjects are not the handling form. A callee that both rejects and emits
 has an outcome no arm can name, so a `match` over its call handles no
 rejection: the call propagates like any other, under the caller's `rejects`
 contract or as **`TRULIC2027`** without one, and the arms read the success value
 (`probes/860-b-a-match-over-a-rejecting-and-emitting-call`). A `let` bound from
 a rejecting call propagates at the `let` (§4.3), so a `match` over the name sees
-the success value only. A nested `it(args)` in a `verify` row is lowered after
-analysis, so the emitted program reads it as the handling form while the
-analyzers do not judge its kinds
+the success value only.
+
+The subject keyword in a `verify`, `proof` or `conjecture` row calls the
+function under test: `it(args)`, or a bare `it` when that function takes no
+arguments. Over a function that rejects, a `match` on it is the handling form,
+judged by the same rules as a named call
 (`probes/651-nested-it-on-a-wrapped-subject`).
 
 ## 4.3 Operators See Plain Values
