@@ -140,6 +140,13 @@ Rates.Bracket.Low        // module path's last segment
 Finance.Common.Rates.Bracket.Low   // full module path
 ```
 
+An import list limits the **bare** names an import brings in, not what its
+qualifiers reach. A module qualifier reaches every type its module declares, so
+under `import Hf.Lib as L { Make }` the union `Fig` is not visible as `Fig`, and
+`L.Fig.Circle(n)`, `L.Fig.Circle { R: n }`, `Lib.Fig.Circle(n)` and
+`Hf.Lib.Fig.Circle(n)` all build a `Fig`, which a `match` reads with bare or
+qualified arms (#694, `HiddenUnionMatchE2ETests`).
+
 The segments after the head are a type, a variant, or a member, each resolved by
 its own rules; a head that resolves to nothing at all is `TRULIC2002`. A member
 segment reads the same at any position and from any root: `Subject.Sample.Items.head`
@@ -240,7 +247,7 @@ The `import` statement has several forms:
 
 - `import Module.Path` — imports all exported types; alias defaults to the last path segment.
 - `import Module.Path as Alias` — imports all exported types with an explicit alias.
-- `import Module.Path { Type1, Type2 }` — selectively imports specific types.
+- `import Module.Path { Type1, Type2 }` — selectively imports specific types; the others stay reachable through a qualifier (see "Qualified names").
 - `import Module.Path as Alias { Type1, Type2 }` — selective import with an explicit alias.
 
 Practical import usage in this repository:

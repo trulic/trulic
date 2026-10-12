@@ -3463,6 +3463,13 @@ public class TaintAnalyzerTests
           Circle(R: String)
         }
 
+        tag Public
+
+        /// A mark whose payload is tagged.
+        union Mark {
+          Spot(@PII Where: String)
+        }
+
         /// Finds one.
         pure Find(n: Integer): Card
           rejects Miss
@@ -3476,14 +3483,22 @@ public class TaintAnalyzerTests
         {
           return Fig.Circle("r");
         }
+
+        /// Places one; the value is declared public, its payload field is not.
+        pure Place(n: Integer): @Public Mark
+        {
+          return Mark.Spot("here");
+        }
         """;
 
-    private static List<Diagnostic> SecretLeaks(string body)
+    private static List<Diagnostic> SecretLeaks(string body) => Leaks(body, "@Secret");
+
+    private static List<Diagnostic> Leaks(string body, string tag)
     {
         var wallet = $$"""
             module Test.Wallet
 
-            import Test.Cards { Find, Draw }
+            import Test.Cards as C { Find, Draw, Place }
 
             tag Secret propagates
             tag Public
@@ -3507,7 +3522,8 @@ public class TaintAnalyzerTests
             }
             """;
         return SemanticAnalyzer.Analyze([TrulicParser.Parse(CardsModule), TrulicParser.Parse(wallet)]).Diagnostics
-            .Where(d => d.Code == DiagnosticCodes.TagDeclassificationViolation && d.Message.Contains("@Secret"))
+            .Where(d => d.Code == DiagnosticCodes.TagDeclassificationViolation
+                        && d.Message.Contains(tag) && d.Message.Contains("'Shown'"))
             .ToList();
     }
 
@@ -3525,4 +3541,14 @@ public class TaintAnalyzerTests
     [InlineData("let f: Fig = Fig.Circle(\"r\");\n  return match f {\n    Circle(r) => r\n  };")]
     public void ALocalTypedFromThisModule_TakesItsOwnFieldTags(string body) =>
         Assert.Single(SecretLeaks(body));
+
+    // A payload of the foreign union takes its declared field tag in every
+    // spelling of the arm, an alias whose list leaves the union out included.
+    [Theory]
+    [InlineData("Spot(w) => w")]
+    [InlineData("Spot { Where: w } => w")]
+    [InlineData("C.Mark.Spot(w) => w")]
+    [InlineData("Test.Cards.Mark.Spot(w) => w")]
+    public void APayloadOfAnUnimportedUnion_TakesItsDeclaredFieldTag(string arm) =>
+        Assert.Single(Leaks($"return match Place(n) {{\n    {arm}\n  }};", "@PII"));
 }

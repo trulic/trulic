@@ -259,41 +259,21 @@ public static class TaintAnalyzer
         /// <summary>
         /// The declaration a type name denotes here: through this module's
         /// table, or, for a name <see cref="Qualify"/> wrote, in the module
-        /// that declares it. A local typed from a module this one does not
-        /// import (a call's result, a handling form's success value, a field
-        /// of either) reads its fields there, never through a same-named type
-        /// of this module.
+        /// that declares it (<see cref="ForeignTypeNames"/>). A local typed
+        /// from a module this one does not import (a call's result, a
+        /// handling form's success value, a field of either) reads its fields
+        /// there, never through a same-named type of this module.
         /// </summary>
-        public SymbolEntry? ResolveTypeName(string typeName, bool includeErrorTypes = false)
-        {
-            if (_symbols.ResolveType(typeName, includeErrorTypes) is { } local)
-                return local;
-            var dot = typeName.LastIndexOf('.');
-            return dot > 0
-                   && _allTables is not null
-                   && _allTables.TryGetValue(typeName[..dot], out var declaring)
-                ? declaring.ResolveType(typeName[(dot + 1)..], includeErrorTypes)
-                : null;
-        }
+        public SymbolEntry? ResolveTypeName(string typeName, bool includeErrorTypes = false) =>
+            ForeignTypeNames.Resolve(typeName, _symbols, _allTables, includeErrorTypes);
 
         /// <summary>
         /// The name, as this module reads it, of a type written as
-        /// <paramref name="typeName"/> in <paramref name="writtenIn"/>: the
-        /// name itself in this module, or the declaring module's name and the
-        /// type's own, which <see cref="ResolveTypeName"/> reads back.
+        /// <paramref name="typeName"/> in <paramref name="writtenIn"/>
+        /// (<see cref="ForeignTypeNames.Qualify"/>).
         /// </summary>
-        public string Qualify(string typeName, string writtenIn)
-        {
-            if (string.Equals(writtenIn, _moduleName, StringComparison.Ordinal)
-                || string.IsNullOrEmpty(typeName)
-                || _allTables is null
-                || !_allTables.TryGetValue(writtenIn, out var table)
-                || table.ResolveType(typeName, includeErrorTypes: true) is not { } entry
-                || entry.Declaration is BuiltInMarker
-                || string.Equals(entry.ModuleName, _moduleName, StringComparison.Ordinal))
-                return typeName;
-            return $"{entry.ModuleName}.{typeName[(typeName.LastIndexOf('.') + 1)..]}";
-        }
+        public string Qualify(string typeName, string writtenIn) =>
+            ForeignTypeNames.Qualify(typeName, writtenIn, _moduleName, _allTables);
 
         /// <summary>The module a type name denotes a declaration of, or this
         /// module when it denotes none.</summary>
@@ -1079,6 +1059,14 @@ public static class TaintAnalyzer
             { Count: 1 } => subjectType,
             _ => null,
         };
+        // A qualifier this module's table cannot read, such as an import alias
+        // whose list leaves the union out, names the subject's union when the
+        // names agree, as analysis reads it.
+        if (head is { Count: >= 2 } && owner is not null && subjectType is not null
+            && ctx.ResolveTypeName(owner, includeErrorTypes: true) is null
+            && string.Equals(
+                ForeignTypeNames.SimpleName(owner), ForeignTypeNames.SimpleName(subjectType), StringComparison.Ordinal))
+            owner = subjectType;
         var fields = errors is not null && head is { Count: >= 1 }
             ? errors.PayloadOf(head[head.Count - 1])
             : owner is not null

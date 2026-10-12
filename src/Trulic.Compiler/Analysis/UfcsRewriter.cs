@@ -1381,7 +1381,9 @@ internal static class UfcsRewriter
             {
                 var value = RewriteExpr(let.Value, scope, functionsByName, typeFieldsByName);
                 var rewritten = let with { Value = value };
-                var inferredType = let.TypeAnnotation ?? TryResolveExprType(value, scope, functionsByName, typeFieldsByName);
+                var inferredType = let.TypeAnnotation
+                    ?? TryResolveExprType(value, scope, functionsByName, typeFieldsByName)
+                    ?? ModuleQualifiedVariantType(value, scope);
                 if (inferredType is not null)
                     scope[let.Name] = inferredType;
                 return rewritten;
@@ -1657,7 +1659,11 @@ internal static class UfcsRewriter
                 // A call into another module returns a union that module
                 // declares, and a selective import may hide it here: read it
                 // where the callee was written, as a `let` of the call is.
-                domain ??= CalleeResultDomain(subject, scope, functionsByName);
+                // Only for C#, which emits the owner with its namespace: other
+                // consumers read a bare owner, which a same-named union of
+                // this module would answer.
+                if (_csharpEmissionPath)
+                    domain ??= CalleeResultDomain(subject, scope, functionsByName);
                 // A rejecting call is the handling form: its arms name the
                 // kinds of the error union and a binding arm takes the value.
                 var handling = HandlingFormOfSubject(subject, scope, functionsByName, out var handledErrors);
@@ -1834,6 +1840,9 @@ internal static class UfcsRewriter
             }
             case ListExpr list:
                 return list with { Elements = list.Elements.Select(e => RewriteExpr(e, scope, functionsByName, typeFieldsByName)).ToList() };
+            case ConstructExpr construct
+                when HiddenVariantConstruction(construct) is { } positional:
+                return RewriteExpr(positional, scope, functionsByName, typeFieldsByName);
             case ConstructExpr construct:
                 var typeParts = construct.Type.Name.Split('.');
                 var aliasVariantDomain = AliasVariantValue(typeParts, scope);
@@ -2110,6 +2119,57 @@ internal static class UfcsRewriter
         if (!ExpressionTypes.OwnsBoundResult(expr, namedScope, _moduleAnalysis)) return default;
         return ResolveOwnedType(expr, scope) with { IsAuthoritative = true };
     }
+
+    /// <summary>
+    /// A named-record construction of a variant of a union the import list
+    /// leaves out, <c>L.Fig.Circle { R: n }</c>, as the positional call
+    /// <c>L.Fig.Circle(n)</c> in declaration order, or null. A module
+    /// qualifier reaches every type its module declares (#694), but the C#
+    /// emitter's variant factories hold only the visible unions; the call form
+    /// lowers through the module-qualified path. Only on the C# path, with
+    /// every declared field written once and nothing else.
+    /// </summary>
+    private static CallExpr? HiddenVariantConstruction(ConstructExpr construct)
+    {
+        var parts = construct.Type.Name.Split('.');
+        if (!_csharpEmissionPath
+            || parts.Length < 3
+            || construct.Type.TypeArgs.Count > 0
+            || _importBindings is null
+            || _moduleLookup is null)
+            return null;
+        var owner = parts[^2];
+        var prefix = string.Join(".", parts.Take(parts.Length - 2));
+        if (_importBindings.Bind(prefix, owner) is not { } declaring
+            || _variantDomains?.DomainOf(owner) is { DeclaringModule: var visible }
+               && string.Equals(visible, declaring, StringComparison.Ordinal)
+            || !_moduleLookup.TryGetValue(declaring, out var declaringModule)
+            || LookupDomain(declaringModule, owner)?.Owner?.PayloadOf(parts[^1]) is not { } fields
+            || construct.Assignments.Count != fields.Count
+            || construct.Assignments.Any(a => a.Path.Count != 1 || a.IsMapEntry))
+            return null;
+        var byName = construct.Assignments.ToDictionary(a => a.Path[0], a => a.Value, StringComparer.Ordinal);
+        if (fields.Any(f => !byName.ContainsKey(f.Name)))
+            return null;
+        return new CallExpr(
+            new QualifiedIdentifierExpr(parts, construct.Location),
+            fields.Select(f => byName[f.Name]).ToList(),
+            construct.Location);
+    }
+
+    /// <summary>
+    /// The union a module-qualified variant value or construction denotes
+    /// (<c>L.Fig.Circle(n)</c>, <c>L.Fig.Empty</c>), as the binder types it in
+    /// the module its prefix binds, or null. An import list may leave the
+    /// union out of this module's own index (#694), so a <c>let</c> of one
+    /// takes the binder's type and a <c>match</c> over the name finds its
+    /// variants.
+    /// </summary>
+    private static TypeRef? ModuleQualifiedVariantType(AstNode value, IReadOnlyDictionary<string, TypeRef> scope) =>
+        value is CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 3 } }
+            or QualifiedIdentifierExpr { Parts.Count: >= 3 }
+            ? ResolveOwnedType(value, scope).Type?.Type
+            : null;
 
     private static OwnedTypeResolution ResolveOwnedType(
         AstNode expr,
@@ -4276,12 +4336,23 @@ internal static class UfcsRewriter
     /// analysis pass keeps the spelling, because a bare re-rooted owner would
     /// bind to a same-named union of this module.
     /// </para>
+    /// <para>
+    /// For the same reason the analysis pass keeps a qualified spelling whose
+    /// bare owner names another declaration here. A module qualifier reaches a
+    /// type the import list leaves out (#694), so <c>L.MathError.Bad</c> can
+    /// name the callee's union while a bare <c>MathError</c> names this
+    /// module's own.
+    /// </para>
     /// </summary>
     private static bool QualifierNamesOwner(AstNode pattern, VariantSubjectDomain domain) =>
         _moduleAnalysis is not null
         && (_csharpEmissionPath
             ? _moduleAnalysis.HandlingQualifierNames(pattern, domain.UnionName, domain.DeclaringModule)
-            : _moduleAnalysis.PatternQualifierNames(pattern, domain.UnionName, domain.DeclaringModule));
+            : _moduleAnalysis.PatternQualifierNames(pattern, domain.UnionName, domain.DeclaringModule)
+              && _moduleAnalysis.PatternQualifierNames(
+                  new QualifiedIdentifierExpr([domain.UnionName, "_"], pattern.Location),
+                  domain.UnionName,
+                  domain.DeclaringModule));
 
     /// <summary>
     /// The value names a <c>match</c> arm or <c>table</c> row pattern binds:

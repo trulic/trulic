@@ -1389,6 +1389,54 @@ public class RejectingCallHandlingFormE2ETests
     }
 
     /// <summary>
+    /// A binding that spells the success type is refused when that type is no
+    /// union, too: <c>Integer =&gt; Integer + 1</c> reads as a type pattern.
+    /// </summary>
+    [Fact]
+    public void ABindingNamedAsTheSuccessType_IsRefusedAtThePattern()
+    {
+        var app = """
+            module Hf.Named
+
+            /// A failure.
+            error MathError {
+              DivideByZero
+            }
+
+            /// Doubles one.
+            pure Half(n: Integer): Integer
+              rejects MathError
+              check n != 0 rejects MathError.DivideByZero
+              verify "doubles" {
+                (2) == 4
+                (0) rejects MathError.DivideByZero
+              }
+            {
+              return n * 2;
+            }
+
+            /// The host.
+            pure Host(n: Integer): Integer
+              verify "answers" {
+                (2) == 2
+              }
+            {
+              return match Half(n) {
+                DivideByZero => 0
+                Integer => Integer + 1
+              };
+            }
+            """;
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(app)]).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        var error = Assert.Single(errors);
+        Assert.Equal("TRULIC2100", error.Code);
+        Assert.Contains("Pattern 'Integer' names a type", error.Message);
+        Assert.Equal(28, error.Location.Line);
+    }
+
+    /// <summary>
     /// The subject keyword applied in a verify row (<c>it(args)</c>, or a bare
     /// <c>it</c> for a subject that takes no arguments) calls the function under
     /// test, so a <c>match</c> over it is the handling form when that function

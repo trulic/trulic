@@ -126,10 +126,10 @@ internal sealed class VariantDomainIndex
 /// </list>
 /// That one asymmetry is deliberate, and it is wider in SYNTAX only, never in
 /// VISIBILITY. A prefix here is a MODULE reference rather than a type spelling
-/// (the emitter has accepted a module path in that position since #624). Every
-/// family runs through the same member filter, so a name the import hides is
-/// bound by none of them. <c>ImportBindingsAgreementTests</c> pins each family
-/// against the table.
+/// (the emitter has accepted a module path in that position since #624). A
+/// module qualifier reaches every type its module declares, also one the
+/// import list leaves out: the list names what is visible BARE (#694).
+/// <c>ImportBindingsAgreementTests</c> pins each family against the table.
 /// <para>
 /// This exists because a prefix and the owner it qualifies must be resolved as
 /// a PAIR. Validating the prefix as a STRING and then resolving the owner name
@@ -215,14 +215,12 @@ internal sealed class ImportBindings
     {
         var bound = new Dictionary<(string, string), string>();
 
-        void BindMembers(string prefix, ModuleDecl target, HashSet<string>? nameFilter)
+        void BindMembers(string prefix, ModuleDecl target)
         {
             if (string.IsNullOrEmpty(prefix))
                 return;
             foreach (var member in DeclaredTypeNames(target))
             {
-                if (nameFilter is not null && !nameFilter.Contains(member))
-                    continue;
                 var key = (prefix, member);
                 if (bound.TryGetValue(key, out var existing))
                 {
@@ -235,7 +233,7 @@ internal sealed class ImportBindings
             }
         }
 
-        BindMembers(module.Name, module, nameFilter: null);
+        BindMembers(module.Name, module);
         if (moduleLookup is not null)
         {
             foreach (var import in module.Imports)
@@ -243,11 +241,11 @@ internal sealed class ImportBindings
                 if (!moduleLookup.TryGetValue(import.ModulePath, out var imported)
                     || ReferenceEquals(imported, module))
                     continue;
-                var nameFilter = import.TypeList.Count > 0
-                    ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
-                    : null;
+                // A module qualifier reaches every type its module declares; the
+                // import list names what is visible bare (language reference,
+                // "Qualified names").
                 foreach (var qualifier in QualifiersOf(import))
-                    BindMembers(qualifier, imported, nameFilter);
+                    BindMembers(qualifier, imported);
             }
         }
 

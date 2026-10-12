@@ -311,7 +311,8 @@ public static class ManifestEmitter
         // block's `rejects L.OrderError.NotFound` reaches the emitted type test
         // through this entry point, not CSharpEmitter's.
         ExpressionEmitter.SetImportedTypesByQualifier(
-            ExpressionEmitter.BuildImportedTypesByQualifier(module, importLookup));
+            ExpressionEmitter.BuildImportedTypesByQualifier(module, importLookup),
+            ExpressionEmitter.BuildHiddenTypesByQualifier(module, importLookup));
 
         // Which functions return DomainOutcome<T> (they emit, directly or
         // transitively). The verify Run body must unwrap that wrapper before

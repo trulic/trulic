@@ -16,9 +16,10 @@
 // something it can.
 //
 // The prefix and the owner resolve as a PAIR: the prefix must BIND the module
-// that DECLARED the owner. Here it does not, so the pattern is left verbatim
-// and the host compiler refuses it — CS0029, the same treatment an entirely
-// unimported prefix gets.
+// that DECLARED the owner. A module qualifier reaches every type its module
+// declares, and the import list limits only bare names (#694), so the pattern
+// names Gamma.Other's `Ev` — a different union from the subject's — and
+// analysis refuses the arm (TRULIC2098). It was CS0029 before #694.
 module Beta.Main
 
 import Gamma.Other { Helper }

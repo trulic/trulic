@@ -733,15 +733,15 @@ public class UnknownVariantPatternTests
     }
 
     [Fact]
-    public void SelectivelyImportedModulePrefix_ThatDoesNotBringTheOwner_StaysSilent()
+    public void SelectivelyImportedModulePrefix_ThatDoesNotBringTheOwner_StillReachesIt()
     {
-        // The prefix STRING is a real import, but `Ev` is not in its type list,
-        // so the bare owner name resolves to the LOCAL `Ev` — a different
-        // declaration from the one the author spelled. Validating the prefix
-        // and the owner independently accepted that pair; resolving them
-        // together refuses it. (The emitter half is
-        // ForeignModulePrefixE2ETests, which executes it.)
-        Assert.Empty(AnalyzeTwoModules("""
+        // `Ev` is not in the import's type list, but a module qualifier
+        // reaches every type its module declares (#694): `Gamma.Other.Ev` is
+        // the imported union, not the LOCAL `Ev` the subject has, so the arm
+        // names a variant of a different declaration and is TRULIC2098. The
+        // prefix and the owner are still resolved as a pair, never re-rooted
+        // onto the local union.
+        var diag = Assert.Single(AnalyzeTwoModules("""
             module Beta.Main
             import Gamma.Other { Helper }
             union Ev {
@@ -764,6 +764,8 @@ public class UnknownVariantPatternTests
               return n;
             }
             """));
+        Assert.Equal(DiagnosticCodes.ForeignUnionVariantPattern, diag.Code);
+        Assert.Contains("'Gamma.Other.Ev'", diag.Message);
     }
 
     [Fact]

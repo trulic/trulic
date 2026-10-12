@@ -98,6 +98,16 @@ public sealed class SymbolTable
         new(BuiltInGenericArities.Keys, System.StringComparer.Ordinal);
 
     private readonly Dictionary<string, SymbolEntry> _types = new();
+
+    /// <summary>
+    /// The types an import list leaves out, under each qualifier of that
+    /// import only (<c>L.Fig</c> under <c>import Hf.Lib as L { Make }</c>): a
+    /// module qualifier reaches every type its module declares, and the list
+    /// names what is visible bare. Kept apart from <see cref="_types"/> so a
+    /// hidden type is never bare and never in <see cref="AllTypes"/>; only
+    /// <see cref="ResolveType"/> reads it, for a qualified spelling.
+    /// </summary>
+    private readonly Dictionary<string, SymbolEntry> _qualifiedOnlyTypes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, SymbolEntry> _functions = new();
     private readonly List<Diagnostic> _diagnostics = new();
     private readonly HashSet<string> _contestedTypeNames = new(System.StringComparer.Ordinal);
@@ -234,6 +244,22 @@ public sealed class SymbolTable
             AddImportedTypes(qualifiers, typeNames, sourceModule, import.Location);
         if (funcNames.Count > 0)
             AddImportedFunctions(qualifiers, funcNames, sourceModule, import.Location);
+
+        // The types the list leaves out stay reachable through a qualifier.
+        var listed = new HashSet<string>(typeNames, StringComparer.Ordinal);
+        foreach (var entry in sourceModule._types.Values)
+        {
+            if (!string.Equals(entry.ModuleName, sourceModule.ModuleName, StringComparison.Ordinal)
+                || listed.Contains(entry.Name)
+                || sourceModule.ResolveOwnType(entry.Name) is not { } own)
+                continue;
+            foreach (var qualifier in qualifiers)
+            {
+                var qualifiedName = $"{qualifier}.{entry.Name}";
+                if (!_qualifiedOnlyTypes.ContainsKey(qualifiedName))
+                    _qualifiedOnlyTypes[qualifiedName] = own;
+            }
+        }
     }
 
     internal ModuleAnalysis BuildModuleAnalysis()
@@ -400,6 +426,9 @@ public sealed class SymbolTable
 
         if (_types.TryGetValue(name, out var entry))
             return entry;
+
+        if (_qualifiedOnlyTypes.TryGetValue(name, out var qualifiedOnly))
+            return qualifiedOnly;
 
         if (IsBuiltInTypeName(name, includeErrorTypes))
             return new SymbolEntry(name, new BuiltInMarker(name), "builtin");

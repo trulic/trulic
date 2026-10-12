@@ -1103,6 +1103,8 @@ public class SymbolGraphTests
     [Theory]
     [InlineData("return match Find(n) {\n    Absent => \"none\"\n    c => c.Label\n  };", "Card", "Label")]
     [InlineData("let d = Make(n);\n  return d.Label;", "Card", "Label")]
+    [InlineData("let d = Cards.Make(n);\n  return d.Label;", "Card", "Label")]
+    [InlineData("return match n.Find() {\n    Absent => \"none\"\n    c => c.Label\n  };", "Card", "Label")]
     [InlineData("let d = Make(n);\n  return d.Owner.Name;", "Holder", "Name")]
     [InlineData("return match Draw(n) {\n    Circle(h) => h.Name\n  };", "Holder", "Name")]
     [InlineData("return match Find(n) {\n    Absent => \"none\"\n    c => c.Owner.Name\n  };", "Holder", "Name")]

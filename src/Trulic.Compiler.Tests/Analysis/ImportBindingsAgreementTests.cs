@@ -272,17 +272,21 @@ public class ImportBindingsAgreementTests
     }
 
     [Fact]
-    public void TheModulePathSpelling_IsStillBoundedByVisibility()
+    public void ATypeTheListLeavesOut_IsReachedThroughEveryQualifier_AndNotBare()
     {
-        // Widening the spellings is permissive about SYNTAX, never about
-        // VISIBILITY: a member the import hides is bound through none of them.
+        // The import list limits the BARE names; a module qualifier reaches
+        // every type its module declares (#694). The table and the registry
+        // agree on both halves.
         var (table, filtered, _) = Build(QcShared, """
             module P.C
             import Qc.Shared { Status }
             """);
 
-        Assert.Null(filtered.Bind("Qc.Shared", "Holder"));
-        Assert.Null(table.ResolveType("Qc.Shared.Holder"));
+        Assert.Equal("Qc.Shared", filtered.Bind("Qc.Shared", "Holder"));
+        Assert.Equal("Qc.Shared", filtered.Bind("Shared", "Holder"));
+        Assert.Equal("Qc.Shared", table.ResolveType("Qc.Shared.Holder")?.ModuleName);
+        Assert.Equal("Qc.Shared", table.ResolveType("Shared.Holder")?.ModuleName);
+        Assert.Null(table.ResolveType("Holder"));
     }
 
     [Fact]

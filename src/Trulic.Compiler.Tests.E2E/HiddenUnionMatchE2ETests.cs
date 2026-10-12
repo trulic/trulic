@@ -21,7 +21,11 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// The grid crosses the IMPORT (with and without an alias), the SUBJECT
 /// spelling, and the ARM spelling. Every cell analyses clean, compiles under
-/// Roslyn, and answers for both variants.
+/// Roslyn, and answers for both variants. The axes are hand-kept: nothing
+/// enumerates the qualifiers an import binds or the spellings a variant arm
+/// accepts, so a spelling missing here is a spelling no test runs. A callee
+/// that returns an alias over the hidden union is left out: the rewriter
+/// indexes unions, not aliases, so its arms stay as written.
 /// </para>
 /// </summary>
 public class HiddenUnionMatchE2ETests
@@ -55,6 +59,8 @@ public class HiddenUnionMatchE2ETests
         string[] bareArms = ["Circle(r) => r", "Circle { R: r } => r"];
         string[] fullArms = ["Hf.Lib.Fig.Circle(r) => r", "Hf.Lib.Fig.Circle { R: r } => r"];
         string[] aliasArms = ["L.Fig.Circle(r) => r", "L.Fig.Circle { R: r } => r"];
+        data.Add("import Hf.Lib { Make }", "Hf.Lib.Make(n)", "Circle(r) => r", "Square(s) => 0 - s");
+        data.Add("import Hf.Lib { Make }", "Make(n)", "Lib.Fig.Circle(r) => r", "Lib.Fig.Square(s) => 0 - s");
         foreach (var arm in bareArms.Concat(fullArms))
         {
             data.Add("import Hf.Lib { Make }", "Make(n)", arm, "Square(s) => 0 - s");
@@ -98,6 +104,48 @@ public class HiddenUnionMatchE2ETests
         var host = Function(assembly, "Hf.App", "AppFunctions", "Host");
         Assert.Equal(2L, host.Invoke(null, [2L]));
         Assert.Equal(-3L, host.Invoke(null, [-3L]));
+    }
+
+    /// <summary>
+    /// A value of the hidden union, built through a module qualifier: a module
+    /// qualifier reaches every type its module declares, and the import list
+    /// names what is visible bare (#694). The value is matched directly and
+    /// through a <c>let</c>, in the positional and the named-record spelling.
+    /// </summary>
+    [Theory]
+    [InlineData("import Hf.Lib as L { Make }", "L.Fig.Circle(n)", "Circle(r) => r", "Square(s) => 0 - s")]
+    [InlineData("import Hf.Lib as L { Make }", "L.Fig.Circle { R: n }", "Circle(r) => r", "Square(s) => 0 - s")]
+    [InlineData("import Hf.Lib as L { Make }", "L.Fig.Circle(n)", "L.Fig.Circle(r) => r", "L.Fig.Square(s) => 0 - s")]
+    [InlineData("import Hf.Lib as L { Make }", "Hf.Lib.Fig.Circle(n)", "Circle { R: r } => r", "Square(s) => 0 - s")]
+    [InlineData("import Hf.Lib { Make }", "Lib.Fig.Circle(n)", "Lib.Fig.Circle(r) => r", "Square(s) => 0 - s")]
+    [InlineData("import Hf.Lib { Make }", "Hf.Lib.Fig.Circle { R: n }", "Circle(r) => r", "Hf.Lib.Fig.Square(s) => 0 - s")]
+    public void AValueOfTheHiddenUnion_BuiltThroughAQualifier_Runs(
+        string import, string value, string circleArm, string squareArm)
+    {
+        foreach (var body in (string[])[
+                     $"return match {value} {{\n    {circleArm}\n    {squareArm}\n  }};",
+                     $"let f = {value};\n  return match f {{\n    {circleArm}\n    {squareArm}\n  }};"])
+        {
+            var app = $$"""
+                module Hf.App
+
+                {{import}}
+
+                /// The host.
+                pure Host(n: Integer): Integer
+                  verify "answers" {
+                    (2) == 2
+                  }
+                {
+                  {{body}}
+                }
+                """;
+            var assembly = Load(
+                [TrulicParser.Parse(LibrarySource), TrulicParser.Parse(app)], ["Lib.trulic", "App.trulic"],
+                $"{import} / {body}");
+            var host = Function(assembly, "Hf.App", "AppFunctions", "Host");
+            Assert.Equal(2L, host.Invoke(null, [2L]));
+        }
     }
 
     private static Assembly Load(IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string> paths, string what)

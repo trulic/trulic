@@ -1594,6 +1594,8 @@ internal sealed class DocumentSymbolWalker
         // Null-conditional: a malformed function mid-edit may lack a return type
         CallExpr { Target: IdentifierExpr fn } => ReturnTypeOf(_table.ResolveFunction(fn.Name)),
         CallExpr { Target: QualifiedIdentifierExpr fn } => ReturnTypeOf(_table.ResolveFunction(string.Join(".", fn.Parts))),
+        // A UFCS call, `n.Find()`, calls the function its member names.
+        CallExpr { Target: MemberAccessExpr method } => ReturnTypeOf(_table.ResolveFunction(method.MemberName)),
         QualifiedIdentifierExpr qualified when qualified.Parts.Count >= 2 =>
             // Type.Example has the type itself as its type
             _table.ResolveType(qualified.Parts[0]) is not null &&
@@ -1643,38 +1645,18 @@ internal sealed class DocumentSymbolWalker
     /// <summary>
     /// The declaration a type name denotes here: through this module's table,
     /// or, for a name <see cref="Qualify"/> wrote, in the module that declares
-    /// it. A local typed from a module this one does not import (a call's
-    /// result, a handling form's success value, a payload or field of either)
-    /// reads its fields there, never through a same-named type of this module.
+    /// it (<see cref="ForeignTypeNames"/>). A local typed from a module this
+    /// one does not import (a call's result, a handling form's success value,
+    /// a payload or field of either) reads its fields there, never through a
+    /// same-named type of this module.
     /// </summary>
-    private SymbolEntry? ResolveTypeName(string typeName, bool includeErrorTypes = false)
-    {
-        if (_table.ResolveType(typeName, includeErrorTypes) is { } local)
-            return local;
-        var dot = typeName.LastIndexOf('.');
-        return dot > 0 && _tables is not null && _tables.TryGetValue(typeName[..dot], out var declaring)
-            ? declaring.ResolveType(typeName[(dot + 1)..], includeErrorTypes)
-            : null;
-    }
+    private SymbolEntry? ResolveTypeName(string typeName, bool includeErrorTypes = false) =>
+        ForeignTypeNames.Resolve(typeName, _table, _tables, includeErrorTypes);
 
-    /// <summary>
-    /// The name, as this module reads it, of a type written as
-    /// <paramref name="typeName"/> in <paramref name="writtenIn"/>: the name
-    /// itself in this module, or the declaring module's name and the type's
-    /// own, which <see cref="ResolveTypeName"/> reads back.
-    /// </summary>
-    private string Qualify(string typeName, string writtenIn)
-    {
-        if (string.Equals(writtenIn, _module.Name, StringComparison.Ordinal)
-            || string.IsNullOrEmpty(typeName)
-            || _tables is null
-            || !_tables.TryGetValue(writtenIn, out var table)
-            || table.ResolveType(typeName, includeErrorTypes: true) is not { } entry
-            || entry.Declaration is BuiltInMarker
-            || string.Equals(entry.ModuleName, _module.Name, StringComparison.Ordinal))
-            return typeName;
-        return $"{entry.ModuleName}.{entry.Name[(entry.Name.LastIndexOf('.') + 1)..]}";
-    }
+    /// <summary>The name, as this module reads it, of a type written as
+    /// <paramref name="typeName"/> in <paramref name="writtenIn"/>.</summary>
+    private string Qualify(string typeName, string writtenIn) =>
+        ForeignTypeNames.Qualify(typeName, writtenIn, _module.Name, _tables);
 
     private HashSet<string> SubjectFieldNames(string? typeName)
     {
