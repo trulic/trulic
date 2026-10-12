@@ -46,16 +46,15 @@ Two alternatives were available and rejected:
 
 ## The remaining gap this closes
 
-The split has one sharp edge: a `check` whose constant bound lies outside the
-runtime width is **satisfiable to the prover but dead in the emitted code**. For
-example `type Big: Integer check value > 9223372036854775807` is satisfiable over
-ℤ (`value = 2^63` witnesses it) yet no `long` can exceed `long.MaxValue`, so the
-generated check rejects every value with no diagnostic.
+The split has two sharp edges. A `check` can state a bound that no value of its
+operand can meet. Also, an emitted comparison can contain an integer literal
+that C# cannot compare with `long` or `int`. The host then reports CS0034.
 
-`IntegerRangeAnalyzer` (TRULIC2054) closes this: a `check` comparing a
-bounded-integer operand against a literal outside that operand's runtime range —
-or a boundary comparison that can never hold (`value > MAX`, `value < MIN`) — is
-reported at the source rather than shipping as silently-dead generated code.
+`IntegerRangeAnalyzer` (TRULIC2054) closes both edges. It reports a representable
+dead `check` as advice. It refuses an emitted comparison whose literal is below
+`Int64.MinValue` or above `Int64.MaxValue`. The refusal covers typed wrappers,
+calls, and aliases through the shared binder. Proof and conjecture rows stay
+outside this emission rule because no emitter lowers them.
 
 ## Consequences
 

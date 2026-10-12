@@ -490,13 +490,9 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name,
                 DivisionGuardAnalyzer.Analyze(module, analyses.For(module)));
 
-        // Phase 16: integer-literal range in check clauses (#372). The
-        // verification tiers reason over unbounded ℤ, but codegen lowers to
-        // fixed-width integers; a check comparing a bounded-integer operand
-        // against an out-of-range or boundary literal is dead in the emitted
-        // code, so flag it at the source. Runs on the rewritten AST that
-        // codegen sees, matching the other codegen-sensitivity analyzers, so a
-        // check desugared by the rewrite is analyzed in its emitted form.
+        // Phase 16: integer-literal ranges in emitted comparisons (#372,
+        // #1172). Refuse a literal the host integer cannot represent. Retain
+        // the advisory diagnostic for a dead bounded-integer check.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name, IntegerRangeAnalyzer.Analyze(module, rewrittenModules));
 

@@ -335,6 +335,14 @@ internal static class MemberSurfaceAnalyzer
             {
                 continue;
             }
+            if (receiverType is not null
+                && analysis.ResolveBaseType(receiverType)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: var kind }
+                && ((IntrinsicMemberCalls.IsReserved(path.Parts[index])
+                     && (IntrinsicReceivers.JudgedKinds.Contains(kind) || kind == IntrinsicReceivers.Bytes))
+                    || TemporalMembers.Of(kind, path.Parts[index]) is not null))
+            {
+                continue;
+            }
             if (EmitterUsesMappedBuiltInOwner(
                     receiverType, analysis, builtInNamesOwnedInCSharp))
             {
