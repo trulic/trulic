@@ -2,7 +2,8 @@ module Probe.OptionBranchRanges
 
 rationale {
   A bounded Option slot applies to values produced by `if` and `match`, and
-  every independently out-of-range nested list element reports TRULIC2054.
+  every independently out-of-range nested list or builder element reports
+  TRULIC2054.
 }
 
 pure FromIf(flag: Boolean): Option<Int32> {
@@ -18,4 +19,12 @@ pure FromMatch(n: Integer): Option<Int32> {
 
 pure Every(): Option<List<Int32>> {
   return Some([3000000000, 4000000000]);
+}
+
+pure Repeated(): List<Int32> {
+  return List.Repeat(3000000000, 1);
+}
+
+pure Added(): List<Int32> {
+  return List.Repeat(1, 1).add(4000000000);
 }

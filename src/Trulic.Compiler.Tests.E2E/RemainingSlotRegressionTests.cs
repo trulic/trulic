@@ -237,6 +237,176 @@ public sealed class RemainingSlotRegressionTests
         Assert.Equal([16, 28], diagnostics.Select(d => d.Location.Column).ToArray());
     }
 
+    public static TheoryData<string, string, string, string, bool> BoundedListBuilderCells()
+    {
+        var data = new TheoryData<string, string, string, string, bool>();
+        foreach (var form in new[] { "repeat", "add" })
+        foreach (var width in new[] { "Int32", "Int64" })
+        foreach (var envelope in new[] { "direct", "option", "list" })
+        foreach (var position in new[] { "let", "return", "argument", "field" })
+        foreach (var outside in new[] { false, true })
+            data.Add(form, width, envelope, position, outside);
+        return data;
+    }
+
+    [Fact]
+    public void TheBoundedListBuilderCube_HasEveryCell()
+    {
+        var cells = BoundedListBuilderCells();
+        Assert.Equal(96, cells.Count);
+        foreach (var form in new[] { "repeat", "add" })
+            Assert.Equal(48, cells.Count(cell => (string)cell[0] == form));
+        foreach (var width in new[] { "Int32", "Int64" })
+            Assert.Equal(48, cells.Count(cell => (string)cell[1] == width));
+        foreach (var envelope in new[] { "direct", "option", "list" })
+            Assert.Equal(32, cells.Count(cell => (string)cell[2] == envelope));
+        foreach (var position in new[] { "let", "return", "argument", "field" })
+            Assert.Equal(24, cells.Count(cell => (string)cell[3] == position));
+        Assert.Equal(48, cells.Count(cell => (bool)cell[4]));
+        Assert.Equal(48, cells.Count(cell => !(bool)cell[4]));
+        Assert.Equal(cells.Count, cells.Select(cell => string.Join("/", cell)).Distinct(StringComparer.Ordinal).Count());
+    }
+
+    [Theory]
+    [MemberData(nameof(BoundedListBuilderCells))]
+    public void AListBuilderAtABoundedSlot_ChecksEveryElementSource(
+        string form, string width, string envelope, string position, bool outside)
+    {
+        var literal = (width, outside) switch
+        {
+            ("Int32", false) => "2147483647",
+            ("Int32", true) => "3000000000",
+            ("Int64", false) => "9223372036854775807",
+            ("Int64", true) => "9223372036854775808",
+            _ => throw new ArgumentOutOfRangeException(nameof(width)),
+        };
+        var builder = form switch
+        {
+            "repeat" => $"List.Repeat({literal}, 1)",
+            "add" => $"List.Repeat(1, 1).add({literal})",
+            _ => throw new ArgumentOutOfRangeException(nameof(form)),
+        };
+        var (slot, value) = envelope switch
+        {
+            "direct" => ($"List<{width}>", builder),
+            "option" => ($"Option<List<{width}>>", $"Some({builder})"),
+            "list" => ($"List<List<{width}>>", $"[{builder}]"),
+            _ => throw new ArgumentOutOfRangeException(nameof(envelope)),
+        };
+        var expected = envelope switch
+        {
+            "direct" => "[1]",
+            "option" => "Some([1])",
+            "list" => "[[1]]",
+            _ => throw new ArgumentOutOfRangeException(nameof(envelope)),
+        };
+        var body = position switch
+        {
+            "let" => $"let value: {slot} = {value};\n  return value;",
+            "return" => $"return {value};",
+            "argument" => $"return Take({value});",
+            "field" => $"let box = Box {{ Payload: {value} }};\n  return box.Payload;",
+            _ => throw new ArgumentOutOfRangeException(nameof(position)),
+        };
+        var source = $$"""
+            module Probe.BuilderRange
+
+            shape Box { Payload: {{slot}} }
+            pure Take(value: {{slot}}): {{slot}}
+              verify "identity" { ({{expected}}) == {{expected}} }
+            { return value; }
+
+            pure F(): {{slot}}
+              verify "slot" { () == {{expected}} }
+            {
+              {{body}}
+            }
+            """;
+
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
+        if (!outside)
+        {
+            Assert.Empty(diagnostics);
+            return;
+        }
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        var range = width == "Int32"
+            ? "[-2147483648, 2147483647]"
+            : "[-9223372036854775808, 9223372036854775807]";
+        Assert.Equal(
+            $"integer literal `{literal}` is outside the runtime range {range} of the `{width}` slot required here",
+            diagnostic.Message);
+        var literalIndex = source.IndexOf(literal, StringComparison.Ordinal);
+        Assert.True(literalIndex >= 0);
+        Assert.Equal(1 + source[..literalIndex].Count(ch => ch == '\n'), diagnostic.Location.Line);
+        var lineStart = source.LastIndexOf('\n', literalIndex);
+        Assert.Equal(literalIndex - lineStart, diagnostic.Location.Column);
+    }
+
+    [Fact]
+    public void AListBuilderReportsTheRepeatAndAddedElementsIndependently()
+    {
+        const string source = """
+            module Probe.BuilderRangeAll
+
+            pure F(): List<Int32>
+              verify "slot" { () == [1, 2] }
+            {
+              return List.Repeat(3000000000, 1).add(4000000000);
+            }
+            """;
+
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
+        Assert.Equal(2, diagnostics.Count);
+        Assert.All(diagnostics, diagnostic =>
+            Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, diagnostic.Code));
+        Assert.Equal([22, 41], diagnostics.Select(diagnostic => diagnostic.Location.Column).ToArray());
+    }
+
+    [Fact]
+    public void AListRepeatCountRemainsAnIntegerInsteadOfAnElement()
+    {
+        const string source = """
+            module Probe.BuilderCount
+
+            pure F(): List<Int32>
+              verify "slot" { () == [1] }
+            {
+              return List.Repeat(1, 3000000000);
+            }
+            """;
+
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+    }
+
+    [Fact]
+    public void AQualifiedFunctionNamedRepeatDoesNotBecomeTheBuiltInListHead()
+    {
+        var library = TrulicParser.Parse("""
+            module Probe.BuilderLibrary
+
+            pure Repeat(value: Integer, count: Integer): List<Int32>
+              verify "one" { (3000000000, 1) == [1] }
+            { return [1]; }
+            """);
+        var application = TrulicParser.Parse("""
+            module Probe.BuilderHead
+
+            import Probe.BuilderLibrary as Builders { Repeat }
+
+            pure F(): List<Int32>
+              verify "slot" { () == [1] }
+            {
+              return Builders.Repeat(3000000000, 1);
+            }
+            """);
+
+        Assert.Empty(SemanticAnalyzer.Analyze([library, application]).Diagnostics);
+    }
+
     [Theory]
     [InlineData("let x: Int32 = 2147483647;")]
     [InlineData("let x: Int32 = -2147483648;")]
