@@ -1,5 +1,6 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
@@ -1485,7 +1486,7 @@ public class UndefinedReferenceAnalyzerTests
     }
 
     [Fact]
-    public void PredicateFields_RetainTheirTypeBeforeAndAfterTheRewrite()
+    public void PredicateFields_RetainTheirTypeBeforeAndAfterTheRewriteAndRooting()
     {
         var original = TrulicParser.Parse("""
             module Test.FieldScope
@@ -1496,17 +1497,60 @@ public class UndefinedReferenceAnalyzerTests
               verify "field" { ("a") is { V.contains("a") } }
             { return Holder { V: Marked(V) }; }
             """);
-        foreach (var module in new[] { original, UfcsRewriter.RewriteModule(original, allModules: [original]) })
+        foreach (var candidateModule in new[] { original, UfcsRewriter.RewriteModule(original, allModules: [original]) })
         {
-            var root = Assert.Single(Trulic.Compiler.Analysis.Binding.ExpressionRootEnumerator.EmittedNonExecutableValueRoots(module),
+            var candidateRoot = Assert.Single(Trulic.Compiler.Analysis.Binding.ExpressionRootEnumerator.EmittedNonExecutableValueRoots(candidateModule),
                 candidate => candidate.PredicateSubject is not null);
-            Assert.Equal("Holder", root.PredicateSubject!.Name);
-            var analysis = ModuleAnalysis.Build(module, [module]);
-            var site = Assert.Single(Trulic.Compiler.Analysis.Binding.BoundSites.Collect(root, analysis, node => node is CallExpr));
+            Assert.Equal("Holder", candidateRoot.PredicateSubject!.Name);
+            var candidateAnalysis = ModuleAnalysis.Build(candidateModule, [candidateModule]);
+            var site = Assert.Single(Trulic.Compiler.Analysis.Binding.BoundSites.Collect(
+                candidateRoot, candidateAnalysis, node => node is CallExpr));
             Assert.Equal("Marked", site.Types["V"].Name);
-            var plan = Assert.Single(IntrinsicOperations.ForEmission(module, [module])).Value;
-            Assert.True(plan.HasCompletePlan);
-            Assert.Equal(2, plan.AliasHops);
         }
+        var rewritten = UfcsRewriter.RewriteModule(original, allModules: [original]);
+        var analysis = ModuleAnalysis.Build(rewritten, [rewritten]);
+        var root = Assert.Single(
+            Trulic.Compiler.Analysis.Binding.ExpressionRootEnumerator.EmittedNonExecutableValueRoots(rewritten),
+            candidate => candidate.PredicateSubject is not null);
+        var fields = Trulic.Compiler.Analysis.Binding.SubjectMemberBindings.FieldNames(
+            root.PredicateSubject, analysis);
+        var bindings = Trulic.Compiler.Analysis.Binding.SubjectMemberBindings.Collect(
+            root.Node, fields, analysis);
+        var rooted = ManifestEmitter.RootSubjectMembers(
+            root.Node,
+            new ManifestEmitter.PredicateRewrite("__value", new HashSet<string>(), "Functions", bindings));
+        var subject = root.PredicateSubject!;
+        var rootedRoot = new Trulic.Compiler.Analysis.Binding.ExpressionRoot(
+            rooted,
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["__value"] = subject.Name },
+            new Dictionary<string, TypeRef>(StringComparer.Ordinal) { ["__value"] = subject });
+        var types = Trulic.Compiler.Analysis.Binding.ExpressionTypes.ForEmission(rootedRoot, analysis);
+        var rootedCall = Assert.IsType<CallExpr>(rooted);
+        var rootedTarget = Assert.IsType<MemberAccessExpr>(rootedCall.Target);
+        var receiver = types[new Trulic.Compiler.Analysis.Binding.ExpressionTypes.ExpressionSite(
+            rootedTarget.Location, rootedTarget.End, 1)];
+        Assert.Equal("Marked", receiver.Type.Name);
+        Assert.Equal(2, analysis.ResolveBaseType(receiver)!.AliasHops);
+    }
+
+    [Fact]
+    public void DuplicatePredicateFields_ReportTheirDeclarationInsteadOfChoosingAType()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.DuplicatePredicateField
+            shape Holder {
+              V: String
+              V: Integer
+            }
+            pure Make(): Holder
+              verify "field" { () is { V.contains("a") } }
+            { return Holder { V: "a" }; }
+            """);
+
+        var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;
+
+        var duplicate = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.DuplicateFieldName);
+        Assert.Equal(DiagnosticSeverity.Error, duplicate.Severity);
+        Assert.Equal("Shape 'Holder' declares duplicate field 'V'", duplicate.Message);
     }
 }

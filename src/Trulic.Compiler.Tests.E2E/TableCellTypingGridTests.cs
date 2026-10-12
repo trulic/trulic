@@ -199,11 +199,9 @@ public class TableCellTypingGridTests
     /// question: the smallest and largest value the column can hold are quiet,
     /// and one past each is refused.
     /// <para>
-    /// The <c>Lo</c> row of a SIGNED width is quiet and still does not compile —
-    /// the emitter picks an integer literal's suffix from its own magnitude
-    /// rather than the target's (<b>#676</b>). That is asserted as it IS rather
-    /// than as it should be, in <see cref="TheSignedMinimum_IsQuietAndStillMisEmitted"/>,
-    /// so the day #676 lands this test names the rows waiting for it.
+    /// The <c>Lo</c> row of a signed width is quiet and compiles with the
+    /// target's width. <see cref="TheSignedMinimum_IsQuietAndCompiles"/> pins
+    /// both constructs independently of this verdict grid.
     /// </para>
     /// </summary>
     [Theory]
@@ -222,14 +220,12 @@ public class TableCellTypingGridTests
     }
 
     /// <summary>
-    /// #676's cells, in both constructs. The value is IN range, so the rule is
-    /// right to stay quiet, and the emitted C# is broken for a reason that
-    /// belongs to the emitter's suffix choice. Delete this together with #676
-    /// and let the boundary grid arbitrate those rows with Roslyn.
+    /// The exact signed minima, in both constructs. The value is in range, so
+    /// analysis stays quiet and the emitter must preserve the target width.
     /// </summary>
     [Theory]
     [MemberData(nameof(SignedMinimumCells))]
-    public void TheSignedMinimum_IsQuietAndStillMisEmitted(string type, string literal)
+    public void TheSignedMinimum_IsQuietAndCompiles(string type, string literal)
     {
         foreach (var construct in Enum.GetValues<Construct>())
         {
@@ -237,7 +233,7 @@ public class TableCellTypingGridTests
             Assert.DoesNotContain(
                 SemanticAnalyzer.Analyze([module]).Diagnostics,
                 d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch);
-            Assert.NotEmpty(LiteralPatternTypingGridTests.RoslynErrors(module));
+            Assert.Empty(LiteralPatternTypingGridTests.RoslynErrors(module));
         }
     }
 

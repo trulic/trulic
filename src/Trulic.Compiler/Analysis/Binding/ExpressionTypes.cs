@@ -605,39 +605,58 @@ internal static class ExpressionTypes
     {
         var results = new Dictionary<ExpressionSite, BoundType>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
-        {
-            foreach (var site in BoundSites.Collect(root, analysis, IsExpression))
-            {
-                var type = ResolveBoundType(
-                    site.Node, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
-                var key = new ExpressionSite(site.Node.Location, site.Node.End);
-                if (type is not null && !results.ContainsKey(key))
-                    results.Add(key, type);
-                if (site.Node is QualifiedIdentifierExpr path)
-                {
-                    for (var index = 1; index < path.Parts.Count; index++)
-                    {
-                        AstNode receiver = index == 1
-                            ? new IdentifierExpr(path.Parts[0], path.Location)
-                            : new QualifiedIdentifierExpr([.. path.Parts.Take(index)], path.Location);
-                        RecordReceiver(receiver, index);
-                    }
-                }
-                else if (site.Node is MemberAccessExpr member)
-                {
-                    RecordReceiver(member.Object, 1);
-                }
+            RecordEmissionTypes(root, analysis, results);
+        return results;
+    }
 
-                void RecordReceiver(AstNode receiver, int segment)
+    /// <summary>
+    /// The expression types for one emitter-created root. The emitter supplies
+    /// the root's scope; this owner retains all type and receiver resolution.
+    /// </summary>
+    internal static IReadOnlyDictionary<ExpressionSite, BoundType> ForEmission(
+        ExpressionRoot root,
+        ModuleAnalysis analysis)
+    {
+        var results = new Dictionary<ExpressionSite, BoundType>();
+        RecordEmissionTypes(root, analysis, results);
+        return results;
+    }
+
+    private static void RecordEmissionTypes(
+        ExpressionRoot root,
+        ModuleAnalysis analysis,
+        Dictionary<ExpressionSite, BoundType> results)
+    {
+        foreach (var site in BoundSites.Collect(root, analysis, IsExpression))
+        {
+            var type = ResolveBoundType(
+                site.Node, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+            var key = new ExpressionSite(site.Node.Location, site.Node.End);
+            if (type is not null && !results.ContainsKey(key))
+                results.Add(key, type);
+            if (site.Node is QualifiedIdentifierExpr path)
+            {
+                for (var index = 1; index < path.Parts.Count; index++)
                 {
-                    var receiverType = ResolveBoundType(
-                        receiver, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
-                    if (receiverType is not null)
-                        results[new ExpressionSite(site.Node.Location, site.Node.End, segment)] = receiverType;
+                    AstNode receiver = index == 1
+                        ? new IdentifierExpr(path.Parts[0], path.Location)
+                        : new QualifiedIdentifierExpr([.. path.Parts.Take(index)], path.Location);
+                    RecordReceiver(receiver, index);
                 }
             }
+            else if (site.Node is MemberAccessExpr member)
+            {
+                RecordReceiver(member.Object, 1);
+            }
+
+            void RecordReceiver(AstNode receiver, int segment)
+            {
+                var receiverType = ResolveBoundType(
+                    receiver, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+                if (receiverType is not null)
+                    results[new ExpressionSite(site.Node.Location, site.Node.End, segment)] = receiverType;
+            }
         }
-        return results;
     }
 
     internal static IReadOnlyDictionary<ExpressionSite, BoundAliasCall> AliasCallsForEmission(

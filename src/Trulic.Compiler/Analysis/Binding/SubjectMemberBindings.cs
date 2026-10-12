@@ -23,10 +23,15 @@ internal sealed class SubjectMemberBindings
             TraitDecl trait => trait.Fields,
             _ => null,
         };
-        return (fields ?? Enumerable.Empty<FieldDecl>()).ToDictionary(
-            field => field.Name,
-            field => bound is not null ? analysis.MemberTypeOf(bound, field.Name)?.Type ?? field.Type : field.Type,
-            StringComparer.Ordinal);
+        return (fields ?? Enumerable.Empty<FieldDecl>())
+            .GroupBy(field => field.Name, StringComparer.Ordinal)
+            .Where(group => group.Count() == 1)
+            .ToDictionary(
+                group => group.Key,
+                group => bound is not null
+                    ? analysis.MemberTypeOf(bound, group.Key)?.Type ?? group.Single().Type
+                    : group.Single().Type,
+                StringComparer.Ordinal);
     }
 
     private readonly ISet<NodeKey> _nodes;

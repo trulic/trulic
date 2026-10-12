@@ -5,6 +5,7 @@ using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Runtime.Verification;
 using DiagnosticSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 
 namespace Trulic.Compiler.Tests.E2E;
@@ -365,14 +366,24 @@ public class LoweredRootReferenceSilenceTests
             module Lowered.FieldScope
             type Label: String
             type Marked: Label
+            type Day: Date
+            type MarkedDay: Day
             shape Holder {
               V: Marked
+            }
+            shape Calendar {
+              Value: MarkedDay
             }
             pure Make(V: String): Holder
               verify "the predicate reads the subject field" {
                 ("a") is { V.contains("a") }
               }
             { return Holder { V: Marked(V) }; }
+            pure MakeDay(): Calendar
+              verify "the field path reads through the alias" {
+                () is { Value.Year: 2026 }
+              }
+            { return Calendar { Value: Date("2026-01-01") }; }
             """),
     ];
 
@@ -414,6 +425,42 @@ public class LoweredRootReferenceSilenceTests
         RoslynCompilationAssert.NoErrors(
             compilation, emitted,
             "A legal name in a lowered root emitted C# the host compiler rejected");
+    }
+
+    [Fact]
+    public void AliasTypedPredicateFields_ExecuteInWholeAndColonBoundForms()
+    {
+        var module = Assert.Single(Corpus(), candidate => candidate.Name == "Lowered.FieldScope");
+        var emitted = CSharpEmitter.Emit(module, [module])
+            .Concat(ManifestEmitter.Emit(module, [module]))
+            .ToList();
+        var compilation = CSharpCompilation.Create(
+            "LoweredFieldScope_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var stream = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, stream, emitted, "alias-typed predicate fields");
+        var loadContext = new System.Runtime.Loader.AssemblyLoadContext("LoweredFieldScope", isCollectible: true);
+        try
+        {
+            stream.Position = 0;
+            var assembly = loadContext.LoadFromStream(stream);
+            var entries = Assert.IsAssignableFrom<IReadOnlyList<VerifyEntry>>(
+                assembly.GetType("Lowered.FieldScope.Verification.__TrulicVerificationManifest")!
+                    .GetField("VerifyEntries")!.GetValue(null));
+            Assert.Equal(2, entries.Count);
+            foreach (var entry in entries)
+            {
+                var run = new RecordingRunContext();
+                entry.Run(run);
+                Assert.Equal(VerifyOutcome.Pass, run.Outcome);
+            }
+        }
+        finally
+        {
+            loadContext.Unload();
+        }
     }
 
     /// <summary>

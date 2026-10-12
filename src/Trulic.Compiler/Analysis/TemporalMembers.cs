@@ -265,13 +265,25 @@ public static class TemporalMembers
     {
         var shapes = new Dictionary<Site, Member>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
-        {
-            foreach (var site in BoundSites.Collect(root, analysis, IsCandidate))
-            {
-                Record(site, analysis, shapes);
-            }
-        }
+            Record(root, analysis, shapes);
         return shapes;
+    }
+
+    internal static IReadOnlyDictionary<Site, Member> Collect(
+        ExpressionRoot root, ModuleAnalysis analysis)
+    {
+        var shapes = new Dictionary<Site, Member>();
+        Record(root, analysis, shapes);
+        return shapes;
+    }
+
+    private static void Record(
+        ExpressionRoot root,
+        ModuleAnalysis analysis,
+        Dictionary<Site, Member> shapes)
+    {
+        foreach (var site in BoundSites.Collect(root, analysis, IsCandidate))
+            Record(site, analysis, shapes);
     }
 
     private static bool IsCandidate(AstNode node) =>

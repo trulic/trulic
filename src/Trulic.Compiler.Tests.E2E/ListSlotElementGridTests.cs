@@ -516,6 +516,128 @@ public sealed class ListSlotElementGridTests
         Assert.Equal(message, diagnostic.Message);
     }
 
+    public static TheoryData<string, string, string> NoneBranchCells()
+    {
+        var data = new TheoryData<string, string, string>();
+        foreach (var branch in new[]
+                 {
+                     "if (true) { None } else { 0 }",
+                     "match a {\n  0 => None\n  _ => 0\n}",
+                 })
+        foreach (var order in new[] { "left", "right" })
+        foreach (var envelope in new[] { "direct", "list", "option-payload", "list-option-payload" })
+            data.Add(branch, order, envelope);
+        return data;
+    }
+
+    [Fact]
+    public void TheNoneBranchCube_HasEveryCell()
+    {
+        var cells = NoneBranchCells();
+        Assert.Equal(16, cells.Count);
+        Assert.Equal(8, cells.Count(cell => ((string)cell[0]).StartsWith("if", StringComparison.Ordinal)));
+        Assert.Equal(8, cells.Count(cell => ((string)cell[0]).StartsWith("match", StringComparison.Ordinal)));
+        Assert.Equal(8, cells.Count(cell => (string)cell[1] == "left"));
+        Assert.Equal(8, cells.Count(cell => (string)cell[1] == "right"));
+        foreach (var envelope in new[] { "direct", "list", "option-payload", "list-option-payload" })
+            Assert.Equal(4, cells.Count(cell => (string)cell[2] == envelope));
+        Assert.Equal(cells.Count, cells.Select(cell => string.Join("/", cell)).Distinct(StringComparer.Ordinal).Count());
+    }
+
+    [Theory]
+    [MemberData(nameof(NoneBranchCells))]
+    public void NoneInABranch_IsRefusedAtEveryComparedContainerDepth(
+        string branch, string order, string envelope)
+    {
+        var (branched, control) = envelope switch
+        {
+            "direct" => (branch, "0"),
+            "list" => ($"[{branch}]", "[0]"),
+            "option-payload" => ($"Some({branch})", "option"),
+            "list-option-payload" => ($"[Some({branch})]", "options"),
+            _ => throw new ArgumentOutOfRangeException(nameof(envelope)),
+        };
+        var comparison = order == "left"
+            ? $"{branched} == {control}"
+            : $"{control} == {branched}";
+        var source = $$"""
+            module Probe.NoneBranch
+
+            pure F(a: Integer, option: Option<Integer>, options: List<Option<Integer>>): Boolean
+              verify "zero" { (0, None, [None]) == false }
+            {
+              return {{comparison}};
+            }
+            """;
+
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
+        var diagnostic = Assert.Single(analysis.Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.MismatchedScalarEquality);
+        Assert.Equal(Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(
+            "`None` can compare only with an `Option` value. The other operand has type `Integer`.",
+            diagnostic.Message);
+        Assert.Equal(6, diagnostic.Location.Line);
+        Assert.Equal(10, diagnostic.Location.Column);
+    }
+
+    [Theory]
+    [InlineData("if (true) { None } else { Some(0) }")]
+    [InlineData("match a {\n  0 => None\n  _ => Some(0)\n}")]
+    public void NoneInABranch_StaysLegalAtAnOptionSlot(string branch)
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+            module Probe.NoneBranchControl
+
+            pure F(a: Integer, expected: Option<Integer>): Boolean
+              verify "none" { (0, None) == true }
+            {
+              return {{branch}} == expected;
+            }
+            """)]).Diagnostics;
+
+        Assert.DoesNotContain(diagnostics,
+            diagnostic => diagnostic.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.MismatchedScalarEquality);
+    }
+
+    [Theory]
+    [InlineData("List.Repeat(None, 1)", "[0]")]
+    [InlineData("[0]", "List.Repeat(None, 1)")]
+    public void ListRepeatNone_AgainstANonOptionElement_IsRefused(string left, string right)
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+            module Probe.NoneRepeat
+
+            pure F(a: Integer): Boolean
+              verify "zero" { (0) == false }
+            {
+              return {{left}} == {{right}};
+            }
+            """)]);
+
+        var diagnostic = Assert.Single(analysis.Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.MismatchedScalarEquality);
+        Assert.Equal(
+            "`None` can compare only with an `Option` value. The other operand has type `Integer`.",
+            diagnostic.Message);
+    }
+
+    [Fact]
+    public void ListRepeatNone_StaysLegalAtAnOptionElementSlot()
+    {
+        var outcome = InvariantClassifier.ClassifySources([("Cell.trulic", """
+            module Probe.NoneRepeatControl
+
+            pure F(xs: List<Option<Integer>>): Boolean
+              verify "none" { ([None]) == true }
+            {
+              return List.Repeat(None, 1) == xs;
+            }
+            """)]);
+
+        Assert.Equal("clean", outcome.Render());
+    }
+
     /// <summary>The scalar rule the list join follows: an <c>Integer</c>
     /// constant and a <c>Decimal</c> constant do not compare.</summary>
     [Fact]

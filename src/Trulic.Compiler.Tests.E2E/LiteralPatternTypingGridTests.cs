@@ -344,12 +344,10 @@ public class LiteralPatternTypingGridTests
     }
 
     [Theory]
-    // #676's cells, asserted as they ARE rather than as they should be, so the
-    // day it is fixed this fails and points at the grid rows waiting for them.
-    [InlineData("Int32", "-2147483648", "CS0266")]
-    [InlineData("Int64", "-9223372036854775808", "CS0023")]
-    public void TheExactMinimumOfASignedWidth_IsInRangeAndStillMisEmitted(
-        string subjectType, string literal, string expectedRoslyn)
+    [InlineData("Int32", "-2147483648")]
+    [InlineData("Int64", "-9223372036854775808")]
+    public void TheExactMinimumOfASignedWidth_IsInRangeAndCompiles(
+        string subjectType, string literal)
     {
         var module = TrulicParser.Parse($$"""
             module Test.Grid
@@ -366,8 +364,7 @@ public class LiteralPatternTypingGridTests
             SemanticAnalyzer.Analyze([module]).Diagnostics,
             d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch);
 
-        // …and the emitted C# is broken for a reason that belongs to #676.
-        Assert.Equal([expectedRoslyn], RoslynErrors(module));
+        Assert.Empty(RoslynErrors(module));
     }
 
     /// <summary>

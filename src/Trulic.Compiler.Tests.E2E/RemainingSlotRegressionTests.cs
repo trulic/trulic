@@ -4,6 +4,11 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
+/// <summary>
+/// Runtime and diagnostic pins for the slot positions admitted by #1036.
+/// The position lists are hand-kept; another slot route must extend the
+/// corresponding theory before this class covers it.
+/// </summary>
 public sealed class RemainingSlotRegressionTests
 {
     [Theory]

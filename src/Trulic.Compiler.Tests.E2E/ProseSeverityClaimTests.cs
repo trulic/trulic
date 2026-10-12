@@ -291,7 +291,8 @@ public class ProseSeverityClaimTests
         // TRULIC2094's error severity. 106 and 107 are TRULIC2139's error
         // severity, stated in §4.3 and in the callee-`check` paragraph, and
         // 108 and 109 are TRULIC2140's and TRULIC2141's in §4.3 (#694).
-        Assert.Equal(109, harvest.Claims.Count());
+        // 110 is the branch-result and list-builder TRULIC2116 claim in §6.1.
+        Assert.Equal(110, harvest.Claims.Count());
         Assert.Equal(10, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 

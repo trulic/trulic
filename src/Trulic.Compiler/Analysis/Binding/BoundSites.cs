@@ -119,6 +119,7 @@ internal static class BoundSites
     {
         var results = expression switch
         {
+            IfExpr conditional => new[] { conditional.ThenBranch, conditional.ElseBranch }.ToList(),
             MatchExpr match => match.Arms.Select(arm => arm.Body).ToList(),
             TableExpr table => table.Rows.Select(row => row.Result).ToList(),
             _ => [],

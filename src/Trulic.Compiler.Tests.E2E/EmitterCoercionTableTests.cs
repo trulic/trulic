@@ -87,7 +87,7 @@ public class EmitterCoercionTableTests
                   return Some(Other.Nix);
                 }
                 """,
-            ExpectedRoslynId: "CS0029"),
+            ExpectedRoslynId: "CS1503"),
     ];
 
     private const string Preamble = """

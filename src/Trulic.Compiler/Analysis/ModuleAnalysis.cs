@@ -1624,33 +1624,26 @@ internal sealed class ModuleAnalysis
         var parts = written.Name.Split('.');
         if (LocalConstructVariant(parts) is { } variant)
             return variant.Fields;
-        return ConstructType(written) is { } bound
-            ? DeclarationOf(bound)?.Declaration switch
-            {
-                ShapeDecl shape => shape.Fields,
-                EntityDecl entity => entity.Fields,
-                _ => null,
-            }
-            : null;
+        if (ConstructType(written) is not { } bound)
+            return null;
+        var fields = DeclarationOf(bound)?.Declaration switch
+        {
+            ShapeDecl shape => shape.Fields,
+            EntityDecl entity => entity.Fields,
+            _ => null,
+        };
+        return fields?.Select(field => MemberTypeOf(bound, field.Name) is { } member
+            ? field with { Type = member.Type }
+            : field).ToList();
     }
 
     private UnionVariant? LocalConstructVariant(string[] parts)
     {
         if (parts.Length != 2)
             return null;
-        var variants = _module.Declarations.FirstOrDefault(declaration => declaration switch
-        {
-            UnionDecl union => string.Equals(union.Name, parts[0], StringComparison.Ordinal),
-            ErrorDecl error => string.Equals(error.Name, parts[0], StringComparison.Ordinal),
-            _ => false,
-        }) switch
-        {
-            UnionDecl union => union.Variants,
-            ErrorDecl error => error.Variants,
-            _ => null,
-        };
-        return variants?.FirstOrDefault(variant =>
-            string.Equals(variant.Name, parts[1], StringComparison.Ordinal));
+        return VariantDomains.BuildIndex([_module])
+            .DomainOf(parts[0])?
+            .Variant(parts[1]);
     }
 
     public BoundTypeDeclaration? DeclarationOf(BoundType type)

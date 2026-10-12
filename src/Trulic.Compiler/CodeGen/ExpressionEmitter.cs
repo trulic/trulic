@@ -375,6 +375,17 @@ public static partial class ExpressionEmitter
         IReadOnlyDictionary<Analysis.TemporalMembers.Site, string>? shapesBySite) =>
         _temporalMembers = shapesBySite;
 
+    internal static void AddTemporalMemberShapes(
+        IReadOnlyDictionary<Analysis.TemporalMembers.Site, Analysis.TemporalMembers.Member> members)
+    {
+        var merged = _temporalMembers is null
+            ? new Dictionary<Analysis.TemporalMembers.Site, string>()
+            : _temporalMembers.ToDictionary(pair => pair.Key, pair => pair.Value);
+        foreach (var pair in members)
+            merged[pair.Key] = pair.Value.Shape;
+        _temporalMembers = merged;
+    }
+
     /// <summary>
     /// The error union each REJECTING time member at a site produces (#797).
     /// Its shape lowers to a <c>Result&lt;T, E&gt;</c>, so the statement
@@ -434,6 +445,17 @@ public static partial class ExpressionEmitter
     {
         _typeAnalysis = analysis;
         _expressionTypes = types;
+    }
+
+    internal static void AddExpressionTypes(
+        IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType> types)
+    {
+        var merged = _expressionTypes is null
+            ? new Dictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>()
+            : _expressionTypes.ToDictionary(pair => pair.Key, pair => pair.Value);
+        foreach (var pair in types)
+            merged[pair.Key] = pair.Value;
+        _expressionTypes = merged;
     }
 
     [System.ThreadStatic]
@@ -4745,15 +4767,9 @@ public static partial class ExpressionEmitter
         // variant — `Rect { … }` builds `shape Rect` even when a `union Shape`
         // declares a `Rect` variant; qualify (`Shape.Rect { … }`) for the variant.
         var resolvedConstruct = _typeAnalysis?.ConstructType(ctor.Type);
-        var constructDeclaration = resolvedConstruct is null
+        var resolvedFields = resolvedConstruct is null
             ? null
-            : _typeAnalysis?.DeclarationOf(resolvedConstruct);
-        var resolvedFields = constructDeclaration?.Declaration switch
-        {
-            ShapeDecl shape => shape.Fields,
-            EntityDecl entity => entity.Fields,
-            _ => null,
-        };
+            : _typeAnalysis?.ConstructFields(ctor.Type);
         var isKnownShapeOrEntity = resolvedFields is not null
             || (_constructFieldTypes?.ContainsKey(ctor.Type.Name) ?? false);
         if (!isKnownShapeOrEntity && ResolveVariantFactory(ctor.Type.Name) is { } vf)

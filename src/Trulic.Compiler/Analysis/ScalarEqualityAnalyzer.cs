@@ -188,12 +188,14 @@ public static class ScalarEqualityAnalyzer
 
         var left = TypeOf(node.Left);
         var right = TypeOf(node.Right);
-        if (left is not null && NoneOutsideOption(node.Right, left, analysis) is { } leftNone)
+        if (left is not null && NoneOutsideOption(
+                node.Right, left, scope, site.Types, site.BoundTypes, site.Binders, analysis) is { } leftNone)
         {
             AddNone(leftNone);
             return;
         }
-        if (right is not null && NoneOutsideOption(node.Left, right, analysis) is { } rightNone)
+        if (right is not null && NoneOutsideOption(
+                node.Left, right, scope, site.Types, site.BoundTypes, site.Binders, analysis) is { } rightNone)
         {
             AddNone(rightNone);
             return;
@@ -303,7 +305,14 @@ public static class ScalarEqualityAnalyzer
         };
     }
 
-    private static string? NoneOutsideOption(AstNode value, BoundType target, ModuleAnalysis analysis)
+    private static string? NoneOutsideOption(
+        AstNode value,
+        BoundType target,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ISet<string>? binders,
+        ModuleAnalysis analysis)
     {
         value = value is ExprStatement statement ? statement.Expression : value;
         if (analysis.ResolveBaseType(target)?.Base is not { } resolved)
@@ -319,7 +328,7 @@ public static class ScalarEqualityAnalyzer
                 TypeArguments: [var payload],
             })
         {
-            return NoneOutsideOption(some.Value, payload, analysis);
+            return NoneOutsideOption(some.Value, payload, scope, types, boundTypes, binders, analysis);
         }
         if (value is ListExpr list
             && resolved is
@@ -329,8 +338,34 @@ public static class ScalarEqualityAnalyzer
             })
         {
             foreach (var item in list.Elements)
-                if (NoneOutsideOption(item, element, analysis) is { } mismatch)
+                if (NoneOutsideOption(item, element, scope, types, boundTypes, binders, analysis) is { } mismatch)
                     return mismatch;
+        }
+        if (value is CallExpr
+            {
+                Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] },
+                Arguments: [var repeated, _],
+            }
+            && resolved is
+            {
+                Identity: BoundTypeIdentity.BuiltIn { Name: "List" },
+                TypeArguments: [var repeatedElement],
+            })
+        {
+            return NoneOutsideOption(
+                repeated, repeatedElement, scope, types, boundTypes, binders, analysis);
+        }
+        if (value is IfExpr or MatchExpr or TableExpr)
+        {
+            foreach (var branch in BoundSites.BranchResults(value, scope, types, analysis))
+            {
+                if (NoneOutsideOption(
+                        branch.Node, target, branch.Scope, branch.Types, branch.BoundTypes,
+                        branch.Binders, analysis) is { } mismatch)
+                {
+                    return mismatch;
+                }
+            }
         }
         return null;
     }

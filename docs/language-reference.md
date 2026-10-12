@@ -2565,8 +2565,9 @@ operand.
   the others. Two numbers join only when their types are the same, as for
   scalars (`1 == 1.5` is `TRULIC2116`). Two lists of constants whose element
   types do not join, as in `[1] == [Some(1)]` or `[1] == [1.5]`, are
-  `TRULIC2116`. `None` can compare only at an `Option` position, so
-  `[0] == [None]`, `[a] == [None]`, and `a == None` are `TRULIC2116` too.
+  `TRULIC2116`. `None` can compare only at an `Option` position, including
+  inside a branch result or a list builder. Thus `[0] == [None]`,
+  `List.Repeat(None, 1) == [0]`, and `a == None` are `TRULIC2116` too.
 - **Alias values.** `x == A(v)` over an `x` of the alias `A` compares two
   values of `A`, at the top level and inside a callback such as
   `o.count(x => x == Mode(Status.Draft))`.
