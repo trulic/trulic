@@ -1633,6 +1633,10 @@ internal static class UfcsRewriter
                     : legacySubject
                         ? ResolveVariantDomain(subjectType, subjectAlias)
                         : null;
+                // A call into another module returns a union that module
+                // declares, and a selective import may hide it here: read it
+                // where the callee was written, as a `let` of the call is.
+                domain ??= CalleeResultDomain(subject, scope, functionsByName);
                 // A rejecting call is the handling form: its arms name the
                 // kinds of the error union and a binding arm takes the value.
                 var handling = HandlingFormOfSubject(subject, scope, functionsByName, out var handledErrors);
@@ -2383,6 +2387,28 @@ internal static class UfcsRewriter
         errors = SubjectDomainOf(VariantDomains.BuiltInErrorDomains.FirstOrDefault(d =>
             string.Equals(d.Name, conversion.Errors.Name, StringComparison.Ordinal)));
         return conversion;
+    }
+
+    /// <summary>
+    /// The union a call into another module returns, read in the module that
+    /// declares the callee, or null. A selective import that names only the
+    /// callee hides the union from this module's own index, so the subject's
+    /// arms would stay unqualified and reach the host compiler as names it
+    /// cannot resolve.
+    /// </summary>
+    private static VariantSubjectDomain? CalleeResultDomain(
+        AstNode subject,
+        IReadOnlyDictionary<string, TypeRef> scope,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName)
+    {
+        if (subject is not CallExpr call
+            || CalledFunction(call, scope, functionsByName) is not { } callee
+            || callee.ReturnType is not { TypeArgs.Count: 0 } returned
+            || _calleeOwners is null || !_calleeOwners.TryGetValue(callee, out var owner)
+            || string.Equals(owner, _rewrittenModuleName, StringComparison.Ordinal)
+            || _moduleLookup is null || !_moduleLookup.TryGetValue(owner, out var ownerModule))
+            return null;
+        return LookupDomain(ownerModule, returned.Name);
     }
 
     private static VariantSubjectDomain? SubjectDomainOf(VariantDomain? domain) =>
@@ -4213,10 +4239,12 @@ internal static class UfcsRewriter
     /// C# is the refusal where the subject does not type.
     /// </para>
     /// <para>
-    /// Over the handling form the qualifier only has to reach the module that
-    /// declares the callee's error union, through any import of it
-    /// (<see cref="ModuleAnalysis.HandlingQualifierNames"/>): analysis judges
-    /// the arm against that union, so the emitted pattern names it too. Only on
+    /// On the C# emission path the qualifier only has to reach the module that
+    /// declares the subject's union, through any import of it
+    /// (<see cref="ModuleAnalysis.HandlingQualifierNames"/>): over the handling
+    /// form, and over a call whose result union a selective import leaves out,
+    /// analysis judges the arm against that union, so the emitted pattern names
+    /// it too. Only on
     /// the C# emission path, where the owner is emitted with its namespace: the
     /// analysis pass keeps the spelling, because a bare re-rooted owner would
     /// bind to a same-named union of this module.
@@ -4224,7 +4252,7 @@ internal static class UfcsRewriter
     /// </summary>
     private static bool QualifierNamesOwner(AstNode pattern, VariantSubjectDomain domain) =>
         _moduleAnalysis is not null
-        && (domain.Handling && _csharpEmissionPath
+        && (_csharpEmissionPath
             ? _moduleAnalysis.HandlingQualifierNames(pattern, domain.UnionName, domain.DeclaringModule)
             : _moduleAnalysis.PatternQualifierNames(pattern, domain.UnionName, domain.DeclaringModule));
 
