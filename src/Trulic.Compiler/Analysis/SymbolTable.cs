@@ -144,7 +144,14 @@ public sealed class SymbolTable
     /// go wrong.
     /// </para>
     /// </summary>
-    public IReadOnlyCollection<string> ContestedTypeNames => _contestedTypeNames;
+    public IReadOnlyCollection<string> ContestedTypeNames =>
+        _ambiguousQualifiedOnlyTypes.Count == 0
+            ? _contestedTypeNames
+            // A spelling two imports leave out is contested only while no
+            // import lists it: a listed type wins it (ResolveType reads _types first).
+            : new HashSet<string>(
+                _contestedTypeNames.Concat(_ambiguousQualifiedOnlyTypes.Where(name => !_types.ContainsKey(name))),
+                StringComparer.Ordinal);
 
     /// <summary>Every FUNCTION name a second declaration tried to bind here and
     /// could not. See <see cref="ContestedTypeNames"/>; the two namespaces are
@@ -271,7 +278,6 @@ public sealed class SymbolTable
                 {
                     _qualifiedOnlyTypes.Remove(qualifiedName);
                     _ambiguousQualifiedOnlyTypes.Add(qualifiedName);
-                    _contestedTypeNames.Add(qualifiedName);
                 }
             }
         }

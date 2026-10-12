@@ -320,6 +320,44 @@ public class ImportBindingsAgreementTests
         Assert.Equal(expected, table.ResolveType("Shared.Holder")?.ModuleName);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AThirdImportThatListsTheType_WinsOverTwoThatLeaveItOut(bool listedFirst)
+    {
+        // Two imports under `Shared` leave `Holder` out and a third lists it.
+        // The listed one wins the spelling in the registry and the table, and
+        // the table does not report the spelling as contested.
+        const string qeShared = """
+            module Qe.Shared
+            shape Holder {
+              Z: Integer
+            }
+            """;
+        var listed = "import Qe.Shared { Holder }";
+        var hidden = "import Qc.Shared { Status }\nimport Qd.Shared { Thing }";
+        var (table, bindings, _) = Build(QcShared, QdSharedWithHolder, qeShared, $$"""
+            module P.C
+            {{(listedFirst ? listed + "\n" + hidden : hidden + "\n" + listed)}}
+            """);
+
+        Assert.Equal("Qe.Shared", bindings.Bind("Shared", "Holder"));
+        Assert.Equal("Qe.Shared", table.ResolveType("Shared.Holder")?.ModuleName);
+        Assert.DoesNotContain("Shared.Holder", table.ContestedTypeNames);
+    }
+
+    [Fact]
+    public void TwoImportsThatLeaveATypeOut_ContestItsQualifiedSpelling()
+    {
+        var (table, _, _) = Build(QcShared, QdSharedWithHolder, """
+            module P.C
+            import Qc.Shared { Status }
+            import Qd.Shared { Thing }
+            """);
+
+        Assert.Contains("Shared.Holder", table.ContestedTypeNames);
+    }
+
     [Fact]
     public void UnimportedModulePath_BindsNothing()
     {

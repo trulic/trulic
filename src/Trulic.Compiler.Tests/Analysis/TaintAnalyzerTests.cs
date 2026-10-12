@@ -3551,4 +3551,12 @@ public class TaintAnalyzerTests
     [InlineData("Test.Cards.Mark.Spot(w) => w")]
     public void APayloadOfAnUnimportedUnion_TakesItsDeclaredFieldTag(string arm) =>
         Assert.Single(Leaks($"return match Place(n) {{\n    {arm}\n  }};", "@PII"));
+
+    // A field of a shape the import list leaves out takes its declared tag:
+    // `Card.Number` is @PII in Test.Cards, untagged in this module's Card.
+    [Theory]
+    [InlineData("return match Find(n) {\n    Absent => \"none\"\n    c => c.Number\n  };")]
+    [InlineData("return match C.Find(n) {\n    Absent => \"none\"\n    c => c.Number\n  };")]
+    public void AFieldOfAnUnimportedShape_TakesItsDeclaredFieldTag(string body) =>
+        Assert.Single(Leaks(body, "@PII"));
 }
