@@ -1597,4 +1597,34 @@ public class UndefinedReferenceAnalyzerTests
         Assert.Equal(DiagnosticSeverity.Error, duplicate.Severity);
         Assert.Equal("Shape 'Holder' declares duplicate field 'V'", duplicate.Message);
     }
+
+    // The direct entry point reads the tree as written, which carries no
+    // handling form (language reference §4.2). It learns the forms from the
+    // rewrite, so the success binding of one is not an undefined name.
+    [Fact]
+    public void HandlingForm_SuccessBinding_IsNotUndefined_AtTheDirectEntryPoint()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+
+            error MathError {
+              DivideByZero
+            }
+
+            pure Predecessor(n: Integer): Integer
+              rejects MathError
+              check n != 0 rejects MathError.DivideByZero
+            {
+              return n - 1;
+            }
+
+            pure PredecessorOr(n: Integer): Integer {
+              return match Predecessor(n) {
+                DivideByZero => -1
+                previous => previous
+              };
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
 }

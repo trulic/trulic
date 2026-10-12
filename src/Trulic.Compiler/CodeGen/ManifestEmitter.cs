@@ -1800,7 +1800,7 @@ public static class ManifestEmitter
                     Arms = match.Arms.Select(arm =>
                     {
                         var armCtx = ShadowBindings(
-                            ctx, Analysis.Binding.ExpressionTypes.ArmBoundNames(arm.Pattern));
+                            ctx, Analysis.Binding.ExpressionTypes.ArmBoundNames(match, arm));
                         return arm with
                         {
                             Guard = arm.Guard is null ? null : RootSubjectMembers(arm.Guard, armCtx),
@@ -1821,7 +1821,7 @@ public static class ManifestEmitter
                     Rows = table.Rows.Select(row =>
                     {
                         var rowCtx = ShadowBindings(ctx, row.Patterns
-                            .SelectMany(Analysis.Binding.ExpressionTypes.ArmBoundNames));
+                            .SelectMany(pattern => Analysis.Binding.ExpressionTypes.ArmBoundNames(pattern)));
                         return row with { Result = RootSubjectMembers(row.Result, rowCtx) };
                     }).ToList(),
                 };

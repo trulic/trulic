@@ -1449,7 +1449,7 @@
           "variants": [
             {
               "name": "UnencodedMatchExpression",
-              "docs": "A `match` FORM the expression encoder still declines. The encoder lowers\nthe arms to a chain of conditional terms, so a wildcard, a literal, a\nvariant and a variant with payload bindings all encode. What remains is a\nnested pattern, a payload slot that is itself a pattern, a block-bodied\narm, arms naming two unions, arms that do not close the subject's domain,\nand a union whose effective variant list the binder cannot pin. Closing\none means a recogniser over the payload's own sort, or a lowering of a\nstatement body to a value."
+              "docs": "A `match` FORM the expression encoder still declines. The encoder lowers\nthe arms to a chain of conditional terms, so a wildcard, a literal, a\nvariant and a variant with payload bindings all encode. What remains is a\nnested pattern, a payload slot that is itself a pattern, a block-bodied\narm, arms naming two unions, arms that do not close the subject's domain,\na match over a rejecting call, and a union whose effective variant list\nthe binder cannot pin. Closing one means a recogniser over the payload's\nown sort, or a lowering of a statement body to a value."
             },
             {
               "name": "UnencodedExpressionForm",

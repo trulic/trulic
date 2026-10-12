@@ -1321,8 +1321,25 @@ public static class NumericNarrowingAnalyzer
             switch (site.Node)
             {
                 case MatchExpr match:
+                    // Over the handling form (§4.2) a kind arm's payload slots
+                    // are the error union's, read in the module that declares
+                    // it; a value arm's are the success value's.
+                    var handling = RejectionSites.HandlingOf(match);
                     foreach (var arm in match.Arms)
+                    {
+                        if (handling is not null
+                            && !ExpressionTypes.IsWildcard(arm.Pattern)
+                            && !RejectionSites.IsValueArm(handling, arm.Pattern))
+                        {
+                            if (ctx.ModuleLookup is { } lookup
+                                && RejectionSites.ErrorDomainOf(handling, lookup) is { } errors)
+                                CheckPatternSlots(
+                                    arm.Pattern, DeclaredTypeSubjects.OfUnion(errors),
+                                    ContextOfDeclaringModule(errors, ctx));
+                            continue;
+                        }
                         CheckPatternSlots(arm.Pattern, match.Subject, site.Scope, ctx);
+                    }
                     break;
 
                 case TableExpr table:
@@ -1354,7 +1371,42 @@ public static class NumericNarrowingAnalyzer
         var resolver = new DeclaredTypeSubjects(ctx.Symbols, ctx.ModuleLookup, ctx.ConsumingModule);
         if (resolver.Resolve(subjectType) is not { } subjectSubject)
             return;
+        CheckPatternSlots(pattern, subjectSubject, ctx);
+    }
 
+    /// <summary>
+    /// The context a union's payload slots are read in: the module that
+    /// declares it, where its payload type names were written. A consumer may
+    /// not import the union at all, as over the handling form's error union
+    /// (§4.2). Diagnostics go to the consumer's sink.
+    /// </summary>
+    private static Context ContextOfDeclaringModule(VariantDomain union, Context ctx)
+    {
+        if (ctx.ModuleLookup is not { } lookup
+            || union.DeclaringModule is not { } owner
+            || string.Equals(owner, ctx.ConsumingModule, System.StringComparison.Ordinal)
+            || !lookup.TryGetValue(owner, out var declaring))
+            return ctx;
+        var symbols = new SymbolTable(declaring.Name);
+        symbols.Register(declaring);
+        return new Context(
+            symbols,
+            ModuleAnalysis.Build(declaring, lookup.Values.ToList()),
+            lookup,
+            declaring.Name,
+            ctx.NotCalls,
+            ctx.InitOwners,
+            ctx.Diagnostics)
+        {
+            Surface = ctx.Surface,
+        };
+    }
+
+    private static void CheckPatternSlots(AstNode pattern, DeclaredTypeSubject subjectSubject, Context ctx)
+    {
+        if (ctx.Analysis is null)
+            return;
+        var resolver = new DeclaredTypeSubjects(ctx.Symbols, ctx.ModuleLookup, ctx.ConsumingModule);
         var slots = new List<PatternSlots<DeclaredTypeSubject>.Slot>();
         PatternSlots<DeclaredTypeSubject>.Collect(
             pattern,

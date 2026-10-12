@@ -857,6 +857,32 @@ public partial class ValueSlotTypingE2ETests
 
     // ------------------------------- a list at a list slot (#1035, #1075)
 
+    /// <summary>An <c>add</c> onto a value whose results are list builders, an
+    /// <c>if</c> or <c>match</c> of list literals, builds the slot's list as
+    /// an <c>add</c> onto a bare literal does: the analyzer and the emitter
+    /// ask the same result flow, so the chain runs at a <c>List&lt;Int32&gt;</c>.</summary>
+    [Fact]
+    public void AnAddOntoABranchingListBuilder_TakesTheSlotsElement() =>
+        AssertRowsPass("""
+            module Test.AddChain
+            pure Pick(c: Boolean): List<Int32>
+              verify "then" { (true) == [1, 3] }
+              verify "else" { (false) == [2, 3] }
+            {
+              return (if (c) { [1] } else { [2] }).add(3);
+            }
+            pure Arm(n: Integer): List<Int32>
+              verify "one" { (1) == [1, 3] }
+              verify "other" { (5) == [2, 3] }
+            {
+              return (match n {
+                1 => [1]
+                _ => [2]
+              }).add(3);
+            }
+            """);
+
+
     /// <summary>A constant <c>map</c> callback no slot reaches takes the
     /// binder's <c>Integer</c> element, so the binding returned at a
     /// <c>List&lt;Integer&gt;</c> runs; it was CS0029 (a

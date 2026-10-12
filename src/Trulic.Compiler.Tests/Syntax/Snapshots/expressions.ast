@@ -493,6 +493,7 @@ ModuleDecl @1:1-70:3
                       Kind: Integer
                       RawValue: "1"
               SubjectIsBoolean: false
+              Handling: <null>
           [3] LetStatement @60:3-64:4
             Name: "grid"
             TypeAnnotation: <null>

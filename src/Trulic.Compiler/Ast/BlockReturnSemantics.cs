@@ -50,13 +50,18 @@ public static class BlockReturnSemantics
             or ReturnStatement or RejectStatement or IfStatement or LetStatement or EmitStatement);
 
     /// <summary>One expression a block RETURNS, with the path crossed to reach
-    /// it: the match arms whose bodies were descended through (their payload
-    /// binders rebind names) and the <c>let</c> names of the blocks crossed.
-    /// Consumers that resolve names must treat the crossed names as rebound.</summary>
+    /// it: the match arms whose bodies were descended through, each with its
+    /// match (their binders rebind names, and over the handling form a bare
+    /// binding is the match's to decide), and the <c>let</c> names of the
+    /// blocks crossed. Consumers that resolve names must treat the crossed
+    /// names as rebound.</summary>
     public readonly record struct ReturnedExpression(
         AstNode Expr,
-        IReadOnlyList<MatchArm> ArmsCrossed,
+        IReadOnlyList<CrossedArm> ArmsCrossed,
         IReadOnlyList<string> LetsCrossed);
+
+    /// <summary>A match arm a returned expression sits under, with its match.</summary>
+    public readonly record struct CrossedArm(MatchExpr Match, MatchArm Arm);
 
     /// <summary>
     /// Every EXPRESSION this block returns — the full enumeration behind
@@ -93,7 +98,7 @@ public static class BlockReturnSemantics
     }
 
     private static void CollectFromBlock(
-        Block block, List<MatchArm> arms, List<string> lets, List<ReturnedExpression> results)
+        Block block, List<CrossedArm> arms, List<string> lets, List<ReturnedExpression> results)
     {
         var letCountBefore = lets.Count;
         foreach (var statement in block.Statements)
@@ -128,11 +133,11 @@ public static class BlockReturnSemantics
     }
 
     private static void CollectFromStatementMatch(
-        MatchExpr match, List<MatchArm> arms, List<string> lets, List<ReturnedExpression> results)
+        MatchExpr match, List<CrossedArm> arms, List<string> lets, List<ReturnedExpression> results)
     {
         foreach (var arm in match.Arms)
         {
-            arms.Add(arm);
+            arms.Add(new CrossedArm(match, arm));
             switch (arm.Body)
             {
                 case Block armBlock:

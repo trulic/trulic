@@ -168,6 +168,11 @@ internal sealed class DeclaredTypeSubjects(
                 ? TerminalKind.Aggregate
                 : TerminalKind.Other;
 
+    /// <summary>The subject a pattern over a union already in hand is
+    /// checked against: the handling form's error union (§4.2), read in the
+    /// module that declares it.</summary>
+    public static DeclaredTypeSubject OfUnion(VariantDomain domain) => Union(domain);
+
     private static DeclaredTypeSubject Union(VariantDomain domain) =>
         new(new PatternSubjectIdentity(
             HasVariants: true,

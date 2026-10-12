@@ -3274,4 +3274,168 @@ public class TaintAnalyzerTests
 
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagBlockingViolation);
     }
+
+    // A match over a rejecting call is the handling form (language reference
+    // §4.2), read off the rewritten program, so these run the whole analyzer.
+    // The success binding takes the subject's tags, and a kind's payload
+    // binding takes its field's tags from the error union.
+    private const string HandlingFormTaint = """
+        module Test.Taint
+
+        tag PII propagates
+        tag Public
+
+        error Fault {
+          Gone(@PII Why: String)
+        }
+
+        pure Keep(secret: @PII String): @PII String
+          rejects Fault
+          check secret.length > 0 rejects Fault.Gone(secret)
+        {
+          return secret;
+        }
+
+        pure Count(n: Integer): Integer
+          rejects Fault
+          check n > 0 rejects Fault.Gone("none")
+        {
+          return n;
+        }
+
+        error Miss {
+          Absent(Why: String)
+        }
+
+        pure Mask(n: Integer): @PII String
+          rejects Miss
+          check n > 0 rejects Miss.Absent("none")
+        {
+          return "masked";
+        }
+
+        pure Probe(input: String): Integer
+          rejects Miss
+          check input.length > 0 rejects Miss.Absent(input)
+        {
+          return 1;
+        }
+        """;
+
+    private static List<Diagnostic> Declassifications(string host) =>
+        SemanticAnalyzer.Analyze([TrulicParser.Parse(HandlingFormTaint + "\n\n" + host)]).Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.TagDeclassificationViolation)
+            .ToList();
+
+    [Fact]
+    public void HandlingForm_SuccessBinding_KeepsTheSubjectsTags()
+    {
+        var diags = Declassifications("""
+            pure Leak(secret: @PII String, fallback: @Public String): @Public String
+            {
+              return match Keep(secret) {
+                Gone(_) => fallback
+                value => value
+              };
+            }
+            """);
+        Assert.Single(diags);
+    }
+
+    [Theory]
+    [InlineData("Gone(why) => why")]
+    [InlineData("Gone { Why: why } => why")]
+    public void HandlingForm_KindPayloadBinding_TakesTheFieldsTags(string arm)
+    {
+        var diags = Declassifications($$"""
+            pure Leak(n: Integer): @Public String
+            {
+              return match Count(n) {
+                {{arm}}
+                _ => "counted"
+              };
+            }
+            """);
+        Assert.Single(diags);
+    }
+
+    [Fact]
+    public void HandlingForm_AnUntaggedSuccessBinding_IsNotADeclassification()
+    {
+        var diags = Declassifications("""
+            pure Shown(n: Integer): @Public Integer
+            {
+              return match Count(n) {
+                Gone(_) => 0
+                value => value
+              };
+            }
+            """);
+        Assert.Empty(diags);
+    }
+
+    // The kind's payload is read in the error union the callee declares, in
+    // its module: the consumer imports only the callee, and in the second
+    // cell declares an untagged union of the same name.
+    [Theory]
+    [InlineData("", "Gone(why) => why")]
+    [InlineData("error Fault {\n  Gone(Why: String)\n}\n", "Test.Taint.Fault.Gone(why) => why")]
+    public void HandlingForm_KindPayloadBinding_TakesTheFieldsTags_OverAnUnimportedErrorUnion(
+        string local, string arm)
+    {
+        var consumer = $$"""
+            module Test.App
+
+            import Test.Taint { Count, Public }
+
+            {{local}}
+            pure Leak(n: Integer): @Public String
+            {
+              return match Count(n) {
+                {{arm}}
+                _ => "counted"
+              };
+            }
+            """;
+        var diags = SemanticAnalyzer.Analyze([TrulicParser.Parse(HandlingFormTaint), TrulicParser.Parse(consumer)])
+            .Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.TagDeclassificationViolation)
+            .ToList();
+        Assert.Single(diags);
+    }
+
+    // The callee's output summary describes its success value. An untagged
+    // payload field does not take a tagged success value's tags.
+    [Theory]
+    [InlineData("Absent(why) => why")]
+    [InlineData("Absent { Why: why } => why")]
+    public void HandlingForm_KindPayloadBinding_DoesNotTakeTheSuccessTags(string arm)
+    {
+        var diags = Declassifications($$"""
+            pure Shown(n: Integer): @Public String
+            {
+              return match Mask(n) {
+                {{arm}}
+                _ => "masked"
+              };
+            }
+            """);
+        Assert.Empty(diags);
+    }
+
+    // A payload can carry the call's inputs, so it takes the arguments' tags.
+    [Fact]
+    public void HandlingForm_KindPayloadBinding_TakesTheArgumentsTags()
+    {
+        var diags = Declassifications("""
+            pure Leak(secret: @PII String): @Public String
+            {
+              return match Probe(secret) {
+                Absent(why) => why
+                _ => "probed"
+              };
+            }
+            """);
+        Assert.Single(diags);
+    }
 }

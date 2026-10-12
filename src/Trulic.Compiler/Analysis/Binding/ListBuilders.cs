@@ -23,15 +23,17 @@ internal static class ListBuilders
         node is CallExpr { Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] }, Arguments.Count: 2 };
 
     /// <summary>The receiver and the item of <c>builder.add(item)</c> whose
-    /// receiver builds a list itself, so the added item takes the slot's
-    /// element as the receiver's elements do; else null.</summary>
+    /// receiver builds a list on some result path (<see cref="Leaves"/>, so
+    /// an <c>if</c> or <c>match</c> of list literals counts, as it does for
+    /// the emitter), so the added item takes the slot's element as the
+    /// receiver's elements do; else null.</summary>
     public static (AstNode Receiver, AstNode Item)? AddedTo(AstNode node) =>
         node is CallExpr
         {
             Target: MemberAccessExpr { Object: var receiver, MemberName: "add" },
             Arguments: [var item],
         }
-        && Builds(receiver is ExprStatement { Expression: var inner } ? inner : receiver)
+        && Leaves(receiver).Any()
             ? (receiver, item)
             : null;
 

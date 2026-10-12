@@ -942,4 +942,159 @@ public class TraitConformanceIssue397Tests
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitNotSatisfied);
         Assert.Single(diagnostics);
     }
+
+    // A match over a rejecting call is the handling form (language reference
+    // §4.2): a bare binding takes the success value and a kind's payload
+    // binding takes its field. Each is typed as the non-handling arms are, so
+    // a trait-typed one still refuses `==`.
+    private const string HandlingFormLibrary = """
+        module Test.Eq
+        trait Auditable {
+          Recorded: Integer
+        }
+        error Fault {
+          Bad(Value: Auditable)
+        }
+        pure Keep(a: Auditable): Auditable
+          rejects Fault
+          check a.Recorded > 0 rejects Fault.Bad(a)
+        {
+          return a;
+        }
+        pure Count(a: Auditable): Integer
+          rejects Fault
+          check a.Recorded > 0 rejects Fault.Bad(a)
+        {
+          return a.Recorded;
+        }
+        """;
+
+    [Fact]
+    public void EqualityOnTraitTypedSuccessBinding_OverTheHandlingForm_ProducesTRULIC2079()
+    {
+        var diagnostics = Analyze(HandlingFormLibrary + """
+
+            pure F(a: Auditable): Boolean {
+              return match Keep(a) {
+                Bad(_) => false
+                v => v == v
+              };
+            }
+            """);
+
+        var d = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+        Assert.Equal(23, d.Location.Line);
+    }
+
+    [Theory]
+    [InlineData("Bad(v) => v == v")]
+    [InlineData("Bad { Value: v } => v == v")]
+    [InlineData("Fault.Bad(v) => v == v")]
+    public void EqualityOnTraitTypedKindPayloadBinding_OverTheHandlingForm_ProducesTRULIC2079(string arm)
+    {
+        var diagnostics = Analyze(HandlingFormLibrary + $$"""
+
+            pure F(a: Auditable): Boolean {
+              return match Count(a) {
+                {{arm}}
+                n => n > 0
+              };
+            }
+            """);
+
+        var d = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+        Assert.Equal(22, d.Location.Line);
+    }
+
+    [Fact]
+    public void EqualityOnANonTraitSuccessBinding_OverTheHandlingForm_NotFlagged()
+    {
+        var diagnostics = Analyze(HandlingFormLibrary + """
+
+            pure F(a: Auditable): Boolean {
+              return match Count(a) {
+                Bad(_) => false
+                n => n == 3
+              };
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+
+    // The kind arms' error union is the one the callee declares, read in its
+    // module. The consumer below does not import it, and in the second cell
+    // declares a union of the same name whose `Bad` carries an Integer.
+    [Theory]
+    [InlineData("", "Bad(v) => v == v", 8)]
+    [InlineData("error Fault {\n  Bad(Value: Integer)\n}\n", "Test.Eq.Fault.Bad(v) => v == v", 11)]
+    public void EqualityOnTraitTypedKindPayloadBinding_OverAnUnimportedErrorUnion_ProducesTRULIC2079(
+        string local, string arm, int line)
+    {
+        var consumer = $$"""
+            module Test.App
+
+            import Test.Eq { Count, Auditable }
+
+            {{local}}
+            pure F(a: Auditable): Boolean {
+              return match Count(a) {
+                {{arm}}
+                n => n > 0
+              };
+            }
+            """;
+        var diagnostics = SemanticAnalyzer.Analyze(
+            [TrulicParser.Parse(HandlingFormLibrary), TrulicParser.Parse(consumer)]).Diagnostics;
+
+        var d = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+        Assert.Equal(line, d.Location.Line);
+    }
+
+    // The success binding takes the callee's success type as it is bound in
+    // the callee's module: a consumer that does not import the trait, or
+    // declares a shape of the same name, still compares a trait.
+    private const string TraitReturningLibrary = """
+        module Test.Found
+        trait Auditable {
+          Recorded: Integer
+        }
+        shape Log : Auditable {
+          Recorded: Integer
+        }
+        error Fault {
+          Bad
+        }
+        pure Find(n: Integer): Auditable
+          rejects Fault
+          check n > 0 rejects Fault.Bad
+        {
+          return Log { Recorded: n };
+        }
+        """;
+
+    [Theory]
+    [InlineData("", 9)]
+    [InlineData("shape Auditable {\n  Recorded: Integer\n}\n", 12)]
+    public void EqualityOnATraitTypedSuccessBinding_OfAnUnimportedTrait_ProducesTRULIC2079(string local, int line)
+    {
+        var consumer = $$"""
+            module Test.App
+
+            import Test.Found { Find }
+
+            {{local}}
+            pure F(n: Integer): Boolean {
+              return match Find(n) {
+                Bad => false
+                v => v == v
+              };
+            }
+            """;
+        var diagnostics = SemanticAnalyzer.Analyze(
+            [TrulicParser.Parse(TraitReturningLibrary), TrulicParser.Parse(consumer)]).Diagnostics;
+
+        var d = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+        Assert.Equal(line, d.Location.Line);
+    }
 }

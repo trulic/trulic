@@ -1,2 +1,2 @@
-status: rejected TRULIC3004
+status: clean
 issue: #860

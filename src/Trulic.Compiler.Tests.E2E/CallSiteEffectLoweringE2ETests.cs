@@ -349,15 +349,15 @@ public class CallSiteEffectLoweringE2ETests
     }
 
     /// <summary>
-    /// A <c>match</c> whose subject both rejects and emits is the handling
-    /// form over <c>Result&lt;DomainOutcome&lt;T&gt;, E&gt;</c>: the hoist
-    /// leaves it alone, as it leaves a rejecting-only subject, and the
-    /// analyzer does not refuse it. No arm can name that value today
-    /// (#860 owns the handling form), so the cell is pinned at the host
-    /// compiler, in both directions.
+    /// A <c>match</c> whose subject both rejects and emits is not the handling
+    /// form (language reference §4.2), so its arms handle no rejection: the
+    /// subject is hoisted like any other call, its rejection propagates under
+    /// the caller's compatible contract, its intents join the caller's, and the
+    /// arms read the success value
+    /// (<c>probes/860-b-a-match-over-a-rejecting-and-emitting-call</c>).
     /// </summary>
     [Fact]
-    public void ABothEffectMatchSubject_IsTheHandlingForm_AndIsNotHoisted()
+    public void ABothEffectMatchSubject_IsNotTheHandlingForm_AndIsHoisted()
     {
         var module = TrulicParser.Parse($$"""
             module Cs.App
@@ -397,20 +397,69 @@ public class CallSiteEffectLoweringE2ETests
 
         var emitted = CodeGenPipeline.EmitProject([module], ["App.trulic"], config: null).ToList();
         var hostText = emitted.Single(e => e.SourceText.Contains(" Host(", StringComparison.Ordinal)).SourceText;
-        Assert.DoesNotContain("__trulic_r", hostText, StringComparison.Ordinal);
+        Assert.Contains("__trulic_r", hostText, StringComparison.Ordinal);
 
-        var compilation = CSharpCompilation.Create(
-            "BothEffectSubject_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-        var roslyn = compilation.GetDiagnostics()
-            .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
-            .Select(d => d.Id)
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(id => id, StringComparer.Ordinal)
-            .ToList();
-        Assert.Equal(["CS0029"], roslyn);
+        var assembly = Load([module], ["App.trulic"], "both-effect match subject");
+        var host = Function(assembly, "Cs.App", "AppFunctions", "Host");
+        var accepted = host.Invoke(null, [2L])!;
+        Assert.False((bool)Member(accepted, "IsError"));
+        var outcome = Member(accepted, "Value");
+        Assert.Equal(1L, Member(outcome, "Result"));
+        Assert.Single((IEnumerable<object>)Member(outcome, "Intents"));
+        Assert.True((bool)Member(host.Invoke(null, [-1L])!, "IsError"));
+    }
+
+    /// <summary>
+    /// The same subject in a conditional position: the call is not the
+    /// handling form, so it runs only on some paths and is TRULIC2139, at the
+    /// call, as any rejecting and emitting call in an <c>if</c> branch is.
+    /// </summary>
+    [Fact]
+    public void ABothEffectMatchSubject_InAnIfBranch_IsTRULIC2139()
+    {
+        const string source = $$"""
+            module Cs.App
+
+            {{Declarations}}
+
+            /// Pings, doubles, and refuses negatives.
+            pure Both(n: Integer): Integer
+              rejects E
+              verify "pings and doubles a non-negative number" {
+                (2) == 4 emits [Ping.Pinged { N: 2 }]
+                (-1) rejects E.Bad
+              }
+            {
+              emit Ping.Pinged { N: n };
+              return Risky(n);
+            }
+
+            /// The host.
+            pure Host(n: Integer, flag: Boolean): Integer
+              rejects E
+              verify "answers" {
+                (2, false) == 0
+              }
+            {
+              return if (flag) {
+                match Both(n) {
+                  4 => 1
+                  _ => 0
+                }
+              } else {
+                0
+              };
+            }
+            """;
+        var refusal = Assert.Single(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.EffectfulCallInConditionalPosition, refusal.Code);
+        Assert.Contains("'Both' (which rejects 'E' and emits)", refusal.Message, StringComparison.Ordinal);
+        var index = source.IndexOf("Both(n) {", StringComparison.Ordinal);
+        Assert.Equal(
+            new SourceLocation(1 + source.Take(index).Count(c => c == '\n'), index - source.LastIndexOf('\n', index)),
+            refusal.Location);
     }
 
     /// <summary>

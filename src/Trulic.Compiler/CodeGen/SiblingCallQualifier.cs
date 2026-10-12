@@ -433,7 +433,7 @@ internal static class SiblingCallQualifier
                     var arm = match.Arms[i];
                     // The pattern binds (never invokes) — it is not rewritten;
                     // its bindings shadow the guard and body.
-                    var armShadow = Extend(shadowed, ExpressionTypes.ArmBoundNames(arm.Pattern));
+                    var armShadow = Extend(shadowed, ExpressionTypes.ArmBoundNames(arm.Pattern, RejectionSites.HandlingOf(match)));
                     var guard = arm.Guard is null ? null : Rewrite(arm.Guard, ctx, armShadow);
                     var body = Rewrite(arm.Body, ctx, armShadow);
                     if (!ReferenceEquals(guard, arm.Guard) || !ReferenceEquals(body, arm.Body))

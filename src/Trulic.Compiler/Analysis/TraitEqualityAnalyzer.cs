@@ -22,7 +22,14 @@ public static class TraitEqualityAnalyzer
     private static readonly HashSet<string> EqualityOperators =
         new(System.StringComparer.Ordinal) { "==", "!=" };
 
-    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, SymbolTable table)
+    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, SymbolTable table) =>
+        Analyze(module, table, null);
+
+    /// <param name="analysis">The module's analysis, through which a handling
+    /// form's error union is read in the module that declares it. Without
+    /// one the union is resolved by name in <paramref name="table"/>.</param>
+    internal static IReadOnlyList<Diagnostic> Analyze(
+        ModuleDecl module, SymbolTable table, ModuleAnalysis? analysis)
     {
         if (module is null) throw new System.ArgumentNullException(nameof(module));
         if (table is null) throw new System.ArgumentNullException(nameof(table));
@@ -38,9 +45,9 @@ public static class TraitEqualityAnalyzer
                     foreach (var p in func.Params)
                         scope[p.Name] = p.Type.Name;
 
-                    WalkChecks(func.Checks, scope, table, diagnostics);
+                    WalkChecks(func.Checks, scope, table, diagnostics, analysis);
                     if (func.Body is not null)
-                        Walk(func.Body, scope, table, diagnostics);
+                        Walk(func.Body, scope, table, diagnostics, analysis);
 
                     CheckVerifyRowEquality(func, table, diagnostics);
                     break;
@@ -51,21 +58,21 @@ public static class TraitEqualityAnalyzer
                     {
                         ["value"] = alias.BaseType.Name,
                     };
-                    WalkChecks(alias.Checks, aliasScope, table, diagnostics);
+                    WalkChecks(alias.Checks, aliasScope, table, diagnostics, analysis);
                     CheckVerifyRowEquality(alias.BaseType.Name, alias.VerifyBlocks, table, diagnostics);
                     break;
                 case ShapeDecl shape:
                     var shapeScope = FieldScope(shape.Fields);
-                    WalkChecks(shape.Checks, shapeScope, table, diagnostics);
-                    WalkTransitions(shape.Transitions, shapeScope, table, diagnostics);
+                    WalkChecks(shape.Checks, shapeScope, table, diagnostics, analysis);
+                    WalkTransitions(shape.Transitions, shapeScope, table, diagnostics, analysis);
                     break;
                 case EntityDecl entity:
                     var entityScope = FieldScope(entity.Fields);
-                    WalkChecks(entity.Checks, entityScope, table, diagnostics);
-                    WalkTransitions(entity.Transitions, entityScope, table, diagnostics);
+                    WalkChecks(entity.Checks, entityScope, table, diagnostics, analysis);
+                    WalkTransitions(entity.Transitions, entityScope, table, diagnostics, analysis);
                     break;
                 case ProjectionDecl projection:
-                    WalkProjection(projection, table, diagnostics);
+                    WalkProjection(projection, table, diagnostics, analysis);
                     break;
             }
         }
@@ -91,12 +98,13 @@ public static class TraitEqualityAnalyzer
         IReadOnlyList<CheckClause> checks,
         Dictionary<string, string> scope,
         SymbolTable table,
-        List<Diagnostic> diagnostics)
+        List<Diagnostic> diagnostics,
+        ModuleAnalysis? analysis)
     {
         foreach (var check in checks)
         {
-            Walk(check.Condition, scope, table, diagnostics);
-            Walk(check.RejectsExpr, scope, table, diagnostics);
+            Walk(check.Condition, scope, table, diagnostics, analysis);
+            Walk(check.RejectsExpr, scope, table, diagnostics, analysis);
         }
     }
 
@@ -113,7 +121,8 @@ public static class TraitEqualityAnalyzer
         TransitionsBlock? transitions,
         Dictionary<string, string> fieldScope,
         SymbolTable table,
-        List<Diagnostic> diagnostics)
+        List<Diagnostic> diagnostics,
+        ModuleAnalysis? analysis)
     {
         if (transitions is null)
             return;
@@ -126,10 +135,10 @@ public static class TraitEqualityAnalyzer
 
             foreach (var arrow in entry.Arrows)
             {
-                WalkChecks(arrow.Checks, scope, table, diagnostics);
-                Walk(arrow.TargetVariant, scope, table, diagnostics);
+                WalkChecks(arrow.Checks, scope, table, diagnostics, analysis);
+                Walk(arrow.TargetVariant, scope, table, diagnostics, analysis);
                 foreach (var update in arrow.WithUpdates)
-                    Walk(update, scope, table, diagnostics);
+                    Walk(update, scope, table, diagnostics, analysis);
             }
         }
     }
@@ -144,13 +153,14 @@ public static class TraitEqualityAnalyzer
     /// <see cref="Binding.CodeRootKind.ProjectionInit"/>.
     /// </summary>
     private static void WalkProjection(
-        ProjectionDecl projection, SymbolTable table, List<Diagnostic> diagnostics)
+        ProjectionDecl projection, SymbolTable table, List<Diagnostic> diagnostics, ModuleAnalysis? analysis)
     {
         Walk(
             projection.InitBlock,
             new Dictionary<string, string>(System.StringComparer.Ordinal),
             table,
-            diagnostics);
+            diagnostics,
+            analysis);
 
         foreach (var handler in projection.Handlers)
         {
@@ -159,7 +169,7 @@ public static class TraitEqualityAnalyzer
                 ["state"] = projection.Name,
                 [handler.BindingName] = handler.EventVariantName,
             };
-            Walk(handler.Body, handlerScope, table, diagnostics);
+            Walk(handler.Body, handlerScope, table, diagnostics, analysis);
         }
     }
 
@@ -176,7 +186,8 @@ public static class TraitEqualityAnalyzer
         AstNode? node,
         Dictionary<string, string> scope,
         SymbolTable table,
-        List<Diagnostic> diagnostics)
+        List<Diagnostic> diagnostics,
+        ModuleAnalysis? analysis)
     {
         switch (node)
         {
@@ -196,7 +207,7 @@ public static class TraitEqualityAnalyzer
                 {
                     if (stmt is LetStatement let)
                     {
-                        Walk(let.Value, blockScope, table, diagnostics);
+                        Walk(let.Value, blockScope, table, diagnostics, analysis);
                         var bound = let.TypeAnnotation?.Name ?? ResolveTypeName(let.Value, blockScope, table);
                         if (bound is not null)
                             blockScope[let.Name] = bound;
@@ -205,10 +216,10 @@ public static class TraitEqualityAnalyzer
                     }
                     else
                     {
-                        Walk(stmt, blockScope, table, diagnostics);
+                        Walk(stmt, blockScope, table, diagnostics, analysis);
                     }
                 }
-                Walk(block.TrailingExpr, blockScope, table, diagnostics);
+                Walk(block.TrailingExpr, blockScope, table, diagnostics, analysis);
                 return;
             }
 
@@ -219,29 +230,43 @@ public static class TraitEqualityAnalyzer
                 // leak a false positive (e.g. `items.any(x => x == 1)`).
                 var inner = new Dictionary<string, string>(scope, System.StringComparer.Ordinal);
                 inner.Remove(lambda.Parameter);
-                Walk(lambda.Body, inner, table, diagnostics);
+                Walk(lambda.Body, inner, table, diagnostics, analysis);
                 return;
             }
 
             case MatchExpr match:
             {
-                Walk(match.Subject, scope, table, diagnostics);
+                Walk(match.Subject, scope, table, diagnostics, analysis);
                 // Resolve the matched union so a payload binding is typed by its
                 // variant field, not merely dropped: a trait-typed payload
                 // (`Holds(Value: <trait>)`) must still be flagged, while a
                 // non-trait payload correctly shadows an outer name of the same
                 // name.
-                var subjectType = ResolveTypeName(match.Subject, scope, table);
-                var union = subjectType is null
-                    ? null
-                    : table.ResolveType(subjectType)?.Declaration as UnionDecl;
-
+                // The handling form's arms answer the error union and the
+                // success value, never the success type's variants: a kind's
+                // payload binding is typed by its field in the error union's
+                // domain (an injected kind included), read in the module that
+                // declares the union rather than by its name here, and the
+                // value binding by the success type.
+                var handling = RejectionSites.HandlingOf(match);
+                var subjectType = handling is null ? ResolveTypeName(match.Subject, scope, table) : null;
+                var variants = handling is not null
+                    ? (analysis is not null
+                        ? analysis.ErrorDomainOf(handling)
+                        : VariantDomains.DomainOf(
+                            table.ResolveType(handling.Errors.Name, includeErrorTypes: true), table))?.EffectiveVariants
+                    : subjectType is null
+                        ? null
+                        : (table.ResolveType(subjectType)?.Declaration as UnionDecl)?.Variants;
                 foreach (var arm in match.Arms)
                 {
                     var armScope = new Dictionary<string, string>(scope, System.StringComparer.Ordinal);
-                    BindArmPattern(arm.Pattern, union, armScope);
-                    Walk(arm.Guard, armScope, table, diagnostics);
-                    Walk(arm.Body, armScope, table, diagnostics);
+                    BindArmPattern(arm.Pattern, variants, armScope, handling,
+                        handling is null ? null : type => BoundTypeName(type, analysis));
+                    if (RejectionSites.ValueBinding(handling, arm.Pattern) is { } value)
+                        armScope[value.Name] = BoundTypeName(handling!.Success, analysis);
+                    Walk(arm.Guard, armScope, table, diagnostics, analysis);
+                    Walk(arm.Body, armScope, table, diagnostics, analysis);
                 }
                 return;
             }
@@ -253,21 +278,21 @@ public static class TraitEqualityAnalyzer
                 // reads them.
                 var unions = tableExpr.InputVars
                     .Select(input => ResolveTypeName(input, scope, table) is { } columnType
-                        ? table.ResolveType(columnType)?.Declaration as UnionDecl
+                        ? (table.ResolveType(columnType)?.Declaration as UnionDecl)?.Variants
                         : null)
                     .ToList();
                 foreach (var input in tableExpr.InputVars)
-                    Walk(input, scope, table, diagnostics);
+                    Walk(input, scope, table, diagnostics, analysis);
                 foreach (var row in tableExpr.Rows)
                 {
                     // A cell is evaluated in the enclosing scope, before its
                     // row binds anything.
                     foreach (var pattern in row.Patterns)
-                        Walk(pattern, scope, table, diagnostics);
+                        Walk(pattern, scope, table, diagnostics, analysis);
                     var rowScope = new Dictionary<string, string>(scope, System.StringComparer.Ordinal);
                     for (var i = 0; i < row.Patterns.Count; i++)
                         BindArmPattern(row.Patterns[i], i < unions.Count ? unions[i] : null, rowScope);
-                    Walk(row.Result, rowScope, table, diagnostics);
+                    Walk(row.Result, rowScope, table, diagnostics, analysis);
                 }
                 return;
             }
@@ -283,14 +308,14 @@ public static class TraitEqualityAnalyzer
                         DiagnosticSeverity.Error,
                         b.Location));
                 }
-                Walk(b.Left, scope, table, diagnostics);
-                Walk(b.Right, scope, table, diagnostics);
+                Walk(b.Left, scope, table, diagnostics, analysis);
+                Walk(b.Right, scope, table, diagnostics, analysis);
                 return;
             }
 
             default:
                 foreach (var child in AstWalk.Children(node))
-                    Walk(child, scope, table, diagnostics);
+                    Walk(child, scope, table, diagnostics, analysis);
                 return;
         }
     }
@@ -304,18 +329,23 @@ public static class TraitEqualityAnalyzer
     /// patterns (<c>Holds(x)</c>) map arguments to variant fields by position;
     /// named-record patterns (<c>E.V { Field: x }</c>) map by field name.
     /// </summary>
-    private static void BindArmPattern(AstNode pattern, UnionDecl? union, Dictionary<string, string> armScope)
+    /// <param name="typeName">How a payload field's declared type is named in
+    /// the scope; by default its written name.</param>
+    private static void BindArmPattern(
+        AstNode pattern, IReadOnlyList<UnionVariant>? variants, Dictionary<string, string> armScope,
+        RejectionHandling? handling = null, System.Func<TypeRef, string>? typeName = null)
     {
-        foreach (var name in Binding.ExpressionTypes.ArmBoundNames(pattern))
+        typeName ??= type => type.Name;
+        foreach (var name in Binding.ExpressionTypes.ArmBoundNames(pattern, handling))
             armScope.Remove(name);
 
-        if (union is null)
+        if (variants is null)
             return;
 
         var variantName = ExtractVariantName(pattern);
         var variant = variantName is null
             ? null
-            : union.Variants.FirstOrDefault(v => string.Equals(v.Name, variantName, System.StringComparison.Ordinal));
+            : variants.FirstOrDefault(v => string.Equals(v.Name, variantName, System.StringComparison.Ordinal));
         if (variant is null)
             return;
 
@@ -324,14 +354,14 @@ public static class TraitEqualityAnalyzer
             case CallExpr call:
                 for (var i = 0; i < call.Arguments.Count && i < variant.Fields.Count; i++)
                     if (call.Arguments[i] is IdentifierExpr id && id.Name != "_")
-                        armScope[id.Name] = variant.Fields[i].Type.Name;
+                        armScope[id.Name] = typeName(variant.Fields[i].Type);
                 break;
             case ConstructExpr ctor:
                 foreach (var assignment in ctor.Assignments)
                     if (assignment is FieldAssignment { Value: IdentifierExpr id } fa
                         && id.Name != "_" && fa.Path.Count > 0
                         && variant.Fields.FirstOrDefault(f => f.Name == fa.Path[0]) is { } field)
-                        armScope[id.Name] = field.Type.Name;
+                        armScope[id.Name] = typeName(field.Type);
                 break;
         }
     }
@@ -431,8 +461,29 @@ public static class TraitEqualityAnalyzer
         var typeName = ResolveTypeName(node, scope, table);
         if (typeName is null)
             return null;
+        if (typeName.StartsWith(BoundTraitPrefix, System.StringComparison.Ordinal))
+            return typeName[BoundTraitPrefix.Length..];
         return table.ResolveType(typeName)?.Declaration is TraitDecl ? typeName : null;
     }
+
+    /// <summary>
+    /// Marks a scope entry whose type the module's analysis bound to a trait,
+    /// in the module that wrote the type. A type name holds no space, so the
+    /// mark cannot be a declared name, and this module's table, which may not
+    /// see the trait or may name a different type by it, is not asked.
+    /// </summary>
+    private const string BoundTraitPrefix = "trait ";
+
+    /// <summary>
+    /// The scope name of a type the handling form reads from another
+    /// declaration (the callee's success type, an error union's payload
+    /// field): marked when the analysis binds it to a trait, else as written.
+    /// </summary>
+    private static string BoundTypeName(TypeRef type, ModuleAnalysis? analysis) =>
+        analysis?.BindType(type) is { } bound
+        && analysis.ResolvedDeclarationOf(bound)?.Declaration is TraitDecl trait
+            ? BoundTraitPrefix + trait.Name
+            : type.Name;
 
     private static string? ResolveTypeName(AstNode node, Dictionary<string, string> scope, SymbolTable table)
     {

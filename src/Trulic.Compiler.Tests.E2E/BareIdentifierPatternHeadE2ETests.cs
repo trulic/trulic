@@ -337,8 +337,10 @@ public class BareIdentifierPatternHeadE2ETests
 
     /// <summary>
     /// The subject routes other than a parameter. The binder types every one,
-    /// so each is refused at the name, with two exceptions that decline. A member
-    /// call that rejects may have arms that name the rejection kinds (#860). The
+    /// so each is refused at the name, with two exceptions. Over a member call
+    /// that rejects, the match is the handling form (#860): a bare name that
+    /// names no kind binds the success value, and an unread binding gets the
+    /// handling form's own TRULIC2100. The
     /// call form <c>[s.Width].length()</c> is typed as its parenless form
     /// (#1105, <c>probes/1105-a-bare-name-over-a-zero-argument-call-form</c>).
     /// </summary>
@@ -416,7 +418,14 @@ public class BareIdentifierPatternHeadE2ETests
         var diagnostics = Analyze([app]);
         if (route is SubjectRoute.RejectingTemporalMemberCall)
         {
-            Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UnknownVariantPattern);
+            // The handling form reads `m` as a binding of the success value, not
+            // as a variant the subject cannot have. The arm never reads it, so
+            // it is the handling form's own refusal.
+            var refusal = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UnknownVariantPattern);
+            Assert.Equal(
+                "Pattern 'm' names no kind of 'CalendarShiftFault', and as a binding the arm never reads it; "
+                + "check the spelling, or write `_`",
+                refusal.Message);
             return;
         }
         if (route == SubjectRoute.TotalTemporalMemberCall) type = "Date";

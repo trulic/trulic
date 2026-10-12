@@ -35,7 +35,11 @@ public class ProjectionRejectionTests
         var module = TrulicParser.Parse(source);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        return new ContractValidator(symbols).Validate(module).ToList();
+        // The validator reads the rewritten program, as SemanticAnalyzer
+        // hands it over: a match over a rejecting call handles it only once
+        // the rewriter has recorded the handling form.
+        var rewritten = UfcsRewriter.RewriteModule(module, symbols);
+        return new ContractValidator(symbols).Validate(rewritten).ToList();
     }
 
     // ---- No contract: reject-capable operations are refused -----------------
@@ -622,5 +626,49 @@ public class ProjectionRejectionTests
             "Projection 'S' handler for 'B' has non-trivial body but no verify case exercises it",
             d.Message);
         Assert.Equal(24, d.Location.Line);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RejectionRow_RejectCapabilityThroughACivilConversion_TruncatesCreditUnlessHandled(bool handled)
+    {
+        // A civil conversion that can reject is a rejecting site as a call is:
+        // unhandled, it makes the handler reject-capable and the fold stops
+        // there; handled by a match, it does not.
+        var conversion = "evt.At.at(Zone.Of(\"Europe/Stockholm\"))";
+        var value = handled
+            ? $"match {conversion} {{\n        SkippedByDaylightSaving => state.W\n        AmbiguousByDaylightSaving => state.W\n        w => w\n      }}"
+            : conversion;
+        var diags = Contracts($$"""
+            module Test.P
+
+            union Ev {
+              A(At: DateTime)
+              B(N: Integer)
+            }
+
+            shape S {
+              T: Integer
+              W: Instant
+            }
+
+            projection S handles Ev rejects DaylightSavingFault {
+              init { T: 0, W: Instant("2000-01-01T00:00:00Z") }
+              when A(evt) { return state with { W: {{value}} }; }
+              when B(evt) { return state with { T: state.T + evt.N * 7 }; }
+
+              verify "one row claims both" {
+                [ Ev.A { At: DateTime("2026-03-29T02:30") }, Ev.B { N: 2 } ] rejects DaylightSavingFault.SkippedByDaylightSaving
+              }
+            }
+            """);
+
+        var missing = diags.Where(x => x.Code == DiagnosticCodes.MissingHappyPathVerification
+                                       && x.Message.Contains("handler for 'B'", StringComparison.Ordinal));
+        if (handled)
+            Assert.Empty(missing);
+        else
+            Assert.Single(missing);
     }
 }

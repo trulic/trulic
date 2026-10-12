@@ -1545,45 +1545,128 @@ public class GuardedArmExhaustivenessTests
     }
 
     [Fact]
-    public void RejectingCallee_TotalOkErrorMatch_IsNotRefused()
+    public void RejectingCallee_HandlingFormWithAGuardedBinding_IsNotRefused()
     {
-        // A `rejects`-bearing callee's call
-        // does NOT denote its declared success type at a match subject — the
-        // match is the sanctioned handling form (TRULIC2027/2028 exempt it),
-        // the host value there is Result<T, E>, and `Ok`/`Error` arms exhaust
-        // it. Typing the subject as the success union would check these arms
-        // against the WRONG domain and fire non-overridable TRULIC2097 on a
-        // total match. The call's value is position-dependent (unwrapped T
-        // under propagation, Result at a handling match), which a
-        // position-free resolver cannot express — so the spelling declines.
+        // A `rejects`-bearing callee's call at a match subject is the handling
+        // form (language reference §4.2): its arms answer the kinds of the
+        // error union and the success value, not the success union's variants.
+        // A guarded binding followed by an unguarded one closes the success
+        // value, and the kind arm closes the union, so TRULIC2097 must not fire.
+        // Typing the subject as the success union would judge these arms
+        // against the wrong domain.
         Assert.Empty(GuardedArmErrorsTwoModules("""
             module Test.Guarded
             import Other.Lib
             pure Describe(n: Integer, p: Boolean): String {
               return match Parse(n) {
-                Ok(v) when p => "guarded"
-                Ok(v) => "ok"
-                Error(e) => "err"
+                Bad(code) => "err"
+                status when p => "guarded"
+                status => "ok"
               };
             }
-            """, """
-            module Other.Lib
-            union Status {
-              Draft
-              Active
-            }
-            error ParseError {
-              Bad(Code: Integer)
-            }
-            pure Parse(n: Integer): Status
-              rejects ParseError
-              check n >= 0
-                rejects ParseError.Bad(n)
-            {
-              return Status.Draft;
-            }
-            """));
+            """, ParseLibrary));
     }
+
+    /// <summary>
+    /// A binding over the handling form that the arm never reads is
+    /// TRULIC2100, and a read means a mention the arm's own binding answers: a
+    /// nested <c>let</c> or lambda parameter of the same name hides the
+    /// mentions under it, so a misspelled kind cannot evade the rule by
+    /// re-binding its own name. A mention under a binder of another name is a
+    /// read.
+    /// </summary>
+    [Theory]
+    // A `let` cannot name a PascalCase binding, so the `let` cell shadows a
+    // lowercase binding; a lambda parameter can take a kind's spelling.
+    [InlineData("return match Risky(n) {\n    DivideByZro => [1].count(DivideByZro => DivideByZro > 0)\n    _ => 1\n  };", "DivideByZro")]
+    [InlineData("match Risky(n) {\n    DivideByZero => {\n      return 0;\n    }\n    v => {\n      let v = 1;\n      return v;\n    }\n  };", "v")]
+    [InlineData("return match Risky(n) {\n    DivideByZero => 0\n    v => [1].count(x => x > v)\n  };", null)]
+    [InlineData("match Risky(n) {\n    DivideByZero => {\n      return 0;\n    }\n    v => {\n      let w = v;\n      return w;\n    }\n  };", null)]
+    public void RejectingCallee_ABindingReadOnlyUnderAShadow_IsUnread(string body, string? refused)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Test.Shadow
+
+            error MathError {
+              DivideByZero
+            }
+
+            pure Risky(n: Integer): Integer
+              rejects MathError
+              check n != 0 rejects MathError.DivideByZero
+            {
+              return n;
+            }
+
+            pure Host(n: Integer): Integer {
+              {{body}}
+            }
+            """);
+        var unread = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.UnknownVariantPattern)
+            .ToList();
+        if (refused is null)
+        {
+            Assert.Empty(unread);
+            return;
+        }
+        var d = Assert.Single(unread);
+        Assert.Equal(
+            $"Pattern '{refused}' names no kind of 'MathError', and as a binding the arm never reads it; "
+            + "check the spelling, or write `_`",
+            d.Message);
+        Assert.Equal(refused == "v" ? (19, 5) : (16, 5), (d.Location.Line, d.Location.Column));
+    }
+
+    /// <summary>
+    /// The handling form's binding is a bare name, so a variant of the success
+    /// union written bare would bind the value rather than match the variant.
+    /// TRULIC2098 refuses it, at the arm.
+    /// </summary>
+    [Fact]
+    public void RejectingCallee_ASuccessVariantWrittenBare_IsRefused()
+    {
+        var consumer = TrulicParser.Parse("""
+            module Test.Guarded
+            import Other.Lib
+            pure Describe(n: Integer): String {
+              return match Parse(n) {
+                Bad(code) => "err"
+                Draft => "d"
+                _ => "other"
+              };
+            }
+            """);
+        var diagnostic = Assert.Single(
+            SemanticAnalyzer.Analyze([consumer, TrulicParser.Parse(ParseLibrary)]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error && d.Code.StartsWith("TRULIC2", StringComparison.Ordinal));
+        Assert.Equal(DiagnosticCodes.ForeignUnionVariantPattern, diagnostic.Code);
+        Assert.Equal(
+            "Pattern 'Draft' is a variant of 'Status', the success type of 'Parse(n)', not a kind of "
+            + "'ParseError'. Over a rejecting call a bare name that names no kind binds the success value, "
+            + "so this arm binds it and matches every value. Bind the value and match it in the arm body, "
+            + "as `v => match v { Draft => … }`, or rename the binding.",
+            diagnostic.Message);
+        Assert.Equal((6, 5), (diagnostic.Location.Line, diagnostic.Location.Column));
+    }
+
+    private const string ParseLibrary = """
+        module Other.Lib
+        union Status {
+          Draft
+          Active
+        }
+        error ParseError {
+          Bad(Code: Integer)
+        }
+        pure Parse(n: Integer): Status
+          rejects ParseError
+          check n >= 0
+            rejects ParseError.Bad(n)
+        {
+          return Status.Draft;
+        }
+        """;
 
     [Fact]
     public void ConnectiveSubject_OverRefinedBooleanAliases_StaysSilent()

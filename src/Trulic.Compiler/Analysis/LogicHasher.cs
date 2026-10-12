@@ -201,9 +201,12 @@ public static class LogicHasher
     // carry no logic; specification blocks (verify / proof / conjecture /
     // examples) and traceability (fulfills) are not part of a function's
     // executable logic and must not invalidate its cache when edited.
+    // `MatchExpr.Handling` is derived from the callee, whose own hash the
+    // transitive fold already carries.
     private static readonly HashSet<string> SkippedPropertyNames = new(StringComparer.Ordinal)
     {
         "EqualityContract",
+        "Handling",
         "VerifyBlocks",
         "ProofBlocks",
         "ConjectureBlocks",

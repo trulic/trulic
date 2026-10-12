@@ -1712,6 +1712,11 @@ internal sealed class ModuleAnalysis
                 declaration.Module.Name, declaration.Declaration, injectionScope);
     }
 
+    /// <summary>The error union of a handling form, read in the module that
+    /// declares it (<see cref="RejectionSites.ErrorDomainOf"/>).</summary>
+    internal VariantDomain? ErrorDomainOf(RejectionHandling handling) =>
+        RejectionSites.ErrorDomainOf(handling, _moduleLookup);
+
     internal VariantDomains.InjectionScope VariantInjectionScope() =>
         VariantDomains.InjectionScope.Build([.. _moduleLookup.Values]);
 
@@ -1848,6 +1853,42 @@ internal sealed class ModuleAnalysis
                && string.Equals(name, unionName, StringComparison.Ordinal)
                && (declaringModule is null
                    || string.Equals(module, declaringModule, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Whether a kind pattern over the handling form names the callee's error
+    /// union, declared as <paramref name="unionName"/> in
+    /// <paramref name="declaringModule"/>: every spelling
+    /// <see cref="PatternQualifierNames"/> accepts, and also a module prefix
+    /// of an import of <paramref name="declaringModule"/> whose type list does
+    /// not name the union (<c>L.MathError.Bad</c> under
+    /// <c>import Hf.Lib as L { Risky }</c>). The callee's error domain is
+    /// what the arm answers to, so the prefix only has to reach the module
+    /// that declares it.
+    /// </summary>
+    public bool HandlingQualifierNames(AstNode pattern, string unionName, string? declaringModule)
+    {
+        if (PatternQualifierNames(pattern, unionName, declaringModule))
+            return true;
+        if (declaringModule is null
+            || Binding.ExpressionTypes.PatternOwnerPrefix(pattern) is not { } prefix
+            || !string.Equals(
+                Binding.ExpressionTypes.PatternUnionOwner(pattern), unionName, StringComparison.Ordinal))
+            return false;
+        if (string.Equals(prefix, _module.Name, StringComparison.Ordinal))
+            return string.Equals(declaringModule, _module.Name, StringComparison.Ordinal);
+        string? reached = null;
+        foreach (var import in _module.Imports)
+        {
+            if (!ImportBindings.QualifiersOf(import).Contains(prefix, StringComparer.Ordinal))
+                continue;
+            // Two imports that share a prefix and reach different modules
+            // leave it undetermined.
+            if (reached is not null && !string.Equals(reached, import.ModulePath, StringComparison.Ordinal))
+                return false;
+            reached = import.ModulePath;
+        }
+        return string.Equals(reached, declaringModule, StringComparison.Ordinal);
     }
 
     /// <summary>

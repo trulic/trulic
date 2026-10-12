@@ -1293,6 +1293,12 @@ public static class TransitionAnalyzer
         Binding.BoundSite? binderSite,
         bool inLambdaBody)
     {
+        if (RejectionSites.HandlingOf(match) is { } handling)
+        {
+            CheckHandlingMatch(match, handling, symbols, diagnostics, analysis, inLambdaBody);
+            return;
+        }
+
         if (inLambdaBody)
         {
             CheckArmReachability(match, diagnostics);
@@ -1310,6 +1316,244 @@ public static class TransitionAnalyzer
         var diagnosticsBefore = diagnostics.Count;
         var domain = CheckMatchRules(match, paramTypes, symbols, diagnostics, analysis, binderSite);
         CheckUnclosedOpenDomainMatch(match, domain, diagnostics, diagnosticsBefore);
+    }
+
+    /// <summary>
+    /// The match rules over the handling form (language reference §4.2): the
+    /// subject is the kinds of the callee's error union plus its success value.
+    /// A kind arm answers to the union, as an arm of a match over the union
+    /// does; a value arm (a binding, a literal, a comparison) answers to the
+    /// success type; an unguarded <c>_</c> closes both. The match is closed
+    /// when every kind is covered and an unguarded arm binds the value.
+    /// </summary>
+    private static void CheckHandlingMatch(
+        MatchExpr match,
+        RejectionHandling handling,
+        SymbolTable symbols,
+        List<Diagnostic> diagnostics,
+        ModuleAnalysis? analysis,
+        bool inLambdaBody)
+    {
+        CheckMatchReachability(match, diagnostics);
+        var wildcardIndex = MatchArmSubsumption.ClosingArmIndex(match);
+        var valueIndex = MatchArmSubsumption.ValueClosingArmIndex(match);
+        if (valueIndex >= 0)
+        {
+            for (var i = valueIndex + 1; i < match.Arms.Count; i++)
+            {
+                if (wildcardIndex >= 0 && i > wildcardIndex) break;
+                if (!RejectionSites.IsValueArm(handling, match.Arms[i].Pattern)) continue;
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.UnreachableMatchArm,
+                    RejectionSites.ValueBinding(handling, match.Arms[valueIndex].Pattern) is not null
+                        ? $"Match arm {i + 1} is unreachable because arm {valueIndex + 1} binds the success value of "
+                          + $"'{DescribeSubject(match.Subject)}', so it matches every value the call returns"
+                        : $"Match arm {i + 1} is unreachable because the `true` and `false` arms before it "
+                          + $"cover every success value of '{DescribeSubject(match.Subject)}'",
+                    DiagnosticSeverity.Warning,
+                    match.Arms[i].Location));
+            }
+        }
+        CheckDuplicateVariantArms(match, diagnostics, pattern => !RejectionSites.IsValueArm(handling, pattern));
+        CheckLiteralPatternCollisions(match, diagnostics);
+
+        var union = BoundVariantDomain(handling.Errors.Name, handling.ErrorsModule, symbols);
+        var kinds = union is null
+            ? null
+            : SubjectDomain.Union(union.Name, handling.Kinds, handling.ErrorsModule);
+        var value = analysis?.BindType(handling.Success) is { } bound
+            ? DomainOfBoundType(bound, analysis, symbols)
+            : null;
+        var subjectText = DescribeSubject(match.Subject);
+        List<VariantDomain>? visibleUnions = null;
+        foreach (var arm in match.Arms)
+        {
+            if (arm.Pattern is SomeExpr or NoneExpr)
+            {
+                ReportOptionArmOverHandling(arm, handling, subjectText, analysis, diagnostics);
+                continue;
+            }
+            if (RejectionSites.ValueBinding(handling, arm.Pattern) is not { } binding)
+                continue;
+            ReportBareNameOverHandling(
+                arm, binding, handling, value, subjectText, symbols, analysis, ref visibleUnions, diagnostics);
+        }
+        foreach (var (arm, i) in MatchArmSubsumption.LiveArms(match))
+        {
+            if (ExpressionTypes.IsWildcard(arm.Pattern)) continue;
+            ReportLiteralPatternTyping(
+                arm.Pattern,
+                RejectionSites.IsValueArm(handling, arm.Pattern) ? value : kinds,
+                subjectText,
+                new PatternPosition($"Match arm {i + 1}", "arm"),
+                analysis, symbols, diagnostics);
+        }
+
+        if (inLambdaBody || wildcardIndex >= 0 || union is null)
+            return;
+
+        var kindArms = match with
+        {
+            Arms = match.Arms.Where(arm => !RejectionSites.IsValueArm(handling, arm.Pattern)).ToList(),
+        };
+        var payloadOf = PayloadDomains(() => union);
+        var covered = MatchArmSubsumption.CoveredVariants(kindArms, payloadOf);
+        var unguardedValue = valueIndex >= 0;
+        var everyKind = handling.Kinds.All(covered.Contains);
+        foreach (var kind in handling.Kinds.Where(kind => !covered.Contains(kind)))
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.NonExhaustiveVariantMatch,
+                $"Match on '{union.Name}' does not cover variant '{kind}'",
+                DiagnosticSeverity.Warning,
+                match.Location)
+            {
+                Help = PartialCoverageHelp(match, kind),
+            });
+        }
+        if (!unguardedValue)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.NonExhaustiveVariantMatch,
+                $"Match on '{subjectText}' does not cover its success value: add an arm that binds it "
+                + "(`v => …`) or an unguarded wildcard (_)",
+                DiagnosticSeverity.Warning,
+                match.Location));
+        }
+
+        if (everyKind && unguardedValue)
+            return;
+        foreach (var (arm, index) in match.Arms.Select((arm, index) => (arm, index)))
+        {
+            if (arm.Guard is null) continue;
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.GuardedArmCannotCloseMatch,
+                $"Non-exhaustive match on '{subjectText}': arm {index + 1} carries a guard, " +
+                "so it cannot close the match — when the guard is false no arm matches. " +
+                "Add an unguarded wildcard (_) catch-all arm.",
+                DiagnosticSeverity.Error,
+                arm.Location));
+        }
+    }
+
+    /// <summary>
+    /// The two rules that keep a bare name over the handling form from binding
+    /// where the author meant a kind (language reference §4.2, §4.7.6). A bare
+    /// name that names no kind binds the success value, so a misspelled kind
+    /// would bind silently and match every value. A name that any visible
+    /// union declares as a variant is TRULIC2098: the author named a variant,
+    /// and over a rejecting call it would bind. A name no union declares that
+    /// the arm's guard and body never read is TRULIC2100: a binding nobody
+    /// reads is a misspelled kind or an arm that wants <c>_</c>.
+    /// </summary>
+    private static void ReportBareNameOverHandling(
+        MatchArm arm,
+        IdentifierExpr binding,
+        RejectionHandling handling,
+        SubjectDomain? value,
+        string subjectText,
+        SymbolTable symbols,
+        ModuleAnalysis? analysis,
+        ref List<VariantDomain>? visibleUnions,
+        List<Diagnostic> diagnostics)
+    {
+        const string binds = "Over a rejecting call a bare name that names no kind binds the success value, "
+            + "so this arm binds it and matches every value.";
+        if (value?.VariantNames is { } successVariants && successVariants.Contains(binding.Name))
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ForeignUnionVariantPattern,
+                $"Pattern '{binding.Name}' is a variant of '{value.UnionName}', the success type of "
+                + $"'{subjectText}', not a kind of '{handling.Errors.Name}'. {binds} Bind the value and "
+                + $"match it in the arm body, as `v => match v {{ {binding.Name} => … }}`, or rename the binding.",
+                DiagnosticSeverity.Error,
+                arm.Pattern.Location));
+            return;
+        }
+
+        visibleUnions ??= symbols.AllTypes
+            .Select(entry => VariantDomains.DomainOf(entry, symbols))
+            .OfType<VariantDomain>()
+            .ToList();
+        if (visibleUnions.FirstOrDefault(domain => domain.Declares(binding.Name)) is { } owner)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ForeignUnionVariantPattern,
+                $"Pattern '{binding.Name}' is a variant of '{owner.Name}', not a kind of "
+                + $"'{handling.Errors.Name}', the error union of '{subjectText}'. {binds} Name a kind "
+                + $"of '{handling.Errors.Name}', or rename the binding.",
+                DiagnosticSeverity.Error,
+                arm.Pattern.Location));
+            return;
+        }
+
+        if (ReadsFree(arm.Guard, binding.Name, analysis) || ReadsFree(arm.Body, binding.Name, analysis))
+            return;
+        diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.UnknownVariantPattern,
+            $"Pattern '{binding.Name}' names no kind of '{handling.Errors.Name}', and as a binding the arm "
+            + "never reads it; check the spelling, or write `_`",
+            DiagnosticSeverity.Error,
+            arm.Pattern.Location));
+    }
+
+    /// <summary>
+    /// A <c>Some</c> or <c>None</c> arm over the handling form (language
+    /// reference §4.2). It names no kind, and the handling form reads only a
+    /// binding, a literal or a comparison as a test of the success value, so
+    /// the arm would test the error union. Over an <c>Option</c> success type it
+    /// names a variant of that type (TRULIC2098); over any other it names
+    /// nothing the subject has (TRULIC2100).
+    /// </summary>
+    private static void ReportOptionArmOverHandling(
+        MatchArm arm,
+        RejectionHandling handling,
+        string subjectText,
+        ModuleAnalysis? analysis,
+        List<Diagnostic> diagnostics)
+    {
+        var pattern = DescribeSubject(arm.Pattern);
+        var overOption = analysis?.BindType(handling.Success) is { } bound
+            ? analysis.ResolveBaseType(bound)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" }
+            : string.Equals(handling.Success.Name, "Option", StringComparison.Ordinal);
+        diagnostics.Add(overOption
+            ? new Diagnostic(
+                DiagnosticCodes.ForeignUnionVariantPattern,
+                $"Pattern '{pattern}' is a variant of 'Option', the success type of '{subjectText}', not a "
+                + $"kind of '{handling.Errors.Name}', so the arm would test the rejection. Write "
+                + "`v => match v { Some(x) => … None => … }`: bind the value and match it in the arm body",
+                DiagnosticSeverity.Error,
+                arm.Pattern.Location)
+            : new Diagnostic(
+                DiagnosticCodes.UnknownVariantPattern,
+                $"Pattern '{pattern}' is not a kind of '{handling.Errors.Name}', and the success type of "
+                + $"'{subjectText}' is not an Option, so the arm can never match. To test the success value, "
+                + "bind the value and match it in the arm body",
+                DiagnosticSeverity.Error,
+                arm.Pattern.Location));
+    }
+
+    /// <summary>
+    /// Whether <paramref name="node"/> reads <paramref name="name"/> as the
+    /// arm's own binding: some mention of it is not under a nested binder of
+    /// the same name. The binder walk (<see cref="BoundSites"/>) owns scope,
+    /// so a nested <c>let</c>, lambda parameter or arm binding that re-binds
+    /// the name hides the mentions under it. Without a module analysis every
+    /// mention counts, which can only keep a binding from being refused.
+    /// </summary>
+    private static bool ReadsFree(AstNode? node, string name, ModuleAnalysis? analysis)
+    {
+        if (node is null || !FreeIdentifiers.ReferencesName(node, name))
+            return false;
+        if (analysis is null)
+            return true;
+        return BoundSites.Collect(
+                node, new Dictionary<string, string>(StringComparer.Ordinal), analysis,
+                Array.Empty<PathGuard>(),
+                candidate => candidate is IdentifierExpr id && string.Equals(id.Name, name, StringComparison.Ordinal)
+                             || candidate is QualifiedIdentifierExpr { Parts.Count: > 0 } path
+                                && string.Equals(path.Parts[0], name, StringComparison.Ordinal))
+            .Any(site => !site.Binders.Contains(name));
     }
 
     /// <summary>
@@ -3067,7 +3311,8 @@ public static class TransitionAnalyzer
     /// <c>trulic.json</c>. Literal-value subsumption is out of scope
     /// (TRULIC2087, fail-closed); this is variant-only.
     /// </summary>
-    private static void CheckDuplicateVariantArms(MatchExpr match, List<Diagnostic> diagnostics)
+    private static void CheckDuplicateVariantArms(
+        MatchExpr match, List<Diagnostic> diagnostics, Func<AstNode, bool>? namesAVariant = null)
     {
         // Variant name → index of the earliest *unguarded* total arm covering it.
         // Subsumer side: only an unguarded total variant pattern (bare variant, or
@@ -3088,7 +3333,7 @@ public static class TransitionAnalyzer
         var coveredBy = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var (arm, i) in MatchArmSubsumption.ReachablePrefix(match))
         {
-            if (IsWildcard(arm.Pattern))
+            if (IsWildcard(arm.Pattern) || namesAVariant?.Invoke(arm.Pattern) == false)
                 continue;
             var name = MatchArmSubsumption.VariantName(arm.Pattern);
             if (name is null)

@@ -371,8 +371,10 @@ internal static class MatchBindingShadowRenamer
                     var armRenames = new Dictionary<string, string>(renames, System.StringComparer.Ordinal);
                     // One arm pattern = one declaration space (shared by the
                     // guard and the body).
-                    var pattern = BindDeclarationSpace(
-                        [arm.Pattern], arm.Guard, arm.Body, bound, armBound, armRenames, counter)[0];
+                    AstNode pattern = RejectionSites.ValueBinding(RejectionSites.HandlingOf(me), arm.Pattern) is { } value
+                        ? BindValueBinding(value, arm.Guard, arm.Body, bound, armBound, armRenames, counter)
+                        : BindDeclarationSpace(
+                            [arm.Pattern], arm.Guard, arm.Body, bound, armBound, armRenames, counter)[0];
                     arms.Add(arm with
                     {
                         Pattern = pattern,
@@ -531,6 +533,30 @@ internal static class MatchBindingShadowRenamer
             default:
                 return node;
         }
+    }
+
+    /// <summary>
+    /// Bind the arm of a handling-form <c>match</c> (language reference §4.2)
+    /// that binds the success value: the whole pattern is one binder, renamed
+    /// under the same collision rule as <see cref="BindDeclarationSpace"/>,
+    /// when an enclosing scope claims its name or a <c>let</c> in the guard or
+    /// body re-claims it.
+    /// </summary>
+    private static IdentifierExpr BindValueBinding(
+        IdentifierExpr value, AstNode? guard, AstNode body, HashSet<string> enclosing,
+        HashSet<string> spaceBound, Dictionary<string, string> spaceRenames, Counter counter)
+    {
+        var name = value.Name;
+        if (enclosing.Contains(name) || RebindsName(body, name) || (guard is not null && RebindsName(guard, name)))
+        {
+            var fresh = counter.Fresh(name);
+            spaceRenames[name] = fresh;
+            spaceBound.Add(fresh);
+            return new IdentifierExpr(fresh, value.Location);
+        }
+        spaceRenames.Remove(name);
+        spaceBound.Add(name);
+        return value;
     }
 
     /// <summary>
