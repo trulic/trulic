@@ -50,6 +50,7 @@ public static class TaintAnalyzer
         var diagnostics = new List<Diagnostic>();
         var ctx = new TaintContext(module, symbols, allModuleTables);
         var analysis = ModuleAnalysis.Build(module, allModules);
+        ctx.Analysis = analysis;
         foreach (var root in CodeRootEnumerator.Enumerate(module)
                      .Where(root => root.Kind == CodeRootKind.FunctionBody))
         foreach (var site in BoundSites.Collect(root, analysis, node => node is WithExpr))
@@ -156,6 +157,10 @@ public static class TaintAnalyzer
     private sealed class TaintContext
     {
         public Dictionary<(SourceLocation, SourceLocation?), (string ModuleName, string Name)> UpdateTargets { get; } = new();
+
+        /// <summary>The module's analysis, through which a handling form's
+        /// error union is read in the module that declares it.</summary>
+        public ModuleAnalysis? Analysis { get; set; }
         private readonly SymbolTable _symbols;
         private readonly Dictionary<string, TagDecl> _tagDecls = new();
         private readonly Dictionary<string, Dictionary<string, HashSet<string>>> _fieldTagsCache = new();
@@ -762,22 +767,56 @@ public static class TaintAnalyzer
     private readonly record struct MatchSubject(
         HashSet<string> Tags,
         HashSet<string> DirectTags,
-        string? TypeName);
+        string? TypeName,
+        RejectionHandling? Handling = null,
+        HashSet<string>? RejectionTags = null);
 
     /// <summary>Infer the subject's taint and declared type, once per match.</summary>
     private static MatchSubject InferMatchSubject(
         MatchExpr match,
         FunctionDecl func,
         TaintContext ctx,
-        LocalScope locals) =>
-        new(InferExpressionTags(match.Subject, func, ctx, locals),
+        LocalScope locals)
+    {
+        var handling = RejectionSites.HandlingOf(match);
+        return new(InferExpressionTags(match.Subject, func, ctx, locals),
             InferDirectTags(match.Subject, func, ctx, locals),
-            ResolveSubjectTypeName(match.Subject, func, ctx, locals));
+            ResolveSubjectTypeName(match.Subject, func, ctx, locals),
+            handling,
+            handling is null ? null : InferRejectionTags(match.Subject, func, ctx, locals));
+    }
+
+    /// <summary>
+    /// The taint a rejection payload of the handling form inherits. The
+    /// callee's output summary describes its success value only, so the
+    /// payload does not take it. A payload can carry the call's inputs, so it
+    /// takes the receiver's and the arguments' tags, as an unresolved call's
+    /// result does. The payload fields add their declared tags on binding.
+    /// </summary>
+    private static HashSet<string> InferRejectionTags(
+        AstNode subject,
+        FunctionDecl func,
+        TaintContext ctx,
+        LocalScope locals)
+    {
+        var tags = new HashSet<string>();
+        if (subject is not CallExpr call)
+            return tags;
+        if (call.Target is MemberAccessExpr member)
+            tags.UnionWith(InferExpressionTags(member.Object, func, ctx, locals));
+        foreach (var argument in call.Arguments)
+            tags.UnionWith(InferExpressionTags(argument, func, ctx, locals));
+        return tags;
+    }
 
     /// <summary>
     /// A match arm's local scope: the enclosing locals extended with the arm's
     /// pattern bindings, each carrying the destructured subject's taint (#467).
     /// Destructuring a tagged value through a pattern must not launder its tag.
+    /// Over the handling form (language reference §4.2) the value binding takes
+    /// the subject's tags and the success type, and a kind's payload resolves
+    /// its fields through the error union, not the success type. The payload
+    /// takes the call's input tags, not the success value's.
     /// </summary>
     private static LocalScope ArmScope(
         MatchSubject subject,
@@ -786,6 +825,19 @@ public static class TaintAnalyzer
         LocalScope locals)
     {
         var scope = new LocalScope(locals);
+        if (subject.Handling is { } handling)
+        {
+            if (RejectionSites.ValueBinding(handling, arm.Pattern) is { } value)
+                scope.Bind(value.Name,
+                    new HashSet<string>(subject.Tags),
+                    new HashSet<string>(subject.DirectTags),
+                    handling.Success.Name);
+            else if (arm.Pattern is not IdentifierExpr)
+                BindVariantPattern(
+                    arm.Pattern, subject.RejectionTags ?? new HashSet<string>(), handling.Errors.Name, ctx, scope,
+                    ctx.Analysis?.ErrorDomainOf(handling));
+            return scope;
+        }
         BindTopPattern(arm.Pattern, subject.Tags, subject.DirectTags, subject.TypeName, ctx, scope);
         return scope;
     }
@@ -946,12 +998,16 @@ public static class TaintAnalyzer
     /// fields are resolved by the qualified pattern name, or (for a bare
     /// variant) through the subject's declared type.
     /// </summary>
+    /// <param name="errors">The error union of a handling form's kind arm,
+    /// read in the module that declares it; its variant's fields answer in
+    /// place of a lookup by name in this module.</param>
     private static void BindVariantPattern(
         AstNode pattern,
         HashSet<string> subjectTags,
         string? subjectType,
         TaintContext ctx,
-        LocalScope scope)
+        LocalScope scope,
+        VariantDomain? errors = null)
     {
         IReadOnlyList<string>? head = pattern switch
         {
@@ -960,13 +1016,20 @@ public static class TaintAnalyzer
             ConstructExpr ctor => ctor.Type.Name.Split('.'),
             _ => null,
         };
-        var fields = head switch
-        {
-            { Count: >= 2 } => ctx.GetVariantFields(
-                string.Join(".", head.Take(head.Count - 1)), head[head.Count - 1]),
-            { Count: 1 } when subjectType is not null => ctx.GetVariantFields(subjectType, head[0]),
-            _ => null,
-        };
+        // The rewriter writes a qualified variant as `Union.Variants.Variant`;
+        // the owner is the union, not its `Variants` segment.
+        var ownerParts = head is { Count: >= 3 } && head[head.Count - 2] == "Variants"
+            ? head.Count - 2
+            : head?.Count - 1;
+        var fields = errors is not null && head is { Count: >= 1 }
+            ? errors.PayloadOf(head[head.Count - 1])
+            : head switch
+            {
+                { Count: >= 2 } => ctx.GetVariantFields(
+                    string.Join(".", head.Take(ownerParts!.Value)), head[head.Count - 1]),
+                { Count: 1 } when subjectType is not null => ctx.GetVariantFields(subjectType, head[0]),
+                _ => null,
+            };
 
         IEnumerable<(FieldDecl? Field, AstNode Pattern)> positions = pattern switch
         {
@@ -982,6 +1045,9 @@ public static class TaintAnalyzer
             _ => Enumerable.Empty<(FieldDecl?, AstNode)>(),
         };
 
+        // A field's tag propagates as its declaring module says, as a shape
+        // field's does (GetFieldTags).
+        var tagContext = errors?.DeclaringModule is { } declaring ? ctx.ContextForModule(declaring) : ctx;
         foreach (var (field, subPattern) in positions)
         {
             var tags = subjectTags;
@@ -991,7 +1057,7 @@ public static class TaintAnalyzer
                 fieldType = field.Type.Name;
                 foreach (var tag in field.Tags)
                 {
-                    if (!ctx.IsPropagating(tag.Name))
+                    if (!tagContext.IsPropagating(tag.Name))
                         continue;
                     if (ReferenceEquals(tags, subjectTags))
                         tags = new HashSet<string>(subjectTags);

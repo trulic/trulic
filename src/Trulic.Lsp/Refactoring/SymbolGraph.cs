@@ -83,11 +83,19 @@ public sealed class SymbolGraph
                 continue;
 
             var analysis = ModuleAnalysis.Build(module, modules);
+            var bareVariantValues = TypeChecker.BareVariantValues(module, modules, moduleLookup, calleeEmits);
+            // Which matches are the handling form is the rewriter's decision;
+            // the walk reads the tree as written, so it reads the forms by
+            // the location of their match.
+            var handlingForms = RejectionSites.HandlingFormsByLocation(UfcsRewriter.RewriteModule(
+                module, table, allModules: modules, moduleLookup: moduleLookup,
+                calleeEmits: calleeEmits, bareVariantValues: bareVariantValues));
             var walker = new DocumentSymbolWalker(
                 document.Uri, module, table, tokens, analysis,
                 ForeignVariantPatternAnalyzer.SubjectUnions(module, table, modules, analysis),
                 moduleLookup,
-                TypeChecker.BareVariantValues(module, modules, moduleLookup, calleeEmits));
+                bareVariantValues,
+                handlingForms);
             walker.Walk(definitions, references);
         }
 
@@ -174,6 +182,9 @@ internal sealed class DocumentSymbolWalker
     private string? _predicateSubjectType;
     private SubjectMemberBindings? _predicateSubjectBindings;
 
+    // The handling forms of the module, by the location of their match.
+    private readonly IReadOnlyDictionary<SourceLocation, RejectionHandling>? _handlingForms;
+
     public DocumentSymbolWalker(
         string uri,
         ModuleDecl module,
@@ -182,8 +193,10 @@ internal sealed class DocumentSymbolWalker
         ModuleAnalysis analysis,
         IReadOnlyDictionary<AstNode, VariantDomain> subjectUnions,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
-        IReadOnlyDictionary<SourceLocation, BareVariantValue> bareVariantValues)
+        IReadOnlyDictionary<SourceLocation, BareVariantValue> bareVariantValues,
+        IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms = null)
     {
+        _handlingForms = handlingForms;
         _uri = uri;
         _module = module;
         _table = table;
@@ -1150,13 +1163,22 @@ internal sealed class DocumentSymbolWalker
     {
         WalkExpr(match.Subject);
         var subjectType = InferType(match.Subject);
+        var handling = RejectionSites.HandlingOf(match, _handlingForms);
+        // A kind arm names a variant of the callee's error union, read in the
+        // module that declares it, never of the success type.
+        var errors = handling is null ? null : _analysis.ErrorDomainOf(handling);
 
         foreach (var arm in match.Arms)
         {
-            // Pattern variables (e.g. Cancelled(reason)) bind locals for the arm body
-            var patternLocals = CollectPatternLocals(arm.Pattern, subjectType);
+            // Pattern variables (e.g. Cancelled(reason)) bind locals for the
+            // arm body; over the handling form a bare binding takes the
+            // success value (§4.2).
+            var patternLocals = CollectPatternLocals(arm.Pattern, subjectType, handling);
 
-            WalkPattern(arm.Pattern, name => SubjectVariantKey(match.Subject, name));
+            if (handling is null || !WalkHandlingKind(arm.Pattern, handling, errors))
+                WalkPattern(arm.Pattern, name => handling is null
+                    ? SubjectVariantKey(match.Subject, name)
+                    : ErrorVariantKey(errors, name));
 
             WithLocals(_containerFunction, patternLocals, () =>
             {
@@ -1248,14 +1270,86 @@ internal sealed class DocumentSymbolWalker
         _inPattern = wasInPattern;
     }
 
-    private Dictionary<string, string?> CollectPatternLocals(AstNode pattern, string? subjectTypeName)
+    /// <summary>
+    /// A kind arm of the handling form, in every spelling: bare, qualified
+    /// (<c>L.Fault.Bad</c>), positional and named-record. A qualified head
+    /// answers to the callee's error union when its qualifier reaches the
+    /// module that declares it through any import
+    /// (<see cref="ModuleAnalysis.HandlingQualifierNames"/>), as analysis and
+    /// the emitter read it, so a selective import that names only the callee
+    /// and a same-named local union do not redirect it. The kind references
+    /// the error variant, and a qualified owner segment the error union.
+    /// Returns false for a pattern that is not such a kind, which the general
+    /// walk then takes.
+    /// </summary>
+    private bool WalkHandlingKind(AstNode pattern, RejectionHandling handling, VariantDomain? errors)
+    {
+        if (errors is not { DeclaringModule: { } module }
+            || ExpressionTypes.IsWildcard(pattern)
+            || RejectionSites.IsValueArm(handling, pattern)
+            || MatchArmSubsumption.VariantName(pattern) is not { } variant
+            || ErrorVariantKey(errors, variant) is not { } variantKey)
+            return false;
+        var head = pattern is CallExpr call ? call.Target : pattern;
+        var owner = ExpressionTypes.PatternUnionOwner(pattern);
+        if (owner is not null && !_analysis.HandlingQualifierNames(pattern, errors.Name, module))
+            return false;
+
+        var wasInPattern = _inPattern;
+        _inPattern = true;
+        var searchFrom = head.Location;
+        if (owner is not null && FindNameSpan(head.Location, owner) is { } ownerSpan)
+        {
+            if (_moduleLookup.ContainsKey(module))
+                _references.Add(new SymbolReference(
+                    new SymbolKey(SymbolKind.Type, module, "", errors.Name), ownerSpan, UsageKind.InPattern));
+            searchFrom = new SourceLocation(ownerSpan.Line, ownerSpan.Column + ownerSpan.Length);
+        }
+        if (head is IdentifierExpr id)
+            AddRefAt(variantKey, id.Location, id.Name, UsageKind.InPattern);
+        else if (FindNameSpan(searchFrom, variant) is { } variantSpan)
+            _references.Add(new SymbolReference(variantKey, variantSpan, UsageKind.InPattern));
+        // Positional arguments are bindings (CollectPatternLocals); any other
+        // sub-pattern is walked as an expression, as the general walk does.
+        if (pattern is CallExpr positional)
+            foreach (var argument in positional.Arguments)
+                if (argument is not IdentifierExpr)
+                    WalkExpr(argument);
+        _inPattern = wasInPattern;
+        return true;
+    }
+
+    /// <summary>The variant of a handling form's error union that a kind
+    /// arm names, or null for a name the union does not declare in source.</summary>
+    private SymbolKey? ErrorVariantKey(VariantDomain? errors, string name) =>
+        errors is { DeclaringModule: { } module } && errors.Declares(name)
+        && DeclaredInSource(module, errors.Name, name)
+            ? new SymbolKey(SymbolKind.Variant, module, errors.Name, name)
+            : null;
+
+    private Dictionary<string, string?> CollectPatternLocals(
+        AstNode pattern, string? subjectTypeName, RejectionHandling? handling = null)
     {
         var locals = new Dictionary<string, string?>(StringComparer.Ordinal);
 
-        foreach (var binding in ExpressionTypes.ArmBindingIdentifiers(pattern))
+        foreach (var binding in ExpressionTypes.ArmBindingIdentifiers(pattern, handling))
         {
             locals[binding.Name] = null;
             AddDefinition(SymbolKind.Local, "", binding.Name, binding, binding.Location);
+        }
+        if (handling is not null)
+        {
+            if (RejectionSites.ValueBinding(handling, pattern) is { } value)
+            {
+                locals[value.Name] = handling.Success.Name;
+                return locals;
+            }
+            // A kind's payload, in every spelling (`Bad(x)`, `Fault.Bad(x)`,
+            // `Bad { Item: x }`), takes its field's type in the error union,
+            // as the analysis types it.
+            foreach (var (name, type) in ExpressionTypes.KindPayloadBindings(pattern, handling, _analysis))
+                locals[name] = type?.Name;
+            return locals;
         }
 
         if (pattern is CallExpr { Target: IdentifierExpr targetId } call)

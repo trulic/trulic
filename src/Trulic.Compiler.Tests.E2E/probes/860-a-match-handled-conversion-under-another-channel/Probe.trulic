@@ -1,27 +1,17 @@
 module Probe
 
 rationale {
-  A match-handled rejection is not a use of the enclosing rule's channel — for
-  an ordinary call. For a civil conversion it is, and the two analyzers
-  disagree about which sites count.
+  A match-handled rejection is not a use of the enclosing rule's channel. That
+  holds for an ordinary call and for a civil conversion alike.
 
-  ContractValidator counts a `.at(zone)` site as producing both kinds wherever
-  it appears, a site whose rejection a `match` handles in place included. It
-  counts an ordinary rejecting CALL only through an explicit `reject` statement
-  or a `check … rejects` clause, so the same shape over `Predecessor` says
-  nothing.
+  Before #860, ContractValidator counted a `.at(zone)` site as producing both
+  kinds wherever it appeared, a match-handled site included. `SafeMoment` below
+  was TRULIC3004 twice and TRULIC3002 twice, while `Safe` was silent.
+  TypeChecker skipped the handled site, so the two analyzers disagreed.
 
-  So `Safe` below passes and `SafeMoment` is TRULIC3004 twice, naming kinds it
-  never produces out of the function, plus TRULIC3002 twice for the rows those
-  kinds would owe. TypeChecker already skips a match-handled site through
-  `RejectionSites.FindMatchSubjectCallSites`; the conversion path in
-  ContractValidator does not.
-
-  Recorded rather than fixed, because refusing is the conservative direction
-  while a `match` over a rejecting call emits C# Roslyn refuses — the sibling
-  probe 860-match-handles-a-rejecting-call carries that half. Making this one
-  silent without the other half would turn a refusal into an invariant
-  violation. #860 owns the subsystem.
+  Both now read one collector, `RejectionSites.Unhandled`, so the pair is clean.
+  A conversion that no `match` handles under an unrelated channel still
+  refuses: `RejectionSiteAgreementTests` holds that half.
 }
 
 error MathError {
@@ -46,7 +36,9 @@ pure Predecessor(n: Integer): Integer
 /// An ordinary rejecting call, match-handled under an unrelated channel. Silent.
 pure Safe(n: Integer): Integer
   rejects BookingFault
+  check n < 100 rejects BookingFault.NoSuchWindow
   verify "the handled value" { (4) == 0 }
+  verify "its own channel" { (100) rejects BookingFault.NoSuchWindow }
 {
   return match Predecessor(n) {
     DivideByZero => 0
@@ -54,12 +46,17 @@ pure Safe(n: Integer): Integer
   };
 }
 
-/// The conversion, match-handled under the same unrelated channel. Refused.
+/// The conversion, match-handled under the same unrelated channel. Silent.
 pure SafeMoment(local: DateTime, zone: Zone, fallback: Instant): Instant
   rejects BookingFault
+  check fallback < Instant("2100-01-01T00:00:00Z") rejects BookingFault.NoSuchWindow
   verify "the handled instant" {
     (DateTime("2026-03-29T02:30"), Zone.Of("Europe/Stockholm"),
      Instant("2020-01-01T00:00:00Z")) == Instant("2020-01-01T00:00:00Z")
+  }
+  verify "its own channel" {
+    (DateTime("2026-03-29T02:30"), Zone.Of("Europe/Stockholm"),
+     Instant("2200-01-01T00:00:00Z")) rejects BookingFault.NoSuchWindow
   }
 {
   return match local.at(zone) {

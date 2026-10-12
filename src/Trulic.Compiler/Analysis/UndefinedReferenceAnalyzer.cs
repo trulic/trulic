@@ -82,8 +82,24 @@ public static class UndefinedReferenceAnalyzer
     public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, SymbolTable symbols) =>
         Analyze(module, symbols, [module]);
 
+    /// <summary>The tree as written carries no handling form, so this entry
+    /// point rewrites the module to learn which matches are one, as the
+    /// pipeline does.</summary>
     public static IReadOnlyList<Diagnostic> Analyze(
-        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules)
+        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules) =>
+        Analyze(module, symbols, allModules,
+            RejectionSites.HandlingFormsByLocation(UfcsRewriter.RewriteModule(
+                module, symbols, allModules: allModules,
+                moduleLookup: UfcsRewriter.BuildModuleLookup(allModules),
+                calleeEmits: UfcsRewriter.BuildCalleeEmits(allModules))));
+
+    /// <param name="handlingForms">The handling forms of the rewritten module
+    /// (<see cref="RejectionSites.HandlingFormsByLocation"/>): this analyzer
+    /// reads the tree as written, which carries none, and the binding arm of
+    /// one binds a name.</param>
+    public static IReadOnlyList<Diagnostic> Analyze(
+        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules,
+        IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms)
     {
         var diagnostics = new List<Diagnostic>();
 
@@ -99,7 +115,10 @@ public static class UndefinedReferenceAnalyzer
         // an unresolvable head in either position reach Roslyn as a raw CS0103.
         var context = new Context(
             module, symbols, UfcsRewriter.BuildModuleLookup(allModules), diagnostics,
-            CodeGen.EmitContext.Build(allModules));
+            CodeGen.EmitContext.Build(allModules))
+        {
+            HandlingForms = handlingForms,
+        };
 
         var analysis = ModuleAnalysis.BuildWithoutCallReturnTypes(module, allModules);
         RefuseBareBuiltInCalls(module, analysis, context);
@@ -450,6 +469,9 @@ public static class UndefinedReferenceAnalyzer
         /// walk already carries it, and a `self.` path can sit at any depth.
         /// </summary>
         public IReadOnlyDictionary<string, UfcsRewriter.ReceiverMember>? SelfMembers { get; set; }
+
+        /// <summary>The rewritten module's handling forms, by location.</summary>
+        public IReadOnlyDictionary<SourceLocation, RejectionHandling>? HandlingForms { get; init; }
 
         /// <summary>The host members this arrow withholds because a parameter or
         /// a capability shares their name — kept so the refusal can say which of
@@ -959,6 +981,9 @@ public static class UndefinedReferenceAnalyzer
                     // nothing (#611).
                     var armScope = Scope(scope);
                     AddPayloadBindings(arm.Pattern, armScope);
+                    if (RejectionSites.ValueBinding(
+                            RejectionSites.HandlingOf(match, context.HandlingForms), arm.Pattern) is { } value)
+                        armScope.Add(value.Name);
                     if (arm.Guard is not null)
                         Walk(arm.Guard, armScope, context);
                     Walk(arm.Body, armScope, context);

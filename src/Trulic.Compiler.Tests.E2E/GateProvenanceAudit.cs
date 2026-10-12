@@ -1125,6 +1125,12 @@ internal static class GateProvenanceAudit
             ["RecursiveValueLayoutE2ETests"] = new(
                 NoClaim, "",
                 "the reference-backed List and Map controls plus the #1076 refusal probe"),
+            ["RejectingCallHandlingFormE2ETests"] = new(
+                StatedUnowned, "EveryCell_IsCleanCompilesAndAnswers",
+                "the subject, arm-shape, host and refusal axes are hand-kept, and the class says "
+                + "so beside the grid. Only the kinds each subject names are read from the error "
+                + "union's declaration and crossed against VariantDomains. Nothing enumerates the "
+                + "rejecting call spellings or the arm shapes the handling form accepts"),
             ["RemainingSlotRegressionTests"] = new(
                 StatedUnowned, "AListLiteralInsideSome_TakesEveryNestedListSlot",
                 "the slot-position axes are hand-kept, and the class states that another route "

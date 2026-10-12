@@ -157,6 +157,13 @@ public class IndexRegistryConvergenceTests
             + "the rewrite only reads it, so the analysis and the code-gen path name the same "
             + "variants (#1134)"),
 
+        ["_handlingScope"] = new(
+            "as _moduleLookup, set on BOTH paths from the same local", "none, deliberately",
+            "which ModuleDecl declares a handling-form callee, so its error union resolves there",
+            true,
+            "the analysis path has no _moduleLookup, and the handling form must read the same "
+            + "error union on both paths (#860)"),
+
         // ---- RewriteModuleCore locals --------------------------------------
         ["functionsByName"] = new(
             "module + direct imports, type list honoured", "none — every visible function, any kind",
@@ -172,6 +179,11 @@ public class IndexRegistryConvergenceTests
             "as _moduleLookup — plus the ImportBindings the pattern position reads", true,
             "materialised once so _importBindings and _moduleLookup cannot derive the same "
             + "fallback differently"),
+        ["everyModule"] = new(
+            "scopeLookup, or this module alone when the caller passed no module set",
+            "as _moduleLookup",
+            "as _moduleLookup and _handlingScope, which it seeds", true,
+            "one local seeds both fields, so the two paths cannot derive the fallback differently"),
         ["variantDomains"] = new(
             "as _variantDomains, which it is assigned to", "as _variantDomains",
             "as _variantDomains", true,

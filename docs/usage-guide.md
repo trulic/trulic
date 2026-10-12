@@ -1329,8 +1329,7 @@ moment the calendar question gets answered for the first time.
    both propagate the rejection
    (`probes/860-a-rejecting-call-rendered-in-place`, language-reference §4.3).
 
-**What a caller can do with the fault today.** There are two spellings, and
-handling the kinds in place is not one of them:
+**What a caller can do with the fault.** There are three spellings:
 
 ```trulic ignore
 /// PROPAGATE. The caller states the same channel and the kinds travel up.
@@ -1347,12 +1346,24 @@ pure BillingWindowStartOrEarlier(local: DateTime, zone: Zone): Instant
 }
 ```
 
-`match local.at(zone) { SkippedByDaylightSaving => … }` is not the third option.
-The match subject types to the SUCCESS type, so the arms name nothing and the
-emitted C# does not compile —
-`probes/860-match-handles-a-rejecting-call` reproduces it, over an ordinary
-rejecting call too. Propagate the kinds to a boundary that can answer them, or
-state a policy with `.atEarlier` / `.atLater`.
+The third is to HANDLE the kinds in place. A `match` over the conversion is the
+handling form (language-reference §4.2): an arm names each kind, and a bare name
+binds the instant. The rule then declares no channel.
+
+```trulic ignore
+/// HANDLE. Each kind has its own answer, and the instant reaches `start`.
+pure BillingWindowStartOr(local: DateTime, zone: Zone, fallback: Instant): Instant
+{
+  return match local.at(zone) {
+    SkippedByDaylightSaving => fallback
+    AmbiguousByDaylightSaving => local.atEarlier(zone)
+    start => start
+  };
+}
+```
+
+`probes/860-match-handles-a-rejecting-call` holds the form over the conversion
+and over an ordinary rejecting call.
 
 **A `DateTime` still does not fit an `Instant` slot** (`TRULIC2115`). That is
 deliberate and it does not change here: the conversion is a spelling an author
@@ -1420,14 +1431,12 @@ refusal, and write which one down.
    is not a fixed number of days, so no linear term gives the shifted label.
    Keep the `verify` rows: they execute.
 
-**`match served.plus(span) { NoSuchDayInMonth => … }` is not the third option**,
-for the same reason it is not one for `.at(zone)` (§17.4). The match subject
-types to the SUCCESS type, so the arm names nothing and the emitted C# does not
-compile — `probes/798-match-handles-a-calendar-shift` reproduces it, over an
-ordinary rejecting call too, and #860 owns the fix. Propagate the kind to a
-boundary that can answer it, or take `plusClamping` and state the policy. A
-shift chained onto a member or passed as an argument propagates like a bound
-one: `probes/798-a-rejecting-shift-chained-and-passed` re-takes both.
+**`match served.plus(span) { NoSuchDayInMonth => …  shifted => … }` is the
+third option**, as it is for `.at(zone)` (§17.4): the handling form
+(language-reference §4.2) answers the kind in place and binds the shifted date
+(`probes/798-match-handles-a-calendar-shift`). A shift chained onto a member or
+passed as an argument propagates like a bound one:
+`probes/798-a-rejecting-shift-chained-and-passed` re-takes both.
 
 **Rolling over IS reachable, and you write it yourself.** `plusClamping` then
 `clamped.Day < served.Day` tells you the shift clamped, because a clamp is the

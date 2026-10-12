@@ -842,7 +842,8 @@ public static partial class ExpressionEmitter
                 return $"({condition} ? {thenValue} : {elseValue})";
             }
             if (value is MatchExpr match && target is not null && IsListBuilder(match)
-                && match.Arms.All(arm => !BindsAName(arm.Pattern)))
+                && match.Arms.All(arm => !BindsAName(arm.Pattern)
+                    && Analysis.RejectionSites.ValueBinding(match.Handling, arm.Pattern) is null))
             {
                 var arm = Stage(EmitArmSelector(match));
                 var arms = LiveArms(match)
@@ -963,7 +964,7 @@ public static partial class ExpressionEmitter
     private static string EmitArmSelector(MatchExpr match)
     {
         var arms = LiveArms(match).Select(live =>
-            $"{EmitPattern(live.Arm.Pattern, PatternSubjectTypeOf(match.Subject))}{(live.Arm.Guard is null ? "" : $" when {EmitGuard(live.Arm.Guard)}")} => {live.Index}");
+            $"{EmitArmPattern(match, live.Arm.Pattern)}{(live.Arm.Guard is null ? "" : $" when {EmitGuard(live.Arm.Guard)}")} => {live.Index}");
         var fallback = Analysis.MatchArmSubsumption.ExhaustsEmittedSwitch(match) ? "" : ", _ => -1";
         return $"({Emit(match.Subject)} switch {{ {string.Join(", ", arms)}{fallback} }})";
     }
@@ -4336,7 +4337,7 @@ public static partial class ExpressionEmitter
                 // C# reads a bare `_` in a switch *statement* label as a constant
                 // expression (CS0103), unlike a switch expression where the
                 // discard pattern is spelled `_`.
-                var pattern = isWildcard ? "var _" : EmitPattern(arm.Pattern, PatternSubjectTypeOf(match.Subject));
+                var pattern = isWildcard ? "var _" : EmitArmPattern(match, arm.Pattern);
                 var guard = hasGuard ? $" when {EmitGuard(arm.Guard!)}" : "";
                 sb.AppendLine($"{indent}    case {pattern}{guard}:");
             }
@@ -4529,7 +4530,7 @@ public static partial class ExpressionEmitter
         foreach (var (arm, armIndex) in liveArms)
         {
             var hasGuard = arm.Guard is not null;
-            var pattern = EmitPattern(arm.Pattern, PatternSubjectTypeOf(match.Subject));
+            var pattern = EmitArmPattern(match, arm.Pattern);
             var guard = hasGuard ? $" when {EmitGuard(arm.Guard!)}" : "";
             // Inject recording inline via WithBranch<T> so the switch
             // expression's type inference still works on the arm result.
@@ -4549,6 +4550,31 @@ public static partial class ExpressionEmitter
         }
         sb.Append("        }");
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// An arm's pattern. Over the handling form (<see cref="MatchExpr.Handling"/>)
+    /// the scrutinee is the callee's <c>Result</c>: a kind tests the error, a
+    /// binding, literal or comparison tests the success value, through the
+    /// <c>Value</c> of each alias the success type wraps, and <c>_</c>
+    /// matches either.
+    /// </summary>
+    private static string EmitArmPattern(MatchExpr match, AstNode pattern)
+    {
+        var target = PatternSubjectTypeOf(match.Subject);
+        if (Analysis.RejectionSites.HandlingOf(match) is not { } handling
+            || pattern is IdentifierExpr { Name: "_" })
+            return EmitPattern(pattern, target);
+        if (Analysis.RejectionSites.ValueBinding(handling, pattern) is { } binding)
+            return $"{{ IsError: false, Value: var {CommonEmitter.EscapeCSharpIdentifier(binding.Name)} }}";
+        if (!Analysis.RejectionSites.IsValueArm(handling, pattern))
+            return $"{{ IsError: true, Error: {EmitPattern(pattern)} }}";
+        // An alias over a primitive emits as a record, and a constant or
+        // relational pattern applies only to the primitive it wraps.
+        var value = EmitPattern(pattern, target);
+        for (var i = 0; i < handling.SuccessAliasHops; i++)
+            value = $"{{ Value: {value} }}";
+        return $"{{ IsError: false, Value: {value} }}";
     }
 
     private static string EmitPattern(AstNode pattern, Analysis.BoundType? target = null) => pattern switch

@@ -82,8 +82,10 @@ public class QualifiedRejectingCallE2ETests
     /// input -1 over the rejecting callee.
     /// <para>
     /// A rejecting call as the SUBJECT of a <c>match</c> is the handling form
-    /// (language reference §4.2) and is not propagated; that cell is #860's and
-    /// is omitted from the rejecting-callee row rather than written by hand.
+    /// (language reference §4.2) and is not propagated, so the rejection for
+    /// input -1 does not hold there. The cell is omitted from the
+    /// rejecting-callee row; <see cref="RejectingCallHandlingFormE2ETests"/>
+    /// crosses that form over the bare and the qualified spelling.
     /// </para>
     /// </summary>
     public sealed record Position(string Id, string Prelude, string Value, int Expected, bool HandlingForm = false);
