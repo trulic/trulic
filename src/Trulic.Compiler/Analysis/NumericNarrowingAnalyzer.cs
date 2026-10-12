@@ -580,8 +580,7 @@ public static class NumericNarrowingAnalyzer
                 if (ctx.Analysis is { } analysis)
                     ctx.Diagnostics.AddRange(
                         IntegerRangeAnalyzer.CheckSlotLiterals(
-                            unwrapped, requiredType, analysis,
-                            ctx.ScopeAt(unwrapped), ctx.TypesAt(unwrapped)));
+                            unwrapped, requiredType, analysis, ctx.ScopeAt(unwrapped)));
                 ReportIfNarrowing(unwrapped, requiredType, ctx, source);
                 ReportIfSlotMismatch(unwrapped, requiredType, ctx, source);
                 return;

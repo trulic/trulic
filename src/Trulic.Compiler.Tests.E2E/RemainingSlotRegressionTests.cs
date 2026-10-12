@@ -413,7 +413,7 @@ public sealed class RemainingSlotRegressionTests
         var module = TrulicParser.Parse("""
             module Probe.BranchBuilderRange
 
-            pure F(o: Option<List<Int32>>): Option<List<Int32>>
+            pure F(o: Option<List<Integer>>): Option<List<Int32>>
               verify "none" { (None) == Some([]) }
             {
               return Some(match o {

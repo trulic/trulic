@@ -30,13 +30,12 @@ public static class IntegerRangeAnalyzer
         AstNode value,
         TypeRef requiredType,
         ModuleAnalysis analysis,
-        IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types)
+        IReadOnlyDictionary<string, string> scope)
     {
         if (analysis.BindType(requiredType) is not { } target)
             return [];
         var diagnostics = new List<Diagnostic>();
-        CheckSlotLiterals(value, target, analysis, scope, types, diagnostics);
+        CheckSlotLiterals(value, target, analysis, scope, diagnostics);
         return diagnostics;
     }
 
@@ -45,17 +44,16 @@ public static class IntegerRangeAnalyzer
         BoundType target,
         ModuleAnalysis analysis,
         IReadOnlyDictionary<string, string> scope,
-        IReadOnlyDictionary<string, TypeRef> types,
         List<Diagnostic> diagnostics)
     {
         if (value is ExprStatement statement)
         {
-            CheckSlotLiterals(statement.Expression, target, analysis, scope, types, diagnostics);
+            CheckSlotLiterals(statement.Expression, target, analysis, scope, diagnostics);
             return;
         }
         if (value is Block block && block.TrailingExpr is { } trailing)
         {
-            CheckSlotLiterals(trailing, target, analysis, scope, types, diagnostics);
+            CheckSlotLiterals(trailing, target, analysis, scope, diagnostics);
             return;
         }
         if (analysis.ResolveBaseType(target)?.Base is not { } slot)
@@ -67,7 +65,7 @@ public static class IntegerRangeAnalyzer
                 TypeArguments: [var payload],
             })
         {
-            CheckSlotLiterals(some.Value, payload, analysis, scope, types, diagnostics);
+            CheckSlotLiterals(some.Value, payload, analysis, scope, diagnostics);
             return;
         }
         if (slot is
@@ -79,7 +77,7 @@ public static class IntegerRangeAnalyzer
             if (value is ListExpr list)
             {
                 foreach (var item in list.Elements)
-                    CheckSlotLiterals(item, element, analysis, scope, types, diagnostics);
+                    CheckSlotLiterals(item, element, analysis, scope, diagnostics);
                 return;
             }
             if (value is CallExpr
@@ -88,7 +86,7 @@ public static class IntegerRangeAnalyzer
                     Arguments: [var repeated, _],
                 })
             {
-                CheckSlotLiterals(repeated, element, analysis, scope, types, diagnostics);
+                CheckSlotLiterals(repeated, element, analysis, scope, diagnostics);
                 return;
             }
             if (value is CallExpr { Arguments: [var added] } addCall
@@ -96,16 +94,27 @@ public static class IntegerRangeAnalyzer
                     { MemberName: "add", Object: var receiver }
                 && IntrinsicCallSignatures.CollectionOperation("add") is not null)
             {
-                CheckSlotLiterals(receiver, target, analysis, scope, types, diagnostics);
-                CheckSlotLiterals(added, element, analysis, scope, types, diagnostics);
+                CheckSlotLiterals(receiver, target, analysis, scope, diagnostics);
+                CheckSlotLiterals(added, element, analysis, scope, diagnostics);
                 return;
             }
         }
-        if (value is IfExpr or MatchExpr or TableExpr)
+        if (value is IfExpr conditional)
         {
-            foreach (var branch in BoundSites.BranchResults(value, scope, types, analysis))
-                CheckSlotLiterals(
-                    branch.Node, target, analysis, branch.Scope, branch.Types, diagnostics);
+            CheckSlotLiterals(conditional.ThenBranch, target, analysis, scope, diagnostics);
+            CheckSlotLiterals(conditional.ElseBranch, target, analysis, scope, diagnostics);
+            return;
+        }
+        if (value is MatchExpr match)
+        {
+            foreach (var arm in match.Arms)
+                CheckSlotLiterals(arm.Body, target, analysis, scope, diagnostics);
+            return;
+        }
+        if (value is TableExpr table)
+        {
+            foreach (var row in table.Rows)
+                CheckSlotLiterals(row.Result, target, analysis, scope, diagnostics);
             return;
         }
         if (slot.Identity is not BoundTypeIdentity.BuiltIn { Name: "Integer" or "Int64" or "Int32" } baseType
