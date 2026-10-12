@@ -3847,11 +3847,14 @@ match the success value (another binding, a literal or a comparison) is
 unreachable (**`TRULIC2049`**), and a kind arm after it stays reachable. Any arm
 after `_` is unreachable (**`TRULIC2049`**). A
 qualified or payload kind that the union does not declare is **`TRULIC2100`**. A
-bare name that names no kind is a binding, so two rules keep a misspelled kind
+bare name that names no kind is a binding, so three rules keep a misspelled kind
 from binding the success value in silence. A bare name that any visible union
 declares as a variant, the success type's own or another, is **`TRULIC2098`**:
 it would bind rather than match, so name a kind, or bind the value and match it
-in the arm body. A bare name that no union declares, and that the arm's guard
+in the arm body. A bare name that spells a visible union, or the success type,
+is **`TRULIC2100`**: Trulic has no type pattern, and in `Other => Other.Active`
+the member read would look like a variant of the union `Other`. Rename the
+binding. A bare name that no union declares, and that the arm's guard
 and body never read, is **`TRULIC2100`**: a binding the arm never reads is a
 misspelled kind or an arm that wants `_`. A mention under a nested `let`, lambda
 parameter or arm binding of the same name is not a read. So `DivideByZro => fallback` is
@@ -4275,7 +4278,7 @@ pure DiscountTier(amount: Money): String {
 }
 ```
 
-**A bare name is a variant, not a binding.** Trulic has no binding pattern. A bare name at the top of an arm or a `table` cell names a variant of the subject's union. Over a subject whose type declares no variants — a built-in such as `Integer`, `String`, `Date`, `Option` or `List`, a shape, an entity, or an alias over one of them — no variant answers the name, so `TRULIC2100` (error, non-overridable) refuses it. In a `match` arm, write `_`, a literal or a comparison instead, and read the subject in a guard. In a `table` cell, write `_`, a literal or a comparison, and read the input in the row's result. A name that spells the subject's own type, such as `Box =>` over a `Box`, is refused with a message of its own: Trulic has no type pattern, so write `_`. A bare name in a payload position, as in `Circle(r)` or `Some(v)`, binds, unless the type of the position declares it as a variant (see **A bare name in a payload** below). There is one exception: over a call that can reject and does not emit, a bare name that names no kind of the callee's error union binds the success value (the handling form, §4.2). Two rules keep the partition there: a bare name that any visible union declares as a variant is `TRULIC2098`, and a binding that the arm's guard and body never read is `TRULIC2100`. A `Some` or `None` arm there is `TRULIC2098` over an `Option` success type and `TRULIC2100` over any other. Two subjects are not judged: a subject the binder cannot type, which includes a `let` bound from a rejecting call (`probes/1109-a-bare-name-over-a-let-from-a-rejecting-call`), and a `Result` value, whose arms may name the rejection kinds.
+**A bare name is a variant, not a binding.** Trulic has no binding pattern. A bare name at the top of an arm or a `table` cell names a variant of the subject's union. Over a subject whose type declares no variants — a built-in such as `Integer`, `String`, `Date`, `Option` or `List`, a shape, an entity, or an alias over one of them — no variant answers the name, so `TRULIC2100` (error, non-overridable) refuses it. In a `match` arm, write `_`, a literal or a comparison instead, and read the subject in a guard. In a `table` cell, write `_`, a literal or a comparison, and read the input in the row's result. A name that spells the subject's own type, such as `Box =>` over a `Box`, is refused with a message of its own: Trulic has no type pattern, so write `_`. A bare name in a payload position, as in `Circle(r)` or `Some(v)`, binds, unless the type of the position declares it as a variant (see **A bare name in a payload** below). There is one exception: over a call that can reject and does not emit, a bare name that names no kind of the callee's error union binds the success value (the handling form, §4.2). Three rules keep the partition there: a bare name that any visible union declares as a variant is `TRULIC2098`, a bare name that spells a visible union or the success type is `TRULIC2100`, and a binding that the arm's guard and body never read is `TRULIC2100`. A `Some` or `None` arm there is `TRULIC2098` over an `Option` success type and `TRULIC2100` over any other. Two subjects are not judged: a subject the binder cannot type, which includes a `let` bound from a rejecting call (`probes/1109-a-bare-name-over-a-let-from-a-rejecting-call`), and a `Result` value, whose arms may name the rejection kinds.
 
 ```trulic ignore
 match n {                      // n: Integer

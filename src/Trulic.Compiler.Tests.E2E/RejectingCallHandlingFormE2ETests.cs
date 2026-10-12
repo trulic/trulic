@@ -1315,15 +1315,18 @@ public class RejectingCallHandlingFormE2ETests
     }
 
     /// <summary>
-    /// A binding that shares a visible union's name binds the success value in
-    /// a block arm as in an expression arm, so a member read through it is
-    /// judged as a read of the value (TRULIC2123), not as a variant of that
-    /// union (TRULIC2099), in both forms.
+    /// A binding that shares a visible union's name reads as a type pattern,
+    /// and a member read through it as a variant of that union, so it is
+    /// refused at the pattern (TRULIC2100) in a block arm as in an expression
+    /// arm. The binding still binds the value, so a member read through it is
+    /// never judged as a variant of that union (TRULIC2099).
     /// </summary>
     [Theory]
     [InlineData("return match Find(n) {\n    DivideByZero => Pick.Dot\n    Other => Other.Active\n  };")]
     [InlineData("match Find(n) {\n    DivideByZero => {\n      Pick.Dot;\n    }\n    Other => {\n      Other.Active;\n    }\n  };")]
-    public void ABindingNamedAsAUnion_IsReadAsTheValue_InEveryArmForm(string body)
+    [InlineData("return match Find(n) {\n    DivideByZero => Pick.Dot\n    Pick => Pick.Wide\n  };")]
+    [InlineData("return match Find(n) {\n    DivideByZero => Pick.Dot\n    MathError => Pick.Wide\n  };")]
+    public void ABindingNamedAsAUnion_IsRefusedAtThePattern_InEveryArmForm(string body)
     {
         var app = $$"""
             module Hf.Named
@@ -1366,11 +1369,23 @@ public class RejectingCallHandlingFormE2ETests
               {{body}}
             }
             """;
-        var codes = SemanticAnalyzer.Analyze([TrulicParser.Parse(app)]).Diagnostics
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(app)]).Diagnostics
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
-            .Select(d => d.Code)
             .ToList();
-        Assert.Equal(["TRULIC2123"], codes);
+        // A member read through the binding still reads the value: TRULIC2123
+        // may follow, and TRULIC2099 (a variant of that union) never does.
+        Assert.DoesNotContain(errors, d => d.Code == "TRULIC2099");
+        Assert.All(errors, d => Assert.Contains(d.Code, (string[])["TRULIC2100", "TRULIC2123"]));
+        var error = Assert.Single(errors, d => d.Code == "TRULIC2100");
+        var binding = body.Split('\n')
+            .Select(l => l.Trim())
+            .First(l => l.Contains("=>") && !l.StartsWith("DivideByZero", StringComparison.Ordinal))
+            .Split(' ')[0];
+        Assert.Contains($"Pattern '{binding}' names a type", error.Message);
+        var hostLine = app.Split('\n').ToList().FindIndex(l => l.Contains("pure Host"));
+        var armLine = app.Split('\n').Select((l, i) => (l, i))
+            .First(x => x.i > hostLine && x.l.TrimStart().StartsWith(binding + " =>", StringComparison.Ordinal)).i;
+        Assert.Equal(armLine + 1, error.Location.Line);
     }
 
     /// <summary>

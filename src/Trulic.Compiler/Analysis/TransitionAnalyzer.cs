@@ -1437,14 +1437,17 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// The two rules that keep a bare name over the handling form from binding
+    /// The rules that keep a bare name over the handling form from binding
     /// where the author meant a kind (language reference §4.2, §4.7.6). A bare
     /// name that names no kind binds the success value, so a misspelled kind
     /// would bind silently and match every value. A name that any visible
     /// union declares as a variant is TRULIC2098: the author named a variant,
-    /// and over a rejecting call it would bind. A name no union declares that
-    /// the arm's guard and body never read is TRULIC2100: a binding nobody
-    /// reads is a misspelled kind or an arm that wants <c>_</c>.
+    /// and over a rejecting call it would bind. A name that spells a visible
+    /// union or the success type is TRULIC2100: it reads as a type pattern, and
+    /// a member read through it reads as a variant of that union. A name no
+    /// union declares that the arm's guard and body never read is TRULIC2100:
+    /// a binding nobody reads is a misspelled kind or an arm that wants
+    /// <c>_</c>.
     /// </summary>
     private static void ReportBareNameOverHandling(
         MatchArm arm,
@@ -1482,6 +1485,22 @@ public static class TransitionAnalyzer
                 $"Pattern '{binding.Name}' is a variant of '{owner.Name}', not a kind of "
                 + $"'{handling.Errors.Name}', the error union of '{subjectText}'. {binds} Name a kind "
                 + $"of '{handling.Errors.Name}', or rename the binding.",
+                DiagnosticSeverity.Error,
+                arm.Pattern.Location));
+            return;
+        }
+
+        // A binding named like a visible union, the success type among them,
+        // reads as a type pattern, and `Other.Active` in its arm reads as a
+        // variant of that union rather than a member of the value.
+        if (string.Equals(binding.Name, handling.Success.Name, StringComparison.Ordinal)
+            || visibleUnions.Any(domain => string.Equals(domain.Name, binding.Name, StringComparison.Ordinal)))
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.UnknownVariantPattern,
+                $"Pattern '{binding.Name}' names a type, not a kind of '{handling.Errors.Name}', the error union "
+                + $"of '{subjectText}'. {binds} Trulic has no type pattern, and the name reads as the type "
+                + "in the arm: rename the binding, or write `_`.",
                 DiagnosticSeverity.Error,
                 arm.Pattern.Location));
             return;
