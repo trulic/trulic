@@ -437,16 +437,11 @@ public static class DiagnosticCodes
     public const string DivisionByZeroNotGuarded = "TRULIC2053";
 
     /// <summary>
-    /// A <c>check</c> compares a bounded-integer operand (a value, field, or
-    /// parameter whose type lowers to a fixed-width integer — <c>Int32</c>,
-    /// <c>Int64</c>, or <c>Integer</c>) against an integer literal that lies
-    /// outside that type's runtime range, making the comparison trivially
-    /// constant (#372). The verification tiers reason over unbounded ℤ, so such
-    /// a predicate looks satisfiable to the prover yet is dead in the emitted
-    /// 64-bit code (e.g. <c>value &gt; 9223372036854775807</c> can never hold for
-    /// an <c>Integer</c>), so the constraint silently never fires — or, on the
-    /// validity side, rejects every value. Flagged so the gap surfaces at the
-    /// source instead of as dead generated code.
+    /// An emitted comparison uses a bounded-integer operand with a literal that
+    /// the host integer cannot represent (#1172), or a <c>check</c> contains a
+    /// representable comparison that is dead for its operand's range (#372).
+    /// The former is an error at the literal. The latter remains advisory.
+    /// Proof and conjecture rows keep the unbounded-integer model from ADR-0008.
     /// </summary>
     public const string IntegerCheckOutOfRange = "TRULIC2054";
 

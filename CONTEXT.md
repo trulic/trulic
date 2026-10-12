@@ -90,6 +90,7 @@ _Avoid_: checked exceptions, error contract.
 
 **Defect**:
 A programmer error surfaced at runtime by a **closed, named list** of partial operations: arithmetic overflow, division by zero, out-of-bounds indexing. A defect **throws** at runtime; it is never a domain outcome, never appears in a `rejects` contract, and is the author's responsibility to make unreachable. The proof tier does not ignore defects: a `Verified` quantified claim asserts the claim holds **and** no defect is reachable over the quantified domain (defect-freedom side-conditions); where defect-freedom cannot be discharged, the claim is **refused**, never silently passed. The list is closed — new operations do not become defects without an ADR.
+An emitted bounded-integer comparison with a literal outside the `Int64` runtime range is `TRULIC2054` before it can reach the host compiler.
 _Avoid_: exception, panic, fault, error (reserve **rejection** for domain-level "no").
 
 ### State machines

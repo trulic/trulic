@@ -22,7 +22,7 @@ public class CodeRootKindTests
         }
 
         type Positive: Integer
-          check value > 0 rejects KindError.Nope("must be positive")
+          check "alias-check" value > 0 rejects KindError.Nope("must be positive")
 
         union Phase {
           Started
@@ -31,7 +31,7 @@ public class CodeRootKindTests
 
         pure Run(n: Integer): Integer
           rejects KindError
-          check n < 100 rejects KindError.Nope("too large")
+          check "function-check" n < 100 rejects KindError.Nope("too large")
         {
           return n;
         }
@@ -40,12 +40,12 @@ public class CodeRootKindTests
           Phase: Phase
           Count: Integer
 
-          check Count >= 0 rejects KindError.Nope("negative count")
+          check "shape-check" Count >= 0 rejects KindError.Nope("negative count")
 
           transitions on Phase {
             Stop(final: Integer) {
               Started => Stopped
-                check final >= 0 rejects KindError.Nope("negative final")
+                check "transition-check" final >= 0 rejects KindError.Nope("negative final")
                 with { Count: final }
             }
           }
@@ -89,6 +89,16 @@ public class CodeRootKindTests
         Assert.Equal(1, byKind[CodeRootKind.TransitionWithUpdate]);
         Assert.Equal(1, byKind[CodeRootKind.ProjectionInit]);
         Assert.Equal(1, byKind[CodeRootKind.ProjectionHandler]);
+        Assert.Equal(
+            ["alias-check", "function-check", "shape-check", "transition-check"],
+            CodeRootEnumerator.Enumerate(module)
+                .Where(root => root.Kind == CodeRootKind.CheckCondition)
+                .Select(root => root.CheckLabel)
+                .OrderBy(label => label, StringComparer.Ordinal));
+        Assert.All(
+            CodeRootEnumerator.Enumerate(module)
+                .Where(root => root.Kind != CodeRootKind.CheckCondition),
+            root => Assert.Null(root.CheckLabel));
         // Cross-consistency: the buckets partition the enumeration — no root
         // carries a kind outside the seven, none is double-counted.
         Assert.Equal(total, byKind.Values.Sum());

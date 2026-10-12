@@ -204,6 +204,20 @@ the completion table is keyed on the member, so a map's `containsKey` is
 completed with a string and `containsKey(1)` — CS1503, and no Trulic rule — is a
 cell no gate here holds.
 
+**A measured failure is not silence coverage.** The alias cells in
+`IntrinsicReceiverGridTests` expected host compilation to fail for accepted
+intrinsic calls. `AnAliasTypedReceiver_IsSilentAndCompiles` now requires a
+clean Trulic check and host compilation; `AnAliasIntrinsic_RunsLikeItsBase`
+crosses alias depth and receiver roots with execution against the base receiver.
+
+**An exemption can keep an obsolete reason.**
+`IntrinsicReceiverGridTests.EveryUnslottedCell_SaysWhy` checks agreement between
+the fixture and its exemption list, not whether the result still lacks a
+declarable type. `EveryUnslottedCell_HasAnEntryResult` independently reads the
+binder result. It rejects the obsolete `String.split` exemption;
+`StringSemanticsE2ETests.SplitResults_AreListsAcrossEveryLoweredPosition`
+holds the result to a list value.
+
 A fourth shape reads the implementation's COMPILED DECISIONS as its axis.
 `CoLoweredKindConvergenceTests` derives the node kinds one emitter case
 co-lowers out of `Trulic.Compiler.dll`'s IL, and crosses them against the node

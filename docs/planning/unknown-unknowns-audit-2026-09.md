@@ -416,5 +416,5 @@ Smaller drift, listed for the sweep: ADR-0003 `:98-101` lists `isEmpty`, `first`
 ## Not reproduced
 
 - The verification audit's claim that a module VC reports `Unverified (DischargeDeferred)` for every overlapping `check` and stops the build did not reproduce on a shape with one `check` and a `with` update; `compile verify` passed. The claim may depend on `transitions`.
-- The analysis audit's claim that `IntegerRangeAnalyzer` answers TRULIC2054 by module order (`IntegerRangeAnalyzer.cs:49-52`, project-wide last-wins alias map) could not be shown by file order on this filesystem; the code path is as described.
+- The analysis audit's old module-order concern no longer applies. `IntegerRangeAnalyzer` resolves aliases by bound declaration identity (#1172).
 - The parser audit's claim that the formatter deletes same-line comments is wrong: the formatter declines with TRULIC9002.

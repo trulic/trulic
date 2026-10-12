@@ -10,7 +10,6 @@
 1036-a-fold-over-a-string-accumulates-at-int
 1036-a-member-after-an-intrinsic-on-a-path
 1036-color-color-value-of-an-imported-union
-1045-an-out-of-range-integer-literal-reaches-the-host
 1057-same-name-facade-alias
 1076-recursive-option-alias
 1079-a-length-in-a-lambda
@@ -57,6 +56,7 @@
 1167-none-compared-with-a-non-option-runs-as-the-default
 1168-a-verify-expectation-with-an-option-constant-that-does-not-fit
 1168-an-option-equality-with-a-constant-that-does-not-fit
+1172-an-out-of-range-integer-literal-reaches-the-host
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias
