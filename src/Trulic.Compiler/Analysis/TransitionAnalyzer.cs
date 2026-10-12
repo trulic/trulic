@@ -2336,13 +2336,6 @@ public static class TransitionAnalyzer
     /// integer, not handed to <c>decimal.TryParse</c>, which cannot read
     /// <c>0x</c>.
     /// </para>
-    /// <para>
-    /// GAP: an integer literal that decimal CAN hold but whose emitted form
-    /// exceeds <c>ulong</c> (<c>20000000000000000000</c>) is left alone here and
-    /// is CS1021 in the output — the emitter chooses an integer literal's suffix
-    /// from its own magnitude rather than the target's, tracked as #676.
-    /// Refusing it would be a false positive on a representable value.
-    /// </para>
     /// </summary>
     private static bool LiteralOutsideHostRange(string terminal, AstNode pattern, out string range)
     {

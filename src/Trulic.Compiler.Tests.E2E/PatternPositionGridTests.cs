@@ -257,6 +257,9 @@ public sealed class PatternPositionGridTests : IDisposable
 
     private static readonly string[] ValuePaths = [ValuePath, ParameterPath];
 
+    private static readonly string[] NonUnionQualifiers =
+        ["Holder.Nope", "Box.Nope", "Integer.Nope", "Hidden.Nope", "Lib.Hidden.Nope", "Test.Lib.Hidden.Nope"];
+
     private static bool OverAnOption(Position position) =>
         position.ParameterType.StartsWith("Option<", StringComparison.Ordinal);
 
@@ -301,6 +304,8 @@ public sealed class PatternPositionGridTests : IDisposable
             data.Add(position.Name, kind.Name, kind.Foreign);
             foreach (var path in ValuePaths)
                 data.Add(position.Name, kind.Name, path);
+            foreach (var qualifier in NonUnionQualifiers)
+                data.Add(position.Name, kind.Name, qualifier);
         }
         return data;
     }
@@ -359,7 +364,8 @@ public sealed class PatternPositionGridTests : IDisposable
         Assert.Equal(25, omitted.Count);
         Assert.Equal(Positions.Length * kinds.Count - omitted.Count, Cells().Count());
         Assert.Equal(54 * RefusedSpellings.Length, RefusedCells().Count);
-        Assert.Equal(91 * (1 + ValuePaths.Length), RefusedVariantDomainCells().Count);
+        Assert.Equal(91 * (1 + ValuePaths.Length + NonUnionQualifiers.Length), RefusedVariantDomainCells().Count);
+        Assert.Equal(8, Cells().Count(cell => cell.Position.Name == "table row" && cell.Kind.Takes == Takes.OwnVariant));
         Assert.Equal(91 * 2 + 10 * LiteralSpellings.Length, CleanCells().Count);
         Assert.Equal((73 + 8) * 2, BindingCells().Count);
     }
@@ -400,7 +406,15 @@ public sealed class PatternPositionGridTests : IDisposable
         var union = kind.MessageType;
 
         string expected;
-        if (ValuePaths.Contains(spelling))
+        if (NonUnionQualifiers.Contains(spelling))
+        {
+            var qualifier = spelling.Split('.')[^2];
+            var site = position.Name == "table row" ? "row" : "arm";
+            expected = $"TRULIC2100 Pattern '{spelling}' is not a variant of '{union}': "
+                + $"qualifier '{qualifier}' names a type with no variants. "
+                + $"The {site} can never match; name a variant of '{union}'.";
+        }
+        else if (ValuePaths.Contains(spelling))
         {
             var described = position.Describes.Replace("{s}", subject, StringComparison.Ordinal);
             var forms = position.AtPayload
@@ -420,9 +434,10 @@ public sealed class PatternPositionGridTests : IDisposable
                        + $"'{union}' or remove it.";
         }
 
-        Assert.Equal(
-            [expected],
-            Errors(modules).Select(e => $"{e.Code} {e.Message}").ToList());
+        var expectedErrors = new List<string> { expected };
+        if (position.Name == "table row" && spelling == "Integer.Nope")
+            expectedErrors.Add("TRULIC2123 Member 'Nope' is not declared for this value");
+        Assert.Equal(expectedErrors, Errors(modules).Select(e => $"{e.Code} {e.Message}").ToList());
         Assert.NotEmpty(HostRefusals(modules));
     }
 

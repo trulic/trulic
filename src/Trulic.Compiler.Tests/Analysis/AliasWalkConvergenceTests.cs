@@ -263,10 +263,10 @@ public class AliasWalkConvergenceTests
                     + "chain) so a kind's payload binding is typed from the union's EffectiveVariants, "
                     + "an injected kind included, as VariantOwnershipRatchetTests requires"),
             ["src/Trulic.Compiler/Analysis/ModuleAnalysis.cs"] =
-                (13, 3, "two SEPARATE questions in one file, not one walk: the type-resolution family "
+                (13, 4, "two SEPARATE questions in one file, not one walk: the type-resolution family "
                     + "(base resolution, declared identity, slot compatibility and equality, all retaining each TypeRef's "
                     + "declaring module, including the occurrence-bound conversion path and AliasCall's direct-base binding) and the domain projections, "
-                    + "which read either VisibleUnions or an already-resolved BoundType without walking aliases"),
+                    + "which read VisibleUnions, an already-resolved BoundType, or the shared VariantDomains index when a construct head may be a local variant"),
             ["src/Trulic.Compiler/CodeGen/CrossModuleGraph.cs"] =
                 (1, 1, "alias mentions are declaration-kind switch arms collecting exported names; "
                     + "the domain lookup is a single DomainOf per declaration, with no chain"),

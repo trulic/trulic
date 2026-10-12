@@ -294,7 +294,8 @@ public class ProseSeverityClaimTests
         // TRULIC2077's warning severity for the handling form in §4.2 (#860).
         // 111 is TRULIC2027's error severity for a match over a callee that
         // both rejects and emits, which is not the handling form (§4.2).
-        Assert.Equal(111, harvest.Claims.Count());
+        // 112 is the branch-result and list-builder TRULIC2116 claim in §6.1.
+        Assert.Equal(112, harvest.Claims.Count());
         Assert.Equal(11, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 

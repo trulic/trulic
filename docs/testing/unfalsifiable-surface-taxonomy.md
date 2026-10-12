@@ -42,6 +42,11 @@ constraint that makes an emitted one-argument `sort` call host-type-safe.
 
 ### Wrong altitude
 
+A closed literal row cannot establish which value names a verify row admits.
+`UndefinedReferenceAnalyzerTests.ClosedVerifyRows_StaySilent` is only a silence
+control; `ClosedRoots_DoNotInheritUnrelatedValueBindings` crosses the selected
+lowered roots with names bound elsewhere and pins complete refusals and locations.
+
 The decision is an **audit table**, and its population is derived rather than
 listed: every class in `Trulic.Verification.Tests` that references a module
 entry point of the parser facade has a row whose census is re-taken, with the

@@ -304,6 +304,10 @@ union RefusalCause {
   /// Another expression form the encoder has no case for. Closing it means a
   /// case for that form.
   UnencodedExpressionForm
+  /// Equality over a type whose declared structure the encoder cannot expand.
+  /// Collections, envelopes, unions, traits and bare type parameters remain
+  /// opaque until the encoder gives them a declared equality model.
+  OpaqueEquality
   /// A call the encoder cannot inline. A call to a visible same-module
   /// function IS inlined, on every tier, so what remains is a callee whose
   /// body this module cannot see — imported, or reached through an extern —
@@ -375,6 +379,7 @@ pure RefusalOwnershipOf(cause: RefusalCause): RefusalOwnership
     (RefusalCause.UnencodedMatchExpression) == RefusalOwnership.EncoderOwned
     (RefusalCause.UnencodedExpressionForm) == RefusalOwnership.EncoderOwned
     (RefusalCause.UnencodedCall) == RefusalOwnership.EncoderOwned
+    (RefusalCause.OpaqueEquality) == RefusalOwnership.EncoderOwned
   }
   verify "A missing collection or string encoding is the encoder's" {
     (RefusalCause.UnencodedStringMember) == RefusalOwnership.EncoderOwned
@@ -396,6 +401,7 @@ pure RefusalOwnershipOf(cause: RefusalCause): RefusalOwnership
     DefectFreedomUnproven => RefusalOwnership.LanguageIntended
     UnencodedMatchExpression => RefusalOwnership.EncoderOwned
     UnencodedExpressionForm => RefusalOwnership.EncoderOwned
+    OpaqueEquality => RefusalOwnership.EncoderOwned
     UnencodedCall => RefusalOwnership.EncoderOwned
     UnencodedStringMember => RefusalOwnership.EncoderOwned
     UnencodedListMember => RefusalOwnership.EncoderOwned

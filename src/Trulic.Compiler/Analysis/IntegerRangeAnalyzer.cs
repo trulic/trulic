@@ -26,6 +26,118 @@ namespace Trulic.Compiler.Analysis;
 /// </summary>
 public static class IntegerRangeAnalyzer
 {
+    internal static IReadOnlyList<Diagnostic> CheckSlotLiterals(
+        AstNode value,
+        TypeRef requiredType,
+        ModuleAnalysis analysis,
+        IReadOnlyDictionary<string, string> scope)
+    {
+        if (analysis.BindType(requiredType) is not { } target)
+            return [];
+        var diagnostics = new List<Diagnostic>();
+        CheckSlotLiterals(value, target, analysis, scope, diagnostics);
+        return diagnostics;
+    }
+
+    private static void CheckSlotLiterals(
+        AstNode value,
+        BoundType target,
+        ModuleAnalysis analysis,
+        IReadOnlyDictionary<string, string> scope,
+        List<Diagnostic> diagnostics)
+    {
+        if (value is ExprStatement statement)
+        {
+            CheckSlotLiterals(statement.Expression, target, analysis, scope, diagnostics);
+            return;
+        }
+        if (value is Block block && block.TrailingExpr is { } trailing)
+        {
+            CheckSlotLiterals(trailing, target, analysis, scope, diagnostics);
+            return;
+        }
+        if (analysis.ResolveBaseType(target)?.Base is not { } slot)
+            return;
+        if (value is SomeExpr some
+            && slot is
+            {
+                Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
+                TypeArguments: [var payload],
+            })
+        {
+            CheckSlotLiterals(some.Value, payload, analysis, scope, diagnostics);
+            return;
+        }
+        if (slot is
+            {
+                Identity: BoundTypeIdentity.BuiltIn { Name: "List" },
+                TypeArguments: [var element],
+            })
+        {
+            if (value is ListExpr list)
+            {
+                foreach (var item in list.Elements)
+                    CheckSlotLiterals(item, element, analysis, scope, diagnostics);
+                return;
+            }
+            if (value is CallExpr
+                {
+                    Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] },
+                    Arguments: [var repeated, _],
+                })
+            {
+                CheckSlotLiterals(repeated, element, analysis, scope, diagnostics);
+                return;
+            }
+            if (value is CallExpr { Arguments: [var added] } addCall
+                && BytesMembers.AsMemberPath(addCall.Target, scope) is
+                    { MemberName: "add", Object: var receiver }
+                && IntrinsicCallSignatures.CollectionOperation("add") is not null)
+            {
+                CheckSlotLiterals(receiver, target, analysis, scope, diagnostics);
+                CheckSlotLiterals(added, element, analysis, scope, diagnostics);
+                return;
+            }
+        }
+        if (value is IfExpr conditional)
+        {
+            CheckSlotLiterals(conditional.ThenBranch, target, analysis, scope, diagnostics);
+            CheckSlotLiterals(conditional.ElseBranch, target, analysis, scope, diagnostics);
+            return;
+        }
+        if (value is MatchExpr match)
+        {
+            foreach (var arm in match.Arms)
+                CheckSlotLiterals(arm.Body, target, analysis, scope, diagnostics);
+            return;
+        }
+        if (value is TableExpr table)
+        {
+            foreach (var row in table.Rows)
+                CheckSlotLiterals(row.Result, target, analysis, scope, diagnostics);
+            return;
+        }
+        if (slot.Identity is not BoundTypeIdentity.BuiltIn { Name: "Integer" or "Int64" or "Int32" } baseType
+            || !TryIntegerLiteral(value, out var literal, out var location))
+        {
+            return;
+        }
+
+        var (lo, hi) = RangeOf(baseType.Name);
+        var judgment = IntegerRangePolicyFunctions.Judge(
+            literal < long.MinValue || literal > long.MaxValue,
+            literal < lo || literal > hi,
+            false);
+        if (judgment is RangeJudgment.Variants.Accepted)
+            return;
+        diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.IntegerCheckOutOfRange,
+            $"integer literal `{literal}` is outside the runtime range [{lo}, {hi}] "
+            + $"of the `{target.Type.Format()}` slot required here",
+            DiagnosticSeverity.Error,
+            location));
+    }
+
     public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module) =>
         Analyze(module, [module]);
 

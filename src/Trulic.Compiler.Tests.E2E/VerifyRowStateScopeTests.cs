@@ -76,11 +76,11 @@ public class VerifyRowStateScopeTests
         """;
 
     [Fact]
-    public void BareStateInAProjectionVerifyRow_IsAnalysisCleanAndFailsRoslyn()
+    public void BareStateInAProjectionVerifyRow_IsRefusedAtAnalysis()
     {
         var outcome = InvariantClassifier.ClassifySources([("RowStateBare.trulic", BareState)]);
 
-        Assert.Equal("invariant-violation [CS0103]", outcome.Render());
+        Assert.Equal("rejected [TRULIC2002]", outcome.Render());
     }
 
     [Fact]
@@ -88,6 +88,6 @@ public class VerifyRowStateScopeTests
     {
         var outcome = InvariantClassifier.ClassifySources([("RowStateMember.trulic", StateMember)]);
 
-        Assert.Equal("rejected [TRULIC2123]", outcome.Render());
+        Assert.Equal("rejected [TRULIC2002, TRULIC2123]", outcome.Render());
     }
 }

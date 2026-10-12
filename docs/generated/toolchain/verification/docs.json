@@ -1456,6 +1456,10 @@
               "docs": "Another expression form the encoder has no case for. Closing it means a\ncase for that form."
             },
             {
+              "name": "OpaqueEquality",
+              "docs": "Equality over a type whose declared structure the encoder cannot expand.\nCollections, envelopes, unions, traits and bare type parameters remain\nopaque until the encoder gives them a declared equality model."
+            },
+            {
               "name": "UnencodedCall",
               "docs": "A call the encoder cannot inline. A call to a visible same-module\nfunction IS inlined, on every tier, so what remains is a callee whose\nbody this module cannot see — imported, or reached through an extern —\na callee with no body at all, and a recursive one, which is a finite\nunfolding with no fixed point this tier builds. Closing the first means\nreading a body across the module boundary.\n\nA name no function of the module answers lands on the COLLECTION and\nstring causes below rather than here, and the split is exact rather than\na guess. After the UFCS rewrite an imported function and a collection\nintrinsic both arrive as a bare call, but the two name spaces cannot\nmeet: a function name is a capitalised identifier — anything else is\nTRULIC1001 at the declaration, \"expected a name after `pure` to name the\nfunction\" — while every intrinsic member name is lower case\n(`IntrinsicMemberCalls.CollectionAndStringNames`). So a bare name the\nmember table answers IS the member, and no imported function can be\nspelled to look like one."
             },
@@ -2259,6 +2263,15 @@
                 {
                   "inputs": [
                     "RefusalCause.UnencodedCall"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RefusalOwnership.EncoderOwned"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RefusalCause.OpaqueEquality"
                   ],
                   "expected": {
                     "kind": "equality",

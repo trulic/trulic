@@ -985,13 +985,9 @@ public class UnknownVariantPatternTests
     }
 
     [Fact]
-    public void QualifierThatIsNotAUnion_StaysSilent()
+    public void QualifierThatIsNotAUnion_IsRefused()
     {
-        // A shape / alias / module qualifier attributes no owner, so there is
-        // no union to say the variant is missing from. The alias-QUALIFIED
-        // spelling in particular denotes nothing at all in the emitted C#
-        // (#629), which is a different defect from a misspelt variant.
-        Assert.Empty(Analyze("""
+        AssertSoleUnknown("""
             module Q
             shape Box {
               Width: Integer
@@ -1007,7 +1003,11 @@ public class UnknownVariantPatternTests
                 _ => 0
               };
             }
-            """));
+            """,
+            "Pattern 'Box.Ghost' is not a variant of 'Shape': qualifier 'Box' names a type with no variants. "
+            + "The arm can never match; name a variant of 'Shape'.",
+            line: 11,
+            column: 5);
     }
 
     // -----------------------------------------------------------------------

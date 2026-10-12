@@ -1,15 +1,9 @@
 module Probe.H1
 
-// A variant of arity >= 2 cannot be constructed positionally (TRULIC2067,
-// ADR-0013), so the named spelling is the ONLY way to write one — and it is a
-// `ConstructExpr` whose head names a VARIANT, not a type. The record door asks
-// the symbol table for a shape or an entity, finds neither, and declines; the
-// payload door reads `CallExpr` heads and never sees this node. Nothing owns
-// the position, so the narrowing reaches Roslyn.
-//
-// Same at both revisions. The standing fix is #763: the payload slot's type is
-// declared and knowable here, so the position is answerable rather than
-// declinable.
+rationale {
+  A named variant construction uses each declared payload slot. Division at
+  the Integer field reports TRULIC2076 before emission.
+}
 
 union Signal {
   Idle

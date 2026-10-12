@@ -79,6 +79,7 @@ that kind rather than that the census cannot see it.
 
 - **`UnencodedMatchExpression`** — A `match` FORM the expression encoder still declines. The encoder lowers the arms to a chain of conditional terms, so a wildcard, a literal, a variant and a variant with payload bindings all encode. What remains is a nested pattern, a payload slot that is itself a pattern, a block-bodied arm, arms naming two unions, arms that do not close the subject's domain, a match over a rejecting call, and a union whose effective variant list the binder cannot pin. Closing one means a recogniser over the payload's own sort, or a lowering of a statement body to a value.
 - **`UnencodedExpressionForm`** — Another expression form the encoder has no case for. Closing it means a case for that form.
+- **`OpaqueEquality`** — Equality over a type whose declared structure the encoder cannot expand. Collections, envelopes, unions, traits and bare type parameters remain opaque until the encoder gives them a declared equality model.
 - **`UnencodedCall`** — A call the encoder cannot inline. A call to a visible same-module function IS inlined, on every tier, so what remains is a callee whose body this module cannot see — imported, or reached through an extern — a callee with no body at all, and a recursive one, which is a finite unfolding with no fixed point this tier builds. Closing the first means reading a body across the module boundary. A name no function of the module answers lands on the COLLECTION and string causes below rather than here, and the split is exact rather than a guess. After the UFCS rewrite an imported function and a collection intrinsic both arrive as a bare call, but the two name spaces cannot meet: a function name is a capitalised identifier — anything else is TRULIC1001 at the declaration, "expected a name after `pure` to name the function" — while every intrinsic member name is lower case (`IntrinsicMemberCalls.CollectionAndStringNames`). So a bare name the member table answers IS the member, and no imported function can be spelled to look like one.
 - **`UnencodedStringMember`** — A member only a `String` carries. Closing it means the string theory, so the encoder can state length, prefix and slice rather than an opaque sort.
 - **`UnencodedListMember`** — A member only a `List` carries. Closing it means a sequence carrying its real element type, so the member has terms to work over.
@@ -266,6 +267,7 @@ answer wrong rather than better.
   - `RefusalCause.UnencodedMatchExpression` == RefusalOwnership.EncoderOwned
   - `RefusalCause.UnencodedExpressionForm` == RefusalOwnership.EncoderOwned
   - `RefusalCause.UnencodedCall` == RefusalOwnership.EncoderOwned
+  - `RefusalCause.OpaqueEquality` == RefusalOwnership.EncoderOwned
 - **A missing collection or string encoding is the encoder's** _[verified]_
   - `RefusalCause.UnencodedStringMember` == RefusalOwnership.EncoderOwned
   - `RefusalCause.UnencodedListMember` == RefusalOwnership.EncoderOwned

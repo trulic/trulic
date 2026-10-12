@@ -311,6 +311,7 @@ public class RefusalCensusTests
     {
         var owned = new[]
         {
+            "OpaqueEquality",
             "StringRefinementBeyondEquality",
             "UnencodableTableColumn",
             "UnencodedCall",
@@ -389,6 +390,12 @@ public class RefusalCensusTests
             "module CensusFixture.Division\n\nshape Rate {\n  Num: Decimal\n"
             + "  check Num / 3.0 > 0.0 rejects \"not positive\"\n}\n",
             "NonExactDecimalDivision", "LanguageIntended", "Refused"
+        },
+        {
+            "OpaqueEquality",
+            "module CensusFixture.OpaqueEquality\n\nshape S {\n  Left: List<Integer>\n"
+            + "  Right: List<Integer>\n  check Left == Right rejects \"different\"\n}\n",
+            "OpaqueEquality", "EncoderOwned", "Refused"
         },
     };
 
@@ -538,6 +545,7 @@ public class RefusalCensusTests
             ("DefectFreedomUnproven", 2, 0, 2),
             ("NonExactDecimalDivision", 2, 0, 1),
             ("CivilConversion", 1, 0, 1),
+            ("OpaqueEquality", 1, 0, 1),
             ("UnencodableTableColumn", 1, 0, 1),
             ("StringRefinementBeyondEquality", 0, 0, 0),
             ("UnencodedCall", 0, 0, 0),
@@ -629,7 +637,7 @@ public class RefusalCensusTests
             .ToDictionary(g => g.Key, g => g.Sum(r => r.RefusedCount + r.EncoderGapCount), StringComparer.Ordinal);
 
         Assert.Equal(2, byOwnership.Count);
-        Assert.Equal(5, byOwnership["EncoderOwned"]);
+        Assert.Equal(6, byOwnership["EncoderOwned"]);
         Assert.Equal(5, byOwnership["LanguageIntended"]);
     }
 
@@ -693,7 +701,7 @@ public class RefusalCensusTests
         Assert.Equal(
             new[] { "Verify" },
             census.ReasonlessByClaim.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray());
-        Assert.Equal(11, census.ReasonlessByClaim["Verify"]);
+        Assert.Equal(10, census.ReasonlessByClaim["Verify"]);
     }
 
     [Fact]
@@ -748,7 +756,7 @@ public class RefusalCensusTests
             new (string State, int Count)[]
             {
                 ("Verified", 179),
-                ("Refused", 5),
+                ("Refused", 6),
                 ("Failed", 3),
                 ("Unverified", 0),
             },
@@ -1044,6 +1052,12 @@ public class RefusalCensusTests
 
         if (reason == VerificationFailureReason.DefectFreedomUnproven)
             matched.Add(RefusalCause.DefectFreedomUnproven);
+
+        if (reason == VerificationFailureReason.EqualityInexpressible
+            && message.Contains("has no declared equality the SMT encoder can expand", StringComparison.Ordinal))
+        {
+            matched.Add(RefusalCause.OpaqueEquality);
+        }
 
         if (message.Contains("is refused unless the operands are statically exact", StringComparison.Ordinal))
             matched.Add(RefusalCause.NonExactDecimalDivision);
