@@ -407,6 +407,28 @@ public sealed class RemainingSlotRegressionTests
         Assert.Empty(SemanticAnalyzer.Analyze([library, application]).Diagnostics);
     }
 
+    [Fact]
+    public void ABranchLocalListBuilderReceiver_InheritsItsArmScope()
+    {
+        var module = TrulicParser.Parse("""
+            module Probe.BranchBuilderRange
+
+            pure F(o: Option<List<Int32>>): Option<List<Int32>>
+              verify "none" { (None) == Some([]) }
+            {
+              return Some(match o {
+                Some(xs) => xs.add(3000000000)
+                None => []
+              });
+            }
+            """);
+
+        var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([module]).Diagnostics);
+        Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, diagnostic.Code);
+        Assert.Equal(7, diagnostic.Location.Line);
+        Assert.Equal(24, diagnostic.Location.Column);
+    }
+
     [Theory]
     [InlineData("let x: Int32 = 2147483647;")]
     [InlineData("let x: Int32 = -2147483648;")]

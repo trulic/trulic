@@ -963,7 +963,7 @@ public static partial class ExpressionEmitter
     private static string EmitArmSelector(MatchExpr match)
     {
         var arms = LiveArms(match).Select(live =>
-            $"{EmitPattern(live.Arm.Pattern)}{(live.Arm.Guard is null ? "" : $" when {EmitGuard(live.Arm.Guard)}")} => {live.Index}");
+            $"{EmitPattern(live.Arm.Pattern, PatternSubjectTypeOf(match.Subject))}{(live.Arm.Guard is null ? "" : $" when {EmitGuard(live.Arm.Guard)}")} => {live.Index}");
         var fallback = Analysis.MatchArmSubsumption.ExhaustsEmittedSwitch(match) ? "" : ", _ => -1";
         return $"({Emit(match.Subject)} switch {{ {string.Join(", ", arms)}{fallback} }})";
     }
@@ -4573,10 +4573,10 @@ public static partial class ExpressionEmitter
                     is Analysis.MatchPatternPolicy.ScalarClass.Variants.Fractional =>
             "-" + lit.RawValue + "m",
         UnaryExpr { Operator: "-" } unary when true => EmitUnary(unary),
-        BinaryExpr { Operator: ">=" } bin => $">= {Emit(bin.Right)}",
-        BinaryExpr { Operator: "<=" } bin => $"<= {Emit(bin.Right)}",
-        BinaryExpr { Operator: ">" } bin => $"> {Emit(bin.Right)}",
-        BinaryExpr { Operator: "<" } bin => $"< {Emit(bin.Right)}",
+        BinaryExpr { Operator: ">=" } bin => $">= {EmitPattern(bin.Right, target)}",
+        BinaryExpr { Operator: "<=" } bin => $"<= {EmitPattern(bin.Right, target)}",
+        BinaryExpr { Operator: ">" } bin => $"> {EmitPattern(bin.Right, target)}",
+        BinaryExpr { Operator: "<" } bin => $"< {EmitPattern(bin.Right, target)}",
         // Positional destructuring pattern `Variant(binding)` — lowered to the
         // SAME property pattern the named form emits (#586); see
         // EmitPositionalVariantPattern.
@@ -4598,7 +4598,7 @@ public static partial class ExpressionEmitter
         // `IsSome` is tested before `Value`, and C# stops a property pattern at
         // its first failing subpattern, so `Value` is never read on a None —
         // which would throw.
-        SomeExpr some => $"{{ IsSome: true, Value: {OptionPayloadPattern(some.Value)} }}",
+        SomeExpr some => $"{{ IsSome: true, Value: {OptionPayloadPattern(some.Value, OptionPayloadTarget(target))} }}",
         NoneExpr => "{ IsSome: false }",
         _ => Emit(pattern)
     };
@@ -4616,14 +4616,25 @@ public static partial class ExpressionEmitter
             : null;
     }
 
+    private static Analysis.BoundType? OptionPayloadTarget(Analysis.BoundType? target) =>
+        target is not null
+        && _typeAnalysis?.ResolveBaseType(target)?.Base is
+            {
+                Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "Option" },
+                TypeArguments: [var payload],
+            }
+            ? payload
+            : null;
+
     /// <summary>The payload position of a <c>Some</c> pattern: a binding
     /// becomes <c>var name</c>, a discard stays one, and anything else is an
     /// ordinary nested pattern (a literal, a range).</summary>
-    private static string OptionPayloadPattern(AstNode payload) => payload switch
+    private static string OptionPayloadPattern(
+        AstNode payload, Analysis.BoundType? target) => payload switch
     {
         IdentifierExpr { Name: "_" } => "_",
         IdentifierExpr id => $"var {CommonEmitter.EscapeCSharpIdentifier(id.Name)}",
-        _ => EmitPattern(payload),
+        _ => EmitPattern(payload, target),
     };
 
     /// <summary>
@@ -4739,7 +4750,9 @@ public static partial class ExpressionEmitter
             {
                 IdentifierExpr { Name: "_" } => "_",
                 IdentifierExpr id => $"var {Emit(id)}",
-                _ => EmitPattern(f.Pattern),
+                _ => EmitPattern(
+                    f.Pattern,
+                    f.Type is null ? null : _typeAnalysis?.BindType(f.Type)),
             };
             var field = f.Field;
             if (PatternNeedsPrimitive(f.Pattern)

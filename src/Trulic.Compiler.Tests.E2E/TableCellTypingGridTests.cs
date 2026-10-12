@@ -193,6 +193,25 @@ public class TableCellTypingGridTests
         return data;
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void ADecimalIntegerBeyondUlong_CompilesInEveryConstructAndNestedPosition(
+        bool inSome, bool inLambdaBody)
+    {
+        const string literal = "20000000000000000000";
+        var verdicts = Measure(
+            inSome ? "Option<Decimal>" : "Decimal",
+            inSome ? "None" : "0.0",
+            inSome ? $"Some({literal})" : literal,
+            $"large Decimal (Some payload: {inSome}, lambda body: {inLambdaBody})",
+            inLambdaBody: inLambdaBody);
+        Assert.Equal(verdicts[Construct.Match], verdicts[Construct.Table]);
+        Assert.All(verdicts.Values, Assert.False);
+    }
+
     /// <summary>
     /// THE RANGE HALF, at the boundary of each integral host type. The classes
     /// agree in every cell here, so nothing in the class half can reach this

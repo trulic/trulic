@@ -35,13 +35,15 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class LiteralPatternTypingGridTests
 {
-    /// <summary>One literal spelling per <c>LiteralKind</c> the parser builds in
-    /// pattern position. Shared with <see cref="TableCellTypingGridTests"/>, so the
-    /// construct axis crosses ONE literal list rather than a copy of it.</summary>
+    /// <summary>One representative spelling per <c>LiteralKind</c> the parser
+    /// builds in pattern position, plus the integer magnitude whose Decimal
+    /// emission differs. Shared with <see cref="TableCellTypingGridTests"/>, so
+    /// every construct and nested-position axis crosses one literal list.</summary>
     internal static readonly (string Kind, string Literal)[] Literals =
     [
         ("Boolean", "true"),
         ("Integer", "1"),
+        ("Integer beyond UInt64", "20000000000000000000"),
         ("HexByte", "0xFF"),
         ("Decimal", "1.5"),
         ("String", "\"s\""),
