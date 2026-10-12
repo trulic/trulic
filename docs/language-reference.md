@@ -3766,9 +3766,9 @@ unions. Neither can carry the other's values, so a call between them is
 imports are not transitive. A library may reject with a type it imported, and
 the caller cannot name that type at all.
 
-The remedy is to **handle** the rejection rather than propagate it. A call whose
-result is the subject of a `match` raises no compatibility obligation. The two
-channels may then differ freely.
+The remedy is to **handle** the rejection rather than propagate it. A call that
+can reject and does not emit raises no compatibility obligation when it is the
+subject of a `match`. The two channels may then differ freely.
 
 **The handling form.** A `match` whose subject is a call that can reject and
 does not emit matches the call's outcome, not only its success value. The call
