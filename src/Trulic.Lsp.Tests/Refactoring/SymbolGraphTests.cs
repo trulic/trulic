@@ -989,6 +989,72 @@ public class SymbolGraphTests
         Assert.Contains(size, r => r.Span.Line == 23 && r.Span.Column == column);
     }
 
+    private const string HandlingLibraryModule = """
+        module Refs.HfLib
+
+        error Fault {
+          Empty
+          Bad(Why: String)
+        }
+
+        pure Take(n: Integer): Integer
+          rejects Fault
+          check n > 0 rejects Fault.Empty
+        {
+          return n;
+        }
+        """;
+
+    /// <summary>
+    /// A kind spelled through an import that names only the callee reaches
+    /// the callee's variant, in the positional and the named-record spelling,
+    /// also beside a local union of the error union's name, which the arm
+    /// does not reference.
+    /// </summary>
+    [Theory]
+    [InlineData("L.Fault.Bad(why) => why.length", false)]
+    [InlineData("L.Fault.Bad { Why: why } => why.length", false)]
+    [InlineData("L.Fault.Bad(why) => why.length", true)]
+    [InlineData("L.Fault.Bad { Why: why } => why.length", true)]
+    public void References_HandlingFormQualifiedKind_UnderASelectiveImport_ReachesTheCalleesVariant(
+        string arm, bool localUnion)
+    {
+        var local = localUnion ? "error Fault {\n  Empty\n  Bad(Why: Integer)\n}\n\n" : "";
+        var app = $$"""
+            module Refs.HfApp
+
+            import Refs.HfLib as L { Take }
+
+            {{local}}pure TakeOr(n: Integer): Integer
+            {
+              return match L.Take(n) {
+                L.Fault.Empty => 0
+                {{arm}}
+                taken => taken
+              };
+            }
+            """;
+        var graph = BuildGraph(("file:///hflib.trulic", HandlingLibraryModule), ("file:///hfapp.trulic", app));
+        var lines = app.Split('\n');
+        var armLine = Array.FindIndex(lines, l => l.Contains(arm, StringComparison.Ordinal)) + 1;
+        var emptyLine = Array.FindIndex(lines, l => l.Contains("L.Fault.Empty", StringComparison.Ordinal)) + 1;
+        var badColumn = lines[armLine - 1].IndexOf("Bad", StringComparison.Ordinal) + 1;
+        var emptyColumn = lines[emptyLine - 1].IndexOf("Empty", StringComparison.Ordinal) + 1;
+
+        var bad = graph.GetReferences(new SymbolKey(SymbolKind.Variant, "Refs.HfLib", "Fault", "Bad"));
+        Assert.Contains(bad, r => r.Span.Uri == "file:///hfapp.trulic" && r.Span.Line == armLine && r.Span.Column == badColumn);
+        var empty = graph.GetReferences(new SymbolKey(SymbolKind.Variant, "Refs.HfLib", "Fault", "Empty"));
+        Assert.Contains(empty, r => r.Span.Uri == "file:///hfapp.trulic" && r.Span.Line == emptyLine && r.Span.Column == emptyColumn);
+        var faultColumn = lines[armLine - 1].IndexOf("Fault", StringComparison.Ordinal) + 1;
+        var fault = graph.GetReferences(new SymbolKey(SymbolKind.Type, "Refs.HfLib", "", "Fault"));
+        Assert.Contains(fault, r => r.Span.Uri == "file:///hfapp.trulic" && r.Span.Line == armLine && r.Span.Column == faultColumn);
+        if (localUnion)
+        {
+            var localBad = graph.GetReferences(new SymbolKey(SymbolKind.Variant, "Refs.HfApp", "Fault", "Bad"));
+            Assert.DoesNotContain(localBad, r => r.Span.Uri == "file:///hfapp.trulic" && r.Span.Line == armLine);
+        }
+    }
+
     // -------------------------------------------------------------------------
     // Verify context
     // -------------------------------------------------------------------------

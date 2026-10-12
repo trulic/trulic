@@ -1175,9 +1175,10 @@ internal sealed class DocumentSymbolWalker
             // success value (§4.2).
             var patternLocals = CollectPatternLocals(arm.Pattern, subjectType, handling);
 
-            WalkPattern(arm.Pattern, name => handling is null
-                ? SubjectVariantKey(match.Subject, name)
-                : ErrorVariantKey(errors, name));
+            if (handling is null || !WalkHandlingKind(arm.Pattern, handling, errors))
+                WalkPattern(arm.Pattern, name => handling is null
+                    ? SubjectVariantKey(match.Subject, name)
+                    : ErrorVariantKey(errors, name));
 
             WithLocals(_containerFunction, patternLocals, () =>
             {
@@ -1267,6 +1268,55 @@ internal sealed class DocumentSymbolWalker
         }
 
         _inPattern = wasInPattern;
+    }
+
+    /// <summary>
+    /// A kind arm of the handling form, in every spelling: bare, qualified
+    /// (<c>L.Fault.Bad</c>), positional and named-record. A qualified head
+    /// answers to the callee's error union when its qualifier reaches the
+    /// module that declares it through any import
+    /// (<see cref="ModuleAnalysis.HandlingQualifierNames"/>), as analysis and
+    /// the emitter read it, so a selective import that names only the callee
+    /// and a same-named local union do not redirect it. The kind references
+    /// the error variant, and a qualified owner segment the error union.
+    /// Returns false for a pattern that is not such a kind, which the general
+    /// walk then takes.
+    /// </summary>
+    private bool WalkHandlingKind(AstNode pattern, RejectionHandling handling, VariantDomain? errors)
+    {
+        if (errors is not { DeclaringModule: { } module }
+            || ExpressionTypes.IsWildcard(pattern)
+            || RejectionSites.IsValueArm(handling, pattern)
+            || MatchArmSubsumption.VariantName(pattern) is not { } variant
+            || ErrorVariantKey(errors, variant) is not { } variantKey)
+            return false;
+        var head = pattern is CallExpr call ? call.Target : pattern;
+        var owner = ExpressionTypes.PatternUnionOwner(pattern);
+        if (owner is not null && !_analysis.HandlingQualifierNames(pattern, errors.Name, module))
+            return false;
+
+        var wasInPattern = _inPattern;
+        _inPattern = true;
+        var searchFrom = head.Location;
+        if (owner is not null && FindNameSpan(head.Location, owner) is { } ownerSpan)
+        {
+            if (_moduleLookup.ContainsKey(module))
+                _references.Add(new SymbolReference(
+                    new SymbolKey(SymbolKind.Type, module, "", errors.Name), ownerSpan, UsageKind.InPattern));
+            searchFrom = new SourceLocation(ownerSpan.Line, ownerSpan.Column + ownerSpan.Length);
+        }
+        if (head is IdentifierExpr id)
+            AddRefAt(variantKey, id.Location, id.Name, UsageKind.InPattern);
+        else if (FindNameSpan(searchFrom, variant) is { } variantSpan)
+            _references.Add(new SymbolReference(variantKey, variantSpan, UsageKind.InPattern));
+        // Positional arguments are bindings (CollectPatternLocals); any other
+        // sub-pattern is walked as an expression, as the general walk does.
+        if (pattern is CallExpr positional)
+            foreach (var argument in positional.Arguments)
+                if (argument is not IdentifierExpr)
+                    WalkExpr(argument);
+        _inPattern = wasInPattern;
+        return true;
     }
 
     /// <summary>The variant of a handling form's error union that a kind
