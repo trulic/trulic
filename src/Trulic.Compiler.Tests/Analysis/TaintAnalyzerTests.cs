@@ -3438,4 +3438,91 @@ public class TaintAnalyzerTests
             """);
         Assert.Single(diags);
     }
+
+    // A local typed from a module this one does not import resolves its fields
+    // where its type was declared, never through a same-named type of this
+    // module, whose @Secret field would otherwise answer for it.
+    private const string CardsModule = """
+        module Test.Cards
+
+        tag PII propagates
+
+        error Miss {
+          Absent
+        }
+
+        /// A card.
+        shape Card {
+          @PII
+          Number: String
+          Label: String
+        }
+
+        /// A figure.
+        union Fig {
+          Circle(R: String)
+        }
+
+        /// Finds one.
+        pure Find(n: Integer): Card
+          rejects Miss
+          check n > 0 rejects Miss.Absent
+        {
+          return Card { Number: "4242", Label: "visa" };
+        }
+
+        /// Draws one.
+        pure Draw(n: Integer): Fig
+        {
+          return Fig.Circle("r");
+        }
+        """;
+
+    private static List<Diagnostic> SecretLeaks(string body)
+    {
+        var wallet = $$"""
+            module Test.Wallet
+
+            import Test.Cards { Find, Draw }
+
+            tag Secret propagates
+            tag Public
+
+            /// A card of this module.
+            shape Card {
+              Number: String
+              @Secret
+              Label: String
+            }
+
+            /// A figure of this module.
+            union Fig {
+              Circle(@Secret R: String)
+            }
+
+            /// Shows one.
+            pure Shown(n: Integer): @Public String
+            {
+              {{body}}
+            }
+            """;
+        return SemanticAnalyzer.Analyze([TrulicParser.Parse(CardsModule), TrulicParser.Parse(wallet)]).Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.TagDeclassificationViolation && d.Message.Contains("@Secret"))
+            .ToList();
+    }
+
+    [Theory]
+    [InlineData("return match Find(n) {\n    Absent => \"none\"\n    c => c.Label\n  };")]
+    [InlineData("return match Draw(n) {\n    Circle(r) => r\n  };")]
+    [InlineData("return match Draw(n) {\n    Circle { R: r } => r\n  };")]
+    public void ALocalTypedFromAnUnimportedModule_ResolvesItsFieldsWhereTheTypeIsDeclared(string body) =>
+        Assert.Empty(SecretLeaks(body));
+
+    // The same reads through this module's own types do take its @Secret
+    // fields, so the cells above are not clean by default.
+    [Theory]
+    [InlineData("let c: Card = Card { Number: \"1\", Label: \"x\" };\n  return c.Label;")]
+    [InlineData("let f: Fig = Fig.Circle(\"r\");\n  return match f {\n    Circle(r) => r\n  };")]
+    public void ALocalTypedFromThisModule_TakesItsOwnFieldTags(string body) =>
+        Assert.Single(SecretLeaks(body));
 }

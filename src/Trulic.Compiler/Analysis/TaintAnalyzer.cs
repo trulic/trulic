@@ -162,6 +162,7 @@ public static class TaintAnalyzer
         /// error union is read in the module that declares it.</summary>
         public ModuleAnalysis? Analysis { get; set; }
         private readonly SymbolTable _symbols;
+        private readonly string _moduleName;
         private readonly Dictionary<string, TagDecl> _tagDecls = new();
         private readonly Dictionary<string, Dictionary<string, HashSet<string>>> _fieldTagsCache = new();
         private readonly Dictionary<string, HashSet<string>> _containmentTagsCache = new();
@@ -182,6 +183,7 @@ public static class TaintAnalyzer
             IReadOnlyDictionary<string, SymbolTable>? allModuleTables)
         {
             _symbols = symbols;
+            _moduleName = module.Name;
             _allTables = allModuleTables;
             _moduleContexts = new Dictionary<string, TaintContext> { [module.Name] = this };
             OutputTagsCache = new Dictionary<FunctionDecl, HashSet<string>>();
@@ -220,9 +222,10 @@ public static class TaintAnalyzer
         /// own declarations (Register puts them there), so AllTypes-seeding
         /// covers tags and lazy resolution covers shapes/entities.
         /// </summary>
-        private TaintContext(SymbolTable symbols, TaintContext sessionRoot)
+        private TaintContext(SymbolTable symbols, string moduleName, TaintContext sessionRoot)
         {
             _symbols = symbols;
+            _moduleName = moduleName;
             _allTables = sessionRoot._allTables;
             _moduleContexts = sessionRoot._moduleContexts;
             OutputTagsCache = sessionRoot.OutputTagsCache;
@@ -246,12 +249,58 @@ public static class TaintAnalyzer
             if (_allTables is null || !_allTables.TryGetValue(moduleName, out var table))
                 return this;
 
-            var ctx = new TaintContext(table, this);
+            var ctx = new TaintContext(table, moduleName, this);
             _moduleContexts[moduleName] = ctx;
             return ctx;
         }
 
         public SymbolTable Symbols => _symbols;
+
+        /// <summary>
+        /// The declaration a type name denotes here: through this module's
+        /// table, or, for a name <see cref="Qualify"/> wrote, in the module
+        /// that declares it. A local typed from a module this one does not
+        /// import (a call's result, a handling form's success value, a field
+        /// of either) reads its fields there, never through a same-named type
+        /// of this module.
+        /// </summary>
+        public SymbolEntry? ResolveTypeName(string typeName, bool includeErrorTypes = false)
+        {
+            if (_symbols.ResolveType(typeName, includeErrorTypes) is { } local)
+                return local;
+            var dot = typeName.LastIndexOf('.');
+            return dot > 0
+                   && _allTables is not null
+                   && _allTables.TryGetValue(typeName[..dot], out var declaring)
+                ? declaring.ResolveType(typeName[(dot + 1)..], includeErrorTypes)
+                : null;
+        }
+
+        /// <summary>
+        /// The name, as this module reads it, of a type written as
+        /// <paramref name="typeName"/> in <paramref name="writtenIn"/>: the
+        /// name itself in this module, or the declaring module's name and the
+        /// type's own, which <see cref="ResolveTypeName"/> reads back.
+        /// </summary>
+        public string Qualify(string typeName, string writtenIn)
+        {
+            if (string.Equals(writtenIn, _moduleName, StringComparison.Ordinal)
+                || string.IsNullOrEmpty(typeName)
+                || _allTables is null
+                || !_allTables.TryGetValue(writtenIn, out var table)
+                || table.ResolveType(typeName, includeErrorTypes: true) is not { } entry
+                || entry.Declaration is BuiltInMarker
+                || string.Equals(entry.ModuleName, _moduleName, StringComparison.Ordinal))
+                return typeName;
+            return $"{entry.ModuleName}.{typeName[(typeName.LastIndexOf('.') + 1)..]}";
+        }
+
+        /// <summary>The module a type name denotes a declaration of, or this
+        /// module when it denotes none.</summary>
+        public string DeclaringModuleOf(string typeName, bool includeErrorTypes = false) =>
+            ResolveTypeName(typeName, includeErrorTypes) is { Declaration: not BuiltInMarker } entry
+                ? entry.ModuleName
+                : _moduleName;
 
         public bool IsPropagating(string tagName) =>
             _tagDecls.TryGetValue(tagName, out var decl) && decl.Propagates;
@@ -272,7 +321,7 @@ public static class TaintAnalyzer
             if (_fieldTagsCache.TryGetValue(typeName, out var cached))
                 return cached.Count > 0 ? cached : null;
 
-            var resolved = _symbols.ResolveType(typeName);
+            var resolved = ResolveTypeName(typeName);
             var rawFieldTags = resolved?.Declaration switch
             {
                 ShapeDecl shape => CollectFieldTags(shape.Fields),
@@ -308,7 +357,7 @@ public static class TaintAnalyzer
             // Via the variant-domain owner (#613): effective error variants
             // (extern faults) resolve their payload fields like declared ones.
             return VariantDomains
-                .DomainOf(_symbols.ResolveType(typeName, includeErrorTypes: true), _symbols)
+                .DomainOf(ResolveTypeName(typeName, includeErrorTypes: true), _symbols)
                 ?.PayloadOf(variantName);
         }
 
@@ -831,7 +880,7 @@ public static class TaintAnalyzer
                 scope.Bind(value.Name,
                     new HashSet<string>(subject.Tags),
                     new HashSet<string>(subject.DirectTags),
-                    handling.Success.Name);
+                    subject.TypeName ?? handling.Success.Name);
             else if (arm.Pattern is not IdentifierExpr)
                 BindVariantPattern(
                     arm.Pattern, subject.RejectionTags ?? new HashSet<string>(), handling.Errors.Name, ctx, scope,
@@ -908,8 +957,8 @@ public static class TaintAnalyzer
                 return ResolveDeclaredTypeName(id.Name, func, locals);
 
             // A call subject has the resolved callee's declared return type.
-            case CallExpr call when ResolveCallee(call.Target, ctx)?.Declaration is FunctionDecl callee:
-                return callee.ReturnType.Name;
+            case CallExpr call when ResolveCallee(call.Target, ctx) is { Declaration: FunctionDecl callee } entry:
+                return ctx.Qualify(callee.ReturnType.Name, entry.ModuleName);
 
             // An update yields its base's type, so a chained `with` resolves.
             case WithExpr with:
@@ -929,13 +978,16 @@ public static class TaintAnalyzer
     /// <summary>The declared type name of a shape/entity field, or null.</summary>
     private static string? FieldTypeName(string typeName, string fieldName, TaintContext ctx)
     {
-        var fields = ctx.Symbols.ResolveType(typeName)?.Declaration switch
+        var owner = ctx.ResolveTypeName(typeName);
+        var fields = owner?.Declaration switch
         {
             ShapeDecl shape => shape.Fields,
             EntityDecl entity => entity.Fields,
             _ => null,
         };
-        return fields?.FirstOrDefault(f => f.Name == fieldName)?.Type.Name;
+        return fields?.FirstOrDefault(f => f.Name == fieldName)?.Type.Name is { } fieldType
+            ? ctx.Qualify(fieldType, owner!.ModuleName)
+            : null;
     }
 
     /// <summary>
@@ -1021,15 +1073,17 @@ public static class TaintAnalyzer
         var ownerParts = head is { Count: >= 3 } && head[head.Count - 2] == "Variants"
             ? head.Count - 2
             : head?.Count - 1;
+        var owner = head switch
+        {
+            { Count: >= 2 } => string.Join(".", head.Take(ownerParts!.Value)),
+            { Count: 1 } => subjectType,
+            _ => null,
+        };
         var fields = errors is not null && head is { Count: >= 1 }
             ? errors.PayloadOf(head[head.Count - 1])
-            : head switch
-            {
-                { Count: >= 2 } => ctx.GetVariantFields(
-                    string.Join(".", head.Take(ownerParts!.Value)), head[head.Count - 1]),
-                { Count: 1 } when subjectType is not null => ctx.GetVariantFields(subjectType, head[0]),
-                _ => null,
-            };
+            : owner is not null
+                ? ctx.GetVariantFields(owner, head![head.Count - 1])
+                : null;
 
         IEnumerable<(FieldDecl? Field, AstNode Pattern)> positions = pattern switch
         {
@@ -1046,15 +1100,18 @@ public static class TaintAnalyzer
         };
 
         // A field's tag propagates as its declaring module says, as a shape
-        // field's does (GetFieldTags).
-        var tagContext = errors?.DeclaringModule is { } declaring ? ctx.ContextForModule(declaring) : ctx;
+        // field's does (GetFieldTags), and its type is read there too.
+        var declaring = errors is not null
+            ? errors.DeclaringModule
+            : owner is not null ? ctx.DeclaringModuleOf(owner, includeErrorTypes: true) : null;
+        var tagContext = declaring is not null ? ctx.ContextForModule(declaring) : ctx;
         foreach (var (field, subPattern) in positions)
         {
             var tags = subjectTags;
             string? fieldType = null;
             if (field is not null)
             {
-                fieldType = field.Type.Name;
+                fieldType = declaring is not null ? ctx.Qualify(field.Type.Name, declaring) : field.Type.Name;
                 foreach (var tag in field.Tags)
                 {
                     if (!tagContext.IsPropagating(tag.Name))
