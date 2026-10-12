@@ -54,6 +54,8 @@ internal enum CodeRootKind
 /// exhaustiveness on this root; it does for function / projection / shape /
 /// entity roots, but NOT for alias-check or transition roots.
 /// <see cref="Kind"/> records the root's POSITION in its declaration.
+/// <see cref="CheckLabel"/> carries the author label when that position is a
+/// <see cref="CodeRootKind.CheckCondition"/>.
 /// </summary>
 internal readonly record struct CodeRoot(
     AstNode Node,
@@ -63,7 +65,8 @@ internal readonly record struct CodeRoot(
     bool SyntacticExhaustiveness,
     IReadOnlyList<PathGuard> InitialGuards,
     CodeRootKind Kind,
-    IReadOnlyDictionary<string, TypeRef>? Types = null);
+    IReadOnlyDictionary<string, TypeRef>? Types = null,
+    string? CheckLabel = null);
 
 /// <summary>
 /// Enumerates every code root a module's declarations lower — function bodies
@@ -237,7 +240,8 @@ internal static class CodeRootEnumerator
                 foreach (var check in arrow.Checks)
                 {
                     yield return new CodeRoot(check.Condition, scope, name, target, SyntacticExhaustiveness: false,
-                        InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.CheckCondition, types);
+                        InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.CheckCondition, types,
+                        check.Label);
                     var rej = new List<PathGuard>(arrowPassed) { new PathGuard(check.Condition, Negated: true) };
                     yield return new CodeRoot(check.RejectsExpr, scope, name, target, SyntacticExhaustiveness: false,
                         InitialGuards: rej, CodeRootKind.RejectionPayload, types);
@@ -270,7 +274,7 @@ internal static class CodeRootEnumerator
         {
             var condGuards = sequenced ? new List<PathGuard>(passed) : new List<PathGuard>();
             yield return new CodeRoot(check.Condition, scope, contextName, target, syntactic,
-                InitialGuards: condGuards, CodeRootKind.CheckCondition, types);
+                InitialGuards: condGuards, CodeRootKind.CheckCondition, types, check.Label);
             var rej = sequenced ? new List<PathGuard>(passed) : new List<PathGuard>();
             rej.Add(new PathGuard(check.Condition, Negated: true));
             yield return new CodeRoot(check.RejectsExpr, scope, contextName, target, syntactic, InitialGuards: rej,

@@ -263,6 +263,156 @@
       "projections": []
     },
     {
+      "name": "Trulic.Compiler.Analysis.IntegerRangePolicy",
+      "isExtern": false,
+      "rationale": "IntegerRangeAnalyzer supplies range facts from the bound operand and the\nliteral. This policy refuses a literal the runtime cannot represent and\nretains advisory diagnostics for representable dead constraints.",
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [
+        {
+          "name": "RangeJudgment",
+          "variants": [
+            {
+              "name": "Accepted"
+            },
+            {
+              "name": "Unrepresentable"
+            },
+            {
+              "name": "OutsideOperandRange"
+            },
+            {
+              "name": "DeadBoundary"
+            }
+          ]
+        }
+      ],
+      "enums": [],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "Judge",
+          "kind": "pure",
+          "returns": "RangeJudgment",
+          "params": [
+            {
+              "name": "outsideHostRange",
+              "type": "Boolean"
+            },
+            {
+              "name": "outsideOperandRange",
+              "type": "Boolean"
+            },
+            {
+              "name": "deadBoundary",
+              "type": "Boolean"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Range outcomes",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "false",
+                    "false",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RangeJudgment.Accepted"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "false",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RangeJudgment.DeadBoundary"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "true",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RangeJudgment.OutsideOperandRange"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "true",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RangeJudgment.OutsideOperandRange"
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
+                    "false",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RangeJudgment.Unrepresentable"
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
+                    "false",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RangeJudgment.Unrepresentable"
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
+                    "true",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RangeJudgment.Unrepresentable"
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
+                    "true",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RangeJudgment.Unrepresentable"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "projections": []
+    },
+    {
       "name": "Trulic.Compiler.Analysis.IntrinsicCallPolicy",
       "isExtern": false,
       "rationale": "One policy owns each intrinsic member's receiver shape, argument roles,\nresult shape, call form, equality requirement, and collection-lambda binding.\nThe C# seam translates these domain rows to TypeRef operations and diagnostics.\nThe compiler uses the checked-in bootstrap snapshot from ADR-0018.",

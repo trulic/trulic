@@ -669,6 +669,13 @@ Example C# mapping:
 | `Zone`      | `Trulic.Runtime.Zone`  | Zone rules, from the bundled release. A scalar, not a union — nothing closes the zone set, so no `match` is written over one. Three constructors, below. |
 | `DayOfWeek` | `Trulic.Runtime.DayOfWeek` | The day a `Date` falls on. A built-in closed union of seven variants, matched by variant name. |
 
+An emitted comparison against `Integer`, `Int64`, or `Int32` must use an integer
+literal inside the `Int64` runtime range. `TRULIC2054` refuses a larger or
+smaller literal at its source, including through a typed wrapper, call, or
+alias. A representable literal outside an `Int32` operand's range remains an
+advisory `TRULIC2054` when it makes a `check` dead. Proof and conjecture rows use
+unbounded integers and do not take this emission rule (ADR-0008).
+
 **An instant is not a label.** `Instant` names one point on the timeline, and it
 always knows its offset. `DateTime` names a day and a time of day. A reader
 places it in some zone the value does not carry.
@@ -3364,7 +3371,10 @@ shape, entity, union, error, or alias cannot use a built-in type name;
 cannot reopen a static or value-member path; the first such hop is
 `TRULIC2123`. An alias wrapper exposes its language-defined
 `.Value`, but it does not expose fields from the wrapped declaration directly.
-An alias is judged by the type it refines, and the intrinsic refusal names both
+A carried intrinsic unwraps each alias hop before it applies the operation.
+`IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase` checks alias
+depth and receiver roots. An alias is judged by the type it refines, and the
+intrinsic refusal names both
 — `'keys' is not a member of 'Email', an alias over 'String'`.
 
 **The sequence members reach past `List`.** Almost every member the table below
@@ -3497,7 +3507,7 @@ judged over that `Option`.
 | `slice` | String | At most `count` code points from `start` → `String`; both bounds clamp (§3.1.2) |
 | `some` | List / Map / String | Alias of `any` |
 | `sort` | List / Map | Stable ascending order by a key selector → `List<T>`, or a `List` of entries over a `Map`; string keys by code point, while `sort(key, Collation)` uses the supplied linguistic order (§3.1.2, ADR-0034) |
-| `split` | String | Split on an ordinal separator; keeps empty parts (§3.1.2). The result is a host string array, which no `List<String>` slot accepts — bind it with `let` or index it (§3.1.2) |
+| `split` | String | Split on an ordinal separator; keeps empty parts → `List<String>` (§3.1.2) |
 | `startsWith` | String | Ordinal prefix test → `Boolean`; an empty prefix matches (§3.1.2) |
 | `sum` | List / Map / String | Total of a numeric selector → `Integer` for a whole-number selector, `Decimal` for a decimal one; an empty sequence totals to zero, and an `Integer` total overflows as `Integer` arithmetic does (§3.11) |
 | `take` | Bytes / List / Map / String | First `n` elements, or bytes → the receiver's own type for a `List`, a `Bytes` and a `String` (counted in code points), a `List` of entries for a `Map`; total — a count past the length keeps all of it, a non-positive one keeps none |

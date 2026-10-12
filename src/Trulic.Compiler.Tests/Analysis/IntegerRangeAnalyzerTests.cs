@@ -70,7 +70,9 @@ type Huge: Integer
 ");
         var hit = Assert.Single(d);
         Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, hit.Code);
-        Assert.Contains("outside that range", hit.Message);
+        Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
+        Assert.Equal("integer literal `99999999999999999999999999` is outside the runtime integer range "
+            + "[-9223372036854775808, 9223372036854775807] for this `Integer` comparison", hit.Message);
     }
 
     [Fact]
@@ -403,5 +405,239 @@ type Price: Decimal
     {
         var d = Analyze($"module T\n\nerror E {{\n  Bad\n}}\n\nshape S {{\n  {body} rejects E.Bad\n}}\n");
         Assert.Empty(d);
+    }
+
+    public static TheoryData<string, string, string, string, string, bool> UnrepresentableComparisonCells()
+    {
+        var cells = new TheoryData<string, string, string, string, string, bool>();
+        foreach (var type in new[] { "Integer", "Int64", "Int32" })
+        foreach (var operand in new[] { "v", "(if (v > 0) { v } else { v })", "(match v { _ => v })",
+                     "(table (v) { (_) => v })", "(v + 0)", "Read(v)" })
+        foreach (var surface in new[] { "check", "body" })
+        foreach (var op in new[] { "<", "<=", ">", ">=", "==", "!=" })
+        foreach (var literal in new[] { "9223372036854775808", "-9223372036854775809" })
+        foreach (var reversed in new[] { false, true })
+            cells.Add(type, operand, surface, op, literal, reversed);
+        return cells;
+    }
+
+    [Fact]
+    public void TheUnrepresentableComparisonCube_HasEveryCell()
+    {
+        Assert.Equal(864, UnrepresentableComparisonCells().Count);
+    }
+
+    [Theory]
+    [MemberData(nameof(UnrepresentableComparisonCells))]
+    public void Refuses_AnUnrepresentableComparisonLiteral(
+        string type, string operand, string surface, string op, string literal, bool reversed)
+    {
+        var comparison = reversed ? $"{literal} {op} {operand}" : $"{operand} {op} {literal}";
+        var source = $"module T\npure Read(v: {type}): {type} {{ return v; }}\n"
+            + (surface == "check"
+                ? $"pure F(v: {type}): Boolean\n  check {comparison} rejects E.Bad\n{{ return true; }}\n"
+                : $"pure F(v: {type}): Boolean {{ return {comparison}; }}\n");
+        var diagnostic = Assert.Single(Analyze(source));
+        Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal($"integer literal `{literal}` is outside the runtime integer range "
+            + $"[-9223372036854775808, 9223372036854775807] for this `{type}` comparison", diagnostic.Message);
+        var literalOffset = source.IndexOf(literal, System.StringComparison.Ordinal);
+        Assert.Equal(source[..literalOffset].Count(c => c == '\n') + 1, diagnostic.Location.Line);
+        Assert.Equal(literalOffset - source.LastIndexOf('\n', literalOffset), diagnostic.Location.Column);
+    }
+
+    [Fact]
+    public void Refuses_TheReportedIfWrapperWithALiteralBranch()
+    {
+        var source = "module T\npure F(v: Integer): Boolean { return (if (v > 0) { v } else { 0 }) < 9223372036854775808; }";
+        var diagnostic = Assert.Single(Analyze(source));
+        Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+    }
+
+    [Fact]
+    public void ThePolicy_MapsAllEightFactCombinations()
+    {
+        var outcomes = new List<string>();
+        foreach (var outsideHost in new[] { false, true })
+        foreach (var outsideOperand in new[] { false, true })
+        foreach (var deadBoundary in new[] { false, true })
+        {
+            var outcome = global::Trulic.Compiler.Analysis.IntegerRangePolicy.IntegerRangePolicyFunctions.Judge(
+                outsideHost, outsideOperand, deadBoundary);
+            outcomes.Add(outcome.GetType().Name);
+        }
+
+        Assert.Equal(8, outcomes.Count);
+        Assert.Equal(1, outcomes.Count(x => x == "Accepted"));
+        Assert.Equal(1, outcomes.Count(x => x == "DeadBoundary"));
+        Assert.Equal(2, outcomes.Count(x => x == "OutsideOperandRange"));
+        Assert.Equal(4, outcomes.Count(x => x == "Unrepresentable"));
+    }
+
+    [Fact]
+    public void Refuses_AnUnrepresentableLiteralInEveryEmittedRootButNotAClaimRoot()
+    {
+        var source = """
+            module T
+
+            tag Limit {
+              Value: Boolean
+            }
+
+            shape S {
+              N: Integer
+              @Limit(Value: S.Start.N < 9223372036854775808)
+              B: Boolean
+
+              example Start {
+                N: 1
+                B: S.Start.N < 9223372036854775808
+              }
+            }
+
+            pure F(v: Integer): Boolean
+              verify "row" { (1) == S.Start.N < 9223372036854775808 }
+              proof "claim" forall (v: Integer) where v < 9223372036854775808 {
+                (v) == v < 9223372036854775808
+              }
+              conjecture "claim" forall (v: Integer) where v < 9223372036854775808 {
+                (v) == v < 9223372036854775808
+              }
+            {
+              return v < 9223372036854775808;
+            }
+            """;
+
+        var diagnostics = Analyze(source);
+        Assert.Equal(4, diagnostics.Count);
+        Assert.All(diagnostics, diagnostic =>
+        {
+            Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, diagnostic.Code);
+            Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        });
+        Assert.Equal([9, 14, 19, 27], diagnostics.Select(d => d.Location.Line).OrderBy(x => x));
+    }
+
+    [Fact]
+    public void ImportedAndLocalAliases_UseTheirBoundBaseIdentity()
+    {
+        var lib = TrulicParser.Parse("module Lib\ntype Count: Integer\n");
+        var main = TrulicParser.Parse("""
+            module Main
+            import Lib
+            type Local: Count
+            pure Read(v: Local): Local { return v; }
+            pure F(v: Count): Boolean {
+              return Read(v) < 9223372036854775808;
+            }
+            """);
+
+        var diagnostic = Assert.Single(IntegerRangeAnalyzer.Analyze(main, [lib, main]));
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal("integer literal `9223372036854775808` is outside the runtime integer range "
+            + "[-9223372036854775808, 9223372036854775807] for this `Local` comparison", diagnostic.Message);
+    }
+
+    [Fact]
+    public void DecimalComparisons_WithLargeIntegerLiteralsStaySilent()
+    {
+        Assert.Empty(Analyze("""
+            module T
+            pure F(v: Decimal): Boolean {
+              return (if (v > 0.0) { v } else { 0.0 }) < 79228162514264337593543950335;
+            }
+            """));
+    }
+
+    [Fact]
+    public void TransitionArrowCheck_PreservesItsLabelAndAdvisoryRangeDiagnostic()
+    {
+        var diagnostic = Assert.Single(Analyze("""
+            module T
+            error E { Bad }
+            union State { Draft, Live }
+            shape S {
+              Status: State
+              Count: Int32
+              transitions on Status {
+                Go() {
+                  Draft => Live
+                    check "within-cap" Count < 2147483648 rejects E.Bad
+                }
+              }
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
+        Assert.Equal(
+            "check 'within-cap' compares `Count` (type `Int32`, range [-2147483648, 2147483647]) "
+            + "against `2147483648`, which is outside that range — the comparison is constant "
+            + "in the emitted code and the constraint is dead",
+            diagnostic.Message);
+        Assert.Equal(10, diagnostic.Location.Line);
+        Assert.Equal(36, diagnostic.Location.Column);
+    }
+
+    [Fact]
+    public void TransitionArrowCheck_AcceptsTheRepresentableInt32Boundary()
+    {
+        Assert.Empty(Analyze("""
+            module T
+            error E { Bad }
+            union State { Draft, Live }
+            shape S {
+              Status: State
+              Count: Int32
+              transitions on Status {
+                Go() {
+                  Draft => Live
+                    check "at-cap" Count <= 2147483647 rejects E.Bad
+                }
+              }
+            }
+            """));
+    }
+
+    [Fact]
+    public void TransitionArrowCheck_RefusesAHostUnrepresentableLiteralAtTheLiteral()
+    {
+        var diagnostic = Assert.Single(Analyze("""
+            module T
+            error E { Bad }
+            union State { Draft, Live }
+            shape S {
+              Status: State
+              Count: Int32
+              transitions on Status {
+                Go() {
+                  Draft => Live
+                    check "host-limit" Count < 9223372036854775808 rejects E.Bad
+                }
+              }
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(
+            "integer literal `9223372036854775808` is outside the runtime integer range "
+            + "[-9223372036854775808, 9223372036854775807] for this `Int32` comparison",
+            diagnostic.Message);
+        Assert.Equal(10, diagnostic.Location.Line);
+        Assert.Equal(36, diagnostic.Location.Column);
+    }
+
+    [Fact]
+    public void EmittedNonCheckComparison_DoesNotTurnAnOperandRangeFactIntoAWarning()
+    {
+        Assert.Empty(Analyze("""
+            module T
+            pure F(value: Int32): Boolean {
+              return value < 2147483648;
+            }
+            """));
     }
 }

@@ -661,6 +661,27 @@ public class RefusalCensusTests
         Assert.Equal(11, census.ReasonlessByClaim["Verify"]);
     }
 
+    [Fact]
+    public void IntegerRangePolicy_AddsFourVerifiedModuleObligations()
+    {
+        var policy = Path.Combine(RecordedProjectMetadata.RepositoryRoot,
+            "src", "Trulic.Compiler", "Analysis", "IntegerRangePolicy.trulic");
+        var run = VerifyRunner.RunFiles([policy]);
+        Assert.DoesNotContain(run.Diagnostics, diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        var obligations = run.Results.Where(result => result.Claim != ModuleVcClaim.None).ToArray();
+        Assert.Equal(
+            new (string State, int Count)[]
+            {
+                ("Failed", 0),
+                ("Refused", 0),
+                ("Unverified", 0),
+                ("Verified", 4),
+            },
+            Enum.GetNames<VerificationState>().OrderBy(state => state, StringComparer.Ordinal)
+                .Select(state => (state, obligations.Count(result => result.State.ToString() == state)))
+                .ToArray());
+    }
+
     /// <summary>
     /// Every whole-module VC the corpus produces, by state.
     /// </summary>
@@ -687,7 +708,7 @@ public class RefusalCensusTests
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 170),
+                ("Verified", 174),
                 ("Refused", 5),
                 ("Failed", 3),
                 ("Unverified", 0),

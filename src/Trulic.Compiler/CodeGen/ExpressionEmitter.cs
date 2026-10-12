@@ -2027,7 +2027,7 @@ public static partial class ExpressionEmitter
         // gives another `DateTime`, and `.DayOfWeek` gives the host
         // enumeration.
         MemberAccessExpr component when TemporalShapeOf(component, 0) is { } shape
-            => FormatTemporal(shape, Emit(component.Object)),
+            => FormatTemporal(shape, EmitResolvedReceiver(component.Object)),
         // A member on a `Bytes` receiver whose lowering the general path would
         // get wrong: `.reverse` gives a byte string back where the collection
         // path gives a list, and an alias-typed receiver needs its wrapper
@@ -2640,7 +2640,7 @@ public static partial class ExpressionEmitter
     private static string LowerSegment(QualifiedIdentifierExpr path, int index, string receiver)
     {
         if (TemporalShapeOf(path, index) is { } temporal)
-            return FormatTemporal(temporal, receiver);
+            return FormatTemporal(temporal, UnwrapMemberReceiver(path, index, receiver));
         if (_bytesMembers is { } bytes
             && bytes.TryGetValue(
                 new Analysis.BytesMembers.Site(path.Location, path.End, index), out var bytesShape))
@@ -2648,6 +2648,8 @@ public static partial class ExpressionEmitter
             return FormatTemporal(bytesShape, receiver);
         }
         var segment = path.Parts[index];
+        if (Analysis.IntrinsicMemberCalls.IsReserved(segment))
+            receiver = UnwrapMemberReceiver(path, index, receiver);
         return segment switch
         {
             "length" => $"{EmittedTypeNames.TrulicString}.Length({receiver})",
@@ -2662,14 +2664,29 @@ public static partial class ExpressionEmitter
     /// <summary>The receiver of a call whose target is a member of something:
     /// the object of a member access, or the path before the called segment,
     /// lowered with its own segments' identity.</summary>
-    private static string? EmitCallReceiver(AstNode target) => target switch
+    private static string? EmitCallReceiver(AstNode target, bool unwrapAliases = false)
     {
-        MemberAccessExpr member => Emit(member.Object),
-        QualifiedIdentifierExpr { Parts.Count: 2 } path =>
-            Emit(new IdentifierExpr(path.Parts[0], path.Location)),
-        QualifiedIdentifierExpr { Parts.Count: > 2 } path => EmitPath(path, path.Parts.Count - 1),
-        _ => null,
-    };
+        var receiver = target switch
+        {
+            MemberAccessExpr member => Emit(member.Object),
+            QualifiedIdentifierExpr { Parts.Count: 2 } path =>
+                Emit(new IdentifierExpr(path.Parts[0], path.Location)),
+            QualifiedIdentifierExpr { Parts.Count: > 2 } path => EmitPath(path, path.Parts.Count - 1),
+            _ => null,
+        };
+        var segment = target is QualifiedIdentifierExpr qualified ? qualified.Parts.Count - 1 : 1;
+        return receiver is not null && unwrapAliases
+            ? UnwrapMemberReceiver(target, segment, receiver)
+            : receiver;
+    }
+
+    private static string UnwrapMemberReceiver(AstNode target, int segment, string receiver) =>
+        _expressionTypes is { } types
+        && types.TryGetValue(
+            new Analysis.Binding.ExpressionTypes.ExpressionSite(target.Location, target.End, segment), out var type)
+        && _typeAnalysis?.ResolveBaseType(type) is { } resolved
+            ? UnwrapAlias(receiver, resolved.AliasHops)
+            : receiver;
 
     [System.ThreadStatic]
     private static int _callTargetDepth;
@@ -3547,10 +3564,10 @@ public static partial class ExpressionEmitter
         // from, so the type the analysis tier reads and the C# an author gets
         // cannot disagree.
         if (TemporalShapeOf(call, 0) is { } projectionShape
-            && EmitCallReceiver(call.Target) is { } projectionReceiver)
+            && EmitCallReceiver(call.Target, unwrapAliases: true) is { } projectionReceiver)
         {
             return FormatTemporal(
-                projectionShape, projectionReceiver, Emit(call.Arguments[0]));
+                projectionShape, projectionReceiver, EmitResolvedReceiver(call.Arguments[0]));
         }
 
         // Property-style call syntax on the length intrinsic (`x.length()`):
@@ -3564,21 +3581,17 @@ public static partial class ExpressionEmitter
             return Emit(call.Target);
         }
 
-        // The suffix rules below match on the emitted target, so a member-access
-        // target stays VERBATIM here — `xs.head`, not the Option expression
-        // `xs.head` lowers to on its own. Emitting it through the general path
-        // would consume the suffix and leave this call with nothing to match,
-        // which is CS0149 on the call form of every zero-argument intrinsic.
-        // A path whose last segment is such a member is the same call over
-        // the path before it, so it keeps that last segment verbatim too
-        // (#1036): `Subject.Sample.Label.head()` reads as `s.head()`.
-        var target = call.Target is MemberAccessExpr zeroArity
-            && Analysis.IntrinsicMemberCalls.ZeroArgument(zeroArity.MemberName)
-                ? $"{Emit(zeroArity.Object)}.{zeroArity.MemberName}"
-                : call.Target is QualifiedIdentifierExpr { Parts.Count: > 2 } zeroArityPath
-                  && Analysis.IntrinsicMemberCalls.ZeroArgument(zeroArityPath.Parts[^1])
-                    ? $"{EmitPath(zeroArityPath, zeroArityPath.Parts.Count - 1)}.{zeroArityPath.Parts[^1]}"
-                    : EmitCallTarget(call.Target);
+        var memberName = call.Target switch
+        {
+            MemberAccessExpr member => member.MemberName,
+            QualifiedIdentifierExpr path => path.Parts[^1],
+            _ => null,
+        };
+        var target = memberName is not null
+            && Analysis.IntrinsicMemberCalls.IsReserved(memberName)
+            && EmitCallReceiver(call.Target, unwrapAliases: true) is { } memberReceiver
+                ? $"{memberReceiver}.{CommonEmitter.EscapeCSharpIdentifier(memberName)}"
+                : EmitCallTarget(call.Target);
         if (_aliasCalls is { } aliasCalls
             && aliasCalls.TryGetValue(
                 new Analysis.Binding.ExpressionTypes.ExpressionSite(call.Location, call.End),
