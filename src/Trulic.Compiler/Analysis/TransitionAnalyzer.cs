@@ -2095,9 +2095,10 @@ public static class TransitionAnalyzer
     /// <para>
     /// GAP: an integer literal that decimal CAN hold but whose emitted form
     /// exceeds <c>ulong</c> (<c>20000000000000000000</c>) is left alone here and
-    /// is CS1021 in the output — the emitter chooses an integer literal's suffix
-    /// from its own magnitude rather than the target's, tracked as #676.
-    /// Refusing it would be a false positive on a representable value.
+    /// is CS1021 in the output - the emitter chooses an integer literal's suffix
+    /// from its own magnitude rather than the target's. Refusing it would be a
+    /// false positive on a representable value. This is separate from the exact
+    /// signed-minimum emission repaired by #676.
     /// </para>
     /// </summary>
     private static bool LiteralOutsideHostRange(string terminal, AstNode pattern, out string range)

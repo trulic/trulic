@@ -1883,9 +1883,9 @@ the type system keeps aliases apart even when they share a base.
   `a: Adult` are TRULIC2094, as `a == 0` is. A declared container
   inside a builder is not converted, so `Some(xs) == o` with
   `xs: List<Price>` and `o: Option<List<Decimal>>` compares `Price` with
-  `Decimal` (TRULIC2094). Two aliases on one chain stay unrefused where no
-  conversion happens, and the host refuses that comparison
-  (`probes/1158-a-container-of-aliases-on-one-chain`, #1158).
+  `Decimal` (TRULIC2094). Containers whose elements lie on one alias chain
+  compare at their common wider element type, recursively through `List`,
+  `Option`, and `Map`.
 
 The unwrap spelling is `.Value`: every constrained alias exposes its
 validated base value as `Value`.
@@ -2564,13 +2564,9 @@ operand.
   are `true`. A branch of an `if` or an arm of a `match` operand joins with
   the others. Two numbers join only when their types are the same, as for
   scalars (`1 == 1.5` is `TRULIC2116`). Two lists of constants whose element
-  types do not join, as in `[1] == [Some(1)]`, `[1] == [1.5]` or
-  `[0] == [None]`, still fail in the host
-  (`probes/1154-two-constant-lists-whose-element-types-do-not-join`). A
-  declared operand is different: `[a] == [None]` over an `Integer` takes
-  `List<Integer>`, `None` runs as `0`, and the comparison gives `true` for
-  `a = 0`, as `a == None` does
-  (`probes/1167-none-compared-with-a-non-option-runs-as-the-default`, #1167).
+  types do not join, as in `[1] == [Some(1)]` or `[1] == [1.5]`, are
+  `TRULIC2116`. `None` can compare only at an `Option` position, so
+  `[0] == [None]`, `[a] == [None]`, and `a == None` are `TRULIC2116` too.
 - **Alias values.** `x == A(v)` over an `x` of the alias `A` compares two
   values of `A`, at the top level and inside a callback such as
   `o.count(x => x == Mode(Status.Draft))`.
@@ -4667,7 +4663,10 @@ pure Half(a: Integer): Integer {
 
 A declined position is not checked by anything else, so a narrowing there still reaches the C# compiler. Each decline is recorded as a probe under `src/Trulic.Compiler.Tests.E2E/probes/`.
 
-One known gap is not a decline but a disagreement, and it predates this rule. Where a qualifier names both an import and a local union, the two brace-form owners part company: the emitter builds the local union's variant, while the record door reads the imported declaration. Depending on which way the payload types fall this is a refusal the host would have accepted, or a narrowing the check never sees. Both directions are pinned under `probes/1165-a-qualified-brace-form-*` (#1165).
+Brace constructions use one resolution rule in analysis and emission. A local
+qualified variant, such as `Signal.Ready { … }`, wins before an import
+qualifier with the same spelling. Otherwise an import alias, short module name,
+or full module path resolves the imported shape or entity.
 
 The check reaches the specification surfaces as well as executable code: a `verify` row's input tuple, a `proof` or `conjecture` row's input tuple, and a call argument anywhere in a row body or a `where` filter. A row's implicit tuple binds positionally to the enclosing function's parameters, so `(n / 1)` over `pure Twice(n: Integer)` is a narrowing wherever the row sits — including on the `proof` and `conjecture` surfaces, which lower to no host code at all and were therefore reaching the discharge engine untyped (`#839`).
 

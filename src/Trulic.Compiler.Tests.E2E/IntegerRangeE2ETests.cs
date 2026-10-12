@@ -10,10 +10,8 @@ namespace Trulic.Compiler.Tests.E2E;
 public sealed class IntegerRangeE2ETests
 {
     /// <summary>
-    /// The lower-bound axis passes the exact minimum as a host value and uses
-    /// the adjacent literal. The exact minimum literal spelling remains owned
-    /// by <c>probes/676-negative-minvalue-literal</c>; its repair spans every
-    /// target-typed literal position, outside this comparison-analysis change.
+    /// The lower-bound axis crosses exact minimum and adjacent literals, plus
+    /// the maximum and a large Decimal literal.
     /// </summary>
     [Fact]
     public void RepresentableIntegerBoundariesAndLargeDecimals_CompileAndExecute()
@@ -22,6 +20,7 @@ public sealed class IntegerRangeE2ETests
             module Test.IntegerRange
 
             pure LongBounds(v: Integer): Boolean
+              verify "minimum" { (-9223372036854775808) == true }
               verify "near minimum" { (-9223372036854775807) == false }
               verify "maximum" { (9223372036854775807) == true }
             {
@@ -29,6 +28,7 @@ public sealed class IntegerRangeE2ETests
             }
 
             pure IntBounds(v: Int32): Boolean
+              verify "minimum" { (-2147483648) == true }
               verify "near minimum" { (-2147483647) == false }
               verify "maximum" { (2147483647) == true }
             {

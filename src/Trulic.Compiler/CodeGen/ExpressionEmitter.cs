@@ -1565,7 +1565,9 @@ public static partial class ExpressionEmitter
         }
         if (targetType is not null
             && _typeAnalysis?.BindType(targetType) is { } payloadSlot
-            && (EmitOptionPayloadConversion(value, payloadSlot) ?? EmitBranchesAtSlot(value, payloadSlot))
+            && (value is SomeExpr some && _typeAnalysis is { } someAnalysis
+                    ? EmitSomeAt(some, payloadSlot, someAnalysis)
+                    : EmitOptionPayloadConversion(value, payloadSlot) ?? EmitBranchesAtSlot(value, payloadSlot))
                 is { } payloadConverted)
         {
             return payloadConverted;
@@ -1629,7 +1631,9 @@ public static partial class ExpressionEmitter
     {
         if (IsListBuilder(value) && EmitListAtSlot(value, target) is { } list)
             return list;
-        if ((EmitOptionPayloadConversion(value, target) ?? EmitBranchesAtSlot(value, target))
+        if ((value is SomeExpr some && _typeAnalysis is { } someAnalysis
+                ? EmitSomeAt(some, target, someAnalysis)
+                : EmitOptionPayloadConversion(value, target) ?? EmitBranchesAtSlot(value, target))
             is { } payloadConverted)
         {
             return payloadConverted;
@@ -1847,6 +1851,17 @@ public static partial class ExpressionEmitter
                 EmitCoerced(branch is ExprStatement statement ? statement.Expression : branch, slot);
             return value is IfExpr conditional ? EmitIfExpr(conditional, Branch) : EmitMatch((MatchExpr)value, Branch);
         }
+        if (value is CallExpr
+            {
+                Target: MemberAccessExpr { Object: var receiver, MemberName: "add" },
+                Arguments: [var argument],
+            }
+            && IsListBuilder(receiver)
+            && EmitListAtSlot(receiver, resolved.Base) is { } emittedReceiver)
+        {
+            var added = $"{emittedReceiver}.Add({EmitListElement(argument, new ListElement(element, element.Type))})";
+            return resolved.AliasHops > 0 ? RewrapAlias(added, resolved) : added;
+        }
         var list = EmitListForElement(value, new ListElement(element, element.Type), emitElement, emitCount);
         return list is not null && resolved.AliasHops > 0 ? RewrapAlias(list, resolved) : list;
     }
@@ -1913,6 +1928,7 @@ public static partial class ExpressionEmitter
         ListExpr => true,
         IfExpr conditional => IsListBuilder(conditional.ThenBranch) || IsListBuilder(conditional.ElseBranch),
         MatchExpr match => match.Arms.Any(arm => IsListBuilder(arm.Body)),
+        CallExpr { Target: MemberAccessExpr { Object: var receiver, MemberName: "add" } } => IsListBuilder(receiver),
         ExprStatement statement => IsListBuilder(statement.Expression),
         _ => IsListRepeat(node),
     };
@@ -2834,7 +2850,10 @@ public static partial class ExpressionEmitter
     /// against an <c>Option&lt;long&gt;</c>.
     /// </summary>
     private static string EmitEqualityOperand(AstNode side, AstNode other) =>
-        side is SomeExpr some
+        ComparisonContainerType(side, other) is { } containerType
+        && EmitContainerAt(side, containerType) is { } container
+            ? container
+            : side is SomeExpr some
         && _typeAnalysis is { } analysis
         && EqualityTarget(other, analysis) is { } otherType
         && EmitSomeAt(some, otherType, analysis) is { } emitted
@@ -2844,6 +2863,128 @@ public static partial class ExpressionEmitter
               && EmitListAtSlot(side, listType) is { } list
                 ? list
                 : EmitOperand(side);
+
+    private static Analysis.BoundType? ComparisonContainerType(AstNode side, AstNode other)
+    {
+        if (_typeAnalysis is not { } analysis
+            || IsConstantEqualityBuilder(side)
+            || IsConstantEqualityBuilder(other)
+            || SourceTypeOf(side) is not { } left
+            || SourceTypeOf(other) is not { } right)
+        {
+            return null;
+        }
+        return ComparisonJoin(left, right, analysis);
+    }
+
+    private static Analysis.BoundType? ComparisonJoin(
+        Analysis.BoundType left,
+        Analysis.BoundType right,
+        Analysis.ModuleAnalysis analysis)
+    {
+        if (Analysis.ModuleAnalysis.SameType(left, right))
+            return left;
+        var l = analysis.ResolveBaseType(left)?.Base;
+        var r = analysis.ResolveBaseType(right)?.Base;
+        if (l is null || r is null)
+            return null;
+        if (l.Identity is Analysis.BoundTypeIdentity.BuiltIn { Name: var leftName }
+            && r.Identity is Analysis.BoundTypeIdentity.BuiltIn { Name: var rightName }
+            && leftName == rightName
+            && leftName is "List" or "Option" or "Map"
+            && l.TypeArguments.Count == r.TypeArguments.Count)
+        {
+            var arguments = new List<Analysis.BoundType>(l.TypeArguments.Count);
+            for (var i = 0; i < l.TypeArguments.Count; i++)
+            {
+                if (ComparisonJoin(l.TypeArguments[i], r.TypeArguments[i], analysis) is not { } joined)
+                    return null;
+                arguments.Add(joined);
+            }
+            return new Analysis.BoundType(
+                new TypeRef(leftName, [.. arguments.Select(argument => argument.Type)], left.Type.Location),
+                new Analysis.BoundTypeIdentity.BuiltIn(leftName),
+                arguments);
+        }
+        if (left.TypeArguments.Count == 0 && right.TypeArguments.Count == 0)
+        {
+            var leftResolution = analysis.ResolveBaseType(left);
+            var rightResolution = analysis.ResolveBaseType(right);
+            if (leftResolution is not null
+                && rightResolution is not null
+                && Analysis.ModuleAnalysis.SameType(leftResolution.Base, rightResolution.Base))
+            {
+                return leftResolution.AliasHops <= rightResolution.AliasHops ? left : right;
+            }
+        }
+        return null;
+    }
+
+    private static bool IsConstantEqualityBuilder(AstNode value) => value switch
+    {
+        SomeExpr some => IsConstantElement(some.Value),
+        _ => IsListBuilder(value) && IsConstantBuilder(value),
+    };
+
+    private static string? EmitContainerAt(AstNode value, Analysis.BoundType target)
+    {
+        if (_typeAnalysis is not { } analysis || SourceTypeOf(value) is not { } source)
+            return null;
+        return ConvertContainerValue(Emit(value), source, target, analysis, depth: 0);
+    }
+
+    private static string? ConvertContainerValue(
+        string value,
+        Analysis.BoundType source,
+        Analysis.BoundType target,
+        Analysis.ModuleAnalysis analysis,
+        int depth)
+    {
+        if (Analysis.ModuleAnalysis.SameType(source, target))
+            return value;
+        if (source.TypeArguments.Count == 0 && target.TypeArguments.Count == 0
+            && analysis.ConversionFrom(source, target) is { } conversion)
+        {
+            var converted = UnwrapAlias(value, conversion.SourceUnwrapHops);
+            foreach (var landing in conversion.TargetLandings)
+                converted = $"({CommonEmitter.ResolveBoundType(landing, BoundTypeNamespace)})({converted})";
+            return converted;
+        }
+        var sourceBase = analysis.ResolveBaseType(source)?.Base;
+        var targetBase = analysis.ResolveBaseType(target)?.Base;
+        if (sourceBase?.Identity is not Analysis.BoundTypeIdentity.BuiltIn { Name: var sourceName }
+            || targetBase?.Identity is not Analysis.BoundTypeIdentity.BuiltIn { Name: var targetName }
+            || sourceName != targetName
+            || sourceBase.TypeArguments.Count != targetBase.TypeArguments.Count)
+        {
+            return null;
+        }
+        var item = $"__compare{depth}";
+        if (sourceName == "List" && sourceBase.TypeArguments is [var sourceElement]
+            && targetBase.TypeArguments is [var targetElement]
+            && ConvertContainerValue(item, sourceElement, targetElement, analysis, depth + 1) is { } element)
+        {
+            return $"{EmittedTypeNames.TrulicList}.From(({value}).Select({item} => {element}))";
+        }
+        if (sourceName == "Option" && sourceBase.TypeArguments is [var sourcePayload]
+            && targetBase.TypeArguments is [var targetPayload]
+            && ConvertContainerValue(item, sourcePayload, targetPayload, analysis, depth + 1) is { } payload)
+        {
+            return $"({value}).Map({item} => {payload})";
+        }
+        if (sourceName == "Map"
+            && sourceBase.TypeArguments is [var sourceKey, var sourceValue]
+            && targetBase.TypeArguments is [var targetKey, var targetValue]
+            && ConvertContainerValue($"{item}.Key", sourceKey, targetKey, analysis, depth + 1) is { } key
+            && ConvertContainerValue($"{item}.Value", sourceValue, targetValue, analysis, depth + 1) is { } mapped)
+        {
+            return $"{EmittedTypeNames.TrulicMap}.Of<"
+                + $"{CommonEmitter.ResolveBoundType(targetKey, BoundTypeNamespace)}, "
+                + $"{CommonEmitter.ResolveBoundType(targetValue, BoundTypeNamespace)}>("
+                + $"({value}).Select({item} => ({key}, {mapped})).ToArray())";
+        }
+        return null;
+    }
 
     /// <summary>
     /// The ONE list type both operands of an equality take when one of them is
@@ -2993,6 +3134,11 @@ public static partial class ExpressionEmitter
 
     private static string EmitUnary(UnaryExpr un)
     {
+        if (un is { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.Integer } literal })
+        {
+            if (literal.RawValue == "2147483648") return "-2147483648";
+            if (literal.RawValue == "9223372036854775808") return "-9223372036854775808";
+        }
         var operand = Emit(un.Operand);
         var op = CommonEmitter.MapOperator(un.Operator);
         // Guard unary negation: `checked(-x)` throws on the single overflowing
@@ -4273,15 +4419,15 @@ public static partial class ExpressionEmitter
             : EmitCoerced(body is ExprStatement { Expression: var inner } ? inner : body, slot);
 
     /// <summary>
-    /// An <c>if</c> or <c>match</c> value at an <c>Option</c> slot: each
-    /// branch takes the slot, so a branch of another payload number converts
-    /// and a <c>None</c> branch takes the slot's type. Null for any other
-    /// value or slot.
+    /// An <c>if</c> or <c>match</c> value at an <c>Option</c> or <c>Bytes</c>
+    /// slot: each branch takes the slot. Null for any other value or slot.
     /// </summary>
     private static string? EmitBranchesAtSlot(AstNode value, Analysis.BoundType target)
     {
         if (value is not (IfExpr or MatchExpr)
             || OptionPayloadOf(target) is null
+               && _typeAnalysis?.ResolveBaseType(target)?.Base.Identity
+                   is not Analysis.BoundTypeIdentity.BuiltIn { Name: "Bytes" }
             || SourceTypeOf(value) is { } source && Analysis.ModuleAnalysis.SameType(source, target))
         {
             return null;
@@ -4598,7 +4744,18 @@ public static partial class ExpressionEmitter
         // A bare name shared with a shape/entity constructs that shape, not the
         // variant — `Rect { … }` builds `shape Rect` even when a `union Shape`
         // declares a `Rect` variant; qualify (`Shape.Rect { … }`) for the variant.
-        var isKnownShapeOrEntity = _constructFieldTypes?.ContainsKey(ctor.Type.Name) ?? false;
+        var resolvedConstruct = _typeAnalysis?.ConstructType(ctor.Type);
+        var constructDeclaration = resolvedConstruct is null
+            ? null
+            : _typeAnalysis?.DeclarationOf(resolvedConstruct);
+        var resolvedFields = constructDeclaration?.Declaration switch
+        {
+            ShapeDecl shape => shape.Fields,
+            EntityDecl entity => entity.Fields,
+            _ => null,
+        };
+        var isKnownShapeOrEntity = resolvedFields is not null
+            || (_constructFieldTypes?.ContainsKey(ctor.Type.Name) ?? false);
         if (!isKnownShapeOrEntity && ResolveVariantFactory(ctor.Type.Name) is { } vf)
         {
             var byName = new Dictionary<string, AstNode>(StringComparer.Ordinal);
@@ -4619,7 +4776,9 @@ public static partial class ExpressionEmitter
                     + $"({string.Join(", ", ordered)})";
         }
 
-        var typeName = CommonEmitter.ResolveType(ctor.Type);
+        var typeName = resolvedConstruct is not null && ctor.Type.Name.Contains('.')
+            ? CommonEmitter.ResolveBoundType(resolvedConstruct, BoundTypeNamespace)
+            : CommonEmitter.ResolveType(ctor.Type);
 
         // Map literal: `Map<K, V> { "a": 1 }` (#729). Built by inserting into
         // the empty map rather than through a collection initializer, because
@@ -4653,7 +4812,8 @@ public static partial class ExpressionEmitter
             // list literal against `Bytes`/`List<T>` or a date/uuid string
             // literal compiles instead of failing in Roslyn.
             var fieldType = a.Path.Count == 1
-                ? CommonEmitter.ResolveMemberType(ctor.Type, a.Path[0])
+                ? resolvedFields?.FirstOrDefault(field => field.Name == a.Path[0])?.Type
+                    ?? CommonEmitter.ResolveMemberType(ctor.Type, a.Path[0])
                     ?? LookupFieldType(ctor.Type.Name, a.Path[0])
                 : null;
             return $"{path}: {emitValue(a.Value, fieldType)}";

@@ -26,6 +26,61 @@ namespace Trulic.Compiler.Analysis;
 /// </summary>
 public static class IntegerRangeAnalyzer
 {
+    internal static Diagnostic? CheckSlotLiteral(
+        AstNode value, TypeRef requiredType, ModuleAnalysis analysis)
+    {
+        if (analysis.BindType(requiredType) is not { } target)
+            return null;
+        return CheckSlotLiteral(value, target, analysis);
+    }
+
+    private static Diagnostic? CheckSlotLiteral(
+        AstNode value, BoundType target, ModuleAnalysis analysis)
+    {
+        if (analysis.ResolveBaseType(target)?.Base is not { } slot)
+            return null;
+        if (value is SomeExpr some
+            && slot is
+            {
+                Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
+                TypeArguments: [var payload],
+            })
+        {
+            return CheckSlotLiteral(some.Value, payload, analysis);
+        }
+        if (value is ListExpr list
+            && slot is
+            {
+                Identity: BoundTypeIdentity.BuiltIn { Name: "List" },
+                TypeArguments: [var element],
+            })
+        {
+            foreach (var item in list.Elements)
+                if (CheckSlotLiteral(item, element, analysis) is { } diagnostic)
+                    return diagnostic;
+            return null;
+        }
+        if (slot.Identity is not BoundTypeIdentity.BuiltIn { Name: "Integer" or "Int64" or "Int32" } baseType
+            || !TryIntegerLiteral(value, out var literal, out var location))
+        {
+            return null;
+        }
+
+        var (lo, hi) = RangeOf(baseType.Name);
+        var judgment = IntegerRangePolicyFunctions.Judge(
+            literal < long.MinValue || literal > long.MaxValue,
+            literal < lo || literal > hi,
+            false);
+        if (judgment is RangeJudgment.Variants.Accepted)
+            return null;
+        return new Diagnostic(
+            DiagnosticCodes.IntegerCheckOutOfRange,
+            $"integer literal `{literal}` is outside the runtime range [{lo}, {hi}] "
+            + $"of the `{target.Type.Format()}` slot required here",
+            DiagnosticSeverity.Error,
+            location);
+    }
+
     public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module) =>
         Analyze(module, [module]);
 

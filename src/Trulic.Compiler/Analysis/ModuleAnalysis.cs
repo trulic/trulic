@@ -1597,6 +1597,62 @@ internal sealed class ModuleAnalysis
             ? bound
             : BindType(type, ScopeOf(type));
 
+    /// <summary>The declared type named by a brace construction. A qualified
+    /// head resolves through the import binding for that exact spelling.</summary>
+    public BoundType? ConstructType(TypeRef written)
+    {
+        var parts = written.Name.Split('.');
+        if (parts.Length == 1)
+            return BindType(written);
+        if (LocalConstructVariant(parts) is not null)
+            return null;
+        var member = parts[^1];
+        var prefix = string.Join(".", parts.Take(parts.Length - 1));
+        _importBindings ??= ImportBindings.For(_module, _moduleLookup);
+        if (_importBindings.Bind(prefix, member) is not { } declaringName
+            || !_moduleLookup.TryGetValue(declaringName, out var declaring))
+        {
+            return null;
+        }
+        return BindType(new TypeRef(member, written.TypeArgs, written.Location), declaring);
+    }
+
+    /// <summary>The field slots a brace construction names after resolving a
+    /// local qualified variant before an import-qualified aggregate.</summary>
+    public IReadOnlyList<FieldDecl>? ConstructFields(TypeRef written)
+    {
+        var parts = written.Name.Split('.');
+        if (LocalConstructVariant(parts) is { } variant)
+            return variant.Fields;
+        return ConstructType(written) is { } bound
+            ? DeclarationOf(bound)?.Declaration switch
+            {
+                ShapeDecl shape => shape.Fields,
+                EntityDecl entity => entity.Fields,
+                _ => null,
+            }
+            : null;
+    }
+
+    private UnionVariant? LocalConstructVariant(string[] parts)
+    {
+        if (parts.Length != 2)
+            return null;
+        var variants = _module.Declarations.FirstOrDefault(declaration => declaration switch
+        {
+            UnionDecl union => string.Equals(union.Name, parts[0], StringComparison.Ordinal),
+            ErrorDecl error => string.Equals(error.Name, parts[0], StringComparison.Ordinal),
+            _ => false,
+        }) switch
+        {
+            UnionDecl union => union.Variants,
+            ErrorDecl error => error.Variants,
+            _ => null,
+        };
+        return variants?.FirstOrDefault(variant =>
+            string.Equals(variant.Name, parts[1], StringComparison.Ordinal));
+    }
+
     public BoundTypeDeclaration? DeclarationOf(BoundType type)
     {
         if (type.Identity is not BoundTypeIdentity.Declared declared

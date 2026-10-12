@@ -180,7 +180,7 @@ internal static class ExpressionTypes
         }
 
         if (node is ConstructExpr construct)
-            return analysis.BindType(construct.Type);
+            return analysis.ConstructType(construct.Type);
 
         // `Some(e)` is an `Option` of the type of `e` (#1131). A constant
         // payload gives none: it takes its type from where it is read, as

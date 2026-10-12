@@ -385,7 +385,7 @@ public sealed class ListSlotElementGridTests
     /// put the left operand in a branch, where the other branch is <c>[]</c>
     /// (an <c>if</c>, a <c>match</c>). The row <c>cell</c> expects the oracle
     /// and must pass; the row <c>wrong</c> expects the other Boolean and must
-    /// fail. <see cref="TwoListsThatDoNotJoin_DoNotRun"/> holds the pairs that
+    /// fail. <see cref="TwoListsThatDoNotJoin_AreRefused"/> holds the pairs that
     /// do not join.
     /// </para>
     /// </summary>
@@ -474,26 +474,21 @@ public sealed class ListSlotElementGridTests
     }
 
     /// <summary>
-    /// These pairs of lists whose element types do not join do not run (#1154).
-    /// A declared operand against <c>[None]</c> runs as the default instead
-    /// (<c>probes/1167-none-compared-with-a-non-option-runs-as-the-default</c>).
-    /// A declared operand gives its type and does not widen, so <c>[a] == [b]</c>
-    /// over an <c>Integer</c> and a <c>Decimal</c> does not join either, as
-    /// <c>a == b</c> is TRULIC2116. Analysis accepts each pair, and the host
-    /// refuses the emitted C#. Each pair runs in both orders.
+    /// These pairs of lists whose element types do not join are refused by
+    /// <c>TRULIC2116</c> (#1154, #1167). Each pair is checked in both orders.
     /// </summary>
     [Theory]
-    [InlineData("[0]", "[None]", "TrulicList.Of<T>(params T[])")]
-    [InlineData("[None]", "[0]", "TrulicList.Of<T>(params T[])")]
-    [InlineData("[1]", "[Some(1)]", "TrulicEquality.AreEqual<T>(T?, T?)")]
-    [InlineData("[Some(1)]", "[1]", "TrulicEquality.AreEqual<T>(T?, T?)")]
-    [InlineData("[1]", "[1.5]", "TrulicEquality.AreEqual<T>(T?, T?)")]
-    [InlineData("[1.5]", "[1]", "TrulicEquality.AreEqual<T>(T?, T?)")]
-    [InlineData("[[1]]", "[[], [1.5]]", "TrulicList.Of<T>(params T[])")]
-    [InlineData("[[], [1.5]]", "[[1]]", "TrulicList.Of<T>(params T[])")]
-    [InlineData("[a]", "[b]", "TrulicEquality.AreEqual<T>(T?, T?)")]
-    [InlineData("[b]", "[a]", "TrulicEquality.AreEqual<T>(T?, T?)")]
-    public void TwoListsThatDoNotJoin_DoNotRun(string left, string right, string method)
+    [InlineData("[0]", "[None]", "none")]
+    [InlineData("[None]", "[0]", "none")]
+    [InlineData("[1]", "[Some(1)]", "structure")]
+    [InlineData("[Some(1)]", "[1]", "structure")]
+    [InlineData("[1]", "[1.5]", "scalar")]
+    [InlineData("[1.5]", "[1]", "scalar")]
+    [InlineData("[[1]]", "[[], [1.5]]", "nested")]
+    [InlineData("[[], [1.5]]", "[[1]]", "nested")]
+    [InlineData("[a]", "[b]", "scalar")]
+    [InlineData("[b]", "[a]", "scalar")]
+    public void TwoListsThatDoNotJoin_AreRefused(string left, string right, string reason)
     {
         var module = $$"""
             module Probe.ListSlot
@@ -504,9 +499,21 @@ public sealed class ListSlotElementGridTests
               return {{left}} == {{right}};
             }
             """;
-        Assert.Equal(
-            [$"CS0411: The type arguments for method '{method}' cannot be inferred from the usage. Try specifying the type arguments explicitly."],
-            HostErrors([module]));
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(module)]);
+        var diagnostic = Assert.Single(analysis.Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.MismatchedScalarEquality);
+        var reversed = left.Contains("1.5", StringComparison.Ordinal) || left == "[b]";
+        var (leftLeaf, rightLeaf) = reversed ? ("Decimal", "Integer") : ("Integer", "Decimal");
+        var message = reason switch
+        {
+            "none" => "`None` can compare only with an `Option` value. The other operand has type `Integer`.",
+            "structure" when left.Contains("Some", StringComparison.Ordinal) =>
+                "`List<Option<Integer>> == List<Integer>` is not an equality this language defines. Its element types `Option<Integer>` and `Integer` do not have one equality. Bring both element values to one type first, then compare.",
+            "structure" => "`List<Integer> == List<Option<Integer>>` is not an equality this language defines. Its element types `Integer` and `Option<Integer>` do not have one equality. Bring both element values to one type first, then compare.",
+            "nested" => $"`List<List<{leftLeaf}>> == List<List<{rightLeaf}>>` is not an equality this language defines. Its element equality `{leftLeaf} == {rightLeaf}` is not defined. Bring both element values to one type first, then compare.",
+            _ => $"`List<{leftLeaf}> == List<{rightLeaf}>` is not an equality this language defines. Its element equality `{leftLeaf} == {rightLeaf}` is not defined. Bring both element values to one type first, then compare.",
+        };
+        Assert.Equal(message, diagnostic.Message);
     }
 
     /// <summary>The scalar rule the list join follows: an <c>Integer</c>
