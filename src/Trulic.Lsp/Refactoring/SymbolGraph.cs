@@ -72,6 +72,10 @@ public sealed class SymbolGraph
             .ToList();
         var modules = documents.Select(document => document.Module!).ToList();
         var moduleLookup = UfcsRewriter.BuildModuleLookup(modules);
+        var tables = new Dictionary<string, SymbolTable>(StringComparer.Ordinal);
+        foreach (var document in documents)
+            if (workspace.GetSymbolTable(document.Uri) is { } documentTable)
+                tables.TryAdd(document.Module!.Name, documentTable);
         var calleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
 
         foreach (var document in documents)
@@ -95,7 +99,8 @@ public sealed class SymbolGraph
                 ForeignVariantPatternAnalyzer.SubjectUnions(module, table, modules, analysis),
                 moduleLookup,
                 bareVariantValues,
-                handlingForms);
+                handlingForms,
+                tables);
             walker.Walk(definitions, references);
         }
 
@@ -185,6 +190,10 @@ internal sealed class DocumentSymbolWalker
     // The handling forms of the module, by the location of their match.
     private readonly IReadOnlyDictionary<SourceLocation, RejectionHandling>? _handlingForms;
 
+    // Every document's table, by module name: a type name another module
+    // wrote is read there (ResolveTypeName, Qualify).
+    private readonly IReadOnlyDictionary<string, SymbolTable>? _tables;
+
     public DocumentSymbolWalker(
         string uri,
         ModuleDecl module,
@@ -194,9 +203,11 @@ internal sealed class DocumentSymbolWalker
         IReadOnlyDictionary<AstNode, VariantDomain> subjectUnions,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
         IReadOnlyDictionary<SourceLocation, BareVariantValue> bareVariantValues,
-        IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms = null)
+        IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms = null,
+        IReadOnlyDictionary<string, SymbolTable>? tables = null)
     {
         _handlingForms = handlingForms;
+        _tables = tables;
         _uri = uri;
         _module = module;
         _table = table;
@@ -1341,14 +1352,16 @@ internal sealed class DocumentSymbolWalker
         {
             if (RejectionSites.ValueBinding(handling, pattern) is { } value)
             {
-                locals[value.Name] = handling.Success.Name;
+                locals[value.Name] = subjectTypeName ?? handling.Success.Name;
                 return locals;
             }
             // A kind's payload, in every spelling (`Bad(x)`, `Fault.Bad(x)`,
             // `Bad { Item: x }`), takes its field's type in the error union,
-            // as the analysis types it.
+            // as the analysis types it, read in the module that declares it.
             foreach (var (name, type) in ExpressionTypes.KindPayloadBindings(pattern, handling, _analysis))
-                locals[name] = type?.Name;
+                locals[name] = type is null
+                    ? null
+                    : handling.ErrorsModule is { } errorsModule ? Qualify(type.Name, errorsModule) : type.Name;
             return locals;
         }
 
@@ -1356,12 +1369,13 @@ internal sealed class DocumentSymbolWalker
         {
             // Closed(reason) -> reason binds the variant's payload field
             var variantFields = VariantFieldsOf(subjectTypeName, targetId.Name);
+            var declaring = subjectTypeName is null ? null : ResolveTypeName(subjectTypeName, includeErrorTypes: true)?.ModuleName;
             for (var i = 0; i < call.Arguments.Count; i++)
             {
                 if (call.Arguments[i] is IdentifierExpr binding && binding.Name != "_")
                 {
                     var fieldType = variantFields is not null && i < variantFields.Count
-                        ? variantFields[i].Type.Name
+                        ? declaring is null ? variantFields[i].Type.Name : Qualify(variantFields[i].Type.Name, declaring)
                         : null;
                     locals[binding.Name] = fieldType;
                 }
@@ -1576,9 +1590,10 @@ internal sealed class DocumentSymbolWalker
         MemberAccessExpr member => FieldTypeOf(InferType(member.Object), member.MemberName),
         ConstructExpr construct => construct.Type?.Name,
         WithExpr with => InferType(with.Base),
-        CallExpr { Target: IdentifierExpr fn } =>
-            // Null-conditional: a malformed function mid-edit may lack a return type
-            _table.ResolveFunction(fn.Name)?.Declaration is FunctionDecl decl ? decl.ReturnType?.Name : null,
+        // A call's result, read in the module that declares the callee.
+        // Null-conditional: a malformed function mid-edit may lack a return type
+        CallExpr { Target: IdentifierExpr fn } => ReturnTypeOf(_table.ResolveFunction(fn.Name)),
+        CallExpr { Target: QualifiedIdentifierExpr fn } => ReturnTypeOf(_table.ResolveFunction(string.Join(".", fn.Parts))),
         QualifiedIdentifierExpr qualified when qualified.Parts.Count >= 2 =>
             // Type.Example has the type itself as its type
             _table.ResolveType(qualified.Parts[0]) is not null &&
@@ -1588,31 +1603,84 @@ internal sealed class DocumentSymbolWalker
         _ => null,
     };
 
+    private string? ReturnTypeOf(SymbolEntry? function) =>
+        function?.Declaration is FunctionDecl { ReturnType.Name: { } returned }
+            ? Qualify(returned, function.ModuleName)
+            : null;
+
     private string? FieldTypeOf(string? typeName, string fieldName) =>
         FieldTypeRefOf(typeName, fieldName)?.Name;
 
+    /// <summary>A field's declared type, its names as this module reads
+    /// them (<see cref="Qualify"/>).</summary>
     private TypeRef? FieldTypeRefOf(string? typeName, string fieldName)
     {
         if (typeName is null)
             return null;
 
-        var entry = _table.ResolveType(typeName, includeErrorTypes: true);
-        return entry?.Declaration switch
+        var entry = ResolveTypeName(typeName, includeErrorTypes: true);
+        var field = entry?.Declaration switch
         {
             ShapeDecl shape => shape.Fields.FirstOrDefault(f => f.Name == fieldName)?.Type,
             EntityDecl entity => entity.Fields.FirstOrDefault(f => f.Name == fieldName)?.Type,
             TraitDecl trait => trait.Fields.FirstOrDefault(f => f.Name == fieldName)?.Type,
             // Null-conditional: an alias mid-edit may lack a base type
-            TypeAliasDecl alias => FieldTypeRefOf(alias.BaseType?.Name, fieldName),
+            TypeAliasDecl alias => alias.BaseType?.Name is { } baseName
+                ? FieldTypeRefOf(Qualify(baseName, entry.ModuleName), fieldName)
+                : null,
             _ => null,
         };
+        return field is null || entry!.Declaration is TypeAliasDecl ? field : QualifyRef(field, entry.ModuleName);
+    }
+
+    private TypeRef QualifyRef(TypeRef type, string writtenIn) =>
+        type with
+        {
+            Name = Qualify(type.Name, writtenIn),
+            TypeArgs = type.TypeArgs.Select(arg => QualifyRef(arg, writtenIn)).ToList(),
+        };
+
+    /// <summary>
+    /// The declaration a type name denotes here: through this module's table,
+    /// or, for a name <see cref="Qualify"/> wrote, in the module that declares
+    /// it. A local typed from a module this one does not import (a call's
+    /// result, a handling form's success value, a payload or field of either)
+    /// reads its fields there, never through a same-named type of this module.
+    /// </summary>
+    private SymbolEntry? ResolveTypeName(string typeName, bool includeErrorTypes = false)
+    {
+        if (_table.ResolveType(typeName, includeErrorTypes) is { } local)
+            return local;
+        var dot = typeName.LastIndexOf('.');
+        return dot > 0 && _tables is not null && _tables.TryGetValue(typeName[..dot], out var declaring)
+            ? declaring.ResolveType(typeName[(dot + 1)..], includeErrorTypes)
+            : null;
+    }
+
+    /// <summary>
+    /// The name, as this module reads it, of a type written as
+    /// <paramref name="typeName"/> in <paramref name="writtenIn"/>: the name
+    /// itself in this module, or the declaring module's name and the type's
+    /// own, which <see cref="ResolveTypeName"/> reads back.
+    /// </summary>
+    private string Qualify(string typeName, string writtenIn)
+    {
+        if (string.Equals(writtenIn, _module.Name, StringComparison.Ordinal)
+            || string.IsNullOrEmpty(typeName)
+            || _tables is null
+            || !_tables.TryGetValue(writtenIn, out var table)
+            || table.ResolveType(typeName, includeErrorTypes: true) is not { } entry
+            || entry.Declaration is BuiltInMarker
+            || string.Equals(entry.ModuleName, _module.Name, StringComparison.Ordinal))
+            return typeName;
+        return $"{entry.ModuleName}.{entry.Name[(entry.Name.LastIndexOf('.') + 1)..]}";
     }
 
     private HashSet<string> SubjectFieldNames(string? typeName)
     {
         if (typeName is null)
             return new HashSet<string>(StringComparer.Ordinal);
-        var fields = _table.ResolveType(typeName, includeErrorTypes: true)?.Declaration switch
+        var fields = ResolveTypeName(typeName, includeErrorTypes: true)?.Declaration switch
         {
             ShapeDecl shape => shape.Fields,
             EntityDecl entity => entity.Fields,
@@ -1630,7 +1698,7 @@ internal sealed class DocumentSymbolWalker
         if (unionName is null)
             return null;
 
-        var entry = _table.ResolveType(unionName, includeErrorTypes: true);
+        var entry = ResolveTypeName(unionName, includeErrorTypes: true);
         var variants = entry?.Declaration switch
         {
             UnionDecl union => union.Variants,
@@ -1707,7 +1775,7 @@ internal sealed class DocumentSymbolWalker
 
     private SymbolKey? FieldKeyOf(string typeName, string fieldName)
     {
-        var entry = _table.ResolveType(typeName, includeErrorTypes: true);
+        var entry = ResolveTypeName(typeName, includeErrorTypes: true);
         var fields = entry?.Declaration switch
         {
             ShapeDecl shape => shape.Fields,

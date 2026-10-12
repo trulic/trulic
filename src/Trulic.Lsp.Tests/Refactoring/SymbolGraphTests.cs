@@ -1055,6 +1055,90 @@ public class SymbolGraphTests
         }
     }
 
+    private const string CardsLibraryModule = """
+        module Refs.Cards
+
+        error Miss {
+          Absent
+        }
+
+        shape Holder {
+          Name: String
+        }
+
+        shape Card {
+          Label: String
+          Owner: Holder
+        }
+
+        union Fig {
+          Circle(Of: Holder)
+        }
+
+        pure Find(n: Integer): Card
+          rejects Miss
+          check n > 0 rejects Miss.Absent
+        {
+          return Card { Label: "visa", Owner: Holder { Name: "a" } };
+        }
+
+        pure Make(n: Integer): Card
+        {
+          return Card { Label: "visa", Owner: Holder { Name: "a" } };
+        }
+
+        pure Draw(n: Integer): Fig
+        {
+          return Fig.Circle(Holder { Name: "a" });
+        }
+        """;
+
+    /// <summary>
+    /// A local typed from a module this one does not import (a handling form's
+    /// success binding, a <c>let</c> of a call, a payload of the call's union,
+    /// and a field read through one of them) resolves its fields where its type
+    /// is declared, also beside same-named types of this module, which it does
+    /// not reference.
+    /// </summary>
+    [Theory]
+    [InlineData("return match Find(n) {\n    Absent => \"none\"\n    c => c.Label\n  };", "Card", "Label")]
+    [InlineData("let d = Make(n);\n  return d.Label;", "Card", "Label")]
+    [InlineData("let d = Make(n);\n  return d.Owner.Name;", "Holder", "Name")]
+    [InlineData("return match Draw(n) {\n    Circle(h) => h.Name\n  };", "Holder", "Name")]
+    [InlineData("return match Find(n) {\n    Absent => \"none\"\n    c => c.Owner.Name\n  };", "Holder", "Name")]
+    public void References_ALocalTypedFromAnUnimportedModule_ReachTheDeclaringModulesField(
+        string body, string type, string field)
+    {
+        var app = $$"""
+            module Refs.Wallet
+
+            import Refs.Cards { Find, Make, Draw }
+
+            shape Holder {
+              Name: String
+            }
+
+            shape Card {
+              Label: String
+              Owner: Holder
+            }
+
+            pure Shown(n: Integer): String
+            {
+              {{body}}
+            }
+            """;
+        var graph = BuildGraph(("file:///cards.trulic", CardsLibraryModule), ("file:///wallet.trulic", app));
+        var lines = app.Split('\n');
+        var line = Array.FindLastIndex(lines, l => l.Contains("." + field, StringComparison.Ordinal)) + 1;
+        var column = lines[line - 1].LastIndexOf("." + field, StringComparison.Ordinal) + 2;
+
+        var foreign = graph.GetReferences(new SymbolKey(SymbolKind.Field, "Refs.Cards", type, field));
+        Assert.Contains(foreign, r => r.Span.Uri == "file:///wallet.trulic" && r.Span.Line == line && r.Span.Column == column);
+        var local = graph.GetReferences(new SymbolKey(SymbolKind.Field, "Refs.Wallet", type, field));
+        Assert.DoesNotContain(local, r => r.Span.Uri == "file:///wallet.trulic" && r.Span.Line == line);
+    }
+
     // -------------------------------------------------------------------------
     // Verify context
     // -------------------------------------------------------------------------
