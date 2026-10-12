@@ -768,18 +768,46 @@ public static class TaintAnalyzer
         HashSet<string> Tags,
         HashSet<string> DirectTags,
         string? TypeName,
-        RejectionHandling? Handling = null);
+        RejectionHandling? Handling = null,
+        HashSet<string>? RejectionTags = null);
 
     /// <summary>Infer the subject's taint and declared type, once per match.</summary>
     private static MatchSubject InferMatchSubject(
         MatchExpr match,
         FunctionDecl func,
         TaintContext ctx,
-        LocalScope locals) =>
-        new(InferExpressionTags(match.Subject, func, ctx, locals),
+        LocalScope locals)
+    {
+        var handling = RejectionSites.HandlingOf(match);
+        return new(InferExpressionTags(match.Subject, func, ctx, locals),
             InferDirectTags(match.Subject, func, ctx, locals),
             ResolveSubjectTypeName(match.Subject, func, ctx, locals),
-            RejectionSites.HandlingOf(match));
+            handling,
+            handling is null ? null : InferRejectionTags(match.Subject, func, ctx, locals));
+    }
+
+    /// <summary>
+    /// The taint a rejection payload of the handling form inherits. The
+    /// callee's output summary describes its success value only, so the
+    /// payload does not take it. A payload can carry the call's inputs, so it
+    /// takes the receiver's and the arguments' tags, as an unresolved call's
+    /// result does. The payload fields add their declared tags on binding.
+    /// </summary>
+    private static HashSet<string> InferRejectionTags(
+        AstNode subject,
+        FunctionDecl func,
+        TaintContext ctx,
+        LocalScope locals)
+    {
+        var tags = new HashSet<string>();
+        if (subject is not CallExpr call)
+            return tags;
+        if (call.Target is MemberAccessExpr member)
+            tags.UnionWith(InferExpressionTags(member.Object, func, ctx, locals));
+        foreach (var argument in call.Arguments)
+            tags.UnionWith(InferExpressionTags(argument, func, ctx, locals));
+        return tags;
+    }
 
     /// <summary>
     /// A match arm's local scope: the enclosing locals extended with the arm's
@@ -787,7 +815,8 @@ public static class TaintAnalyzer
     /// Destructuring a tagged value through a pattern must not launder its tag.
     /// Over the handling form (language reference §4.2) the value binding takes
     /// the subject's tags and the success type, and a kind's payload resolves
-    /// its fields through the error union, not the success type.
+    /// its fields through the error union, not the success type. The payload
+    /// takes the call's input tags, not the success value's.
     /// </summary>
     private static LocalScope ArmScope(
         MatchSubject subject,
@@ -805,7 +834,7 @@ public static class TaintAnalyzer
                     handling.Success.Name);
             else if (arm.Pattern is not IdentifierExpr)
                 BindVariantPattern(
-                    arm.Pattern, subject.Tags, handling.Errors.Name, ctx, scope,
+                    arm.Pattern, subject.RejectionTags ?? new HashSet<string>(), handling.Errors.Name, ctx, scope,
                     ctx.Analysis?.ErrorDomainOf(handling));
             return scope;
         }

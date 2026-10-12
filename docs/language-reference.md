@@ -3840,7 +3840,8 @@ pure PredecessorOr(n: Integer): Integer
 ```
 
 The match is exhaustive when every kind has an arm and the success value has an
-unguarded binding or `_`. A missing kind, or a missing success arm, is
+unguarded binding or `_`. Over a `Boolean` success value, unguarded `true` and
+`false` arms close the success value too, and the kinds still need arms. A missing kind, or a missing success arm, is
 **`TRULIC2077`** (warning). A guarded arm does not close the match, so a
 guarded arm in a match that its unguarded arms do not close is **`TRULIC2097`**. The first
 unguarded binding closes only the success value: an arm after it that can only
