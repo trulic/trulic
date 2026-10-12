@@ -1956,7 +1956,7 @@ public sealed class IntrinsicReceiverGridTests
         foreach (var argumentDepth in TemporalMembers.Of(kind, member)?.Argument is not null
                      ? new[] { 0, 1, 2 } : new[] { 0 })
         foreach (var route in new[] { "local", "imported" })
-        foreach (var context in new[] { "body", "result-field-predicate" })
+        foreach (var context in new[] { "body", "result-field-predicate", "generic-result-field-predicate" })
         {
             data.Add(kind, member, application, depth, root, argumentDepth, route, context);
             if (IntrinsicMemberCalls.ZeroArgument(member) && !application.EndsWith(')'))
@@ -1969,17 +1969,17 @@ public sealed class IntrinsicReceiverGridTests
     public void TheAliasLoweringCube_HasEveryCell()
     {
         var cells = AliasLoweringCells();
-        Assert.Equal(3024, cells.Count);
+        Assert.Equal(4536, cells.Count);
         Assert.Equal(240, AliasRefusalCells().Count);
         foreach (var route in new[] { "local", "imported" })
         {
-            Assert.Equal(1512, cells.Count(cell => (string)cell[6] == route));
+            Assert.Equal(2268, cells.Count(cell => (string)cell[6] == route));
             Assert.Equal(120, AliasRefusalCells().Count(cell => (string)cell[3] == route));
         }
-        foreach (var context in new[] { "body", "result-field-predicate" })
+        foreach (var context in new[] { "body", "result-field-predicate", "generic-result-field-predicate" })
             Assert.Equal(1512, cells.Count(cell => (string)cell[7] == context));
         foreach (var route in new[] { "local", "imported" })
-        foreach (var context in new[] { "body", "result-field-predicate" })
+        foreach (var context in new[] { "body", "result-field-predicate", "generic-result-field-predicate" })
             Assert.Equal(756, cells.Count(cell => (string)cell[6] == route && (string)cell[7] == context));
         Assert.Equal(cells.Count, cells.Select(cell => string.Join("/", cell)).Distinct(StringComparer.Ordinal).Count());
     }
@@ -1997,7 +1997,7 @@ public sealed class IntrinsicReceiverGridTests
         var receiver = (root, emissionContext) switch
         {
             ("value", "body") => "r",
-            ("value", "result-field-predicate") => "Receiver",
+            ("value", "result-field-predicate" or "generic-result-field-predicate") => "Receiver",
             ("call-result", _) => "Make()",
             ("example-path", _) => "Holder.Sample.Value",
             _ => throw new ArgumentOutOfRangeException(nameof(root)),
@@ -2009,7 +2009,7 @@ public sealed class IntrinsicReceiverGridTests
         if (argumentDepth > 1) aliases += "\ntype Other2: Other";
         var otherValue = argumentType is null ? value : ExampleValue[argumentType];
         var applied = System.Text.RegularExpressions.Regex.Replace(application, @"\br\b", receiver);
-        if (emissionContext == "result-field-predicate")
+        if (emissionContext is "result-field-predicate" or "generic-result-field-predicate")
         {
             applied = System.Text.RegularExpressions.Regex.Replace(applied, @"\bother\b", "Other");
             applied = System.Text.RegularExpressions.Regex.Replace(applied, @"\bdur\b", "DurationValue");
@@ -2042,6 +2042,24 @@ public sealed class IntrinsicReceiverGridTests
                   };
                 }
                 """,
+            "generic-result-field-predicate" => $$"""
+                shape PredicateResult<T, U> {
+                  Receiver: T
+                  Other: U
+                  DurationValue: Duration
+                }
+                pure F(): PredicateResult<{{alias}}, {{aliasOtherType}}>
+                  verify "the generic result field intrinsic matches its base" {
+                    () is { !(({{applied}}).text != Base({{value}}, {{otherValue}}, Duration("PT1H"))) }
+                  }
+                {
+                  return PredicateResult<{{alias}}, {{aliasOtherType}}> {
+                    Receiver: {{value}},
+                    Other: {{otherValue}},
+                    DurationValue: "PT1H"
+                  };
+                }
+                """,
             _ => throw new ArgumentOutOfRangeException(nameof(emissionContext)),
         };
         var module = TrulicParser.Parse($$"""
@@ -2060,7 +2078,7 @@ public sealed class IntrinsicReceiverGridTests
         Assert.DoesNotContain(SemanticAnalyzer.Analyze(modules).Diagnostics, d =>
             d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification);
         var emitted = modules.SelectMany(item => CSharpEmitter.Emit(item, allModules: modules))
-            .Concat(emissionContext == "result-field-predicate"
+            .Concat(emissionContext is "result-field-predicate" or "generic-result-field-predicate"
                 ? modules.SelectMany(item => ManifestEmitter.Emit(item, modules))
                 : [])
             .ToList();

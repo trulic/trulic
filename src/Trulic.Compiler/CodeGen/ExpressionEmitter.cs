@@ -1748,6 +1748,16 @@ public static partial class ExpressionEmitter
             : null;
     }
 
+    private static Analysis.BoundType? PatternSubjectTypeOf(AstNode value)
+    {
+        if (_expressionTypes is not { } expressionTypes)
+            return null;
+        return expressionTypes.TryGetValue(
+            new Analysis.Binding.ExpressionTypes.ExpressionSite(value.Location, value.End), out var exact)
+            ? exact
+            : null;
+    }
+
     private static string EmitCoercedCore(
         AstNode value, TypeRef? targetType, bool typeUntypedNone)
     {
@@ -3158,8 +3168,13 @@ public static partial class ExpressionEmitter
     {
         if (un is { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.Integer } literal })
         {
-            if (literal.RawValue == "2147483648") return "-2147483648";
-            if (literal.RawValue == "9223372036854775808") return "-9223372036854775808";
+            if (System.Numerics.BigInteger.TryParse(
+                    literal.RawValue, System.Globalization.NumberStyles.Integer,
+                    System.Globalization.CultureInfo.InvariantCulture, out var magnitude))
+            {
+                if (magnitude == 2147483648) return "-2147483648";
+                if (magnitude == 9223372036854775808) return "-9223372036854775808";
+            }
         }
         var operand = Emit(un.Operand);
         var op = CommonEmitter.MapOperator(un.Operator);
@@ -4321,7 +4336,7 @@ public static partial class ExpressionEmitter
                 // C# reads a bare `_` in a switch *statement* label as a constant
                 // expression (CS0103), unlike a switch expression where the
                 // discard pattern is spelled `_`.
-                var pattern = isWildcard ? "var _" : EmitPattern(arm.Pattern);
+                var pattern = isWildcard ? "var _" : EmitPattern(arm.Pattern, PatternSubjectTypeOf(match.Subject));
                 var guard = hasGuard ? $" when {EmitGuard(arm.Guard!)}" : "";
                 sb.AppendLine($"{indent}    case {pattern}{guard}:");
             }
@@ -4514,7 +4529,7 @@ public static partial class ExpressionEmitter
         foreach (var (arm, armIndex) in liveArms)
         {
             var hasGuard = arm.Guard is not null;
-            var pattern = EmitPattern(arm.Pattern);
+            var pattern = EmitPattern(arm.Pattern, PatternSubjectTypeOf(match.Subject));
             var guard = hasGuard ? $" when {EmitGuard(arm.Guard!)}" : "";
             // Inject recording inline via WithBranch<T> so the switch
             // expression's type inference still works on the arm result.
@@ -4536,7 +4551,7 @@ public static partial class ExpressionEmitter
         return sb.ToString();
     }
 
-    private static string EmitPattern(AstNode pattern) => pattern switch
+    private static string EmitPattern(AstNode pattern, Analysis.BoundType? target = null) => pattern switch
     {
         IdentifierExpr { Name: "_" } => "_",
         IdentifierExpr id => id.Name,
@@ -4548,7 +4563,16 @@ public static partial class ExpressionEmitter
         QualifiedIdentifierExpr qid =>
             string.Join(
                 ".", qid.Parts.Skip(1).Prepend(MapVariantOwner(qid.Parts[0]))),
+        LiteralExpr lit when lit.Kind is LiteralKind.Integer or LiteralKind.Decimal
+            && PatternNumericType(target) is { } numeric =>
+            EmitNumericLiteralForTarget(numeric, lit),
         LiteralExpr lit => EmitLiteral(lit),
+        UnaryExpr { Operator: "-", Operand: LiteralExpr lit }
+            when PatternNumericType(target) is { } numeric
+                 && Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType(numeric)
+                    is Analysis.MatchPatternPolicy.ScalarClass.Variants.Fractional =>
+            "-" + lit.RawValue + "m",
+        UnaryExpr { Operator: "-" } unary when true => EmitUnary(unary),
         BinaryExpr { Operator: ">=" } bin => $">= {Emit(bin.Right)}",
         BinaryExpr { Operator: "<=" } bin => $"<= {Emit(bin.Right)}",
         BinaryExpr { Operator: ">" } bin => $"> {Emit(bin.Right)}",
@@ -4578,6 +4602,19 @@ public static partial class ExpressionEmitter
         NoneExpr => "{ IsSome: false }",
         _ => Emit(pattern)
     };
+
+    private static string? PatternNumericType(Analysis.BoundType? target)
+    {
+        var name = target is null
+            ? null
+            : _typeAnalysis?.ResolveBaseType(target)?.Base.Type.Name ?? target.Type.Name;
+        return name is not null
+               && Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType(name)
+                  is Analysis.MatchPatternPolicy.ScalarClass.Variants.Integral
+                     or Analysis.MatchPatternPolicy.ScalarClass.Variants.Fractional
+            ? name
+            : null;
+    }
 
     /// <summary>The payload position of a <c>Some</c> pattern: a binding
     /// becomes <c>var name</c>, a discard stays one, and anything else is an
@@ -4741,7 +4778,10 @@ public static partial class ExpressionEmitter
         for (int rowIndex = 0; rowIndex < table.Rows.Count; rowIndex++)
         {
             var row = table.Rows[rowIndex];
-            var patterns = row.Patterns.Select(EmitPattern).ToList();
+            var patterns = row.Patterns.Select((pattern, index) =>
+                EmitPattern(pattern, index < table.InputVars.Count
+                    ? PatternSubjectTypeOf(table.InputVars[index])
+                    : null)).ToList();
             var patternStr = patterns.Count == 1
                 ? patterns[0]
                 : $"({string.Join(", ", patterns)})";

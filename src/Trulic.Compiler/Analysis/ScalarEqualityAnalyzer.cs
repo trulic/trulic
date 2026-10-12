@@ -386,11 +386,10 @@ public static class ScalarEqualityAnalyzer
                     return ContainerMismatch(
                         l.TypeArguments[0], r.TypeArguments[0], analysis,
                         position ?? "element");
-                // Option payload values fill the other payload slot under the
-                // existing numeric/constant rule. Two literal Some builders
-                // are judged syntactically below when neither has a bound type.
-                if (leftName == "Option")
-                    return null;
+                if (leftName == "Option" && l.TypeArguments.Count == 1)
+                    return ContainerMismatch(
+                        l.TypeArguments[0], r.TypeArguments[0], analysis,
+                        position ?? "payload");
                 if (leftName == "Map" && l.TypeArguments.Count == 2)
                     return ContainerMismatch(l.TypeArguments[0], r.TypeArguments[0], analysis, position ?? "key")
                         ?? ContainerMismatch(l.TypeArguments[1], r.TypeArguments[1], analysis, position ?? "value");

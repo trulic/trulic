@@ -342,9 +342,6 @@ public class TableCellTypingGridTests
         var data = new TheoryData<string, string, bool, bool>();
         foreach (var (name, lo, hi) in IntegralColumns())
         {
-            // The exact Lo of a signed width is in range and still mis-emitted
-            // (#676), so Roslyn cannot arbitrate that one row; its own test
-            // pins it.
             data.Add(name, Text(lo), false, lo == 0);
             data.Add(name, Text(hi), false, true);
             data.Add(name, Text(lo - 1), true, true);
@@ -357,7 +354,10 @@ public class TableCellTypingGridTests
     {
         var data = new TheoryData<string, string>();
         foreach (var (name, lo, _) in IntegralColumns().Where(c => c.Lo < 0))
+        {
             data.Add(name, Text(lo));
+            data.Add(name, "-0" + Text(-lo));
+        }
         return data;
     }
 

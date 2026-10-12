@@ -1,11 +1,8 @@
 module Probe.App
 
 rationale {
-  `[None]` beside a `List<Integer>` operand takes the type `List<Integer>`,
-  and `None` lowers to the default `0`. Analysis accepts the comparison, the
-  host compiles it, and the row runs to `true` for `a = 0`. The row below
-  expects `false`, and it fails at run time (#1167). The scalar `a == None`
-  runs the same way.
+  `None` has no value in a non-Option list element slot. Equality reports
+  TRULIC2116 instead of target-typing it as the host default.
 }
 
 pure Same(a: Integer): Boolean

@@ -374,6 +374,9 @@ public class LoweredRootReferenceSilenceTests
             shape Calendar {
               Value: MarkedDay
             }
+            shape Box<T> {
+              Value: T
+            }
             pure Make(V: String): Holder
               verify "the predicate reads the subject field" {
                 ("a") is { V.contains("a") }
@@ -384,6 +387,16 @@ public class LoweredRootReferenceSilenceTests
                 () is { Value.Year: 2026 }
               }
             { return Calendar { Value: Date("2026-01-01") }; }
+            pure MakeBox(): Box<Marked>
+              verify "the generic field keeps its closed alias type" {
+                () is { Value.contains("a") }
+              }
+            { return Box<Marked> { Value: Marked("a") }; }
+            pure MakeDayBox(): Box<MarkedDay>
+              verify "the generic field path keeps its closed alias type" {
+                () is { Value.Year: 2026 }
+              }
+            { return Box<MarkedDay> { Value: Date("2026-01-01") }; }
             """),
     ];
 
@@ -449,7 +462,7 @@ public class LoweredRootReferenceSilenceTests
             var entries = Assert.IsAssignableFrom<IReadOnlyList<VerifyEntry>>(
                 assembly.GetType("Lowered.FieldScope.Verification.__TrulicVerificationManifest")!
                     .GetField("VerifyEntries")!.GetValue(null));
-            Assert.Equal(2, entries.Count);
+            Assert.Equal(4, entries.Count);
             foreach (var entry in entries)
             {
                 var run = new RecordingRunContext();

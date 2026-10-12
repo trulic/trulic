@@ -577,11 +577,9 @@ public static class NumericNarrowingAnalyzer
                 CheckValue(block.TrailingExpr, requiredType, ctx, source);
                 return;
             case var unwrapped:
-                if (ctx.Analysis is { } analysis
-                    && IntegerRangeAnalyzer.CheckSlotLiteral(unwrapped, requiredType, analysis) is { } range)
-                {
-                    ctx.Diagnostics.Add(range);
-                }
+                if (ctx.Analysis is { } analysis)
+                    ctx.Diagnostics.AddRange(
+                        IntegerRangeAnalyzer.CheckSlotLiterals(unwrapped, requiredType, analysis));
                 ReportIfNarrowing(unwrapped, requiredType, ctx, source);
                 ReportIfSlotMismatch(unwrapped, requiredType, ctx, source);
                 return;

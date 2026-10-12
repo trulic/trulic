@@ -352,6 +352,11 @@ internal static class ExpressionTypes
             && !scope.ContainsKey(qualified.Parts[0]))
             return null;
 
+        if (node is QualifiedIdentifierExpr { Parts.Count: >= 2 } valuePath
+            && scope.ContainsKey(valuePath.Parts[0])
+            && BoundValuePath(valuePath, types, boundTypes, analysis) is { } pathType)
+            return analysis.Relocate(pathType, node.Location);
+
         if (node is QualifiedIdentifierExpr variantValue
             && !scope.ContainsKey(variantValue.Parts[0])
             && VariantValueBoundType(variantValue.Parts, analysis, node.Location) is { } variantType)
@@ -364,6 +369,25 @@ internal static class ExpressionTypes
         return node is QualifiedIdentifierExpr longer && LastSegmentAsMember(longer) is { } lastMember
             ? ResolveBoundType(lastMember, scope, types, boundTypes, analysis, binders)
             : null;
+    }
+
+    private static BoundType? BoundValuePath(
+        QualifiedIdentifierExpr path,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis)
+    {
+        var head = path.Parts[0];
+        var current = boundTypes is not null && boundTypes.TryGetValue(head, out var owned)
+            ? owned
+            : types.TryGetValue(head, out var declared) ? analysis.BindType(declared) : null;
+        if (current is null) return null;
+        for (var index = 1; index < path.Parts.Count; index++)
+        {
+            current = analysis.MemberTypeOf(current, path.Parts[index]);
+            if (current is null) return null;
+        }
+        return current;
     }
 
     /// <summary>
@@ -1420,14 +1444,15 @@ internal static class ExpressionTypes
     public static string? BaseTypeOf(
         AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
+        // A typed scope owns the closed identity. Its member result can be a
+        // substituted type argument, while the declaration-only reading sees
+        // the open parameter (for example Box<T>.Value).
+        if (BoundTypeOf(node, scope, analysis) is { } bound
+            && analysis.ResolveBaseType(bound)?.Base is { } boundBase)
+            return NameHere(boundBase, node, analysis);
         if (ResolveDeclaredType(node, scope, analysis) is { } declared)
             return analysis.ResolveBaseTypeName(declared);
-        // The base is read off the bound type itself, so a same-named
-        // declaration in this module cannot answer for it.
-        return BoundTypeOf(node, scope, analysis) is { } bound
-               && analysis.ResolveBaseType(bound)?.Base is { } resolved
-            ? NameHere(resolved, node, analysis)
-            : null;
+        return null;
     }
 
     /// <summary>The declared type name of <paramref name="node"/>, or the

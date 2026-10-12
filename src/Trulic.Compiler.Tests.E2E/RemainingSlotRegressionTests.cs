@@ -162,6 +162,81 @@ public sealed class RemainingSlotRegressionTests
             diagnostic.Message);
     }
 
+    public static TheoryData<string, string> BoundedBranchCells()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var branch in new[]
+                 {
+                     "if (true) { 3000000000 } else { 1 }",
+                     "match true {\n  true => 3000000000\n  false => 1\n}",
+                 })
+        foreach (var envelope in new[] { "direct", "option", "list", "option-list", "list-option" })
+            data.Add(branch, envelope);
+        return data;
+    }
+
+    [Fact]
+    public void TheBoundedBranchCube_HasEveryCell()
+    {
+        var cells = BoundedBranchCells();
+        Assert.Equal(10, cells.Count);
+        Assert.Equal(5, cells.Count(cell => ((string)cell[0]).StartsWith("if", StringComparison.Ordinal)));
+        Assert.Equal(5, cells.Count(cell => ((string)cell[0]).StartsWith("match", StringComparison.Ordinal)));
+        foreach (var envelope in new[] { "direct", "option", "list", "option-list", "list-option" })
+            Assert.Equal(2, cells.Count(cell => (string)cell[1] == envelope));
+        Assert.Equal(cells.Count, cells.Select(cell => string.Join("/", cell)).Distinct(StringComparer.Ordinal).Count());
+    }
+
+    [Theory]
+    [MemberData(nameof(BoundedBranchCells))]
+    public void AnIntegerLiteralInABranch_IsRefusedAtEveryBoundedContainerDepth(
+        string branch, string envelope)
+    {
+        var (returnType, value) = envelope switch
+        {
+            "direct" => ("Int32", branch),
+            "option" => ("Option<Int32>", $"Some({branch})"),
+            "list" => ("List<Int32>", $"[{branch}]"),
+            "option-list" => ("Option<List<Int32>>", $"Some([{branch}])"),
+            "list-option" => ("List<Option<Int32>>", $"[Some({branch})]"),
+            _ => throw new ArgumentOutOfRangeException(nameof(envelope)),
+        };
+        var module = TrulicParser.Parse($$"""
+            module Probe.RangeBranch
+
+            pure F(): {{returnType}}
+            {
+              return {{value}};
+            }
+            """);
+
+        var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == DiagnosticCodes.IntegerCheckOutOfRange);
+        Assert.Equal(
+            "integer literal `3000000000` is outside the runtime range [-2147483648, 2147483647] of the `Int32` slot required here",
+            diagnostic.Message);
+    }
+
+    [Fact]
+    public void EveryIntegerLiteralOutsideANestedSlot_IsReported()
+    {
+        var module = TrulicParser.Parse("""
+            module Probe.RangeAll
+
+            pure F(): Option<List<Int32>>
+              verify "one" { () == Some([1]) }
+            {
+              return Some([3000000000, 4000000000]);
+            }
+            """);
+
+        var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.IntegerCheckOutOfRange)
+            .ToArray();
+        Assert.Equal(2, diagnostics.Length);
+        Assert.Equal([16, 28], diagnostics.Select(d => d.Location.Column).ToArray());
+    }
+
     [Theory]
     [InlineData("let x: Int32 = 2147483647;")]
     [InlineData("let x: Int32 = -2147483648;")]
@@ -199,6 +274,54 @@ public sealed class RemainingSlotRegressionTests
         var diagnostic = Assert.Single(analysis.Diagnostics, d => d.Code == DiagnosticCodes.MismatchedScalarEquality);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Equal(message, diagnostic.Message);
+    }
+
+    public static TheoryData<string, string> IncompatibleOptionPayloadCells()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var form in new[] { "declared", "builder" })
+        foreach (var order in new[] { "integer-first", "decimal-first" })
+            data.Add(form, order);
+        return data;
+    }
+
+    [Fact]
+    public void TheIncompatibleOptionPayloadGrid_HasEveryCell()
+    {
+        var cells = IncompatibleOptionPayloadCells();
+        Assert.Equal(4, cells.Count);
+        Assert.Equal(2, cells.Count(cell => (string)cell[0] == "declared"));
+        Assert.Equal(2, cells.Count(cell => (string)cell[0] == "builder"));
+        Assert.Equal(2, cells.Count(cell => (string)cell[1] == "integer-first"));
+        Assert.Equal(2, cells.Count(cell => (string)cell[1] == "decimal-first"));
+    }
+
+    [Theory]
+    [MemberData(nameof(IncompatibleOptionPayloadCells))]
+    public void IncompatibleDeclaredOptionPayloads_AreRefused(string form, string order)
+    {
+        var integer = form == "declared" ? "left" : "Some(i)";
+        var fractional = form == "declared" ? "right" : "Some(d)";
+        var comparison = order == "integer-first"
+            ? $"{integer} == {fractional}"
+            : $"{fractional} == {integer}";
+        var module = TrulicParser.Parse($$"""
+            module Probe.OptionEquality
+
+            pure F(left: Option<Integer>, right: Option<Decimal>, i: Integer, d: Decimal): Boolean
+              verify "none" { (None, None, 0, 0.0) == true }
+            {
+              return {{comparison}};
+            }
+            """);
+
+        var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == DiagnosticCodes.MismatchedScalarEquality);
+        var leftType = order == "integer-first" ? "Integer" : "Decimal";
+        var rightType = order == "integer-first" ? "Decimal" : "Integer";
+        Assert.Equal(
+            $"`Option<{leftType}> == Option<{rightType}>` is not an equality this language defines. Its payload equality `{leftType} == {rightType}` is not defined. Bring both payload values to one type first, then compare.",
+            diagnostic.Message);
     }
 
     [Theory]
