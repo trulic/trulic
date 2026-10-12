@@ -1499,8 +1499,8 @@ public static class TransitionAnalyzer
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.UnknownVariantPattern,
                 $"Pattern '{binding.Name}' names a type, not a kind of '{handling.Errors.Name}', the error union "
-                + $"of '{subjectText}'. {binds} Trulic has no type pattern, and the name reads as the type "
-                + "in the arm: rename the binding, or write `_`.",
+                + $"of '{subjectText}'. {binds} Trulic has no type pattern, so the arm binds the value to a name "
+                + "that reads as a type: rename the binding, or write `_`.",
                 DiagnosticSeverity.Error,
                 arm.Pattern.Location));
             return;

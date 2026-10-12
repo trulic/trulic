@@ -1365,20 +1365,28 @@ internal sealed class DocumentSymbolWalker
             return locals;
         }
 
-        if (pattern is CallExpr { Target: IdentifierExpr targetId } call)
+        if (pattern is CallExpr or ConstructExpr
+            && MatchArmSubsumption.VariantName(pattern) is { } variantName)
         {
-            // Closed(reason) -> reason binds the variant's payload field
-            var variantFields = VariantFieldsOf(subjectTypeName, targetId.Name);
+            // A variant's payload, in every spelling (`Closed(reason)`,
+            // `Status.Closed(reason)`, `Closed { Reason: reason }`), binds the
+            // payload field's type in the subject's union. A qualifier that
+            // names another union is refused by analysis (TRULIC2098).
+            var variantFields = VariantFieldsOf(subjectTypeName, variantName);
             var declaring = subjectTypeName is null ? null : ResolveTypeName(subjectTypeName, includeErrorTypes: true)?.ModuleName;
-            for (var i = 0; i < call.Arguments.Count; i++)
+            foreach (var position in ExpressionTypes.ArmBindingPositions(pattern))
             {
-                if (call.Arguments[i] is IdentifierExpr binding && binding.Name != "_")
-                {
-                    var fieldType = variantFields is not null && i < variantFields.Count
-                        ? declaring is null ? variantFields[i].Type.Name : Qualify(variantFields[i].Type.Name, declaring)
-                        : null;
-                    locals[binding.Name] = fieldType;
-                }
+                if (position.Name == "_")
+                    continue;
+                var field = variantFields is null ? null
+                    : position.Field is not null
+                        ? variantFields.FirstOrDefault(f => string.Equals(f.Name, position.Field, StringComparison.Ordinal))
+                        : position.Positional >= 0 && position.Positional < variantFields.Count
+                            ? variantFields[position.Positional]
+                            : null;
+                locals[position.Name] = field is null
+                    ? null
+                    : declaring is null ? field.Type.Name : Qualify(field.Type.Name, declaring);
             }
         }
 
