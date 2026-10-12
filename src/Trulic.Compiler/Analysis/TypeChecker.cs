@@ -124,6 +124,7 @@ public sealed partial class TypeChecker
             module, _activeAnalysis).ByNode;
         CheckRejectionCallGraph(module);
         CheckProjectionRejections(module);
+        CheckEffectfulCallsInConditionalPositions(module);
 
         // Foreign-variant value positions (#612): a variant of union A used as
         // a value where union B is required. See TypeChecker.ForeignVariantValues.cs.

@@ -27,11 +27,14 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </para>
 /// <para>
 /// The grid below is derived from its axes — callee rejects or not, call
-/// spelling, and host — so a new value of any axis crosses the others
-/// automatically. Clean is the default: every cell must analyse clean AND
-/// compile under Roslyn. The rejects axis is what makes the grid two-sided: a
-/// total callee must NOT be wrapped, which is the over-fire the propagation
-/// could trade for the fix.
+/// spelling, host, and the POSITION of the call within the host's expression
+/// (#707) — so a new value of any axis crosses the others automatically.
+/// Clean is the default: every cell must analyse clean AND compile under
+/// Roslyn. The rejects axis is what makes the grid two-sided: a total callee
+/// must NOT be wrapped, which is the over-fire the propagation could trade for
+/// the fix. The position axis is what the first grid lacked: every cell wrote
+/// <c>let safe = call(n);</c>, so a propagation that fired only in a
+/// <c>let</c> passed all of it (#707).
 /// </para>
 /// </summary>
 public class QualifiedRejectingCallE2ETests
@@ -70,22 +73,55 @@ public class QualifiedRejectingCallE2ETests
           }
           """;
 
+    /// <summary>
+    /// Where the call sits in the host's expression, as a statement prelude and
+    /// the Integer value the host returns. <c>CALL</c> is the callee spelling,
+    /// <c>ARG</c> the host's input (<c>n</c>, or the event payload). The
+    /// expected value is for input 2 over the doubling callee; the grid
+    /// invokes the emitted host and asserts it, and asserts the rejection for
+    /// input -1 over the rejecting callee.
+    /// <para>
+    /// A rejecting call as the SUBJECT of a <c>match</c> is the handling form
+    /// (language reference §4.2) and is not propagated; that cell is #860's and
+    /// is omitted from the rejecting-callee row rather than written by hand.
+    /// </para>
+    /// </summary>
+    public sealed record Position(string Id, string Prelude, string Value, int Expected, bool HandlingForm = false);
+
+    private static readonly Position[] Positions =
+    [
+        new("let-value", "let safe = CALL(ARG);", "safe + 1", 5),
+        new("value", "", "CALL(ARG)", 4),
+        new("expression-statement", "CALL(ARG);", "ARG + 1", 3),
+        new("binary-operand", "", "CALL(ARG) + 1", 5),
+        new("call-argument", "", "CALL(CALL(ARG))", 8),
+        new("if-condition", "let big = if (CALL(ARG) > 3) { 1 } else { 0 };", "big", 1),
+        new("member-receiver", "let t = CALL(ARG).text;", "t.length", 1),
+        new("list-element", "let xs = [CALL(ARG)];", "xs.length", 1),
+        new("match-subject", "", "match CALL(ARG) {\n    4 => 5\n    _ => 0\n  }", 5, HandlingForm: true),
+    ];
+
+    private static string At(string template, string call, string arg) =>
+        template.Replace("CALL", call, StringComparison.Ordinal)
+            .Replace("ARG", arg, StringComparison.Ordinal)
+            .Replace("\\n", "\n", StringComparison.Ordinal);
+
     /// <summary>The caller: a rejecting function body, or a rejecting
     /// projection handler. Both lower through <c>ExpressionEmitter.EmitBlock</c>
     /// with the same rejection context, and only the handler's same-module call
     /// gets qualified into the functions class.</summary>
-    private static string Host(string host, string call) => host switch
+    private static string Host(string host, string call, Position position) => host switch
     {
         "function-body" => $$"""
             /// Adds one to a doubled number.
             pure Bump(n: Integer): Integer
               rejects E
               verify "bumps a non-negative number" {
-                (2) == 5
+                (2) == {{position.Expected}}
               }
             {
-              let safe = {{call}}(n);
-              return safe + 1;
+              {{At(position.Prelude, call, "n")}}
+              return {{At(position.Value, call, "n")}};
             }
             """,
         "projection-handler" => $$"""
@@ -105,14 +141,14 @@ public class QualifiedRejectingCallE2ETests
               }
 
               when Tick(evt) {
-                let safe = {{call}}(evt.G);
-                return Counter { Total: state.Total + safe };
+                {{At(position.Prelude, call, "evt.G")}}
+                return Counter { Total: state.Total + ({{At(position.Value, call, "evt.G")}}) };
               }
 
               verify "adds the doubled payload" {
                 [
                   Ev.Tick { G: 2 },
-                ] is { Total: 4 }
+                ] is { Total: {{position.Expected}} }
               }
             }
             """,
@@ -176,14 +212,20 @@ public class QualifiedRejectingCallE2ETests
         foreach (var rejects in new[] { true, false })
             foreach (var (layout, spelling, _) in Layouts())
                 foreach (var host in Hosts)
-                    yield return
-                        [rejects ? "rejecting-callee" : "total-callee", layout, spelling, host];
+                    foreach (var position in Positions)
+                    {
+                        if (rejects && position.HandlingForm)
+                            continue;
+                        yield return
+                            [rejects ? "rejecting-callee" : "total-callee", layout, spelling, host, position.Id];
+                    }
     }
 
     private static (IReadOnlyList<ModuleDecl> Modules, IReadOnlyList<string> Paths) Program(
-        bool rejects, string layout, string spelling, string host)
+        bool rejects, string layout, string spelling, string host, string positionId)
     {
         var call = Layouts().Single(l => l.Layout == layout && l.Spelling == spelling).Call;
+        var position = Positions.Single(p => p.Id == positionId);
         if (layout == "same-module")
         {
             var single = $"""
@@ -193,7 +235,7 @@ public class QualifiedRejectingCallE2ETests
 
                 {Callee(rejects)}
 
-                {Host(host, call)}
+                {Host(host, call, position)}
                 """;
             return ([TrulicParser.Parse(single)], ["App.trulic"]);
         }
@@ -211,18 +253,44 @@ public class QualifiedRejectingCallE2ETests
 
             import {CalleeModulePath}{(alias is null ? "" : " as " + alias)}
 
-            {Host(host, call)}
+            {Host(host, call, position)}
             """;
         return ([TrulicParser.Parse(lib), TrulicParser.Parse(app)], ["Lib.trulic", "App.trulic"]);
     }
 
     [Theory]
     [MemberData(nameof(Cells))]
-    public void EveryCallSpelling_EmitsCompilableCSharp(
-        string callee, string layout, string spelling, string host)
+    public void EveryCallSpellingAndPosition_CompilesAndAnswers(
+        string callee, string layout, string spelling, string host, string positionId)
     {
-        var (modules, paths) = Program(callee == "rejecting-callee", layout, spelling, host);
-        Compile(modules, paths, $"{callee}/{layout}/{spelling}/{host}");
+        var rejects = callee == "rejecting-callee";
+        var position = Positions.Single(p => p.Id == positionId);
+        var (modules, paths) = Program(rejects, layout, spelling, host, positionId);
+        var assembly = Load(modules, paths, $"{callee}/{layout}/{spelling}/{host}/{positionId}");
+
+        // The answer, not only the compile: a cell that compiled on the base
+        // and read the wrapper silently (#860 (c)) is told apart here.
+        if (host == "function-body")
+        {
+            var bump = Function(assembly, "Rq.App", "AppFunctions", "Bump");
+            var accepted = bump.Invoke(null, [2L])!;
+            Assert.True((bool)Member(accepted, "IsOk"));
+            Assert.Equal((long)position.Expected, Member(accepted, "Value"));
+            if (rejects)
+                Assert.True((bool)Member(bump.Invoke(null, [-1L])!, "IsError"));
+            return;
+        }
+
+        var projection = Type(assembly, "Rq.App.CounterProjection");
+        var apply = projection.GetMethod("Apply", BindingFlags.Public | BindingFlags.Static)!;
+        var initial = projection.GetProperty("Initial", BindingFlags.Public | BindingFlags.Static)!
+            .GetValue(null);
+        var tick = Type(assembly, "Rq.App.Ev").GetMethod("Tick", BindingFlags.Public | BindingFlags.Static)!;
+        var step = apply.Invoke(null, [initial, tick.Invoke(null, [2L])])!;
+        Assert.True((bool)Member(step, "IsOk"));
+        Assert.Equal((long)position.Expected, Member(Member(step, "Value"), "Total"));
+        if (rejects)
+            Assert.True((bool)Member(apply.Invoke(null, [initial, tick.Invoke(null, [-1L])])!, "IsError"));
     }
 
     // -----------------------------------------------------------------
@@ -1414,7 +1482,7 @@ public class QualifiedRejectingCallE2ETests
     [Fact]
     public void TheImportQualifiedRejection_FlowsOutOfAFunctionBody()
     {
-        var (modules, paths) = Program(rejects: true, "plain-import", "Rq.Lib", "function-body");
+        var (modules, paths) = Program(rejects: true, "plain-import", "Rq.Lib", "function-body", "let-value");
         var assembly = Load(modules, paths, "rejection out of a function body");
 
         var bump = Function(assembly, "Rq.App", "AppFunctions", "Bump");
@@ -1430,7 +1498,7 @@ public class QualifiedRejectingCallE2ETests
     [Fact]
     public void TheImportQualifiedRejection_FlowsOutOfAProjectionHandler()
     {
-        var (modules, paths) = Program(rejects: true, "plain-import", "Rq.Lib", "projection-handler");
+        var (modules, paths) = Program(rejects: true, "plain-import", "Rq.Lib", "projection-handler", "let-value");
         var assembly = Load(modules, paths, "rejection out of a projection handler");
 
         var projection = Type(assembly, "Rq.App.CounterProjection");
@@ -1444,7 +1512,8 @@ public class QualifiedRejectingCallE2ETests
 
         var accepted = apply.Invoke(null, [initial, Tick(assembly, 3L)])!;
         Assert.True((bool)Member(accepted, "IsOk"));
-        Assert.Equal(6L, Member(Member(accepted, "Value"), "Total"));
+        // The let-value position adds one to the doubled payload.
+        Assert.Equal(7L, Member(Member(accepted, "Value"), "Total"));
     }
 
     /// <summary>
@@ -1456,7 +1525,7 @@ public class QualifiedRejectingCallE2ETests
     [Fact]
     public void AQualifiedCallToATotalCallee_KeepsItsValueUnwrapped()
     {
-        var (modules, paths) = Program(rejects: false, "plain-import", "Rq.Lib", "function-body");
+        var (modules, paths) = Program(rejects: false, "plain-import", "Rq.Lib", "function-body", "let-value");
         var assembly = Load(modules, paths, "qualified call to a total callee");
 
         var bump = Function(assembly, "Rq.App", "AppFunctions", "Bump");

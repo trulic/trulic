@@ -1,29 +1,20 @@
 module Probe
 
 rationale {
-  A rejecting call rendered IN PLACE loses both its rejection and its value.
+  A rejecting call rendered IN PLACE propagates its rejection and renders its
+  value.
 
-  The propagation the emitter does for a rejecting call is a STATEMENT rule: a
-  `let` binds the value and returns the error, a `return` passes the whole
-  result through, and an expression statement checks it. Nothing consults it
-  inside an expression. So `(local.at(zone)).text` lowers to `.text` over the
-  `Result` wrapper: it compiles, it renders `Ok(...)` instead of the instant,
-  and the rejection never reaches the caller.
+  The propagation the emitter does for a rejecting call was a STATEMENT rule,
+  so `(local.at(zone)).text` lowered to `.text` over the `Result` wrapper: it
+  compiled, it rendered `Ok(...)` instead of the instant, and the rejection
+  never reached the caller. The status was `clean` and the ANSWER was wrong —
+  six of the twelve rows failed under `compile verify`, measured.
 
-  This is NOT the civil conversion's own defect. `Half(n).text` over an
-  ordinary rejecting function does the same, with no time type in the program,
-  which is why both spellings sit here. Binding first is the spelling that
-  works, and it is here too so the pair is a difference rather than a claim.
-
-  `compile check` passes and the emitted C# compiles, so the status is clean:
-  the corpus classifies against the invariant "if `compile check` passes, the
-  emitted C# compiles", and that invariant holds here. What is wrong is the
-  ANSWER, which no status word covers. The verify rows above each rule state
-  the right one, so `compile verify` is where this reads as a failure — six of
-  the twelve rows, measured.
-
-  #860 owns the rejection call graph, which is the defect this reproduces.
-  #797 delivered the conversion and is not it.
+  The call-site lowering (#694) hoists the conversion ahead of its statement,
+  so `.text` reads the instant and the caller returns the fault. The rows above
+  each rule re-take the answer. The ordinary rejecting function sits beside the
+  conversion so the pair is a difference rather than a claim about one tier,
+  and the bound spelling stays so the two spellings are seen to agree.
 }
 
 error MathError {

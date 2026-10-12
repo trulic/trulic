@@ -478,13 +478,12 @@ internal sealed class ModuleAnalysis
     /// what a call RETURNS.
     /// <para>
     /// The layer is named rather than implied because it is load-bearing:
-    /// indexing a call's return type requires the emitted-shape oracle
-    /// (<c>IntentInferrer.InferEmits</c>, so a callee that emits poisons its
-    /// spelling instead of being typed as its declared <c>T</c>), while the
-    /// emits inference itself requires a <see cref="ModuleAnalysis"/> to know
-    /// which names a function BINDS. Those two are not an information cycle —
-    /// they are one monolithic constructor spanning two tiers — and this entry
-    /// point is the lower one.
+    /// the emits inference (<c>IntentInferrer.InferEmits</c>) requires a
+    /// <see cref="ModuleAnalysis"/> to know which names a function BINDS, and
+    /// the full build reads that inference into <see cref="CallEmits"/> for
+    /// the call-site lowering's refusal rule. Those two are not an information
+    /// cycle — they are one monolithic constructor spanning two tiers — and
+    /// this entry point is the lower one.
     /// </para>
     /// <para>
     /// Safe for that caller because <c>BoundSites.BindersUnder</c>, the only
@@ -865,6 +864,9 @@ internal sealed class ModuleAnalysis
         {
             _callSpellings = callSignatures.Spellings,
             _receiverCallees = UfcsRewriter.VisibleReceiverCallees(module, allModules, byName),
+            _emittingCallSpellings = withCallReturnTypes
+                ? BuildEmittingCallSpellings(module, byName, allModules)
+                : new HashSet<string>(StringComparer.Ordinal),
         };
     }
 
@@ -1030,6 +1032,36 @@ internal sealed class ModuleAnalysis
     private IReadOnlyCollection<string> _callSpellings = Array.Empty<string>();
 
     private IReadOnlyCollection<string> _receiverCallees = Array.Empty<string>();
+
+    /// <summary>
+    /// The call spellings whose callee directly or transitively emits an
+    /// intent, under the visibility discipline of <see cref="CallReturnTypeRef"/>.
+    /// Read through <see cref="CallEmits"/>.
+    /// </summary>
+    private IReadOnlyCollection<string> _emittingCallSpellings = Array.Empty<string>();
+
+    /// <summary>
+    /// Whether the function <paramref name="target"/> spells directly or
+    /// transitively emits an intent — the emitted-shape oracle the call-site
+    /// lowering reads (#694): such a call is hoisted and its intents merged
+    /// into the caller's bag, so a position the statement evaluates only on
+    /// some paths cannot hold it (<c>TypeChecker.CheckEffectfulCallsInConditionalPositions</c>).
+    /// <para>
+    /// Built from each declaring module's inferred-emits map
+    /// (<c>IntentInferrer.InferEmits</c>) — the SAME map <c>FunctionEmitter</c>
+    /// shapes that module's signatures from — so the analyzer and the emitter
+    /// read one answer. A spelling two visible functions share answers true
+    /// when either emits; TRULIC2003 refuses such a call before the emitter
+    /// reads it.
+    /// </para>
+    /// </summary>
+    public bool CallEmits(AstNode target) => target switch
+    {
+        IdentifierExpr id => _emittingCallSpellings.Contains(id.Name),
+        QualifiedIdentifierExpr q when q.Parts.Count >= 2 =>
+            _emittingCallSpellings.Contains(string.Join(".", q.Parts)),
+        _ => false,
+    };
 
     /// <summary>Whether the visible function a bare <paramref name="name"/>
     /// names can take a receiver (<c>V.name(…)</c> lowers to <c>name(V, …)</c>),
@@ -1292,6 +1324,55 @@ internal sealed class ModuleAnalysis
     }
 
     /// <summary>
+    /// The spellings <see cref="CallEmits"/> answers true for: every function
+    /// the module's own inferred-emits map names, and every imported function
+    /// its declaring module's map names, under each spelling the import
+    /// discipline admits (the same walk as <see cref="BuildCallReturnTypes"/>).
+    /// </summary>
+    private static HashSet<string> BuildEmittingCallSpellings(
+        ModuleDecl module, Dictionary<string, ModuleDecl> byName, IReadOnlyList<ModuleDecl> allModules)
+    {
+        var emitting = new HashSet<string>(StringComparer.Ordinal);
+
+        // The lookup this method already holds, not a rebuilt one: `InferEmits`
+        // constructs a first-wins module index when handed null, which is
+        // project-wide work inside a per-module call — and this runs once per
+        // module AND once per import below (ProjectWideWorkPlacementTests).
+        // `byName` is that same index, built by the same rule over the same set.
+        var ownEmits = IntentInferrer.InferEmits(module, allModules, byName);
+        foreach (var fn in module.Declarations.OfType<FunctionDecl>())
+        {
+            if (ownEmits.ContainsKey(fn.Name))
+                emitting.Add(fn.Name);
+        }
+
+        foreach (var import in module.Imports)
+        {
+            if (!byName.TryGetValue(import.ModulePath, out var source)
+                || ReferenceEquals(source, module))
+            {
+                continue;
+            }
+            var sourceEmits = IntentInferrer.InferEmits(source, allModules, byName);
+            var selected = import.TypeList.Count > 0
+                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                : null;
+            foreach (var fn in source.Declarations.OfType<FunctionDecl>())
+            {
+                if (selected is not null && !selected.Contains(fn.Name))
+                    continue;
+                if (!sourceEmits.ContainsKey(fn.Name))
+                    continue;
+                emitting.Add(fn.Name);
+                foreach (var qualifier in ImportBindings.QualifiersOf(import))
+                    emitting.Add(qualifier + "." + fn.Name);
+            }
+        }
+
+        return emitting;
+    }
+
+    /// <summary>
     /// Indexes the declared RETURN type of every function this module can NAME,
     /// under every spelling it can write it: its own by bare name, a directly
     /// imported one by bare name and by each qualifier the import admits (its
@@ -1306,10 +1387,10 @@ internal sealed class ModuleAnalysis
     /// return types is REMOVED (the bare name cannot say which was meant), and a
     /// generic return type keeps its full <see cref="TypeRef"/> structure. A
     /// <c>rejects</c>-bearing or <c>extern</c> function is not indexed because
-    /// its call is Result-shaped at a handling
-    /// <c>match</c>, nor a directly or transitively <c>emit</c>-bearing one,
-    /// whose call is DomainOutcome-shaped (see the poison note in
-    /// <c>Offer</c>), nor one whose return type's SPELLING means a different
+    /// its call is Result-shaped at a handling <c>match</c> (see the poison
+    /// note in <c>Offer</c>); an <c>emit</c>-bearing one IS indexed, because
+    /// the call-site lowering reads its call as the declared type (#694). Nor
+    /// is one indexed whose return type's SPELLING means a different
     /// declaration in this module than where the function was written — the
     /// index carries a bare name, so a name the two scopes bind differently
     /// cannot preserve the type's identity.
@@ -1349,11 +1430,7 @@ internal sealed class ModuleAnalysis
             return type.TypeArgs.All(argument => IdentityPreserved(argument, declaringModule));
         }
 
-        void Offer(
-            string key,
-            FunctionDecl fn,
-            IReadOnlyDictionary<string, string> declaringModuleEmits,
-            ModuleDecl declaringModule)
+        void Offer(string key, FunctionDecl fn, ModuleDecl declaringModule)
         {
             // A spelling whose return type does not mean the same declaration
             // here as where it was written poisons rather than answering.
@@ -1370,14 +1447,12 @@ internal sealed class ModuleAnalysis
             // exhaust it), and a position-free resolver that answers the
             // success type checks those arms against the wrong domain and
             // fires non-overridable TRULIC2097/2100 on total, legal matches.
-            // A directly or TRANSITIVELY emitting callee poisons too, for the
-            // emitter's reason: FunctionEmitter wraps its return in DomainOutcome<T>
-            // via the same InferEmits map read here, and a call site lowers
-            // verbatim — measured, `Send(n) switch` is a switch over
-            // DomainOutcome<Status> (CS8121 per arm) — so the declared T is
-            // not what any consumer position holds.
-            if (ExternContracts.ReturnsResult(fn)
-                || declaringModuleEmits.ContainsKey(fn.Name))
+            // A directly or TRANSITIVELY emitting callee is typed as its
+            // declared T: the call-site lowering hoists the call and reads it
+            // through `.Result` in every consumer position a body has (#694,
+            // `ExpressionEmitter.EmitHoistPrelude`). A callee that also
+            // rejects is a Result and poisons above.
+            if (ExternContracts.ReturnsResult(fn))
             {
                 poisoned.Add(key);
                 return;
@@ -1391,19 +1466,8 @@ internal sealed class ModuleAnalysis
             returns[key] = fn.ReturnType;
         }
 
-        // The per-declaring-module inferred-emits map — the SAME map CSharpEmitter
-        // hands FunctionEmitter when it emits that module, so "does this callee's
-        // C# signature wrap in DomainOutcome" is read from the owner codegen
-        // consults, never re-derived.
-        // The lookup this method already holds, not a rebuilt one: `InferEmits`
-        // constructs a first-wins module index when handed null, which is
-        // project-wide work inside a per-module call — and this runs once per
-        // module AND once per import below (ProjectWideWorkPlacementTests).
-        // `byName` is that same index, built by the same rule over the same set.
-        var ownEmits = IntentInferrer.InferEmits(module, allModules, byName);
-
         foreach (var fn in module.Declarations.OfType<FunctionDecl>())
-            Offer(fn.Name, fn, ownEmits, module);
+            Offer(fn.Name, fn, module);
 
         foreach (var import in module.Imports)
         {
@@ -1412,7 +1476,6 @@ internal sealed class ModuleAnalysis
             {
                 continue;
             }
-            var sourceEmits = IntentInferrer.InferEmits(source, allModules, byName);
             // A selective import list is a visibility filter for FUNCTIONS
             // exactly as for types (`SymbolTable.ImportFrom` partitions the
             // list; `UfcsRewriter` applies the same filter). A function the
@@ -1427,12 +1490,12 @@ internal sealed class ModuleAnalysis
             {
                 if (selected is not null && !selected.Contains(fn.Name))
                     continue;
-                Offer(fn.Name, fn, sourceEmits, source);
+                Offer(fn.Name, fn, source);
                 // The qualified spellings come from the ONE owner, so this map
                 // and the symbol table cannot answer differently about what
                 // names an import.
                 foreach (var qualifier in ImportBindings.QualifiersOf(import))
-                    Offer(qualifier + "." + fn.Name, fn, sourceEmits, source);
+                    Offer(qualifier + "." + fn.Name, fn, source);
             }
         }
 
@@ -1926,7 +1989,7 @@ internal sealed class ModuleAnalysis
     /// The question is CLAIMED or not. It never says which declaration, so it
     /// answers where <see cref="CallReturnTypeName"/> declines. That method
     /// declines for a <c>rejects</c>-bearing or <c>extern</c> function, a
-    /// generic return, an emitting one, and an ambiguity-poisoned name. Each of
+    /// generic return, and an ambiguity-poisoned name. Each of
     /// those declines is a declaration that EXISTS. So a consumer reading the
     /// bare name as the BUILT-IN must decline too
     /// (<see cref="ScalarLiteralConstructors"/>).

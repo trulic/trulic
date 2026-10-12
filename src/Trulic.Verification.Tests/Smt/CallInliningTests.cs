@@ -186,10 +186,11 @@ public class CallInliningTests
     /// <c>Result</c>, and no <c>check</c> position accepts one.
     /// </summary>
     /// <remarks>
-    /// The language closes that door, not this tier: the emitted comparison puts
-    /// a <c>Result&lt;long, E&gt;</c> against an integer, which the host refuses.
-    /// So the two rejection forms differ, and only the string-message one reaches
-    /// the inliner.
+    /// The language closes that door, not this tier: a <c>check</c> clause is
+    /// lowered as a plain predicate with no statement to hoist the call ahead
+    /// of, so the call-site effect lowering refuses the call there
+    /// (<c>TRULIC2141</c>, #694). So the two rejection forms differ, and only
+    /// the string-message one reaches the inliner.
     /// </remarks>
     [Fact]
     public void ACalleeDeclaringARejectsType_IsRefusedByTheLanguage()
@@ -214,7 +215,7 @@ public class CallInliningTests
 
         Assert.Contains(
             errors,
-            e => e.Contains("Result<long, RangeError>", StringComparison.Ordinal));
+            e => e.Contains("Shape 'Gate' calls 'Doubled' (which rejects 'RangeError') in a `check` clause", StringComparison.Ordinal));
     }
 
     /// <summary>

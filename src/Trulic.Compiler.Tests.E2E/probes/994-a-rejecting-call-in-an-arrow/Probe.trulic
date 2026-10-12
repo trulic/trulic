@@ -1,11 +1,15 @@
 module Probe
 
-// `compile check` passes and the emitted C# does not compile — in BOTH arrow
-// positions. `Risky` rejects, so its emitted form returns a `Result<String, Bad>`
-// that the payload slot and the guard's equality each receive as a plain
-// `String`: CS1503 at the payload, CS0411 at the guard.
+// A rejecting call in BOTH arrow positions. `Risky` rejects, so its emitted
+// form returns a `Result<String, Bad>` that the payload slot and the guard's
+// equality each receive as a plain `String`: CS1503 at the payload, CS0411 at
+// the guard. The guard is a `check` clause, which the call-site effect lowering
+// (#694) refuses as TRULIC2141 — a `check` carries no statement to hoist the
+// call ahead of — so analysis stops here. The payload position is not a
+// `check` and still ships its host error;
+// `994-a-rejecting-call-in-an-arrow-payload` holds that position on its own.
 //
-// The rule that would refuse this is TRULIC2027, and it does not run here.
+// The rule that would refuse the PAYLOAD is TRULIC2027, and it does not run here.
 // `TypeChecker.CheckRejectionCallGraph` walks `module.Declarations.OfType
 // <FunctionDecl>()` and keys the obligation on `func.Rejects` — a transition
 // entry is not a `FunctionDecl` and carries no rejects clause of its own

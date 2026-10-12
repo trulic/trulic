@@ -60,6 +60,11 @@ public static class FunctionEmitter
         ExpressionEmitter.SetCapabilityContext(
             calleeCapabilities,
             decl.Kind == FunctionKind.Contextual ? decl.Capabilities : null);
+        // The call-site lowering (#694) reads the same map this signature was
+        // shaped from, and merges a callee's intents only into a bag this body
+        // declares.
+        ExpressionEmitter.SetOwnEmits(inferredEmits);
+        ExpressionEmitter.SetIntentsBagInScope(emitsType is not null);
         try
         {
             EmitFunctionBody(sb, decl, "        ", rejectingFunctions, emitsType, context, sourceFile);
@@ -69,6 +74,8 @@ public static class FunctionEmitter
             BranchTableCollector.EndFunction(
                 string.IsNullOrEmpty(moduleName) ? decl.Name : $"{moduleName}.{decl.Name}");
             ExpressionEmitter.SetCapabilityContext(null, null);
+            ExpressionEmitter.SetOwnEmits(null);
+            ExpressionEmitter.SetIntentsBagInScope(false);
         }
 
         sb.AppendLine("    }");

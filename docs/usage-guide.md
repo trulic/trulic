@@ -1325,10 +1325,9 @@ moment the calendar question gets answered for the first time.
 5. Add the two rejection rows for every rule that took step 3. Pick the gap and
    overlap dates from the zone the rule runs in — a Stockholm rule and a
    Sydney rule fail on different days.
-6. Bind the conversion with a `let` before reading a member off it. Rendering a
-   rejecting call in place loses both its rejection and its value —
-   `probes/860-a-rejecting-call-rendered-in-place` reproduces it, over an
-   ordinary rejecting call as well as over this one, and #860 owns the fix.
+6. Read a member off the conversion directly, or bind it with a `let` first;
+   both propagate the rejection
+   (`probes/860-a-rejecting-call-rendered-in-place`, language-reference §4.3).
 
 **What a caller can do with the fault today.** There are two spellings, and
 handling the kinds in place is not one of them:
@@ -1426,10 +1425,9 @@ for the same reason it is not one for `.at(zone)` (§17.4). The match subject
 types to the SUCCESS type, so the arm names nothing and the emitted C# does not
 compile — `probes/798-match-handles-a-calendar-shift` reproduces it, over an
 ordinary rejecting call too, and #860 owns the fix. Propagate the kind to a
-boundary that can answer it, or take `plusClamping` and state the policy. For
-the same reason, bind a shift with a `let` before reading a member off it or
-passing it on: `probes/798-a-rejecting-shift-chained-and-passed` records what
-chaining and argument position do instead.
+boundary that can answer it, or take `plusClamping` and state the policy. A
+shift chained onto a member or passed as an argument propagates like a bound
+one: `probes/798-a-rejecting-shift-chained-and-passed` re-takes both.
 
 **Rolling over IS reachable, and you write it yourself.** `plusClamping` then
 `clamped.Day < served.Day` tells you the shift clamped, because a clamp is the

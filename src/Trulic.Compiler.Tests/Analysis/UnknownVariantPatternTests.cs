@@ -605,14 +605,14 @@ public class UnknownVariantPatternTests
     }
 
     [Fact]
-    public void EmittingCalleeSubject_StaysSilent_ItsHostValueIsNotTheSuccessUnion()
+    public void EmittingCalleeSubject_IsTheDeclaredUnion_SoAnUnknownPatternIsRefused()
     {
         // An emit-bearing callee returns DomainOutcome<T> at the host
-        // boundary and its call site lowers verbatim, so the subject's value
-        // is not the declared union — a claim about that union's variants
-        // would be about a domain the subject does not have. The spelling
-        // declines and this analyzer says nothing.
-        Assert.Empty(Analyze("""
+        // boundary, but its call is hoisted at the call site and the subject
+        // reads `.Result` (#694) — so the subject's value IS the declared
+        // union, and a pattern it does not declare is refused exactly as it
+        // is over a non-emitting callee (the twin below).
+        var diag = Assert.Single(Analyze("""
             module Q
             union Ping {
               Pinged(N: Integer)
@@ -631,6 +631,9 @@ public class UnknownVariantPatternTests
               };
             }
             """));
+        Assert.Equal(DiagnosticCodes.UnknownVariantPattern, diag.Code);
+        Assert.Contains("Bogus", diag.Message, StringComparison.Ordinal);
+        Assert.Contains("'Shape'", diag.Message, StringComparison.Ordinal);
     }
 
     [Fact]

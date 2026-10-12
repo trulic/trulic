@@ -658,7 +658,7 @@ public class RefusalCensusTests
         Assert.Equal(
             new[] { "Verify" },
             census.ReasonlessByClaim.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray());
-        Assert.Equal(16, census.ReasonlessByClaim["Verify"]);
+        Assert.Equal(11, census.ReasonlessByClaim["Verify"]);
     }
 
     [Fact]
@@ -708,9 +708,9 @@ public class RefusalCensusTests
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 161),
+                ("Verified", 171),
                 ("Refused", 5),
-                ("Failed", 4),
+                ("Failed", 3),
                 ("Unverified", 0),
             },
             census.ModuleVcStates
@@ -726,7 +726,6 @@ public class RefusalCensusTests
             new[]
             {
                 "src/Trulic.Compiler.Tests.E2E/probes/704-bare-call-foreign-rejecting-namesake/App2.trulic",
-                "src/Trulic.Compiler.Tests.E2E/probes/860-a-rejecting-call-rendered-in-place/Probe.trulic",
                 // Its two error variants are each declared and never produced by
                 // one of the two functions; the qualified spelling fails the same
                 // two rejection VCs.
