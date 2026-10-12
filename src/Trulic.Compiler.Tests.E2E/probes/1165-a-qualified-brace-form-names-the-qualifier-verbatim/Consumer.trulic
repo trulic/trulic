@@ -2,15 +2,10 @@ module Probe.Verbatim
 
 import Test.LibV as V { Crate }
 
-// Not the numeric-narrowing rule's, and no diagnostic of it is involved — the
-// program divides nowhere. A brace form qualified by an import ALIAS (or by the
-// module path's last segment) is lowered with the qualifier written verbatim —
-// `new V.Crate(...)` — and `V` names no C# namespace, so analysis is clean and
-// Roslyn reports CS0246. The full module path is the one qualifier that
-// survives, because it is also the emitted namespace.
-//
-// The same brace-form resolution split is tracked in #1165; this is one of its
-// faces.
+rationale {
+  A brace form qualified by an import alias resolves to the imported shape.
+  Emission uses the shape's declared module identity.
+}
 
 pure Make(n: Integer): Crate
   verify "makes" {

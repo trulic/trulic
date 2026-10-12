@@ -1,0 +1,14 @@
+module Probe.OptionPayloadEquality
+
+rationale {
+  Equality requires the declared payload types of two Options to join. The
+  same rule applies when both operands are `Some` builders.
+}
+
+pure Declared(left: Option<Integer>, right: Option<Decimal>): Boolean {
+  return left == right;
+}
+
+pure Built(i: Integer, d: Decimal): Boolean {
+  return Some(i) == Some(d);
+}

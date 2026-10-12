@@ -1,0 +1,19 @@
+module Probe.InvalidQualifier
+
+shape Inner {
+  V: Integer
+}
+
+union Outer {
+  Ready(V: Integer)
+  Empty
+}
+
+pure F(x: Outer): Integer
+  verify "empty" { (Outer.Empty) == 0 }
+{
+  return match x {
+    Inner.Nope => 1
+    _ => 0
+  };
+}

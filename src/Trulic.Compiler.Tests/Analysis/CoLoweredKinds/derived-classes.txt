@@ -11,7 +11,7 @@ ExpressionEmitter.AlwaysExits
       via MatchArmSubsumption.FullyCoveredVariant
       via MatchArmSubsumption.LiveArms
       via MatchArmSubsumption.LiveArmsUnder
-      reached by AliasMixingAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer ComparisonOperatorAnalyzer ComplexityAnalyzer DivisionGuardAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RejectionRowAnalyzer ScalarEqualityAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer
+      reached by AliasMixingAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer ComparisonOperatorAnalyzer ComplexityAnalyzer DivisionGuardAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RejectionRowAnalyzer ScalarEqualityAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer
 
 ExpressionEmitter.Emit
     BinaryExpr MemberAccessExpr QualifiedIdentifierExpr
@@ -21,7 +21,7 @@ ExpressionEmitter.Emit
 ExpressionEmitter.Emit
     IfExpr MatchExpr
       via ExpressionEmitter.EmitRecordedOutcome
-      reached by BuiltInConstructorAnalyzer BytesConstructorAnalyzer ComplexityAnalyzer DivisionGuardAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer
+      reached by BuiltInConstructorAnalyzer BytesConstructorAnalyzer ComplexityAnalyzer DivisionGuardAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer ScalarEqualityAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer
 
 ExpressionEmitter.Emit
     MemberAccessExpr QualifiedIdentifierExpr
@@ -45,7 +45,7 @@ ManifestEmitter.RootSubjectMembers
 SiblingCallQualifier.Rewrite
     MatchExpr TableExpr
       via ExpressionTypes.ArmBoundNames
-      reached by BuiltInConstructorAnalyzer BytesConstructorAnalyzer ComplexityAnalyzer DivisionGuardAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer
+      reached by BuiltInConstructorAnalyzer BytesConstructorAnalyzer ComplexityAnalyzer DivisionGuardAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer ScalarEqualityAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer
 
 # Every analyzer, and what it does with the classes above.
 # converged  — reaches every class it touches whole
@@ -88,7 +88,7 @@ RecursiveValueLayoutAnalyzer — outside
 RejectionRowAnalyzer — rows: 1
 ReservedVariantNameAnalyzer — outside
 ScalarArithmeticAnalyzer — converged
-ScalarEqualityAnalyzer — rows: 1
+ScalarEqualityAnalyzer — converged
 ScalarLiteralSpellingAnalyzer — converged
 SemanticAnalyzer — converged
 SubjectKeywordAnalyzer — outside

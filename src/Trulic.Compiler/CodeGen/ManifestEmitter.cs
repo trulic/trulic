@@ -1134,7 +1134,9 @@ public static class ManifestEmitter
             sb.AppendLine("                        return;");
             sb.AppendLine("                    }");
             sb.AppendLine("                    var __value = __result.Value;");
-            EmitPatternItems(sb, expected.PatternItems, "__value", declName, module, importedModules);
+            EmitPatternItems(
+                sb, expected.PatternItems, "__value",
+                TypeRef.Simple(declName, assertion.Location), module, importedModules);
         }
         else if (expected.EqualityValue is not null)
         {
@@ -1534,7 +1536,7 @@ public static class ManifestEmitter
         // For a Result-returning function the subject is the unwrapped success
         // type (`__value = __result.Value`), not the `Result` wrapper, so root
         // predicate members and resolve field types against `successType`.
-        EmitPatternItems(sb, items, "__value", successType.Name, module, importedModules);
+        EmitPatternItems(sb, items, "__value", successType, module, importedModules);
     }
 
     /// <summary>
@@ -1551,10 +1553,11 @@ public static class ManifestEmitter
     /// </summary>
     private static void EmitPatternItems(
         StringBuilder sb, IReadOnlyList<VerifyPatternItem> items,
-        string subjectVar, string subjectTypeName,
+        string subjectVar, TypeRef subjectType,
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
-        var subjectFields = SubjectFieldNames(module, importedModules, subjectTypeName);
+        var subjectTypeName = subjectType.Name;
+        var subjectFields = SubjectFieldNames(module, importedModules, subjectType);
         // Same-module functions are emitted into a separate static class, so a
         // bare call inside a predicate (`IsPositive(...)`) must be qualified to
         // resolve in the manifest. Imported-function calls are already qualified
@@ -1572,7 +1575,8 @@ public static class ManifestEmitter
             if (item.Field is not null)
             {
                 var field = item.Field;
-                var access = AccessPath(subjectVar, field.Path);
+                var access = EmitPatternAccess(
+                    subjectVar, subjectType, field, analysis);
                 var label = string.Join(".", field.Path);
                 // Resolve the declared field type (walking through nested paths
                 // like Result.Items.length) so string literals coerce correctly
@@ -1618,6 +1622,20 @@ public static class ManifestEmitter
                     EmittedTypeNames.FunctionsClass(module.Name),
                     subjectBindings);
                 var rooted = RootSubjectMembers(item.Predicate!, rewrite);
+                var rootedScope = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    [subjectVar] = subjectType.Name,
+                };
+                var rootedTypes = new Dictionary<string, TypeRef>(StringComparer.Ordinal)
+                {
+                    [subjectVar] = subjectType,
+                };
+                var rootedExpression = new Analysis.Binding.ExpressionRoot(
+                    rooted, rootedScope, rootedTypes);
+                ExpressionEmitter.AddExpressionTypes(
+                    Analysis.Binding.ExpressionTypes.ForEmission(rootedExpression, analysis));
+                ExpressionEmitter.AddTemporalMemberShapes(
+                    Analysis.TemporalMembers.Collect(rootedExpression, analysis));
                 var predicateCode = EmitValue(rooted);
                 var label = TrulicExpressionFormatter.Format(item.Predicate!);
                 sb.AppendLine($"                    if (__mismatch is null && !({predicateCode}))");
@@ -1638,22 +1656,13 @@ public static class ManifestEmitter
     /// <c>Order</c>): the function's own module owns the resolution.
     /// </summary>
     private static HashSet<string> SubjectFieldNames(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules, string typeName)
+        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules, TypeRef type)
     {
-        foreach (var m in importedModules.Prepend(module))
-            foreach (var decl in m.Declarations)
-            {
-                var fields = decl switch
-                {
-                    ShapeDecl s when s.Name == typeName => s.Fields,
-                    EntityDecl e when e.Name == typeName => e.Fields,
-                    TraitDecl t when t.Name == typeName => t.Fields,
-                    _ => null,
-                };
-                if (fields is not null)
-                    return new HashSet<string>(fields.Select(f => f.Name), StringComparer.Ordinal);
-            }
-        return new HashSet<string>(StringComparer.Ordinal);
+        var modules = importedModules.Any(candidate => ReferenceEquals(candidate, module))
+            ? importedModules
+            : [module, .. importedModules];
+        return new HashSet<string>(Analysis.Binding.SubjectMemberBindings.FieldNames(
+            type, ModuleAnalysis.Build(module, modules)), StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -1685,12 +1694,20 @@ public static class ManifestEmitter
         switch (node)
         {
             case IdentifierExpr id when IsSubjectMember(id, ctx):
-                return new MemberAccessExpr(new IdentifierExpr(ctx.SubjectVar, id.Location), id.Name, id.Location);
+                return new MemberAccessExpr(new IdentifierExpr(ctx.SubjectVar, id.Location), id.Name, id.Location)
+                {
+                    End = id.End,
+                };
 
             case QualifiedIdentifierExpr qid when qid.Parts.Count > 0 && IsSubjectMember(qid, ctx):
                 AstNode rooted = new IdentifierExpr(ctx.SubjectVar, qid.Location);
-                foreach (var part in qid.Parts)
-                    rooted = new MemberAccessExpr(rooted, part, qid.Location);
+                for (var index = 0; index < qid.Parts.Count; index++)
+                {
+                    rooted = new MemberAccessExpr(rooted, qid.Parts[index], qid.Location)
+                    {
+                        End = index == qid.Parts.Count - 1 ? qid.End : null,
+                    };
+                }
                 return rooted;
 
             case BinaryExpr bin:
@@ -2086,6 +2103,30 @@ public static class ManifestEmitter
         return string.Join(".", path.Prepend(receiver));
     }
 
+    private static string EmitPatternAccess(
+        string subjectVar,
+        TypeRef subjectType,
+        FieldAssignment field,
+        ModuleAnalysis analysis)
+    {
+        var path = new QualifiedIdentifierExpr(
+            [subjectVar, .. field.Path], field.Location) { End = field.End };
+        var root = new Analysis.Binding.ExpressionRoot(
+            path,
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [subjectVar] = subjectType.Name,
+            },
+            new Dictionary<string, TypeRef>(StringComparer.Ordinal)
+            {
+                [subjectVar] = subjectType,
+            });
+        ExpressionEmitter.AddExpressionTypes(
+            Analysis.Binding.ExpressionTypes.ForEmission(root, analysis));
+        ExpressionEmitter.AddTemporalMemberShapes(Analysis.TemporalMembers.Collect(root, analysis));
+        return ExpressionEmitter.Emit(path);
+    }
+
     /// <summary>Resolves a shape or entity field's declared type within the module.</summary>
     private static TypeRef? ResolveFieldType(ModuleDecl module, string typeName, string fieldName)
     {
@@ -2216,7 +2257,9 @@ public static class ManifestEmitter
         var expected = assertion.Expected;
         if (expected.PatternItems is not null)
         {
-            EmitPatternItems(sb, expected.PatternItems, "__state", projection.Name, module, importedModules);
+            EmitPatternItems(
+                sb, expected.PatternItems, "__state",
+                TypeRef.Simple(projection.Name, assertion.Location), module, importedModules);
         }
         else if (expected.EqualityValue is not null)
         {

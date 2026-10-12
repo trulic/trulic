@@ -1125,6 +1125,10 @@ internal static class GateProvenanceAudit
             ["RecursiveValueLayoutE2ETests"] = new(
                 NoClaim, "",
                 "the reference-backed List and Map controls plus the #1076 refusal probe"),
+            ["RemainingSlotRegressionTests"] = new(
+                StatedUnowned, "AListLiteralInsideSome_TakesEveryNestedListSlot",
+                "the slot-position axes are hand-kept, and the class states that another route "
+                + "must extend the corresponding theory before the class covers it"),
             ["RejectionHeadResolutionE2ETests"] = new(
                 StatedUnowned, "AHeadWhoseNameAnImportedFunctionShares_ResolvesAsTheMember",
                 "one program, chosen rather than swept: the three stages that rewrite calls "
