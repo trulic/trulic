@@ -1494,9 +1494,11 @@ public static class DiagnosticCodes
     public const string ScalarSlotTypeMismatch = "TRULIC2115";
 
     /// <summary>
-    /// <c>==</c> / <c>!=</c> over two DIFFERENT governed scalars (#789).
-    /// Policy: <see cref="Analysis.ScalarSlotFit.EqualityAccepts"/> (identical
-    /// bases only). Hard error, band-2 non-overridable.
+    /// <c>==</c> / <c>!=</c> over two different governed scalars (#789),
+    /// incompatible container elements, or <c>None</c> outside an
+    /// <c>Option</c> position. Scalar policy:
+    /// <see cref="Analysis.ScalarSlotFit.EqualityAccepts"/> (identical bases
+    /// only). Hard error, band-2 non-overridable.
     /// </summary>
     public const string MismatchedScalarEquality = "TRULIC2116";
 
@@ -1789,9 +1791,9 @@ public static class DiagnosticCodes
 
     /// <summary>
     /// A whole-number constant, folded exactly, whose value the width of the
-    /// slot it fills cannot hold (#1035); the untyped <c>let</c> and the
-    /// untargeted constant callback are the binder's <c>Integer</c>. The
-    /// refusal names the width that holds the value.
+    /// slot it fills cannot hold (#1035), except a plain integer literal at an
+    /// <c>Int32</c>, <c>Int64</c> or <c>Integer</c> slot, which is TRULIC2054's.
+    /// The refusal names the width that holds the value.
     /// </summary>
     public const string WholeNumberConstantOutsideSlotRange = "TRULIC2142";
 

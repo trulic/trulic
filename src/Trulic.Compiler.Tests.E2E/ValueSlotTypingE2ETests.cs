@@ -503,15 +503,9 @@ public partial class ValueSlotTypingE2ETests
     [Theory]
     [InlineData("Byte", "let b: Byte = 256;\n  return b;", 17, "Byte", "`256`", "a `Byte` holds 0 to 255",
         "Write a value in that range, or widen the slot to an `Int32`, which holds it")]
-    [InlineData("Int32", "return 2147483648;", 10, "Int32", "`2147483648`",
-        "an `Int32` holds -2147483648 to 2147483647",
-        "Write a value in that range, or widen the slot to an `Integer`, which holds it")]
     [InlineData("Int32", "return 2147483647 + 1;", 10, "Int32", "`2147483647 + 1` (its value is 2147483648)",
         "an `Int32` holds -2147483648 to 2147483647",
         "Write a value in that range, or widen the slot to an `Integer`, which holds it")]
-    [InlineData("Integer", "return -9223372036854775809;", 10, "Integer", "`-9223372036854775809`",
-        "an `Integer` holds -9223372036854775808 to 9223372036854775807",
-        "Write a value in that range, or widen the slot to a `Decimal`, which holds it")]
     [InlineData("Decimal", "return 100000000000000000000000000000;", 10, "Decimal", "`100000000000000000000000000000`",
         "a `Decimal` holds -79228162514264337593543950335 to 79228162514264337593543950335",
         "Write a value in that range; no built-in number holds this one")]
@@ -653,6 +647,28 @@ public partial class ValueSlotTypingE2ETests
             at: (6, 10));
     }
 
+    /// <summary>A plain integer literal past an <c>Int32</c>, <c>Int64</c> or
+    /// <c>Integer</c> slot is <c>TRULIC2054</c>'s (IntegerRangeAnalyzer), and
+    /// the range rule above stays quiet on it, so the literal draws one
+    /// refusal, not two.</summary>
+    [Theory]
+    [InlineData("Int32", "return 2147483648;", "`2147483648`", "[-2147483648, 2147483647]", "Int32")]
+    [InlineData("Integer", "return -9223372036854775809;", "`-9223372036854775809`",
+        "[-9223372036854775808, 9223372036854775807]", "Integer")]
+    public void APlainIntegerLiteralPastItsSlotsRange_IsRefusedOnce(
+        string result, string body, string literal, string range, string slot) =>
+        AssertRefused($$"""
+            module Test.Range
+            pure Past(): {{result}}
+              verify "v" { () == 1 }
+            {
+              {{body}}
+            }
+            """,
+            DiagnosticCodes.IntegerCheckOutOfRange,
+            $"integer literal {literal} is outside the runtime range {range} of the `{slot}` slot required here",
+            at: (5, 10));
+
     /// <summary>An alias over a width is judged at that width: the slot is
     /// bound by its own declaration, so <c>type Count: Int32</c> resolves
     /// to the <c>Int32</c> range, at a return and at the element of an
@@ -670,9 +686,9 @@ public partial class ValueSlotTypingE2ETests
               return 2147483648;
             }
             """,
-            DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
-            "`2147483648` cannot fill the `Count` slot required here: `Count` is an `Int32`, which holds "
-            + "-2147483648 to 2147483647. Write a value in that range, or widen the slot to an `Integer`, which holds it.",
+            DiagnosticCodes.IntegerCheckOutOfRange,
+            "integer literal `2147483648` is outside the runtime range [-2147483648, 2147483647] "
+            + "of the `Count` slot required here",
             at: (6, 10));
         AssertRefused("""
             module Test.Range
@@ -684,9 +700,7 @@ public partial class ValueSlotTypingE2ETests
               return [2147483648];
             }
             """,
-            DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
-            "`2147483648` cannot fill the `Count` slot required here: `Count` is an `Int32`, which holds "
-            + "-2147483648 to 2147483647. Write a value in that range, or widen the slot to an `Integer`, which holds it.",
+            DiagnosticCodes.IntegerCheckOutOfRange,
             at: (7, 11));
         AssertRowsPass("""
             module Test.Range

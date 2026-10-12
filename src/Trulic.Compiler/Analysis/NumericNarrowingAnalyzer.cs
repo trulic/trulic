@@ -648,6 +648,14 @@ public static class NumericNarrowingAnalyzer
                 // literal's elements do, at a return or as a fold's seed.
                 CheckValue(repeat.Arguments[0], repeatedElement, ctx, source);
                 return;
+            case CallExpr added when ListBuilders.AddedTo(added) is var (receiver, item)
+                                     && ListElementTarget(requiredType, ctx) is { } addedElement:
+                // `builder.add(item)` builds the list of its slot as the
+                // builder does: the receiver takes the slot, and the added
+                // item takes the slot's element as the receiver's do.
+                CheckValue(receiver, requiredType, ctx, source);
+                CheckValue(item, addedElement, ctx, source);
+                return;
             case CallExpr fold when FoldSeedOf(fold) is { } seed && ListBuilders.Leaves(seed).Any():
                 // A fold's seed is its accumulator, and the accumulator is the
                 // value the fold leaves in this slot (#784). The seed literal
@@ -669,7 +677,16 @@ public static class NumericNarrowingAnalyzer
                 ReportIfSlotMismatch(fold, requiredType, ctx, source);
                 return;
             case var unwrapped:
-                ReportIfConstantOutsideRange(unwrapped, requiredType, ctx, source);
+                // A plain integer literal at an `Integer`, `Int64` or `Int32`
+                // slot is TRULIC2054's (IntegerRangeAnalyzer); every other
+                // whole-number constant past its slot's range is TRULIC2142's.
+                var literalRange = ctx.Analysis is { } analysis
+                    ? IntegerRangeAnalyzer.CheckSlotLiterals(
+                        unwrapped, requiredType, analysis, ctx.ScopeAt(unwrapped))
+                    : [];
+                ctx.Diagnostics.AddRange(literalRange);
+                if (literalRange.Count == 0)
+                    ReportIfConstantOutsideRange(unwrapped, requiredType, ctx, source);
                 ReportIfNarrowing(unwrapped, requiredType, ctx, source);
                 ReportIfSlotMismatch(unwrapped, requiredType, ctx, source);
                 return;
@@ -992,7 +1009,21 @@ public static class NumericNarrowingAnalyzer
                 var typeName = ctx.InitOwners.TryGetValue(construct, out var owner)
                     ? owner
                     : construct.Type.Name;
-                var declFields = FieldsOf(typeName, ctx);
+                var resolvedConstruct = owner is null ? ctx.Analysis?.ConstructType(construct.Type) : null;
+                var constructDeclaration = resolvedConstruct is null
+                    ? null
+                    : ctx.Analysis?.DeclarationOf(resolvedConstruct);
+                var declFields = owner is null
+                    ? ctx.Analysis?.ConstructFields(construct.Type)
+                    : FieldsOf(typeName, ctx);
+                var fieldOwner = constructDeclaration?.Declaration switch
+                {
+                    ShapeDecl shape => shape.Name,
+                    EntityDecl entity => entity.Name,
+                    _ when owner is null && declFields is not null && typeName.Contains('.') =>
+                        typeName.Split('.')[0],
+                    _ => typeName,
+                };
                 if (declFields is not null)
                 {
                     foreach (var assignment in construct.Assignments)
@@ -1009,10 +1040,10 @@ public static class NumericNarrowingAnalyzer
                         // slot off a declaration exactly as the payload doors do,
                         // so it asks their question through the same owner.
                         if (field is not null
-                            && ctx.TypeScope.MemberTypeMeansTheSame(typeName, field.Type.Name))
+                            && ctx.TypeScope.MemberTypeMeansTheSame(fieldOwner, field.Type.Name))
                         {
                             CheckValue(assignment.Value, field.Type, ctx,
-                                $"field '{field.Name}' of '{typeName}'");
+                                $"field '{field.Name}' of '{fieldOwner}'");
                         }
                     }
                 }
@@ -1401,20 +1432,9 @@ public static class NumericNarrowingAnalyzer
         _ => "the callee",
     };
 
-    /// <summary>The declared fields a construction's type name owns, or null to
-    /// decline. A brace form names a TYPE, so this asks the symbol table.
-    /// <para>
-    /// Known gap (#1165), measured rather than assumed: for a QUALIFIED brace
-    /// head whose qualifier is both an import alias and a local union — the
-    /// spelling <c>Signal.Ready { … }</c> — the emitter lowers the LOCAL
-    /// union's variant while this reads the imported declaration. Both
-    /// directions of the disagreement are pinned:
-    /// <c>probes/1165-a-qualified-brace-form-read-as-the-imported-shape</c> is
-    /// the false refusal and
-    /// <c>probes/1165-a-qualified-brace-form-the-check-does-not-reach</c> is the
-    /// miss.
-    /// </para>
-    /// </summary>
+    /// <summary>The declared fields an unqualified construction owns, or null to
+    /// decline. Qualified constructions use
+    /// <see cref="ModuleAnalysis.ConstructFields"/>.</summary>
     private static IReadOnlyList<FieldDecl>? FieldsOf(string typeName, Context ctx) =>
         ctx.Symbols.ResolveType(typeName)?.Declaration switch
             {

@@ -192,13 +192,35 @@ public class TableCellTypingGridTests
         return data;
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void ADecimalIntegerBeyondUlong_CompilesInEveryConstructAndNestedPosition(
+        bool inSome, bool inLambdaBody)
+    {
+        const string literal = "20000000000000000000";
+        var verdicts = Measure(
+            inSome ? "Option<Decimal>" : "Decimal",
+            inSome ? "None" : "0.0",
+            inSome ? $"Some({literal})" : literal,
+            $"large Decimal (Some payload: {inSome}, lambda body: {inLambdaBody})",
+            inLambdaBody: inLambdaBody);
+        Assert.Equal(verdicts[Construct.Match], verdicts[Construct.Table]);
+        Assert.All(verdicts.Values, Assert.False);
+    }
+
     /// <summary>
     /// THE RANGE HALF, at the boundary of each integral host type. The classes
     /// agree in every cell here, so nothing in the class half can reach this
     /// question: the smallest and largest value the column can hold are quiet,
-    /// and one past each is refused. The <c>Lo</c> row of a signed width is
-    /// quiet and compiles: the emitter names the minimum as the host's constant
-    /// (#676), so Roslyn arbitrates it like every other row.
+    /// and one past each is refused.
+    /// <para>
+    /// The <c>Lo</c> row of a signed width is quiet and compiles with the
+    /// target's width. <see cref="TheSignedMinimum_IsQuietAndCompiles"/> pins
+    /// both constructs independently of this verdict grid.
+    /// </para>
     /// </summary>
     [Theory]
     [MemberData(nameof(RangeCells))]
@@ -213,6 +235,24 @@ public class TableCellTypingGridTests
         // Expected AND measured: the committed expectation says what the rule
         // must do, Roslyn says whether that is right.
         Assert.Equal(expectedRefused, verdicts[Construct.Table]);
+    }
+
+    /// <summary>
+    /// The exact signed minima, in both constructs. The value is in range, so
+    /// analysis stays quiet and the emitter must preserve the target width.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(SignedMinimumCells))]
+    public void TheSignedMinimum_IsQuietAndCompiles(string type, string literal)
+    {
+        foreach (var construct in Enum.GetValues<Construct>())
+        {
+            var module = TrulicParser.Parse(Source(construct, type, SampleFor(type), literal));
+            Assert.DoesNotContain(
+                SemanticAnalyzer.Analyze([module]).Diagnostics,
+                d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch);
+            Assert.Empty(LiteralPatternTypingGridTests.RoslynErrors(module));
+        }
     }
 
     /// <summary>
@@ -324,6 +364,17 @@ public class TableCellTypingGridTests
             data.Add(name, Text(hi), false, true);
             data.Add(name, Text(lo - 1), true, true);
             data.Add(name, Text(hi + 1), true, true);
+        }
+        return data;
+    }
+
+    public static TheoryData<string, string> SignedMinimumCells()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var (name, lo, _) in IntegralColumns().Where(c => c.Lo < 0))
+        {
+            data.Add(name, Text(lo));
+            data.Add(name, "-0" + Text(-lo));
         }
         return data;
     }

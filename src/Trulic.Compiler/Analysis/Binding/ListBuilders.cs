@@ -6,7 +6,8 @@ namespace Trulic.Compiler.Analysis.Binding;
 
 /// <summary>
 /// The values that build a list and take the list type of the slot they
-/// fill: the <c>[...]</c> literal and <c>List.Repeat(item, count)</c>. The
+/// fill: the <c>[...]</c> literal, <c>List.Repeat(item, count)</c>, and an
+/// <c>add</c> onto either. The
 /// emitter writes such a value at its slot's element type, so a consumer
 /// that types a value by its slot checks the elements such a value holds
 /// against that element. One shared owner, so a builder that gains a slot
@@ -21,9 +22,22 @@ internal static class ListBuilders
     public static bool IsRepeat(AstNode node) =>
         node is CallExpr { Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] }, Arguments.Count: 2 };
 
-    /// <summary>Whether a value builds a list: a list literal or a
-    /// <c>List.Repeat</c>.</summary>
-    public static bool Builds(AstNode node) => node is ListExpr || IsRepeat(node);
+    /// <summary>The receiver and the item of <c>builder.add(item)</c> whose
+    /// receiver builds a list itself, so the added item takes the slot's
+    /// element as the receiver's elements do; else null.</summary>
+    public static (AstNode Receiver, AstNode Item)? AddedTo(AstNode node) =>
+        node is CallExpr
+        {
+            Target: MemberAccessExpr { Object: var receiver, MemberName: "add" },
+            Arguments: [var item],
+        }
+        && Builds(receiver is ExprStatement { Expression: var inner } ? inner : receiver)
+            ? (receiver, item)
+            : null;
+
+    /// <summary>Whether a value builds a list: a list literal, a
+    /// <c>List.Repeat</c>, or an <c>add</c> onto either.</summary>
+    public static bool Builds(AstNode node) => node is ListExpr || IsRepeat(node) || AddedTo(node) is not null;
 
     /// <summary>The list builders a value's result is one of: the builder
     /// itself, or each result of an <c>if</c>, <c>match</c>, <c>table</c> or

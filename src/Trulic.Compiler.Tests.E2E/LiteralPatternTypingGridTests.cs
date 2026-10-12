@@ -35,13 +35,15 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class LiteralPatternTypingGridTests
 {
-    /// <summary>One literal spelling per <c>LiteralKind</c> the parser builds in
-    /// pattern position. Shared with <see cref="TableCellTypingGridTests"/>, so the
-    /// construct axis crosses ONE literal list rather than a copy of it.</summary>
+    /// <summary>One representative spelling per <c>LiteralKind</c> the parser
+    /// builds in pattern position, plus the integer magnitude whose Decimal
+    /// emission differs. Shared with <see cref="TableCellTypingGridTests"/>, so
+    /// every construct and nested-position axis crosses one literal list.</summary>
     internal static readonly (string Kind, string Literal)[] Literals =
     [
         ("Boolean", "true"),
         ("Integer", "1"),
+        ("Integer beyond UInt64", "20000000000000000000"),
         ("HexByte", "0xFF"),
         ("Decimal", "1.5"),
         ("String", "\"s\""),
@@ -259,14 +261,9 @@ public class LiteralPatternTypingGridTests
     /// none of them can ask whether a numeric literal FITS its subject — the
     /// classes agree for every numeric pair.
     /// <para>
-    /// Boundary values per subject, read from its own lowering: `Lo-1`, `Lo+1`,
-    /// `Hi`, `Hi+1`, plus a hexadecimal spelling and a digit-separated one.
-    /// </para>
-    /// <para>
-    /// The exact `Lo` of a signed width and an integer literal past `ulong`
-    /// over a `Decimal` are in range, quiet, and compile: the emitter names
-    /// the signed minimum as the host's constant and suffixes the wide literal
-    /// as a decimal, so Roslyn arbitrates those rows like any other (#676).
+    /// Boundary values per subject, read from its own lowering: `Lo-1`, `Lo`,
+    /// `Lo+1`, `Hi`, `Hi+1`, plus hexadecimal and digit-separated spellings.
+    /// Decimal also crosses a representable integer beyond <c>ulong</c>.
     /// </para>
     /// </summary>
     [Theory]
@@ -341,6 +338,30 @@ public class LiteralPatternTypingGridTests
             $"{literal} over {subjectType}: TRULIC2101 {(refused ? "fired" : "declined")}, "
             + "Roslyn reported "
             + (roslynErrors.Length == 0 ? "nothing" : string.Join(",", roslynErrors)));
+    }
+
+    [Theory]
+    [InlineData("Int32", "-2147483648")]
+    [InlineData("Int64", "-9223372036854775808")]
+    public void TheExactMinimumOfASignedWidth_IsInRangeAndCompiles(
+        string subjectType, string literal)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Test.Grid
+            pure Pick(v: {{subjectType}}): Integer {
+              return match v {
+                {{literal}} => 1
+                _ => 2
+              };
+            }
+            """);
+
+        // The value is in range, so this rule is right to say nothing.
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch);
+
+        Assert.Empty(RoslynErrors(module));
     }
 
     /// <summary>

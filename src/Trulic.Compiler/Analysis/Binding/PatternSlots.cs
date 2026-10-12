@@ -239,6 +239,10 @@ internal static class PatternSlots<TSubject>
 
         switch (pattern)
         {
+            case UnaryExpr { Operator: "-" or "+" } unary:
+                Collect(unary.Operand, subject, describes, analysis, resolver, scope, isLeaf, slots);
+                return;
+
             case BinaryExpr { Operator: ">" or ">=" or "<" or "<=" } cmp:
                 Collect(cmp.Right, subject, describes, analysis, resolver, scope, isLeaf, slots);
                 return;

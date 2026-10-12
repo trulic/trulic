@@ -942,9 +942,11 @@ part the value does not carry and the machine must not supply it.
 
 **A whole-number constant is judged by its value (`TRULIC2142`).** A constant
 takes the type of the slot it fills, so its value must fit that width: `256` at
-a `Byte`, `2147483648` or `2147483647 + 1` at an `Int32`, a literal past
-`9223372036854775807` at an `Integer`, and `Some(300)` at an `Option<Byte>` are
-refused, and the refusal names the width that holds the value. Constant
+a `Byte`, `2147483647 + 1` at an `Int32`, and `Some(300)` at an `Option<Byte>`
+are refused, and the refusal names the width that holds the value. A plain
+integer literal at an `Int32`, `Int64` or `Integer` slot, `2147483648` at an
+`Int32`, is `TRULIC2054` instead, which names the slot's range; the literal
+draws one refusal, not both. Constant
 arithmetic (`+`, `-`, `*` and negation over whole numbers) is folded exactly
 and judged as one value, and the emitter spells that value at the slot's width,
 so `2147483647 + 1` at an `Integer` return gives 2147483648 where the host
@@ -952,8 +954,8 @@ folded it at 32 bits before, and `(9223372036854775807 + 1) - 1` gives
 9223372036854775807 where the host overflowed on the way. The value of a `let` that states no type is an `Integer`,
 so constant arithmetic past 32 bits binds as one, and a constant past that
 width needs the annotation that holds it, `Decimal`. An alias over a width is
-judged at that width: `2147483648` at a `Count` declared `Int32` is refused, and
-the refusal names both; so is `Some(300)` at an alias over an `Option<Byte>`.
+judged at that width: `2147483647 + 1` at a `Count` declared `Int32` is refused,
+and the refusal names both; so is `Some(300)` at an alias over an `Option<Byte>`.
 A `Decimal` slot holds every whole number up to its own range. A list the
 binder types fills only a `List` slot of the same element: a `List<Integer>` at a
 `List<Int32>` slot, or the reverse, is `TRULIC2115`, because a list converts
@@ -1915,9 +1917,9 @@ the type system keeps aliases apart even when they share a base.
   `a: Adult` are TRULIC2094, as `a == 0` is. A declared container
   inside a builder is not converted, so `Some(xs) == o` with
   `xs: List<Price>` and `o: Option<List<Decimal>>` compares `Price` with
-  `Decimal` (TRULIC2094). Two aliases on one chain stay unrefused where no
-  conversion happens, and the host refuses that comparison
-  (`probes/1158-a-container-of-aliases-on-one-chain`, #1158).
+  `Decimal` (TRULIC2094). Containers whose elements lie on one alias chain
+  compare at their common wider element type, recursively through `List`,
+  `Option`, and `Map`.
 
 The unwrap spelling is `.Value`: every constrained alias exposes its
 validated base value as `Value`.
@@ -2596,13 +2598,10 @@ operand.
   are `true`. A branch of an `if` or an arm of a `match` operand joins with
   the others. Two numbers join only when their types are the same, as for
   scalars (`1 == 1.5` is `TRULIC2116`). Two lists of constants whose element
-  types do not join, as in `[1] == [Some(1)]`, `[1] == [1.5]` or
-  `[0] == [None]`, still fail in the host
-  (`probes/1154-two-constant-lists-whose-element-types-do-not-join`). A
-  declared operand is different: `[a] == [None]` over an `Integer` takes
-  `List<Integer>`, `None` runs as `0`, and the comparison gives `true` for
-  `a = 0`, as `a == None` does
-  (`probes/1167-none-compared-with-a-non-option-runs-as-the-default`, #1167).
+  types do not join, as in `[1] == [Some(1)]` or `[1] == [1.5]`, are
+  `TRULIC2116`. `None` can compare only at an `Option` position, including
+  inside a branch result or a list builder. Thus `[0] == [None]`,
+  `List.Repeat(None, 1) == [0]`, and `a == None` are `TRULIC2116` too.
 - **Alias values.** `x == A(v)` over an `x` of the alias `A` compares two
   values of `A`, at the top level and inside a callback such as
   `o.count(x => x == Mode(Status.Draft))`.
@@ -4550,7 +4549,7 @@ match s {                      // s: Shape
 }
 ```
 
-`Other` has to be declared for the second arm to be refused: the qualifier must resolve to a union the module can see, or there is no declaration to read the claim off and the pattern is left to the host compiler.
+An unresolved qualifier supplies no declaration to this rule. A resolved qualifier that names a type with no variants is refused with `TRULIC2100`. `PatternPositionGridTests` crosses this case with its subject kinds and pattern positions, including imported aliases and nested payloads.
 
 This arm is equally dead, and codegen lowered the name verbatim, so the author saw only a raw host error over generated code they never wrote. It is refused with `TRULIC2100` (error, non-overridable), naming the pattern and the union it answers to: its own qualifier when it carries one, the subject's union when it is bare. The two codes **partition** the space of patterns the subject's union does not declare — a name some visible union declares is `TRULIC2098`, a name none declares is `TRULIC2100` — so exactly one fires per pattern and neither ever states an ownership claim that is not backed by a declaration.
 
@@ -4709,7 +4708,10 @@ pure Half(a: Integer): Integer {
 
 A declined position is not checked by anything else, so a narrowing there still reaches the C# compiler. Each decline is recorded as a probe under `src/Trulic.Compiler.Tests.E2E/probes/`.
 
-One known gap is not a decline but a disagreement, and it predates this rule. Where a qualifier names both an import and a local union, the two brace-form owners part company: the emitter builds the local union's variant, while the record door reads the imported declaration. Depending on which way the payload types fall this is a refusal the host would have accepted, or a narrowing the check never sees. Both directions are pinned under `probes/1165-a-qualified-brace-form-*` (#1165).
+Brace constructions use one resolution rule in analysis and emission. A local
+qualified variant, such as `Signal.Ready { … }`, wins before an import
+qualifier with the same spelling. Otherwise an import alias, short module name,
+or full module path resolves the imported shape or entity.
 
 The check reaches the specification surfaces as well as executable code: a `verify` row's input tuple, a `proof` or `conjecture` row's input tuple, and a call argument anywhere in a row body or a `where` filter. A row's implicit tuple binds positionally to the enclosing function's parameters, so `(n / 1)` over `pure Twice(n: Integer)` is a narrowing wherever the row sits — including on the `proof` and `conjecture` surfaces, which lower to no host code at all and were therefore reaching the discharge engine untyped (`#839`).
 
@@ -5274,10 +5276,16 @@ pure Transfer(
 
 ### 6.1.1 Comparison Expectations
 
+Verify inputs and expected values do not bind the enclosing function's parameters.
+This includes fields of a constructed expectation. A whole-subject `is { … }`
+predicate reads fields of its result; its local binders take precedence.
+`UndefinedReferenceAnalyzerTests.ClosedRoots_DoNotInheritUnrelatedValueBindings`
+and `VerifyPredicateEmitGridTests` pin these scopes.
+
 Function verify rows accept `!=` and the four ordering operators `<`, `<=`, `>`, `>=` in addition to `==`. A row orders its two values through one implementation — for two `String` values, the one §3.1.2 names — so a row like `(2) <= 5` passes when the actual value is `≤ 5`, a row over text gives the same verdict on every machine, and the failure message includes the operator so a mismatch is unambiguous.
 
 Each comparison row states one outer comparison. The row operator separates the
-subject call from one full expression on its right. Thus `(n) >= 0 || (n) <= 0` means
+subject call from one full expression on its right. In a proof that binds `n`, `(n) >= 0 || (n) <= 0` means
 `it(n) >= (0 || (n <= 0))`: only the row-leading `(n)` applies the subject, while
 the inner `(n)` groups the variable (§6.1.2). Its expected-expression AST is
 `0 || (n <= 0)`. `AstDumpGoldenTests` pins this complete parse tree and its spans.

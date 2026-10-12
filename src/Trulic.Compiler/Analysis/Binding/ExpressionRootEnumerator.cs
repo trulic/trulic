@@ -9,7 +9,8 @@ namespace Trulic.Compiler.Analysis.Binding;
 internal readonly record struct ExpressionRoot(
     AstNode Node,
     IReadOnlyDictionary<string, string> Scope,
-    IReadOnlyDictionary<string, TypeRef>? Types = null);
+    IReadOnlyDictionary<string, TypeRef>? Types = null,
+    TypeRef? PredicateSubject = null);
 
 /// <summary>Which tier discharges a claim. A <c>proof</c> is encoded for the
 /// SMT solver; a <c>conjecture</c> is EVALUATED over sampled inputs by
@@ -264,14 +265,16 @@ internal static class ExpressionRootEnumerator
             case TypeAliasDecl alias:
                 foreach (var block in alias.VerifyBlocks)
                     foreach (var root in AssertionRoots(
-                        block.Assertions, EmptyScope, filter, transitionRows: false))
+                        block.Assertions, EmptyScope, filter, transitionRows: false,
+                        predicateSubject: TypeRef.Simple(alias.Name, alias.Location)))
                         yield return root;
                 break;
 
             case FunctionDecl fn:
                 foreach (var block in fn.VerifyBlocks)
                     foreach (var root in AssertionRoots(
-                        block.Assertions, EmptyScope, filter, transitionRows: false))
+                        block.Assertions, EmptyScope, filter, transitionRows: false,
+                        predicateSubject: ExternContracts.GetSuccessType(fn)))
                         yield return root;
                 if (!filter.HasFlag(RootFilter.Emitted))
                     foreach (var (root, _) in ClaimRootsOf(fn, filter))
@@ -279,19 +282,22 @@ internal static class ExpressionRootEnumerator
                 break;
 
             case ShapeDecl shape:
-                foreach (var root in TransitionVerifyRoots(shape.Transitions, filter))
+                foreach (var root in TransitionVerifyRoots(
+                             shape.Transitions, filter, TypeRef.Simple(shape.Name, shape.Location)))
                     yield return root;
                 break;
 
             case EntityDecl entity:
-                foreach (var root in TransitionVerifyRoots(entity.Transitions, filter))
+                foreach (var root in TransitionVerifyRoots(
+                             entity.Transitions, filter, TypeRef.Simple(entity.Name, entity.Location)))
                     yield return root;
                 break;
 
             case ProjectionDecl projection:
                 foreach (var block in projection.VerifyBlocks)
                     foreach (var root in AssertionRoots(
-                        block.Assertions, EmptyScope, filter, transitionRows: false))
+                        block.Assertions, EmptyScope, filter, transitionRows: false,
+                        predicateSubject: TypeRef.Simple(projection.Name, projection.Location)))
                         yield return root;
                 break;
         }
@@ -392,12 +398,13 @@ internal static class ExpressionRootEnumerator
     }
 
     private static IEnumerable<ExpressionRoot> TransitionVerifyRoots(
-        TransitionsBlock? transitions, RootFilter filter)
+        TransitionsBlock? transitions, RootFilter filter, TypeRef predicateSubject)
     {
         if (transitions is null) yield break;
         foreach (var block in transitions.VerifyBlocks)
             foreach (var root in AssertionRoots(
-                block.Assertions, EmptyScope, filter, transitionRows: true))
+                block.Assertions, EmptyScope, filter, transitionRows: true,
+                predicateSubject: predicateSubject))
                 yield return root;
     }
 
@@ -531,7 +538,8 @@ internal static class ExpressionRootEnumerator
     private static IEnumerable<ExpressionRoot> AssertionRoots(
         IReadOnlyList<VerifyAssertion> assertions, IReadOnlyDictionary<string, string> scope,
         RootFilter filter, bool transitionRows,
-        IReadOnlyDictionary<string, TypeRef>? types = null)
+        IReadOnlyDictionary<string, TypeRef>? types = null,
+        TypeRef? predicateSubject = null)
     {
         var valueReferencesOnly = filter.HasFlag(RootFilter.ValueReferencesOnly);
         foreach (var assertion in assertions)
@@ -565,7 +573,7 @@ internal static class ExpressionRootEnumerator
                     if (item.Field is not null)
                         yield return new ExpressionRoot(item.Field, scope, types);
                     if (item.Predicate is not null)
-                        yield return new ExpressionRoot(item.Predicate, scope, types);
+                        yield return new ExpressionRoot(item.Predicate, scope, types, predicateSubject);
                 }
             }
             // `is value tagged [@Tag(Field: expr)]`. No emitter lowers a tag

@@ -1,15 +1,9 @@
 module Probe.NegativeMinValueLiteral
 
-// #676. A negative integer literal lowers as `checked(-(<raw>))`, and C# types
-// the bare operand
-// as the narrowest of int/uint/long that fits — so at the exact minimum of a
-// signed width the magnitude does not fit the signed type, freezes as uint (or
-// ulong), and negating it yields a wider constant the target cannot hold.
-//
-// NOT match-specific: a return, a `let` annotation and a match arm all fail the
-// same way, so it belongs to the integer-literal lowering and not to any one
-// consumer. `-2147483647` is fine; only the exact bound breaks. The value IS in
-// range, so TRULIC2101's range check correctly says nothing about it.
+rationale {
+  Canonical and leading-zero spellings of each signed minimum lower to the
+  target width in returns and patterns. They are valid in-range literals.
+}
 pure Smallest(): Int32
   verify "the minimum" {
     () == -2147483648
@@ -25,6 +19,21 @@ pure Match(n: Int32): Integer
 {
   return match n {
     -2147483648 => 1
+    _ => 0
+  };
+}
+
+pure SmallestPadded(): Int32
+  verify "the padded minimum" { () == -2147483648 }
+{
+  return -02147483648;
+}
+
+pure MatchPadded(n: Int32): Integer
+  verify "the padded arm" { (-2147483648) == 1 }
+{
+  return match n {
+    -02147483648 => 1
     _ => 0
   };
 }
