@@ -19,9 +19,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// author no way out. The in-tree corpus is no evidence here: it holds code
 /// written while these positions were unchecked. These modules are the
 /// evidence, one per form a row, an example or a tag argument may legally
-/// reference — the scope
-/// <c>UndefinedReferenceAnalyzer.LoweredRootScope</c> claims to give them, read
-/// back as programs.
+/// reference. Predicate fields follow
+/// <see cref="Trulic.Compiler.Analysis.Binding.SubjectMemberBindings.FieldNames"/>;
+/// enclosing function parameters do not bind in a row.
 /// </para>
 /// <para>
 /// Analysis-clean alone would not do: a name admitted for the wrong reason
@@ -361,6 +361,19 @@ public class LoweredRootReferenceSilenceTests
         TrulicParser.Parse(ProjectionRow),
         TrulicParser.Parse(EntityTransitionRow),
         TrulicParser.Parse(ClaimRows),
+        TrulicParser.Parse("""
+            module Lowered.FieldScope
+            type Label: String
+            type Marked: Label
+            shape Holder {
+              V: Marked
+            }
+            pure Make(V: String): Holder
+              verify "the predicate reads the subject field" {
+                ("a") is { V.contains("a") }
+              }
+            { return Holder { V: Marked(V) }; }
+            """),
     ];
 
     [Fact]

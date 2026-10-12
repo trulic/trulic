@@ -4504,7 +4504,7 @@ match s {                      // s: Shape
 }
 ```
 
-`Other` has to be declared for the second arm to be refused: the qualifier must resolve to a union the module can see, or there is no declaration to read the claim off and the pattern is left to the host compiler.
+An unresolved qualifier supplies no declaration to this rule. A resolved qualifier that names a type with no variants is refused with `TRULIC2100`. `PatternPositionGridTests` crosses this case with its subject kinds and pattern positions, including imported aliases and nested payloads.
 
 This arm is equally dead, and codegen lowered the name verbatim, so the author saw only a raw host error over generated code they never wrote. It is refused with `TRULIC2100` (error, non-overridable), naming the pattern and the union it answers to: its own qualifier when it carries one, the subject's union when it is bare. The two codes **partition** the space of patterns the subject's union does not declare — a name some visible union declares is `TRULIC2098`, a name none declares is `TRULIC2100` — so exactly one fires per pattern and neither ever states an ownership claim that is not backed by a declaration.
 
@@ -5231,10 +5231,16 @@ pure Transfer(
 
 ### 6.1.1 Comparison Expectations
 
+Verify inputs and expected values do not bind the enclosing function's parameters.
+This includes fields of a constructed expectation. A whole-subject `is { … }`
+predicate reads fields of its result; its local binders take precedence.
+`UndefinedReferenceAnalyzerTests.ClosedRoots_DoNotInheritUnrelatedValueBindings`
+and `VerifyPredicateEmitGridTests` pin these scopes.
+
 Function verify rows accept `!=` and the four ordering operators `<`, `<=`, `>`, `>=` in addition to `==`. A row orders its two values through one implementation — for two `String` values, the one §3.1.2 names — so a row like `(2) <= 5` passes when the actual value is `≤ 5`, a row over text gives the same verdict on every machine, and the failure message includes the operator so a mismatch is unambiguous.
 
 Each comparison row states one outer comparison. The row operator separates the
-subject call from one full expression on its right. Thus `(n) >= 0 || (n) <= 0` means
+subject call from one full expression on its right. In a proof that binds `n`, `(n) >= 0 || (n) <= 0` means
 `it(n) >= (0 || (n <= 0))`: only the row-leading `(n)` applies the subject, while
 the inner `(n)` groups the variable (§6.1.2). Its expected-expression AST is
 `0 || (n <= 0)`. `AstDumpGoldenTests` pins this complete parse tree and its spans.

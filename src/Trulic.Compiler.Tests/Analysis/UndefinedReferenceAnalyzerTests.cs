@@ -1381,10 +1381,8 @@ public class UndefinedReferenceAnalyzerTests
     }
 
     [Fact]
-    public void VerifyBlocks_AreNotWalked()
+    public void ClosedVerifyRows_StaySilent()
     {
-        // Verify rows have their own scoping (subject fields, example refs);
-        // they are outside this analyzer's contract.
         var diags = Analyze("""
             module Test.Undef
             pure Double(n: Integer): Integer
@@ -1394,5 +1392,121 @@ public class UndefinedReferenceAnalyzerTests
             { return n + n; }
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Theory]
+    [InlineData("n")]
+    [InlineData("if (true) { n } else { 0 }")]
+    [InlineData("[n].head.Value")]
+    public void ConstructExpectation_CannotReadAFunctionParameter(string value)
+    {
+        var source = $$"""
+            module Test.Undef
+            shape Holder {
+              V: Integer
+            }
+            pure Make(n: Integer): Holder
+              verify "row" { (1) == Holder { V: {{value}} } }
+            { return Holder { V: n }; }
+            """;
+        var diagnostics = Analyze(source);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.UndefinedSymbol, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal("Value 'n' is not defined", diagnostic.Message);
+        Assert.Equal(6, diagnostic.Location.Line);
+        Assert.Equal(source.Split('\n')[5].IndexOf(value, StringComparison.Ordinal)
+            + value.IndexOf('n', StringComparison.Ordinal) + 1, diagnostic.Location.Column);
+    }
+
+    public static TheoryData<string, string, int, int> ClosedRootValueCells()
+    {
+        var roots = new Dictionary<string, string>
+        {
+            ["verify input"] = "pure F(n: Integer): Integer verify \"row\" { ({v}) == 1 } { return n; }",
+            ["equality expectation"] = "pure F(n: Integer): Integer verify \"row\" { (1) == {v} } { return n; }",
+            ["construct expectation"] = "pure F(n: Integer): Holder verify \"row\" { (1) == Holder { V: {v} } } { return Holder { V: n }; }",
+            ["field expectation"] = "pure F(n: Integer): Holder verify \"row\" { (1) is { V: {v} } } { return Holder { V: n }; }",
+            ["subject predicate"] = "pure F(n: Integer): Holder verify \"row\" { (1) is { V > {v} && V < 10 } } { return Holder { V: n }; }",
+            ["example value"] = "shape Other {\n  V: Integer\n  example E {\n    V: {v}\n  }\n}",
+            ["tag argument"] = "shape Tagged { @Flag(V: {v}) V: Integer }",
+        };
+        var data = new TheoryData<string, string, int, int>();
+        foreach (var root in roots)
+        foreach (var value in new[] { "unboundNumber", "Some(unboundNumber).Value", "if (true) { unboundNumber } else { 0 }" })
+        {
+            var before = root.Value[..root.Value.IndexOf("{v}", StringComparison.Ordinal)];
+            data.Add(root.Key, root.Value.Replace("{v}", value, StringComparison.Ordinal),
+                5 + before.Count(character => character == '\n'),
+                before[(before.LastIndexOf('\n') + 1)..].Length + value.IndexOf("unboundNumber", StringComparison.Ordinal) + 1);
+        }
+        return data;
+    }
+
+    [Fact]
+    public void TheClosedRootValueSubcube_HasEverySelectedCell() => Assert.Equal(21, ClosedRootValueCells().Count);
+
+    [Theory]
+    [MemberData(nameof(ClosedRootValueCells))]
+    public void ClosedRoots_DoNotInheritUnrelatedValueBindings(string position, string body, int line, int column)
+    {
+        _ = position;
+        var source = $$"""
+            module Test.Scope
+            tag Flag { V: Integer }
+            shape Holder { V: Integer }
+            pure Bound(unboundNumber: Integer): Integer { return unboundNumber; }
+            {{body}}
+            """;
+        var diagnostic = Assert.Single(Analyze(source));
+        Assert.Equal(DiagnosticCodes.UndefinedSymbol, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal("Value 'unboundNumber' is not defined", diagnostic.Message);
+        Assert.Equal(line, diagnostic.Location.Line);
+        Assert.Equal(column, diagnostic.Location.Column);
+    }
+
+    [Fact]
+    public void AQualifiedParameterInAnExpectation_IsNotAModuleHead()
+    {
+        var source = """
+            module Test.Scope
+            shape Holder { V: Integer }
+            pure Make(EnclosingParameter: Holder): Holder
+              verify "row" { (Holder { V: 1 }) == Holder { V: EnclosingParameter.V } }
+            { return EnclosingParameter; }
+            """;
+        var diagnostic = Assert.Single(Analyze(source));
+        Assert.Equal(DiagnosticCodes.UndefinedSymbol, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal("Qualified name 'EnclosingParameter.V' is not defined: 'EnclosingParameter' names no binding, field, type, function, variant, or import", diagnostic.Message);
+        Assert.Equal(4, diagnostic.Location.Line);
+        Assert.Equal(source.Split('\n')[3].IndexOf("EnclosingParameter.V", StringComparison.Ordinal) + 1, diagnostic.Location.Column);
+    }
+
+    [Fact]
+    public void PredicateFields_RetainTheirTypeBeforeAndAfterTheRewrite()
+    {
+        var original = TrulicParser.Parse("""
+            module Test.FieldScope
+            type Label: String
+            type Marked: Label
+            shape Holder { V: Marked }
+            pure Make(V: String): Holder
+              verify "field" { ("a") is { V.contains("a") } }
+            { return Holder { V: Marked(V) }; }
+            """);
+        foreach (var module in new[] { original, UfcsRewriter.RewriteModule(original, allModules: [original]) })
+        {
+            var root = Assert.Single(Trulic.Compiler.Analysis.Binding.ExpressionRootEnumerator.EmittedNonExecutableValueRoots(module),
+                candidate => candidate.PredicateSubject is not null);
+            Assert.Equal("Holder", root.PredicateSubject!.Name);
+            var analysis = ModuleAnalysis.Build(module, [module]);
+            var site = Assert.Single(Trulic.Compiler.Analysis.Binding.BoundSites.Collect(root, analysis, node => node is CallExpr));
+            Assert.Equal("Marked", site.Types["V"].Name);
+            var plan = Assert.Single(IntrinsicOperations.ForEmission(module, [module])).Value;
+            Assert.True(plan.HasCompletePlan);
+            Assert.Equal(2, plan.AliasHops);
+        }
     }
 }

@@ -53,6 +53,7 @@
 1165-a-qualified-brace-form-names-the-qualifier-verbatim
 1165-a-qualified-brace-form-read-as-the-imported-shape
 1165-a-qualified-brace-form-the-check-does-not-reach
+1166-a-non-union-qualifier-in-a-union-pattern
 1167-none-compared-with-a-non-option-runs-as-the-default
 1168-a-verify-expectation-with-an-option-constant-that-does-not-fit
 1168-an-option-equality-with-a-constant-that-does-not-fit

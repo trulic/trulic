@@ -150,8 +150,20 @@ internal static class BoundSites
     /// analyzer reads, so a root's TypeRefs reach the walk without each caller
     /// threading them by hand.</summary>
     public static IReadOnlyList<BoundSite> Collect(
-        ExpressionRoot root, ModuleAnalysis analysis, Func<AstNode, bool> select) =>
-        Collect(root.Node, root.Scope, analysis, Array.Empty<PathGuard>(), select, null, root.Types);
+        ExpressionRoot root, ModuleAnalysis analysis, Func<AstNode, bool> select)
+    {
+        var fields = SubjectMemberBindings.FieldTypes(root.PredicateSubject, analysis);
+        if (fields.Count == 0)
+            return Collect(root.Node, root.Scope, analysis, Array.Empty<PathGuard>(), select, null, root.Types);
+        var scope = CopyMap(root.Scope);
+        var types = root.Types is null ? new Dictionary<string, TypeRef>(StringComparer.Ordinal) : CopyMap(root.Types);
+        foreach (var field in fields)
+        {
+            scope[field.Key] = ExpressionTypes.ScopeName(field.Value, analysis);
+            types[field.Key] = field.Value;
+        }
+        return Collect(root.Node, scope, analysis, Array.Empty<PathGuard>(), select, null, types);
+    }
 
     /// <summary>
     /// Collects selected sites that occur in evaluated positions. Pattern

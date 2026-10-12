@@ -1640,20 +1640,11 @@ public static class ManifestEmitter
     private static HashSet<string> SubjectFieldNames(
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules, string typeName)
     {
-        foreach (var m in importedModules.Prepend(module))
-            foreach (var decl in m.Declarations)
-            {
-                var fields = decl switch
-                {
-                    ShapeDecl s when s.Name == typeName => s.Fields,
-                    EntityDecl e when e.Name == typeName => e.Fields,
-                    TraitDecl t when t.Name == typeName => t.Fields,
-                    _ => null,
-                };
-                if (fields is not null)
-                    return new HashSet<string>(fields.Select(f => f.Name), StringComparer.Ordinal);
-            }
-        return new HashSet<string>(StringComparer.Ordinal);
+        var modules = importedModules.Any(candidate => ReferenceEquals(candidate, module))
+            ? importedModules
+            : [module, .. importedModules];
+        return new HashSet<string>(Analysis.Binding.SubjectMemberBindings.FieldNames(
+            TypeRef.Simple(typeName, module.Location), ModuleAnalysis.Build(module, modules)), StringComparer.Ordinal);
     }
 
     /// <summary>
