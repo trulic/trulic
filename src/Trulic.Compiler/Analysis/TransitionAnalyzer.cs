@@ -1345,8 +1345,11 @@ public static class TransitionAnalyzer
                 if (!RejectionSites.IsValueArm(handling, match.Arms[i].Pattern)) continue;
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.UnreachableMatchArm,
-                    $"Match arm {i + 1} is unreachable because arm {valueIndex + 1} binds the success value of "
-                    + $"'{DescribeSubject(match.Subject)}', so it matches every value the call returns",
+                    RejectionSites.ValueBinding(handling, match.Arms[valueIndex].Pattern) is not null
+                        ? $"Match arm {i + 1} is unreachable because arm {valueIndex + 1} binds the success value of "
+                          + $"'{DescribeSubject(match.Subject)}', so it matches every value the call returns"
+                        : $"Match arm {i + 1} is unreachable because the `true` and `false` arms before it "
+                          + $"cover every success value of '{DescribeSubject(match.Subject)}'",
                     DiagnosticSeverity.Warning,
                     match.Arms[i].Location));
             }

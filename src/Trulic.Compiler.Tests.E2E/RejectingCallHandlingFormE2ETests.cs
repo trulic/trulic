@@ -608,6 +608,97 @@ public class RejectingCallHandlingFormE2ETests
     }
 
     // -----------------------------------------------------------------
+    // A Boolean success value
+    // -----------------------------------------------------------------
+
+    /// <summary>
+    /// Over a Boolean success value, unguarded <c>true</c> and <c>false</c>
+    /// arms close the success value only: the kinds still need their arms, and
+    /// a kind arm after the pair is reachable. Only <c>_</c> closes both.
+    /// </summary>
+    private static string BooleanSuccessSource(string arms) => $$"""
+        module Hf.Flag
+
+        /// A failure.
+        error MathError {
+          Bad
+        }
+
+        /// Whether a nonzero number is positive.
+        pure Positive(n: Integer): Boolean
+          rejects MathError
+          check n != 0 rejects MathError.Bad
+          verify "tells the sign" {
+            (2) == true
+            (-2) == false
+            (0) rejects MathError.Bad
+          }
+        {
+          return n > 0;
+        }
+
+        /// The host.
+        pure Host(n: Integer): Integer
+          verify "answers" {
+            (2) == 1
+            (-2) == 0
+            (0) == 2
+          }
+        {
+          return match Positive(n) {
+            {{arms}}
+          };
+        }
+        """;
+
+    [Theory]
+    [InlineData("Bad => 2\n    true => 1\n    false => 0")]
+    [InlineData("true => 1\n    false => 0\n    Bad => 2")]
+    public void TrueAndFalseArms_CloseTheSuccessValueOnly_AndRun(string arms)
+    {
+        var module = TrulicParser.Parse(BooleanSuccessSource(arms));
+        var reported = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Code.StartsWith("TRULIC20", StringComparison.Ordinal)
+                        || d.Code.StartsWith("TRULIC21", StringComparison.Ordinal))
+            .Select(d => $"{d.Code} {d.Location}: {d.Message}")
+            .ToList();
+        Assert.Empty(reported);
+
+        var assembly = Load([module], ["Flag.trulic"], "boolean success");
+        var host = Function(assembly, "Hf.Flag", "FlagFunctions", "Host");
+        Assert.Equal(1L, host.Invoke(null, [2L]));
+        Assert.Equal(0L, host.Invoke(null, [-2L]));
+        Assert.Equal(2L, host.Invoke(null, [0L]));
+    }
+
+    [Fact]
+    public void TrueAndFalseArms_WithoutTheKinds_AreTRULIC2077()
+    {
+        var reported = SemanticAnalyzer.Analyze([TrulicParser.Parse(BooleanSuccessSource("true => 1\n    false => 0"))])
+            .Diagnostics
+            .Where(d => d.Code.StartsWith("TRULIC20", StringComparison.Ordinal)
+                        || d.Code.StartsWith("TRULIC21", StringComparison.Ordinal))
+            .ToList();
+        var missing = Assert.Single(reported);
+        Assert.Equal("TRULIC2077", missing.Code);
+        Assert.Contains("'Bad'", missing.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AValueArmAfterTrueAndFalse_IsTRULIC2049_AndAKindArmIsNot()
+    {
+        var reported = SemanticAnalyzer.Analyze([TrulicParser.Parse(BooleanSuccessSource(
+                "true => 1\n    false => 0\n    v => if (v) { 1 } else { 0 }\n    Bad => 2"))])
+            .Diagnostics
+            .Where(d => d.Code.StartsWith("TRULIC20", StringComparison.Ordinal)
+                        || d.Code.StartsWith("TRULIC21", StringComparison.Ordinal))
+            .ToList();
+        var dead = Assert.Single(reported);
+        Assert.Equal("TRULIC2049", dead.Code);
+        Assert.Contains("Match arm 3 is unreachable because the `true` and `false` arms", dead.Message, StringComparison.Ordinal);
+    }
+
+    // -----------------------------------------------------------------
     // An extern callee
     // -----------------------------------------------------------------
 
