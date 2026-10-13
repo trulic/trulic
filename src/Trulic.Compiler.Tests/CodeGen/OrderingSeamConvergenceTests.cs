@@ -15,7 +15,7 @@ namespace Trulic.Compiler.Tests.CodeGen;
 /// <para>The axis is DERIVED from the subject on both sides: the emitters'
 /// own <c>ldstr</c> operands for every ordering they WRITE, and the runtime's
 /// call edges for every ordering it MAKES. A C# ordering reaches the reader as
-/// a member whose name starts with <c>Compare</c>, as a <c>Comparer</c>, or as
+/// a member whose name contains <c>Compare</c>, as a <c>Comparer</c>, or as
 /// a host API that orders through a comparer it is not given
 /// (<see cref="ImplicitOrderingApis"/>). No operator orders two
 /// <c>string</c>s — that is CS0019, and #907 is what it cost.</para>
@@ -40,10 +40,9 @@ namespace Trulic.Compiler.Tests.CodeGen;
 /// collection and stops there: nothing emits one today, and a first one would
 /// have to say which comparer it carries.</item>
 /// </list>
-/// Two host names share a spelling with an ordering and reach no comparer, so
-/// the axis carves them out by name: <c>EqualityComparer&lt;T&gt;</c>, which
-/// answers equality, and <c>System.Math</c>'s <c>Min</c> and <c>Max</c>, which
-/// take numbers and return the arithmetic one.</para>
+/// Equality-only comparer factories do not supply ordering; see
+/// <see cref="ReturnsEqualityOnlyComparer"/>. <c>System.Math</c>'s <c>Min</c>
+/// and <c>Max</c> take numbers and return the arithmetic one.</para>
 ///
 /// <para>Each gate below carries an exception list, and every entry states
 /// why the site is not a second ordering. A dead entry fails too: an
@@ -312,6 +311,49 @@ public class OrderingSeamConvergenceTests
         }
     }
 
+    [Fact]
+    public void ComparerFactories_DistinguishEqualityFromOrdering()
+    {
+        var expected = new Dictionary<string, bool>
+        {
+            [nameof(ComparerFactoryFixtures.EqualityComparer)] = false,
+            [nameof(ComparerFactoryFixtures.EqualityInterfaceComparer)] = false,
+            [nameof(ComparerFactoryFixtures.UntypedEqualityComparer)] = false,
+            [nameof(ComparerFactoryFixtures.OrderingComparer)] = true,
+            [nameof(ComparerFactoryFixtures.UntypedOrderingComparer)] = true,
+            [nameof(ComparerFactoryFixtures.MixedComparer)] = true,
+            [nameof(ComparerFactoryFixtures.CompareValues)] = true,
+            [nameof(ComparerFactoryFixtures.UnknownComparer)] = true,
+        };
+        var methods = typeof(ComparerFactoryFixtures).GetMethods(
+            BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly);
+        Assert.Equal(expected.Keys.Order(StringComparer.Ordinal),
+            methods.Select(method => method.Name).Order(StringComparer.Ordinal));
+        foreach (var method in methods)
+            Assert.Equal(expected[method.Name], IsComparison(method));
+        Assert.Equal(5, methods.Count(IsComparison));
+        Assert.Equal(3, methods.Count(method => !IsComparison(method)));
+    }
+
+    private static class ComparerFactoryFixtures
+    {
+        public static EqualityComparer<int> EqualityComparer() =>
+            System.Collections.Generic.EqualityComparer<int>.Default;
+
+        public static IEqualityComparer<int> EqualityInterfaceComparer() =>
+            throw new InvalidOperationException("This fixture is inspected through reflection.");
+
+        public static IComparer<int> OrderingComparer() =>
+            throw new InvalidOperationException("This fixture is inspected through reflection.");
+        public static System.Collections.IEqualityComparer UntypedEqualityComparer() =>
+            throw new InvalidOperationException("This fixture is inspected through reflection.");
+        public static System.Collections.IComparer UntypedOrderingComparer() =>
+            throw new InvalidOperationException("This fixture is inspected through reflection.");
+        public static StringComparer MixedComparer() => StringComparer.Ordinal;
+        public static int CompareValues() => 1.CompareTo(2);
+        public static object UnknownComparer() => new();
+    }
+
     private static bool IsComparison(MethodBase callee)
     {
         var declaring = callee.DeclaringType?.Name ?? "";
@@ -325,7 +367,7 @@ public class OrderingSeamConvergenceTests
         if (callee.Name.Contains("Compare", StringComparison.Ordinal)
             && !callee.Name.Contains("CompareExchange", StringComparison.Ordinal))
         {
-            return true;
+            return !ReturnsEqualityOnlyComparer(callee);
         }
         if (declaring.StartsWith("StringComparer", StringComparison.Ordinal)) return true;
         if (declaring.StartsWith("Comparer`", StringComparison.Ordinal)
@@ -339,6 +381,17 @@ public class OrderingSeamConvergenceTests
         // arithmetic one.
         return ImplicitOrderingApis.Contains(callee.Name)
             && declaring is not ("Math" or "MathF");
+    }
+
+    private static bool ReturnsEqualityOnlyComparer(MethodBase callee)
+    {
+        if (callee is not MethodInfo method) return false;
+        var contracts = method.ReturnType.GetInterfaces().Append(method.ReturnType).ToArray();
+        return contracts.Any(type => IsContract(type, typeof(IEqualityComparer<>), typeof(System.Collections.IEqualityComparer)))
+            && !contracts.Any(type => IsContract(type, typeof(IComparer<>), typeof(System.Collections.IComparer)));
+
+        static bool IsContract(Type type, Type generic, Type nonGeneric) =>
+            type == nonGeneric || (type.IsGenericType && type.GetGenericTypeDefinition() == generic);
     }
 
     /// <summary>
