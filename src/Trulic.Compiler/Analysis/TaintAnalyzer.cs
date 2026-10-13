@@ -975,6 +975,17 @@ public static class TaintAnalyzer
             case WithExpr with:
                 return ResolveSubjectType(with.Base, func, ctx, locals);
 
+            // A payload construction, `C.Mark.Spot(w)` or
+            // `C.Mark.Spot { Where: w }`, has the union its owner binds, as the
+            // binder types it, unless a local takes the qualifier's name.
+            case CallExpr or ConstructExpr when ctx.Analysis is { } analysis:
+                return ExpressionTypes.ResolveBoundType(
+                    subject, NoNames, NoTypes, null, analysis,
+                    LeadingName(subject) is { } lead
+                    && (locals.IsBound(lead) || func.Params.Any(p => p.Name == lead))
+                        ? new HashSet<string>(StringComparer.Ordinal) { lead }
+                        : null);
+
             // A field projection has the accessed field's declared type,
             // looked up through the object's type, at any depth.
             case MemberAccessExpr member when
@@ -985,6 +996,21 @@ public static class TaintAnalyzer
                 return null;
         }
     }
+
+    private static readonly IReadOnlyDictionary<string, string> NoNames =
+        new Dictionary<string, string>(StringComparer.Ordinal);
+
+    private static readonly IReadOnlyDictionary<string, TypeRef> NoTypes =
+        new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+
+    /// <summary>The first segment of a qualified call target or construction
+    /// type, or null.</summary>
+    private static string? LeadingName(AstNode node) => node switch
+    {
+        CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: > 0 } target } => target.Parts[0],
+        ConstructExpr construct => construct.Type.Name.Split('.')[0],
+        _ => null,
+    };
 
     /// <summary>
     /// A <c>let</c>'s type: its annotation, or else the type of its value, so

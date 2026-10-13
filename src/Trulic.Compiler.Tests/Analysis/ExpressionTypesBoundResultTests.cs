@@ -489,4 +489,35 @@ public sealed class ExpressionTypesBoundResultTests
         var state = nested.BoundTypes["state"];
         Assert.Equal(new BoundTypeIdentity.Declared("Lib", "Status"), state.Identity);
     }
+
+    // A payload construction through a module qualifier is a value of the
+    // union its owner binds in that module, in both spellings, also when the
+    // import list leaves the union out. A binder that takes the qualifier's
+    // name shadows the import, so the spelling then names no union.
+    [Theory]
+    [InlineData("L.Fig.Circle(n)")]
+    [InlineData("L.Fig.Circle { R: n }")]
+    public void AQualifiedPayloadConstruction_IsAValueOfTheUnionItsOwnerBinds(string construction)
+    {
+        var lib = TrulicParser.Parse("""
+            module Lib
+            union Fig { Circle(R: Integer), Dot }
+            pure Make(n: Integer): Fig { return Fig.Dot; }
+            """);
+        var app = TrulicParser.Parse($$"""
+            module App
+            import Lib as L { Make }
+            pure Use(n: Integer): Integer { return {{construction}}; }
+            """);
+        var analysis = ModuleAnalysis.Build(app, [lib, app]);
+        var function = app.Declarations.OfType<FunctionDecl>().Single();
+        var returned = Assert.IsType<ReturnStatement>(Assert.Single(function.Body!.Statements));
+        var types = function.Params.ToDictionary(parameter => parameter.Name, parameter => parameter.Type);
+        var scope = types.ToDictionary(pair => pair.Key, pair => pair.Value.Name);
+
+        var bound = ExpressionTypes.ResolveBoundType(returned.Value, scope, types, null, analysis);
+        Assert.Equal(new BoundTypeIdentity.Declared("Lib", "Fig"), bound?.Identity);
+        Assert.Null(ExpressionTypes.ResolveBoundType(
+            returned.Value, scope, types, null, analysis, new HashSet<string>(StringComparer.Ordinal) { "L" }));
+    }
 }

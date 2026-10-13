@@ -1600,11 +1600,16 @@ internal sealed class DocumentSymbolWalker
         IdentifierExpr id => _locals.TryGetValue(id.Name, out var type) ? type : null,
         MemberAccessExpr member => InferType(member.Object) is { } owner ? FieldTypeOf(owner, member.MemberName) : null,
         // Null-conditional: a construction mid-edit may lack its type
-        ConstructExpr construct => construct.Type is { } constructed ? _analysis.ConstructType(constructed) : null,
+        ConstructExpr construct => construct.Type is { } constructed
+            ? ConstructionType(construct, constructed.Name.Split('.')[0])
+            : null,
         WithExpr with => InferType(with.Base),
         // A call's result, bound in the module that declares the callee.
         CallExpr { Target: IdentifierExpr fn } => ReturnTypeOf(_table.ResolveFunction(fn.Name)),
-        CallExpr { Target: QualifiedIdentifierExpr fn } => ReturnTypeOf(_table.ResolveFunction(string.Join(".", fn.Parts))),
+        // A payload construction through a module qualifier, `L.Fig.Circle(n)`,
+        // has the union its owner binds.
+        CallExpr { Target: QualifiedIdentifierExpr fn } call =>
+            ReturnTypeOf(_table.ResolveFunction(string.Join(".", fn.Parts))) ?? ConstructionType(call, fn.Parts[0]),
         // A UFCS call, `n.Find()`, calls the function its member names.
         CallExpr { Target: MemberAccessExpr method } => ReturnTypeOf(_table.ResolveFunction(method.MemberName)),
         QualifiedIdentifierExpr qualified when qualified.Parts.Count >= 2 =>
@@ -1626,6 +1631,19 @@ internal sealed class DocumentSymbolWalker
     /// field's owner; an alias reaches the shape it names.</summary>
     private BoundType? FieldTypeOf(BoundType owner, string fieldName) =>
         _analysis.MemberTypeOf(owner, fieldName);
+
+    /// <summary>A construction's type as the binder types it, or null when a
+    /// local takes the qualifier's name.</summary>
+    private BoundType? ConstructionType(AstNode construction, string lead) =>
+        _locals.ContainsKey(lead)
+            ? null
+            : ExpressionTypes.ResolveBoundType(construction, NoNames, NoTypes, null, _analysis);
+
+    private static readonly IReadOnlyDictionary<string, string> NoNames =
+        new Dictionary<string, string>(StringComparer.Ordinal);
+
+    private static readonly IReadOnlyDictionary<string, TypeRef> NoTypes =
+        new Dictionary<string, TypeRef>(StringComparer.Ordinal);
 
     /// <summary>The type a name written in this module denotes.</summary>
     private BoundType? TypeNamed(string typeName, SourceLocation location) =>
