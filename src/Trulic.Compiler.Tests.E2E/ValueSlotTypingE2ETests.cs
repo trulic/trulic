@@ -647,6 +647,27 @@ public partial class ValueSlotTypingE2ETests
             at: (6, 10));
     }
 
+    /// <summary>The untargeted range checks read the host's width, so a
+    /// <c>proof</c> row, which is not lowered and whose whole numbers are
+    /// unbounded, is not refused: a <c>map</c> callback past <c>Integer</c>
+    /// there is quiet, while the same callback in the body is refused.</summary>
+    [Fact]
+    public void AnUntargetedCallbackPastIntegerInAProof_IsNotRefused()
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module Test.ProofRange
+            pure Count(xs: List<Integer>): Integer
+              verify "two" { ([1, 2]) == 2 }
+              proof "a wide callback has a length" forall (xs: List<Integer>) {
+                (xs) == xs.map(x => 9223372036854775808).length
+              }
+            {
+              return xs.length;
+            }
+            """)]).Diagnostics;
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.WholeNumberConstantOutsideSlotRange);
+    }
+
     /// <summary>A plain integer literal past an <c>Int32</c>, <c>Int64</c> or
     /// <c>Integer</c> slot is <c>TRULIC2054</c>'s (IntegerRangeAnalyzer), and
     /// the range rule above stays quiet on it, so the literal draws one

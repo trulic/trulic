@@ -752,6 +752,11 @@ public static class NumericNarrowingAnalyzer
     /// arithmetic at <c>int</c> (CS0220).</summary>
     private static void ReportIfInferredLetConstantOutsideRange(LetStatement let, Context ctx)
     {
+        // The width is the host's, so only the executable surface is
+        // refused: a `proof` or `conjecture` row is not lowered, and its
+        // whole numbers are unbounded (as ReportUntypedEmptyList declines).
+        if (ctx.Surface != Surface.Executable)
+            return;
         // A value that branches is each of its results, as CheckValue reads
         // it: the host spells the literal of the branch taken.
         foreach (var leaf in ResultFlow.Leaves(let.Value))
@@ -771,6 +776,8 @@ public static class NumericNarrowingAnalyzer
     /// emitter gives the element (<c>ExpressionEmitter.BinderElementOf</c>).</summary>
     private static void ReportIfUntargetedCallbackConstantOutsideRange(AstNode body, Context ctx)
     {
+        if (ctx.Surface != Surface.Executable)
+            return;
         var leaves = ResultFlow.Leaves(body).ToList();
         if (!leaves.All(leaf => WholeNumberConstants.Fold(leaf) is not null))
             return;
