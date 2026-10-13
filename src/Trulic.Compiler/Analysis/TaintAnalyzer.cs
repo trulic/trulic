@@ -606,7 +606,7 @@ public static class TaintAnalyzer
                 locals.Bind(let.Name,
                     InferExpressionTags(let.Value, func, ctx, locals),
                     InferDirectTags(let.Value, func, ctx, locals),
-                    ctx.Bind(let.TypeAnnotation));
+                    LetType(let, func, ctx, locals));
                 break;
 
             case ReturnStatement ret:
@@ -976,15 +976,26 @@ public static class TaintAnalyzer
                 return ResolveSubjectType(with.Base, func, ctx, locals);
 
             // A field projection has the accessed field's declared type,
-            // looked up through the object's declared type.
-            case MemberAccessExpr member when member.Object is IdentifierExpr obj &&
-                ResolveDeclaredType(obj.Name, func, ctx, locals) is { } objectType:
+            // looked up through the object's type, at any depth.
+            case MemberAccessExpr member when
+                ResolveSubjectType(member.Object, func, ctx, locals) is { } objectType:
                 return ctx.Analysis?.MemberTypeOf(objectType, member.MemberName);
 
             default:
                 return null;
         }
     }
+
+    /// <summary>
+    /// A <c>let</c>'s type: its annotation, or else the type of its value, so
+    /// a local bound to a call's result reads its fields in the module that
+    /// declares the result type.
+    /// </summary>
+    private static BoundType? LetType(
+        LetStatement let, FunctionDecl func, TaintContext ctx, LocalScope locals) =>
+        let.TypeAnnotation is not null
+            ? ctx.Bind(let.TypeAnnotation)
+            : ResolveSubjectType(let.Value, func, ctx, locals);
 
     /// <summary>
     /// Bind the variables a match pattern introduces into <paramref name="scope"/>,
@@ -1373,15 +1384,14 @@ public static class TaintAnalyzer
                 break;
 
             case MemberAccessExpr member:
-                // Accessing a field of an object with a known declared type
-                // (parameter or type-annotated let): the field's own tags plus
+                // Accessing a field of an object with a known type (a
+                // parameter, a let, a call or a field of one): the field's own tags plus
                 // the object's *direct* taint. The type's containment taint
                 // (tags on *other* fields) does not project onto this field —
                 // accessing an untagged field of a PII-carrying shape extracts
                 // clean data — but a tag applied to the object itself (a @PII
                 // parameter annotation) covers every projection of it.
-                if (member.Object is IdentifierExpr targetId &&
-                    ResolveDeclaredType(targetId.Name, func, ctx, locals) is { } objectType &&
+                if (ResolveSubjectType(member.Object, func, ctx, locals) is { } objectType &&
                     ctx.GetFieldTags(objectType) is { } fieldTags)
                 {
                     // Field tags are pre-filtered to propagating ones (judged
@@ -1391,7 +1401,7 @@ public static class TaintAnalyzer
                     // Direct taint, computed exactly from declarations — never
                     // by subtracting containment, which would erase a direct
                     // tag that shares its name with a field tag.
-                    tags.UnionWith(InferDirectTags(targetId, func, ctx, locals));
+                    tags.UnionWith(InferDirectTags(member.Object, func, ctx, locals));
                 }
                 else
                 {
@@ -1759,7 +1769,7 @@ public static class TaintAnalyzer
                     locals.Bind(let.Name,
                         InferExpressionTags(let.Value, func, ctx, locals),
                         InferDirectTags(let.Value, func, ctx, locals),
-                        ctx.Bind(let.TypeAnnotation));
+                        LetType(let, func, ctx, locals));
                     break;
 
                 case ReturnStatement ret:

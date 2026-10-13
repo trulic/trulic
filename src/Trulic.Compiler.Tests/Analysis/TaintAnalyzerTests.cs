@@ -506,7 +506,7 @@ public class TaintAnalyzerTests
     }
 
     [Fact]
-    public void UnannotatedLet_FieldAccess_StaysConservative()
+    public void UnannotatedLet_UntaggedFieldAccess_IsClean()
     {
         var diags = AnalyzeModule("""
             module Test.Taint
@@ -527,9 +527,9 @@ public class TaintAnalyzerTests
               return u.Id;
             }
             """);
-        // Without a type annotation the local's type is unknown — member access
-        // falls back to the full containment taint (over-taints, never under-taints).
-        Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+        // A let without an annotation takes its value's type, so it gets the
+        // precise lookup an annotated let gets: the untagged Id stays clean.
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
     }
 
     [Fact]
@@ -3490,6 +3490,23 @@ public class TaintAnalyzerTests
           return Mark.Spot("here");
         }
 
+        /// A sleeve that holds a card; its own field is untagged.
+        shape Sleeve {
+          Inner: Card
+        }
+
+        /// Lends one; the value is declared public, its card field is not.
+        pure Lend(n: Integer): @Public Card
+        {
+          return Card { Number: "4242", Label: "visa" };
+        }
+
+        /// Holds one; the value is declared public, the nested card field is not.
+        pure Hold(n: Integer): @Public Sleeve
+        {
+          return Sleeve { Inner: Card { Number: "4242", Label: "visa" } };
+        }
+
         /// A card under another name.
         type Wallet: Card
 
@@ -3509,7 +3526,7 @@ public class TaintAnalyzerTests
         var wallet = $$"""
             module Test.Wallet
 
-            import Test.Cards as C { Find, Draw, Place, Pick }
+            import Test.Cards as C { Find, Draw, Place, Pick, Lend, Hold }
 
             tag Secret propagates
             tag Public
@@ -3576,4 +3593,15 @@ public class TaintAnalyzerTests
     [Fact]
     public void AFieldThroughAnAliasOfAnUnimportedShape_TakesItsDeclaredFieldTag() =>
         Assert.Single(Leaks("return match Pick(n) {\n    Absent => \"none\"\n    w => w.Number\n  };", "@PII"));
+
+    // A local bound to a call's result without an annotation takes the
+    // callee's result type, so a field of it, also a nested one, keeps the
+    // tag its declaring module puts on the field. The callee's value is
+    // declared @Public, so the field tag is the only source of @PII here.
+    [Theory]
+    [InlineData("let c = Lend(n);\n  return c.Number;")]
+    [InlineData("let s = Hold(n);\n  return s.Inner.Number;")]
+    [InlineData("return Hold(n).Inner.Number;")]
+    public void AFieldOfAnUnannotatedLocal_TakesItsDeclaredFieldTag(string body) =>
+        Assert.Single(Leaks(body, "@PII"));
 }
