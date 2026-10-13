@@ -1091,6 +1091,13 @@ public class SymbolGraphTests
         {
           return Fig.Circle(Holder { Name: "a" });
         }
+
+        type Purse: Card
+
+        pure Pick(n: Integer): Purse
+        {
+          return Card { Label: "visa", Owner: Holder { Name: "a" } };
+        }
         """;
 
     /// <summary>
@@ -1110,13 +1117,15 @@ public class SymbolGraphTests
     [InlineData("return match Draw(n) {\n    Cards.Fig.Circle(h) => h.Name\n  };", "Holder", "Name")]
     [InlineData("return match Draw(n) {\n    Circle { Of: h } => h.Name\n  };", "Holder", "Name")]
     [InlineData("return match Find(n) {\n    Absent => \"none\"\n    c => c.Owner.Name\n  };", "Holder", "Name")]
+    [InlineData("let d = Pick(n);\n  return d.Label;", "Card", "Label")]
+    [InlineData("let d = Pick(n);\n  return d.Owner.Name;", "Holder", "Name")]
     public void References_ALocalTypedFromAnUnimportedModule_ReachTheDeclaringModulesField(
         string body, string type, string field)
     {
         var app = $$"""
             module Refs.Wallet
 
-            import Refs.Cards { Find, Make, Draw }
+            import Refs.Cards { Find, Make, Draw, Pick }
 
             shape Holder {
               Name: String

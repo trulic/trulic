@@ -72,10 +72,6 @@ public sealed class SymbolGraph
             .ToList();
         var modules = documents.Select(document => document.Module!).ToList();
         var moduleLookup = UfcsRewriter.BuildModuleLookup(modules);
-        var tables = new Dictionary<string, SymbolTable>(StringComparer.Ordinal);
-        foreach (var document in documents)
-            if (workspace.GetSymbolTable(document.Uri) is { } documentTable)
-                tables.TryAdd(document.Module!.Name, documentTable);
         var calleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
 
         foreach (var document in documents)
@@ -99,8 +95,7 @@ public sealed class SymbolGraph
                 ForeignVariantPatternAnalyzer.SubjectUnions(module, table, modules, analysis),
                 moduleLookup,
                 bareVariantValues,
-                handlingForms,
-                tables);
+                handlingForms);
             walker.Walk(definitions, references);
         }
 
@@ -177,8 +172,11 @@ internal sealed class DocumentSymbolWalker
     private bool _inWith;
     private bool _inPattern;
 
-    // Local scope of the function / check being walked: name -> type name (or null when unknown)
-    private readonly Dictionary<string, string?> _locals = new();
+    // Local scope of the function / check being walked: name -> type (or null
+    // when unknown). The type is the binder's: it keeps the module that declares
+    // it, so a local typed from a module this one does not import reads its
+    // fields there.
+    private readonly Dictionary<string, BoundType?> _locals = new();
     private string _containerFunction = "";
 
     // While walking an `is { … }` predicate item, bare member references resolve
@@ -190,10 +188,6 @@ internal sealed class DocumentSymbolWalker
     // The handling forms of the module, by the location of their match.
     private readonly IReadOnlyDictionary<SourceLocation, RejectionHandling>? _handlingForms;
 
-    // Every document's table, by module name: a type name another module
-    // wrote is read there (ResolveTypeName, Qualify).
-    private readonly IReadOnlyDictionary<string, SymbolTable>? _tables;
-
     public DocumentSymbolWalker(
         string uri,
         ModuleDecl module,
@@ -203,11 +197,9 @@ internal sealed class DocumentSymbolWalker
         IReadOnlyDictionary<AstNode, VariantDomain> subjectUnions,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
         IReadOnlyDictionary<SourceLocation, BareVariantValue> bareVariantValues,
-        IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms = null,
-        IReadOnlyDictionary<string, SymbolTable>? tables = null)
+        IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms = null)
     {
         _handlingForms = handlingForms;
-        _tables = tables;
         _uri = uri;
         _module = module;
         _table = table;
@@ -297,7 +289,7 @@ internal sealed class DocumentSymbolWalker
             WalkTypeRef(alias.RejectsType);
 
         // `value` is the implicit subject of type alias checks
-        WithLocals(alias.Name, new Dictionary<string, string?> { ["value"] = alias.BaseType.Name }, () =>
+        WithLocals(alias.Name, new Dictionary<string, BoundType?> { ["value"] = _analysis.BindType(alias.BaseType) }, () =>
         {
             foreach (var check in alias.Checks)
                 WalkCheck(check);
@@ -414,11 +406,11 @@ internal sealed class DocumentSymbolWalker
     {
         AddDefinition(SymbolKind.Function, "", function.Name, function, function.Location);
 
-        var locals = new Dictionary<string, string?>();
+        var locals = new Dictionary<string, BoundType?>();
         foreach (var param in function.Params)
         {
             AddDefinition(SymbolKind.Local, function.Name, param.Name, param, param.Location);
-            locals[param.Name] = param.Type.Name;
+            locals[param.Name] = _analysis.BindType(param.Type);
             WalkTypeRef(param.Type);
             WalkTags(param.Tags);
         }
@@ -466,7 +458,7 @@ internal sealed class DocumentSymbolWalker
         WithLocals(projection.Name, [], () => WalkBlock(projection.InitBlock));
 
         // `state` inside handlers is the projection's shape (same name by convention)
-        WithLocals(projection.Name, new Dictionary<string, string?> { ["state"] = projection.Name }, () =>
+        WithLocals(projection.Name, new Dictionary<string, BoundType?> { ["state"] = TypeNamed(projection.Name, projection.Location) }, () =>
         {
             foreach (var handler in projection.Handlers)
             {
@@ -479,7 +471,7 @@ internal sealed class DocumentSymbolWalker
                 // The handler's event binding is a renameable local
                 AddDefinition(SymbolKind.Local, projection.Name, handler.BindingName, handler, handler.Location);
 
-                WithLocals(_containerFunction, new Dictionary<string, string?> { [handler.BindingName] = null }, () =>
+                WithLocals(_containerFunction, new Dictionary<string, BoundType?> { [handler.BindingName] = null }, () =>
                     WalkBlock(handler.Body));
             }
 
@@ -508,10 +500,10 @@ internal sealed class DocumentSymbolWalker
 
         foreach (var entry in transitions.Entries)
         {
-            var locals = new Dictionary<string, string?>(entityLocals);
+            var locals = new Dictionary<string, BoundType?>(entityLocals);
             foreach (var param in entry.Params)
             {
-                locals[param.Name] = param.Type.Name;
+                locals[param.Name] = _analysis.BindType(param.Type);
                 WalkTypeRef(param.Type);
             }
 
@@ -592,10 +584,10 @@ internal sealed class DocumentSymbolWalker
     {
         WalkFulfills(fulfills, location);
 
-        var locals = new Dictionary<string, string?>();
+        var locals = new Dictionary<string, BoundType?>();
         foreach (var binding in bindings)
         {
-            locals[binding.Name] = binding.Type?.Name;
+            locals[binding.Name] = binding.Type is null ? null : _analysis.BindType(binding.Type);
             if (binding.Type is not null)
                 WalkTypeRef(binding.Type);
         }
@@ -841,7 +833,7 @@ internal sealed class DocumentSymbolWalker
             case LambdaExpr lambda:
                 // The lambda parameter is a renameable local scoped to the body
                 AddDefinition(SymbolKind.Local, "", lambda.Parameter, lambda, lambda.Location);
-                WithLocals(_containerFunction, new Dictionary<string, string?> { [lambda.Parameter] = null }, () =>
+                WithLocals(_containerFunction, new Dictionary<string, BoundType?> { [lambda.Parameter] = null }, () =>
                     WalkExpr(lambda.Body));
                 break;
 
@@ -1148,10 +1140,10 @@ internal sealed class DocumentSymbolWalker
 
                             // Indexed segments (Items[0]) step into the collection's
                             // element type, not the collection type itself
-                            var fieldType = FieldTypeRefOf(currentType, segment.FieldName);
+                            var fieldType = FieldTypeOf(currentType, segment.FieldName);
                             currentType = segment.Index is not null
-                                ? (fieldType?.TypeArgs.Count > 0 ? fieldType.TypeArgs[0].Name : null)
-                                : fieldType?.Name;
+                                ? (fieldType?.TypeArguments.Count > 0 ? fieldType.TypeArguments[0] : null)
+                                : fieldType;
                         }
                         if (segment.Index is not null)
                         {
@@ -1338,10 +1330,10 @@ internal sealed class DocumentSymbolWalker
             ? new SymbolKey(SymbolKind.Variant, module, errors.Name, name)
             : null;
 
-    private Dictionary<string, string?> CollectPatternLocals(
-        AstNode pattern, string? subjectTypeName, RejectionHandling? handling = null)
+    private Dictionary<string, BoundType?> CollectPatternLocals(
+        AstNode pattern, BoundType? subjectType, RejectionHandling? handling = null)
     {
-        var locals = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var locals = new Dictionary<string, BoundType?>(StringComparer.Ordinal);
 
         foreach (var binding in ExpressionTypes.ArmBindingIdentifiers(pattern, handling))
         {
@@ -1352,16 +1344,14 @@ internal sealed class DocumentSymbolWalker
         {
             if (RejectionSites.ValueBinding(handling, pattern) is { } value)
             {
-                locals[value.Name] = subjectTypeName ?? handling.Success.Name;
+                locals[value.Name] = subjectType ?? _analysis.BindType(handling.Success);
                 return locals;
             }
             // A kind's payload, in every spelling (`Bad(x)`, `Fault.Bad(x)`,
             // `Bad { Item: x }`), takes its field's type in the error union,
             // as the analysis types it, read in the module that declares it.
             foreach (var (name, type) in ExpressionTypes.KindPayloadBindings(pattern, handling, _analysis))
-                locals[name] = type is null
-                    ? null
-                    : handling.ErrorsModule is { } errorsModule ? Qualify(type.Name, errorsModule) : type.Name;
+                locals[name] = type is null ? null : _analysis.BindType(type);
             return locals;
         }
 
@@ -1372,8 +1362,7 @@ internal sealed class DocumentSymbolWalker
             // `Status.Closed(reason)`, `Closed { Reason: reason }`), binds the
             // payload field's type in the subject's union. A qualifier that
             // names another union is refused by analysis (TRULIC2098).
-            var variantFields = VariantFieldsOf(subjectTypeName, variantName);
-            var declaring = subjectTypeName is null ? null : ResolveTypeName(subjectTypeName, includeErrorTypes: true)?.ModuleName;
+            var variantFields = VariantFieldsOf(subjectType, variantName);
             foreach (var position in ExpressionTypes.ArmBindingPositions(pattern))
             {
                 if (position.Name == "_")
@@ -1384,9 +1373,7 @@ internal sealed class DocumentSymbolWalker
                         : position.Positional >= 0 && position.Positional < variantFields.Count
                             ? variantFields[position.Positional]
                             : null;
-                locals[position.Name] = field is null
-                    ? null
-                    : declaring is null ? field.Type.Name : Qualify(field.Type.Name, declaring);
+                locals[position.Name] = field is null ? null : _analysis.BindType(field.Type);
             }
         }
 
@@ -1502,17 +1489,31 @@ internal sealed class DocumentSymbolWalker
     /// field of the previous segment's type.
     /// </summary>
     private void WalkFieldPath(
-        IReadOnlyList<string> path, string containerTypeName, SourceLocation from, UsageKind usage)
+        IReadOnlyList<string> path, string containerTypeName, SourceLocation from, UsageKind usage) =>
+        WalkFieldPath(path, TypeNamed(containerTypeName, from), from, usage,
+            path.Count > 0 ? FieldKeyOf(containerTypeName, path[0]) : null);
+
+    /// <summary>
+    /// Walks a dotted field path from a bound type. A tag's argument path
+    /// starts at a field of the tag, which is not a type: its key comes as
+    /// <paramref name="firstKey"/>.
+    /// </summary>
+    private void WalkFieldPath(
+        IReadOnlyList<string> path, BoundType? containerType, SourceLocation from, UsageKind usage,
+        SymbolKey? firstKey = null)
     {
-        var currentType = (string?)containerTypeName;
+        var currentType = containerType;
         var searchFrom = from;
 
-        foreach (var segment in path)
+        for (var i = 0; i < path.Count; i++)
         {
-            if (currentType is null)
+            var segment = path[i];
+            var key = i == 0 && firstKey is not null
+                ? firstKey
+                : currentType is not null ? FieldKeyOf(currentType, segment) : null;
+            if (currentType is null && key is null)
                 break;
 
-            var key = FieldKeyOf(currentType, segment);
             var span = FindNameSpan(searchFrom, segment);
             if (span is null)
                 break;
@@ -1522,7 +1523,7 @@ internal sealed class DocumentSymbolWalker
             if (key is not null)
                 _references.Add(new SymbolReference(key, span, Effective(usage)));
 
-            currentType = FieldTypeOf(currentType, segment);
+            currentType = currentType is not null ? FieldTypeOf(currentType, segment) : null;
         }
     }
 
@@ -1552,7 +1553,9 @@ internal sealed class DocumentSymbolWalker
                     WalkTypeRef(let.TypeAnnotation);
                 WalkExpr(let.Value);
                 // The binding is visible to subsequent statements; record its type
-                _locals[let.Name] = let.TypeAnnotation?.Name ?? InferType(let.Value);
+                _locals[let.Name] = let.TypeAnnotation is not null
+                    ? _analysis.BindType(let.TypeAnnotation)
+                    : InferType(let.Value);
                 break;
 
             case ReturnStatement ret:
@@ -1592,14 +1595,14 @@ internal sealed class DocumentSymbolWalker
     // Type inference (limited, local)
     // -------------------------------------------------------------------------
 
-    private string? InferType(AstNode? expr) => expr switch
+    private BoundType? InferType(AstNode? expr) => expr switch
     {
         IdentifierExpr id => _locals.TryGetValue(id.Name, out var type) ? type : null,
-        MemberAccessExpr member => FieldTypeOf(InferType(member.Object), member.MemberName),
-        ConstructExpr construct => construct.Type?.Name,
+        MemberAccessExpr member => InferType(member.Object) is { } owner ? FieldTypeOf(owner, member.MemberName) : null,
+        // Null-conditional: a construction mid-edit may lack its type
+        ConstructExpr construct => construct.Type is { } constructed ? _analysis.ConstructType(constructed) : null,
         WithExpr with => InferType(with.Base),
-        // A call's result, read in the module that declares the callee.
-        // Null-conditional: a malformed function mid-edit may lack a return type
+        // A call's result, bound in the module that declares the callee.
         CallExpr { Target: IdentifierExpr fn } => ReturnTypeOf(_table.ResolveFunction(fn.Name)),
         CallExpr { Target: QualifiedIdentifierExpr fn } => ReturnTypeOf(_table.ResolveFunction(string.Join(".", fn.Parts))),
         // A UFCS call, `n.Find()`, calls the function its member names.
@@ -1608,69 +1611,33 @@ internal sealed class DocumentSymbolWalker
             // Type.Example has the type itself as its type
             _table.ResolveType(qualified.Parts[0]) is not null &&
             ExampleKeyOf(qualified.Parts[0], qualified.Parts[1]) is not null
-                ? qualified.Parts[0]
+                ? TypeNamed(qualified.Parts[0], qualified.Location)
                 : null,
         _ => null,
     };
 
-    private string? ReturnTypeOf(SymbolEntry? function) =>
-        function?.Declaration is FunctionDecl { ReturnType.Name: { } returned }
-            ? Qualify(returned, function.ModuleName)
+    // Null-conditional: a malformed function mid-edit may lack a return type
+    private BoundType? ReturnTypeOf(SymbolEntry? function) =>
+        function?.Declaration is FunctionDecl { ReturnType: { } returned }
+            ? _analysis.BindType(returned)
             : null;
 
-    private string? FieldTypeOf(string? typeName, string fieldName) =>
-        FieldTypeRefOf(typeName, fieldName)?.Name;
+    /// <summary>A field's type, bound in the module that declares the
+    /// field's owner; an alias reaches the shape it names.</summary>
+    private BoundType? FieldTypeOf(BoundType owner, string fieldName) =>
+        _analysis.MemberTypeOf(owner, fieldName);
 
-    /// <summary>A field's declared type, its names as this module reads
-    /// them (<see cref="Qualify"/>).</summary>
-    private TypeRef? FieldTypeRefOf(string? typeName, string fieldName)
-    {
-        if (typeName is null)
-            return null;
+    /// <summary>The type a name written in this module denotes.</summary>
+    private BoundType? TypeNamed(string typeName, SourceLocation location) =>
+        _analysis.ConstructType(TypeRef.Simple(typeName, location));
 
-        var entry = ResolveTypeName(typeName, includeErrorTypes: true);
-        var field = entry?.Declaration switch
-        {
-            ShapeDecl shape => shape.Fields.FirstOrDefault(f => f.Name == fieldName)?.Type,
-            EntityDecl entity => entity.Fields.FirstOrDefault(f => f.Name == fieldName)?.Type,
-            TraitDecl trait => trait.Fields.FirstOrDefault(f => f.Name == fieldName)?.Type,
-            // Null-conditional: an alias mid-edit may lack a base type
-            TypeAliasDecl alias => alias.BaseType?.Name is { } baseName
-                ? FieldTypeRefOf(Qualify(baseName, entry.ModuleName), fieldName)
-                : null,
-            _ => null,
-        };
-        return field is null || entry!.Declaration is TypeAliasDecl ? field : QualifyRef(field, entry.ModuleName);
-    }
-
-    private TypeRef QualifyRef(TypeRef type, string writtenIn) =>
-        type with
-        {
-            Name = Qualify(type.Name, writtenIn),
-            TypeArgs = type.TypeArgs.Select(arg => QualifyRef(arg, writtenIn)).ToList(),
-        };
-
-    /// <summary>
-    /// The declaration a type name denotes here: through this module's table,
-    /// or, for a name <see cref="Qualify"/> wrote, in the module that declares
-    /// it (<see cref="ForeignTypeNames"/>). A local typed from a module this
-    /// one does not import (a call's result, a handling form's success value,
-    /// a payload or field of either) reads its fields there, never through a
-    /// same-named type of this module.
-    /// </summary>
-    private SymbolEntry? ResolveTypeName(string typeName, bool includeErrorTypes = false) =>
-        ForeignTypeNames.Resolve(typeName, _table, _tables, includeErrorTypes);
-
-    /// <summary>The name, as this module reads it, of a type written as
-    /// <paramref name="typeName"/> in <paramref name="writtenIn"/>.</summary>
-    private string Qualify(string typeName, string writtenIn) =>
-        ForeignTypeNames.Qualify(typeName, writtenIn, _module.Name, _tables);
+    private VariantDomains.InjectionScope? _injectionScope;
 
     private HashSet<string> SubjectFieldNames(string? typeName)
     {
         if (typeName is null)
             return new HashSet<string>(StringComparer.Ordinal);
-        var fields = ResolveTypeName(typeName, includeErrorTypes: true)?.Declaration switch
+        var fields = _table.ResolveType(typeName, includeErrorTypes: true)?.Declaration switch
         {
             ShapeDecl shape => shape.Fields,
             EntityDecl entity => entity.Fields,
@@ -1683,21 +1650,13 @@ internal sealed class DocumentSymbolWalker
             : new HashSet<string>(fields.Select(field => field.Name), StringComparer.Ordinal);
     }
 
-    private IReadOnlyList<FieldDecl>? VariantFieldsOf(string? unionName, string variantName)
-    {
-        if (unionName is null)
-            return null;
-
-        var entry = ResolveTypeName(unionName, includeErrorTypes: true);
-        var variants = entry?.Declaration switch
-        {
-            UnionDecl union => union.Variants,
-            EnumDecl en => en.Variants,
-            ErrorDecl error => error.Variants,
-            _ => null,
-        };
-        return variants?.FirstOrDefault(v => v.Name == variantName)?.Fields;
-    }
+    /// <summary>A variant's payload fields in the union a bound type
+    /// reaches, read in the module that declares it.</summary>
+    private IReadOnlyList<FieldDecl>? VariantFieldsOf(BoundType? union, string variantName) =>
+        union is null
+            ? null
+            : _analysis.VariantDomainOf(union, _injectionScope ??= _analysis.VariantInjectionScope())
+                ?.PayloadOf(variantName);
 
     // -------------------------------------------------------------------------
     // Key construction and resolution
@@ -1763,9 +1722,45 @@ internal sealed class DocumentSymbolWalker
         return new SymbolKey(SymbolKind.Example, entry!.ModuleName, entry.Name, exampleName);
     }
 
+    /// <summary>The field a bound type declares, keyed in the module that
+    /// declares it; an alias reaches the shape it names.</summary>
+    private SymbolKey? FieldKeyOf(BoundType type, string fieldName)
+    {
+        if (_analysis.ResolvedDeclarationOf(type) is not { } declared)
+            return null;
+        var (name, fields) = declared.Declaration switch
+        {
+            ShapeDecl shape => (shape.Name, shape.Fields),
+            EntityDecl entity => (entity.Name, entity.Fields),
+            TraitDecl trait => (trait.Name, trait.Fields),
+            _ => (null, null),
+        };
+        return name is null || fields!.All(f => f.Name != fieldName)
+            ? null
+            : new SymbolKey(SymbolKind.Field, declared.Module.Name, name, fieldName);
+    }
+
+    /// <summary>The variant of the union a bound type reaches, keyed in the
+    /// module that declares it.</summary>
+    private SymbolKey? VariantKeyOf(BoundType type, string variantName)
+    {
+        if (_analysis.ResolvedDeclarationOf(type) is not { } declared)
+            return null;
+        var (name, variants) = declared.Declaration switch
+        {
+            UnionDecl union => (union.Name, union.Variants),
+            EnumDecl en => (en.Name, en.Variants),
+            ErrorDecl error => (error.Name, error.Variants),
+            _ => (null, null),
+        };
+        return name is null || variants!.All(v => v.Name != variantName)
+            ? null
+            : new SymbolKey(SymbolKind.Variant, declared.Module.Name, name, variantName);
+    }
+
     private SymbolKey? FieldKeyOf(string typeName, string fieldName)
     {
-        var entry = ResolveTypeName(typeName, includeErrorTypes: true);
+        var entry = _table.ResolveType(typeName, includeErrorTypes: true);
         var fields = entry?.Declaration switch
         {
             ShapeDecl shape => shape.Fields,
@@ -1854,10 +1849,10 @@ internal sealed class DocumentSymbolWalker
         return natural;
     }
 
-    private void WithLocals(string containerFunction, Dictionary<string, string?> locals, Action walk)
+    private void WithLocals(string containerFunction, Dictionary<string, BoundType?> locals, Action walk)
     {
         var savedFunction = _containerFunction;
-        var savedLocals = new Dictionary<string, string?>(_locals);
+        var savedLocals = new Dictionary<string, BoundType?>(_locals);
 
         _containerFunction = containerFunction;
         foreach (var (name, type) in locals)
@@ -1871,11 +1866,11 @@ internal sealed class DocumentSymbolWalker
             _locals[name] = type;
     }
 
-    private static Dictionary<string, string?> FieldsAsLocals(IReadOnlyList<FieldDecl> fields)
+    private Dictionary<string, BoundType?> FieldsAsLocals(IReadOnlyList<FieldDecl> fields)
     {
-        var locals = new Dictionary<string, string?>();
+        var locals = new Dictionary<string, BoundType?>();
         foreach (var field in fields)
-            locals[field.Name] = field.Type.Name;
+            locals[field.Name] = _analysis.BindType(field.Type);
         return locals;
     }
 

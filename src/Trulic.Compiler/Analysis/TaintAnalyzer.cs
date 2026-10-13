@@ -48,9 +48,8 @@ public static class TaintAnalyzer
         if (allModules is null) throw new ArgumentNullException(nameof(allModules));
 
         var diagnostics = new List<Diagnostic>();
-        var ctx = new TaintContext(module, symbols, allModuleTables);
-        var analysis = ModuleAnalysis.Build(module, allModules);
-        ctx.Analysis = analysis;
+        var ctx = new TaintContext(module, symbols, allModuleTables, allModules);
+        var analysis = ctx.Analysis!;
         foreach (var root in CodeRootEnumerator.Enumerate(module)
                      .Where(root => root.Kind == CodeRootKind.FunctionBody))
         foreach (var site in BoundSites.Collect(root, analysis, node => node is WithExpr))
@@ -158,9 +157,23 @@ public static class TaintAnalyzer
     {
         public Dictionary<(SourceLocation, SourceLocation?), (string ModuleName, string Name)> UpdateTargets { get; } = new();
 
-        /// <summary>The module's analysis, through which a handling form's
-        /// error union is read in the module that declares it.</summary>
-        public ModuleAnalysis? Analysis { get; set; }
+        /// <summary>
+        /// The module's analysis. A local's type is the binder's
+        /// <see cref="BoundType"/>, which keeps the module that declares it, so
+        /// a call's result, a handling form's success value and a field or
+        /// payload of either read their fields there, never through a
+        /// same-named type of this module. Built on first use for the module of
+        /// a callee whose body inference reads.
+        /// </summary>
+        public ModuleAnalysis? Analysis =>
+            _analysis ??= _allModules.FirstOrDefault(candidate =>
+                    string.Equals(candidate.Name, _moduleName, StringComparison.Ordinal)) is { } module
+                ? ModuleAnalysis.Build(module, _allModules)
+                : null;
+        private ModuleAnalysis? _analysis;
+        private readonly IReadOnlyList<ModuleDecl> _allModules;
+        private VariantDomains.InjectionScope? _injectionScope;
+        private readonly Dictionary<BoundTypeIdentity, Dictionary<string, HashSet<string>>> _boundFieldTagsCache = new();
         private readonly SymbolTable _symbols;
         private readonly string _moduleName;
         private readonly Dictionary<string, TagDecl> _tagDecls = new();
@@ -180,9 +193,12 @@ public static class TaintAnalyzer
 
         public TaintContext(
             ModuleDecl module, SymbolTable symbols,
-            IReadOnlyDictionary<string, SymbolTable>? allModuleTables)
+            IReadOnlyDictionary<string, SymbolTable>? allModuleTables,
+            IReadOnlyList<ModuleDecl> allModules)
         {
             _symbols = symbols;
+            _allModules = allModules;
+            _analysis = ModuleAnalysis.Build(module, allModules);
             _moduleName = module.Name;
             _allTables = allModuleTables;
             _moduleContexts = new Dictionary<string, TaintContext> { [module.Name] = this };
@@ -227,6 +243,7 @@ public static class TaintAnalyzer
             _symbols = symbols;
             _moduleName = moduleName;
             _allTables = sessionRoot._allTables;
+            _allModules = sessionRoot._allModules;
             _moduleContexts = sessionRoot._moduleContexts;
             OutputTagsCache = sessionRoot.OutputTagsCache;
             InProgress = sessionRoot.InProgress;
@@ -256,31 +273,22 @@ public static class TaintAnalyzer
 
         public SymbolTable Symbols => _symbols;
 
-        /// <summary>
-        /// The declaration a type name denotes here: through this module's
-        /// table, or, for a name <see cref="Qualify"/> wrote, in the module
-        /// that declares it (<see cref="ForeignTypeNames"/>). A local typed
-        /// from a module this one does not import (a call's result, a
-        /// handling form's success value, a field of either) reads its fields
-        /// there, never through a same-named type of this module.
-        /// </summary>
+        /// <summary>The declaration a type name written in this module
+        /// denotes, through this module's table.</summary>
         public SymbolEntry? ResolveTypeName(string typeName, bool includeErrorTypes = false) =>
-            ForeignTypeNames.Resolve(typeName, _symbols, _allTables, includeErrorTypes);
+            _symbols.ResolveType(typeName, includeErrorTypes);
 
-        /// <summary>
-        /// The name, as this module reads it, of a type written as
-        /// <paramref name="typeName"/> in <paramref name="writtenIn"/>
-        /// (<see cref="ForeignTypeNames.Qualify"/>).
-        /// </summary>
-        public string Qualify(string typeName, string writtenIn) =>
-            ForeignTypeNames.Qualify(typeName, writtenIn, _moduleName, _allTables);
+        /// <summary>The binder's type for a written type, bound in the module
+        /// that wrote it.</summary>
+        public BoundType? Bind(TypeRef? type) =>
+            type is null ? null : Analysis?.BindType(type);
 
-        /// <summary>The module a type name denotes a declaration of, or this
-        /// module when it denotes none.</summary>
-        public string DeclaringModuleOf(string typeName, bool includeErrorTypes = false) =>
-            ResolveTypeName(typeName, includeErrorTypes) is { Declaration: not BuiltInMarker } entry
-                ? entry.ModuleName
-                : _moduleName;
+        /// <summary>The variant domain a bound type reaches, read in the module
+        /// that declares it; an alias reaches its base.</summary>
+        public VariantDomain? VariantDomainOf(BoundType type) =>
+            Analysis is { } analysis
+                ? analysis.VariantDomainOf(type, _injectionScope ??= analysis.VariantInjectionScope())
+                : null;
 
         public bool IsPropagating(string tagName) =>
             _tagDecls.TryGetValue(tagName, out var decl) && decl.Propagates;
@@ -302,7 +310,31 @@ public static class TaintAnalyzer
                 return cached.Count > 0 ? cached : null;
 
             var resolved = ResolveTypeName(typeName);
-            var rawFieldTags = resolved?.Declaration switch
+            var fieldTags = PropagatingFieldTags(resolved?.Declaration, resolved?.ModuleName);
+            _fieldTagsCache[typeName] = fieldTags;
+            return fieldTags.Count > 0 ? fieldTags : null;
+        }
+
+        /// <summary>
+        /// The propagating tagged fields of a bound type, read in the module
+        /// that declares it, or null when it has none. An alias reaches the
+        /// shape or entity it names.
+        /// </summary>
+        public Dictionary<string, HashSet<string>>? GetFieldTags(BoundType type)
+        {
+            if (_boundFieldTagsCache.TryGetValue(type.Identity, out var cached))
+                return cached.Count > 0 ? cached : null;
+
+            var declaration = Analysis?.ResolvedDeclarationOf(type);
+            var fieldTags = PropagatingFieldTags(declaration?.Declaration, declaration?.Module.Name);
+            _boundFieldTagsCache[type.Identity] = fieldTags;
+            return fieldTags.Count > 0 ? fieldTags : null;
+        }
+
+        private Dictionary<string, HashSet<string>> PropagatingFieldTags(
+            AstNode? declaration, string? declaringModule)
+        {
+            var rawFieldTags = declaration switch
             {
                 ShapeDecl shape => CollectFieldTags(shape.Fields),
                 EntityDecl entity => CollectFieldTags(entity.Fields),
@@ -310,7 +342,7 @@ public static class TaintAnalyzer
             };
 
             // Filter to propagating tags, judged where the type is defined.
-            var definingCtx = resolved is not null ? ContextForModule(resolved.ModuleName) : this;
+            var definingCtx = declaringModule is not null ? ContextForModule(declaringModule) : this;
             var fieldTags = new Dictionary<string, HashSet<string>>();
             foreach (var pair in rawFieldTags)
             {
@@ -321,9 +353,7 @@ public static class TaintAnalyzer
                 if (propagating.Count > 0)
                     fieldTags[pair.Key] = propagating;
             }
-
-            _fieldTagsCache[typeName] = fieldTags;
-            return fieldTags.Count > 0 ? fieldTags : null;
+            return fieldTags;
         }
 
         /// <summary>
@@ -576,7 +606,7 @@ public static class TaintAnalyzer
                 locals.Bind(let.Name,
                     InferExpressionTags(let.Value, func, ctx, locals),
                     InferDirectTags(let.Value, func, ctx, locals),
-                    let.TypeAnnotation?.Name);
+                    ctx.Bind(let.TypeAnnotation));
                 break;
 
             case ReturnStatement ret:
@@ -796,7 +826,7 @@ public static class TaintAnalyzer
     private readonly record struct MatchSubject(
         HashSet<string> Tags,
         HashSet<string> DirectTags,
-        string? TypeName,
+        BoundType? Type,
         RejectionHandling? Handling = null,
         HashSet<string>? RejectionTags = null);
 
@@ -810,7 +840,7 @@ public static class TaintAnalyzer
         var handling = RejectionSites.HandlingOf(match);
         return new(InferExpressionTags(match.Subject, func, ctx, locals),
             InferDirectTags(match.Subject, func, ctx, locals),
-            ResolveSubjectTypeName(match.Subject, func, ctx, locals),
+            ResolveSubjectType(match.Subject, func, ctx, locals),
             handling,
             handling is null ? null : InferRejectionTags(match.Subject, func, ctx, locals));
     }
@@ -860,14 +890,14 @@ public static class TaintAnalyzer
                 scope.Bind(value.Name,
                     new HashSet<string>(subject.Tags),
                     new HashSet<string>(subject.DirectTags),
-                    subject.TypeName ?? handling.Success.Name);
+                    subject.Type ?? ctx.Bind(handling.Success));
             else if (arm.Pattern is not IdentifierExpr)
                 BindVariantPattern(
-                    arm.Pattern, subject.RejectionTags ?? new HashSet<string>(), handling.Errors.Name, ctx, scope,
+                    arm.Pattern, subject.RejectionTags ?? new HashSet<string>(), ctx.Bind(handling.Errors), ctx, scope,
                     ctx.Analysis?.ErrorDomainOf(handling));
             return scope;
         }
-        BindTopPattern(arm.Pattern, subject.Tags, subject.DirectTags, subject.TypeName, ctx, scope);
+        BindTopPattern(arm.Pattern, subject.Tags, subject.DirectTags, subject.Type, ctx, scope);
         return scope;
     }
 
@@ -881,7 +911,7 @@ public static class TaintAnalyzer
             .Select(column => new MatchSubject(
                 InferExpressionTags(column, func, ctx, locals),
                 InferDirectTags(column, func, ctx, locals),
-                ResolveSubjectTypeName(column, func, ctx, locals)))
+                ResolveSubjectType(column, func, ctx, locals)))
             .ToList();
 
     /// <summary>
@@ -897,7 +927,7 @@ public static class TaintAnalyzer
     {
         var scope = new LocalScope(locals);
         for (var i = 0; i < row.Patterns.Count && i < columns.Count; i++)
-            BindTopPattern(row.Patterns[i], columns[i].Tags, columns[i].DirectTags, columns[i].TypeName, ctx, scope);
+            BindTopPattern(row.Patterns[i], columns[i].Tags, columns[i].DirectTags, columns[i].Type, ctx, scope);
         return scope;
     }
 
@@ -910,7 +940,7 @@ public static class TaintAnalyzer
         AstNode pattern,
         HashSet<string> subjectTags,
         HashSet<string> subjectDirect,
-        string? subjectType,
+        BoundType? subjectType,
         TaintContext ctx,
         LocalScope scope)
     {
@@ -925,7 +955,7 @@ public static class TaintAnalyzer
     /// patterns; unknown subjects return null (bindings then carry the
     /// subject's taint but no variant-field tags).
     /// </summary>
-    private static string? ResolveSubjectTypeName(
+    private static BoundType? ResolveSubjectType(
         AstNode subject,
         FunctionDecl func,
         TaintContext ctx,
@@ -934,40 +964,26 @@ public static class TaintAnalyzer
         switch (subject)
         {
             case IdentifierExpr id:
-                return ResolveDeclaredTypeName(id.Name, func, locals);
+                return ResolveDeclaredType(id.Name, func, ctx, locals);
 
-            // A call subject has the resolved callee's declared return type.
-            case CallExpr call when ResolveCallee(call.Target, ctx) is { Declaration: FunctionDecl callee } entry:
-                return ctx.Qualify(callee.ReturnType.Name, entry.ModuleName);
+            // A call subject has the resolved callee's declared return type,
+            // bound in the module that declares the callee.
+            case CallExpr call when ResolveCallee(call.Target, ctx) is { Declaration: FunctionDecl callee }:
+                return ctx.Bind(callee.ReturnType);
 
             // An update yields its base's type, so a chained `with` resolves.
             case WithExpr with:
-                return ResolveSubjectTypeName(with.Base, func, ctx, locals);
+                return ResolveSubjectType(with.Base, func, ctx, locals);
 
             // A field projection has the accessed field's declared type,
             // looked up through the object's declared type.
             case MemberAccessExpr member when member.Object is IdentifierExpr obj &&
-                ResolveDeclaredTypeName(obj.Name, func, locals) is { } objectTypeName:
-                return FieldTypeName(objectTypeName, member.MemberName, ctx);
+                ResolveDeclaredType(obj.Name, func, ctx, locals) is { } objectType:
+                return ctx.Analysis?.MemberTypeOf(objectType, member.MemberName);
 
             default:
                 return null;
         }
-    }
-
-    /// <summary>The declared type name of a shape/entity field, or null.</summary>
-    private static string? FieldTypeName(string typeName, string fieldName, TaintContext ctx)
-    {
-        var owner = ctx.ResolveTypeName(typeName);
-        var fields = owner?.Declaration switch
-        {
-            ShapeDecl shape => shape.Fields,
-            EntityDecl entity => entity.Fields,
-            _ => null,
-        };
-        return fields?.FirstOrDefault(f => f.Name == fieldName)?.Type.Name is { } fieldType
-            ? ctx.Qualify(fieldType, owner!.ModuleName)
-            : null;
     }
 
     /// <summary>
@@ -983,7 +999,7 @@ public static class TaintAnalyzer
         AstNode pattern,
         HashSet<string> subjectTags,
         HashSet<string> subjectDirect,
-        string? subjectType,
+        BoundType? subjectType,
         TaintContext ctx,
         LocalScope scope)
     {
@@ -1036,42 +1052,25 @@ public static class TaintAnalyzer
     private static void BindVariantPattern(
         AstNode pattern,
         HashSet<string> subjectTags,
-        string? subjectType,
+        BoundType? subjectType,
         TaintContext ctx,
         LocalScope scope,
         VariantDomain? errors = null)
     {
-        IReadOnlyList<string>? head = pattern switch
-        {
-            CallExpr { Target: QualifiedIdentifierExpr qid } => qid.Parts,
-            CallExpr { Target: IdentifierExpr vid } => new[] { vid.Name },
-            ConstructExpr ctor => ctor.Type.Name.Split('.'),
-            _ => null,
-        };
-        // The rewriter writes a qualified variant as `Union.Variants.Variant`;
-        // the owner is the union, not its `Variants` segment.
-        var ownerParts = head is { Count: >= 3 } && head[head.Count - 2] == "Variants"
-            ? head.Count - 2
-            : head?.Count - 1;
-        var owner = head switch
-        {
-            { Count: >= 2 } => string.Join(".", head.Take(ownerParts!.Value)),
-            { Count: 1 } => subjectType,
-            _ => null,
-        };
-        // A qualifier this module's table cannot read, such as an import alias
+        var variant = MatchArmSubsumption.VariantName(pattern);
+        // A qualified pattern names the union its qualifier binds in this
+        // module. A qualifier that binds nothing here, such as an import alias
         // whose list leaves the union out, names the subject's union when the
         // names agree, as analysis reads it.
-        if (head is { Count: >= 2 } && owner is not null && subjectType is not null
-            && ctx.ResolveTypeName(owner, includeErrorTypes: true) is null
-            && string.Equals(
-                ForeignTypeNames.SimpleName(owner), ForeignTypeNames.SimpleName(subjectType), StringComparison.Ordinal))
-            owner = subjectType;
-        var fields = errors is not null && head is { Count: >= 1 }
-            ? errors.PayloadOf(head[head.Count - 1])
-            : owner is not null
-                ? ctx.GetVariantFields(owner, head![head.Count - 1])
-                : null;
+        var owner = ExpressionTypes.PatternUnionOwner(pattern) is { } written
+            ? ctx.Analysis?.BindPatternQualifier(pattern)
+              ?? (subjectType?.Identity is BoundTypeIdentity.Declared { Name: var subjectName }
+                  && string.Equals(written, subjectName, StringComparison.Ordinal)
+                      ? subjectType
+                      : null)
+            : subjectType;
+        var domain = errors ?? (owner is not null ? ctx.VariantDomainOf(owner) : null);
+        var fields = variant is not null ? domain?.PayloadOf(variant) : null;
 
         IEnumerable<(FieldDecl? Field, AstNode Pattern)> positions = pattern switch
         {
@@ -1088,18 +1087,15 @@ public static class TaintAnalyzer
         };
 
         // A field's tag propagates as its declaring module says, as a shape
-        // field's does (GetFieldTags), and its type is read there too.
-        var declaring = errors is not null
-            ? errors.DeclaringModule
-            : owner is not null ? ctx.DeclaringModuleOf(owner, includeErrorTypes: true) : null;
-        var tagContext = declaring is not null ? ctx.ContextForModule(declaring) : ctx;
+        // field's does (GetFieldTags), and its type is bound there too.
+        var tagContext = domain?.DeclaringModule is { } declaring ? ctx.ContextForModule(declaring) : ctx;
         foreach (var (field, subPattern) in positions)
         {
             var tags = subjectTags;
-            string? fieldType = null;
+            BoundType? fieldType = null;
             if (field is not null)
             {
-                fieldType = declaring is not null ? ctx.Qualify(field.Type.Name, declaring) : field.Type.Name;
+                fieldType = ctx.Bind(field.Type);
                 foreach (var tag in field.Tags)
                 {
                     if (!tagContext.IsPropagating(tag.Name))
@@ -1385,8 +1381,8 @@ public static class TaintAnalyzer
                 // clean data — but a tag applied to the object itself (a @PII
                 // parameter annotation) covers every projection of it.
                 if (member.Object is IdentifierExpr targetId &&
-                    ResolveDeclaredTypeName(targetId.Name, func, locals) is { } objectTypeName &&
-                    ctx.GetFieldTags(objectTypeName) is { } fieldTags)
+                    ResolveDeclaredType(targetId.Name, func, ctx, locals) is { } objectType &&
+                    ctx.GetFieldTags(objectType) is { } fieldTags)
                 {
                     // Field tags are pre-filtered to propagating ones (judged
                     // in the type's defining module).
@@ -1656,7 +1652,7 @@ public static class TaintAnalyzer
                     locals.Bind(callee.Params[i].Name,
                         new HashSet<string> { ParamMarker(i) },
                         new HashSet<string> { ParamMarker(i) },
-                        callee.Params[i].Type.Name);
+                        ctx.Bind(callee.Params[i].Type));
                 CollectReturnPathTags(callee.Body, isReturnPosition: true, callee, ctx, locals, summary);
             }
             else
@@ -1763,7 +1759,7 @@ public static class TaintAnalyzer
                     locals.Bind(let.Name,
                         InferExpressionTags(let.Value, func, ctx, locals),
                         InferDirectTags(let.Value, func, ctx, locals),
-                        let.TypeAnnotation?.Name);
+                        ctx.Bind(let.TypeAnnotation));
                     break;
 
                 case ReturnStatement ret:
@@ -1868,13 +1864,13 @@ public static class TaintAnalyzer
 
         private readonly Dictionary<string, HashSet<string>> _tags;
         private readonly Dictionary<string, HashSet<string>> _directTags;
-        private readonly Dictionary<string, string> _types;
+        private readonly Dictionary<string, BoundType> _types;
 
         public LocalScope()
         {
             _tags = new Dictionary<string, HashSet<string>>();
             _directTags = new Dictionary<string, HashSet<string>>();
-            _types = new Dictionary<string, string>();
+            _types = new Dictionary<string, BoundType>();
         }
 
         /// <summary>Branch-local copy: bindings added inside don't leak out.</summary>
@@ -1882,15 +1878,15 @@ public static class TaintAnalyzer
         {
             _tags = new Dictionary<string, HashSet<string>>(parent._tags);
             _directTags = new Dictionary<string, HashSet<string>>(parent._directTags);
-            _types = new Dictionary<string, string>(parent._types);
+            _types = new Dictionary<string, BoundType>(parent._types);
         }
 
-        public void Bind(string name, HashSet<string> tags, HashSet<string> directTags, string? declaredTypeName)
+        public void Bind(string name, HashSet<string> tags, HashSet<string> directTags, BoundType? declaredType)
         {
             _tags[name] = tags;
             _directTags[name] = directTags;
-            if (declaredTypeName is not null)
-                _types[name] = declaredTypeName;
+            if (declaredType is not null)
+                _types[name] = declaredType;
             else
                 _types.Remove(name);
         }
@@ -1904,7 +1900,7 @@ public static class TaintAnalyzer
         public HashSet<string> GetDirectTags(string name) =>
             _directTags.TryGetValue(name, out var direct) ? direct : Empty;
 
-        public string? GetDeclaredTypeName(string name) =>
+        public BoundType? GetDeclaredType(string name) =>
             _types.TryGetValue(name, out var type) ? type : null;
     }
 
@@ -1913,10 +1909,11 @@ public static class TaintAnalyzer
     /// parameters: a bound local resolves to its own annotation (null when
     /// unannotated — conservative path), never the shadowed parameter's type.
     /// </summary>
-    private static string? ResolveDeclaredTypeName(string name, FunctionDecl func, LocalScope locals) =>
+    private static BoundType? ResolveDeclaredType(
+        string name, FunctionDecl func, TaintContext ctx, LocalScope locals) =>
         locals.IsBound(name)
-            ? locals.GetDeclaredTypeName(name)
-            : func.Params.FirstOrDefault(p => p.Name == name)?.Type.Name;
+            ? locals.GetDeclaredType(name)
+            : ctx.Bind(func.Params.FirstOrDefault(p => p.Name == name)?.Type);
 
     /// <summary>
     /// The containment tags of a type: the union of propagating tags declared

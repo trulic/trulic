@@ -3489,6 +3489,17 @@ public class TaintAnalyzerTests
         {
           return Mark.Spot("here");
         }
+
+        /// A card under another name.
+        type Wallet: Card
+
+        /// Picks one, typed by the alias.
+        pure Pick(n: Integer): Wallet
+          rejects Miss
+          check n > 0 rejects Miss.Absent
+        {
+          return Card { Number: "4242", Label: "visa" };
+        }
         """;
 
     private static List<Diagnostic> SecretLeaks(string body) => Leaks(body, "@Secret");
@@ -3498,7 +3509,7 @@ public class TaintAnalyzerTests
         var wallet = $$"""
             module Test.Wallet
 
-            import Test.Cards as C { Find, Draw, Place }
+            import Test.Cards as C { Find, Draw, Place, Pick }
 
             tag Secret propagates
             tag Public
@@ -3559,4 +3570,10 @@ public class TaintAnalyzerTests
     [InlineData("return match C.Find(n) {\n    Absent => \"none\"\n    c => c.Number\n  };")]
     public void AFieldOfAnUnimportedShape_TakesItsDeclaredFieldTag(string body) =>
         Assert.Single(Leaks(body, "@PII"));
+
+    // A field of a value typed by an alias of an unimported shape takes the
+    // tag the shape declares: the alias reaches the shape in its own module.
+    [Fact]
+    public void AFieldThroughAnAliasOfAnUnimportedShape_TakesItsDeclaredFieldTag() =>
+        Assert.Single(Leaks("return match Pick(n) {\n    Absent => \"none\"\n    w => w.Number\n  };", "@PII"));
 }
