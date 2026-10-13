@@ -225,6 +225,15 @@ internal static class VerificationPipeline
     private static readonly Lazy<MetadataReference[]> CachedReferences =
         new(ReadReferences, LazyThreadSafetyMode.ExecutionAndPublication);
 
+    // Roslyn shares its reference manager only while the assembly name stays
+    // fixed. Loaded outputs remain isolated by their collectible contexts.
+    private static readonly Lazy<CSharpCompilation> ReferenceCompilation = new(() =>
+        CSharpCompilation.Create(
+            assemblyName: "Trulic.Verification.InProcess_" + Guid.NewGuid().ToString("N"),
+            references: CachedReferences.Value,
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)),
+        LazyThreadSafetyMode.ExecutionAndPublication);
+
     /// <summary>
     /// Build the metadata reference set Roslyn needs to compile the emitted
     /// code. Each caller gets its own array over the shared metadata, so a
@@ -303,11 +312,7 @@ internal static class VerificationPipeline
                 s.SourceText, path: s.HintName, cancellationToken: cancellationToken))
             .ToArray();
 
-        var compilation = CSharpCompilation.Create(
-            assemblyName: "Trulic.Verification.InProcess_" + Guid.NewGuid().ToString("N"),
-            syntaxTrees: syntaxTrees,
-            references: references,
-            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = CreateCompilation(syntaxTrees, references);
 
         var diagnostics = new List<CompilerDiagnostic>();
 
@@ -349,6 +354,32 @@ internal static class VerificationPipeline
             isCollectible: true);
         var assembly = alc.LoadFromStream(ms);
         return (assembly, alc, diagnostics);
+    }
+
+    internal static CSharpCompilation CreateCompilation(
+        IEnumerable<SyntaxTree> syntaxTrees, MetadataReference[] references)
+    {
+        var shared = CachedReferences.Value;
+        if (references.Length == shared.Length)
+        {
+            var matches = true;
+            for (var index = 0; index < shared.Length; index++)
+            {
+                if (!ReferenceEquals(references[index], shared[index]))
+                {
+                    matches = false;
+                    break;
+                }
+            }
+            if (matches)
+                return ReferenceCompilation.Value.AddSyntaxTrees(syntaxTrees);
+        }
+
+        return CSharpCompilation.Create(
+            assemblyName: "Trulic.Verification.InProcess_" + Guid.NewGuid().ToString("N"),
+            syntaxTrees: syntaxTrees,
+            references: references,
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
     }
 
     /// <summary>
