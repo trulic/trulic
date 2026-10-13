@@ -1060,6 +1060,9 @@ internal static class GateProvenanceAudit
             ["ProjectionHandlerPatternE2ETests"] = new(
                 NoClaim, "",
                 "round-trip pins over one snapshot fixture"),
+            ["ProjectSourceIndexTests"] = new(
+                NoClaim, "",
+                "source-index fixtures pin parse counts, scope, and lookup refusals"),
             ["ProofSurfaceNarrowingE2ETests"] = new(
                 NoClaim, "",
                 "the specification surfaces one rule reaches, written out one at a time"),
