@@ -950,14 +950,11 @@ internal sealed class ModuleAnalysis
         };
         var localFunctionOwns = target switch
         {
-            IdentifierExpr id => _module.Declarations
-                .OfType<FunctionDecl>()
-                .Any(function => function.Name == id.Name),
+            IdentifierExpr id => FunctionsByName.ContainsKey(id.Name),
             QualifiedIdentifierExpr q when q.Parts.Count >= 2
                 => q.Parts.Take(q.Parts.Count - 1).SequenceEqual(
                        _module.Name.Split('.'), StringComparer.Ordinal)
-                   && _module.Declarations.OfType<FunctionDecl>()
-                       .Any(function => function.Name == q.Parts[^1]),
+                   && FunctionsByName.ContainsKey(q.Parts[^1]),
             _ => false,
         };
         if (key is null || head is null || binders?.Contains(head) == true

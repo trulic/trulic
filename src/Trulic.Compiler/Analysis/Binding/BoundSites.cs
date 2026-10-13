@@ -293,6 +293,9 @@ internal static class BoundSites
             if (normalized is not null) initialGuards = normalized;
         }
 
+        if (binders is null && !ContainsSelectedNode(root, select))
+            return Array.Empty<BoundSite>();
+
         var sites = new List<BoundSite>();
         var scope = CopyMap(baseScope);
         // The declared TypeRefs the root carries for its scope (none for a
@@ -315,6 +318,14 @@ internal static class BoundSites
         for (var i = 0; i < sites.Count; i++)
             sites[i] = sites[i] with { Root = root };
         return sites;
+    }
+
+    private static bool ContainsSelectedNode(AstNode node, Func<AstNode, bool> select)
+    {
+        if (select(node)) return true;
+        foreach (var child in AstWalk.Children(node))
+            if (ContainsSelectedNode(child, select)) return true;
+        return false;
     }
 
     // netstandard2.0 — Dictionary has no (IReadOnlyDictionary, comparer) ctor.
