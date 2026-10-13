@@ -668,6 +668,56 @@ public partial class ValueSlotTypingE2ETests
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.WholeNumberConstantOutsideSlotRange);
     }
 
+    /// <summary>A <c>Some</c> payload that branches is each of its results:
+    /// a constant past the payload's width in one branch is refused at that
+    /// constant, and constants in range run at a <c>Byte</c>, bare or inside
+    /// <c>Some</c>, where each branch is cast to the slot.</summary>
+    [Fact]
+    public void ABranchingConstantAtAByte_IsJudgedAndRunsPerBranch()
+    {
+        AssertRefused("""
+            module Test.ByteBranch
+            pure Pick(c: Boolean): Option<Byte>
+              verify "zero" { (false) == Some(0) }
+            {
+              return Some(if (c) { 300 } else { 0 });
+            }
+            """,
+            DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
+            "`300` cannot fill the `Option<Byte>` slot required here: a `Byte` holds 0 to 255. "
+            + "Write a value in that range, or widen the slot to an `Int32`, which holds it.",
+            at: (5, 24));
+        AssertRowsPass("""
+            module Test.ByteBranch
+            pure Wrapped(c: Boolean): Option<Byte>
+              verify "one" { (true) == Some(1) }
+              verify "zero" { (false) == Some(0) }
+            {
+              return Some(if (c) { 1 } else { 0 });
+            }
+            pure Bare(c: Boolean): Byte
+              verify "one" { (true) == 1 }
+              verify "zero" { (false) == 0 }
+            {
+              return if (c) { 1 } else { 0 };
+            }
+            """);
+    }
+
+    /// <summary>A negated literal past <c>long</c> at a <c>Decimal</c> has no
+    /// signed host literal, so it is spelled as a decimal constant, as a
+    /// literal past <c>ulong</c> is (#676).</summary>
+    [Fact]
+    public void ANegatedLiteralPastLongAtADecimal_Runs() =>
+        AssertRowsPass("""
+            module Test.WideNegative
+            pure Low(): Decimal
+              verify "low" { () == -9223372036854775809 }
+            {
+              return -9223372036854775809;
+            }
+            """);
+
     /// <summary>A plain integer literal past an <c>Int32</c>, <c>Int64</c> or
     /// <c>Integer</c> slot is <c>TRULIC2054</c>'s (IntegerRangeAnalyzer), and
     /// the range rule above stays quiet on it, so the literal draws one

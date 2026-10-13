@@ -710,8 +710,17 @@ public static class NumericNarrowingAnalyzer
         var where = source is null ? "here" : $"here by {source}";
         if (Unwrap(value) is SomeExpr some)
         {
-            if (OptionPayloadWidthOf(requiredType, ctx) is var (payloadWidth, lead))
-                ReportConstantOutsideRange(some.Value, payloadWidth, lead, some, requiredType.Format(), where, ctx);
+            if (OptionPayloadWidthOf(requiredType, ctx) is not var (payloadWidth, lead))
+                return;
+            // A payload that branches is each of its results, as a bare slot's
+            // value is in CheckValue.
+            if (ResultFlow.Branches(some.Value))
+            {
+                foreach (var leaf in ResultFlow.Leaves(some.Value))
+                    ReportConstantOutsideRange(leaf, payloadWidth, lead, leaf, requiredType.Format(), where, ctx);
+                return;
+            }
+            ReportConstantOutsideRange(some.Value, payloadWidth, lead, some, requiredType.Format(), where, ctx);
             return;
         }
         if (WidthOf(requiredType, ctx) is { } width)

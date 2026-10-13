@@ -164,8 +164,6 @@ public partial class ValueSlotTypingE2ETests
             + "coerces it to the element it replaces, and the analysis checks only single-segment paths",
         ["PathSegment.Index"] = "a map key inside an indexed path: the emitter coerces it to the map's key "
             + "type, and the analysis compares no key against that type",
-        ["SomeExpr.Value"] = "the analysis judges a `Some` payload one layer down, as the payload of the "
-            + "`Option` value at the slot (ReportIfOptionPayloadMismatch), rather than routing it to CheckValue",
     };
 
     /// <summary>
@@ -298,7 +296,7 @@ public partial class ValueSlotTypingE2ETests
         var withoutResultFlow = AnalysisCoverage(includeResultFlow: false);
 
         var lost = full.Except(withoutResultFlow).OrderBy(p => p, StringComparer.Ordinal).ToList();
-        Assert.Equal(["ExprStatement.Expression", "IfExpr.ElseBranch", "IfExpr.ThenBranch", "TableRow.Result"], lost);
+        Assert.Equal(["ExprStatement.Expression", "IfExpr.ElseBranch", "IfExpr.ThenBranch", "SomeExpr.Value", "TableRow.Result"], lost);
     }
 
     private static readonly Assembly Compiler = typeof(SemanticAnalyzer).Assembly;

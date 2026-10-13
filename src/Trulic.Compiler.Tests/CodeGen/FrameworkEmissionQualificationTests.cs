@@ -48,6 +48,7 @@ public class FrameworkEmissionQualificationTests
         new("ExpressionEmitter.cs", "ConstantArithmeticAt", "Decimal", 1),
         new("ExpressionEmitter.cs", "ConstantArithmeticAt", "Int32", 1),
         new("ExpressionEmitter.cs", "ConstantArithmeticAt", "Int64", 1),
+        new("ExpressionEmitter.cs", "EmitBranchValue", "Byte", 1),
         new("ExpressionEmitter.cs", "EmitCoercedCore", "Decimal", 1),
         new("ExpressionEmitter.cs", "EmitCoercedCore", "Int32", 3),
         new("ExpressionEmitter.cs", "EmitCoercedCore", "Int64", 1),

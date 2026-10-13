@@ -3229,7 +3229,9 @@ public static partial class ExpressionEmitter
         var (negated, operand) = value is UnaryExpr { Operator: "-", Operand: var inner }
             ? (true, inner)
             : (false, value);
-        if (PastUlong(operand) is not { } wide)
+        // A negated literal past `long` has no signed host literal either:
+        // unary minus over a `ulong` literal is CS0023.
+        if ((negated ? PastLong(operand) : PastUlong(operand)) is not { } wide)
             return null;
         var constant = EmitNumericLiteralForTarget(width, wide);
         return negated ? $"checked(-({constant}))" : constant;
@@ -3287,6 +3289,14 @@ public static partial class ExpressionEmitter
         && Analysis.Binding.WholeNumberConstants.Fold(bin) is { } folded
         && folded >= long.MinValue && folded <= long.MaxValue
             ? FoldedConstantAt(folded, folded >= int.MinValue && folded <= int.MaxValue ? "int" : "long")
+            : null;
+
+    /// <summary>An integer literal whose negation is past <c>long</c>: a
+    /// magnitude above 9223372036854775808; null for any other node.</summary>
+    private static LiteralExpr? PastLong(AstNode node) =>
+        node is LiteralExpr { Kind: LiteralKind.Integer, RawValue: var raw } literal
+        && !(ulong.TryParse(raw, out var magnitude) && magnitude <= 9223372036854775808UL)
+            ? literal
             : null;
 
     /// <summary>An integer literal past <c>ulong</c>, the widest integral
@@ -4800,10 +4810,20 @@ public static partial class ExpressionEmitter
     }
 
     /// <summary>A branch value, at the branch slot when there is one.</summary>
-    private static string EmitBranchValue(AstNode body, Analysis.BoundType? slot) =>
-        slot is null
-            ? Emit(body)
-            : EmitCoerced(body is ExprStatement { Expression: var inner } ? inner : body, slot);
+    private static string EmitBranchValue(AstNode body, Analysis.BoundType? slot)
+    {
+        if (slot is null)
+            return Emit(body);
+        var value = body is ExprStatement { Expression: var inner } ? inner : body;
+        var emitted = EmitCoerced(value, slot);
+        // A whole-number constant at a `Byte` slot is an `int` to the generic
+        // branch recorder, so it is cast to the slot it fills.
+        return _typeAnalysis?.ResolveBaseType(slot)?.Base.Identity
+                   is Analysis.BoundTypeIdentity.BuiltIn { Name: "Byte" }
+               && Analysis.Binding.WholeNumberConstants.Fold(value) is not null
+            ? $"((byte)({emitted}))"
+            : emitted;
+    }
 
     /// <summary>
     /// A branching value (<see cref="Analysis.Binding.ResultFlow.Branches"/>:
