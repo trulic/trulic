@@ -11,23 +11,8 @@ using TrulicDiagnosticSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 namespace Trulic.Benchmarks;
 
 /// <summary>
-/// In-process verification runtime benchmarks (#264, ADR-0002): the full
-/// <c>compile verify</c> pipeline (parse → analyze → emit → Roslyn compile →
-/// manifest load → execute → trace check → proof discharge → module VCs)
-/// per verification surface, plus per-phase isolation.
-///
-/// <list type="bullet">
-///   <item>Function verifies at two scales — the marginal cost between them
-///   isolates per-entry execution cost from the fixed Roslyn-compile floor.</item>
-///   <item>Transition verifies (#261) and projection verifies (#262) — the
-///   surfaces v0.2 added on top of function verifies.</item>
-///   <item>The shipped <c>examples/</c> corpus — the realistic mixed case
-///   (cross-module imports, traits, transitions, projections, proofs,
-///   conjectures).</item>
-///   <item><c>Phase_*</c> — direct stage measurements through the pipeline
-///   internals (InternalsVisibleTo): C# emission, Roslyn compilation, and
-///   pure entry execution on an already-loaded manifest.</item>
-/// </list>
+/// Measures the full <see cref="VerifyRunner"/> pipeline across verification surfaces.
+/// The phase methods isolate emission, Roslyn compilation/loading, and loaded entry execution.
 /// </summary>
 [MemoryDiagnoser]
 [ShortRunJob]
@@ -100,13 +85,13 @@ public class VerificationRuntimeBenchmarks
 
     // ----- Full pipeline per verification surface
 
-    /// <summary>Pipeline floor: one function, one verify row.</summary>
+    /// <summary>Full pipeline for one function with one verify row.</summary>
     [Benchmark(Baseline = true, Description = "VerifyRunner: 1 function verify")]
     public VerifyRun FunctionVerify_Single() => VerifyRunner.RunFiles(_singleVerifyFiles);
 
     /// <summary>
-    /// Execution scaling: 25 functions × 2 verify rows. The delta against the
-    /// single-verify baseline is the marginal per-entry executor cost.
+    /// Runs the full pipeline for 25 functions with two rows each.
+    /// Use <see cref="Phase_ExecuteEntries"/> to isolate loaded entry execution.
     /// </summary>
     [Benchmark(Description = "VerifyRunner: 50 function verifies")]
     public VerifyRun FunctionVerify_Fifty() => VerifyRunner.RunFiles(_fiftyVerifyFiles);
@@ -130,9 +115,7 @@ public class VerificationRuntimeBenchmarks
     public object Phase_EmitAll() => VerificationPipeline.EmitAll(_fiftyModules, _fiftyVerifyFiles);
 
     /// <summary>
-    /// Roslyn compilation + collectible ALC load only, from pre-emitted
-    /// sources. The dominant cold-run cost; the unload is initiated inside
-    /// the measured region (it is asynchronous and cheap relative to compile).
+    /// Compiles pre-emitted sources, loads the assembly, and requests collectible-context unload.
     /// </summary>
     [Benchmark(Description = "Phase: Roslyn compile + ALC load")]
     public object Phase_RoslynCompile()
@@ -144,8 +127,7 @@ public class VerificationRuntimeBenchmarks
     }
 
     /// <summary>
-    /// Pure entry execution (#264's executor proper): run all 50 loaded
-    /// manifest entries with no parse / emit / compile in the measured region.
+    /// Executes 50 preloaded manifest entries, including verification capture and result construction.
     /// </summary>
     [Benchmark(Description = "Phase: Execute 50 loaded entries")]
     public object Phase_ExecuteEntries() => VerificationExecutor.Run(_loadedEntries);

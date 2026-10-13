@@ -45,7 +45,7 @@ As an illustrative bound, halving only compile/load improves this measured stage
 
 ## Limits and historical evidence
 
-The historical 607 ms / approximately 90% Roslyn claim appears in [MutationVariantBenchmarks](../../src/Trulic.Benchmarks/MutationVariantBenchmarks.cs) and its introducing [August 6 commit](https://github.com/trulic/trulic/commit/017c826dad89bdebade36426083d77e7a7855bb5). It describes an earlier `examples/` gate, not this fixture or current run. No original raw phase record was identified here; it cannot serve as a before/after baseline.
+The historical 607 ms / approximately 90% Roslyn claim appeared in the benchmark’s introducing [August 6 commit](https://github.com/trulic/trulic/commit/017c826dad89bdebade36426083d77e7a7855bb5). It describes an earlier `examples/` gate, not this fixture or current run. No original raw phase record was identified here; it cannot serve as a before/after baseline.
 
 Five iterations remain noisy and include JIT/GC effects. They do not establish stable throughput. Process-wide managed allocation deltas range from 6.35–6.46 MB for emission and 6.19–33.82 MB for compile/load; background allocation can enter these counters. Peak working set is 247,697,408 bytes across the whole helper, including setup and sweeps, not a per-variant requirement. Unload initiates reclamation and does not synchronously recover all memory.
 

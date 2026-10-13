@@ -12,34 +12,9 @@ using TrulicDiagnosticSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 namespace Trulic.Benchmarks;
 
 /// <summary>
-/// Mutation-analysis pipeline benchmarks (#82, ADR-0019): the durable form of
-/// the un-defer gate's per-variant cost measurement. The gate's finding —
-/// warm per-variant cost (emit → Roslyn compile → collectible-ALC load →
-/// execute verify rows) is dominated ~90% by the Roslyn compile — is what
-/// these benchmarks keep re-measurable.
-///
-/// <list type="bullet">
-///   <item><see cref="VariantGeneration"/> — the pure tier alone:
-///   <c>MutationVariantGenerator</c> (through the production
-///   <see cref="GeneratorVariantSource"/> seam) over the analyzed fixture
-///   corpus. No emit, no Roslyn.</item>
-///   <item><see cref="VariantExecution"/> — ONE variant's execution through
-///   <see cref="ExecutionStage.Run"/>, the exact seam
-///   <c>MutationRunner</c> drives per variant: the dominant per-variant
-///   cost a mutation run pays K times.</item>
-///   <item><see cref="BaselineRowExecution"/> — the same stage over the
-///   unmutated corpus, the comparison floor: variant cost above baseline is
-///   pure re-run cost, not mutation overhead.</item>
-/// </list>
-///
-/// The corpus is self-contained (embedded sources, written to a temp dir at
-/// setup) and spans the v1 edit catalog's site kinds: relational, arithmetic,
-/// and boolean-connective operators, a shape check with a rejection payload
-/// (rejection-kind swap site), and transition arrows. The variant corpus is
-/// the baseline with one relational operator flipped (<c>&lt;</c> →
-/// <c>&lt;=</c> in <c>Grade</c>), chosen so the boundary verify row fails —
-/// setup asserts the oracle actually fires, so the benchmark measures the
-/// distinguished-variant path, not a silently-green re-run.
+/// Measures variant generation and baseline or distinguished-variant execution
+/// through <see cref="ExecutionStage.Run"/> over a two-module fixture.
+/// Setup requires a green baseline and a failing boundary row for the variant.
 /// </summary>
 [MemoryDiagnoser]
 [ShortRunJob]
@@ -101,28 +76,23 @@ public class MutationVariantBenchmarks
     public void Cleanup() => BenchmarkHelpers.DeleteDirectoryBestEffort(_tempDir);
 
     /// <summary>
-    /// Pure variant generation over every module of the analyzed corpus —
-    /// the tier a mutation run pays once, before any per-variant Roslyn cost.
+    /// Generates variants over the analyzed corpus without emission or compilation.
     /// </summary>
     [Benchmark(Description = "MutationVariantGenerator: full corpus")]
     public int VariantGeneration() => CountVariants();
 
     /// <summary>
-    /// One warm variant execution through <see cref="ExecutionStage.Run"/>:
-    /// emit → Roslyn compile → ALC load → execute all verify rows over the
-    /// mutated module set. The gate measured this at ~607 ms warm mean over
-    /// <c>examples/</c>, ~90% of it the Roslyn compile.
+    /// Emits, compiles, loads, and executes all verify rows for one distinguished variant.
     /// </summary>
-    [Benchmark(Description = "ExecutionStage.Run: one mutation variant")]
+    [Benchmark(Description = "ExecutionStage.Run: one distinguished variant")]
     public object VariantExecution() =>
         ExecutionStage.Run(_variantModules, _paths, config: null, _references,
             entryFilter: null, CancellationToken.None);
 
     /// <summary>
-    /// The same stage over the unmutated corpus — the baseline verify-row
-    /// execution a variant run is compared against.
+    /// Runs the same execution stage over the unmutated corpus.
     /// </summary>
-    [Benchmark(Baseline = true, Description = "ExecutionStage.Run: baseline rows")]
+    [Benchmark(Baseline = true, Description = "ExecutionStage.Run: unmutated corpus")]
     public object BaselineRowExecution() =>
         ExecutionStage.Run(_baselineModules, _paths, config: null, _references,
             entryFilter: null, CancellationToken.None);
@@ -130,13 +100,8 @@ public class MutationVariantBenchmarks
     // ----- Helpers
 
     /// <summary>
-    /// The <see cref="IMutationVariantSource.VariantsOf"/> seam, bound by
-    /// reflection: the generator's variant type (<c>MutationVariant</c>) is
-    /// internal to <c>Trulic.Compiler</c>, which grants internals to
-    /// <c>Trulic.Verification</c> and the test projects but not to this
-    /// assembly, so the typed call does not compile here. The cached
-    /// <see cref="MethodInfo"/> invoke costs well under a microsecond per
-    /// module — noise against the binder walks it dispatches to.
+    /// Reflection reaches the internal variant return type without a compiler friend-assembly grant.
+    /// The generation measurement includes this dispatch.
     /// </summary>
     private static readonly MethodInfo VariantsOfMethod =
         typeof(IMutationVariantSource).GetMethod("VariantsOf")

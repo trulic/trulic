@@ -40,6 +40,15 @@ can therefore disappear while the baseline stays green. The binary reflection
 test `RuntimeAbiTests.TrulicSortBy_KeyParameterRequiresSelfComparable` pins the
 constraint that makes an emitted one-argument `sort` call host-type-safe.
 
+Benchmark smoke execution can succeed while a fixture performs less work.
+[MutationSweepBenchmarks.Setup](../../src/Trulic.Benchmarks/MutationSweepBenchmarks.cs)
+pins the complete variant population, outcomes, executed rows, and counters;
+counterfactual reports must fail its guard.
+[SourceGeneratorBenchmarks.Setup](../../src/Trulic.Benchmarks/SourceGeneratorBenchmarks.cs)
+pins generated files and runs independent function-result checks, including a
+body edit whose boundary result must change. The benchmark smoke gate executes
+these checks; it does not enforce latency thresholds.
+
 ### Wrong altitude
 
 A closed literal row cannot establish which value names a verify row admits.
