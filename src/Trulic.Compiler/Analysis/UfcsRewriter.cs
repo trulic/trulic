@@ -1662,7 +1662,7 @@ internal static class UfcsRewriter
                 // Only for C#, which emits the owner with its namespace: other
                 // consumers read a bare owner, which a same-named union of
                 // this module would answer.
-                if (_csharpEmissionPath)
+                if (_codeGenPath)
                     domain ??= CalleeResultDomain(subject, scope, functionsByName);
                 // A rejecting call is the handling form: its arms name the
                 // kinds of the error union and a binding arm takes the value.
@@ -3148,11 +3148,25 @@ internal static class UfcsRewriter
         return qualified;
     }
 
+    /// <summary>
+    /// Whether, on an emission path, the union <paramref name="unionName"/> of
+    /// <paramref name="declaringModule"/> is one this module's import list
+    /// leaves out (#694). The verification manifest then emits it by its
+    /// global name too, as the C# source emits every foreign union: no bare
+    /// name reaches it there.
+    /// </summary>
+    private static bool HiddenOnEmission(string unionName, string? declaringModule) =>
+        _codeGenPath
+        && declaringModule is not null
+        && !string.Equals(declaringModule, _rewrittenModuleName, StringComparison.Ordinal)
+        && !string.Equals(
+            _variantDomains?.DomainOf(unionName)?.DeclaringModule, declaringModule, StringComparison.Ordinal);
+
     private static string EmittedUnionName(
         string unionName, string? declaringModule)
     {
         var shadowed = _patternValueNames?.ContainsKey(unionName) == true;
-        if (!_csharpEmissionPath
+        if (!_csharpEmissionPath && !HiddenOnEmission(unionName, declaringModule)
             || declaringModule is null
             || string.Equals(declaringModule, _rewrittenModuleName, StringComparison.Ordinal) && !shadowed
             || _declaringNamespaces is null
@@ -4347,7 +4361,7 @@ internal static class UfcsRewriter
     /// </summary>
     private static bool QualifierNamesOwner(AstNode pattern, VariantSubjectDomain domain) =>
         _moduleAnalysis is not null
-        && (_csharpEmissionPath
+        && (_csharpEmissionPath || HiddenOnEmission(domain.UnionName, domain.DeclaringModule)
             ? _moduleAnalysis.HandlingQualifierNames(pattern, domain.UnionName, domain.DeclaringModule)
             : _moduleAnalysis.PatternQualifierNames(pattern, domain.UnionName, domain.DeclaringModule)
               && _moduleAnalysis.PatternQualifierNames(

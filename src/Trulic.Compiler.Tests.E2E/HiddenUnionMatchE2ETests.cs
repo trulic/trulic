@@ -23,9 +23,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// spelling, and the ARM spelling. Every cell analyses clean, compiles under
 /// Roslyn, and answers for both variants. The axes are hand-kept: nothing
 /// enumerates the qualifiers an import binds or the spellings a variant arm
-/// accepts, so a spelling missing here is a spelling no test runs. A callee
-/// that returns an alias over the hidden union is left out: the rewriter
-/// indexes unions, not aliases, so its arms stay as written.
+/// accepts, so a spelling missing here is a spelling no test runs. The
+/// same matches in a verify row, and a callee that returns an alias over the
+/// hidden union, have their own cells below.
 /// </para>
 /// </summary>
 public class HiddenUnionMatchE2ETests
@@ -249,6 +249,99 @@ public class HiddenUnionMatchE2ETests
         var assembly = Load(
             [TrulicParser.Parse(library), TrulicParser.Parse(app)], ["Lib.trulic", "App.trulic"],
             "a hidden-union construction in a verify row");
+        var host = Function(assembly, "Hf.App", "AppFunctions", "Host");
+        Assert.Equal(2L, host.Invoke(null, [2L]));
+    }
+
+    /// <summary>
+    /// A <c>match</c> over the hidden union inside a verify row, over a
+    /// construction, a call and an alias-qualified call, with bare,
+    /// qualified and named-record arms. The verification manifest names the
+    /// union by its global name, as the C# source does.
+    /// </summary>
+    [Theory]
+    [InlineData("L.Fig.Circle(2)", "Circle(r) => r", "Square(s) => s")]
+    [InlineData("L.Fig.Circle { R: 2 }", "Circle(r) => r", "Square(s) => s")]
+    [InlineData("Make(2)", "Circle(r) => r", "Square(s) => s")]
+    [InlineData("Make(2)", "L.Fig.Circle(r) => r", "L.Fig.Square(s) => s")]
+    [InlineData("L.Make(2)", "Circle { R: r } => r", "Square(s) => s")]
+    public void AMatchOverTheHiddenUnion_InAVerifyRow_Compiles(string subject, string circleArm, string squareArm)
+    {
+        var app = $$"""
+            module Hf.App
+
+            import Hf.Lib as L { Make }
+
+            /// The host.
+            pure Host(n: Integer): Integer
+              verify "answers" {
+                (2) == match {{subject}} {
+                  {{circleArm}}
+                  {{squareArm}}
+                }
+              }
+            {
+              return n;
+            }
+            """;
+        var assembly = Load(
+            [TrulicParser.Parse(LibrarySource), TrulicParser.Parse(app)], ["Lib.trulic", "App.trulic"],
+            $"a verify row over {subject}");
+        var host = Function(assembly, "Hf.App", "AppFunctions", "Host");
+        Assert.Equal(2L, host.Invoke(null, [2L]));
+    }
+
+    /// <summary>
+    /// The callee returns an alias over the hidden union. A <c>match</c> over
+    /// the call answers in a function body and in a verify row.
+    /// </summary>
+    [Fact]
+    public void AMatchOverACallReturningAnAliasOfTheHiddenUnion_Runs()
+    {
+        var library = """
+            module Hf.Lib
+
+            /// A figure.
+            union Fig {
+              Circle(R: Integer)
+              Square(S: Integer)
+            }
+
+            /// A figure by another name.
+            type Shape: Fig
+
+            /// Makes a shape.
+            pure MakeS(n: Integer): Shape
+              verify "makes" {
+                (1) == Fig.Circle(1)
+              }
+            {
+              return Fig.Circle(n);
+            }
+            """;
+        var app = """
+            module Hf.App
+
+            import Hf.Lib as L { MakeS }
+
+            /// The host.
+            pure Host(n: Integer): Integer
+              verify "answers" {
+                (3) == match MakeS(3) {
+                  Circle(r) => r
+                  Square(s) => s
+                }
+              }
+            {
+              return match MakeS(n) {
+                Circle(r) => r
+                Square(s) => s
+              };
+            }
+            """;
+        var assembly = Load(
+            [TrulicParser.Parse(library), TrulicParser.Parse(app)], ["Lib.trulic", "App.trulic"],
+            "an alias over the hidden union");
         var host = Function(assembly, "Hf.App", "AppFunctions", "Host");
         Assert.Equal(2L, host.Invoke(null, [2L]));
     }

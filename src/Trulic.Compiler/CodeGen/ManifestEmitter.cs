@@ -154,6 +154,13 @@ public static class ManifestEmitter
             moduleLookup: importLookup,
             importedFunctionClasses: importedFunctionClasses,
             aliasQualifiedFunctionClasses: aliasQualifiedFunctionClasses,
+            // The global name of a union the import list leaves out (#694).
+            declaringNamespaces: (rewriteScope ?? [module])
+                .GroupBy(scoped => scoped.Name, StringComparer.Ordinal)
+                .ToDictionary(
+                    group => group.Key,
+                    group => EmitNamespaceResolver.Resolve(group.First(), config),
+                    StringComparer.Ordinal),
             // Precomputed by the whole-project orchestrator; the fallback runs
             // an InferEmits per module over the set, which is project-wide work
             // in a per-module method (ProjectWideWorkPlacementTests).
