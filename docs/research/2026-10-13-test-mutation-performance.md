@@ -1,0 +1,100 @@
+# Test and mutation performance spike
+
+Date: 2026-10-13. Base: `34b41a82b4f6e3012274482aae6d2886a9302a6a`. Branch: `spike/test-mutation-performance`.
+
+The largest measured gain is early exclusion of non-target mutation injection: a bounded Stryker sample falls from 223.36 seconds to 58.29 seconds in the same checkout, about 3.83x. Its initial-test and mutation-compilation phase falls from 178 to 19 seconds. All 40 target mutant identities and outcomes match.
+
+This establishes a useful optimization for focused mutation runs, not an order-of-magnitude improvement for the complete compiler sweep. The early-filter prototype remains in an isolated local worktree. The branch retains a tested source-index cache for E2E tests; that cache does not accelerate the compiler unit-test mutation job directly.
+
+## Method
+
+Windows, .NET SDK 10.0.400, Intel Core i9-13900H, 20 logical processors, 31.7 GiB RAM. E2E samples use Release builds and fresh test processes with `--no-build --no-restore`. Our timed jobs run sequentially. Existing IDE and background processes remain active; available memory fell to 1.30 GiB during one sample. Small wall-clock differences are inconclusive.
+
+Every mutation process has a 1,800-second process-tree limit. No complete compiler mutation sweep is required for this spike. The local evidence directory is [artifacts/performance-spike-20261013](../../artifacts/performance-spike-20261013/). Raw TRX files, logs, commands, exit codes, and test population hashes are local artifacts; a [compact measurement record](2026-10-13-test-mutation-performance.json) accompanies this report.
+
+## Early mutation filtering
+
+Stryker 5.0.0 creates 36,734 mutants across the compiler even when the selected file contains only 40. Its [mutation process](https://github.com/stryker-mutator/stryker-net/blob/6e77a3451bac4793e9c839c3ff4055c1b30ca3af/src/Stryker.Core/Stryker.Core/MutationTest/CsharpMutationProcess.cs) filters mutants after mutation and compilation. Compile-error rollbacks in unselected files therefore dominate this small sample.
+
+The prototype prepends `// Stryker disable all` to the 234 non-target compiler source files in a detached worktree. It removes two existing directives there because they override the disabled set. Target and test source bytes remain identical. Stryker still traverses the source and emits static coverage markers, but avoids injecting ignored mutations into compilation. The main checkout receives no such directives.
+
+All samples use Debug, four workers, Standard mutations, `perTest`, target `Analysis/HostInstantFormats.cs`, and the same 63-test filter described below. The worktree sequence is first prototype, restored unmodified control, then warm prototype repeat.
+
+| Seconds | Original checkout baseline | Worktree control | First prototype | Warm prototype |
+| --- | ---: | ---: | ---: | ---: |
+| Complete command | 258.16 | 223.36 | 69.23 | 58.29 |
+| Startup and build | 33 | 18 | 32 | 18 |
+| Initial tests and mutation generation/compilation | 194 | 178 | 16 | 19 |
+| Coverage capture | 9 | 5 | 3 | 2 |
+| Mutant execution and reporting | 21 | 21 | 18 | 19 |
+
+Phase boundaries come from second-resolution logs and exclude fractional startup overhead. The same-checkout gain is 3.23x against the first prototype and 3.83x against its warm repeat. The warm comparison reduces mutation setup by about 9.37x. Background load and ordered runs still limit precision.
+
+Every run exits zero and reports exactly 29 killed, one survived, eight compile errors, and two ignored target mutants. Thirty mutants execute. Static flags match for all 40 identities, including 31 static mutants. Within the worktree, all 63 complete test records and every mutant's coverage ID multiset also match, including distinct theory cases with shared names. No mutation score, target population, or test count is traded for the gain.
+
+The local [prototype instructions](../../artifacts/performance-spike-20261013/stryker/README.md) preserve the hash-checked apply/restore transformation, configurations, capped runner, and report comparisons. They are one-off investigation artifacts, not a supported repository command. A durable implementation belongs at Stryker's early mutation decision: retain all compilation inputs and static coverage instrumentation while excluding non-target mutant injection. A complete sweep selects those files, so this particular saving cannot be assumed for it.
+
+## Source indexing
+
+`WorkflowReaderSurface.SourceOf` previously parsed every compiled project file on every lookup. It now creates one lazy name-to-file index per test host. It retains names and paths, not syntax trees. File population, parser symbols, ambiguous declarations, and unreadable files remain part of the contract.
+
+[ProjectSourceIndexTests](../../src/Trulic.Compiler.Tests.E2E/ProjectSourceIndexTests.cs) protects parse counts, complete population, partial declarations, nested types, records, ambiguity, conditional compilation, unreadable files, and concurrent lookup. The parse-count regression first failed with four reads per file instead of one. Existing reader gates check the real project population.
+
+The same 11 existing tests ran in each sample:
+
+| Measurement | Before | After |
+| --- | --- | --- |
+| Command seconds, three samples | 17.180, 14.863, 14.323 | 14.364, 24.254, 9.530 |
+| Median command seconds | 14.863 | 14.364 |
+| Runner-reported execution duration | 8, 9, 9 seconds | 3, 4, 1 seconds |
+
+The repeated parsing is removed and execution becomes shorter, but the command median improves only 3.4% in these noisy samples. Discovery and process startup remain substantial. Per-test durations overlap; they must not be summed as suite wall time.
+
+## Rejected compilation batching
+
+The alias grid keeps all 4,536 original cases. A trial grouped 64 cases into one Roslyn compilation, with independent Trulic analysis and generated namespaces per case. A population assertion checked all cases, including the final partial batch. Compilation and runtime error paths stayed red when injected.
+
+| Configuration | Roslyn compilations | Command seconds | Result |
+| --- | --- | --- | --- |
+| Original individual cases | 4,536 | 141.626 | 4,536 passed |
+| Batches of 64 | 71 | 152.873 | 71 batches passed |
+| Same batches, Roslyn concurrent build disabled | 71 | 206.823 | 71 batches passed |
+
+Fewer compilations did not produce a wall-clock gain. Batching also coarsens test selection and stops later assertions within a failed batch. The branch restores the original grid. The rejected patch and helper sources remain in [rejected-batching](../../artifacts/performance-spike-20261013/rejected-batching/). These are single samples under background load, not stable capacity estimates.
+
+## Focused test startup
+
+Six alternating runs selected the same single parse-count test after restoring the original alias grid. Default discovery took 10.012, 6.117, and 6.180 seconds. Deferred theory discovery took 3.594, 2.969, and 3.551 seconds. The median command improved from 6.180 to 3.551 seconds, about 1.74x. Each command exited zero and reported exactly one executed test.
+
+For focused local checks, append `xUnit.PreEnumerateTheories=false` after the `--` separator. Keep `RunConfiguration.TreatNoTestsAsError=true`. This option is not applied to repository defaults or mutation runs, because changing discovered test identities can change coverage selection. [xUnit run settings](https://xunit.net/docs/config-runsettings#preenumeratetheories).
+
+## Stryker coverage modes
+
+Stryker 5.0.0, Debug, four workers, Standard mutations, target `Analysis/HostInstantFormats.cs`. Both configurations select the same 63 tests from the capability-vocabulary, codegen-snapshot, and scalar-literal families. They build the compiler test project and its dependencies, rather than the complete solution.
+
+| Phase in seconds | perTest | perTestInIsolation |
+| --- | --- | --- |
+| Complete command | 258.16 | 229.40 |
+| Before coverage capture, from timestamped log | 227 | 197 |
+| Coverage capture | 9 | 17 |
+| Mutant execution and reporting | 21 | 15 |
+
+Both commands exit zero. All 40 selected mutant identities and outcomes match: 29 killed, one survived, eight compile errors, and two ignored. Thirty mutants execute. Exact selected test names and compiler/test source hashes match. Static flags and coverage links differ, as expected from the coverage strategy.
+
+The total improves by 1.125x, but the gain occurs before coverage capture. Coverage plus mutation execution takes approximately 30 versus 32 seconds. This single ordered pair does not justify switching the default to isolation, or extrapolating to the full unit suite.
+
+Failed setup attempts are excluded from these timings. The tool environment needed normal Windows SDK/NuGet folder discovery and a process-local Git safe-directory setting. The complete-solution build also reached an unrelated file-access failure; the comparable samples use the same focused project build and elevated launcher.
+
+## Further opportunities
+
+1. Turn early filtering into a bounded experiment across several compiler regions, especially static initializers and existing directives. Then consider an upstream Stryker change. The current result covers one target file and a selected test subset.
+2. Investigate compiler unit-test coverage concentration. The saved September 18 Stryker report, at source `5701355a27d3618099af0bfed8e0db34489bbaa2`, links 39.5% of coverage edges to the 694-row extern-taint claimant grid. Its rows call full semantic analysis and then taint analysis. Preserve its axes and refusal checks when separating focused owner tests from pipeline checks; removing rows would change coverage.
+3. Profile native Trulic mutation compilation before adding concurrency. `MutationRunner` analyzes each variant and its execution stage compiles emitted source again. Incremental compilation or compiling variant dispatch once could avoid repeated work; batching alone is not evidence that either works.
+4. Reuse parsed reader member maps and extracted citation facts. `WorkflowReaderSurface.BodyOf` rebuilds its member map for every call. Citation checks also repeatedly scan and parse source. Cache facts by content while preserving corpus enumeration and the existing untracked-document and citation-limit counterexamples. These are separate from the retained source index and remain unmeasured proposals.
+5. Measure memory before raising mutation worker counts. The historical four-to-eight-worker comparison improved wall time by about 1.47x while both runs approached system memory exhaustion. It is a different source revision and is not a before/after result for this branch.
+
+## Validation
+
+The final Release build succeeds with no warnings or errors. The affected source-index, reader, workflow, and citation checks pass all 308 tests with exit zero. A separate deferred-discovery check executes all seven source-index cases, including both theory rows. Initial restricted-process citation checks hit file-access failures; the normal-shell rerun passes the complete selected population.
+
+Wall-clock samples are investigation evidence. CI enforces the source-index behavior through its E2E tests; it does not enforce the timings in this report.

@@ -1,0 +1,524 @@
+{
+  "base_sha": "34b41a82b4f6e3012274482aae6d2886a9302a6a",
+  "branch": "spike/test-mutation-performance",
+  "sdk": "10.0.400",
+  "machine": {
+    "cpu": "13th Gen Intel(R) Core(TM) i9-13900H",
+    "logical_processors": 20,
+    "physical_memory_bytes": 34014814208
+  },
+  "limits": [
+    "One-off measurements; wall-clock timings are not CI assertions.",
+    "Unrelated IDE/background load remained active.",
+    "All mutation runs have a 1800-second cap; no complete compiler sweep was run."
+  ],
+  "local_artifacts": "artifacts/performance-spike-20261013",
+  "e2e": {
+    "project": "src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj",
+    "configuration": "Release",
+    "command_template": "dotnet test <project> --no-build --no-restore -c Release --filter <filter> --logger trx -- RunConfiguration.TreatNoTestsAsError=true [xUnit.PreEnumerateTheories=false]",
+    "source_filter": "FullyQualifiedName~ReaderSurfaceTests|FullyQualifiedName~WorkflowCrashDumpTests.EveryMemberOf|FullyQualifiedName~WorkflowCrashDumpTests.EveryPinned",
+    "discovery_filter": "FullyQualifiedName~ProjectSourceIndexTests.RepeatedLookups_ParseEveryFileExactlyOnce",
+    "alias_filter": "FullyQualifiedName~IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase",
+    "samples": [
+      {
+        "name": "source-before-1",
+        "exit_code": 0,
+        "elapsed_seconds": 17.18,
+        "executed": 11,
+        "passed": 11,
+        "failed": 0,
+        "runner_duration": "8 s",
+        "test_population_sha256": "37a1870beb91933ddea212ad32200e4c85b319521ece17430b0b80ebdc9d610c"
+      },
+      {
+        "name": "source-before-2",
+        "exit_code": 0,
+        "elapsed_seconds": 14.863,
+        "executed": 11,
+        "passed": 11,
+        "failed": 0,
+        "runner_duration": "9 s",
+        "test_population_sha256": "37a1870beb91933ddea212ad32200e4c85b319521ece17430b0b80ebdc9d610c"
+      },
+      {
+        "name": "source-before-3",
+        "exit_code": 0,
+        "elapsed_seconds": 14.323,
+        "executed": 11,
+        "passed": 11,
+        "failed": 0,
+        "runner_duration": "9 s",
+        "test_population_sha256": "37a1870beb91933ddea212ad32200e4c85b319521ece17430b0b80ebdc9d610c"
+      },
+      {
+        "name": "alias-before-1",
+        "exit_code": 0,
+        "elapsed_seconds": 141.626,
+        "executed": 4536,
+        "passed": 4536,
+        "failed": 0,
+        "runner_duration": "2 m 15 s",
+        "test_population_sha256": "eff8432ac085369857aa8c76a3b65a8ca7d0c1940c8339787f80fdcbf1a59e75"
+      },
+      {
+        "name": "source-after-1",
+        "exit_code": 0,
+        "elapsed_seconds": 14.364,
+        "executed": 11,
+        "passed": 11,
+        "failed": 0,
+        "runner_duration": "3 s",
+        "test_population_sha256": "37a1870beb91933ddea212ad32200e4c85b319521ece17430b0b80ebdc9d610c"
+      },
+      {
+        "name": "source-after-2",
+        "exit_code": 0,
+        "elapsed_seconds": 24.254,
+        "executed": 11,
+        "passed": 11,
+        "failed": 0,
+        "runner_duration": "4 s",
+        "test_population_sha256": "37a1870beb91933ddea212ad32200e4c85b319521ece17430b0b80ebdc9d610c"
+      },
+      {
+        "name": "source-after-3",
+        "exit_code": 0,
+        "elapsed_seconds": 9.53,
+        "executed": 11,
+        "passed": 11,
+        "failed": 0,
+        "runner_duration": "1 s",
+        "test_population_sha256": "37a1870beb91933ddea212ad32200e4c85b319521ece17430b0b80ebdc9d610c"
+      },
+      {
+        "name": "alias-after-1",
+        "exit_code": 0,
+        "elapsed_seconds": 152.873,
+        "executed": 71,
+        "passed": 71,
+        "failed": 0,
+        "runner_duration": "2 m 23 s",
+        "test_population_sha256": "dbece55f80fbceac62b97078e0985e2c38f24e3f1337d590b52a0456570928cd"
+      },
+      {
+        "name": "alias-serial-1",
+        "exit_code": 0,
+        "elapsed_seconds": 206.823,
+        "executed": 71,
+        "passed": 71,
+        "failed": 0,
+        "runner_duration": "3 m 16 s",
+        "test_population_sha256": "dbece55f80fbceac62b97078e0985e2c38f24e3f1337d590b52a0456570928cd"
+      },
+      {
+        "name": "discovery-default-1",
+        "exit_code": 0,
+        "elapsed_seconds": 10.012,
+        "executed": 1,
+        "passed": 1,
+        "failed": 0,
+        "runner_duration": "84 ms",
+        "test_population_sha256": "3d17429fb04fadcb8228112ee05ccbd370f783d3c9be59d938ee04b4e01e4023"
+      },
+      {
+        "name": "discovery-deferred-1",
+        "exit_code": 0,
+        "elapsed_seconds": 3.594,
+        "executed": 1,
+        "passed": 1,
+        "failed": 0,
+        "runner_duration": "55 ms",
+        "test_population_sha256": "3d17429fb04fadcb8228112ee05ccbd370f783d3c9be59d938ee04b4e01e4023"
+      },
+      {
+        "name": "discovery-default-2",
+        "exit_code": 0,
+        "elapsed_seconds": 6.117,
+        "executed": 1,
+        "passed": 1,
+        "failed": 0,
+        "runner_duration": "57 ms",
+        "test_population_sha256": "3d17429fb04fadcb8228112ee05ccbd370f783d3c9be59d938ee04b4e01e4023"
+      },
+      {
+        "name": "discovery-deferred-2",
+        "exit_code": 0,
+        "elapsed_seconds": 2.969,
+        "executed": 1,
+        "passed": 1,
+        "failed": 0,
+        "runner_duration": "54 ms",
+        "test_population_sha256": "3d17429fb04fadcb8228112ee05ccbd370f783d3c9be59d938ee04b4e01e4023"
+      },
+      {
+        "name": "discovery-default-3",
+        "exit_code": 0,
+        "elapsed_seconds": 6.18,
+        "executed": 1,
+        "passed": 1,
+        "failed": 0,
+        "runner_duration": "52 ms",
+        "test_population_sha256": "3d17429fb04fadcb8228112ee05ccbd370f783d3c9be59d938ee04b4e01e4023"
+      },
+      {
+        "name": "discovery-deferred-3",
+        "exit_code": 0,
+        "elapsed_seconds": 3.551,
+        "executed": 1,
+        "passed": 1,
+        "failed": 0,
+        "runner_duration": "54 ms",
+        "test_population_sha256": "3d17429fb04fadcb8228112ee05ccbd370f783d3c9be59d938ee04b4e01e4023"
+      },
+      {
+        "name": "deferred-theory-validation",
+        "exit_code": 0,
+        "elapsed_seconds": 3.719,
+        "executed": 7,
+        "passed": 7,
+        "failed": 0,
+        "runner_duration": "77 ms",
+        "test_population_sha256": "117a9b8f45ee324d83d80019c1e156a02efeb9ad520da6e1eafe76bf57307df0"
+      }
+    ],
+    "test_population_hash_method": "SHA-256 of sorted TRX testName attribute values, joined with newline; XML escapes retained.",
+    "alias_case_population": 4536,
+    "alias_batch_population": {
+      "batches": 71,
+      "full_batches": 70,
+      "cases_per_full_batch": 64,
+      "last_batch_cases": 56
+    },
+    "regression_red": {
+      "artifact": "helpers-red.trx",
+      "exit_code": 1,
+      "source_index_defect": "RepeatedLookups_ParseEveryFileExactlyOnce observed four parses per file instead of one."
+    },
+    "final_build": {
+      "exit_code": 0,
+      "warnings": 0,
+      "errors": 0,
+      "elapsed_seconds": 38.929
+    },
+    "validation": {
+      "artifact": "final-validation-elevated.trx",
+      "exit_code": 0,
+      "elapsed_seconds": 87.2194542,
+      "counts": {
+        "total": "308",
+        "executed": "308",
+        "passed": "308",
+        "failed": "0",
+        "error": "0",
+        "timeout": "0",
+        "aborted": "0",
+        "inconclusive": "0",
+        "passedButRunAborted": "0",
+        "notRunnable": "0",
+        "notExecuted": "0",
+        "disconnected": "0",
+        "warning": "0",
+        "completed": "0",
+        "inProgress": "0",
+        "pending": "0"
+      },
+      "classes": {
+        "CitationIntegrityTests": 16,
+        "ReaderSurfaceTests": 8,
+        "WorkflowCrashDumpTests": 277,
+        "ProjectSourceIndexTests": 7
+      },
+      "test_population_sha256": "dcd8295cf37c45edd934307c17edf3a5361fc83998f50e60249af8ca0be7513a",
+      "initial_restricted_run": "302 passed; six file-access failures. The normal-shell rerun passed all 308 selected cases."
+    },
+    "final_report_citations": {
+      "artifact": "final-report-citations.trx",
+      "exit_code": 0,
+      "counts": {
+        "total": "2",
+        "executed": "2",
+        "passed": "2",
+        "failed": "0",
+        "error": "0",
+        "timeout": "0",
+        "aborted": "0",
+        "inconclusive": "0",
+        "passedButRunAborted": "0",
+        "notRunnable": "0",
+        "notExecuted": "0",
+        "disconnected": "0",
+        "warning": "0",
+        "completed": "0",
+        "inProgress": "0",
+        "pending": "0"
+      }
+    }
+  },
+  "stryker_early_filter": {
+    "experiment": "early mutation filtering via Stryker disable-all comments",
+    "source_sha": "34b41a82b4f6e3012274482aae6d2886a9302a6a",
+    "stryker_version": "5.0.0",
+    "configuration": "Debug",
+    "workers": 4,
+    "coverage_mode": "perTest",
+    "target": "src/Trulic.Compiler/Analysis/HostInstantFormats.cs",
+    "test_filter": "FullyQualifiedName~CapabilityVocabularyAgreementTests|FullyQualifiedName~CodegenSnapshotTests|FullyQualifiedName~ScalarLiteralTextRulesTests",
+    "worktree": "C:/Dev/trulic/artifacts/performance-spike-20261013/early-filter-source",
+    "control_and_variants_share_worktree": true,
+    "source_population": {
+      "compiler_csharp": 235,
+      "disabled_non_target_compiler_csharp": 234,
+      "unit_project_csharp": 276,
+      "linked_compile_items": 0,
+      "normalized_existing_directives": 2
+    },
+    "runs": [
+      {
+        "label": "perTest-worktree-control",
+        "wall_seconds": 223.3568474999629,
+        "phase_seconds": {
+          "startup_build_discovery": 18,
+          "initial_tests_mutation_generation_compile": 178,
+          "coverage_capture": 5,
+          "mutant_execution_and_report": 21
+        },
+        "status_counts": {
+          "CompileError": 8,
+          "Killed": 29,
+          "Ignored": 2,
+          "Survived": 1
+        },
+        "selected_mutants": 40,
+        "executed_mutants": 30,
+        "static_mutants": 31,
+        "selected_test_cases": 63,
+        "distinct_test_case_ids": 63,
+        "distinct_test_names": 13,
+        "explicit_coverage_links": 63,
+        "whole_compiler_generated_mutants": 36734,
+        "source_sha": "34b41a82b4f6e3012274482aae6d2886a9302a6a",
+        "source_changed_during_run": [],
+        "exit_code": 0,
+        "cap_seconds": 1800,
+        "peak_summed_private_bytes": 1724399616,
+        "sampled_process_cpu_seconds": 401.625,
+        "minimum_system_available_bytes": 4625133568,
+        "report_sha256": "169603ad360aee3fceaa1fa4dfb6f9a1338622609e62d1dc9f9afe2bf1b34df1"
+      },
+      {
+        "label": "perTest-early-filter",
+        "wall_seconds": 69.22831360000418,
+        "phase_seconds": {
+          "startup_build_discovery": 32,
+          "initial_tests_mutation_generation_compile": 16,
+          "coverage_capture": 3,
+          "mutant_execution_and_report": 18
+        },
+        "status_counts": {
+          "CompileError": 8,
+          "Killed": 29,
+          "Ignored": 2,
+          "Survived": 1
+        },
+        "selected_mutants": 40,
+        "executed_mutants": 30,
+        "static_mutants": 31,
+        "selected_test_cases": 63,
+        "distinct_test_case_ids": 63,
+        "distinct_test_names": 13,
+        "explicit_coverage_links": 63,
+        "whole_compiler_generated_mutants": 36734,
+        "source_sha": "34b41a82b4f6e3012274482aae6d2886a9302a6a",
+        "source_changed_during_run": [],
+        "exit_code": 0,
+        "cap_seconds": 1800,
+        "peak_summed_private_bytes": 2003087360,
+        "sampled_process_cpu_seconds": 287.875,
+        "minimum_system_available_bytes": 3295694848,
+        "report_sha256": "61c9de322425a2759927246b764c01636241a76c4db8b59a0f2a7302d7d0b965"
+      },
+      {
+        "label": "perTest-early-filter-repeat",
+        "wall_seconds": 58.29461560002528,
+        "phase_seconds": {
+          "startup_build_discovery": 18,
+          "initial_tests_mutation_generation_compile": 19,
+          "coverage_capture": 2,
+          "mutant_execution_and_report": 19
+        },
+        "status_counts": {
+          "CompileError": 8,
+          "Killed": 29,
+          "Ignored": 2,
+          "Survived": 1
+        },
+        "selected_mutants": 40,
+        "executed_mutants": 30,
+        "static_mutants": 31,
+        "selected_test_cases": 63,
+        "distinct_test_case_ids": 63,
+        "distinct_test_names": 13,
+        "explicit_coverage_links": 63,
+        "whole_compiler_generated_mutants": 36734,
+        "source_sha": "34b41a82b4f6e3012274482aae6d2886a9302a6a",
+        "source_changed_during_run": [],
+        "exit_code": 0,
+        "cap_seconds": 1800,
+        "peak_summed_private_bytes": 915820544,
+        "sampled_process_cpu_seconds": 121.6875,
+        "minimum_system_available_bytes": 5423591424,
+        "report_sha256": "cca42784c91e7cd9d7631b6949d1d7142a44282c2b78420ac5afd6c409ceb158"
+      }
+    ],
+    "control_over_first_variant_ratio": 3.226380015415389,
+    "control_over_repeat_ratio": 3.8315176316192403,
+    "parity": {
+      "all40_mutant_identity_keys_equal": true,
+      "all40_mutant_statuses_equal": true,
+      "all40_static_flags_equal": true,
+      "all40_coveredBy_case_id_multisets_equal": true,
+      "all63_full_test_objects_equal": true,
+      "all63_distinct_test_case_ids_equal": true,
+      "target_bytes_unchanged": true,
+      "all276_test_source_bytes_unchanged": true,
+      "compiler_changes_match_hash_ledger": true,
+      "repeat_transformed_source_hashes_equal": true,
+      "control_source_hashes_equal_original_baseline": true
+    },
+    "outcome_changes": [],
+    "coverage_changes": [],
+    "limitations": [
+      "One target file and 63 test cases; no whole-suite or full-shard speedup claim.",
+      "The ordered runs do not establish a statistical distribution.",
+      "Phase times use second-resolution logs; setup phase includes initial tests.",
+      "Early ignore preprocessing needs broader semantic/coverage tests before production adoption.",
+      "SDK/generated source handling remains Stryker-owned; transformation covers project default C# compile files.",
+      "Memory and CPU measurements are sampled process-tree aggregates."
+    ],
+    "prototype": "transform_early_source.py",
+    "launcher": "run_early_sample.ps1",
+    "provenance": "early-filter-provenance.json",
+    "no_benchmark_process_remaining": true,
+    "independent_recheck_hashes": {
+      "perTest-worktree-control": {
+        "test_records": "c3d410aaf09f444e08c6798ba090e80153e1ec50542692ae9fc171765f13e232",
+        "mutation_outcomes_and_coverage": "1a7f913caad09447766718f68e1797639f30ebdbf8aca2e80a5b89e7b8c0602b"
+      },
+      "perTest-early-filter": {
+        "test_records": "c3d410aaf09f444e08c6798ba090e80153e1ec50542692ae9fc171765f13e232",
+        "mutation_outcomes_and_coverage": "1a7f913caad09447766718f68e1797639f30ebdbf8aca2e80a5b89e7b8c0602b"
+      },
+      "perTest-early-filter-repeat": {
+        "test_records": "c3d410aaf09f444e08c6798ba090e80153e1ec50542692ae9fc171765f13e232",
+        "mutation_outcomes_and_coverage": "1a7f913caad09447766718f68e1797639f30ebdbf8aca2e80a5b89e7b8c0602b"
+      }
+    }
+  },
+  "stryker_coverage_modes": {
+    "mutation_population_equal": true,
+    "test_population_equal": true,
+    "source_inputs_equal": true,
+    "outcome_changes": [],
+    "baseline_over_variant_time_ratio": 1.1253741816770646,
+    "coverage_summaries": [
+      {
+        "mode": "perTest",
+        "coverage_links": 63,
+        "mutants_with_explicit_coverage": 4
+      },
+      {
+        "mode": "perTestInIsolation",
+        "coverage_links": 1535,
+        "mutants_with_explicit_coverage": 32
+      }
+    ],
+    "configs_equal_except_coverage": true,
+    "recorded_environments_equal": true,
+    "coverage_modes": [
+      "perTest",
+      "perTestInIsolation"
+    ],
+    "validation": {
+      "mutation_identity_fields": [
+        "normalized source file",
+        "location",
+        "mutatorName",
+        "replacement"
+      ],
+      "all_40_identity_keys_equal": true,
+      "all_40_statuses_equal": true,
+      "all_63_test_names_equal": true,
+      "compiler_and_unit_test_csharp_hashes_equal": true,
+      "config_fields_equal_except_coverage": true,
+      "recorded_environment_fields_equal": true,
+      "all_statuses_terminal": true
+    },
+    "runs": [
+      {
+        "label": "perTest-elevated",
+        "mutants": 40,
+        "static": 31,
+        "tests": 63,
+        "statuses": {
+          "CompileError": 8,
+          "Ignored": 2,
+          "Killed": 29,
+          "NoCoverage": 0,
+          "Survived": 1,
+          "Timeout": 0
+        },
+        "elapsed_seconds": 258.16147120000096,
+        "sampled_process_cpu_seconds": 446.25,
+        "peak_private_bytes": 1170743296,
+        "minimum_available_bytes": 2065293312,
+        "phase_seconds": {
+          "startup_and_build": 33,
+          "initial_test_and_mutation_generation_compile": 194,
+          "before_coverage": 227,
+          "coverage_capture": 9,
+          "mutant_execution_and_report": 21,
+          "coverage_plus_execution": 30
+        },
+        "report_sha256": {
+          "C:\\Dev\\trulic\\artifacts\\performance-spike-20261013\\stryker\\perTest-elevated-output\\reports\\mutation-report.json": "91c0b9d26464e9eed6d54a83161816b20c7848e3a6331d0180a1467a6b8c4d66"
+        },
+        "generated_whole_compiler_mutants": 36734,
+        "skipped_whole_compiler_mutants": 36704,
+        "executed_mutants": 30
+      },
+      {
+        "label": "perTestInIsolation-elevated",
+        "mutants": 40,
+        "static": 24,
+        "tests": 63,
+        "statuses": {
+          "CompileError": 8,
+          "Ignored": 2,
+          "Killed": 29,
+          "NoCoverage": 0,
+          "Survived": 1,
+          "Timeout": 0
+        },
+        "elapsed_seconds": 229.40056330000516,
+        "sampled_process_cpu_seconds": 395.03125,
+        "peak_private_bytes": 1548886016,
+        "minimum_available_bytes": 3350310912,
+        "phase_seconds": {
+          "startup_and_build": 21,
+          "initial_test_and_mutation_generation_compile": 176,
+          "before_coverage": 197,
+          "coverage_capture": 17,
+          "mutant_execution_and_report": 15,
+          "coverage_plus_execution": 32
+        },
+        "report_sha256": {
+          "C:\\Dev\\trulic\\artifacts\\performance-spike-20261013\\stryker\\perTestInIsolation-elevated-output\\reports\\mutation-report.json": "1301e7800fddf5efe812aca1987764a99434d8c1dcc74188479c7c0a6fdbc620"
+        },
+        "generated_whole_compiler_mutants": 36734,
+        "skipped_whole_compiler_mutants": 36704,
+        "executed_mutants": 30
+      }
+    ]
+  }
+}
