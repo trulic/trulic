@@ -110,19 +110,15 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
     /// <summary>Keeps each element's first occurrence under Trulic declared equality.</summary>
     public TrulicList<T> Distinct()
     {
-        var result = ImmutableList<T>.Empty;
+        if (Items.Count < 2) return this;
+
+        var seen = new HashSet<T>(TrulicEquality.Comparer<T>());
+        var result = ImmutableList.CreateBuilder<T>();
         foreach (var item in Items)
         {
-            var duplicate = false;
-            foreach (var existing in result)
-            {
-                if (!TrulicEquality.AreEqual(existing, item)) continue;
-                duplicate = true;
-                break;
-            }
-            if (!duplicate) result = result.Add(item);
+            if (seen.Add(item)) result.Add(item);
         }
-        return new(result);
+        return new(result.ToImmutable());
     }
 
     public IEnumerator<T> GetEnumerator() => Items.GetEnumerator();

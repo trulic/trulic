@@ -17,7 +17,9 @@ public static class TrulicEquality
     /// <summary>Whether two values are equal under the declared equality of
     /// their type.</summary>
     public static bool AreEqual<T>(T? left, T? right) =>
-        EqualityComparer<T?>.Default.Equals(left, right);
+        Comparer<T?>().Equals(left, right);
+
+    internal static EqualityComparer<T> Comparer<T>() => EqualityComparer<T>.Default;
 
     /// <summary>A hash consistent with <see cref="AreEqual{T}"/>.</summary>
     public static int HashOf<T>(T? value) => value is null ? 0 : value.GetHashCode();
