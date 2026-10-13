@@ -1221,14 +1221,10 @@ public static class NumericNarrowingAnalyzer
         ResultFlow.Leaves(seed).OfType<ListExpr>();
 
     /// <summary>
-    /// An empty list literal in a position nothing types (#784): the value of
-    /// an unannotated <c>let</c>, or the seed of a <c>fold</c> whose result no
-    /// list slot targets. The emitter has no element type to write, and the host
-    /// would report CS0411 over code the author never wrote. Any other
-    /// untargeted position declines: the emitter may still infer it from a
-    /// sibling, and a wrong refusal there is non-overridable. The reason is
-    /// the host's, so only the executable surface is refused: a <c>proof</c>
-    /// or <c>conjecture</c> row never reaches it (docs/agents/compiler.md).
+    /// Refuses an empty list literal on the executable surface where nothing
+    /// types it: an unannotated <c>let</c> value or an untargeted <c>fold</c>
+    /// seed (#784). Other untargeted positions decline, because the emitter
+    /// may still infer them from a sibling.
     /// </summary>
     private static void ReportUntypedEmptyList(ListExpr list, Context ctx)
     {

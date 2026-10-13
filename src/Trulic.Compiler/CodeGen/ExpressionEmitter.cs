@@ -3236,22 +3236,11 @@ public static partial class ExpressionEmitter
     }
 
     /// <summary>
-    /// Constant arithmetic at a numeric slot, its folded value spelled at the
-    /// slot's width (#1035). The host folds a constant expression at its
-    /// literals' own type and operation by operation, so <c>2147483647 + 1</c>
-    /// at an <c>Integer</c> overflowed at compile time (CS0220) before the
-    /// widening to <c>long</c> applied, <c>(9223372036854775807 + 1) - 1</c>
-    /// overflowed at <c>long</c> although its value fits, and a literal past
-    /// <c>ulong</c> inside a sum at a <c>Decimal</c> was no literal at all
-    /// (CS1021). The slot owner folds the constant exactly and has judged the
-    /// value against the width (<c>TRULIC2142</c>), so the one value is
-    /// spelled: <c>2147483648L</c>, <c>9223372036854775807L</c>, <c>…m</c>,
-    /// and a signed minimum as its named constant. Null for a bare literal
-    /// and a negated bare literal (<see cref="EmitIntegerLiteral"/>,
-    /// <see cref="WideDecimalConstant"/> and <see cref="SignedMinimumOf"/>
-    /// spell those), for a slot that is not a built-in whole-number or
-    /// <c>Decimal</c> width, for a value the width does not hold (the slot
-    /// owner refused it), and for any other value.
+    /// Constant arithmetic at a built-in whole-number or <c>Decimal</c> slot,
+    /// emitted as its exactly folded value at the slot's width, because the
+    /// host folds operation by operation at the literals' own type (#1035).
+    /// Null for a bare or negated literal, another slot, or a value the width
+    /// does not hold.
     /// </summary>
     private static string? ConstantArithmeticAt(AstNode value, TypeRef? target) =>
         target is { TypeArgs.Count: 0, Name: "Integer" or "Int64" or "Int32" or "Byte" or "Decimal" }
