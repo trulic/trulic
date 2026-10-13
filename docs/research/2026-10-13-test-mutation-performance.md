@@ -93,6 +93,8 @@ Failed setup attempts are excluded from these timings. The tool environment need
 4. Reuse parsed reader member maps and extracted citation facts. `WorkflowReaderSurface.BodyOf` rebuilds its member map for every call. Citation checks also repeatedly scan and parse source. Cache facts by content while preserving corpus enumeration and the existing untracked-document and citation-limit counterexamples. These are separate from the retained source index and remain unmeasured proposals.
 5. Measure memory before raising mutation worker counts. The historical four-to-eight-worker comparison improved wall time by about 1.47x while both runs approached system memory exhaustion. It is a different source revision and is not a before/after result for this branch.
 
+Follow-up assessments examine [compiler and generated runtime costs](2026-10-13-compiler-performance-assessment.md), [native mutation execution](2026-10-13-native-mutation-performance-assessment.md), and [xUnit/TUnit options](2026-10-13-test-framework-assessment.md).
+
 ## Validation
 
 The final Release build succeeds with no warnings or errors. The affected source-index, reader, workflow, and citation checks pass all 308 tests with exit zero. A separate deferred-discovery check executes all seven source-index cases, including both theory rows. Initial restricted-process citation checks hit file-access failures; the normal-shell rerun passes the complete selected population.
