@@ -1,6 +1,6 @@
 # BenchmarkDotNet workload assessment
 
-Date: 2026-10-13. Source: `48263d75d9a0e6dbcd3aa13be5685337c23a69b9`, branch `spike/test-mutation-performance`. This report combines a source inventory with recorded one-off fixture checks. Timed results belong to the performance spike's results report.
+Date: 2026-10-13. Source: `48263d75d9a0e6dbcd3aa13be5685337c23a69b9`, branch `spike/test-mutation-performance`. This report combines a source inventory with recorded one-off fixture checks. The [results report](2026-10-13-benchmarkdotnet-results.md) records the subsequent 25-case run on the validated fixture refresh.
 
 ## Bounded first run
 

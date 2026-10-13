@@ -1,0 +1,71 @@
+# BenchmarkDotNet results: test and mutation performance spike
+
+Date: 2026-10-13. Measured source: `c4aa038bf36214885c912a5b4d9938bc928cd2ba`, local branch `spike/test-mutation-performance`. This refresh establishes a current baseline; it changes benchmark validation and adds one workload, not compiler performance. The [main spike](2026-10-13-test-mutation-performance.md) contains the separate before/after experiments.
+
+## Findings
+
+- **Repeat preparation dominates loaded row execution.** On the 25-function/50-row fixture, emission averages 10.393 ms, Roslyn compilation/loading 152.447 ms, and execution of preloaded entries 0.00839 ms. The full verification run averages 585.315 ms. These separately warmed stages omit other full-run work; do not treat their sum or difference as an end-to-end profile. Profile analysis, reference preparation, discharge, discovery, and repeated compilation before assigning percentages.
+- **Generator edits retain almost all allocation.** A fresh 50-file driver averages 359.615 ms and 603.865 MiB allocated per operation. A one-file body edit averages 313.210 ms and 600.161 MiB; adding a function averages 314.748 ms and 602.168 MiB. The mean latency differences are exploratory; their confidence intervals overlap. Setup proves that the body edit changes the selected function result and exactly 51 outputs. Conservative simple-name references make all 50 manifests change. Shared project analysis and narrower dependency invalidation are the next candidates.
+- **Native mutation generation is cheap relative to execution.** Generating six variants averages 0.128 ms; emitting, compiling, loading, and executing one distinguished variant averages 175.682 ms. Full six-variant sweeps average 863.211 ms serial and 336.365 ms at default parallelism. The observed mean ratio is 2.57, with wide confidence intervals. Parallel allocation is higher: 167.057 versus 111.915 MiB per operation. This compares existing configurations, not an implemented speedup.
+- **Analysis allocation deserves profiling.** Shared analysis averages 2.570 ms and 4.283 MiB per operation. The 188-declaration synthetic case averages 83.528 ms and 136.528 MiB, but emits 30 missing-verification errors. It is a diagnostic-producing workload. Shared and the import fixture have no diagnostics.
+- **Exports are a secondary cost.** At 5,000 entries, TRX averages 25.567 ms and 18.105 MiB; JUnit averages 3.794 ms and 5.644 MiB. These are different output formats; switching formats is not a semantics-preserving optimization.
+
+The [workload audit](2026-10-13-benchmarkdotnet-assessment.md) records exact fixture sizes and missing measurements. These cases do not establish ordinary generated business-rule throughput or a ranking against other languages.
+
+## Measurements
+
+All 25 selected cases completed in **335.450 seconds**, below the 1,800-second cap. BenchmarkDotNet 0.14.0 uses one launch, three warmups, and three measured iterations per case. Every result has three finite measurements; no cases are missing or unexpected.
+
+Machine: Intel Core i9-13900H, 20 logical processors, Windows 11 10.0.26300.9550; SDK 10.0.400, runtime 10.0.12, x64, concurrent workstation GC. BenchmarkDotNet could not identify the processor through its own inventory; the supplemental host inventory identifies it. BenchmarkDotNet selects High performance during each class and reports restoring Balanced after each class. No agent builds or tests overlapped timing; existing IDE processes remained active. The fresh child output contains 14 example and three standard-library files.
+
+| Method | Mean (ms) | Standard deviation (ms) | Managed allocation (MiB/op) |
+| --- | ---: | ---: | ---: |
+| `Analysis.Analyze_Shared` | 2.5696 | 0.098934 | 4.283 |
+| `Analysis.Analyze_Large` | 83.528 | 5.4129 | 136.528 |
+| `Analysis.Analyze_WithImport` | 3.2116 | 0.14360 | 5.088 |
+| `CodeGen.Emit_Shared` | 1.1477 | 0.046640 | 2.110 |
+| `CodeGen.Emit_Large` | 6.8794 | 0.28798 | 18.481 |
+| `MutationSweep.Sweep_Serial` | 863.21 | 50.035 | 111.915 |
+| `MutationSweep.Sweep_DefaultParallel` | 336.36 | 42.146 | 167.057 |
+| `MutationVariant.VariantGeneration` | 0.12825 | 0.00028331 | 0.341 |
+| `MutationVariant.VariantExecution` | 175.68 | 10.046 | 17.826 |
+| `MutationVariant.BaselineRowExecution` | 167.15 | 8.2571 | 18.259 |
+| `Parser.Parse_Shared` | 0.012498 | 0.00046661 | 0.042 |
+| `Parser.Parse_MixedLarge` | 0.090380 | 0.0022317 | 0.353 |
+| `SourceGenerator.Cold_10Files` | 51.525 | 3.9770 | 108.381 |
+| `SourceGenerator.Cold_50Files` | 359.62 | 6.5570 | 603.865 |
+| `SourceGenerator.IncrementalEdit_50Files` | 314.75 | 1.0011 | 602.168 |
+| `SourceGenerator.IncrementalBodyEdit_50Files` | 313.21 | 16.234 | 600.161 |
+| `TestResultExport.Trx_Small` | 0.51906 | 0.015295 | 0.741 |
+| `TestResultExport.Trx_Large` | 25.567 | 2.8386 | 18.105 |
+| `TestResultExport.JUnit_Small` | 0.10305 | 0.0028161 | 0.246 |
+| `TestResultExport.JUnit_Large` | 3.7937 | 0.093134 | 5.644 |
+| `VerificationRuntime.FunctionVerify_Single` | 73.328 | 0.94278 | 4.049 |
+| `VerificationRuntime.FunctionVerify_Fifty` | 585.31 | 92.975 | 69.400 |
+| `VerificationRuntime.Phase_EmitAll` | 10.393 | 0.73231 | 24.501 |
+| `VerificationRuntime.Phase_RoslynCompile` | 152.45 | 4.0502 | 7.600 |
+| `VerificationRuntime.Phase_ExecuteEntries` | 0.0083906 | 0.00044229 | 0.036 |
+
+The [machine-readable record](2026-10-13-benchmarkdotnet-results.json) preserves each iteration, complete statistics and confidence intervals, managed allocation, exact selection, source/assembly identifiers, and raw-report digests. Three iterations produce wide 99.9% confidence intervals; these measurements identify follow-up work, not regression thresholds or stable small speedups.
+
+Allocation means bytes allocated per operation, not peak or retained memory. On this runtime, the [pinned BenchmarkDotNet implementation](https://github.com/dotnet/BenchmarkDotNet/blob/v0.14.0/src/BenchmarkDotNet/Engines/GcStats.cs) uses process-wide managed allocation, including worker threads; it excludes native solver allocations. The parser, analysis, and direct-emitter large fixtures differ, so their times cannot be added into compiler phases. Direct-emitter results do not prove the emitted large program passed semantic verification.
+
+## Validation and evidence
+
+- Release build: exit 0, no warnings or errors.
+- Documentation checks: all three `UnfalsifiableSurfaceTaxonomyTests` plus `CitationIntegrityTests.EveryCitedTestTypeExists` and `EveryCitedProbeExists` pass: five tests, no failures or skips, exit 0.
+- Full benchmark smoke: before, 150 methods in 27 classes; after, 151 methods in 27 classes. Both exit 0. Smoke wall times are 29.327 and 38.132 seconds. The added setup checks deliberately add validation work; this is not a speed comparison. Parameterized classes use only their first parameter value in smoke.
+- [SourceGeneratorBenchmarks.Setup](../../src/Trulic.Benchmarks/SourceGeneratorBenchmarks.cs) validates exact generated files, function/row populations, compiled output behavior, and cold/incremental equality. The no-op body edit demonstrated red: `Compute0(3,3)` returned 9 instead of 6. The actual edit and the complete changed-output guard pass.
+- [MutationSweepBenchmarks.Setup](../../src/Trulic.Benchmarks/MutationSweepBenchmarks.cs) pins complete identities, all outcome counts, oracle/row counts, reach, denominator membership, and counters. Its counterfactual missing-variant report demonstrated red against the old guard; the final serial and parallel checks pass. Both setup guards run through CI smoke. They do not assert latency.
+- A one-off runtime readout confirms 20 .NET processors and a materialized list of exactly 50 Verified phase results. The full runs produce exactly one and 50 Verified results; Failed, Unverified, and Refused counts are zero. The 25 targets have two rows each, and the full 50-row run includes every phase row key. This readout is not a new CI assertion.
+- Analysis diagnostic counts were read once from the actual selected fixtures. Their exact values are preserved in the JSON; this readout is not a new CI assertion.
+
+An initial root-directory launch found duplicate benchmark project files in old local worktrees. It returned exit 0 but executed zero cases. Those results are rejected and preserved separately. The accepted run starts in `src/Trulic.Benchmarks`, which removes the project-discovery ambiguity. The benchmark entry point returns zero after BenchmarkDotNet failures, so acceptance checked the exact 25 result identities and their finite statistics as well as the process status.
+
+Raw logs and JSON reports remain under ignored `artifacts/performance-spike-20261013/benchmarkdotnet/`; the committed JSON preserves their statistics and hashes if those local artifacts disappear. Old March reports have no source SHA and differ in runtime/configuration. They are historical context, not this run’s before measurements.
+
+## Reproduce the selected run
+
+From `src/Trulic.Benchmarks`, build Release and run the recorded method filters with `--exporters JSON --allStats --stopOnFirstError --buildTimeout 300`. Use `--artifacts` with an absolute output path. The JSON contains the exact argument list. The local launcher stops its own process tree at 30 minutes; it does not run the full mutation population or the complete 168-case timing suite.
+
+Repeat decision-driving cases with more launches and controlled host load after a proposed optimization. Keep workloads, outcomes, runtime, and configuration identical for a before/after comparison. Priorities are reusable compilation/preparation, whole-project analysis allocation, source-generator invalidation, and measured concurrency budgets.

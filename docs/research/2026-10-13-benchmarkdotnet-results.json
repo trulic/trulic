@@ -1,0 +1,2477 @@
+{
+  "schema_version": 1,
+  "measured_source": "c4aa038bf36214885c912a5b4d9938bc928cd2ba",
+  "purpose": "Current exploratory baseline; no compiler optimization is measured by this benchmark refresh.",
+  "run": {
+    "source_sha": "c4aa038bf36214885c912a5b4d9938bc928cd2ba",
+    "benchmark_assembly_sha256": "534BE7F3EB0D6E0953D73285BF6C6E321A45EDA5ECFE0F5CE9A61CAA842E2419",
+    "label": "current-project-25",
+    "working_directory": "C:\\Dev\\trulic\\src\\Trulic.Benchmarks",
+    "arguments": [
+      "--filter",
+      "*ParserBenchmarks.Parse_Shared",
+      "*ParserBenchmarks.Parse_MixedLarge",
+      "*AnalysisBenchmarks.Analyze_Shared",
+      "*AnalysisBenchmarks.Analyze_Large",
+      "*AnalysisBenchmarks.Analyze_WithImport",
+      "*CodeGenBenchmarks.Emit_Shared",
+      "*CodeGenBenchmarks.Emit_Large",
+      "*SourceGeneratorBenchmarks.Cold_10Files",
+      "*SourceGeneratorBenchmarks.Cold_50Files",
+      "*SourceGeneratorBenchmarks.IncrementalEdit_50Files",
+      "*SourceGeneratorBenchmarks.IncrementalBodyEdit_50Files",
+      "*MutationVariantBenchmarks.VariantGeneration",
+      "*MutationVariantBenchmarks.VariantExecution",
+      "*MutationVariantBenchmarks.BaselineRowExecution",
+      "*MutationSweepBenchmarks.Sweep_Serial",
+      "*MutationSweepBenchmarks.Sweep_DefaultParallel",
+      "*VerificationRuntimeBenchmarks.FunctionVerify_Single",
+      "*VerificationRuntimeBenchmarks.FunctionVerify_Fifty",
+      "*VerificationRuntimeBenchmarks.Phase_EmitAll",
+      "*VerificationRuntimeBenchmarks.Phase_RoslynCompile",
+      "*VerificationRuntimeBenchmarks.Phase_ExecuteEntries",
+      "*TestResultExportBenchmarks.Trx_Small",
+      "*TestResultExportBenchmarks.Trx_Large",
+      "*TestResultExportBenchmarks.JUnit_Small",
+      "*TestResultExportBenchmarks.JUnit_Large",
+      "--artifacts",
+      "C:/Dev/trulic/artifacts/performance-spike-20261013/benchmarkdotnet/current-project",
+      "--exporters",
+      "JSON",
+      "--allStats",
+      "--stopOnFirstError",
+      "--buildTimeout",
+      "300"
+    ],
+    "cap_seconds": 1800,
+    "started_utc": "2026-10-13T09:31:03.4920725Z",
+    "pid": 28636,
+    "status": "finished",
+    "exit_code": 0,
+    "elapsed_seconds": 335.4499171,
+    "finished_utc": "2026-10-13T09:36:38.9210832Z"
+  },
+  "host": {
+    "BenchmarkDotNetCaption": "BenchmarkDotNet",
+    "BenchmarkDotNetVersion": "0.14.0",
+    "OsVersion": "Windows 11 (10.0.26300.9550)",
+    "ProcessorName": "Unknown processor",
+    "PhysicalProcessorCount": null,
+    "PhysicalCoreCount": null,
+    "LogicalCoreCount": null,
+    "RuntimeVersion": ".NET 10.0.12 (10.0.1226.42308)",
+    "Architecture": "X64",
+    "HasAttachedDebugger": false,
+    "HasRyuJit": true,
+    "Configuration": "RELEASE",
+    "DotNetCliVersion": "10.0.400",
+    "ChronometerFrequency": {
+      "Hertz": 10000000
+    },
+    "HardwareTimerKind": "Unknown"
+  },
+  "host_supplement": {
+    "processor": "13th Gen Intel(R) Core(TM) i9-13900H",
+    "logical_processors": 20,
+    "total_memory_bytes": 34014814208,
+    "gc": "Concurrent Workstation",
+    "power_plan": "BenchmarkDotNet High performance during each class; Balanced restored",
+    "other_load": "No agent builds/tests during timing; existing IDE processes remained active"
+  },
+  "job": {
+    "name": "ShortRun",
+    "launch_count": 1,
+    "warmup_count": 3,
+    "iteration_count": 3,
+    "forced_gcs": true
+  },
+  "selection": {
+    "expected_count": 25,
+    "completed_count": 25,
+    "missing": [],
+    "unexpected": [],
+    "finite_statistics": true,
+    "expected_methods": [
+      "ParserBenchmarks.Parse_Shared",
+      "ParserBenchmarks.Parse_MixedLarge",
+      "AnalysisBenchmarks.Analyze_Shared",
+      "AnalysisBenchmarks.Analyze_Large",
+      "AnalysisBenchmarks.Analyze_WithImport",
+      "CodeGenBenchmarks.Emit_Shared",
+      "CodeGenBenchmarks.Emit_Large",
+      "SourceGeneratorBenchmarks.Cold_10Files",
+      "SourceGeneratorBenchmarks.Cold_50Files",
+      "SourceGeneratorBenchmarks.IncrementalEdit_50Files",
+      "SourceGeneratorBenchmarks.IncrementalBodyEdit_50Files",
+      "MutationVariantBenchmarks.VariantGeneration",
+      "MutationVariantBenchmarks.VariantExecution",
+      "MutationVariantBenchmarks.BaselineRowExecution",
+      "MutationSweepBenchmarks.Sweep_Serial",
+      "MutationSweepBenchmarks.Sweep_DefaultParallel",
+      "VerificationRuntimeBenchmarks.FunctionVerify_Single",
+      "VerificationRuntimeBenchmarks.FunctionVerify_Fifty",
+      "VerificationRuntimeBenchmarks.Phase_EmitAll",
+      "VerificationRuntimeBenchmarks.Phase_RoslynCompile",
+      "VerificationRuntimeBenchmarks.Phase_ExecuteEntries",
+      "TestResultExportBenchmarks.Trx_Small",
+      "TestResultExportBenchmarks.Trx_Large",
+      "TestResultExportBenchmarks.JUnit_Small",
+      "TestResultExportBenchmarks.JUnit_Large"
+    ]
+  },
+  "copied_corpus": {
+    "examples": {
+      "count": 14,
+      "files": [
+        "AdvancedPatterns.trulic",
+        "AliasVerification.trulic",
+        "CodedDispatch.trulic",
+        "Collation.trulic",
+        "Core.trulic",
+        "EventsAndProjections.trulic",
+        "FunctionImports.trulic",
+        "Governance.trulic",
+        "GroupAndRank.trulic",
+        "MutationStrengthened.trulic",
+        "MutationUnderConstrained.trulic",
+        "Orders.trulic",
+        "PropertyVerification.trulic",
+        "Shared.trulic"
+      ]
+    },
+    "stdlib": {
+      "count": 3,
+      "files": [
+        "Digests.trulic",
+        "Encoding.trulic",
+        "Security.trulic"
+      ]
+    }
+  },
+  "fixture_readouts": {
+    "analysis": {
+      "Analyze_Shared": {
+        "modules": 1,
+        "diagnostics": []
+      },
+      "Analyze_Large": {
+        "modules": 1,
+        "diagnostics": [
+          {
+            "severity": "Error",
+            "code": "TRULIC3001",
+            "count": 30
+          }
+        ]
+      },
+      "Analyze_WithImport": {
+        "modules": 2,
+        "diagnostics": []
+      }
+    },
+    "source_generator": {
+      "body_edit_changed_files": 51,
+      "functions_files": 1,
+      "verification_manifests": 50
+    },
+    "mutation_sweep": {
+      "variants": 6,
+      "oracle_rows": 8,
+      "outcomes": {
+        "DistinguishedByRowFailure": 3,
+        "DistinguishedByDefect": 0,
+        "DistinguishedByAnalysis": 1,
+        "DistinguishedByProof": 0,
+        "Indistinguishable": 2,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0,
+        "EquivalentProved": 0
+      },
+      "executed_rows": 9
+    },
+    "verification": {
+      "runtime_processor_count": 20,
+      "loaded_entries": 50,
+      "materialized_type": "System.Collections.Generic.List<Trulic.Verification.VerificationResult>",
+      "Phase_ExecuteEntries": {
+        "Verified": 50,
+        "Failed": 0,
+        "Unverified": 0,
+        "Refused": 0
+      },
+      "FunctionVerify_Single": {
+        "Verified": 1,
+        "Failed": 0,
+        "Unverified": 0,
+        "Refused": 0
+      },
+      "FunctionVerify_Fifty": {
+        "Verified": 50,
+        "Failed": 0,
+        "Unverified": 0,
+        "Refused": 0
+      },
+      "targets": 25,
+      "rows_per_target": 2,
+      "full_run_contains_all_phase_row_keys": true,
+      "validation_kind": "One-off reflection readout; not a new CI assertion",
+      "log": "artifacts/performance-spike-20261013/benchmarkdotnet/runtime-output-check.log"
+    }
+  },
+  "smoke": {
+    "before": {
+      "source_sha": "48263d75d9a0e6dbcd3aa13be5685337c23a69b9",
+      "benchmark_assembly_sha256": "0E093380644BB49C466EBA77AF428C51479E3C502F78A2604A9465FCD95CFD3F",
+      "label": "smoke-before",
+      "arguments": [
+        "--smoke"
+      ],
+      "cap_seconds": 600,
+      "started_utc": "2026-10-13T09:11:10.0980542Z",
+      "pid": 60112,
+      "status": "finished",
+      "exit_code": 0,
+      "elapsed_seconds": 29.3274243,
+      "finished_utc": "2026-10-13T09:11:39.3908730Z",
+      "classes": 27,
+      "methods": 150
+    },
+    "after": {
+      "source_sha": "c4aa038bf36214885c912a5b4d9938bc928cd2ba",
+      "benchmark_assembly_sha256": "534BE7F3EB0D6E0953D73285BF6C6E321A45EDA5ECFE0F5CE9A61CAA842E2419",
+      "label": "smoke-after",
+      "arguments": [
+        "--smoke"
+      ],
+      "cap_seconds": 600,
+      "started_utc": "2026-10-13T09:28:56.4194523Z",
+      "pid": 44952,
+      "status": "finished",
+      "exit_code": 0,
+      "elapsed_seconds": 38.1318386,
+      "finished_utc": "2026-10-13T09:29:33.9229516Z",
+      "classes": 27,
+      "methods": 151
+    }
+  },
+  "benchmarks": [
+    {
+      "name": "AnalysisBenchmarks.Analyze_Shared",
+      "description": "Analyze_Shared",
+      "job": "AnalysisBenchmarks.Analyze_Shared: ShortRun(IterationCount=3, LaunchCount=1, WarmupCount=3)",
+      "statistics_ns": {
+        "OriginalValues": [
+          2517599.21875,
+          2507582.8125,
+          2683730.46875
+        ],
+        "N": 3,
+        "Min": 2507582.8125,
+        "LowerFence": 2380480.2734375,
+        "Q1": 2512591.015625,
+        "Median": 2517599.21875,
+        "Mean": 2569637.5,
+        "Q3": 2600664.84375,
+        "UpperFence": 2732775.5859375,
+        "Max": 2683730.46875,
+        "InterquartileRange": 88073.828125,
+        "LowerOutliers": [],
+        "UpperOutliers": [],
+        "AllOutliers": [],
+        "StandardError": 57119.71707791341,
+        "Variance": 9787986237.182617,
+        "StandardDeviation": 98934.2520929057,
+        "Skewness": 0.38046647322548616,
+        "Kurtosis": 0.6666666666666666,
+        "ConfidenceInterval": {
+          "N": 3,
+          "Mean": 2569637.5,
+          "StandardError": 57119.71707791341,
+          "Level": 12,
+          "Margin": 1804929.0500319973,
+          "Lower": 764708.4499680027,
+          "Upper": 4374566.550031997
+        },
+        "Percentiles": {
+          "P0": 2507582.8125,
+          "P25": 2512591.015625,
+          "P50": 2517599.21875,
+          "P67": 2574083.84375,
+          "P80": 2617277.96875,
+          "P85": 2633891.09375,
+          "P90": 2650504.21875,
+          "P95": 2667117.34375,
+          "P100": 2683730.46875
+        }
+      },
+      "memory": {
+        "Gen0Collections": 91,
+        "Gen1Collections": 13,
+        "Gen2Collections": 0,
+        "TotalOperations": 256,
+        "BytesAllocatedPerOperation": 4491036
+      },
+      "workload_results": [
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 256,
+          "Nanoseconds": 644505400
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 2,
+          "Operations": 256,
+          "Nanoseconds": 641941200
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 3,
+          "Operations": 256,
+          "Nanoseconds": 687035000
+        }
+      ]
+    },
+    {
+      "name": "AnalysisBenchmarks.Analyze_Large",
+      "description": "Analyze_Large",
+      "job": "AnalysisBenchmarks.Analyze_Large: ShortRun(IterationCount=3, LaunchCount=1, WarmupCount=3)",
+      "statistics_ns": {
+        "OriginalValues": [
+          86350100,
+          86945950,
+          77286850
+        ],
+        "N": 3,
+        "Min": 77286850,
+        "LowerFence": 74574150,
+        "Q1": 81818475,
+        "Median": 86350100,
+        "Mean": 83527633.33333333,
+        "Q3": 86648025,
+        "UpperFence": 93892350,
+        "Max": 86945950,
+        "InterquartileRange": 4829550,
+        "LowerOutliers": [],
+        "UpperOutliers": [],
+        "AllOutliers": [],
+        "StandardError": 3125128.891519694,
+        "Variance": 29299291765833.332,
+        "StandardDeviation": 5412882.020313516,
+        "Skewness": -0.379659730715051,
+        "Kurtosis": 0.6666666666666654,
+        "ConfidenceInterval": {
+          "N": 3,
+          "Mean": 83527633.33333333,
+          "StandardError": 3125128.891519694,
+          "Level": 12,
+          "Margin": 98751118.00193536,
+          "Lower": -15223484.668602034,
+          "Upper": 182278751.33526868
+        },
+        "Percentiles": {
+          "P0": 77286850,
+          "P25": 81818475,
+          "P50": 86350100,
+          "P67": 86552689,
+          "P80": 86707610,
+          "P85": 86767195,
+          "P90": 86826780,
+          "P95": 86886365,
+          "P100": 86945950
+        }
+      },
+      "memory": {
+        "Gen0Collections": 22,
+        "Gen1Collections": 1,
+        "Gen2Collections": 0,
+        "TotalOperations": 2,
+        "BytesAllocatedPerOperation": 143159556
+      },
+      "workload_results": [
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 2,
+          "Nanoseconds": 172700200
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 2,
+          "Operations": 2,
+          "Nanoseconds": 173891900
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 3,
+          "Operations": 2,
+          "Nanoseconds": 154573700
+        }
+      ]
+    },
+    {
+      "name": "AnalysisBenchmarks.Analyze_WithImport",
+      "description": "Analyze_WithImport",
+      "job": "AnalysisBenchmarks.Analyze_WithImport: ShortRun(IterationCount=3, LaunchCount=1, WarmupCount=3)",
+      "statistics_ns": {
+        "OriginalValues": [
+          3049965.625,
+          3324528.515625,
+          3260240.625
+        ],
+        "N": 3,
+        "Min": 3049965.625,
+        "LowerFence": 2949180.95703125,
+        "Q1": 3155103.125,
+        "Median": 3260240.625,
+        "Mean": 3211578.2552083335,
+        "Q3": 3292384.5703125,
+        "UpperFence": 3498306.73828125,
+        "Max": 3324528.515625,
+        "InterquartileRange": 137281.4453125,
+        "LowerOutliers": [],
+        "UpperOutliers": [],
+        "AllOutliers": [],
+        "StandardError": 82910.02131305683,
+        "Variance": 20622214902.39461,
+        "StandardDeviation": 143604.3693708329,
+        "Skewness": -0.2999527356361375,
+        "Kurtosis": 0.6666666666666682,
+        "ConfidenceInterval": {
+          "N": 3,
+          "Mean": 3211578.2552083335,
+          "StandardError": 82910.02131305683,
+          "Level": 12,
+          "Margin": 2619878.277803524,
+          "Lower": 591699.9774048096,
+          "Upper": 5831456.533011857
+        },
+        "Percentiles": {
+          "P0": 3049965.625,
+          "P25": 3155103.125,
+          "P50": 3260240.625,
+          "P67": 3282098.5078125,
+          "P80": 3298813.359375,
+          "P85": 3305242.1484375,
+          "P90": 3311670.9375,
+          "P95": 3318099.7265625,
+          "P100": 3324528.515625
+        }
+      },
+      "memory": {
+        "Gen0Collections": 108,
+        "Gen1Collections": 18,
+        "Gen2Collections": 0,
+        "TotalOperations": 256,
+        "BytesAllocatedPerOperation": 5335588
+      },
+      "workload_results": [
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 256,
+          "Nanoseconds": 780791200
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 2,
+          "Operations": 256,
+          "Nanoseconds": 851079300
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 3,
+          "Operations": 256,
+          "Nanoseconds": 834621600
+        }
+      ]
+    },
+    {
+      "name": "CodeGenBenchmarks.Emit_Shared",
+      "description": "Emit_Shared",
+      "job": "CodeGenBenchmarks.Emit_Shared: ShortRun(IterationCount=3, LaunchCount=1, WarmupCount=3)",
+      "statistics_ns": {
+        "OriginalValues": [
+          1094346.875,
+          1180885.7421875,
+          1167769.140625
+        ],
+        "N": 3,
+        "Min": 1094346.875,
+        "LowerFence": 1066153.857421875,
+        "Q1": 1131058.0078125,
+        "Median": 1167769.140625,
+        "Mean": 1147667.2526041667,
+        "Q3": 1174327.44140625,
+        "UpperFence": 1239231.591796875,
+        "Max": 1180885.7421875,
+        "InterquartileRange": 43269.43359375,
+        "LowerOutliers": [],
+        "UpperOutliers": [],
+        "AllOutliers": [],
+        "StandardError": 26927.73235919636,
+        "Variance": 2175308310.0255327,
+        "StandardDeviation": 46640.20057874465,
+        "Skewness": -0.35093664422803156,
+        "Kurtosis": 0.6666666666666691,
+        "ConfidenceInterval": {
+          "N": 3,
+          "Mean": 1147667.2526041667,
+          "StandardError": 26927.73235919636,
+          "Level": 12,
+          "Margin": 850890.8809948121,
+          "Lower": 296776.3716093546,
+          "Upper": 1998558.1335989789
+        },
+        "Percentiles": {
+          "P0": 1094346.875,
+          "P25": 1131058.0078125,
+          "P50": 1167769.140625,
+          "P67": 1172228.78515625,
+          "P80": 1175639.1015625,
+          "P85": 1176950.76171875,
+          "P90": 1178262.421875,
+          "P95": 1179574.08203125,
+          "P100": 1180885.7421875
+        }
+      },
+      "memory": {
+        "Gen0Collections": 90,
+        "Gen1Collections": 22,
+        "Gen2Collections": 0,
+        "TotalOperations": 512,
+        "BytesAllocatedPerOperation": 2212361
+      },
+      "workload_results": [
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 512,
+          "Nanoseconds": 560305600
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 2,
+          "Operations": 512,
+          "Nanoseconds": 604613500
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 3,
+          "Operations": 512,
+          "Nanoseconds": 597897800
+        }
+      ]
+    },
+    {
+      "name": "CodeGenBenchmarks.Emit_Large",
+      "description": "Emit_Large",
+      "job": "CodeGenBenchmarks.Emit_Large: ShortRun(IterationCount=3, LaunchCount=1, WarmupCount=3)",
+      "statistics_ns": {
+        "OriginalValues": [
+          7192106.25,
+          6821077.34375,
+          6625082.03125
+        ],
+        "N": 3,
+        "Min": 6625082.03125,
+        "LowerFence": 6297811.5234375,
+        "Q1": 6723079.6875,
+        "Median": 6821077.34375,
+        "Mean": 6879421.875,
+        "Q3": 7006591.796875,
+        "UpperFence": 7431859.9609375,
+        "Max": 7192106.25,
+        "InterquartileRange": 283512.109375,
+        "LowerOutliers": [],
+        "UpperOutliers": [],
+        "AllOutliers": [],
+        "StandardError": 166265.02880175837,
+        "Variance": 82932179407.34863,
+        "StandardDeviation": 287979.4774065482,
+        "Skewness": 0.19428358883149316,
+        "Kurtosis": 0.6666666666666666,
+        "ConfidenceInterval": {
+          "N": 3,
+          "Mean": 6879421.875,
+          "StandardError": 166265.02880175837,
+          "Level": 12,
+          "Margin": 5253817.698000106,
+          "Lower": 1625604.176999894,
+          "Upper": 12133239.573000107
+        },
+        "Percentiles": {
+          "P0": 6625082.03125,
+          "P25": 6723079.6875,
+          "P50": 6821077.34375,
+          "P67": 6947227.171875,
+          "P80": 7043694.6875,
+          "P85": 7080797.578125,
+          "P90": 7117900.46875,
+          "P95": 7155003.359375,
+          "P100": 7192106.25
+        }
+      },
+      "memory": {
+        "Gen0Collections": 197,
+        "Gen1Collections": 62,
+        "Gen2Collections": 6,
+        "TotalOperations": 128,
+        "BytesAllocatedPerOperation": 19378852
+      },
+      "workload_results": [
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 128,
+          "Nanoseconds": 920589600
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 2,
+          "Operations": 128,
+          "Nanoseconds": 873097900
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 3,
+          "Operations": 128,
+          "Nanoseconds": 848010500
+        }
+      ]
+    },
+    {
+      "name": "MutationSweepBenchmarks.Sweep_Serial",
+      "description": "'MutationRunner.Run: full sweep, degree 1'",
+      "job": "MutationSweepBenchmarks.'MutationRunner.Run: full sweep, degree 1': ShortRun(IterationCount=3, LaunchCount=1, WarmupCount=3)",
+      "statistics_ns": {
+        "OriginalValues": [
+          883716100,
+          899736100,
+          806181100
+        ],
+        "N": 3,
+        "Min": 806181100,
+        "LowerFence": 774782350,
+        "Q1": 844948600,
+        "Median": 883716100,
+        "Mean": 863211100,
+        "Q3": 891726100,
+        "UpperFence": 961892350,
+        "Max": 899736100,
+        "InterquartileRange": 46777500,
+        "LowerOutliers": [],
+        "UpperOutliers": [],
+        "AllOutliers": [],
+        "StandardError": 28887573.88566925,
+        "Variance": 2503475775000000,
+        "StandardDeviation": 50034745.677379034,
+        "Skewness": -0.3409873595151924,
+        "Kurtosis": 0.6666666666666665,
+        "ConfidenceInterval": {
+          "N": 3,
+          "Mean": 863211100,
+          "StandardError": 28887573.88566925,
+          "Level": 12,
+          "Margin": 912820020.1004009,
+          "Lower": -49608920.100400925,
+          "Upper": 1776031120.100401
+        },
+        "Percentiles": {
+          "P0": 806181100,
+          "P25": 844948600,
+          "P50": 883716100,
+          "P67": 889162900,
+          "P80": 893328100,
+          "P85": 894930100,
+          "P90": 896532100,
+          "P95": 898134100,
+          "P100": 899736100
+        }
+      },
+      "memory": {
+        "Gen0Collections": 9,
+        "Gen1Collections": 2,
+        "Gen2Collections": 0,
+        "TotalOperations": 1,
+        "BytesAllocatedPerOperation": 117351728
+      },
+      "workload_results": [
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 1,
+          "Nanoseconds": 883716100
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 2,
+          "Operations": 1,
+          "Nanoseconds": 899736100
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 3,
+          "Operations": 1,
+          "Nanoseconds": 806181100
+        }
+      ]
+    },
+    {
+      "name": "MutationSweepBenchmarks.Sweep_DefaultParallel",
+      "description": "'MutationRunner.Run: full sweep, default degree'",
+      "job": "MutationSweepBenchmarks.'MutationRunner.Run: full sweep, default degree': ShortRun(IterationCount=3, LaunchCount=1, WarmupCount=3)",
+      "statistics_ns": {
+        "OriginalValues": [
+          317633500,
+          384629500,
+          306830900
+        ],
+        "N": 3,
+        "Min": 306830900,
+        "LowerFence": 253883250,
+        "Q1": 312232200,
+        "Median": 317633500,
+        "Mean": 336364633.3333333,
+        "Q3": 351131500,
+        "UpperFence": 409480450,
+        "Max": 384629500,
+        "InterquartileRange": 38899300,
+        "LowerOutliers": [],
+        "UpperOutliers": [],
+        "AllOutliers": [],
+        "StandardError": 24333084.86713329,
+        "Variance": 1776297057453333.5,
+        "StandardDeviation": 42146139.29476024,
+        "Skewness": 0.3566482691971309,
+        "Kurtosis": 0.6666666666666672,
+        "ConfidenceInterval": {
+          "N": 3,
+          "Mean": 336364633.3333333,
+          "StandardError": 24333084.86713329,
+          "Level": 12,
+          "Margin": 768902473.6182611,
+          "Lower": -432537840.2849278,
+          "Upper": 1105267106.9515944
+        },
+        "Percentiles": {
+          "P0": 306830900,
+          "P25": 312232200,
+          "P50": 317633500,
+          "P67": 340412140,
+          "P80": 357831100,
+          "P85": 364530700,
+          "P90": 371230300,
+          "P95": 377929900,
+          "P100": 384629500
+        }
+      },
+      "memory": {
+        "Gen0Collections": 14,
+        "Gen1Collections": 5,
+        "Gen2Collections": 0,
+        "TotalOperations": 1,
+        "BytesAllocatedPerOperation": 175172192
+      },
+      "workload_results": [
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 1,
+          "Nanoseconds": 317633500
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 2,
+          "Operations": 1,
+          "Nanoseconds": 384629500
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 3,
+          "Operations": 1,
+          "Nanoseconds": 306830900
+        }
+      ]
+    },
+    {
+      "name": "MutationVariantBenchmarks.VariantGeneration",
+      "description": "'MutationVariantGenerator: full corpus'",
+      "job": "MutationVariantBenchmarks.'MutationVariantGenerator: full corpus': ShortRun(IterationCount=3, LaunchCount=1, WarmupCount=3)",
+      "statistics_ns": {
+        "OriginalValues": [
+          128022.15576171875,
+          128159.16748046875,
+          128566.80908203125
+        ],
+        "N": 3,
+        "Min": 128022.15576171875,
+        "LowerFence": 127682.17163085938,
+        "Q1": 128090.66162109375,
+        "Median": 128159.16748046875,
+        "Mean": 128249.37744140625,
+        "Q3": 128362.98828125,
+        "UpperFence": 128771.47827148438,
+        "Max": 128566.80908203125,
+        "InterquartileRange": 272.32666015625,
+        "LowerOutliers": [],
+        "UpperOutliers": [],
+        "AllOutliers": [],
+        "StandardError": 163.5697482432868,
+        "Variance": 80265.18762111664,
+        "StandardDeviation": 283.3111145386228,
+        "Skewness": 0.2861301592952953,
+        "Kurtosis": 0.6666666666666665,
+        "ConfidenceInterval": {
+          "N": 3,
+          "Mean": 128249.37744140625,
+          "StandardError": 163.5697482432868,
+          "Level": 12,
+          "Margin": 5168.649380878786,
+          "Lower": 123080.72806052746,
+          "Upper": 133418.02682228503
+        },
+        "Percentiles": {
+          "P0": 128022.15576171875,
+          "P25": 128090.66162109375,
+          "P50": 128159.16748046875,
+          "P67": 128297.765625,
+          "P80": 128403.75244140625,
+          "P85": 128444.5166015625,
+          "P90": 128485.28076171875,
+          "P95": 128526.044921875,
+          "P100": 128566.80908203125
+        }
+      },
+      "memory": {
+        "Gen0Collections": 116,
+        "Gen1Collections": 9,
+        "Gen2Collections": 0,
+        "TotalOperations": 4096,
+        "BytesAllocatedPerOperation": 357992
+      },
+      "workload_results": [
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 4096,
+          "Nanoseconds": 524378750
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 2,
+          "Operations": 4096,
+          "Nanoseconds": 524939950
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 3,
+          "Operations": 4096,
+          "Nanoseconds": 526609650
+        }
+      ]
+    },
+    {
+      "name": "MutationVariantBenchmarks.VariantExecution",
+      "description": "'ExecutionStage.Run: one distinguished variant'",
+      "job": "MutationVariantBenchmarks.'ExecutionStage.Run: one distinguished variant': ShortRun(IterationCount=3, LaunchCount=1, WarmupCount=3)",
+      "statistics_ns": {
+        "OriginalValues": [
+          169778275,
+          187282100,
+          169986350
+        ],
+        "N": 3,
+        "Min": 169778275,
+        "LowerFence": 156754443.75,
+        "Q1": 169882312.5,
+        "Median": 169986350,
+        "Mean": 175682241.66666666,
+        "Q3": 178634225,
+        "UpperFence": 191762093.75,
+        "Max": 187282100,
+        "InterquartileRange": 8751912.5,
+        "LowerOutliers": [],
+        "UpperOutliers": [],
+        "AllOutliers": [],
+        "StandardError": 5800240.19090182,
+        "Variance": 100928358816458.33,
+        "StandardDeviation": 10046310.706744956,
+        "Skewness": 0.3847144384405636,
+        "Kurtosis": 0.6666666666666683,
+        "ConfidenceInterval": {
+          "N": 3,
+          "Mean": 175682241.66666666,
+          "StandardError": 5800240.19090182,
+          "Level": 12,
+          "Margin": 183282105.60710058,
+          "Lower": -7599863.940433919,
+          "Upper": 358964347.27376723
+        },
+        "Percentiles": {
+          "P0": 169778275,
+          "P25": 169882312.5,
+          "P50": 169986350,
+          "P67": 175866905,
+          "P80": 180363800,
+          "P85": 182093375,
+          "P90": 183822950,
+          "P95": 185552525,
+          "P100": 187282100
+        }
+      },
+      "memory": {
+        "Gen0Collections": 5,
+        "Gen1Collections": 2,
+        "Gen2Collections": 0,
+        "TotalOperations": 4,
+        "BytesAllocatedPerOperation": 18692178
+      },
+      "workload_results": [
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 4,
+          "Nanoseconds": 679113100
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 2,
+          "Operations": 4,
+          "Nanoseconds": 749128400
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 3,
+          "Operations": 4,
+          "Nanoseconds": 679945400
+        }
+      ]
+    },
+    {
+      "name": "MutationVariantBenchmarks.BaselineRowExecution",
+      "description": "'ExecutionStage.Run: unmutated corpus'",
+      "job": "MutationVariantBenchmarks.'ExecutionStage.Run: unmutated corpus': ShortRun(IterationCount=3, LaunchCount=1, WarmupCount=3)",
+      "statistics_ns": {
+        "OriginalValues": [
+          176316000,
+          164853925,
+          160289125
+        ],
+        "N": 3,
+        "Min": 160289125,
+        "LowerFence": 150551368.75,
+        "Q1": 162571525,
+        "Median": 164853925,
+        "Mean": 167153016.66666666,
+        "Q3": 170584962.5,
+        "UpperFence": 182605118.75,
+        "Max": 176316000,
+        "InterquartileRange": 8013437.5,
+        "LowerOutliers": [],
+        "UpperOutliers": [],
+        "AllOutliers": [],
+        "StandardError": 4767233.559595766,
+        "Variance": 68179547435208.33,
+        "StandardDeviation": 8257090.736767299,
+        "Skewness": 0.2568516932705927,
+        "Kurtosis": 0.6666666666666681,
+        "ConfidenceInterval": {
+          "N": 3,
+          "Mean": 167153016.66666666,
+          "StandardError": 4767233.559595766,
+          "Level": 12,
+          "Margin": 150640072.81872493,
+          "Lower": 16512943.847941726,
+          "Upper": 317793089.4853916
+        },
+        "Percentiles": {
+          "P0": 160289125,
+          "P25": 162571525,
+          "P50": 164853925,
+          "P67": 168751030.5,
+          "P80": 171731170,
+          "P85": 172877377.5,
+          "P90": 174023585,
+          "P95": 175169792.5,
+          "P100": 176316000
+        }
+      },
+      "memory": {
+        "Gen0Collections": 6,
+        "Gen1Collections": 2,
+        "Gen2Collections": 0,
+        "TotalOperations": 4,
+        "BytesAllocatedPerOperation": 19145824
+      },
+      "workload_results": [
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 4,
+          "Nanoseconds": 705264000
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 2,
+          "Operations": 4,
+          "Nanoseconds": 659415700
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 3,
+          "Operations": 4,
+          "Nanoseconds": 641156500
+        }
+      ]
+    },
+    {
+      "name": "ParserBenchmarks.Parse_Shared",
+      "description": "Parse_Shared",
+      "job": "ParserBenchmarks.Parse_Shared: ShortRun(IterationCount=3, LaunchCount=1, WarmupCount=3)",
+      "statistics_ns": {
+        "OriginalValues": [
+          12054.341888427734,
+          12984.577178955078,
+          12454.798126220703
+        ],
+        "N": 3,
+        "Min": 12054.341888427734,
+        "LowerFence": 11556.893539428711,
+        "Q1": 12254.570007324219,
+        "Median": 12454.798126220703,
+        "Mean": 12497.905731201172,
+        "Q3": 12719.68765258789,
+        "UpperFence": 13417.364120483398,
+        "Max": 12984.577178955078,
+        "InterquartileRange": 465.1176452636719,
+        "LowerOutliers": [],
+        "UpperOutliers": [],
+        "AllOutliers": [],
+        "StandardError": 269.3994080301508,
+        "Variance": 217728.123140987,
+        "StandardDeviation": 466.61346223720017,
+        "Skewness": 0.09159549333070975,
+        "Kurtosis": 0.6666666666666667,
+        "ConfidenceInterval": {
+          "N": 3,
+          "Mean": 12497.905731201172,
+          "StandardError": 269.3994080301508,
+          "Level": 12,
+          "Margin": 8512.766562757723,
+          "Lower": 3985.1391684434493,
+          "Upper": 21010.672293958894
+        },
+        "Percentiles": {
+          "P0": 12054.341888427734,
+          "P25": 12254.570007324219,
+          "P50": 12454.798126220703,
+          "P67": 12634.92300415039,
+          "P80": 12772.665557861328,
+          "P85": 12825.643463134766,
+          "P90": 12878.621368408203,
+          "P95": 12931.59927368164,
+          "P100": 12984.577178955078
+        }
+      },
+      "memory": {
+        "Gen0Collections": 232,
+        "Gen1Collections": 20,
+        "Gen2Collections": 0,
+        "TotalOperations": 65536,
+        "BytesAllocatedPerOperation": 44432
+      },
+      "workload_results": [
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 65536,
+          "Nanoseconds": 789993350
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 2,
+          "Operations": 65536,
+          "Nanoseconds": 850957250
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 3,
+          "Operations": 65536,
+          "Nanoseconds": 816237650
+        }
+      ]
+    },
+    {
+      "name": "ParserBenchmarks.Parse_MixedLarge",
+      "description": "Parse_MixedLarge",
+      "job": "ParserBenchmarks.Parse_MixedLarge: ShortRun(IterationCount=3, LaunchCount=1, WarmupCount=3)",
+      "statistics_ns": {
+        "OriginalValues": [
+          87812.58544921875,
+          91468.45703125,
+          91857.9833984375
+        ],
+        "N": 3,
+        "Min": 87812.58544921875,
+        "LowerFence": 86606.47277832031,
+        "Q1": 89640.52124023438,
+        "Median": 91468.45703125,
+        "Mean": 90379.67529296875,
+        "Q3": 91663.22021484375,
+        "UpperFence": 94697.26867675781,
+        "Max": 91857.9833984375,
+        "InterquartileRange": 2022.698974609375,
+        "LowerOutliers": [],
+        "UpperOutliers": [],
+        "AllOutliers": [],
+        "StandardError": 1288.4610196014044,
+        "Variance": 4980395.397096872,
+        "StandardDeviation": 2231.6799495216314,
+        "Skewness": -0.37175012224934467,
+        "Kurtosis": 0.6666666666666667,
+        "ConfidenceInterval": {
+          "N": 3,
+          "Mean": 90379.67529296875,
+          "StandardError": 1288.4610196014044,
+          "Level": 12,
+          "Margin": 40714.149913247,
+          "Lower": 49665.52537972175,
+          "Upper": 131093.82520621576
+        },
+        "Percentiles": {
+          "P0": 87812.58544921875,
+          "P25": 89640.52124023438,
+          "P50": 91468.45703125,
+          "P67": 91600.89599609375,
+          "P80": 91702.1728515625,
+          "P85": 91741.12548828125,
+          "P90": 91780.078125,
+          "P95": 91819.03076171875,
+          "P100": 91857.9833984375
+        }
+      },
+      "memory": {
+        "Gen0Collections": 241,
+        "Gen1Collections": 101,
+        "Gen2Collections": 0,
+        "TotalOperations": 8192,
+        "BytesAllocatedPerOperation": 370144
+      },
+      "workload_results": [
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 8192,
+          "Nanoseconds": 719360700
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 2,
+          "Operations": 8192,
+          "Nanoseconds": 749309600
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 3,
+          "Operations": 8192,
+          "Nanoseconds": 752500600
+        }
+      ]
+    },
+    {
+      "name": "SourceGeneratorBenchmarks.Cold_10Files",
+      "description": "'Generator cold: 10 files'",
+      "job": "SourceGeneratorBenchmarks.'Generator cold: 10 files': ShortRun(IterationCount=3, LaunchCount=1, WarmupCount=3)",
+      "statistics_ns": {
+        "OriginalValues": [
+          47557618.18181818,
+          55511609.09090909,
+          51504800
+        ],
+        "N": 3,
+        "Min": 47557618.18181818,
+        "LowerFence": 43565715.909090914,
+        "Q1": 49531209.09090909,
+        "Median": 51504800,
+        "Mean": 51524675.75757576,
+        "Q3": 53508204.54545455,
+        "UpperFence": 59473697.72727273,
+        "Max": 55511609.09090909,
+        "InterquartileRange": 3976995.454545453,
+        "LowerOutliers": [],
+        "UpperOutliers": [],
+        "AllOutliers": [],
+        "StandardError": 2296140.90230976,
+        "Variance": 15816789129779.633,
+        "StandardDeviation": 3977032.7041375497,
+        "Skewness": 0.004997510111270789,
+        "Kurtosis": 0.6666666666666667,
+        "ConfidenceInterval": {
+          "N": 3,
+          "Mean": 51524675.75757576,
+          "StandardError": 2296140.90230976,
+          "Level": 12,
+          "Margin": 72555881.39367868,
+          "Lower": -21031205.636102922,
+          "Upper": 124080557.15125445
+        },
+        "Percentiles": {
+          "P0": 47557618.18181818,
+          "P25": 49531209.09090909,
+          "P50": 51504800,
+          "P67": 52867115.09090909,
+          "P80": 53908885.45454545,
+          "P85": 54309566.36363637,
+          "P90": 54710247.27272727,
+          "P95": 55110928.18181819,
+          "P100": 55511609.09090909
+        }
+      },
+      "memory": {
+        "Gen0Collections": 99,
+        "Gen1Collections": 5,
+        "Gen2Collections": 0,
+        "TotalOperations": 11,
+        "BytesAllocatedPerOperation": 113645543
+      },
+      "workload_results": [
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 11,
+          "Nanoseconds": 523133800
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 2,
+          "Operations": 11,
+          "Nanoseconds": 610627700
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 3,
+          "Operations": 11,
+          "Nanoseconds": 566552800
+        }
+      ]
+    },
+    {
+      "name": "SourceGeneratorBenchmarks.Cold_50Files",
+      "description": "'Generator cold: 50 files'",
+      "job": "SourceGeneratorBenchmarks.'Generator cold: 50 files': ShortRun(IterationCount=3, LaunchCount=1, WarmupCount=3)",
+      "statistics_ns": {
+        "OriginalValues": [
+          352060400,
+          362957100,
+          363827700
+        ],
+        "N": 3,
+        "Min": 352060400,
+        "LowerFence": 348683275,
+        "Q1": 357508750,
+        "Median": 362957100,
+        "Mean": 359615066.6666667,
+        "Q3": 363392400,
+        "UpperFence": 372217875,
+        "Max": 363827700,
+        "InterquartileRange": 5883650,
+        "LowerOutliers": [],
+        "UpperOutliers": [],
+        "AllOutliers": [],
+        "StandardError": 3785684.765152945,
+        "Variance": 42994227423333.33,
+        "StandardDeviation": 6556998.354684354,
+        "Skewness": -0.37728063972496956,
+        "Kurtosis": 0.6666666666666714,
+        "ConfidenceInterval": {
+          "N": 3,
+          "Mean": 359615066.6666667,
+          "StandardError": 3785684.765152945,
+          "Level": 12,
+          "Margin": 119624059.01919632,
+          "Lower": 239991007.64747036,
+          "Upper": 479239125.685863
+        },
+        "Percentiles": {
+          "P0": 352060400,
+          "P25": 357508750,
+          "P50": 362957100,
+          "P67": 363253104,
+          "P80": 363479460,
+          "P85": 363566520,
+          "P90": 363653580,
+          "P95": 363740640,
+          "P100": 363827700
+        }
+      },
+      "memory": {
+        "Gen0Collections": 50,
+        "Gen1Collections": 2,
+        "Gen2Collections": 0,
+        "TotalOperations": 1,
+        "BytesAllocatedPerOperation": 633198352
+      },
+      "workload_results": [
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 1,
+          "Nanoseconds": 352060400
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 2,
+          "Operations": 1,
+          "Nanoseconds": 362957100
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 3,
+          "Operations": 1,
+          "Nanoseconds": 363827700
+        }
+      ]
+    },
+    {
+      "name": "SourceGeneratorBenchmarks.IncrementalEdit_50Files",
+      "description": "'Generator incremental: add function in 1 of 50 files'",
+      "job": "SourceGeneratorBenchmarks.'Generator incremental: add function in 1 of 50 files': ShortRun(IterationCount=3, LaunchCount=1, WarmupCount=3)",
+      "statistics_ns": {
+        "OriginalValues": [
+          315099200,
+          315526350,
+          313618800
+        ],
+        "N": 3,
+        "Min": 313618800,
+        "LowerFence": 312928337.5,
+        "Q1": 314359000,
+        "Median": 315099200,
+        "Mean": 314748116.6666667,
+        "Q3": 315312775,
+        "UpperFence": 316743437.5,
+        "Max": 315526350,
+        "InterquartileRange": 953775,
+        "LowerOutliers": [],
+        "UpperOutliers": [],
+        "AllOutliers": [],
+        "StandardError": 577965.2183402659,
+        "Variance": 1002131380833.3334,
+        "StandardDeviation": 1001065.1231729799,
+        "Skewness": -0.30757340917523934,
+        "Kurtosis": 0.6666666666666912,
+        "ConfidenceInterval": {
+          "N": 3,
+          "Mean": 314748116.6666667,
+          "StandardError": 577965.2183402659,
+          "Level": 12,
+          "Margin": 18263154.403714698,
+          "Lower": 296484962.26295197,
+          "Upper": 333011271.0703814
+        },
+        "Percentiles": {
+          "P0": 313618800,
+          "P25": 314359000,
+          "P50": 315099200,
+          "P67": 315244431,
+          "P80": 315355490,
+          "P85": 315398205,
+          "P90": 315440920,
+          "P95": 315483635,
+          "P100": 315526350
+        }
+      },
+      "memory": {
+        "Gen0Collections": 100,
+        "Gen1Collections": 5,
+        "Gen2Collections": 0,
+        "TotalOperations": 2,
+        "BytesAllocatedPerOperation": 631419328
+      },
+      "workload_results": [
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 2,
+          "Nanoseconds": 630198400
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 2,
+          "Operations": 2,
+          "Nanoseconds": 631052700
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 3,
+          "Operations": 2,
+          "Nanoseconds": 627237600
+        }
+      ]
+    },
+    {
+      "name": "SourceGeneratorBenchmarks.IncrementalBodyEdit_50Files",
+      "description": "'Generator incremental: body edit in 1 of 50 files'",
+      "job": "SourceGeneratorBenchmarks.'Generator incremental: body edit in 1 of 50 files': ShortRun(IterationCount=3, LaunchCount=1, WarmupCount=3)",
+      "statistics_ns": {
+        "OriginalValues": [
+          298800700,
+          310029850,
+          330798850
+        ],
+        "N": 3,
+        "Min": 298800700,
+        "LowerFence": 280416662.5,
+        "Q1": 304415275,
+        "Median": 310029850,
+        "Mean": 313209800,
+        "Q3": 320414350,
+        "UpperFence": 344412962.5,
+        "Max": 330798850,
+        "InterquartileRange": 15999075,
+        "LowerOutliers": [],
+        "UpperOutliers": [],
+        "AllOutliers": [],
+        "StandardError": 9372912.431709794,
+        "Variance": 263554462357500,
+        "StandardDeviation": 16234360.546615317,
+        "Skewness": 0.1883622933794968,
+        "Kurtosis": 0.6666666666666667,
+        "ConfidenceInterval": {
+          "N": 3,
+          "Mean": 313209800,
+          "StandardError": 9372912.431709794,
+          "Level": 12,
+          "Margin": 296175170.27129245,
+          "Lower": 17034629.728707552,
+          "Upper": 609384970.2712924
+        },
+        "Percentiles": {
+          "P0": 298800700,
+          "P25": 304415275,
+          "P50": 310029850,
+          "P67": 317091310,
+          "P80": 322491250,
+          "P85": 324568150,
+          "P90": 326645050,
+          "P95": 328721950,
+          "P100": 330798850
+        }
+      },
+      "memory": {
+        "Gen0Collections": 100,
+        "Gen1Collections": 8,
+        "Gen2Collections": 0,
+        "TotalOperations": 2,
+        "BytesAllocatedPerOperation": 629314376
+      },
+      "workload_results": [
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 2,
+          "Nanoseconds": 597601400
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 2,
+          "Operations": 2,
+          "Nanoseconds": 620059700
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 3,
+          "Operations": 2,
+          "Nanoseconds": 661597700
+        }
+      ]
+    },
+    {
+      "name": "TestResultExportBenchmarks.Trx_Small",
+      "description": "'TRX export: 200 entries'",
+      "job": "TestResultExportBenchmarks.'TRX export: 200 entries': ShortRun(IterationCount=3, LaunchCount=1, WarmupCount=3)",
+      "statistics_ns": {
+        "OriginalValues": [
+          506394.3359375,
+          536051.5625,
+          514732.421875
+        ],
+        "N": 3,
+        "Min": 506394.3359375,
+        "LowerFence": 488320.458984375,
+        "Q1": 510563.37890625,
+        "Median": 514732.421875,
+        "Mean": 519059.4401041667,
+        "Q3": 525391.9921875,
+        "UpperFence": 547634.912109375,
+        "Max": 536051.5625,
+        "InterquartileRange": 14828.61328125,
+        "LowerOutliers": [],
+        "UpperOutliers": [],
+        "AllOutliers": [],
+        "StandardError": 8830.441418025099,
+        "Variance": 233930086.91151938,
+        "StandardDeviation": 15294.773189280035,
+        "Skewness": 0.26026513572732524,
+        "Kurtosis": 0.6666666666666653,
+        "ConfidenceInterval": {
+          "N": 3,
+          "Mean": 519059.4401041667,
+          "StandardError": 8830.441418025099,
+          "Level": 12,
+          "Margin": 279033.5991730979,
+          "Lower": 240025.84093106881,
+          "Upper": 798093.0392772646
+        },
+        "Percentiles": {
+          "P0": 506394.3359375,
+          "P25": 510563.37890625,
+          "P50": 514732.421875,
+          "P67": 521980.9296875,
+          "P80": 527523.90625,
+          "P85": 529655.8203125,
+          "P90": 531787.734375,
+          "P95": 533919.6484375,
+          "P100": 536051.5625
+        }
+      },
+      "memory": {
+        "Gen0Collections": 28,
+        "Gen1Collections": 28,
+        "Gen2Collections": 28,
+        "TotalOperations": 512,
+        "BytesAllocatedPerOperation": 776735
+      },
+      "workload_results": [
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 512,
+          "Nanoseconds": 259273900
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 2,
+          "Operations": 512,
+          "Nanoseconds": 274458400
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 3,
+          "Operations": 512,
+          "Nanoseconds": 263543000
+        }
+      ]
+    },
+    {
+      "name": "TestResultExportBenchmarks.Trx_Large",
+      "description": "'TRX export: 5000 entries'",
+      "job": "TestResultExportBenchmarks.'TRX export: 5000 entries': ShortRun(IterationCount=3, LaunchCount=1, WarmupCount=3)",
+      "statistics_ns": {
+        "OriginalValues": [
+          26456393.75,
+          22390450,
+          27854634.375
+        ],
+        "N": 3,
+        "Min": 22390450,
+        "LowerFence": 20325283.59375,
+        "Q1": 24423421.875,
+        "Median": 26456393.75,
+        "Mean": 25567159.375,
+        "Q3": 27155514.0625,
+        "UpperFence": 31253652.34375,
+        "Max": 27854634.375,
+        "InterquartileRange": 2732092.1875,
+        "LowerOutliers": [],
+        "UpperOutliers": [],
+        "AllOutliers": [],
+        "StandardError": 1638839.126867935,
+        "Variance": 8057381051259.766,
+        "StandardDeviation": 2838552.6331670806,
+        "Skewness": -0.28252652612337864,
+        "Kurtosis": 0.6666666666666665,
+        "ConfidenceInterval": {
+          "N": 3,
+          "Mean": 25567159.375,
+          "StandardError": 1638839.126867935,
+          "Level": 12,
+          "Margin": 51785766.8023496,
+          "Lower": -26218607.427349597,
+          "Upper": 77352926.1773496
+        },
+        "Percentiles": {
+          "P0": 22390450,
+          "P25": 24423421.875,
+          "P50": 26456393.75,
+          "P67": 26931795.5625,
+          "P80": 27295338.125,
+          "P85": 27435162.1875,
+          "P90": 27574986.25,
+          "P95": 27714810.3125,
+          "P100": 27854634.375
+        }
+      },
+      "memory": {
+        "Gen0Collections": 68,
+        "Gen1Collections": 64,
+        "Gen2Collections": 31,
+        "TotalOperations": 32,
+        "BytesAllocatedPerOperation": 18984863
+      },
+      "workload_results": [
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 32,
+          "Nanoseconds": 846604600
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 2,
+          "Operations": 32,
+          "Nanoseconds": 716494400
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 3,
+          "Operations": 32,
+          "Nanoseconds": 891348300
+        }
+      ]
+    },
+    {
+      "name": "TestResultExportBenchmarks.JUnit_Small",
+      "description": "'JUnit export: 200 entries'",
+      "job": "TestResultExportBenchmarks.'JUnit export: 200 entries': ShortRun(IterationCount=3, LaunchCount=1, WarmupCount=3)",
+      "statistics_ns": {
+        "OriginalValues": [
+          100010.5712890625,
+          103579.78515625,
+          105568.4326171875
+        ],
+        "N": 3,
+        "Min": 100010.5712890625,
+        "LowerFence": 97626.7822265625,
+        "Q1": 101795.17822265625,
+        "Median": 103579.78515625,
+        "Mean": 103052.9296875,
+        "Q3": 104574.10888671875,
+        "UpperFence": 108742.5048828125,
+        "Max": 105568.4326171875,
+        "InterquartileRange": 2778.9306640625,
+        "LowerOutliers": [],
+        "UpperOutliers": [],
+        "AllOutliers": [],
+        "StandardError": 1625.8985361311945,
+        "Variance": 7930638.149380684,
+        "StandardDeviation": 2816.138872531091,
+        "Skewness": -0.18053628084113457,
+        "Kurtosis": 0.6666666666666666,
+        "ConfidenceInterval": {
+          "N": 3,
+          "Mean": 103052.9296875,
+          "StandardError": 1625.8985361311945,
+          "Level": 12,
+          "Margin": 51376.856371062655,
+          "Lower": 51676.073316437345,
+          "Upper": 154429.78605856266
+        },
+        "Percentiles": {
+          "P0": 100010.5712890625,
+          "P25": 101795.17822265625,
+          "P50": 103579.78515625,
+          "P67": 104255.92529296875,
+          "P80": 104772.9736328125,
+          "P85": 104971.83837890625,
+          "P90": 105170.703125,
+          "P95": 105369.56787109375,
+          "P100": 105568.4326171875
+        }
+      },
+      "memory": {
+        "Gen0Collections": 168,
+        "Gen1Collections": 37,
+        "Gen2Collections": 0,
+        "TotalOperations": 8192,
+        "BytesAllocatedPerOperation": 257901
+      },
+      "workload_results": [
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 8192,
+          "Nanoseconds": 819286600
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 2,
+          "Operations": 8192,
+          "Nanoseconds": 848525600
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 3,
+          "Operations": 8192,
+          "Nanoseconds": 864816600
+        }
+      ]
+    },
+    {
+      "name": "TestResultExportBenchmarks.JUnit_Large",
+      "description": "'JUnit export: 5000 entries'",
+      "job": "TestResultExportBenchmarks.'JUnit export: 5000 entries': ShortRun(IterationCount=3, LaunchCount=1, WarmupCount=3)",
+      "statistics_ns": {
+        "OriginalValues": [
+          3787685.9375,
+          3889722.65625,
+          3703748.4375
+        ],
+        "N": 3,
+        "Min": 3703748.4375,
+        "LowerFence": 3606236.5234375,
+        "Q1": 3745717.1875,
+        "Median": 3787685.9375,
+        "Mean": 3793719.0104166665,
+        "Q3": 3838704.296875,
+        "UpperFence": 3978184.9609375,
+        "Max": 3889722.65625,
+        "InterquartileRange": 92987.109375,
+        "LowerOutliers": [],
+        "UpperOutliers": [],
+        "AllOutliers": [],
+        "StandardError": 53770.81298291722,
+        "Variance": 8673900986.531576,
+        "StandardDeviation": 93133.78005069683,
+        "Skewness": 0.06450674023331014,
+        "Kurtosis": 0.666666666666667,
+        "ConfidenceInterval": {
+          "N": 3,
+          "Mean": 3793719.0104166665,
+          "StandardError": 53770.81298291722,
+          "Level": 12,
+          "Margin": 1699106.8471911678,
+          "Lower": 2094612.1632254987,
+          "Upper": 5492825.857607834
+        },
+        "Percentiles": {
+          "P0": 3703748.4375,
+          "P25": 3745717.1875,
+          "P50": 3787685.9375,
+          "P67": 3822378.421875,
+          "P80": 3848907.96875,
+          "P85": 3859111.640625,
+          "P90": 3869315.3125,
+          "P95": 3879518.984375,
+          "P100": 3889722.65625
+        }
+      },
+      "memory": {
+        "Gen0Collections": 63,
+        "Gen1Collections": 63,
+        "Gen2Collections": 63,
+        "TotalOperations": 128,
+        "BytesAllocatedPerOperation": 5918150
+      },
+      "workload_results": [
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 128,
+          "Nanoseconds": 484823800
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 2,
+          "Operations": 128,
+          "Nanoseconds": 497884500
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 3,
+          "Operations": 128,
+          "Nanoseconds": 474079800
+        }
+      ]
+    },
+    {
+      "name": "VerificationRuntimeBenchmarks.FunctionVerify_Single",
+      "description": "'VerifyRunner: 1 function verify'",
+      "job": "VerificationRuntimeBenchmarks.'VerifyRunner: 1 function verify': ShortRun(IterationCount=3, LaunchCount=1, WarmupCount=3)",
+      "statistics_ns": {
+        "OriginalValues": [
+          73782100,
+          73958566.66666667,
+          72244555.55555555
+        ],
+        "N": 3,
+        "Min": 72244555.55555555,
+        "LowerFence": 71727819.44444442,
+        "Q1": 73013327.77777778,
+        "Median": 73782100,
+        "Mean": 73328407.40740742,
+        "Q3": 73870333.33333334,
+        "UpperFence": 75155841.66666669,
+        "Max": 73958566.66666667,
+        "InterquartileRange": 857005.5555555671,
+        "LowerOutliers": [],
+        "UpperOutliers": [],
+        "AllOutliers": [],
+        "StandardError": 544314.93600768,
+        "Variance": 888836248683.1343,
+        "StandardDeviation": 942781.1244839039,
+        "Skewness": -0.36978500637762063,
+        "Kurtosis": 0.6666666666666823,
+        "ConfidenceInterval": {
+          "N": 3,
+          "Mean": 73328407.40740742,
+          "StandardError": 544314.93600768,
+          "Level": 12,
+          "Margin": 17199837.300077505,
+          "Lower": 56128570.10732991,
+          "Upper": 90528244.70748493
+        },
+        "Percentiles": {
+          "P0": 72244555.55555555,
+          "P25": 73013327.77777778,
+          "P50": 73782100,
+          "P67": 73842098.66666666,
+          "P80": 73887980,
+          "P85": 73905626.66666667,
+          "P90": 73923273.33333333,
+          "P95": 73940920,
+          "P100": 73958566.66666667
+        }
+      },
+      "memory": {
+        "Gen0Collections": 4,
+        "Gen1Collections": 2,
+        "Gen2Collections": 1,
+        "TotalOperations": 9,
+        "BytesAllocatedPerOperation": 4246169
+      },
+      "workload_results": [
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 9,
+          "Nanoseconds": 664038900
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 2,
+          "Operations": 9,
+          "Nanoseconds": 665627100
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 3,
+          "Operations": 9,
+          "Nanoseconds": 650201000
+        }
+      ]
+    },
+    {
+      "name": "VerificationRuntimeBenchmarks.FunctionVerify_Fifty",
+      "description": "'VerifyRunner: 50 function verifies'",
+      "job": "VerificationRuntimeBenchmarks.'VerifyRunner: 50 function verifies': ShortRun(IterationCount=3, LaunchCount=1, WarmupCount=3)",
+      "statistics_ns": {
+        "OriginalValues": [
+          692538500,
+          536348800,
+          527056700
+        ],
+        "N": 3,
+        "Min": 527056700,
+        "LowerFence": 407591400,
+        "Q1": 531702750,
+        "Median": 536348800,
+        "Mean": 585314666.6666666,
+        "Q3": 614443650,
+        "UpperFence": 738555000,
+        "Max": 692538500,
+        "InterquartileRange": 82740900,
+        "LowerOutliers": [],
+        "UpperOutliers": [],
+        "AllOutliers": [],
+        "StandardError": 53678979.76745129,
+        "Variance": 8644298606623333,
+        "StandardDeviation": 92974720.25568742,
+        "Skewness": 0.3805795575984733,
+        "Kurtosis": 0.6666666666666673,
+        "ConfidenceInterval": {
+          "N": 3,
+          "Mean": 585314666.6666666,
+          "StandardError": 53678979.76745129,
+          "Level": 12,
+          "Margin": 1696205004.4154725,
+          "Lower": -1110890337.748806,
+          "Upper": 2281519671.082139
+        },
+        "Percentiles": {
+          "P0": 527056700,
+          "P25": 531702750,
+          "P50": 536348800,
+          "P67": 589453298,
+          "P80": 630062620,
+          "P85": 645681590,
+          "P90": 661300560,
+          "P95": 676919529.9999999,
+          "P100": 692538500
+        }
+      },
+      "memory": {
+        "Gen0Collections": 5,
+        "Gen1Collections": 1,
+        "Gen2Collections": 0,
+        "TotalOperations": 1,
+        "BytesAllocatedPerOperation": 72771144
+      },
+      "workload_results": [
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 1,
+          "Nanoseconds": 692538500
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 2,
+          "Operations": 1,
+          "Nanoseconds": 536348800
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 3,
+          "Operations": 1,
+          "Nanoseconds": 527056700
+        }
+      ]
+    },
+    {
+      "name": "VerificationRuntimeBenchmarks.Phase_EmitAll",
+      "description": "'Phase: EmitAll (C# emission)'",
+      "job": "VerificationRuntimeBenchmarks.'Phase: EmitAll (C# emission)': ShortRun(IterationCount=3, LaunchCount=1, WarmupCount=3)",
+      "statistics_ns": {
+        "OriginalValues": [
+          9580484.375,
+          10596367.1875,
+          11002103.125
+        ],
+        "N": 3,
+        "Min": 9580484.375,
+        "LowerFence": 9022211.71875,
+        "Q1": 10088425.78125,
+        "Median": 10596367.1875,
+        "Mean": 10392984.895833334,
+        "Q3": 10799235.15625,
+        "UpperFence": 11865449.21875,
+        "Max": 11002103.125,
+        "InterquartileRange": 710809.375,
+        "LowerOutliers": [],
+        "UpperOutliers": [],
+        "AllOutliers": [],
+        "StandardError": 422797.522466164,
+        "Variance": 536273235010.57947,
+        "StandardDeviation": 732306.7902256399,
+        "Skewness": -0.2563062509800146,
+        "Kurtosis": 0.6666666666666674,
+        "ConfidenceInterval": {
+          "N": 3,
+          "Mean": 10392984.895833334,
+          "StandardError": 422797.522466164,
+          "Level": 12,
+          "Margin": 13360001.933129538,
+          "Lower": -2967017.037296204,
+          "Upper": 23752986.82896287
+        },
+        "Percentiles": {
+          "P0": 9580484.375,
+          "P25": 10088425.78125,
+          "P50": 10596367.1875,
+          "P67": 10734317.40625,
+          "P80": 10839808.75,
+          "P85": 10880382.34375,
+          "P90": 10920955.9375,
+          "P95": 10961529.53125,
+          "P100": 11002103.125
+        }
+      },
+      "memory": {
+        "Gen0Collections": 130,
+        "Gen1Collections": 46,
+        "Gen2Collections": 0,
+        "TotalOperations": 64,
+        "BytesAllocatedPerOperation": 25690953
+      },
+      "workload_results": [
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 64,
+          "Nanoseconds": 613151000
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 2,
+          "Operations": 64,
+          "Nanoseconds": 678167500
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 3,
+          "Operations": 64,
+          "Nanoseconds": 704134600
+        }
+      ]
+    },
+    {
+      "name": "VerificationRuntimeBenchmarks.Phase_RoslynCompile",
+      "description": "'Phase: Roslyn compile + ALC load'",
+      "job": "VerificationRuntimeBenchmarks.'Phase: Roslyn compile + ALC load': ShortRun(IterationCount=3, LaunchCount=1, WarmupCount=3)",
+      "statistics_ns": {
+        "OriginalValues": [
+          152841066.66666666,
+          156286066.66666666,
+          148214533.33333334
+        ],
+        "N": 3,
+        "Min": 148214533.33333334,
+        "LowerFence": 144474150,
+        "Q1": 150527800,
+        "Median": 152841066.66666666,
+        "Mean": 152447222.2222222,
+        "Q3": 154563566.66666666,
+        "UpperFence": 160617216.66666663,
+        "Max": 156286066.66666666,
+        "InterquartileRange": 4035766.6666666567,
+        "LowerOutliers": [],
+        "UpperOutliers": [],
+        "AllOutliers": [],
+        "StandardError": 2338357.519898138,
+        "Variance": 16403747672592.508,
+        "StandardDeviation": 4050154.0307243266,
+        "Skewness": -0.09632232695836644,
+        "Kurtosis": 0.6666666666666657,
+        "ConfidenceInterval": {
+          "N": 3,
+          "Mean": 152447222.2222222,
+          "StandardError": 2338357.519898138,
+          "Level": 12,
+          "Margin": 73889886.59148838,
+          "Lower": 78557335.63073383,
+          "Upper": 226337108.81371057
+        },
+        "Percentiles": {
+          "P0": 148214533.33333334,
+          "P25": 150527800,
+          "P50": 152841066.66666666,
+          "P67": 154012366.66666666,
+          "P80": 154908066.66666666,
+          "P85": 155252566.66666666,
+          "P90": 155597066.66666666,
+          "P95": 155941566.66666666,
+          "P100": 156286066.66666666
+        }
+      },
+      "memory": {
+        "Gen0Collections": 1,
+        "Gen1Collections": 0,
+        "Gen2Collections": 0,
+        "TotalOperations": 3,
+        "BytesAllocatedPerOperation": 7969467
+      },
+      "workload_results": [
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 3,
+          "Nanoseconds": 458523200
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 2,
+          "Operations": 3,
+          "Nanoseconds": 468858200
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 3,
+          "Operations": 3,
+          "Nanoseconds": 444643600
+        }
+      ]
+    },
+    {
+      "name": "VerificationRuntimeBenchmarks.Phase_ExecuteEntries",
+      "description": "'Phase: Execute 50 loaded entries'",
+      "job": "VerificationRuntimeBenchmarks.'Phase: Execute 50 loaded entries': ShortRun(IterationCount=3, LaunchCount=1, WarmupCount=3)",
+      "statistics_ns": {
+        "OriginalValues": [
+          7924.633026123047,
+          8442.54379272461,
+          8804.621124267578
+        ],
+        "N": 3,
+        "Min": 7924.633026123047,
+        "LowerFence": 7523.59733581543,
+        "Q1": 8183.588409423828,
+        "Median": 8442.54379272461,
+        "Mean": 8390.599314371744,
+        "Q3": 8623.582458496094,
+        "UpperFence": 9283.573532104492,
+        "Max": 8804.621124267578,
+        "InterquartileRange": 439.9940490722656,
+        "LowerOutliers": [],
+        "UpperOutliers": [],
+        "AllOutliers": [],
+        "StandardError": 255.35493914844668,
+        "Variance": 195618.43484252068,
+        "StandardDeviation": 442.28772856876856,
+        "Skewness": -0.11582503407456561,
+        "Kurtosis": 0.6666666666666662,
+        "ConfidenceInterval": {
+          "N": 3,
+          "Mean": 8390.599314371744,
+          "StandardError": 255.35493914844668,
+          "Level": 12,
+          "Margin": 8068.974625863482,
+          "Lower": 321.6246885082619,
+          "Upper": 16459.573940235226
+        },
+        "Percentiles": {
+          "P0": 7924.633026123047,
+          "P25": 8183.588409423828,
+          "P50": 8442.54379272461,
+          "P67": 8565.650085449219,
+          "P80": 8659.79019165039,
+          "P85": 8695.997924804688,
+          "P90": 8732.205657958984,
+          "P95": 8768.413391113281,
+          "P100": 8804.621124267578
+        }
+      },
+      "memory": {
+        "Gen0Collections": 196,
+        "Gen1Collections": 10,
+        "Gen2Collections": 0,
+        "TotalOperations": 65536,
+        "BytesAllocatedPerOperation": 37656
+      },
+      "workload_results": [
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 1,
+          "Operations": 65536,
+          "Nanoseconds": 519348750
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 2,
+          "Operations": 65536,
+          "Nanoseconds": 553290550
+        },
+        {
+          "IterationMode": "Workload",
+          "IterationStage": "Result",
+          "LaunchIndex": 1,
+          "IterationIndex": 3,
+          "Operations": 65536,
+          "Nanoseconds": 577019650
+        }
+      ]
+    }
+  ],
+  "raw_reports": [
+    {
+      "path": "artifacts/performance-spike-20261013/benchmarkdotnet/current-project/results/Trulic.Benchmarks.AnalysisBenchmarks-report-full-compressed.json",
+      "sha256": "394098eea9868c1a3819be28f5d10d26d415f3b258c93e19c18d57ced3a34459"
+    },
+    {
+      "path": "artifacts/performance-spike-20261013/benchmarkdotnet/current-project/results/Trulic.Benchmarks.CodeGenBenchmarks-report-full-compressed.json",
+      "sha256": "4324cefd7d29416ea22915534298e2a09619772852ef30e63fdac501129a558a"
+    },
+    {
+      "path": "artifacts/performance-spike-20261013/benchmarkdotnet/current-project/results/Trulic.Benchmarks.MutationSweepBenchmarks-report-full-compressed.json",
+      "sha256": "5ffd81caaf24e496a4561105fd16490f218330db9d39aeb6faf596743005f6ea"
+    },
+    {
+      "path": "artifacts/performance-spike-20261013/benchmarkdotnet/current-project/results/Trulic.Benchmarks.MutationVariantBenchmarks-report-full-compressed.json",
+      "sha256": "4326c6aaf1308f75047f69bf5a6788fd90a748bc6471866752c13fb5c8b13ce8"
+    },
+    {
+      "path": "artifacts/performance-spike-20261013/benchmarkdotnet/current-project/results/Trulic.Benchmarks.ParserBenchmarks-report-full-compressed.json",
+      "sha256": "8697acd840bed3eb879e7aac58608be9e26b592bdca777fa5751202d5b309c5d"
+    },
+    {
+      "path": "artifacts/performance-spike-20261013/benchmarkdotnet/current-project/results/Trulic.Benchmarks.SourceGeneratorBenchmarks-report-full-compressed.json",
+      "sha256": "eaa7cb1d3a6f7f440173ff442e6c17cd584020952c89f08bdba9857d0b181577"
+    },
+    {
+      "path": "artifacts/performance-spike-20261013/benchmarkdotnet/current-project/results/Trulic.Benchmarks.TestResultExportBenchmarks-report-full-compressed.json",
+      "sha256": "02b558148b7d9f0ae5110b570d872bc0914631edc8261e0b724f7413d396d6a1"
+    },
+    {
+      "path": "artifacts/performance-spike-20261013/benchmarkdotnet/current-project/results/Trulic.Benchmarks.VerificationRuntimeBenchmarks-report-full-compressed.json",
+      "sha256": "8505236ff4ad0aef006774dbdfb54f5d015b2d19eb74f9110e0f56845ef1faeb"
+    }
+  ],
+  "raw_log": {
+    "path": "artifacts/performance-spike-20261013/benchmarkdotnet/current-project-25.log",
+    "sha256": "dd28a1ee39f33adf9adad4354fc26d443b24ea8a9bce3244bd6a801655ea2cca"
+  },
+  "initial_failed_attempt": {
+    "source_sha": "c4aa038bf36214885c912a5b4d9938bc928cd2ba",
+    "benchmark_assembly_sha256": "534BE7F3EB0D6E0953D73285BF6C6E321A45EDA5ECFE0F5CE9A61CAA842E2419",
+    "label": "current-25",
+    "arguments": [
+      "--filter",
+      "*ParserBenchmarks.Parse_Shared",
+      "*ParserBenchmarks.Parse_MixedLarge",
+      "*AnalysisBenchmarks.Analyze_Shared",
+      "*AnalysisBenchmarks.Analyze_Large",
+      "*AnalysisBenchmarks.Analyze_WithImport",
+      "*CodeGenBenchmarks.Emit_Shared",
+      "*CodeGenBenchmarks.Emit_Large",
+      "*SourceGeneratorBenchmarks.Cold_10Files",
+      "*SourceGeneratorBenchmarks.Cold_50Files",
+      "*SourceGeneratorBenchmarks.IncrementalEdit_50Files",
+      "*SourceGeneratorBenchmarks.IncrementalBodyEdit_50Files",
+      "*MutationVariantBenchmarks.VariantGeneration",
+      "*MutationVariantBenchmarks.VariantExecution",
+      "*MutationVariantBenchmarks.BaselineRowExecution",
+      "*MutationSweepBenchmarks.Sweep_Serial",
+      "*MutationSweepBenchmarks.Sweep_DefaultParallel",
+      "*VerificationRuntimeBenchmarks.FunctionVerify_Single",
+      "*VerificationRuntimeBenchmarks.FunctionVerify_Fifty",
+      "*VerificationRuntimeBenchmarks.Phase_EmitAll",
+      "*VerificationRuntimeBenchmarks.Phase_RoslynCompile",
+      "*VerificationRuntimeBenchmarks.Phase_ExecuteEntries",
+      "*TestResultExportBenchmarks.Trx_Small",
+      "*TestResultExportBenchmarks.Trx_Large",
+      "*TestResultExportBenchmarks.JUnit_Small",
+      "*TestResultExportBenchmarks.JUnit_Large",
+      "--artifacts",
+      "artifacts/performance-spike-20261013/benchmarkdotnet/current",
+      "--exporters",
+      "JSON",
+      "--allStats",
+      "--stopOnFirstError",
+      "--buildTimeout",
+      "300"
+    ],
+    "cap_seconds": 1800,
+    "started_utc": "2026-10-13T09:29:50.0138529Z",
+    "pid": 41464,
+    "status": "finished",
+    "exit_code": 0,
+    "elapsed_seconds": 13.2797639,
+    "finished_utc": "2026-10-13T09:30:03.2682307Z",
+    "completed_cases": 0,
+    "reason": "Duplicate benchmark csproj discovery under repository root; rerun from src/Trulic.Benchmarks."
+  },
+  "limitations": [
+    "Only 3 measured iterations and 1 process launch per case; wide 99.9% confidence intervals.",
+    "No stable regression threshold, comparison with old unversioned reports, or optimized compiler before/after claim.",
+    "Managed allocation per operation is not peak/live memory and excludes native solver allocations.",
+    "Parser, analysis and direct emission synthetic large workloads differ; they are not additive compiler phases.",
+    "Loaded verification entries include wrappers/capture and do not measure ordinary uninstrumented rule execution."
+  ],
+  "validation": {
+    "release_build": {
+      "exit_code": 0,
+      "warnings": 0,
+      "errors": 0,
+      "elapsed_seconds": 28.91
+    },
+    "documentation_tests": {
+      "exit_code": 0,
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0,
+      "results": [
+        {
+          "name": "Trulic.Compiler.Tests.E2E.UnfalsifiableSurfaceTaxonomyTests.EveryTestingDocument_IsTheHomeOfExactlyOneAxis",
+          "outcome": "Passed"
+        },
+        {
+          "name": "Trulic.Compiler.Tests.E2E.CitationIntegrityTests.EveryCitedTestTypeExists",
+          "outcome": "Passed"
+        },
+        {
+          "name": "Trulic.Compiler.Tests.E2E.UnfalsifiableSurfaceTaxonomyTests.EveryAxis_RecordsADecision",
+          "outcome": "Passed"
+        },
+        {
+          "name": "Trulic.Compiler.Tests.E2E.UnfalsifiableSurfaceTaxonomyTests.EveryAxis_NamesOneHomeThatResolves",
+          "outcome": "Passed"
+        },
+        {
+          "name": "Trulic.Compiler.Tests.E2E.CitationIntegrityTests.EveryCitedProbeExists",
+          "outcome": "Passed"
+        }
+      ]
+    },
+    "setup_regressions": {
+      "source_generator_stale_edit_red_exit": 1,
+      "source_generator_corrected_green_exit": 0,
+      "sweep_missing_variant_red_exit": 1,
+      "sweep_guard_green_exit": 0
+    },
+    "independent_result_audit": {
+      "completed_cases": 25,
+      "successful_child_exits": 25,
+      "explicit_bdn_warnings": 0,
+      "negative_lower_99_9_confidence_intervals": 8
+    }
+  }
+}

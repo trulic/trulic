@@ -41,7 +41,7 @@ The text measurements live in [ADR-0032](../adr/0032-string-orders-by-code-point
 
 ## Measurement priority
 
-1. Run current parser, analysis, code generation, and source-generator benchmarks on a recorded SHA. Measure cold, unchanged warm, and one-file edit cases with realistic imports and module sizes.
+1. Extend the [current recorded-SHA baselines](2026-10-13-benchmarkdotnet-results.md) with unchanged warm and one-file edit cases over realistic import graphs. Profile analysis allocation and dependency invalidation.
 2. Add actual generated rule execution benchmarks: scalar decision, checked alias, union match, list distinct/flatten, and map operations. Compare equivalent handwritten C# under the same semantics; include allocation and inactive/active trace contexts.
 3. Measure shared project-index prototypes and collection changes independently, preserving diagnostics, emitted output, ordering, equality, and null policy.
 
