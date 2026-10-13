@@ -11,6 +11,12 @@ namespace Trulic.Compiler.Analysis;
 /// callee name.</summary>
 internal readonly record struct RejectionCallSite(CallExpr Call, string? Qualifier, string Name);
 
+/// <summary>The rejecting sites under a body that no <c>match</c> handles
+/// (<see cref="RejectionSites.Unhandled"/>).</summary>
+internal readonly record struct UnhandledSites(
+    IReadOnlyList<RejectionCallSite> Calls,
+    IReadOnlyList<(CallExpr Call, TemporalMembers.Member Member)> Conversions);
+
 /// <summary>
 /// The single owner of "which operations in this body can reject". Both the
 /// rejection call graph (<see cref="TypeChecker"/>, which turns the answer into
@@ -36,7 +42,10 @@ internal static class RejectionSites
 
     /// <summary>
     /// Yields every <see cref="CallExpr"/> that is the direct subject of a
-    /// <c>match</c> — these are explicitly handled. Yields the call node itself
+    /// <c>match</c> read as the handling form (<see cref="MatchExpr.Handling"/>
+    /// set) — these are explicitly handled. A match over a call the handling
+    /// form excludes, such as a callee that both rejects and emits, handles
+    /// nothing, so its call stays a rejecting site. Yields the call node itself
     /// (not its name), so the caller keys handled state on site identity, and
     /// regardless of whether the subject was written bare (<c>Parse(x)</c>) or
     /// qualified (<c>E1.Parse(x)</c>). The traversal recurses through the shared
@@ -45,11 +54,31 @@ internal static class RejectionSites
     /// </summary>
     public static IEnumerable<CallExpr> FindMatchSubjectCallSites(AstNode node)
     {
-        if (node is MatchExpr { Subject: CallExpr subjectCall })
+        if (node is MatchExpr { Subject: CallExpr subjectCall, Handling: not null })
             yield return subjectCall;
         foreach (var child in AstWalk.Children(node))
             foreach (var site in FindMatchSubjectCallSites(child))
                 yield return site;
+    }
+
+    /// <summary>
+    /// The rejecting sites under <paramref name="root"/> that no <c>match</c>
+    /// handles: every resolvable call (<see cref="FindCallSites"/>) and every
+    /// rejecting civil conversion in <paramref name="conversions"/>, less the
+    /// direct subjects of a handling-form <c>match</c>. The rejection call graph
+    /// (<see cref="TypeChecker"/>) and the coverage obligations
+    /// (<see cref="ContractValidator"/>) both read this one collector.
+    /// </summary>
+    public static UnhandledSites Unhandled(
+        AstNode? root, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
+    {
+        if (root is null) return new UnhandledSites([], []);
+        var handled = NewCallSiteSet();
+        foreach (var subject in FindMatchSubjectCallSites(root))
+            handled.Add(subject);
+        return new UnhandledSites(
+            FindCallSites(root).Where(site => !handled.Contains(site.Call)).ToList(),
+            TemporalRejectionSites.Under(root, conversions).Where(site => !handled.Contains(site.Call)).ToList());
     }
 
     /// <summary>
@@ -88,6 +117,103 @@ internal static class RejectionSites
                 yield return site;
     }
 
+    /// <summary>
+    /// The handling form (language reference §4.2) of a call to
+    /// <paramref name="callee"/> as a <c>match</c> subject: the callee's
+    /// success type and its effective error union, whose kinds the arms name.
+    /// Null when the callee does not reject, when it also emits (its call is
+    /// <c>Result&lt;DomainOutcome&lt;T&gt;, E&gt;</c>, which has no handling
+    /// form: <c>probes/860-b-a-match-over-a-rejecting-and-emitting-call</c>),
+    /// or when <paramref name="errors"/>, the error union's domain, did not
+    /// resolve: an unknown kind list would read every bare name as a binding.
+    /// </summary>
+    public static RejectionHandling? HandlingFormOf(FunctionDecl callee, bool emits, VariantDomain? errors) =>
+        !emits && errors is not null && ExternContracts.GetEffectiveRejects(callee) is { } rejects
+            ? new RejectionHandling(
+                ExternContracts.GetSuccessType(callee), rejects, errors.DeclaringModule,
+                errors.EffectiveVariants.Select(v => v.Name).ToList())
+            : null;
+
+    /// <summary>The handling form of a rejecting civil conversion
+    /// (<see cref="TemporalRejectionSites"/>), whose error union is built in.</summary>
+    public static RejectionHandling? HandlingFormOf(TemporalMembers.Member member, SourceLocation location) =>
+        member.Rejects is { } rejects
+        && VariantDomains.BuiltInErrorDomains.FirstOrDefault(d =>
+               string.Equals(d.Name, rejects, StringComparison.Ordinal)) is { } errors
+            ? new RejectionHandling(
+                new TypeRef(member.Result, [], location), new TypeRef(rejects, [], location),
+                VariantDomains.BuiltInModule, errors.EffectiveVariants.Select(v => v.Name).ToList())
+            : null;
+
+    /// <summary>
+    /// The error union a handling form's kinds belong to, read in the module
+    /// that declares it (<see cref="RejectionHandling.ErrorsModule"/>), never
+    /// by its name in the reading module: a consumer may declare a union of
+    /// the same name, or not see the callee's union at all.
+    /// </summary>
+    public static VariantDomain? ErrorDomainOf(
+        RejectionHandling handling,
+        IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+    {
+        if (string.Equals(handling.ErrorsModule, VariantDomains.BuiltInModule, StringComparison.Ordinal))
+            return VariantDomains.BuiltInErrorDomains.FirstOrDefault(d =>
+                string.Equals(d.Name, handling.Errors.Name, StringComparison.Ordinal));
+        return handling.ErrorsModule is { } owner && moduleLookup.TryGetValue(owner, out var module)
+            ? VariantDomains.BuildIndex(module, null, moduleLookup).DomainOf(handling.Errors.Name)
+            : null;
+    }
+
+    /// <summary>
+    /// The handling form a <c>match</c> is over, or null. The rewritten tree
+    /// carries it on the node; a consumer of the tree as written passes the
+    /// rewritten module's forms by location (<see cref="HandlingFormsByLocation"/>).
+    /// </summary>
+    public static RejectionHandling? HandlingOf(
+        MatchExpr match, IReadOnlyDictionary<SourceLocation, RejectionHandling>? byLocation = null) =>
+        match.Handling
+        ?? (byLocation is not null && byLocation.TryGetValue(match.Location, out var handling) ? handling : null);
+
+    /// <summary>Every handling form in a rewritten module, keyed by the
+    /// location of its <c>match</c>.</summary>
+    public static IReadOnlyDictionary<SourceLocation, RejectionHandling> HandlingFormsByLocation(ModuleDecl rewritten)
+    {
+        var forms = new Dictionary<SourceLocation, RejectionHandling>();
+        foreach (var root in Binding.ExpressionRootEnumerator.Enumerate(rewritten))
+            Collect(root.Node);
+        return forms;
+
+        void Collect(AstNode node)
+        {
+            if (node is MatchExpr { Handling: { } handling } match)
+                forms[match.Location] = handling;
+            foreach (var child in AstWalk.Children(node))
+                Collect(child);
+        }
+    }
+
+    /// <summary>
+    /// The binding of the success value an arm of the handling form writes:
+    /// a bare name at the top of the arm that names no kind of the error
+    /// union. Every other pattern binds no success value.
+    /// </summary>
+    public static IdentifierExpr? ValueBinding(RejectionHandling? handling, AstNode pattern) =>
+        handling is not null
+        && pattern is IdentifierExpr { Name: not "_" } id
+        && !handling.Kinds.Contains(id.Name)
+            ? id
+            : null;
+
+    /// <summary>
+    /// Whether an arm of the handling form matches the success value rather
+    /// than a kind: a binding, a literal, or a comparison. A wildcard matches
+    /// both and is neither.
+    /// </summary>
+    public static bool IsValueArm(RejectionHandling handling, AstNode pattern) =>
+        ValueBinding(handling, pattern) is not null
+        || pattern is LiteralExpr
+        || pattern is UnaryExpr { Operand: LiteralExpr }
+        || ComparisonPatterns.IsLeadingOperatorPattern(pattern);
+
     /// <summary>A set keyed on call-site identity rather than the structural
     /// equality every AST record has — one handled <c>match Parse(x)</c> must
     /// not suppress a different, unhandled <c>Parse(x)</c> (#468(a)).</summary>
@@ -96,26 +222,26 @@ internal static class RejectionSites
 
     /// <summary>
     /// Whether a body can reject: it contains a <c>reject</c> statement, or it
-    /// calls a rejecting function whose result is not the subject of a
-    /// <c>match</c>. This is exactly the determination that drives
+    /// calls a rejecting function, or makes a rejecting civil conversion
+    /// named in <paramref name="conversions"/>, whose result is not the
+    /// subject of a <c>match</c>. This is exactly the determination that drives
     /// <see cref="Diagnostics.DiagnosticCodes.ProjectionRejectionWithoutContract"/>,
     /// so a body that type-checks under a contract is reject-capable iff this
     /// returns <c>true</c>.
     /// </summary>
     public static bool IsRejectCapable(
-        AstNode root, Func<string?, string, FunctionDecl?> resolveCallee)
+        AstNode root,
+        Func<string?, string, FunctionDecl?> resolveCallee,
+        IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
     {
         foreach (var _ in FindRejectStatements(root))
             return true;
 
-        var handled = NewCallSiteSet();
-        foreach (var subject in FindMatchSubjectCallSites(root))
-            handled.Add(subject);
-
-        foreach (var site in FindCallSites(root))
+        var unhandled = Unhandled(root, conversions);
+        if (unhandled.Conversions.Count > 0)
+            return true;
+        foreach (var site in unhandled.Calls)
         {
-            if (handled.Contains(site.Call))
-                continue;
             var callee = resolveCallee(site.Qualifier, site.Name);
             if (callee is not null && ExternContracts.GetEffectiveRejects(callee) is not null)
                 return true;

@@ -29,11 +29,11 @@ public static class ConfigSeverityPolicyFunctions
         #line 53 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
         return token switch
         {
-            "error" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(18, 0, SeverityParse.Recognized(ConfigSeverity.Error)),
-            "warning" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(18, 1, SeverityParse.Recognized(ConfigSeverity.Warning)),
-            "info" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(18, 2, SeverityParse.Recognized(ConfigSeverity.Info)),
-            "none" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(18, 3, SeverityParse.Recognized(ConfigSeverity.Suppressed)),
-            _ => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(18, 4, SeverityParse.Unrecognized),
+            "error" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(19, 0, SeverityParse.Recognized(ConfigSeverity.Error)),
+            "warning" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(19, 1, SeverityParse.Recognized(ConfigSeverity.Warning)),
+            "info" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(19, 2, SeverityParse.Recognized(ConfigSeverity.Info)),
+            "none" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(19, 3, SeverityParse.Recognized(ConfigSeverity.Suppressed)),
+            _ => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(19, 4, SeverityParse.Unrecognized),
         };
         #line default
     }
@@ -60,9 +60,9 @@ public static class ConfigSeverityPolicyFunctions
         #line 73 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
         return o switch
         {
-            ConfigSeverity.Variants.Error => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(19, 0, RenderedSeverity.Error),
-            ConfigSeverity.Variants.Warning => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(19, 1, RenderedSeverity.Warning),
-            _ => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(19, 2, RenderedSeverity.Info),
+            ConfigSeverity.Variants.Error => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(20, 0, RenderedSeverity.Error),
+            ConfigSeverity.Variants.Warning => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(20, 1, RenderedSeverity.Warning),
+            _ => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(20, 2, RenderedSeverity.Info),
         };
         #line default
     }
@@ -87,8 +87,8 @@ public static class ConfigSeverityPolicyFunctions
         #line 89 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
         return o switch
         {
-            ConfigSeverity.Variants.Suppressed => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(20, 0, OverrideEffect.Dropped),
-            _ => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(20, 1, OverrideEffect.Adjusted(RenderSeverity(o))),
+            ConfigSeverity.Variants.Suppressed => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(21, 0, OverrideEffect.Dropped),
+            _ => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(21, 1, OverrideEffect.Adjusted(RenderSeverity(o))),
         };
         #line default
     }
@@ -150,15 +150,15 @@ public static class ConfigSeverityPolicyFunctions
         #line 139 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
         return (band, code) switch
         {
-            (1, _) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(21, 0, false),
-            (2, "TRULIC2030") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(21, 1, true),
-            (2, "TRULIC2051") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(21, 2, true),
-            (2, "TRULIC2086") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(21, 3, true),
-            (2, "TRULIC2102") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(21, 4, true),
-            (2, _) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(21, 5, false),
-            (_, "TRULIC3002") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(21, 6, false),
-            (_, "TRULIC3011") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(21, 7, false),
-            (_, _) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(21, 8, true),
+            (1, _) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(22, 0, false),
+            (2, "TRULIC2030") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(22, 1, true),
+            (2, "TRULIC2051") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(22, 2, true),
+            (2, "TRULIC2086") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(22, 3, true),
+            (2, "TRULIC2102") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(22, 4, true),
+            (2, _) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(22, 5, false),
+            (_, "TRULIC3002") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(22, 6, false),
+            (_, "TRULIC3011") => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(22, 7, false),
+            (_, _) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(22, 8, true),
         };
         #line default
     }

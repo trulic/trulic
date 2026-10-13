@@ -119,6 +119,7 @@ internal static class BoundSites
     {
         var results = expression switch
         {
+            IfExpr conditional => new[] { conditional.ThenBranch, conditional.ElseBranch }.ToList(),
             MatchExpr match => match.Arms.Select(arm => arm.Body).ToList(),
             TableExpr table => table.Rows.Select(row => row.Result).ToList(),
             _ => [],
@@ -150,8 +151,20 @@ internal static class BoundSites
     /// analyzer reads, so a root's TypeRefs reach the walk without each caller
     /// threading them by hand.</summary>
     public static IReadOnlyList<BoundSite> Collect(
-        ExpressionRoot root, ModuleAnalysis analysis, Func<AstNode, bool> select) =>
-        Collect(root.Node, root.Scope, analysis, Array.Empty<PathGuard>(), select, null, root.Types);
+        ExpressionRoot root, ModuleAnalysis analysis, Func<AstNode, bool> select)
+    {
+        var fields = SubjectMemberBindings.FieldTypes(root.PredicateSubject, analysis);
+        if (fields.Count == 0)
+            return Collect(root.Node, root.Scope, analysis, Array.Empty<PathGuard>(), select, null, root.Types);
+        var scope = CopyMap(root.Scope);
+        var types = root.Types is null ? new Dictionary<string, TypeRef>(StringComparer.Ordinal) : CopyMap(root.Types);
+        foreach (var field in fields)
+        {
+            scope[field.Key] = ExpressionTypes.ScopeName(field.Value, analysis);
+            types[field.Key] = field.Value;
+        }
+        return Collect(root.Node, scope, analysis, Array.Empty<PathGuard>(), select, null, types);
+    }
 
     /// <summary>
     /// Collects selected sites that occur in evaluated positions. Pattern
@@ -577,7 +590,9 @@ internal static class BoundSites
                 // its payload from — recovered here so the owner-keyed lookup
                 // bypasses the bare-name poison. Null for a non-identifier
                 // subject (the honest-refuse residual).
-                var subjectOwner = ExpressionTypes.ResolveDeclaredType(m.Subject, scope, analysis);
+                var subjectOwner = RejectionSites.HandlingOf(m) is null
+                    ? ExpressionTypes.ResolveDeclaredType(m.Subject, scope, analysis)
+                    : null;
                 // The subject's declared TypeRef, where the subject is a bare
                 // identifier the root typed: what a `Some(x)` payload is read
                 // from, since the name-keyed scope holds only `Option`.
@@ -590,12 +605,13 @@ internal static class BoundSites
                 foreach (var arm in m.Arms)
                 {
                     var armScope = ExpressionTypes.ExtendWithArmBindings(
-                        arm.Pattern, scope, analysis, subjectOwner, subjectType);
+                        m, arm, scope, analysis, subjectOwner, subjectType);
                     var armTypes = ExtendTypes(
-                        types, arm.Pattern, subjectType, subjectOwner, analysis);
+                        types, ExpressionTypes.ArmBoundNames(m, arm),
+                        ExpressionTypes.ArmBindingTypeRefs(m, arm, subjectType, subjectOwner, analysis));
                     var narrowed = guards;
                     var armBound = new HashSet<string>(StringComparer.Ordinal);
-                    foreach (var bound in ExpressionTypes.ArmBoundNames(arm.Pattern)) armBound.Add(bound);
+                    foreach (var bound in ExpressionTypes.ArmBoundNames(m, arm)) armBound.Add(bound);
                     // The pattern binds these names whether or not their payload
                     // type resolved into `armScope` above.
                     if (binders is not null)
@@ -777,16 +793,22 @@ internal static class BoundSites
     // returns the original map when the pattern binds nothing.
     private static Dictionary<string, TypeRef> ExtendTypes(
         Dictionary<string, TypeRef> types, AstNode pattern, TypeRef? subjectType,
-        string? subjectOwner, ModuleAnalysis analysis)
+        string? subjectOwner, ModuleAnalysis analysis) =>
+        ExtendTypes(
+            types, ExpressionTypes.ArmBoundNames(pattern),
+            ExpressionTypes.ArmBindingTypeRefs(pattern, subjectType, subjectOwner, analysis));
+
+    private static Dictionary<string, TypeRef> ExtendTypes(
+        Dictionary<string, TypeRef> types, IEnumerable<string> boundNames,
+        IEnumerable<(string Name, TypeRef Type)> boundTypes)
     {
         Dictionary<string, TypeRef>? extended = null;
-        foreach (var bound in ExpressionTypes.ArmBoundNames(pattern))
+        foreach (var bound in boundNames)
         {
             extended ??= new Dictionary<string, TypeRef>(types, StringComparer.Ordinal);
             extended.Remove(bound);
         }
-        foreach (var (name, type) in ExpressionTypes.ArmBindingTypeRefs(
-                     pattern, subjectType, subjectOwner, analysis))
+        foreach (var (name, type) in boundTypes)
         {
             extended ??= new Dictionary<string, TypeRef>(types, StringComparer.Ordinal);
             extended[name] = type;

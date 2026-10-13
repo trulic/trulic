@@ -61,21 +61,31 @@ internal static class TemporalRejectionSites
             foreach (var site in BoundSites.Collect(root, analysis, IsMemberCall))
             {
                 var call = (CallExpr)site.Node;
-                if (TemporalMembers.CalledMember(call, site.Scope, analysis) is not { } target) continue;
-                var receiver = ExpressionTypes.BaseTypeOf(target.Object, site.Scope, analysis);
-                if (TemporalMembers.Of(receiver, target.MemberName) is not
-                    { Rejects: not null } member)
-                {
-                    continue;
-                }
-                if (member.Arity != call.Arguments.Count) continue;
-                if (analysis.MemberDeclaredTypeName(receiver!, target.MemberName) is not null)
-                    continue;
+                if (RejectingMember(call, site.Scope, analysis) is not { } member) continue;
                 byNode[call] = member;
                 byLocation[new TemporalMembers.Site(call.Location, call.End, 0)] = member.Rejects!;
             }
         }
         return new Sites(byNode, byLocation);
+    }
+
+    /// <summary>
+    /// The rejecting conversion <paramref name="call"/> makes under
+    /// <paramref name="scope"/>, or null. The per-site half of
+    /// <see cref="Collect"/>, which <see cref="UfcsRewriter"/> also asks when
+    /// it types a <c>match</c> subject, so the handling form and the
+    /// obligation read one answer.
+    /// </summary>
+    public static TemporalMembers.Member? RejectingMember(
+        CallExpr call, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+    {
+        if (!IsMemberCall(call)) return null;
+        if (TemporalMembers.CalledMember(call, scope, analysis) is not { } target) return null;
+        var receiver = ExpressionTypes.BaseTypeOf(target.Object, scope, analysis);
+        if (TemporalMembers.Of(receiver, target.MemberName) is not { Rejects: not null } member)
+            return null;
+        if (member.Arity != call.Arguments.Count) return null;
+        return analysis.MemberDeclaredTypeName(receiver!, target.MemberName) is null ? member : null;
     }
 
     /// <summary>

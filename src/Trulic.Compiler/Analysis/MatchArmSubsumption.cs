@@ -63,12 +63,24 @@ internal static class MatchArmSubsumption
     {
         var live = new List<(MatchArm Arm, int Index)>();
         var closingIndex = ClosingArmIndex(match, subjectIsBoolean);
+        var handling = RejectionSites.HandlingOf(match);
+        var valueClosingIndex = ValueClosingArmIndex(match);
         var coveredVariants = new HashSet<string>(System.StringComparer.Ordinal);
         for (int i = 0; i < match.Arms.Count; i++)
         {
             var arm = match.Arms[i];
             if (closingIndex >= 0 && i > closingIndex)
                 continue;
+
+            // Over the handling form a value arm reads the success value and
+            // names no kind; one after the arm that binds that value is dead.
+            if (handling is not null && RejectionSites.IsValueArm(handling, arm.Pattern))
+            {
+                if (valueClosingIndex >= 0 && i > valueClosingIndex)
+                    continue;
+                live.Add((arm, i));
+                continue;
+            }
 
             var variant = VariantName(arm.Pattern);
             if (variant is not null && coveredVariants.Contains(variant))
@@ -121,6 +133,47 @@ internal static class MatchArmSubsumption
     public static int ClosingArmIndex(MatchExpr match) =>
         ClosingArmIndex(match, match.SubjectIsBoolean);
 
+    /// <summary>
+    /// Over the handling form (<see cref="MatchExpr.Handling"/>), the index of
+    /// the first unguarded arm that closes the success value, after which no
+    /// value arm can fire: an arm that binds it, or, over a Boolean success
+    /// value, the second of an unguarded <c>true</c> and <c>false</c> pair.
+    /// <c>-1</c> for any other match or when no arm closes it. Kind arms after
+    /// it stay reachable.
+    /// </summary>
+    public static int ValueClosingArmIndex(MatchExpr match)
+    {
+        var handling = RejectionSites.HandlingOf(match);
+        if (handling is null) return -1;
+        var booleanSuccess = SuccessIsBoolean(match, handling);
+        var sawTrue = false;
+        var sawFalse = false;
+        for (var i = 0; i < match.Arms.Count; i++)
+        {
+            if (match.Arms[i].Guard is not null) continue;
+            var pattern = match.Arms[i].Pattern;
+            if (RejectionSites.ValueBinding(handling, pattern) is not null)
+                return i;
+            if (booleanSuccess && pattern is LiteralExpr { Kind: LiteralKind.Boolean } literal)
+            {
+                sawTrue |= string.Equals(literal.RawValue, "true", System.StringComparison.Ordinal);
+                sawFalse |= string.Equals(literal.RawValue, "false", System.StringComparison.Ordinal);
+                if (sawTrue && sawFalse)
+                    return i;
+            }
+        }
+        return -1;
+    }
+
+    /// <summary>Whether a handling form's success value is a Boolean: the
+    /// rewrite's Boolean typing of the subject, or a success type written
+    /// <c>Boolean</c>. A literal arm tests the success value, so this is the
+    /// typing a <c>true</c>/<c>false</c> pair closes it under.</summary>
+    private static bool SuccessIsBoolean(MatchExpr match, RejectionHandling handling) =>
+        match.SubjectIsBoolean
+        || (handling.SuccessAliasHops == 0
+            && string.Equals(handling.Success.Name, "Boolean", System.StringComparison.Ordinal));
+
     /// <remarks>
     /// The Boolean pair is recognised here rather than through
     /// <see cref="ClosureEvidence"/>, and the two are not interchangeable: this
@@ -132,6 +185,11 @@ internal static class MatchArmSubsumption
     /// </remarks>
     private static int ClosingArmIndex(MatchExpr match, bool subjectIsBoolean)
     {
+        // Over the handling form a `true`/`false` pair closes the success
+        // value only (ValueClosingArmIndex); the kinds stay open, so only `_`
+        // closes the whole match.
+        if (RejectionSites.HandlingOf(match) is not null)
+            subjectIsBoolean = false;
         var sawTrue = false;
         var sawFalse = false;
         List<AstNode>? optionPatterns = null;

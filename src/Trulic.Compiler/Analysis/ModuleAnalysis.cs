@@ -1597,6 +1597,55 @@ internal sealed class ModuleAnalysis
             ? bound
             : BindType(type, ScopeOf(type));
 
+    /// <summary>The declared type named by a brace construction. A qualified
+    /// head resolves through the import binding for that exact spelling.</summary>
+    public BoundType? ConstructType(TypeRef written)
+    {
+        var parts = written.Name.Split('.');
+        if (parts.Length == 1)
+            return BindType(written);
+        if (LocalConstructVariant(parts) is not null)
+            return null;
+        var member = parts[^1];
+        var prefix = string.Join(".", parts.Take(parts.Length - 1));
+        _importBindings ??= ImportBindings.For(_module, _moduleLookup);
+        if (_importBindings.Bind(prefix, member) is not { } declaringName
+            || !_moduleLookup.TryGetValue(declaringName, out var declaring))
+        {
+            return null;
+        }
+        return BindType(new TypeRef(member, written.TypeArgs, written.Location), declaring);
+    }
+
+    /// <summary>The field slots a brace construction names after resolving a
+    /// local qualified variant before an import-qualified aggregate.</summary>
+    public IReadOnlyList<FieldDecl>? ConstructFields(TypeRef written)
+    {
+        var parts = written.Name.Split('.');
+        if (LocalConstructVariant(parts) is { } variant)
+            return variant.Fields;
+        if (ConstructType(written) is not { } bound)
+            return null;
+        var fields = DeclarationOf(bound)?.Declaration switch
+        {
+            ShapeDecl shape => shape.Fields,
+            EntityDecl entity => entity.Fields,
+            _ => null,
+        };
+        return fields?.Select(field => MemberTypeOf(bound, field.Name) is { } member
+            ? field with { Type = member.Type }
+            : field).ToList();
+    }
+
+    private UnionVariant? LocalConstructVariant(string[] parts)
+    {
+        if (parts.Length != 2)
+            return null;
+        return VariantDomains.BuildIndex([_module])
+            .DomainOf(parts[0])?
+            .Variant(parts[1]);
+    }
+
     public BoundTypeDeclaration? DeclarationOf(BoundType type)
     {
         if (type.Identity is not BoundTypeIdentity.Declared declared
@@ -1662,6 +1711,11 @@ internal sealed class ModuleAnalysis
             : VariantDomains.DomainOf(
                 declaration.Module.Name, declaration.Declaration, injectionScope);
     }
+
+    /// <summary>The error union of a handling form, read in the module that
+    /// declares it (<see cref="RejectionSites.ErrorDomainOf"/>).</summary>
+    internal VariantDomain? ErrorDomainOf(RejectionHandling handling) =>
+        RejectionSites.ErrorDomainOf(handling, _moduleLookup);
 
     internal VariantDomains.InjectionScope VariantInjectionScope() =>
         VariantDomains.InjectionScope.Build([.. _moduleLookup.Values]);
@@ -1799,6 +1853,42 @@ internal sealed class ModuleAnalysis
                && string.Equals(name, unionName, StringComparison.Ordinal)
                && (declaringModule is null
                    || string.Equals(module, declaringModule, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Whether a kind pattern over the handling form names the callee's error
+    /// union, declared as <paramref name="unionName"/> in
+    /// <paramref name="declaringModule"/>: every spelling
+    /// <see cref="PatternQualifierNames"/> accepts, and also a module prefix
+    /// of an import of <paramref name="declaringModule"/> whose type list does
+    /// not name the union (<c>L.MathError.Bad</c> under
+    /// <c>import Hf.Lib as L { Risky }</c>). The callee's error domain is
+    /// what the arm answers to, so the prefix only has to reach the module
+    /// that declares it.
+    /// </summary>
+    public bool HandlingQualifierNames(AstNode pattern, string unionName, string? declaringModule)
+    {
+        if (PatternQualifierNames(pattern, unionName, declaringModule))
+            return true;
+        if (declaringModule is null
+            || Binding.ExpressionTypes.PatternOwnerPrefix(pattern) is not { } prefix
+            || !string.Equals(
+                Binding.ExpressionTypes.PatternUnionOwner(pattern), unionName, StringComparison.Ordinal))
+            return false;
+        if (string.Equals(prefix, _module.Name, StringComparison.Ordinal))
+            return string.Equals(declaringModule, _module.Name, StringComparison.Ordinal);
+        string? reached = null;
+        foreach (var import in _module.Imports)
+        {
+            if (!ImportBindings.QualifiersOf(import).Contains(prefix, StringComparer.Ordinal))
+                continue;
+            // Two imports that share a prefix and reach different modules
+            // leave it undetermined.
+            if (reached is not null && !string.Equals(reached, import.ModulePath, StringComparison.Ordinal))
+                return false;
+            reached = import.ModulePath;
+        }
+        return string.Equals(reached, declaringModule, StringComparison.Ordinal);
     }
 
     /// <summary>

@@ -596,16 +596,8 @@ public static class IntrinsicReceivers
     /// it refines, and a generic's arguments are dropped:
     /// <c>List&lt;Order&gt;</c> and <c>List&lt;Integer&gt;</c> carry the same
     /// members.
-    /// <para>
-    /// Resolving through the alias answers what the receiver CARRIES, which is
-    /// this rule's question, and it is not a claim about what the emitter can
-    /// lower there. The general lowering peels no alias wrapper at all, so a
-    /// member the base carries still fails the host over an alias-typed
-    /// receiver — one hop for a member that lowers to a static helper, every
-    /// hop for the rest. That is #631, it is unchanged by this rule, and
-    /// <c>IntrinsicReceiverGridTests</c>' alias axis holds the measurement so
-    /// the day it is fixed the baseline moves.
-    /// </para>
+    /// <para>Code generation reads the bound receiver from
+    /// <see cref="ExpressionTypes.ForEmission"/> to unwrap the same alias chain.</para>
     /// </summary>
     private static Receiver? ReceiverKind(
         AstNode receiver,

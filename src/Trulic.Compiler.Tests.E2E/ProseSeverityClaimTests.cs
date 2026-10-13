@@ -266,7 +266,7 @@ public class ProseSeverityClaimTests
         string[] claimedCodes =
         [
             "TRULIC1006", "TRULIC1007", "TRULIC2002", "TRULIC2003", "TRULIC2020", "TRULIC2026",
-            "TRULIC2028", "TRULIC2029", "TRULIC2030", "TRULIC2038", "TRULIC2041", "TRULIC2042",
+            "TRULIC2027", "TRULIC2028", "TRULIC2029", "TRULIC2030", "TRULIC2038", "TRULIC2041", "TRULIC2042",
             "TRULIC2043", "TRULIC2044", "TRULIC2045", "TRULIC2048", "TRULIC2049", "TRULIC2051",
             "TRULIC2052", "TRULIC2053", "TRULIC2064", "TRULIC2067", "TRULIC2070", "TRULIC2071",
             "TRULIC2072", "TRULIC2073", "TRULIC2076", "TRULIC2077", "TRULIC2079", "TRULIC2082",
@@ -285,10 +285,19 @@ public class ProseSeverityClaimTests
                 .OrderBy(c => c, StringComparer.Ordinal));
         // The exact number of severity sentences the harvest reads, so a
         // sentence the harvester stops reading fails here even when its code
-        // stays named by another sentence. A code can be claimed by more than
-        // one sentence, so the count is not the length of the list above.
-        Assert.Equal(110, harvest.Claims.Count());
-        Assert.Equal(10, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
+        // stays named by another sentence.
+        // 104 until §3.1 stated that a `Some` payload against an alias element
+        // is refused as `a == 0` over an `Age` is (#970). The 105th claim is
+        // TRULIC2094's error severity. 106 and 107 are TRULIC2139's error
+        // severity, stated in §4.3 and in the callee-`check` paragraph, and
+        // 108 and 109 are TRULIC2140's and TRULIC2141's in §4.3 (#694). 110 is
+        // TRULIC2077's warning severity for the handling form in §4.2 (#860).
+        // 111 is TRULIC2027's error severity for a match over a callee that
+        // both rejects and emits, which is not the handling form (§4.2).
+        // 112 is the branch-result and list-builder TRULIC2116 claim in §6.1.
+        // 113 is TRULIC2143's error severity for an out-of-range `Some` payload (§3.1).
+        Assert.Equal(113, harvest.Claims.Count());
+        Assert.Equal(11, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 
     /// <summary>
@@ -513,7 +522,7 @@ public class ProseSeverityClaimTests
     public void WhatThisGateDoesNotRead_IsRecordedAsANumber()
     {
         Assert.Equal(
-            ["TRULIC2091", "TRULIC2107", "TRULIC2117", "TRULIC2126", "TRULIC3006", "TRULIC3007", "TRULIC3008",
+            ["TRULIC2054", "TRULIC2091", "TRULIC2107", "TRULIC2117", "TRULIC2126", "TRULIC3006", "TRULIC3007", "TRULIC3008",
              "TRULIC3016", "TRULIC5006", "TRULIC5007", "TRULIC6003", "TRULIC6004"],
             HarvestProse(Breakers, DeclaredSeverities()).CodesWithNoDeclaredSeverity);
 

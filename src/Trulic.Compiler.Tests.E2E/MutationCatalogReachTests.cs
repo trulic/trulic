@@ -36,7 +36,7 @@ public class MutationCatalogReachTests
             [PolicyModule + ".EqualityEncodingFor"] = 5,
             [PolicyModule + ".UndeclaredEquality"] = 11,
             [PolicyModule + ".PrimitiveEquality"] = 5,
-            [PolicyModule + ".RefusalOwnershipOf"] = 12,
+            [PolicyModule + ".RefusalOwnershipOf"] = 13,
         };
 
     [Fact]

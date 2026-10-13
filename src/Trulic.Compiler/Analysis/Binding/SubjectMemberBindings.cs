@@ -7,6 +7,33 @@ namespace Trulic.Compiler.Analysis.Binding;
 
 internal sealed class SubjectMemberBindings
 {
+    public static ISet<string> FieldNames(TypeRef? subject, ModuleAnalysis analysis) =>
+        new HashSet<string>(FieldTypes(subject, analysis).Keys, StringComparer.Ordinal);
+
+    public static IReadOnlyDictionary<string, TypeRef> FieldTypes(TypeRef? subject, ModuleAnalysis analysis)
+    {
+        var bound = subject is null ? null : analysis.BindType(subject);
+        var declaration = bound is not null
+            ? analysis.ResolvedDeclarationOf(bound)
+            : null;
+        var fields = declaration?.Declaration switch
+        {
+            ShapeDecl shape => shape.Fields,
+            EntityDecl entity => entity.Fields,
+            TraitDecl trait => trait.Fields,
+            _ => null,
+        };
+        return (fields ?? Enumerable.Empty<FieldDecl>())
+            .GroupBy(field => field.Name, StringComparer.Ordinal)
+            .Where(group => group.Count() == 1)
+            .ToDictionary(
+                group => group.Key,
+                group => bound is not null
+                    ? analysis.MemberTypeOf(bound, group.Key)?.Type ?? group.Single().Type
+                    : group.Single().Type,
+                StringComparer.Ordinal);
+    }
+
     private readonly ISet<NodeKey> _nodes;
     private readonly ISet<NodeKey> _lexicalNodes;
 

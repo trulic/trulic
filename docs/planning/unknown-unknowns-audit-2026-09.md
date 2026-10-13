@@ -190,7 +190,7 @@ The rule these consumers uphold is: if `compile check` passes, the emitted C# co
 | A table row `(> limits.Heavy) => 100` passes check and emits C# syntax faults. `ParseComparisonPattern` reads the operand with `ParsePrimaryAtom`, then the postfix loop attaches `.Heavy` to the whole comparison (`Parser.Expressions.cs:369-378`, `:196-228`). `> f(x)` and `> 5 + 1` mis-parse the same way. The formatter parenthesises on output because its authors know. Pinned by `probes/979-comparison-pattern-swallows-member-access`. | [run] |
 | A transition target's payload argument is never scope-checked: `Draft => Cancelled(reasn)` passes check and fails with CS0103. `UndefinedReferenceAnalyzer.AnalyzeStructure` skips `arrow.TargetVariant` (`UndefinedReferenceAnalyzer.cs:376-384`). #712 and #713 are adjacent positions. Pinned by `probes/979-transition-target-payload-unresolved`. | [run] |
 | A labelled check whose condition is parenthesised, `check "at-least-18" (value >= 18) …`, passes check with the label parsed as a call head over the condition (`Parser.Declarations.cs:651-653`, `:701-708`). Any label followed by `(` or `-` is lost silently. Pinned by `probes/979-labelled-check-with-parenthesised-condition`. | [run] |
-| An integer literal wider than Int64 in a body passes check; `EmitIntegerLiteral` emits the raw text on `long.TryParse` failure (`ExpressionEmitter.cs:1749-1752`). In a `check` clause the analyzer reports it and still emits `long < ulong`. #676 covers the exact-minimum case only. | [read] |
+| Fixed by #1172 and #1179: emitted bounded-integer comparisons refuse unrepresentable literals, and target-aware Decimal patterns emit representable integers beyond `ulong`. `IntegerRangeAnalyzerTests` and `LiteralPatternTypingGridTests.ANumericLiteralsRange_AgreesWithRoslyn` remeasure both boundaries. | [run] |
 | `verify "x" fulfills("SPEC-1") { … }` was documented (the reference §6.8), highlighted, in the AST and in the JSON schema, while the parser answered TRULIC1001 on it and `VerifyBlock.Fulfills` stayed empty. Fixed by #978: the three verify sites parse the clause, and the bad-sample pin that `BadSamplesDiagnosticTests` locked is retired with it. #746 asks for `fulfills` in `examples/`. | [run] |
 | `example Premium("desc") { … }` is documented (the reference §6.8); the grammar highlights `example Name "desc" {`; the parser accepts neither and always passes `null` for the description (`Parser.Declarations.cs:962-967`). | [read] |
 
@@ -411,10 +411,10 @@ Smaller drift, listed for the sweep: ADR-0003 `:98-101` lists `isEmpty`, `first`
 | #652, #725 | Open | Their probes are `clean`. |
 | #885 | TRULIC2053 help text | The rule declines `d != 0.0 && a / d > 1.0` outright. |
 | #712, #713 | Unresolved names in verify rows and rejection targets | A transition target's payload argument is a third unchecked position. |
-| #676 | Negative literal at the exact minimum | Any literal wider than Int64 reaches Roslyn. |
+| #676, #1179 | Signed minima and large Decimal pattern literals | `TableCellTypingGridTests` and `LiteralPatternTypingGridTests.ANumericLiteralsRange_AgreesWithRoslyn` remeasure the repaired forms. |
 
 ## Not reproduced
 
 - The verification audit's claim that a module VC reports `Unverified (DischargeDeferred)` for every overlapping `check` and stops the build did not reproduce on a shape with one `check` and a `with` update; `compile verify` passed. The claim may depend on `transitions`.
-- The analysis audit's claim that `IntegerRangeAnalyzer` answers TRULIC2054 by module order (`IntegerRangeAnalyzer.cs:49-52`, project-wide last-wins alias map) could not be shown by file order on this filesystem; the code path is as described.
+- The analysis audit's old module-order concern no longer applies. `IntegerRangeAnalyzer` resolves aliases by bound declaration identity (#1172).
 - The parser audit's claim that the formatter deletes same-line comments is wrong: the formatter declines with TRULIC9002.

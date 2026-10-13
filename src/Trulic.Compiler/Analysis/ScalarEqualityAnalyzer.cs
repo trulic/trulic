@@ -176,11 +176,24 @@ public static class ScalarEqualityAnalyzer
         }
         var leftDeclared = ExpressionTypes.TypeNameOf(node.Left, scope, analysis);
         var rightDeclared = ExpressionTypes.TypeNameOf(node.Right, scope, analysis);
+        if (AliasMixingAnalyzer.OwnsDistinctAliasComparison(
+                leftDeclared, rightDeclared, analysis))
+        {
+            if (checkAliasOwner)
+                AliasMixingAnalyzer.CheckComparison(node, scope, site, analysis, diagnostics);
+            return;
+        }
+        var beforeAlias = diagnostics.Count;
         if (checkAliasOwner)
             AliasMixingAnalyzer.CheckComparison(node, scope, site, analysis, diagnostics);
+        if (diagnostics.Count != beforeAlias)
+            return;
+        var before = diagnostics.Count;
         CheckPair(
             left, right, node.Operator, node.Location,
             leftDeclared, rightDeclared, analysis, diagnostics);
+        if (diagnostics.Count == before)
+            CheckContainerPair(node, scope, site, analysis, diagnostics);
     }
 
     /// <summary>
@@ -217,6 +230,237 @@ public static class ScalarEqualityAnalyzer
             inner = $"Some({inner})";
         return inner;
     }
+
+    private static void CheckContainerPair(
+        BinaryExpr node,
+        IReadOnlyDictionary<string, string> scope,
+        ExpressionTypes.SiteTypes site,
+        ModuleAnalysis analysis,
+        List<Diagnostic> diagnostics)
+    {
+        BoundType? TypeOf(AstNode operand) => ExpressionTypes.ResolveBoundType(
+            operand, scope, site.Types, site.BoundTypes, analysis, site.Binders);
+
+        var left = TypeOf(node.Left);
+        var right = TypeOf(node.Right);
+        if (left is not null && NoneOutsideOption(
+                node.Right, left, scope, site.Types, site.BoundTypes, site.Binders, analysis) is { } leftNone)
+        {
+            AddNone(leftNone);
+            return;
+        }
+        if (right is not null && NoneOutsideOption(
+                node.Left, right, scope, site.Types, site.BoundTypes, site.Binders, analysis) is { } rightNone)
+        {
+            AddNone(rightNone);
+            return;
+        }
+        if (IsComparisonConstant(node.Left) != IsComparisonConstant(node.Right))
+            return;
+        var mismatch = left is not null && right is not null
+            ? ContainerMismatch(left, right, analysis)
+            : SyntacticMismatch(node.Left, node.Right, TypeOf, position: null);
+        if (mismatch is null)
+        {
+            return;
+        }
+
+        var found = mismatch.Value;
+        var leftText = left?.Type.Format() ?? DisplayType(node.Left, TypeOf) ?? found.Left;
+        var rightText = right?.Type.Format() ?? DisplayType(node.Right, TypeOf) ?? found.Right;
+        var position = found.Position is null ? "contained types" : found.Position + " types";
+        var detail = ScalarSlotFit.Governs(found.Left, found.Right)
+            ? $"Its {found.Position} equality `{found.Left} {node.Operator} {found.Right}` is not defined. "
+              + $"Bring both {found.Position} values to one type first, then compare."
+            : $"Its {position} `{found.Left}` and `{found.Right}` do not have one equality. "
+              + $"Bring both {found.Position ?? "contained"} values to one type first, then compare.";
+        diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.MismatchedScalarEquality,
+            $"`{leftText} {node.Operator} {rightText}` is not an equality this language defines. {detail}",
+            DiagnosticSeverity.Error,
+            node.Location));
+        return;
+
+        void AddNone(string other)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.MismatchedScalarEquality,
+                $"`None` can compare only with an `Option` value. The other operand has type `{other}`.",
+                DiagnosticSeverity.Error,
+                node.Location));
+        }
+    }
+
+    private static ContainerTypeMismatch? SyntacticMismatch(
+        AstNode left,
+        AstNode right,
+        System.Func<AstNode, BoundType?> typeOf,
+        string? position)
+    {
+        left = left is ExprStatement leftStatement ? leftStatement.Expression : left;
+        right = right is ExprStatement rightStatement ? rightStatement.Expression : right;
+        if (left is SomeExpr leftSome && right is SomeExpr rightSome)
+            return SyntacticMismatch(leftSome.Value, rightSome.Value, typeOf, position ?? "payload");
+        if (left is ListExpr leftList && right is ListExpr rightList)
+        {
+            foreach (var l in leftList.Elements)
+                foreach (var r in rightList.Elements)
+                    if (SyntacticMismatch(l, r, typeOf, position ?? "element") is { } mismatch)
+                        return mismatch;
+            return null;
+        }
+        if (IsComparisonConstant(left) != IsComparisonConstant(right))
+            return null;
+        var leftName = DisplayType(left, typeOf);
+        var rightName = DisplayType(right, typeOf);
+        if (leftName is null || rightName is null || leftName == rightName)
+            return null;
+        if (position is null && (IsContainerName(leftName) || IsContainerName(rightName)))
+            return null;
+        if (ScalarSlotFit.Governs(leftName, rightName)
+            && ScalarSlotFit.EqualityAccepts(leftName, rightName))
+        {
+            return null;
+        }
+        return new ContainerTypeMismatch(leftName, rightName, position);
+
+        static bool IsContainerName(string name) =>
+            name.StartsWith("List<", StringComparison.Ordinal)
+            || name.StartsWith("Option<", StringComparison.Ordinal)
+            || name.StartsWith("Map<", StringComparison.Ordinal);
+    }
+
+    private static bool IsComparisonConstant(AstNode value) => value switch
+    {
+        ExprStatement statement => IsComparisonConstant(statement.Expression),
+        SomeExpr some => IsComparisonConstant(some.Value),
+        ListExpr list => list.Elements.All(IsComparisonConstant),
+        CallExpr
+        {
+            Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] },
+            Arguments: [var element, _],
+        } => IsComparisonConstant(element),
+        _ => NumericNarrowingAnalyzer.IsConstant(value),
+    };
+
+    private static string? DisplayType(AstNode value, System.Func<AstNode, BoundType?> typeOf)
+    {
+        value = value is ExprStatement statement ? statement.Expression : value;
+        return value switch
+        {
+            LiteralExpr { Kind: LiteralKind.Integer } => "Integer",
+            LiteralExpr { Kind: LiteralKind.Decimal } => "Decimal",
+            LiteralExpr { Kind: LiteralKind.String } => "String",
+            LiteralExpr { Kind: LiteralKind.Boolean } => "Boolean",
+            SomeExpr some when DisplayType(some.Value, typeOf) is { } payload => $"Option<{payload}>",
+            ListExpr { Elements.Count: > 0 } list =>
+                list.Elements.Select(element => DisplayType(element, typeOf)).FirstOrDefault(name => name is not null)
+                    is { } element ? $"List<{element}>" : typeOf(value)?.Type.Format(),
+            _ => typeOf(value)?.Type.Format(),
+        };
+    }
+
+    private static string? NoneOutsideOption(
+        AstNode value,
+        BoundType target,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ISet<string>? binders,
+        ModuleAnalysis analysis)
+    {
+        value = value is ExprStatement statement ? statement.Expression : value;
+        if (analysis.ResolveBaseType(target)?.Base is not { } resolved)
+            return null;
+        if (value is NoneExpr)
+            return resolved.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" }
+                ? null
+                : resolved.Type.Format();
+        if (value is SomeExpr some
+            && resolved is
+            {
+                Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
+                TypeArguments: [var payload],
+            })
+        {
+            return NoneOutsideOption(some.Value, payload, scope, types, boundTypes, binders, analysis);
+        }
+        if (value is ListExpr list
+            && resolved is
+            {
+                Identity: BoundTypeIdentity.BuiltIn { Name: "List" },
+                TypeArguments: [var element],
+            })
+        {
+            foreach (var item in list.Elements)
+                if (NoneOutsideOption(item, element, scope, types, boundTypes, binders, analysis) is { } mismatch)
+                    return mismatch;
+        }
+        if (value is CallExpr
+            {
+                Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] },
+                Arguments: [var repeated, _],
+            }
+            && resolved is
+            {
+                Identity: BoundTypeIdentity.BuiltIn { Name: "List" },
+                TypeArguments: [var repeatedElement],
+            })
+        {
+            return NoneOutsideOption(
+                repeated, repeatedElement, scope, types, boundTypes, binders, analysis);
+        }
+        if (value is IfExpr or MatchExpr or TableExpr)
+        {
+            foreach (var branch in BoundSites.BranchResults(value, scope, types, analysis))
+            {
+                if (NoneOutsideOption(
+                        branch.Node, target, branch.Scope, branch.Types, branch.BoundTypes,
+                        branch.Binders, analysis) is { } mismatch)
+                {
+                    return mismatch;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static ContainerTypeMismatch? ContainerMismatch(
+        BoundType left, BoundType right, ModuleAnalysis analysis, string? position = null)
+    {
+        var l = analysis.ResolveBaseType(left)?.Base;
+        var r = analysis.ResolveBaseType(right)?.Base;
+        if (l is null || r is null)
+            return null;
+        if (l.Identity is BoundTypeIdentity.BuiltIn { Name: var leftName }
+            && r.Identity is BoundTypeIdentity.BuiltIn { Name: var rightName })
+        {
+            if (leftName == rightName && l.TypeArguments.Count == r.TypeArguments.Count)
+            {
+                if (leftName == "List" && l.TypeArguments.Count == 1)
+                    return ContainerMismatch(
+                        l.TypeArguments[0], r.TypeArguments[0], analysis,
+                        position ?? "element");
+                if (leftName == "Option" && l.TypeArguments.Count == 1)
+                    return ContainerMismatch(
+                        l.TypeArguments[0], r.TypeArguments[0], analysis,
+                        position ?? "payload");
+                if (leftName == "Map" && l.TypeArguments.Count == 2)
+                    return ContainerMismatch(l.TypeArguments[0], r.TypeArguments[0], analysis, position ?? "key")
+                        ?? ContainerMismatch(l.TypeArguments[1], r.TypeArguments[1], analysis, position ?? "value");
+                return null;
+            }
+            if (ScalarSlotFit.Governs(leftName, rightName))
+                return ScalarSlotFit.EqualityAccepts(leftName, rightName)
+                    ? null
+                    : new ContainerTypeMismatch(leftName, rightName, position);
+            if (position is not null)
+                return new ContainerTypeMismatch(l.Type.Format(), r.Type.Format(), position);
+        }
+        return null;
+    }
+
+    private readonly record struct ContainerTypeMismatch(string Left, string Right, string? Position);
 
     private static void CheckPair(
         string? left,

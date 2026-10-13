@@ -634,7 +634,7 @@ public static class DivisionGuardAnalyzer
                     var isGuard = ReferenceEquals(child, arm.Guard);
                     if (!isGuard && !ReferenceEquals(child, arm.Body)) continue;
 
-                    var inside = DropShadowed(facts, ExpressionTypes.ArmBoundNames(arm.Pattern));
+                    var inside = DropShadowed(facts, ExpressionTypes.ArmBoundNames(match, arm));
                     return isGuard || arm.Guard is null
                         ? inside
                         : Concat(inside, FactsOf(arm.Guard));

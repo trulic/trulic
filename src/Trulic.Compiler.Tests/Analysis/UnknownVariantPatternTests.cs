@@ -504,17 +504,15 @@ public class UnknownVariantPatternTests
     }
 
     /// <summary>
-    /// A subject that may be a REJECTING call declines (#860): its arms may name
-    /// the rejection kinds, and the binder types the call by its success type,
-    /// so "declares no variants" would be a claim about the wrong value. A call
-    /// this rule cannot resolve to a function that declares no rejection
-    /// declines on the same terms: an alias construction can reject through
-    /// the alias's checks, and a member call is not resolved here. A
-    /// <c>Result</c> value declines for the same reason as a rejecting call. The binder
-    /// does not type a call to a rejecting function at all, so the first row
-    /// also declines without this rule. <c>probes/798-match-handles-a-calendar-shift</c>
-    /// and <c>probes/860-match-handles-a-rejecting-call</c> pin the member call
-    /// through the whole pipeline.
+    /// A subject that may REJECT is not refused by this rule. A call to a
+    /// function that rejects and a member call that rejects are the handling
+    /// form (language reference §4.2): a bare name that names no kind of the
+    /// error union binds the success value, so neither arm here is unknown. An
+    /// alias construction can reject through the alias's checks and is not the
+    /// handling form, so it declines, and a <c>Result</c> value declines for
+    /// the same reason. <c>probes/798-match-handles-a-calendar-shift</c> and
+    /// <c>probes/860-match-handles-a-rejecting-call</c> pin the form through
+    /// the whole pipeline.
     /// </summary>
     [Theory]
     [InlineData("a function that rejects", "Predecessor(n)")]
@@ -987,13 +985,9 @@ public class UnknownVariantPatternTests
     }
 
     [Fact]
-    public void QualifierThatIsNotAUnion_StaysSilent()
+    public void QualifierThatIsNotAUnion_IsRefused()
     {
-        // A shape / alias / module qualifier attributes no owner, so there is
-        // no union to say the variant is missing from. The alias-QUALIFIED
-        // spelling in particular denotes nothing at all in the emitted C#
-        // (#629), which is a different defect from a misspelt variant.
-        Assert.Empty(Analyze("""
+        AssertSoleUnknown("""
             module Q
             shape Box {
               Width: Integer
@@ -1009,7 +1003,11 @@ public class UnknownVariantPatternTests
                 _ => 0
               };
             }
-            """));
+            """,
+            "Pattern 'Box.Ghost' is not a variant of 'Shape': qualifier 'Box' names a type with no variants. "
+            + "The arm can never match; name a variant of 'Shape'.",
+            line: 11,
+            column: 5);
     }
 
     // -----------------------------------------------------------------------

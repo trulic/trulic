@@ -973,20 +973,9 @@ public sealed partial class TypeChecker
         {
             if (func.Body is null) continue;
 
-            // Calls whose result is the subject of an enclosing `match` are
-            // explicitly handled. Tracked per call *site* (reference identity),
-            // not by callee name — one handled `match Parse(x)` must not
-            // suppress a different, unhandled `Parse(x)` elsewhere in the same
-            // function (#468(a)).
-            var handledSites = RejectionSites.NewCallSiteSet();
-            foreach (var site in RejectionSites.FindMatchSubjectCallSites(func.Body))
-                handledSites.Add(site);
-
-            foreach (var site in RejectionSites.FindCallSites(func.Body))
+            var unhandled = RejectionSites.Unhandled(func.Body, _conversions);
+            foreach (var site in unhandled.Calls)
             {
-                if (handledSites.Contains(site.Call))
-                    continue;
-
                 // Unresolved call target (e.g. a typo, or a variant
                 // constructor) — leave it to undefined-symbol diagnostics
                 // rather than crashing on a null callee.
@@ -1018,12 +1007,8 @@ public sealed partial class TypeChecker
                 }
             }
 
-            foreach (var (call, member) in
-                TemporalRejectionSites.Under(func.Body, _conversions))
+            foreach (var (call, member) in unhandled.Conversions)
             {
-                if (handledSites.Contains(call))
-                    continue;
-
                 var written = TemporalRejection.Describe(member);
                 if (func.Rejects is null)
                 {
@@ -1232,17 +1217,9 @@ public sealed partial class TypeChecker
                 UnionOf(written), reject.Location, site is null));
         }
 
-        // A call whose result is the subject of a `match` is explicitly handled
-        // — the same site-identity rule the function call graph uses.
-        var handled = RejectionSites.NewCallSiteSet();
-        foreach (var subject in RejectionSites.FindMatchSubjectCallSites(body))
-            handled.Add(subject);
-
-        foreach (var callSite in RejectionSites.FindCallSites(body))
+        var unhandled = RejectionSites.Unhandled(body, _conversions);
+        foreach (var callSite in unhandled.Calls)
         {
-            if (handled.Contains(callSite.Call))
-                continue;
-
             var callee = ResolveCallee(
                 callSite.Qualifier, callSite.Name, functionsByName, out var calleeModule);
             if (callee is null)
@@ -1273,11 +1250,8 @@ public sealed partial class TypeChecker
             }
         }
 
-        foreach (var (call, member) in TemporalRejectionSites.Under(body, _conversions))
+        foreach (var (call, member) in unhandled.Conversions)
         {
-            if (handled.Contains(call))
-                continue;
-
             var written = TemporalRejection.Describe(member);
             if (contract is null)
             {

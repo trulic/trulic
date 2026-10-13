@@ -30,14 +30,11 @@ namespace Trulic.Compiler.Analysis;
 ///   walked in full — bare names included — through
 ///   <see cref="Binding.ExpressionRootEnumerator.EmittedNonExecutableValueRoots"/>,
 ///   because every one of those positions is lowered through the same
-///   <c>ExpressionEmitter</c> as a function body (#616, #600). Their scope is
-///   <see cref="Context.QualifiedHeads"/>, the admission set a qualified head
-///   already reads: it carries the names the module binds, every visible field —
-///   which is what a bare <c>Total</c> in an <c>is { … }</c> predicate needs,
-///   because <c>ManifestEmitter.RootSubjectMembers</c> roots it at the subject —
-///   the import spellings and the subject keywords. A sibling or imported
-///   function needs nothing here: it is a function, and
-///   <see cref="Context.IsFunction"/> answers for it in every position.
+///   <c>ExpressionEmitter</c> as a function body (#616, #600). Their value
+///   scope comes from the root and its predicate subject; enclosing parameters
+///   and unrelated fields do not bind there. Predicate fields follow
+///   <see cref="Binding.SubjectMemberBindings.FieldNames"/>, also consumed by
+///   the manifest. Types, functions and import spellings remain visible.
 ///   <c>proof</c> and <c>conjecture</c> rows keep the qualified-head-only walk
 ///   (<see cref="Binding.ExpressionRootEnumerator.ClaimValueRoots"/>): no
 ///   emitter lowers a claim, so a bare name there has no host diagnostic for
@@ -85,8 +82,24 @@ public static class UndefinedReferenceAnalyzer
     public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, SymbolTable symbols) =>
         Analyze(module, symbols, [module]);
 
+    /// <summary>The tree as written carries no handling form, so this entry
+    /// point rewrites the module to learn which matches are one, as the
+    /// pipeline does.</summary>
     public static IReadOnlyList<Diagnostic> Analyze(
-        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules)
+        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules) =>
+        Analyze(module, symbols, allModules,
+            RejectionSites.HandlingFormsByLocation(UfcsRewriter.RewriteModule(
+                module, symbols, allModules: allModules,
+                moduleLookup: UfcsRewriter.BuildModuleLookup(allModules),
+                calleeEmits: UfcsRewriter.BuildCalleeEmits(allModules))));
+
+    /// <param name="handlingForms">The handling forms of the rewritten module
+    /// (<see cref="RejectionSites.HandlingFormsByLocation"/>): this analyzer
+    /// reads the tree as written, which carries none, and the binding arm of
+    /// one binds a name.</param>
+    public static IReadOnlyList<Diagnostic> Analyze(
+        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules,
+        IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms)
     {
         var diagnostics = new List<Diagnostic>();
 
@@ -102,7 +115,10 @@ public static class UndefinedReferenceAnalyzer
         // an unresolvable head in either position reach Roslyn as a raw CS0103.
         var context = new Context(
             module, symbols, UfcsRewriter.BuildModuleLookup(allModules), diagnostics,
-            CodeGen.EmitContext.Build(allModules));
+            CodeGen.EmitContext.Build(allModules))
+        {
+            HandlingForms = handlingForms,
+        };
 
         var analysis = ModuleAnalysis.BuildWithoutCallReturnTypes(module, allModules);
         RefuseBareBuiltInCalls(module, analysis, context);
@@ -111,13 +127,16 @@ public static class UndefinedReferenceAnalyzer
         RefuseVariantAndWrapperMember(module, analysis, context);
         RefuseTwoExampleRoots(module, analysis, context);
 
-        // The verify rows, `example` values and `@Tag(…)` arguments an emitter
-        // lowers (#616, #600). An unresolvable name reaches Roslyn from here
-        // exactly as it does from a function body — a raw CS0103 over generated
-        // code — so the whole walk runs, in the scope the emitters give these
-        // positions.
+        // Lowered rows and metadata have their own scope, not the enclosing
+        // function's parameters or the module's unrelated value bindings.
+        context.PreciseValueScope = true;
         foreach (var root in Binding.ExpressionRootEnumerator.EmittedNonExecutableValueRoots(module))
-            Walk(root.Node, Scope(context.QualifiedHeads), context);
+        {
+            var scope = Scope(root.Scope.Keys);
+            scope.UnionWith(Binding.SubjectMemberBindings.FieldNames(root.PredicateSubject, analysis));
+            Walk(root.Node, scope, context);
+        }
+        context.PreciseValueScope = false;
 
         // A claim row takes the qualified-head-only walk: the SMT encoder and
         // the conjecture sampler discharge it, so a bare name there is bound by
@@ -451,6 +470,9 @@ public static class UndefinedReferenceAnalyzer
         /// </summary>
         public IReadOnlyDictionary<string, UfcsRewriter.ReceiverMember>? SelfMembers { get; set; }
 
+        /// <summary>The rewritten module's handling forms, by location.</summary>
+        public IReadOnlyDictionary<SourceLocation, RejectionHandling>? HandlingForms { get; init; }
+
         /// <summary>The host members this arrow withholds because a parameter or
         /// a capability shares their name — kept so the refusal can say which of
         /// the four causes it is, rather than giving them one text.</summary>
@@ -473,6 +495,9 @@ public static class UndefinedReferenceAnalyzer
         private HashSet<string>? _variantNames;
         private List<string>? _functionNames;
         private HashSet<string>? _qualifiedHeads;
+        private HashSet<string>? _declarationHeads;
+
+        public bool PreciseValueScope { get; set; }
 
         /// <summary>Variant names of every visible union/error declaration —
         /// bare variant constructor calls (e.g. an alias check's
@@ -507,7 +532,9 @@ public static class UndefinedReferenceAnalyzer
         /// ADMISSION set: a candidate the resolver would accept is offerable,
         /// and a second hand-kept pool is a second thing to drift (#641).</summary>
         public HashSet<string> QualifiedHeads =>
-            _qualifiedHeads ??= CollectQualifiedHeads(Module, Symbols, ModuleLookup);
+            PreciseValueScope
+                ? _declarationHeads ??= CollectQualifiedHeads(Module, Symbols, ModuleLookup, includeValueBindings: false)
+                : _qualifiedHeads ??= CollectQualifiedHeads(Module, Symbols, ModuleLookup, includeValueBindings: true);
 
         /// <summary>
         /// Names a dotted path's head may denote beyond what the symbol table
@@ -548,23 +575,25 @@ public static class UndefinedReferenceAnalyzer
         /// </para>
         /// </summary>
         private static HashSet<string> CollectQualifiedHeads(
-            ModuleDecl module, SymbolTable symbols, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+            ModuleDecl module, SymbolTable symbols, IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
+            bool includeValueBindings)
         {
             // `self` (ADR field access), `it` (the verify subject), `value` (an
             // alias check), `state` (a projection) and the wildcard.
-            var heads = new HashSet<string>(StringComparer.Ordinal)
-            {
-                "self", "it", "value", "state", "_",
-            };
+            var heads = new HashSet<string>(StringComparer.Ordinal);
 
-            heads.UnionWith(Binding.BoundNames.OfModule(module));
+            if (includeValueBindings)
+            {
+                heads.UnionWith(["self", "it", "value", "state", "_"]);
+                heads.UnionWith(Binding.BoundNames.OfModule(module));
+            }
 
             // Fields of every shape / entity / trait the symbol table can see.
             // A verify row's predicate roots on the SUBJECT'S RESULT
             // (`Items.contains(x)`, `Total.Amount > 30.00`), whose type may be
             // declared in a module this one merely imports — a name the binder
             // never sees, because it binds nothing here.
-            foreach (var entry in symbols.AllTypes)
+            foreach (var entry in includeValueBindings ? symbols.AllTypes : [])
             {
                 var fields = entry.Declaration switch
                 {
@@ -952,6 +981,9 @@ public static class UndefinedReferenceAnalyzer
                     // nothing (#611).
                     var armScope = Scope(scope);
                     AddPayloadBindings(arm.Pattern, armScope);
+                    if (RejectionSites.ValueBinding(
+                            RejectionSites.HandlingOf(match, context.HandlingForms), arm.Pattern) is { } value)
+                        armScope.Add(value.Name);
                     if (arm.Guard is not null)
                         Walk(arm.Guard, armScope, context);
                     Walk(arm.Body, armScope, context);

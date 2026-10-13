@@ -1,5 +1,6 @@
 README.md
 Trulic.Compiler.Analysis.CapabilityPolicy.md
+Trulic.Compiler.Analysis.IntegerRangePolicy.md
 Trulic.Compiler.Analysis.IntrinsicCallPolicy.md
 Trulic.Compiler.Analysis.MatchPatternPolicy.md
 Trulic.Compiler.Analysis.ObligationPolicy.md

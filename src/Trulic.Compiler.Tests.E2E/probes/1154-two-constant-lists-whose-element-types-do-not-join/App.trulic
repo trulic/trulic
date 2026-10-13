@@ -2,8 +2,8 @@ module Probe.App
 
 rationale {
   `[1]` is a `List<Integer>` and `[Some(1)]` a list of an `Option`, so the
-  element types of the two sides do not join (§3.7.5). Analysis accepts the
-  comparison, and the host refuses the list it gets.
+  element types of the two sides do not join (§3.7.5). Equality reports
+  TRULIC2116 before emission.
 }
 
 pure Same(n: Integer): Boolean

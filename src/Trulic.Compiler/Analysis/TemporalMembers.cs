@@ -265,13 +265,25 @@ public static class TemporalMembers
     {
         var shapes = new Dictionary<Site, Member>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
-        {
-            foreach (var site in BoundSites.Collect(root, analysis, IsCandidate))
-            {
-                Record(site.Node, site.Scope, analysis, shapes);
-            }
-        }
+            Record(root, analysis, shapes);
         return shapes;
+    }
+
+    internal static IReadOnlyDictionary<Site, Member> Collect(
+        ExpressionRoot root, ModuleAnalysis analysis)
+    {
+        var shapes = new Dictionary<Site, Member>();
+        Record(root, analysis, shapes);
+        return shapes;
+    }
+
+    private static void Record(
+        ExpressionRoot root,
+        ModuleAnalysis analysis,
+        Dictionary<Site, Member> shapes)
+    {
+        foreach (var site in BoundSites.Collect(root, analysis, IsCandidate))
+            Record(site, analysis, shapes);
     }
 
     private static bool IsCandidate(AstNode node) =>
@@ -297,12 +309,12 @@ public static class TemporalMembers
         };
 
     private static void Record(
-        AstNode node,
-        IReadOnlyDictionary<string, string> scope,
+        BoundSite site,
         ModuleAnalysis analysis,
         Dictionary<Site, Member> shapes)
     {
-        switch (node)
+        var scope = site.Scope;
+        switch (site.Node)
         {
             case CallExpr call when CalledMember(call, scope, analysis) is { } target:
             {
@@ -323,34 +335,18 @@ public static class TemporalMembers
             }
             case QualifiedIdentifierExpr path when path.Parts.Count >= 2:
             {
-                // The head must be a VALUE. A dotted name is a member path
-                // exactly when its head is one, and a head that names a module
-                // or a union carries no receiver to project.
-                if (!scope.TryGetValue(path.Parts[0], out var current)) return;
                 for (var i = 1; i < path.Parts.Count; i++)
                 {
-                    // A DECLARED member wins, and the question is asked of the
-                    // declaration index rather than of
-                    // `ExpressionTypes.ResolveMember` — that one answers from
-                    // this table too, so it can never report "nothing declares
-                    // this" for a component and every segment would lower
-                    // verbatim.
-                    if (analysis.MemberDeclaredTypeName(current, path.Parts[i]) is null
-                        && Of(analysis.ResolveBaseTypeName(current), path.Parts[i])
-                            is { Arity: 0 } member)
-                    {
+                    AstNode receiver = i == 1
+                        ? new IdentifierExpr(path.Parts[0], path.Location)
+                        : new QualifiedIdentifierExpr([.. path.Parts.Take(i)], path.Location);
+                    var type = ExpressionTypes.ResolveBoundType(
+                        receiver, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+                    if (type is null) continue;
+                    var resolved = analysis.ResolveBaseType(type);
+                    if (resolved?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: var kind }
+                        && Of(kind, path.Parts[i]) is { Arity: 0 } member)
                         shapes[new Site(path.Location, path.End, i)] = member;
-                        current = member.Result;
-                        continue;
-                    }
-                    // A head the scope records with no type name, a map's
-                    // entry, is typed by its bound type (#1136).
-                    var next = ExpressionTypes.ResolveMember(current, path.Parts[i], analysis)
-                        ?? ExpressionTypes.TypeNameOf(
-                            new QualifiedIdentifierExpr([.. path.Parts.Take(i + 1)], path.Location),
-                            scope, analysis);
-                    if (next is null) return;
-                    current = next;
                 }
                 return;
             }

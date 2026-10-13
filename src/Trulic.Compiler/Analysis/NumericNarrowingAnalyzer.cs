@@ -577,6 +577,10 @@ public static class NumericNarrowingAnalyzer
                 CheckValue(block.TrailingExpr, requiredType, ctx, source);
                 return;
             case var unwrapped:
+                if (ctx.Analysis is { } analysis)
+                    ctx.Diagnostics.AddRange(
+                        IntegerRangeAnalyzer.CheckSlotLiterals(
+                            unwrapped, requiredType, analysis, ctx.ScopeAt(unwrapped)));
                 ReportIfNarrowing(unwrapped, requiredType, ctx, source);
                 ReportIfSlotMismatch(unwrapped, requiredType, ctx, source);
                 return;
@@ -711,7 +715,21 @@ public static class NumericNarrowingAnalyzer
                 var typeName = ctx.InitOwners.TryGetValue(construct, out var owner)
                     ? owner
                     : construct.Type.Name;
-                var declFields = FieldsOf(typeName, ctx);
+                var resolvedConstruct = owner is null ? ctx.Analysis?.ConstructType(construct.Type) : null;
+                var constructDeclaration = resolvedConstruct is null
+                    ? null
+                    : ctx.Analysis?.DeclarationOf(resolvedConstruct);
+                var declFields = owner is null
+                    ? ctx.Analysis?.ConstructFields(construct.Type)
+                    : FieldsOf(typeName, ctx);
+                var fieldOwner = constructDeclaration?.Declaration switch
+                {
+                    ShapeDecl shape => shape.Name,
+                    EntityDecl entity => entity.Name,
+                    _ when owner is null && declFields is not null && typeName.Contains('.') =>
+                        typeName.Split('.')[0],
+                    _ => typeName,
+                };
                 if (declFields is not null)
                 {
                     foreach (var assignment in construct.Assignments)
@@ -728,10 +746,10 @@ public static class NumericNarrowingAnalyzer
                         // slot off a declaration exactly as the payload doors do,
                         // so it asks their question through the same owner.
                         if (field is not null
-                            && ctx.TypeScope.MemberTypeMeansTheSame(typeName, field.Type.Name))
+                            && ctx.TypeScope.MemberTypeMeansTheSame(fieldOwner, field.Type.Name))
                         {
                             CheckValue(assignment.Value, field.Type, ctx,
-                                $"field '{field.Name}' of '{typeName}'");
+                                $"field '{field.Name}' of '{fieldOwner}'");
                         }
                     }
                 }
@@ -880,8 +898,25 @@ public static class NumericNarrowingAnalyzer
             switch (site.Node)
             {
                 case MatchExpr match:
+                    // Over the handling form (§4.2) a kind arm's payload slots
+                    // are the error union's, read in the module that declares
+                    // it; a value arm's are the success value's.
+                    var handling = RejectionSites.HandlingOf(match);
                     foreach (var arm in match.Arms)
+                    {
+                        if (handling is not null
+                            && !ExpressionTypes.IsWildcard(arm.Pattern)
+                            && !RejectionSites.IsValueArm(handling, arm.Pattern))
+                        {
+                            if (ctx.ModuleLookup is { } lookup
+                                && RejectionSites.ErrorDomainOf(handling, lookup) is { } errors)
+                                CheckPatternSlots(
+                                    arm.Pattern, DeclaredTypeSubjects.OfUnion(errors),
+                                    ContextOfDeclaringModule(errors, ctx));
+                            continue;
+                        }
                         CheckPatternSlots(arm.Pattern, match.Subject, site.Scope, ctx);
+                    }
                     break;
 
                 case TableExpr table:
@@ -913,7 +948,42 @@ public static class NumericNarrowingAnalyzer
         var resolver = new DeclaredTypeSubjects(ctx.Symbols, ctx.ModuleLookup, ctx.ConsumingModule);
         if (resolver.Resolve(subjectType) is not { } subjectSubject)
             return;
+        CheckPatternSlots(pattern, subjectSubject, ctx);
+    }
 
+    /// <summary>
+    /// The context a union's payload slots are read in: the module that
+    /// declares it, where its payload type names were written. A consumer may
+    /// not import the union at all, as over the handling form's error union
+    /// (§4.2). Diagnostics go to the consumer's sink.
+    /// </summary>
+    private static Context ContextOfDeclaringModule(VariantDomain union, Context ctx)
+    {
+        if (ctx.ModuleLookup is not { } lookup
+            || union.DeclaringModule is not { } owner
+            || string.Equals(owner, ctx.ConsumingModule, System.StringComparison.Ordinal)
+            || !lookup.TryGetValue(owner, out var declaring))
+            return ctx;
+        var symbols = new SymbolTable(declaring.Name);
+        symbols.Register(declaring);
+        return new Context(
+            symbols,
+            ModuleAnalysis.Build(declaring, lookup.Values.ToList()),
+            lookup,
+            declaring.Name,
+            ctx.NotCalls,
+            ctx.InitOwners,
+            ctx.Diagnostics)
+        {
+            Surface = ctx.Surface,
+        };
+    }
+
+    private static void CheckPatternSlots(AstNode pattern, DeclaredTypeSubject subjectSubject, Context ctx)
+    {
+        if (ctx.Analysis is null)
+            return;
+        var resolver = new DeclaredTypeSubjects(ctx.Symbols, ctx.ModuleLookup, ctx.ConsumingModule);
         var slots = new List<PatternSlots<DeclaredTypeSubject>.Slot>();
         PatternSlots<DeclaredTypeSubject>.Collect(
             pattern,
@@ -989,20 +1059,9 @@ public static class NumericNarrowingAnalyzer
         _ => "the callee",
     };
 
-    /// <summary>The declared fields a construction's type name owns, or null to
-    /// decline. A brace form names a TYPE, so this asks the symbol table.
-    /// <para>
-    /// Known gap (#1165), measured rather than assumed: for a QUALIFIED brace
-    /// head whose qualifier is both an import alias and a local union — the
-    /// spelling <c>Signal.Ready { … }</c> — the emitter lowers the LOCAL
-    /// union's variant while this reads the imported declaration. Both
-    /// directions of the disagreement are pinned:
-    /// <c>probes/1165-a-qualified-brace-form-read-as-the-imported-shape</c> is
-    /// the false refusal and
-    /// <c>probes/1165-a-qualified-brace-form-the-check-does-not-reach</c> is the
-    /// miss.
-    /// </para>
-    /// </summary>
+    /// <summary>The declared fields an unqualified construction owns, or null to
+    /// decline. Qualified constructions use
+    /// <see cref="ModuleAnalysis.ConstructFields"/>.</summary>
     private static IReadOnlyList<FieldDecl>? FieldsOf(string typeName, Context ctx) =>
         ctx.Symbols.ResolveType(typeName)?.Declaration switch
             {

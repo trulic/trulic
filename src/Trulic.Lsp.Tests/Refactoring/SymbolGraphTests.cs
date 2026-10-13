@@ -869,6 +869,192 @@ public class SymbolGraphTests
         Assert.Equal(10, refs[0].Span.Column);
     }
 
+    /// <summary>
+    /// The handling form's success binding (language reference §4.2) is a
+    /// local of the arm: it has a definition at the pattern, and the arm's
+    /// reads are its references, so go-to-definition and rename reach it.
+    /// </summary>
+    [Fact]
+    public void References_HandlingFormSuccessBinding_IsALocal()
+    {
+        const string source = """
+            module Refs.Handling
+
+            error MathError {
+              DivideByZero
+            }
+
+            pure Predecessor(n: Integer): Integer
+              rejects MathError
+              check n > 0 rejects MathError.DivideByZero
+            {
+              return n - 1;
+            }
+
+            pure PredecessorOr(n: Integer): Integer
+            {
+              return match Predecessor(n) {
+                DivideByZero => -1
+                previous when previous > 2 => previous
+                _ => 0
+              };
+            }
+            """;
+        var graph = BuildGraph(("file:///handling.trulic", source));
+        var key = new SymbolKey(SymbolKind.Local, "Refs.Handling", "PredecessorOr", "previous");
+
+        var definition = graph.GetDefinition(key);
+        Assert.NotNull(definition);
+        Assert.Equal(18, definition!.NameSpan.Line);
+        Assert.Equal(5, definition.NameSpan.Column);
+
+        var refs = graph.GetReferences(key);
+        Assert.Equal(2, refs.Count);
+        Assert.All(refs, r => Assert.Equal(18, r.Span.Line));
+        Assert.Equal([19, 35], refs.Select(r => r.Span.Column).OrderBy(c => c).ToArray());
+    }
+
+    private const string HandlingKindsModule = """
+        module Refs.Kinds
+
+        shape Box {
+          Size: Integer
+        }
+
+        error Fault {
+          Empty
+          Bad(Item: Box)
+        }
+
+        pure Take(n: Integer): Integer
+          rejects Fault
+          check n > 0 rejects Fault.Empty
+        {
+          return n;
+        }
+
+        pure TakeOr(n: Integer): Integer
+        {
+          return match Take(n) {
+            Empty => 0
+            Bad(item) => item.Size
+            taken => taken
+          };
+        }
+        """;
+
+    /// <summary>
+    /// A kind arm of the handling form names a variant of the callee's error
+    /// union, not of the success type, so a bare kind reaches the variant's
+    /// declaration.
+    /// </summary>
+    [Fact]
+    public void References_HandlingFormKindArm_ReachesTheErrorVariant()
+    {
+        var graph = BuildGraph(("file:///kinds.trulic", HandlingKindsModule));
+
+        var empty = graph.GetReferences(new SymbolKey(SymbolKind.Variant, "Refs.Kinds", "Fault", "Empty"));
+        Assert.Contains(empty, r => r.Span.Line == 22 && r.Span.Column == 5);
+        var bad = graph.GetReferences(new SymbolKey(SymbolKind.Variant, "Refs.Kinds", "Fault", "Bad"));
+        Assert.Contains(bad, r => r.Span.Line == 23 && r.Span.Column == 5);
+    }
+
+    /// <summary>
+    /// A kind's payload binding has the payload field's declared type, so a
+    /// member read through it resolves to the field.
+    /// </summary>
+    [Fact]
+    public void References_HandlingFormPayloadLocal_ResolvesItsMembers()
+    {
+        var graph = BuildGraph(("file:///kinds.trulic", HandlingKindsModule));
+
+        var size = graph.GetReferences(new SymbolKey(SymbolKind.Field, "Refs.Kinds", "Box", "Size"));
+        Assert.Contains(size, r => r.Span.Line == 23 && r.Span.Column == 23);
+    }
+
+    /// <summary>
+    /// The same typing for the qualified and the named-record spellings of a
+    /// kind's payload.
+    /// </summary>
+    [Theory]
+    [InlineData("Fault.Bad(item) => item.Size", 29)]
+    [InlineData("Bad { Item: item } => item.Size", 32)]
+    public void References_HandlingFormPayloadLocal_ResolvesItsMembers_InEverySpelling(string arm, int column)
+    {
+        var source = HandlingKindsModule.Replace("Bad(item) => item.Size", arm, StringComparison.Ordinal);
+        Assert.Contains(arm, source, StringComparison.Ordinal);
+        var graph = BuildGraph(("file:///kinds.trulic", source));
+
+        var size = graph.GetReferences(new SymbolKey(SymbolKind.Field, "Refs.Kinds", "Box", "Size"));
+        Assert.Contains(size, r => r.Span.Line == 23 && r.Span.Column == column);
+    }
+
+    private const string HandlingLibraryModule = """
+        module Refs.HfLib
+
+        error Fault {
+          Empty
+          Bad(Why: String)
+        }
+
+        pure Take(n: Integer): Integer
+          rejects Fault
+          check n > 0 rejects Fault.Empty
+        {
+          return n;
+        }
+        """;
+
+    /// <summary>
+    /// A kind spelled through an import that names only the callee reaches
+    /// the callee's variant, in the positional and the named-record spelling,
+    /// also beside a local union of the error union's name, which the arm
+    /// does not reference.
+    /// </summary>
+    [Theory]
+    [InlineData("L.Fault.Bad(why) => why.length", false)]
+    [InlineData("L.Fault.Bad { Why: why } => why.length", false)]
+    [InlineData("L.Fault.Bad(why) => why.length", true)]
+    [InlineData("L.Fault.Bad { Why: why } => why.length", true)]
+    public void References_HandlingFormQualifiedKind_UnderASelectiveImport_ReachesTheCalleesVariant(
+        string arm, bool localUnion)
+    {
+        var local = localUnion ? "error Fault {\n  Empty\n  Bad(Why: Integer)\n}\n\n" : "";
+        var app = $$"""
+            module Refs.HfApp
+
+            import Refs.HfLib as L { Take }
+
+            {{local}}pure TakeOr(n: Integer): Integer
+            {
+              return match L.Take(n) {
+                L.Fault.Empty => 0
+                {{arm}}
+                taken => taken
+              };
+            }
+            """;
+        var graph = BuildGraph(("file:///hflib.trulic", HandlingLibraryModule), ("file:///hfapp.trulic", app));
+        var lines = app.Split('\n');
+        var armLine = Array.FindIndex(lines, l => l.Contains(arm, StringComparison.Ordinal)) + 1;
+        var emptyLine = Array.FindIndex(lines, l => l.Contains("L.Fault.Empty", StringComparison.Ordinal)) + 1;
+        var badColumn = lines[armLine - 1].IndexOf("Bad", StringComparison.Ordinal) + 1;
+        var emptyColumn = lines[emptyLine - 1].IndexOf("Empty", StringComparison.Ordinal) + 1;
+
+        var bad = graph.GetReferences(new SymbolKey(SymbolKind.Variant, "Refs.HfLib", "Fault", "Bad"));
+        Assert.Contains(bad, r => r.Span.Uri == "file:///hfapp.trulic" && r.Span.Line == armLine && r.Span.Column == badColumn);
+        var empty = graph.GetReferences(new SymbolKey(SymbolKind.Variant, "Refs.HfLib", "Fault", "Empty"));
+        Assert.Contains(empty, r => r.Span.Uri == "file:///hfapp.trulic" && r.Span.Line == emptyLine && r.Span.Column == emptyColumn);
+        var faultColumn = lines[armLine - 1].IndexOf("Fault", StringComparison.Ordinal) + 1;
+        var fault = graph.GetReferences(new SymbolKey(SymbolKind.Type, "Refs.HfLib", "", "Fault"));
+        Assert.Contains(fault, r => r.Span.Uri == "file:///hfapp.trulic" && r.Span.Line == armLine && r.Span.Column == faultColumn);
+        if (localUnion)
+        {
+            var localBad = graph.GetReferences(new SymbolKey(SymbolKind.Variant, "Refs.HfApp", "Fault", "Bad"));
+            Assert.DoesNotContain(localBad, r => r.Span.Uri == "file:///hfapp.trulic" && r.Span.Line == armLine);
+        }
+    }
+
     // -------------------------------------------------------------------------
     // Verify context
     // -------------------------------------------------------------------------

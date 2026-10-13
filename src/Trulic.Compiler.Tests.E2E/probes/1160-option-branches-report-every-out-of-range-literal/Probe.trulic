@@ -1,0 +1,37 @@
+module Probe.OptionBranchRanges
+
+rationale {
+  A bounded Option slot applies to values produced by `if` and `match`, and
+  every independently out-of-range nested list or builder element reports
+  TRULIC2054.
+}
+
+pure FromIf(flag: Boolean): Option<Int32> {
+  return Some(if (flag) { 3000000000 } else { 0 });
+}
+
+pure FromMatch(n: Integer): Option<Int32> {
+  return Some(match n {
+    0 => 3000000000
+    _ => 0
+  });
+}
+
+pure Every(): Option<List<Int32>> {
+  return Some([3000000000, 4000000000]);
+}
+
+pure Repeated(): List<Int32> {
+  return List.Repeat(3000000000, 1);
+}
+
+pure Added(): List<Int32> {
+  return List.Repeat(1, 1).add(4000000000);
+}
+
+pure BranchLocal(o: Option<List<Integer>>): Option<List<Int32>> {
+  return Some(match o {
+    Some(xs) => xs.add(3000000000)
+    None => []
+  });
+}

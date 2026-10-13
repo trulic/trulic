@@ -27,7 +27,8 @@ internal static class ExpressionTypes
         BoundType? ElementType,
         IReadOnlyList<BoundType> ElementTypes);
 
-    internal readonly record struct ExpressionSite(SourceLocation Location, SourceLocation? End);
+    internal readonly record struct ExpressionSite(
+        SourceLocation Location, SourceLocation? End, int ReceiverSegment = 0);
 
     /// <summary>The wildcard pattern <c>_</c> (matches every value).</summary>
     public static bool IsWildcard(AstNode pattern) =>
@@ -179,7 +180,7 @@ internal static class ExpressionTypes
         }
 
         if (node is ConstructExpr construct)
-            return analysis.BindType(construct.Type);
+            return analysis.ConstructType(construct.Type);
 
         // `Some(e)` is an `Option` of the type of `e` (#1131). A constant
         // payload gives none: it takes its type from where it is read, as
@@ -351,6 +352,11 @@ internal static class ExpressionTypes
             && !scope.ContainsKey(qualified.Parts[0]))
             return null;
 
+        if (node is QualifiedIdentifierExpr { Parts.Count: >= 2 } valuePath
+            && scope.ContainsKey(valuePath.Parts[0])
+            && BoundValuePath(valuePath, types, boundTypes, analysis) is { } pathType)
+            return analysis.Relocate(pathType, node.Location);
+
         if (node is QualifiedIdentifierExpr variantValue
             && !scope.ContainsKey(variantValue.Parts[0])
             && VariantValueBoundType(variantValue.Parts, analysis, node.Location) is { } variantType)
@@ -363,6 +369,25 @@ internal static class ExpressionTypes
         return node is QualifiedIdentifierExpr longer && LastSegmentAsMember(longer) is { } lastMember
             ? ResolveBoundType(lastMember, scope, types, boundTypes, analysis, binders)
             : null;
+    }
+
+    private static BoundType? BoundValuePath(
+        QualifiedIdentifierExpr path,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis)
+    {
+        var head = path.Parts[0];
+        var current = boundTypes is not null && boundTypes.TryGetValue(head, out var owned)
+            ? owned
+            : types.TryGetValue(head, out var declared) ? analysis.BindType(declared) : null;
+        if (current is null) return null;
+        for (var index = 1; index < path.Parts.Count; index++)
+        {
+            current = analysis.MemberTypeOf(current, path.Parts[index]);
+            if (current is null) return null;
+        }
+        return current;
     }
 
     /// <summary>
@@ -604,17 +629,58 @@ internal static class ExpressionTypes
     {
         var results = new Dictionary<ExpressionSite, BoundType>();
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+            RecordEmissionTypes(root, analysis, results);
+        return results;
+    }
+
+    /// <summary>
+    /// The expression types for one emitter-created root. The emitter supplies
+    /// the root's scope; this owner retains all type and receiver resolution.
+    /// </summary>
+    internal static IReadOnlyDictionary<ExpressionSite, BoundType> ForEmission(
+        ExpressionRoot root,
+        ModuleAnalysis analysis)
+    {
+        var results = new Dictionary<ExpressionSite, BoundType>();
+        RecordEmissionTypes(root, analysis, results);
+        return results;
+    }
+
+    private static void RecordEmissionTypes(
+        ExpressionRoot root,
+        ModuleAnalysis analysis,
+        Dictionary<ExpressionSite, BoundType> results)
+    {
+        foreach (var site in BoundSites.Collect(root, analysis, IsExpression))
         {
-            foreach (var site in BoundSites.Collect(root, analysis, IsExpression))
+            var type = ResolveBoundType(
+                site.Node, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+            var key = new ExpressionSite(site.Node.Location, site.Node.End);
+            if (type is not null && !results.ContainsKey(key))
+                results.Add(key, type);
+            if (site.Node is QualifiedIdentifierExpr path)
             {
-                var type = ResolveBoundType(
-                    site.Node, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
-                var key = new ExpressionSite(site.Node.Location, site.Node.End);
-                if (type is not null && !results.ContainsKey(key))
-                    results.Add(key, type);
+                for (var index = 1; index < path.Parts.Count; index++)
+                {
+                    AstNode receiver = index == 1
+                        ? new IdentifierExpr(path.Parts[0], path.Location)
+                        : new QualifiedIdentifierExpr([.. path.Parts.Take(index)], path.Location);
+                    RecordReceiver(receiver, index);
+                }
+            }
+            else if (site.Node is MemberAccessExpr member)
+            {
+                RecordReceiver(member.Object, 1);
+            }
+
+            void RecordReceiver(AstNode receiver, int segment)
+            {
+                var receiverType = ResolveBoundType(
+                    receiver, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+                if (receiverType is not null)
+                    results[new ExpressionSite(site.Node.Location, site.Node.End, segment)] = receiverType;
             }
         }
-        return results;
     }
 
     internal static IReadOnlyDictionary<ExpressionSite, BoundAliasCall> AliasCallsForEmission(
@@ -1378,14 +1444,15 @@ internal static class ExpressionTypes
     public static string? BaseTypeOf(
         AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
+        // A typed scope owns the closed identity. Its member result can be a
+        // substituted type argument, while the declaration-only reading sees
+        // the open parameter (for example Box<T>.Value).
+        if (BoundTypeOf(node, scope, analysis) is { } bound
+            && analysis.ResolveBaseType(bound)?.Base is { } boundBase)
+            return NameHere(boundBase, node, analysis);
         if (ResolveDeclaredType(node, scope, analysis) is { } declared)
             return analysis.ResolveBaseTypeName(declared);
-        // The base is read off the bound type itself, so a same-named
-        // declaration in this module cannot answer for it.
-        return BoundTypeOf(node, scope, analysis) is { } bound
-               && analysis.ResolveBaseType(bound)?.Base is { } resolved
-            ? NameHere(resolved, node, analysis)
-            : null;
+        return null;
     }
 
     /// <summary>The declared type name of <paramref name="node"/>, or the
@@ -2147,6 +2214,88 @@ internal static class ExpressionTypes
     }
 
     /// <summary>
+    /// The scope an arm of <paramref name="match"/> sees. Over the handling
+    /// form (<see cref="RejectionSites.HandlingOf"/>) a binding arm binds the
+    /// success value at the callee's success type, and a kind arm's payload
+    /// types from the error union; any other match reads its subject.
+    /// </summary>
+    public static Dictionary<string, string> ExtendWithArmBindings(
+        MatchExpr match, MatchArm arm, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis,
+        string? subjectOwner, TypeRef? subjectType)
+    {
+        if (RejectionSites.HandlingOf(match) is not { } handling)
+            return ExtendWithArmBindings(arm.Pattern, scope, analysis, subjectOwner, subjectType);
+        var armScope = new Dictionary<string, string>(System.StringComparer.Ordinal);
+        foreach (var kv in scope) armScope[kv.Key] = kv.Value;
+        if (RejectionSites.ValueBinding(handling, arm.Pattern) is { } value)
+        {
+            armScope[value.Name] = ScopeName(handling.Success, analysis);
+            return armScope;
+        }
+        foreach (var (name, type) in KindPayloadBindings(arm.Pattern, handling, analysis))
+        {
+            if (type is not null) armScope[name] = ScopeName(type, analysis);
+            else armScope.Remove(name);
+        }
+        return armScope;
+    }
+
+    /// <summary>The declared types an arm of <paramref name="match"/> binds,
+    /// read as <see cref="ExtendWithArmBindings(MatchExpr, MatchArm, IReadOnlyDictionary{string, string}, ModuleAnalysis, string?, TypeRef?)"/>
+    /// reads them.</summary>
+    public static IEnumerable<(string Name, TypeRef Type)> ArmBindingTypeRefs(
+        MatchExpr match, MatchArm arm, TypeRef? subjectType, string? subjectOwner, ModuleAnalysis? analysis)
+    {
+        if (RejectionSites.HandlingOf(match) is not { } handling)
+            return ArmBindingTypeRefs(arm.Pattern, subjectType, subjectOwner, analysis);
+        if (RejectionSites.ValueBinding(handling, arm.Pattern) is { } value)
+            return [(value.Name, handling.Success)];
+        return analysis is null
+            ? []
+            : KindPayloadBindings(arm.Pattern, handling, analysis)
+                .Where(binding => binding.Type is not null)
+                .Select(binding => (binding.Name, binding.Type!));
+    }
+
+    /// <summary>
+    /// The names a kind arm of the handling form binds, each with its payload
+    /// field's declared type in the error union's domain, read in the module
+    /// that declares the union (<see cref="RejectionSites.ErrorDomainOf"/>), so
+    /// a consumer's own union of the same name never answers. A name with no
+    /// field to read (a nested binder, an unknown kind) carries null and is
+    /// dropped from the scope, as <see cref="ExtendWithArmBindings(AstNode, IReadOnlyDictionary{string, string}, ModuleAnalysis, string?, TypeRef?)"/>
+    /// drops it.
+    /// </summary>
+    internal static IEnumerable<(string Name, TypeRef? Type)> KindPayloadBindings(
+        AstNode pattern, RejectionHandling handling, ModuleAnalysis analysis)
+    {
+        var variant = MatchArmSubsumption.VariantName(pattern);
+        var payload = variant is null ? null : analysis.ErrorDomainOf(handling)?.PayloadOf(variant);
+        foreach (var position in ArmBindingPositions(pattern))
+        {
+            if (position.Name == "_") continue;
+            var field = payload is null ? null
+                : position.Field is not null
+                    ? payload.FirstOrDefault(f => string.Equals(f.Name, position.Field, System.StringComparison.Ordinal))
+                    : position.Positional >= 0 && position.Positional < payload.Count
+                        ? payload[position.Positional]
+                        : null;
+            yield return (position.Name, field?.Type);
+        }
+    }
+
+    /// <summary>The names an arm of <paramref name="match"/> binds: its
+    /// pattern's, or the success value a binding arm of the handling form
+    /// takes.</summary>
+    public static IEnumerable<string> ArmBoundNames(MatchExpr match, MatchArm arm) =>
+        ArmBoundNames(arm.Pattern, RejectionSites.HandlingOf(match));
+
+    /// <summary>The identifier nodes an arm of <paramref name="match"/>
+    /// binds, as <see cref="ArmBoundNames(MatchExpr, MatchArm)"/>.</summary>
+    public static IEnumerable<IdentifierExpr> ArmBindingIdentifiers(MatchExpr match, MatchArm arm) =>
+        ArmBindingIdentifiers(arm.Pattern, RejectionSites.HandlingOf(match));
+
+    /// <summary>
     /// A match arm pattern binds payload variables (<c>Bumped(amount)</c>,
     /// <c>Bumped(Amount: amount)</c>) that its guard/body see. Type each
     /// binding from the matched variant's payload field: positional index i →
@@ -2460,9 +2609,9 @@ internal static class ExpressionTypes
     /// binders renamed.
     /// </para>
     /// </summary>
-    public static IEnumerable<string> ArmBoundNames(AstNode pattern)
+    public static IEnumerable<string> ArmBoundNames(AstNode pattern, RejectionHandling? handling = null)
     {
-        foreach (var binding in ArmBindingIdentifiers(pattern))
+        foreach (var binding in ArmBindingIdentifiers(pattern, handling))
             yield return binding.Name;
     }
 
@@ -2471,6 +2620,14 @@ internal static class ExpressionTypes
     /// same source order as <see cref="ArmBoundNames"/>. Consumers that need a
     /// definition span use these nodes instead of re-walking pattern shapes.
     /// </summary>
+    /// <param name="pattern">The arm or row pattern.</param>
+    /// <param name="handling">The handling form the arm's <c>match</c> is
+    /// over, if any: its binding arm binds the success value
+    /// (<see cref="RejectionSites.ValueBinding"/>).</param>
+    public static IEnumerable<IdentifierExpr> ArmBindingIdentifiers(AstNode pattern, RejectionHandling? handling) =>
+        RejectionSites.ValueBinding(handling, pattern) is { } value ? [value] : ArmBindingIdentifiers(pattern);
+
+    /// <summary>The identifier nodes a pattern binds outside any handling form.</summary>
     public static IEnumerable<IdentifierExpr> ArmBindingIdentifiers(AstNode pattern)
     {
         switch (pattern)

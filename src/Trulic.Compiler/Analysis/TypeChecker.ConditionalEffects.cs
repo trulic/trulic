@@ -158,7 +158,7 @@ public sealed partial class TypeChecker
         foreach (var child in AstWalk.EvaluatedChildren(node))
         {
             RefuseEffectfulCallsInCheck(child, callerRejects, anyRejection, host, module, functionsByName,
-                matchSubject: node is MatchExpr match && ReferenceEquals(child, match.Subject));
+                matchSubject: node is MatchExpr { Handling: not null } match && ReferenceEquals(child, match.Subject));
         }
     }
 
@@ -214,7 +214,8 @@ public sealed partial class TypeChecker
         MatchExpr match, TypeRef? callerRejects, string host, ModuleDecl module,
         Dictionary<string, FunctionDecl> functionsByName)
     {
-        Walk(match.Subject, null, callerRejects, host, module, functionsByName, matchSubject: true);
+        Walk(match.Subject, null, callerRejects, host, module, functionsByName,
+            matchSubject: match.Handling is not null);
         foreach (var arm in match.Arms)
         {
             if (arm.Guard is not null)
@@ -251,7 +252,7 @@ public sealed partial class TypeChecker
         {
             var childPosition = conditional ? PositionName(node, child) : position;
             Walk(child, childPosition, callerRejects, host, module, functionsByName,
-                matchSubject: node is MatchExpr match && ReferenceEquals(child, match.Subject));
+                matchSubject: node is MatchExpr { Handling: not null } match && ReferenceEquals(child, match.Subject));
         }
     }
 
@@ -298,11 +299,9 @@ public sealed partial class TypeChecker
             && (anyRejection
                 || (callerRejects is not null
                     && IncompatibleChannel(callerRejects, calleeRejects, declaringModule) is null));
+        // A callee that also emits has no handling form, so its call is never
+        // a handled subject (`matchSubject` is false for it) and is hoisted.
         var emits = !_inHandler && _activeAnalysis!.CallEmits(call.Target);
-        // An emitting callee that also rejects, as a `match` subject, is the
-        // handling form over `Result<DomainOutcome<T>, E>` and is not hoisted.
-        if (matchSubject && calleeRejects is not null)
-            emits = false;
 
         return (propagatesRejection, emits) switch
         {

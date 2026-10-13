@@ -311,6 +311,7 @@ public class RefusalCensusTests
     {
         var owned = new[]
         {
+            "OpaqueEquality",
             "StringRefinementBeyondEquality",
             "UnencodableTableColumn",
             "UnencodedCall",
@@ -389,6 +390,12 @@ public class RefusalCensusTests
             "module CensusFixture.Division\n\nshape Rate {\n  Num: Decimal\n"
             + "  check Num / 3.0 > 0.0 rejects \"not positive\"\n}\n",
             "NonExactDecimalDivision", "LanguageIntended", "Refused"
+        },
+        {
+            "OpaqueEquality",
+            "module CensusFixture.OpaqueEquality\n\nshape S {\n  Left: List<Integer>\n"
+            + "  Right: List<Integer>\n  check Left == Right rejects \"different\"\n}\n",
+            "OpaqueEquality", "EncoderOwned", "Refused"
         },
     };
 
@@ -479,6 +486,41 @@ public class RefusalCensusTests
         Assert.Equal("UnencodedCollectionMember", NameOf(Assert.Single(CausesMatching(row.Reason, row.Message))));
     }
 
+    /// <summary>
+    /// A <c>proof</c> over the handling form (a <c>match</c> over a rejecting
+    /// call) refuses with the form named, on the match cause. Read as an
+    /// ordinary match, a kind arm would test the success value and the binding
+    /// arm would refuse as an unknown pattern.
+    /// </summary>
+    [Fact]
+    public void AProofOverTheHandlingForm_RefusesWithTheFormNamed()
+    {
+        const string source =
+            "module CensusFixture.HandlingForm\n\n"
+            + "error MathError {\n  DivideByZero\n}\n\n"
+            + "pure Predecessor(n: Integer): Integer\n"
+            + "  rejects MathError\n"
+            + "  check n > 0 rejects MathError.DivideByZero\n"
+            + "  verify \"counts down\" {\n    (4) == 3\n    (0) rejects MathError.DivideByZero\n  }\n"
+            + "{\n  return n - 1;\n}\n\n"
+            + "pure PredecessorOr(n: Integer): Integer\n"
+            + "  verify \"handles\" {\n    (4) == 3\n    (0) == -1\n  }\n"
+            + "  proof \"never below minus one\" forall (n) {\n    (n) >= -1\n  }\n"
+            + "{\n  return match Predecessor(n) {\n    DivideByZero => -1\n    previous => previous\n  };\n}\n";
+
+        var rows = RunFixture("HandlingForm", source);
+
+        var row = Assert.Single(rows);
+        Assert.Equal(DemandChannel.EncoderGapUnverified, row.Channel);
+        Assert.Equal(VerificationFailureReason.EncoderError, row.Reason);
+        Assert.Equal("UnencodedMatchExpression", NameOf(Assert.Single(CausesMatching(row.Reason, row.Message))));
+        Assert.Contains(
+            "match over `MathError` kinds and a success value of type `Integer` (a match over a "
+            + "rejecting call) is not encoded by the SMT expression encoder",
+            row.Message,
+            StringComparison.Ordinal);
+    }
+
     // ---- R2: the ranking ---------------------------------------------------
 
     /// <summary>
@@ -503,6 +545,7 @@ public class RefusalCensusTests
             ("DefectFreedomUnproven", 2, 0, 2),
             ("NonExactDecimalDivision", 2, 0, 1),
             ("CivilConversion", 1, 0, 1),
+            ("OpaqueEquality", 1, 0, 1),
             ("UnencodableTableColumn", 1, 0, 1),
             ("StringRefinementBeyondEquality", 0, 0, 0),
             ("UnencodedCall", 0, 0, 0),
@@ -594,7 +637,7 @@ public class RefusalCensusTests
             .ToDictionary(g => g.Key, g => g.Sum(r => r.RefusedCount + r.EncoderGapCount), StringComparer.Ordinal);
 
         Assert.Equal(2, byOwnership.Count);
-        Assert.Equal(5, byOwnership["EncoderOwned"]);
+        Assert.Equal(6, byOwnership["EncoderOwned"]);
         Assert.Equal(5, byOwnership["LanguageIntended"]);
     }
 
@@ -658,7 +701,28 @@ public class RefusalCensusTests
         Assert.Equal(
             new[] { "Verify" },
             census.ReasonlessByClaim.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray());
-        Assert.Equal(11, census.ReasonlessByClaim["Verify"]);
+        Assert.Equal(10, census.ReasonlessByClaim["Verify"]);
+    }
+
+    [Fact]
+    public void IntegerRangePolicy_AddsFourVerifiedModuleObligations()
+    {
+        var policy = Path.Combine(RecordedProjectMetadata.RepositoryRoot,
+            "src", "Trulic.Compiler", "Analysis", "IntegerRangePolicy.trulic");
+        var run = VerifyRunner.RunFiles([policy]);
+        Assert.DoesNotContain(run.Diagnostics, diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        var obligations = run.Results.Where(result => result.Claim != ModuleVcClaim.None).ToArray();
+        Assert.Equal(
+            new (string State, int Count)[]
+            {
+                ("Failed", 0),
+                ("Refused", 0),
+                ("Unverified", 0),
+                ("Verified", 4),
+            },
+            Enum.GetNames<VerificationState>().OrderBy(state => state, StringComparer.Ordinal)
+                .Select(state => (state, obligations.Count(result => result.State.ToString() == state)))
+                .ToArray());
     }
 
     /// <summary>
@@ -684,11 +748,15 @@ public class RefusalCensusTests
             Enum.GetNames<VerificationState>().OrderBy(n => n, StringComparer.Ordinal).ToArray(),
             census.ModuleVcStates.Keys.OrderBy(n => n, StringComparer.Ordinal).ToArray());
 
+        // 179 Verified: probe 860-b compiles now that a match over a callee
+        // that both rejects and emits propagates the call (§4.2), so its
+        // `vc.reject.Both.Bad` and `vc.reject.Host.Bad` both discharge. The
+        // rest of the count is the corpus on the base branch.
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 167),
-                ("Refused", 5),
+                ("Verified", 179),
+                ("Refused", 6),
                 ("Failed", 3),
                 ("Unverified", 0),
             },
@@ -984,6 +1052,12 @@ public class RefusalCensusTests
 
         if (reason == VerificationFailureReason.DefectFreedomUnproven)
             matched.Add(RefusalCause.DefectFreedomUnproven);
+
+        if (reason == VerificationFailureReason.EqualityInexpressible
+            && message.Contains("has no declared equality the SMT encoder can expand", StringComparison.Ordinal))
+        {
+            matched.Add(RefusalCause.OpaqueEquality);
+        }
 
         if (message.Contains("is refused unless the operands are statically exact", StringComparison.Ordinal))
             matched.Add(RefusalCause.NonExactDecimalDivision);

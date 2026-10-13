@@ -66,16 +66,11 @@ no import-qualifier test, so it calls a spelling a construction that the
 emitter itself lowers as a call
 (`probes/839-an-import-qualifier-read-as-a-variant-owner`, measured).
 
-**The resolution is not uniform across the emitter's own doors, and this ADR
-does not claim it is.** For one collision `Q.N` — an import qualifier `Q` and a
-local union `Q` both declaring `N` — the emitter resolves the parenthesised
-form `Q.N(…)` through the import discipline to the imported function, and the
-brace form `Q.N { … }` through `EmitConstruct`'s variant-factory registry to
-the local union's variant. Measured with `compile emit` at both forms; the
-probe pair is `1165-a-qualified-brace-form-read-as-the-imported-shape` and
-`1165-a-qualified-brace-form-the-check-does-not-reach` (#1165), and the keying that
-produces the second is #733. Each door must therefore be measured against the
-form it serves, not argued from a single rule.
+Brace-form resolution is shared by analysis and emission. For a collision
+`Q.N`, a local union variant `Q.N` wins before an import qualifier. Otherwise
+the import alias, short module name, or full module path resolves an imported
+shape or entity. Parenthesised forms keep their call and variant rules because
+their syntax denotes a different position.
 
 Each door looks the spelling up rather than declining:
 

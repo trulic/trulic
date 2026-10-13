@@ -282,7 +282,9 @@ public sealed class SemanticAnalyzer
         {
             var module = modules[moduleIndex];
             AddModuleDiagnostics(
-                module.Name, UndefinedReferenceAnalyzer.Analyze(module, tables[module.Name], modules));
+                module.Name, UndefinedReferenceAnalyzer.Analyze(
+                    module, tables[module.Name], modules,
+                    RejectionSites.HandlingFormsByLocation(rewrittenModules[moduleIndex])));
             // `in` is a reserved member-call name, so every receiver reaches
             // the emitter and only an `Instant` has a projection to lower
             // (TRULIC2111, ADR-0029). Runs on the original AST for the reason
@@ -488,13 +490,9 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name,
                 DivisionGuardAnalyzer.Analyze(module, analyses.For(module)));
 
-        // Phase 16: integer-literal range in check clauses (#372). The
-        // verification tiers reason over unbounded ℤ, but codegen lowers to
-        // fixed-width integers; a check comparing a bounded-integer operand
-        // against an out-of-range or boundary literal is dead in the emitted
-        // code, so flag it at the source. Runs on the rewritten AST that
-        // codegen sees, matching the other codegen-sensitivity analyzers, so a
-        // check desugared by the rewrite is analyzed in its emitted form.
+        // Phase 16: integer-literal ranges in emitted comparisons (#372,
+        // #1172). Refuse a literal the host integer cannot represent. Retain
+        // the advisory diagnostic for a dead bounded-integer check.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name, IntegerRangeAnalyzer.Analyze(module, rewrittenModules));
 
@@ -569,7 +567,8 @@ public sealed class SemanticAnalyzer
         // on the rewritten AST with the module's symbol table so operand types
         // resolve as codegen sees them.
         foreach (var module in rewrittenModules)
-            AddModuleDiagnostics(module.Name, TraitEqualityAnalyzer.Analyze(module, tables[module.Name]));
+            AddModuleDiagnostics(module.Name, TraitEqualityAnalyzer.Analyze(
+                module, tables[module.Name], analyses.For(module)));
 
         // Phase 20: enforce type-parameter parametricity in generic shape/entity
         // checks (#399 case 1). A value whose declared type is one of the

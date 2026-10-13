@@ -3,6 +3,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Runtime.Verification;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -98,9 +99,6 @@ public sealed class IntrinsicReceiverGridTests
     private static readonly Dictionary<(string Kind, string Member), string> UnslottedBecause =
         new()
         {
-            [("String", "split")] =
-                "lowers to a host `string[]`, which no `List<String>` slot accepts (CS0029) "
-                + "though §3.12 documents that result — parked for the owner",
             [("Map", "filter")] = EntryResult,
             [("Map", "sort")] = EntryResult,
             [("Map", "reduce")] = EntryResult,
@@ -124,7 +122,7 @@ public sealed class IntrinsicReceiverGridTests
             [("String", "slice")] = ("String", "r.slice(0, 1)"),
             [("String", "contains")] = ("Boolean", "r.contains(\"a\")"),
             [("String", "length")] = ("Integer", "r.length"),
-            [("String", "split")] = (Unslotted, "r.split(\",\")"),
+            [("String", "split")] = ("List<String>", "r.split(\",\")"),
             [("String", "toLower")] = ("String", "r.toLower(Locale.Invariant)"),
             [("String", "toUpper")] = ("String", "r.toUpper(Locale.Invariant)"),
             [("String", "fold")] = ("Integer", "r.fold(0, acc => c => acc)"),
@@ -292,10 +290,8 @@ public sealed class IntrinsicReceiverGridTests
                 member.Argument ?? "Duration")),
     ];
 
-    /// <summary>Whether the binder types a carried cell's application as an
-    /// <c>Integer</c>, asked of the return value of a function over that
-    /// receiver.</summary>
-    private static bool BinderSaysInteger((string Kind, string Member) cell)
+    /// <summary>The bound result of a carried cell's application.</summary>
+    private static BoundType? BinderResult((string Kind, string Member) cell)
     {
         var module = TrulicParser.Parse($$"""
             module Probe.IntegerResultType
@@ -312,7 +308,7 @@ public sealed class IntrinsicReceiverGridTests
         var bound = types.ToDictionary(pair => pair.Key, pair => analysis.BindType(pair.Value)!);
         var result = Trulic.Compiler.Analysis.Binding.ExpressionTypes.ResolveBoundType(
             returned.Value, scope, types, bound, analysis);
-        return result?.Identity is BoundTypeIdentity.BuiltIn { Name: "Integer" };
+        return result;
     }
 
     public static TheoryData<string> IntegerResultCells()
@@ -363,7 +359,7 @@ public sealed class IntrinsicReceiverGridTests
     public void TheIntegerResults_IncludeEveryCellTheBinderTypesAsAnInteger()
     {
         var population = IntegerResults().Select(entry => entry.Cell).ToHashSet(StringComparer.Ordinal);
-        foreach (var cell in Carried.Keys.Where(BinderSaysInteger))
+        foreach (var cell in Carried.Keys.Where(cell => BinderResult(cell)?.Identity is BoundTypeIdentity.BuiltIn { Name: "Integer" }))
             Assert.Contains($"{cell.Kind}.{cell.Member}", population);
         Assert.Equal(23, IntegerResults().Count);
     }
@@ -542,6 +538,18 @@ public sealed class IntrinsicReceiverGridTests
             unslotted,
             UnslottedBecause.Keys.OrderBy(k => k.Kind + k.Member, StringComparer.Ordinal).ToList());
         Assert.All(unslotted, cell => Assert.False(string.IsNullOrWhiteSpace(UnslottedBecause[cell])));
+    }
+
+    [Fact]
+    public void EveryUnslottedCell_HasAnEntryResult()
+    {
+        foreach (var cell in Carried.Where(cell => cell.Value.Result == Unslotted))
+        {
+            var result = BinderResult(cell.Key);
+            Assert.NotNull(result);
+            Assert.True(MapEntry.Describe(result) is not null,
+                $"{cell.Key.Kind}.{cell.Key.Member} has a declarable result; give its cell a typed slot.");
+        }
     }
 
     private static string Carries(string kind) =>
@@ -1805,57 +1813,27 @@ public sealed class IntrinsicReceiverGridTests
             }
             """);
     }
-    /// <summary>
-    /// The receiver shape the table's alias walk exists to serve, and the one
-    /// the built-in rows above cannot express. Each cell is a member the base
-    /// type CARRIES, written on an alias over it.
-    /// <para>
-    /// This is a measured lowering grid. Members lowered by the shared alias
-    /// receiver path, including <c>length</c> and <c>text</c>, unwrap every hop.
-    /// Other instance and extension members retain their measured host result.
-    /// </para>
-    /// <para>
-    /// Every judged kind that carries something appears: <c>String</c>,
-    /// <c>List</c>, <c>Map</c>, <c>Bytes</c> and the three time kinds.
-    /// <see cref="TheAliasAxis_CoversEveryCarryingKind"/> holds that.
-    /// </para>
-    /// <para>
-    /// Each expectation was taken by measuring, not by predicting: the cells
-    /// were written with the opposite value first and the ones that disagreed
-    /// with the host are the ones recorded here. A one-hop alias over an
-    /// <c>Instant</c> or a <c>DateTime</c> builds. A List <c>map</c> and a Map
-    /// <c>keys</c> member build too. <c>length</c> unwraps its receiver, while
-    /// <c>get</c> does not.
-    /// </para>
-    /// </summary>
-    public static TheoryData<string, string, string, bool> AliasCells()
+    public static TheoryData<string, string, string> AliasCells() => new()
     {
-        var data = new TheoryData<string, string, string, bool>();
-        // declared chain, receiver type, applied member, compiles today
-        data.Add("type A: String", "A", "r.length", true);
-        data.Add("type A: String", "A", "r.toLower(Locale.Invariant)", true);
-        data.Add("type A: String", "A", "r.split(\",\")", true);
-        data.Add("type A: String", "A", "r.contains(\"a\")", false);
-        data.Add("type A: String\ntype B: A", "B", "r.length", true);
-        data.Add("type A: String\ntype B: A", "B", "r.contains(\"a\")", false);
-        data.Add("type A: List<Integer>", "A", "r.length", true);
-        data.Add("type A: List<Integer>", "A", "r.map(x => x + 1)", true);
-        data.Add("type A: List<Integer>", "A", "r.get(0)", false);
-        data.Add("type A: Map<String, Integer>", "A", "r.containsKey(\"a\")", false);
-        data.Add("type A: Map<String, Integer>", "A", "r.keys", true);
-        // A `Bytes` alias is the one that works, because `BytesMembers` peels
-        // each hop by hand — which is what a fix for the rest would look like.
-        data.Add("type A: Bytes", "A", "r.length", true);
-        data.Add("type A: Bytes\ntype B: A", "B", "r.take(1)", true);
-        // The three time kinds, so the axis covers every judged kind that
-        // carries something rather than the four it is easiest to reach.
-        data.Add("type A: Instant", "A", "r.in(Zone.Of(\"UTC\"))", true);
-        data.Add("type A: Date", "A", "r.daysUntil(other)", false);
-        data.Add("type A: DateTime", "A", "r.atEarlier(Zone.Of(\"UTC\"))", true);
-        data.Add("type A: Time\ntype B: A", "B", "r.text", true);
-        data.Add("type A: Duration", "A", "r.add(dur)", false);
-        return data;
-    }
+        { "type A: String", "A", "r.length" },
+        { "type A: String", "A", "r.toLower(Locale.Invariant)" },
+        { "type A: String", "A", "r.split(\",\")" },
+        { "type A: String", "A", "r.contains(\"a\")" },
+        { "type A: String\ntype B: A", "B", "r.length" },
+        { "type A: String\ntype B: A", "B", "r.contains(\"a\")" },
+        { "type A: List<Integer>", "A", "r.length" },
+        { "type A: List<Integer>", "A", "r.map(x => x + 1)" },
+        { "type A: List<Integer>", "A", "r.get(0)" },
+        { "type A: Map<String, Integer>", "A", "r.containsKey(\"a\")" },
+        { "type A: Map<String, Integer>", "A", "r.keys" },
+        { "type A: Bytes", "A", "r.length" },
+        { "type A: Bytes\ntype B: A", "B", "r.take(1)" },
+        { "type A: Instant", "A", "r.in(Zone.Of(\"UTC\"))" },
+        { "type A: Date", "A", "r.daysUntil(other)" },
+        { "type A: DateTime", "A", "r.atEarlier(Zone.Of(\"UTC\"))" },
+        { "type A: Time\ntype B: A", "B", "r.text" },
+        { "type A: Duration", "A", "r.add(dur)" },
+    };
 
     /// <summary>
     /// The alias axis reaches every kind that carries something. A kind left out
@@ -1887,8 +1865,7 @@ public sealed class IntrinsicReceiverGridTests
 
     [Theory]
     [MemberData(nameof(AliasCells))]
-    public void AnAliasTypedReceiver_MatchesItsMeasuredLowering(
-        string aliases, string declared, string apply, bool compiles)
+    public void AnAliasTypedReceiver_IsSilentAndCompiles(string aliases, string declared, string apply)
     {
         var module = TrulicParser.Parse($$"""
             module Probe.AliasAxis
@@ -1900,16 +1877,253 @@ public sealed class IntrinsicReceiverGridTests
               return 0;
             }
             """);
-
-        // The rule resolves through the alias to answer what the receiver
-        // CARRIES, so a carried member draws no refusal on any chain depth.
-        Assert.DoesNotContain(
-            SemanticAnalyzer.Analyze([module]).Diagnostics,
-            d => d.Code == DiagnosticCodes.IntrinsicMemberReceiver);
-
-        Assert.True(Compiles(module) == compiles,
-            $"`{apply}` over `{declared}` changed its measured host result.");
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d =>
+            d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification);
+        CompileOrFail(module, $"{apply} over {declared}");
     }
+
+    /// <summary>One refused member per declarable kind × alias depth × receiver root × declaration route.
+    /// Other refused names stay in the base-receiver grid; invalid arguments are outside this cube.</summary>
+    public static TheoryData<string, int, string, string> AliasRefusalCells()
+    {
+        var data = new TheoryData<string, int, string, string>();
+        foreach (var kind in Declared.Keys)
+        foreach (var depth in new[] { 1, 2 })
+        foreach (var root in new[] { "value", "call-result", "example-path" })
+        foreach (var route in new[] { "local", "imported" })
+            data.Add(kind, depth, root, route);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(AliasRefusalCells))]
+    public void AnAliasReceiver_KeepsItsBaseRefusal(string kind, int depth, string root, string route)
+    {
+        var alias = depth == 1 ? "A" : "B";
+        var receiver = root switch
+        {
+            "value" => "r",
+            "call-result" => "Make()",
+            "example-path" => "Holder.Sample.Value",
+            _ => throw new ArgumentOutOfRangeException(nameof(root)),
+        };
+        var applied = kind == "Map" ? "add(1)" : "keys";
+        var aliases = $"type A: {Declared[kind]}" + (depth == 2 ? "\ntype B: A" : "");
+        string Source(string declared, string declarations) => $$"""
+            module Probe.AliasRefusal
+            {{(route == "imported" ? "import Probe.AliasLibrary" : declarations)}}
+            shape Holder {
+              Value: {{declared}}
+              example Sample { Value: {{ExampleValue[kind]}} }
+            }
+            pure Make(): {{declared}} { return {{ExampleValue[kind]}}; }
+            pure F(r: {{declared}}): Integer {
+              let x = {{receiver}}.{{applied}};
+              return 0;
+            }
+            """;
+        List<Diagnostic> Errors(string source, string declarations) =>
+            SemanticAnalyzer.Analyze(AliasModules(TrulicParser.Parse(source), declarations, route)).Diagnostics.Where(d =>
+            d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification).ToList();
+        var control = Assert.Single(Errors(Source(Declared[kind], ""), ""));
+        Assert.Equal(DiagnosticCodes.IntrinsicMemberReceiver, control.Code);
+        var source = Source(alias, aliases);
+        var refusal = Assert.Single(Errors(source, aliases));
+        Assert.Equal(control.Code, refusal.Code);
+        Assert.Equal(control.Message.Replace(
+            $"not a member of '{kind}'", $"not a member of '{alias}', an alias over '{kind}'", StringComparison.Ordinal),
+            refusal.Message);
+        Assert.Equal(Array.FindIndex(source.Split('\n'), line => line.Contains("let x", StringComparison.Ordinal)) + 1,
+            refusal.Location.Line);
+        Assert.Equal(control.Location.Column, refusal.Location.Column);
+    }
+
+    private static IEnumerable<(string Kind, string Member, string Apply)> AliasApplications() =>
+        Carried.Select(cell => (cell.Key.Kind, cell.Key.Member, cell.Value.Apply))
+            .Concat(TemporalMembers.All.Where(member => member.Rejects is null).Select(member =>
+                (member.Receiver, member.Name, member.Arity == 0
+                    ? $"r.{member.Name}"
+                    : $"r.{member.Name}(other)")));
+
+    /// <summary>Carried applications and non-rejecting time members × alias depth × receiver root × call form × temporal argument alias depth × declaration route × emission context.
+    /// Rejecting time calls use the rejection harness; this cube does not cover invalid arguments.</summary>
+    public static TheoryData<string, string, string, int, string, int, string, string> AliasLoweringCells()
+    {
+        var data = new TheoryData<string, string, string, int, string, int, string, string>();
+        foreach (var (kind, member, application) in AliasApplications())
+        foreach (var depth in new[] { 1, 2 })
+        foreach (var root in new[] { "value", "call-result", "example-path" })
+        foreach (var argumentDepth in TemporalMembers.Of(kind, member)?.Argument is not null
+                     ? new[] { 0, 1, 2 } : new[] { 0 })
+        foreach (var route in new[] { "local", "imported" })
+        foreach (var context in new[] { "body", "result-field-predicate", "generic-result-field-predicate" })
+        {
+            data.Add(kind, member, application, depth, root, argumentDepth, route, context);
+            if (IntrinsicMemberCalls.ZeroArgument(member) && !application.EndsWith(')'))
+                data.Add(kind, member, application + "()", depth, root, argumentDepth, route, context);
+        }
+        return data;
+    }
+
+    [Fact]
+    public void TheAliasLoweringCube_HasEveryCell()
+    {
+        var cells = AliasLoweringCells();
+        Assert.Equal(4536, cells.Count);
+        Assert.Equal(240, AliasRefusalCells().Count);
+        foreach (var route in new[] { "local", "imported" })
+        {
+            Assert.Equal(2268, cells.Count(cell => (string)cell[6] == route));
+            Assert.Equal(120, AliasRefusalCells().Count(cell => (string)cell[3] == route));
+        }
+        foreach (var context in new[] { "body", "result-field-predicate", "generic-result-field-predicate" })
+            Assert.Equal(1512, cells.Count(cell => (string)cell[7] == context));
+        foreach (var route in new[] { "local", "imported" })
+        foreach (var context in new[] { "body", "result-field-predicate", "generic-result-field-predicate" })
+            Assert.Equal(756, cells.Count(cell => (string)cell[6] == route && (string)cell[7] == context));
+        Assert.Equal(cells.Count, cells.Select(cell => string.Join("/", cell)).Distinct(StringComparer.Ordinal).Count());
+    }
+
+    [Theory]
+    [MemberData(nameof(AliasLoweringCells))]
+    public void AnAliasIntrinsic_RunsLikeItsBase(
+        string kind, string member, string application, int depth, string root, int argumentDepth, string route,
+        string emissionContext)
+    {
+        var declared = Declared[kind];
+        var value = kind == "Map" ? "Map<String, Integer> { \"a\": 1 }" : ExampleValue[kind];
+        var alias = depth == 1 ? "A" : "B";
+        var aliases = $"type A: {declared}" + (depth == 2 ? "\ntype B: A" : "");
+        var receiver = (root, emissionContext) switch
+        {
+            ("value", "body") => "r",
+            ("value", "result-field-predicate" or "generic-result-field-predicate") => "Receiver",
+            ("call-result", _) => "Make()",
+            ("example-path", _) => "Holder.Sample.Value",
+            _ => throw new ArgumentOutOfRangeException(nameof(root)),
+        };
+        var argumentType = TemporalMembers.Of(kind, member)?.Argument;
+        var otherType = argumentType ?? declared;
+        var aliasOtherType = argumentDepth switch { 1 => "Other", 2 => "Other2", _ => otherType };
+        if (argumentDepth > 0) aliases += $"\ntype Other: {otherType}";
+        if (argumentDepth > 1) aliases += "\ntype Other2: Other";
+        var otherValue = argumentType is null ? value : ExampleValue[argumentType];
+        var applied = System.Text.RegularExpressions.Regex.Replace(application, @"\br\b", receiver);
+        if (emissionContext is "result-field-predicate" or "generic-result-field-predicate")
+        {
+            applied = System.Text.RegularExpressions.Regex.Replace(applied, @"\bother\b", "Other");
+            applied = System.Text.RegularExpressions.Regex.Replace(applied, @"\bdur\b", "DurationValue");
+        }
+        var body = emissionContext switch
+        {
+            "body" => $$"""
+                pure F(): Boolean {
+                  let r: {{alias}} = {{value}};
+                  let dur: Duration = "PT1H";
+                  let other: {{aliasOtherType}} = {{otherValue}};
+                  return ({{applied}}).text == Base({{value}}, {{otherValue}}, dur);
+                }
+                """,
+            "result-field-predicate" => $$"""
+                shape PredicateResult {
+                  Receiver: {{alias}}
+                  Other: {{aliasOtherType}}
+                  DurationValue: Duration
+                }
+                pure F(): PredicateResult
+                  verify "the result field intrinsic matches its base" {
+                    () is { !(({{applied}}).text != Base({{value}}, {{otherValue}}, Duration("PT1H"))) }
+                  }
+                {
+                  return PredicateResult {
+                    Receiver: {{value}},
+                    Other: {{otherValue}},
+                    DurationValue: "PT1H"
+                  };
+                }
+                """,
+            "generic-result-field-predicate" => $$"""
+                shape PredicateResult<T, U> {
+                  Receiver: T
+                  Other: U
+                  DurationValue: Duration
+                }
+                pure F(): PredicateResult<{{alias}}, {{aliasOtherType}}>
+                  verify "the generic result field intrinsic matches its base" {
+                    () is { !(({{applied}}).text != Base({{value}}, {{otherValue}}, Duration("PT1H"))) }
+                  }
+                {
+                  return PredicateResult<{{alias}}, {{aliasOtherType}}> {
+                    Receiver: {{value}},
+                    Other: {{otherValue}},
+                    DurationValue: "PT1H"
+                  };
+                }
+                """,
+            _ => throw new ArgumentOutOfRangeException(nameof(emissionContext)),
+        };
+        var module = TrulicParser.Parse($$"""
+            module Probe.AliasLowering
+
+            {{(route == "imported" ? "import Probe.AliasLibrary" : aliases)}}
+            shape Holder {
+              Value: {{alias}}
+              example Sample { Value: {{value}} }
+            }
+            pure Make(): {{alias}} { return {{value}}; }
+            pure Base(r: {{declared}}, other: {{otherType}}, dur: Duration): String { return ({{application}}).text; }
+            {{body}}
+            """);
+        var modules = AliasModules(module, aliases, route);
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze(modules).Diagnostics, d =>
+            d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification);
+        var emitted = modules.SelectMany(item => CSharpEmitter.Emit(item, allModules: modules))
+            .Concat(emissionContext is "result-field-predicate" or "generic-result-field-predicate"
+                ? modules.SelectMany(item => ManifestEmitter.Emit(item, modules))
+                : [])
+            .ToList();
+        var compilation = CSharpCompilation.Create(
+            "AliasLowering_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        using var stream = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(
+            compilation, stream, emitted, $"{kind}.{member}/{depth}/{root}/{route}/{emissionContext}");
+        var loadContext = new System.Runtime.Loader.AssemblyLoadContext("AliasLowering", isCollectible: true);
+        try
+        {
+            stream.Position = 0;
+            var assembly = loadContext.LoadFromStream(stream);
+            if (emissionContext == "body")
+            {
+                Assert.Equal(true, assembly.GetType("Probe.AliasLowering.AliasLoweringFunctions")!
+                    .GetMethod("F")!.Invoke(null, null));
+            }
+            else
+            {
+                var entries = Assert.IsAssignableFrom<IReadOnlyList<VerifyEntry>>(
+                    assembly.GetType("Probe.AliasLowering.Verification.__TrulicVerificationManifest")!
+                        .GetField("VerifyEntries")!.GetValue(null));
+                var entry = Assert.Single(entries);
+                var run = new RecordingRunContext();
+                entry.Run(run);
+                Assert.Equal(VerifyOutcome.Pass, run.Outcome);
+            }
+        }
+        finally
+        {
+            loadContext.Unload();
+        }
+    }
+
+    private static IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> AliasModules(
+        Trulic.Compiler.Ast.ModuleDecl module, string aliases, string route) => route switch
+    {
+        "local" => [module],
+        "imported" => [TrulicParser.Parse($"module Probe.AliasLibrary\n{aliases}\n"), module],
+        _ => throw new ArgumentOutOfRangeException(nameof(route)),
+    };
 
     /// <summary>
     /// Which built-ins the table declines is measured, not asserted. A name the

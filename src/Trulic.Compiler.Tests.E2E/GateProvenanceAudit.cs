@@ -626,6 +626,10 @@ internal static class GateProvenanceAudit
                 + "byte string carries and the refusals derived from the remainder, and the "
                 + "closure test asserts the three sets sum to the vocabulary",
                 Owner.Resolving("Trulic.Compiler.Analysis.IntrinsicMemberCalls", "All")),
+            ["IntegerRangeE2ETests"] = new(
+                NoClaim, "",
+                "selected representable integer boundaries and a large Decimal comparison "
+                + "compile and execute; exact negative-minimum literal emission remains #676"),
             ["IntrinsicReceiverGridTests"] = new(
                 Derived, "TheGrid_CoversEveryJudgedReceiverKind",
                 "both axes come from their owners — the member axis is IntrinsicMemberCalls.All "
@@ -1121,6 +1125,16 @@ internal static class GateProvenanceAudit
             ["RecursiveValueLayoutE2ETests"] = new(
                 NoClaim, "",
                 "the reference-backed List and Map controls plus the #1076 refusal probe"),
+            ["RejectingCallHandlingFormE2ETests"] = new(
+                StatedUnowned, "EveryCell_IsCleanCompilesAndAnswers",
+                "the subject, arm-shape, host and refusal axes are hand-kept, and the class says "
+                + "so beside the grid. Only the kinds each subject names are read from the error "
+                + "union's declaration and crossed against VariantDomains. Nothing enumerates the "
+                + "rejecting call spellings or the arm shapes the handling form accepts"),
+            ["RemainingSlotRegressionTests"] = new(
+                StatedUnowned, "AListLiteralInsideSome_TakesEveryNestedListSlot",
+                "the slot-position axes are hand-kept, and the class states that another route "
+                + "must extend the corresponding theory before the class covers it"),
             ["RejectionHeadResolutionE2ETests"] = new(
                 StatedUnowned, "AHeadWhoseNameAnImportedFunctionShares_ResolvesAsTheMember",
                 "one program, chosen rather than swept: the three stages that rewrite calls "
