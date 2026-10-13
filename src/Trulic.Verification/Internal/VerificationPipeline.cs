@@ -359,20 +359,23 @@ internal static class VerificationPipeline
     internal static CSharpCompilation CreateCompilation(
         IEnumerable<SyntaxTree> syntaxTrees, MetadataReference[] references)
     {
-        var shared = CachedReferences.Value;
-        if (references.Length == shared.Length)
+        if (CachedReferences.IsValueCreated)
         {
-            var matches = true;
-            for (var index = 0; index < shared.Length; index++)
+            var shared = CachedReferences.Value;
+            if (references.Length == shared.Length)
             {
-                if (!ReferenceEquals(references[index], shared[index]))
+                var matches = true;
+                for (var index = 0; index < shared.Length; index++)
                 {
-                    matches = false;
-                    break;
+                    if (!ReferenceEquals(references[index], shared[index]))
+                    {
+                        matches = false;
+                        break;
+                    }
                 }
+                if (matches)
+                    return ReferenceCompilation.Value.AddSyntaxTrees(syntaxTrees);
             }
-            if (matches)
-                return ReferenceCompilation.Value.AddSyntaxTrees(syntaxTrees);
         }
 
         return CSharpCompilation.Create(

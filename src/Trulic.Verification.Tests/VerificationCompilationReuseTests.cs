@@ -1,5 +1,7 @@
 using System;
 using System.Linq;
+using System.Reflection;
+using System.Runtime.Loader;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
@@ -11,6 +13,33 @@ namespace Trulic.Verification.Tests;
 
 public sealed class VerificationCompilationReuseTests
 {
+    [Fact]
+    public void Compilation_CustomReferences_DoNotInitializeDefaultMetadata()
+    {
+        var context = new AssemblyLoadContext(nameof(Compilation_CustomReferences_DoNotInitializeDefaultMetadata),
+            isCollectible: true);
+        try
+        {
+            var assembly = context.LoadFromAssemblyPath(typeof(VerificationPipeline).Assembly.Location);
+            var pipeline = assembly.GetType(typeof(VerificationPipeline).FullName!)!;
+            var cache = pipeline.GetField("CachedReferences", BindingFlags.NonPublic | BindingFlags.Static)!
+                .GetValue(null)!;
+            var isValueCreated = cache.GetType().GetProperty(nameof(Lazy<object>.IsValueCreated))!;
+            Assert.Equal(false, isValueCreated.GetValue(cache));
+            var factory = pipeline.GetMethod("CreateCompilation", BindingFlags.NonPublic | BindingFlags.Static)!;
+            MetadataReference[] references = [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)];
+
+            var compilation = (CSharpCompilation)factory.Invoke(null, [Array.Empty<SyntaxTree>(), references])!;
+
+            Assert.Equal(references, compilation.ExternalReferences);
+            Assert.Equal(false, isValueCreated.GetValue(cache));
+        }
+        finally
+        {
+            context.Unload();
+        }
+    }
+
     [Fact]
     public void Compilation_EmptySourcesReuseTemplate_AcrossCallerArrays()
     {
