@@ -656,7 +656,8 @@ public static class NumericNarrowingAnalyzer
                 CheckValue(receiver, requiredType, ctx, source);
                 CheckValue(item, addedElement, ctx, source);
                 return;
-            case CallExpr fold when FoldSeedOf(fold) is { } seed && ListBuilders.Leaves(seed).Any():
+            case CallExpr fold when FoldSeedOf(fold) is { } seed
+                                    && (ListBuilders.Leaves(seed).Any() || IntrinsicSeed(seed)):
                 // A fold's seed is its accumulator, and the accumulator is the
                 // value the fold leaves in this slot (#784). The seed literal
                 // therefore takes the slot the way a bare literal does, and the
@@ -666,6 +667,8 @@ public static class NumericNarrowingAnalyzer
                 // literal leaves are recorded, so the empty-seed rule never
                 // refuses a seed a declared list type reaches, and the seed
                 // takes the slot as a bare literal or a `List.Repeat` does.
+                // A seed that is itself an intrinsic call, a `map` or a nested
+                // `fold`, takes the slot as that call does at a return.
                 if (ListElementTarget(requiredType, ctx) is not null)
                 {
                     foreach (var leaf in ListLeavesOf(seed))
@@ -1133,6 +1136,11 @@ public static class NumericNarrowingAnalyzer
         foreach (var child in AstWalk.EvaluatedChildren(node))
             WalkValueSites(child, ctx);
     }
+
+    /// <summary>A fold seed that is an intrinsic collection call, which
+    /// takes a list slot as it does at a return.</summary>
+    private static bool IntrinsicSeed(AstNode seed) =>
+        seed is CallExpr call && (ElementCallbackBodyOf(call) is not null || FoldSeedOf(call) is not null);
 
     /// <summary>The list literal a <c>fold</c> call seeds with, or null for
     /// any other call. The member is read off the call's spelling (a member

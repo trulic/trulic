@@ -668,6 +668,44 @@ public partial class ValueSlotTypingE2ETests
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.WholeNumberConstantOutsideSlotRange);
     }
 
+    /// <summary>A fold seed that is a <c>map</c> or a nested <c>fold</c> takes
+    /// the fold's list slot, so its constant callback lands at the slot's
+    /// element: it runs at an <c>Int32</c> and is judged at a <c>Byte</c>.</summary>
+    [Fact]
+    public void AMapSeededFold_TakesTheSlotsElement()
+    {
+        AssertRowsPass("""
+            module Test.MapSeed
+            pure Mapped(xs: List<Int32>, ys: List<Int32>): List<Int32>
+              verify "one" { ([1], [2]) == [1] }
+            {
+              return xs.fold(ys.map(y => 1), acc => x => acc);
+            }
+            pure Arithmetic(xs: List<Int32>, ys: List<Int32>): List<Int32>
+              verify "one" { ([1], [2]) == [1] }
+            {
+              return xs.fold(ys.map(y => 3000000000 - 2999999999), acc => x => acc);
+            }
+            pure Nested(xs: List<Int32>, ys: List<Int32>): List<Int32>
+              verify "one" { ([1], [2]) == [1] }
+            {
+              return xs.fold(ys.fold(ys.map(y => 1), acc => x => acc), acc => x => acc);
+            }
+            """);
+        AssertRefused("""
+            module Test.MapSeed
+            pure Wide(xs: List<Int32>, ys: List<Int32>): List<Byte>
+              verify "one" { ([1], [2]) == [1] }
+            {
+              return xs.fold(ys.map(y => 300), acc => x => acc);
+            }
+            """,
+            DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
+            "`300` cannot fill the `Byte` slot required here: a `Byte` holds 0 to 255. "
+            + "Write a value in that range, or widen the slot to an `Int32`, which holds it.",
+            at: (5, 30));
+    }
+
     /// <summary>A <c>Some</c> payload that branches is each of its results:
     /// a constant past the payload's width in one branch is refused at that
     /// constant, and constants in range run at a <c>Byte</c>, bare or inside

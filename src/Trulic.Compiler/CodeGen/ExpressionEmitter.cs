@@ -4257,15 +4257,20 @@ public static partial class ExpressionEmitter
     /// as a list literal at a declared <c>List&lt;T&gt;</c> does (#784). An
     /// <c>if</c> or <c>match</c> seed routes each branch to the slot the same
     /// way, and a <c>table</c> seed takes the slot through the branch slot a
-    /// <c>match</c> at an <c>Option</c> slot takes (EmitBranchesAtSlot). Null
-    /// for any other seed.
+    /// <c>match</c> at an <c>Option</c> slot takes (EmitBranchesAtSlot). An
+    /// intrinsic call seed, a <c>map</c> or a nested <c>fold</c>, takes a
+    /// direct list slot as it does at a return. Null for any other seed.
     /// </summary>
     private static string? EmitSeedAtListSlot(AstNode seed, Analysis.BoundType slot) =>
         seed is TableExpr table
             ? EmitTableAtSlot(table, slot)
             : IsListBuilder(seed) || seed is IfExpr or MatchExpr
                 ? EmitListAtSlot(seed, slot)
-                : null;
+                : seed is CallExpr call && IntrinsicReceiverOf(call.Target) is not null
+                  && _typeAnalysis?.ResolveBaseType(slot) is
+                      { AliasHops: 0, Base.Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "List" } }
+                    ? EmitCall(call, new IntrinsicCallSlots(null, slot))
+                    : null;
 
     private static string EmitUncurriedBinaryLambda(LambdaExpr lambda)
     {

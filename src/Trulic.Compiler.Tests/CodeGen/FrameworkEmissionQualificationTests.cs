@@ -58,6 +58,7 @@ public class FrameworkEmissionQualificationTests
         new("ExpressionEmitter.cs", "EmitIntrinsicCallAtListSlot", "List", 1),
         new("ExpressionEmitter.cs", "ElementArgumentSlot", "List", 1),
         new("ExpressionEmitter.cs", "EmitListAtSlot", "List", 1),
+        new("ExpressionEmitter.cs", "EmitSeedAtListSlot", "List", 1),
         new("ExpressionEmitter.cs", "EmitNumericLiteralForTarget", "Decimal", 1),
         new("ExpressionEmitter.cs", "EmitOperand", "Decimal", 1),
         new("ExpressionEmitter.cs", "FoldWidth", "Decimal", 1),
