@@ -127,6 +127,12 @@ Mean wall time falls **24.44%**, from **18m42s to 14m08s** (1.32x). CPU falls 9.
 
 Each run has a 29-minute test timeout, a 29m30s owned-process limit, and a 30-minute outer limit. All four finish without a timeout. These are plain local Windows runs without coverage collection; they do not predict the GitHub Linux coverage job. The [local full-suite summary](../../artifacts/perf-goal-20261013/full-e2e-v2/full-suite-abba-summary.json) preserves every run, population check, and class-duration comparison. This measures the two test-harness mechanisms together, not every change in the spike; CI does not assert these timings.
 
+## Framework and coverage checks
+
+The same final Stryker CLI runs the 63-case, 40-mutant fixture with xUnit 2, xUnit 3, and TUnit, then repeats in reverse order. All six commands exit zero and match their independently validated framework pilot's test metadata, mutant identities, outcomes, static flags, and coverage links. The observed command times are 52.271/50.333 seconds for xUnit 2, 50.168/48.189 for xUnit 3, and 48.135/46.167 for TUnit. Every reverse sample has a runtime-observation gap, and shared Roslyn compiler work falls outside private-job resource accounting. These descriptive measurements do not establish a whole-suite framework gain. No migration is retained. The [local framework receipt](../../artifacts/perf-goal-20261013/stryker-final/framework-timing-v3/framework-six-run-summary.json) preserves the gaps and all six results.
+
+Two coverage comparisons use complete classes, each in uncollected/collected/collected/uncollected order. The 91-row compilation-diagnostics class averages 10.067/14.066 seconds without/with collection. The 33-row fresh-load class averages 9.079/12.067 seconds. All 496 executed rows pass, and repeated coverage denominators match. Startup and two-second completion polling materially affect these short commands; their percentages do not predict the full E2E or GitHub job. No coverage configuration or exclusion changes are retained. The [local coverage receipt](../../artifacts/perf-goal-20261013/coverage-strata-v3/timing-both/abba-analysis.json) records the complete scope and limitations. These are one-off measurements, not CI timing assertions.
+
 ## Further opportunities
 
 1. Extend early filtering checks beyond the measured target and bounded parser span. The parser check preserves two existing directives; broader region coverage remains unmeasured.

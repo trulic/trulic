@@ -949,5 +949,185 @@
       "Two samples per arm; background machine work is outside the timing lease."
     ],
     "ci_assertion": false
+  },
+  "framework_final_cli_comparison": {
+    "scope": {
+      "testCases": 63,
+      "sourceFiles": 194,
+      "mutants": 40,
+      "staticMutants": 31,
+      "coverageEdges": 63,
+      "outcomes": {
+        "Killed": 29,
+        "Survived": 1,
+        "CompileError": 8,
+        "Ignored": 2
+      }
+    },
+    "configuration": "Debug/perTest/four Stryker workers/serial test project",
+    "cli_sha256": "95d46686758b4d899e2bc86e4312952ee7921e033a19d6d4987d1fe2890e7bc4",
+    "input_files": 8313,
+    "input_manifest_sha256": "e6025e024a5c7dd6d28d6d7bcfdd47d6ea6cecddd2124b5e4a4462897508ec2a",
+    "runs": [
+      {
+        "framework": "v2",
+        "sample": "first",
+        "actualExit": 0,
+        "reportValidation": "Passed",
+        "runtimeCertification": "Passed",
+        "wallSeconds": 52.27058319999924,
+        "unsampledJobProcessCount": 32
+      },
+      {
+        "framework": "v3",
+        "sample": "first",
+        "actualExit": 0,
+        "reportValidation": "Passed",
+        "runtimeCertification": "Passed",
+        "wallSeconds": 50.16751099999965,
+        "unsampledJobProcessCount": 32
+      },
+      {
+        "framework": "tunit",
+        "sample": "first",
+        "actualExit": 0,
+        "reportValidation": "Passed",
+        "runtimeCertification": "Passed",
+        "wallSeconds": 48.13487479999458,
+        "unsampledJobProcessCount": 40
+      },
+      {
+        "framework": "tunit",
+        "sample": "second",
+        "actualExit": 0,
+        "reportValidation": "Passed",
+        "runtimeCertification": "Incomplete",
+        "wallSeconds": 46.166698399996676,
+        "unsampledJobProcessCount": 39
+      },
+      {
+        "framework": "v3",
+        "sample": "second",
+        "actualExit": 0,
+        "reportValidation": "Passed",
+        "runtimeCertification": "Incomplete",
+        "wallSeconds": 48.18936450000183,
+        "unsampledJobProcessCount": 33
+      },
+      {
+        "framework": "v2",
+        "sample": "second",
+        "actualExit": 0,
+        "reportValidation": "Passed",
+        "runtimeCertification": "Incomplete",
+        "wallSeconds": 50.33291050000116,
+        "unsampledJobProcessCount": 22
+      }
+    ],
+    "migration_retained": false,
+    "decision": "No migration: these small descriptive elapsed-time differences do not establish a whole-suite gain, and all reverse samples have explicit runtime observation gaps",
+    "resource_scope": "Private owned job only; the preexisting shared compiler contributes unowned CPU/RSS, so these are incomplete whole-command resource measurements",
+    "limitations": [
+      "Two fresh samples per framework on a63-case/40-mutant fixture do not establish whole-suite framework gains",
+      "Project closures are warm, but each Stryker command includes build and instrumentation work; log phase timestamps have one-second precision",
+      "Short-lived unsampled descendants are explicitly unverified; incomplete observed runtime receipts are excluded from fully certified aggregates/ranking",
+      "The earlier failed launcher and incomplete basename classifier samples remain diagnostic and are excluded"
+    ],
+    "local_summary": "artifacts/perf-goal-20261013/stryker-final/framework-timing-v3/framework-six-run-summary.json",
+    "ci_assertion": false
+  },
+  "e2e_coverage_strata": {
+    "status": "ValidatedExclusiveABBA",
+    "total_passed_rows": 496,
+    "input_files": 3697,
+    "strata": {
+      "compile-diagnostics": {
+        "rowsPerRun": 91,
+        "means": {
+          "wallSeconds": {
+            "uncollected": 10.066680750001979,
+            "collected": 14.065594550000242,
+            "delta": 3.998913799998263,
+            "ratio": 1.3972425369700412
+          },
+          "cpuSeconds": {
+            "uncollected": 15.3671875,
+            "collected": 19.3515625,
+            "delta": 3.984375,
+            "ratio": 1.2592780884595831
+          },
+          "peakProcessMiB": {
+            "uncollected": 428.4296875,
+            "collected": 529.44921875,
+            "delta": 101.01953125,
+            "ratio": 1.2357902222870585
+          },
+          "sampledPeakTreeMiB": {
+            "uncollected": 528.4921875,
+            "collected": 868.720703125,
+            "delta": 340.228515625,
+            "ratio": 1.6437720815409405
+          },
+          "reportedTestSeconds": {
+            "uncollected": 4.7790473,
+            "collected": 5.5809023,
+            "delta": 0.8018549999999998,
+            "ratio": 1.1677855333216727
+          }
+        },
+        "denominatorSha256": "858e904a8d5dd07f439d58801c4abde421fbb470a049d7af89f2ace73ec61d77",
+        "denominatorEntries": 313834
+      },
+      "fresh-load-execute": {
+        "rowsPerRun": 33,
+        "means": {
+          "wallSeconds": {
+            "uncollected": 9.079402150000533,
+            "collected": 12.066965749996598,
+            "delta": 2.987563599996065,
+            "ratio": 1.3290484935724418
+          },
+          "cpuSeconds": {
+            "uncollected": 8.96875,
+            "collected": 13.015625,
+            "delta": 4.046875,
+            "ratio": 1.451219512195122
+          },
+          "peakProcessMiB": {
+            "uncollected": 471.14453125,
+            "collected": 567.380859375,
+            "delta": 96.236328125,
+            "ratio": 1.2042607347466692
+          },
+          "sampledPeakTreeMiB": {
+            "uncollected": 578.830078125,
+            "collected": 901.86328125,
+            "delta": 323.033203125,
+            "ratio": 1.5580795043882292
+          },
+          "reportedTestSeconds": {
+            "uncollected": 3.3389788,
+            "collected": 3.8027872,
+            "delta": 0.4638084,
+            "ratio": 1.1389072611063
+          }
+        },
+        "denominatorSha256": "12af740129e286b600116e9640c8e3fc6eef56c03909ea640614b370967cdb75",
+        "denominatorEntries": 315153
+      }
+    },
+    "configuration_change_retained": false,
+    "limitations": [
+      "Two short whole-class strata do not represent the full E2E suite or GitHub Actions coverage critical path.",
+      "Windows .NET10.0.13/OS26300.9711 direct frozen-image VSTest, cap2; CI Ubuntu dotnet-test/MSBuild costs are absent.",
+      "Wall completion polling interval is2seconds; startup and sampler quantization are material for10-16second commands.",
+      "Whole root-process wall includes collector/testhost startup and shutdown; reported test durations isolate a different boundary.",
+      "Tree RSS is sampled and can miss peaks; CPU is actual private-job accounting.",
+      "Two paired comparisons per stratum; relative overhead must not be extrapolated to full-suite percentages.",
+      "No collector configuration, exclusion, denominator or test population was changed.",
+      "The XML inventory describes observed coverage output, not every profiler module-load/instrumentation decision."
+    ],
+    "local_summary": "artifacts/perf-goal-20261013/coverage-strata-v3/timing-both/abba-analysis.json",
+    "ci_assertion": false
   }
 }
