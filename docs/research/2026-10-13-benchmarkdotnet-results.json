@@ -6522,5 +6522,109 @@
       }
     ],
     "root_validation": "Passed: trace and compact evidence hashes, receipt exits and cleanup, exact marker ranges, frozen input manifest agreement, observed image hashes, complete sample accounting, and disjoint owner sums. The complete SDK was not rehashed during concurrent candidate timing."
+  },
+  "emitter_source_analysis_reuse_2026_10_14": {
+    "decision": "Rejected; production and tests remain in the private candidate checkout",
+    "mechanism": "Pass the full pre-rewrite emitter analysis to UFCS; retain a distinct post-rewrite owner",
+    "scope": "Three 50-module generator dependency workloads; exact 300 named generated sources agree",
+    "order": [
+      "baseline",
+      "candidate",
+      "candidate",
+      "baseline"
+    ],
+    "measurement": "One launch, three warmups, five measured iterations of eight invocations; all raw Actual samples retained",
+    "comparisons": {
+      "Cold_50DependencyModules": {
+        "pair1_gain_percent": -1.7573434462570425,
+        "pair2_gain_percent": -3.218576509423543,
+        "pooled_gain_percent": -2.474891692821557,
+        "baseline_mean_ms": 55.15418125,
+        "candidate_mean_ms": 56.5191875,
+        "allocation_change_bytes": -2321611.5
+      },
+      "UnrelatedLeafBodyEdit_50DependencyModules": {
+        "pair1_gain_percent": 1.117618511019569,
+        "pair2_gain_percent": -2.1184352616098634,
+        "pooled_gain_percent": -0.5114138824246162,
+        "baseline_mean_ms": 55.76109875,
+        "candidate_mean_ms": 56.046268749999996,
+        "allocation_change_bytes": -2346581.0
+      },
+      "UpstreamBodyEdit_50DependencyModules": {
+        "pair1_gain_percent": 0.2476663296857029,
+        "pair2_gain_percent": 3.451999429655861,
+        "pooled_gain_percent": 1.8996786407632138,
+        "baseline_mean_ms": 57.134268750000004,
+        "candidate_mean_ms": 56.04890125,
+        "allocation_change_bytes": -2299582.5
+      }
+    },
+    "runs": [
+      {
+        "arm": "baseline",
+        "sample": "abba-a1-v4",
+        "exit_code": 0,
+        "wall_seconds": 72.12778880000405,
+        "input_count": 8944,
+        "private_job_drained": true,
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\emitter-analysis-validation\\results\\emitter-baseline-bdn-abba-a1-v4-measurement.json",
+        "receipt_sha256": "45219f2abddd94d35045622a40a1a47156301bd69efcdfca999cefab5984e8b3",
+        "report": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\emitter-analysis-validation\\results\\emitter-baseline-bdn-abba-a1-v4-bdn\\results\\Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks-report-full-compressed.json",
+        "report_sha256": "7e28fe26b0bf7cc2d23a456577daccfc0dc0bd1a82107a9583af8dbe6dc6e212"
+      },
+      {
+        "arm": "candidate",
+        "sample": "abba-b1-v4",
+        "exit_code": 0,
+        "wall_seconds": 74.08897730000899,
+        "input_count": 9341,
+        "private_job_drained": true,
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\emitter-analysis-validation\\results\\emitter-candidate-bdn-abba-b1-v4-measurement.json",
+        "receipt_sha256": "6fcb49c315a9e740a80b2d8112e5faa53754ebaf166e4e6680ee15f14c2a7239",
+        "report": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\emitter-analysis-validation\\results\\emitter-candidate-bdn-abba-b1-v4-bdn\\results\\Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks-report-full-compressed.json",
+        "report_sha256": "4a51152b156a7d657e8933c8a99545fbb3d60ff6560839db15cc6125807e8fdc"
+      },
+      {
+        "arm": "candidate",
+        "sample": "abba-b2-v4",
+        "exit_code": 1,
+        "wall_seconds": 72.10725859999366,
+        "input_count": 9341,
+        "private_job_drained": true,
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\emitter-analysis-validation\\results\\emitter-candidate-bdn-abba-b2-v4-measurement.json",
+        "receipt_sha256": "66e9a708e88675129b6ce29b295404456204c67e83a57176625c155c5e795af1",
+        "report": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\emitter-analysis-validation\\results\\emitter-candidate-bdn-abba-b2-v4-bdn\\results\\Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks-report-full-compressed.json",
+        "report_sha256": "f91910d419cc7829d9a5f4e7e956560f90bf217728eafcb1308eacfdf1701e1c"
+      },
+      {
+        "arm": "baseline",
+        "sample": "abba-a2-v4",
+        "exit_code": 0,
+        "wall_seconds": 70.09645779999846,
+        "input_count": 8944,
+        "private_job_drained": true,
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\emitter-analysis-validation\\results\\emitter-baseline-bdn-abba-a2-v4-measurement.json",
+        "receipt_sha256": "ceb1ba59f62423f3ac4159b5708a0089a5fcd4fe1527c87a25c949662fba8efd",
+        "report": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\emitter-analysis-validation\\results\\emitter-baseline-bdn-abba-a2-v4-bdn\\results\\Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks-report-full-compressed.json",
+        "report_sha256": "149ce04f76f49fc8f62fc1e0aaa100e5780475281c6c52d151415c050b5ef0d5"
+      }
+    ],
+    "limitations": [
+      "Generated child directories automatically deleted after each arm. Complete child DLL byte closure unavailable for first two arms. All source/corpus/build image/SDK/runtime/host inputs were frozen and checked before and after every arm.",
+      "B2post-workload controller guard exits1 because BDN excludes outliers from ResultStatistics.N. All3 child workload processes exit0 and all5 WorkloadActual measurements are preserved.",
+      "Strong within-arm warmup/tiering decline limits interpretation of small mean changes. No E2E or coverage performance claim."
+    ],
+    "source_closure": "Wrapper checks all declared source/image/package/host/hostfxr/SDK/runtime inputs before and after each arm; generated child image byte closure is incomplete",
+    "correctness": "Twelve focused private cases pass; duplicate construction, missing scope guard, and scope-blind typing controls fail as expected; no broad suite run for rejected candidate",
+    "summary": {
+      "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\emitter-analysis-validation\\results\\abba-summary-v4.json",
+      "sha256": "c05832711f448557009cfe2b293c891ced070b2e11ad05ce49778b8cd50ab40c"
+    },
+    "proof": {
+      "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\emitter-analysis-validation\\results\\final-source-and-receipts-v4.json",
+      "sha256": "920eefe3abe29c03aae5633fb76fec18c1ed421522c193c3b8886b77aac7f436"
+    },
+    "independent_check": "Recomputed all 60 raw samples and means from reports, checked all child exits and runtime headers, receipt/log/report hashes, drained jobs, and identical full output captures"
   }
 }

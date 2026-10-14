@@ -183,3 +183,17 @@ These sampled weights rank allocation owners, not exact percentages or elapsed c
 The trace directs the next experiment toward repeated analysis construction during emission. It does not establish that sharing analysis across different source scopes or rewritten trees is safe. The accompanying JSON records caller routes, complete sample accounting, runtime images, input hashes, and receipt hashes.
 
 The host and child report .NET 10.0.13. All 4,448 frozen inputs include the installed host, hostfxr, SDK, shared runtime, and private images. The capture, control, and decoder exit successfully and drain their private process jobs. The private host build retains eight dependency-version warnings. This one-off investigation is not a CI performance assertion and establishes no ordinary build, full E2E, mutation, or Linux CI speedup.
+
+## October 14: emitter analysis reuse rejected
+
+Passing the emitter's pre-rewrite analysis into UFCS removes one duplicate full analysis. Four opposite-order runs reduce allocation by about 2.3 MB per operation, but establish no repeatable latency improvement. The candidate stays outside this branch.
+
+| Generator workload | Baseline mean (ms) | Candidate mean (ms) |
+| --- | ---: | ---: |
+| Cold, 50 dependency modules | 55.154 | 56.519 |
+| Upstream body edit | 57.134 | 56.049 |
+| Unrelated leaf body edit | 55.761 | 56.046 |
+
+Each arm uses three warmups and five measured iterations of eight invocations. The comparison retains every raw measured iteration. Strong within-arm warm-up drift exceeds the small differences. All 300 named generated sources match; twelve focused private cases pass, and three deliberate mechanism changes trigger their expected failures. These checks are investigation evidence, not retained CI assertions.
+
+All twelve benchmark children exit zero on .NET 10.0.13, and every private job drains. The second candidate controller exits one after workload completion because its guard mistakes BDN's filtered sample count for missing iterations; its complete raw measurements remain available. Frozen source, package, image, SDK, and runtime input checks pass, but the generated child-image byte closure is incomplete. No broad test suite, E2E, coverage, or CI speedup follows from this rejected experiment. The accompanying JSON preserves the raw-summary and receipt hashes.
