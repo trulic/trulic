@@ -550,8 +550,8 @@
     },
     "controls": "Exact method/full-eight-argument manifests match; a missing 756-row partition fails the census, restored partition passes.",
     "limits": [
-      "One baseline-first pair; reverse-order confirmation pending.",
-      "This measures the alias subset, not full E2E suite wall time.",
+      "One baseline-first pair measures the 4536 alias slice; a separate candidate-first confirmation measures the 28750 selected Intrinsic/CodeGen scope.",
+      "These selected scopes do not establish full E2E project wall time.",
       "An earlier cap-4 pair changed actual runtime from 10.0.12 to 10.0.13 and establishes no code speedup."
     ],
     "local_artifacts": "artifacts/perf-goal-20261013/tests/artifacts/test-helper-results/partition-cap2-summary.json",
@@ -571,6 +571,67 @@
         "passed": 38,
         "exit_code": 0
       }
+    },
+    "full_selected_scope_confirmation": {
+      "status": "Exact full selected-scope validation passed",
+      "population": 28750,
+      "order": [
+        "candidate",
+        "baseline"
+      ],
+      "os_build": "26300.9711",
+      "actual_test_adapter": "v2.8.2+699d445a1a",
+      "actual_testhost_architecture": "64",
+      "actual_testhost_runtime": ".NET 10.0.13",
+      "baseline": {
+        "wall_seconds": 690.0810552000003,
+        "cpu_seconds": 604.46875,
+        "peak_process_rss_bytes": 618459136,
+        "sampled_peak_tree_rss_bytes": 809852928,
+        "outcomes": {
+          "Passed": 28750
+        },
+        "selected_phase_counts": {
+          "alias": 4536,
+          "other_intrinsic": 24123,
+          "codegen": 91
+        }
+      },
+      "candidate": {
+        "wall_seconds": 382.95474110000214,
+        "cpu_seconds": 567.875,
+        "peak_process_rss_bytes": 482287616,
+        "sampled_peak_tree_rss_bytes": 742825984,
+        "outcomes": {
+          "Passed": 28750
+        },
+        "partition_counts": {
+          "ImportedBody": 756,
+          "ImportedGenericResultField": 756,
+          "ImportedResultField": 756,
+          "LocalBody": 756,
+          "LocalGenericResultField": 756,
+          "LocalResultField": 756
+        },
+        "selected_phase_counts": {
+          "alias": 4536,
+          "other_intrinsic": 24123,
+          "codegen": 91
+        }
+      },
+      "wall_reduction_percent": 44.50583185637321,
+      "cpu_reduction_percent": 6.053869616915675,
+      "peak_process_rss_reduction_percent": 22.017868614685643,
+      "sampled_tree_rss_reduction_percent": 8.276434113231979,
+      "manifest": "Exact sorted complete identities equal independent expected-tests.json in both arms; six partitions756 each",
+      "frozen_inputs": "Every frozen arm file/settings/manifest SHA256 unchanged before and after each arm",
+      "limits": [
+        "One candidate-first pair over 28750 selected Intrinsic/CodeGen rows.",
+        "Earlier baseline-first 4536 slice supports the mechanism but has a different scope.",
+        "Phase windows overlap; they are not separate additive wall times.",
+        "Timing is one-off evidence, not a CI performance assertion."
+      ],
+      "local_artifact": "artifacts/perf-goal-20261013/tests/artifacts/test-helper-results/partition-cap2-full-reverse-summary.json"
     }
   },
   "alias_source_census": {
