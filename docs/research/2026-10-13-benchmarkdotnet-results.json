@@ -4739,5 +4739,333 @@
       "Six weakened guards fail with their intended reasons, then the restored sources pass.",
       "Smoke exercises each method once; it sets no latency threshold."
     ]
+  },
+  "alias_e2e_reference_template_2026_10_14": {
+    "decision": "Reject as a retained performance win: second pair regresses wall and CPU; keep isolated spike evidence.",
+    "scope": "4536 unchanged alias rows, six partitions of756, cap2; fresh Trulic pipeline, Emit and collectible load per row.",
+    "runs": [
+      {
+        "sample": "baseline:abba1",
+        "status": "Passed",
+        "rows": 4536,
+        "partitions": {
+          "LocalBody": 756,
+          "ImportedBody": 756,
+          "ImportedGenericResultField": 756,
+          "ImportedResultField": 756,
+          "LocalResultField": 756,
+          "LocalGenericResultField": 756
+        },
+        "wall_seconds": 216.11999800000194,
+        "cpu_seconds": 318.59375,
+        "peak_process_rss_bytes": 709185536,
+        "sampled_peak_tree_rss_bytes": 854433792,
+        "observed_processes": 4,
+        "job_total_processes": 4,
+        "cleanup_processes": 0
+      },
+      {
+        "sample": "candidate:abba2",
+        "status": "Passed",
+        "rows": 4536,
+        "partitions": {
+          "LocalBody": 756,
+          "ImportedResultField": 756,
+          "ImportedGenericResultField": 756,
+          "ImportedBody": 756,
+          "LocalGenericResultField": 756,
+          "LocalResultField": 756
+        },
+        "wall_seconds": 184.10535400000663,
+        "cpu_seconds": 274.09375,
+        "peak_process_rss_bytes": 692039680,
+        "sampled_peak_tree_rss_bytes": 834125824,
+        "observed_processes": 4,
+        "job_total_processes": 4,
+        "cleanup_processes": 0
+      },
+      {
+        "sample": "candidate:abba3",
+        "status": "Passed",
+        "rows": 4536,
+        "partitions": {
+          "LocalResultField": 756,
+          "ImportedGenericResultField": 756,
+          "ImportedResultField": 756,
+          "ImportedBody": 756,
+          "LocalBody": 756,
+          "LocalGenericResultField": 756
+        },
+        "wall_seconds": 196.10484700000234,
+        "cpu_seconds": 293.703125,
+        "peak_process_rss_bytes": 691085312,
+        "sampled_peak_tree_rss_bytes": 829390848,
+        "observed_processes": 4,
+        "job_total_processes": 4,
+        "cleanup_processes": 0
+      },
+      {
+        "sample": "baseline:abba4",
+        "status": "Passed",
+        "rows": 4536,
+        "partitions": {
+          "ImportedBody": 756,
+          "LocalGenericResultField": 756,
+          "ImportedGenericResultField": 756,
+          "LocalResultField": 756,
+          "ImportedResultField": 756,
+          "LocalBody": 756
+        },
+        "wall_seconds": 192.11936360000254,
+        "cpu_seconds": 285.4375,
+        "peak_process_rss_bytes": 693964800,
+        "sampled_peak_tree_rss_bytes": 829153280,
+        "observed_processes": 4,
+        "job_total_processes": 4,
+        "cleanup_processes": 0
+      }
+    ],
+    "mean_wall_speedup": 1.0737201698593954,
+    "mean_cpu_speedup": 1.0638157351605713,
+    "paired_wall_speedups": [
+      1.173893063424946,
+      0.9796767725990998
+    ],
+    "paired_cpu_speedups": [
+      1.1623532094402007,
+      0.9718572112571155
+    ],
+    "controls": {
+      "green": 6,
+      "semantic_poison_failed": 1,
+      "owner_guards_passed": 14
+    },
+    "source_files": 2467,
+    "output_files_per_arm": 197,
+    "pinned_inputs": 6821,
+    "source_difference_between_arms": [
+      "src/Trulic.Compiler.Tests.E2E/AliasCompilationTemplate.cs"
+    ],
+    "image_difference_between_arms": [
+      "Trulic.Compiler.Tests.E2E.dll",
+      "Trulic.Compiler.Tests.E2E.pdb"
+    ],
+    "runtime_target": "net10.0",
+    "pinned_runtime_path": "C:\\Program Files\\dotnet\\shared\\Microsoft.NETCore.App\\10.0.13",
+    "runtime_limitation": "Selected installed runtime10.0.13 is pinned; per-child loaded CoreLib/module path was not separately traced. No timing win is retained.",
+    "wrapper_sha256": "225aaa1e732007fc31eabdc8abc23fa0d494af85aa5513ce4147ccf592bc2e66",
+    "hashes": {
+      "src\\Trulic.Compiler.Tests.E2E\\AliasCompilationTemplate.cs": "3712ecdbd1ab0ed271da31f05aa85f10c138a87f3cd9f295b2b7d09c13d25f5d",
+      "src\\Trulic.Compiler.Tests.E2E\\IntrinsicReceiverGridTests.cs": "30089314b4eef1fd2d591c43148b6267de6660f39bb716ce3a57a33a84bbd866",
+      "src\\Trulic.Compiler.Tests.E2E\\IntrinsicReceiverGridTests.CompilationTemplate.cs": "930a7434ac10b50ad23098d5e973176081f510dc1c368930ab365bbc9f48804d",
+      "artifacts\\reference-template-freeze\\v1\\complete-inputs.json": "b5951986191237099a612cb9fe0df09867a300884a0f55ed33a9d34aecdc07ae",
+      "artifacts\\reference-template-freeze\\v1\\freeze.json": "88d7d0ba22760020c392347bff7aa60e7fa6f9dd8d5276e58ec3881dd449b982",
+      "artifacts\\reference-template-freeze\\v1\\timing-plan.json": "a0a15b1dbb9e5121f163b5d8d82de471b4d3d7a814bafb915d2e193fc8d07caa"
+    },
+    "evidence_directory": "artifacts\\perf-goal-20261013\\reference-template-next\\artifacts\\reference-template-freeze\\v1",
+    "summary_sha256": "c3d53da2b461c6b5c446f1c549aad524913af328880d8edfef1448d8fff26a48",
+    "receipts": [
+      {
+        "receipt": "artifacts\\perf-goal-20261013\\reference-template-next\\artifacts\\reference-template-freeze\\v1\\runs\\reference-template-v1-baseline-abba1-measurement.json",
+        "receipt_sha256": "27349781ddf4fe377bcd85d343e07e956b5f881d65c71bf58df8a88e60e4b7bd",
+        "log_sha256": "763cac19071e616970c3faf098952e851798ddaefccc367eee6d2e3ce9cd5b47",
+        "trx_sha256": "78e51f748d31ea849c8cb11e9291ad92d827b240320b04d1986130c37b49af32",
+        "root_independent_population_check": "Passed"
+      },
+      {
+        "receipt": "artifacts\\perf-goal-20261013\\reference-template-next\\artifacts\\reference-template-freeze\\v1\\runs\\reference-template-v1-candidate-abba2-measurement.json",
+        "receipt_sha256": "83be652654f464af38e77146b3e9fff44a4be8f8ed23a00db93133fd2dc662c4",
+        "log_sha256": "abde5b7c853eca8ddaef51d584aa5178a168a3fdcf1df85105457f00eeaf7b2f",
+        "trx_sha256": "0ed8b4b033f2f4c7daea07183e2f2f01c2d145eb7c9c41b1160d2e1be13a6cd3",
+        "root_independent_population_check": "Passed"
+      },
+      {
+        "receipt": "artifacts\\perf-goal-20261013\\reference-template-next\\artifacts\\reference-template-freeze\\v1\\runs\\reference-template-v1-candidate-abba3-measurement.json",
+        "receipt_sha256": "7302634d5cf5cd3f0d01dde4b67c4af6374da00a6fe811a877113e648d95bbc7",
+        "log_sha256": "0d637e3f7a2718dc2a96b04430a2696c9add361f2e3b0ced4e2e9975f9212446",
+        "trx_sha256": "4d873cbecf18ed7b5ca72738ca56a9f21d12d0313a8108cc503068badb6fabad",
+        "root_independent_population_check": "Passed"
+      },
+      {
+        "receipt": "artifacts\\perf-goal-20261013\\reference-template-next\\artifacts\\reference-template-freeze\\v1\\runs\\reference-template-v1-baseline-abba4-measurement.json",
+        "receipt_sha256": "88f5d179ef098b2d82e82d6158025f243a78f343266595f65b35c1217af0a580",
+        "log_sha256": "14417358399dd613de2153e494fcf3595865b4ebd4f14364ee34a2bc3f376915",
+        "trx_sha256": "827cf1a97561b0dd156892cfada19f6061247d228382ddfee00b59323343cf79",
+        "root_independent_population_check": "Passed"
+      }
+    ],
+    "retained": false
+  },
+  "coverage_probe_strategy_2026_10_14": {
+    "status": "CompletedExploratoryRejected",
+    "head": "5e13eb006c78a25cb885d80584cb7c1742ea6810",
+    "rows_per_run": 124,
+    "total_abba_rows": 496,
+    "runs": [
+      {
+        "name": "coverage-probe-default-abba-a1-v1",
+        "wall_seconds": 14.058351700005005,
+        "cpu_seconds": 22.296875,
+        "sampled_peak_tree_rss_bytes": 1024815104,
+        "spec_sha256": "11254a3e7dd6c9aab43f06ac7b4c365569167cbc7bdbaf78dfe7d19f7cc242d0",
+        "rows": 124
+      },
+      {
+        "name": "coverage-probe-direct-abba-b1-v1",
+        "wall_seconds": 14.068610900001659,
+        "cpu_seconds": 23.234375,
+        "sampled_peak_tree_rss_bytes": 1041620992,
+        "spec_sha256": "11254a3e7dd6c9aab43f06ac7b4c365569167cbc7bdbaf78dfe7d19f7cc242d0",
+        "rows": 124
+      },
+      {
+        "name": "coverage-probe-direct-abba-b2-v1",
+        "wall_seconds": 14.055907400004799,
+        "cpu_seconds": 22.28125,
+        "sampled_peak_tree_rss_bytes": 1019580416,
+        "spec_sha256": "11254a3e7dd6c9aab43f06ac7b4c365569167cbc7bdbaf78dfe7d19f7cc242d0",
+        "rows": 124
+      },
+      {
+        "name": "coverage-probe-default-abba-a2-v1",
+        "wall_seconds": 14.052711699994688,
+        "cpu_seconds": 22.125,
+        "sampled_peak_tree_rss_bytes": 1019408384,
+        "spec_sha256": "11254a3e7dd6c9aab43f06ac7b4c365569167cbc7bdbaf78dfe7d19f7cc242d0",
+        "rows": 124
+      }
+    ],
+    "candidate_same_setting_control": {
+      "status": "Different",
+      "differences": [
+        "condition_fractions",
+        "branch_results",
+        "summaries"
+      ],
+      "left_sha256": "8946032b43722c0484a3974c1cd2a041be4e1d85eb641818e001b3c3b61724ad",
+      "right_sha256": "59acdefae7cf3a10ba986f15ac88f977ef6616d9a49c6d43784420d8822d0d13",
+      "records": 316008,
+      "distinct_identities": 316008,
+      "covered_line_records": 61781,
+      "covered_condition_records": 20192,
+      "uncovered_line_records": 139613,
+      "uncovered_condition_records": 29118,
+      "raw_hits_equal": true,
+      "raw_hit_difference_policy": "Presence must match; differing positive hit counts remain in retained XML."
+    },
+    "default_same_setting_differs": false,
+    "default_mean_wall_seconds": 14.055531699999847,
+    "direct_mean_wall_seconds": 14.062259150003229,
+    "wall_reduction_percent": -0.04786336189175344,
+    "default_mean_cpu_seconds": 22.2109375,
+    "direct_mean_cpu_seconds": 22.7578125,
+    "cpu_reduction_percent": -2.4621878297572897,
+    "limitations": [
+      "Exploratory: dotnet host, hostfxr, SDK and shared runtime files were not frozen.",
+      "Short runs use a two-second wrapper polling interval; timing precision is limited.",
+      "Only two complete classes were exercised; no full E2E, merged gate, or Linux preservation claim.",
+      "Pilot timings are excluded. No workflow or production change is retained."
+    ],
+    "comparisons": [
+      {
+        "left": "coverage-probe-default-abba-a1-v1",
+        "right": "coverage-probe-direct-abba-b1-v1",
+        "status": "Different",
+        "differences": [
+          "condition_fractions",
+          "branch_results",
+          "summaries"
+        ],
+        "delta_counts": {
+          "condition_fractions": {
+            "removed": 4,
+            "added": 4
+          },
+          "branch_results": {
+            "removed": 4,
+            "added": 4
+          },
+          "summaries": {
+            "removed": 4,
+            "added": 4
+          }
+        },
+        "raw_hits_equal": true
+      },
+      {
+        "left": "coverage-probe-default-abba-a1-v1",
+        "right": "coverage-probe-direct-abba-b2-v1",
+        "status": "Equal",
+        "differences": [],
+        "delta_counts": {},
+        "raw_hits_equal": true
+      },
+      {
+        "left": "coverage-probe-default-abba-a1-v1",
+        "right": "coverage-probe-default-abba-a2-v1",
+        "status": "Equal",
+        "differences": [],
+        "delta_counts": {},
+        "raw_hits_equal": true
+      }
+    ],
+    "retained": false,
+    "collector": "dotnet-coverage 18.7.0.0 win-x64 (.NET 8.0.32)",
+    "setting": "UseVerifiableInstrumentation=False; all population filters unchanged",
+    "full_summary": "artifacts\\perf-goal-20261013\\coverage-probe-strategy\\results\\abba-summary-v1.json",
+    "summary_sha256": "1f427b9a3c75b867412879616d2c3a5c5a8137e95f41d68e449a32ee4fcbf5b5",
+    "receipts": [
+      {
+        "receipt": "artifacts\\perf-goal-20261013\\coverage-probe-strategy\\results\\coverage-probe-default-abba-a1-v1-measurement.json",
+        "receipt_sha256": "7f3a2175813b124df06dc8afa1fba3c4de0c5a872a7b19c41e14311b27cb87c2",
+        "log_sha256": "af6eccec40f0f153cc3ad258b9850155af86a96b06d22ce5a788555651ef155d",
+        "trx_sha256": "7a4a4a0d34a66f8bb6edc13093042c8a01a553dcfbdecf087e0566ee45d41b72",
+        "root_independent_population_check": "Passed"
+      },
+      {
+        "receipt": "artifacts\\perf-goal-20261013\\coverage-probe-strategy\\results\\coverage-probe-direct-abba-b1-v1-measurement.json",
+        "receipt_sha256": "67ccbadec4f286c0907cee44adef91a09eaa3b03b5bf710f09b2ca61a5d14cf7",
+        "log_sha256": "763ddcf522c824e7d3d3edac5e74525daca822d59c2be69b5b23145d12effe6f",
+        "trx_sha256": "c565fa1f9cd1e52fe6f3e73fe1776669d8db926ca58bd054a7e3bc7ee5df1d8d",
+        "root_independent_population_check": "Passed"
+      },
+      {
+        "receipt": "artifacts\\perf-goal-20261013\\coverage-probe-strategy\\results\\coverage-probe-direct-abba-b2-v1-measurement.json",
+        "receipt_sha256": "395fcd6a56e5535ab3c44a04ee0c677e25c3c4074d8f0874ca59b30fa7fc6fe1",
+        "log_sha256": "f6a666e25a5f7d6a3329d88120e8c712807a7c6ddbb3bbd5636fe93a8eb51f74",
+        "trx_sha256": "9bb9f40b7975b6ea756d5681065e7be61ab919b7575d142d5592dbd166de5f4e",
+        "root_independent_population_check": "Passed"
+      },
+      {
+        "receipt": "artifacts\\perf-goal-20261013\\coverage-probe-strategy\\results\\coverage-probe-default-abba-a2-v1-measurement.json",
+        "receipt_sha256": "316adbd3728c0845175cf7c0af9e3c800bfc375d1311d6f22ae9520b61dface8",
+        "log_sha256": "a9f46b137817fa26a2dc92dc9abb2aa61effa1bc0e5add5d380a7aa6dbebd642",
+        "trx_sha256": "3ffd9600f053bc73de0b53956b5483431b94f43d606ea9daa40b7236d590e212",
+        "root_independent_population_check": "Passed"
+      }
+    ],
+    "comparator_controls": {
+      "total": 21,
+      "negative": 18,
+      "permitted_changes": 3
+    },
+    "primary_source": "https://github.com/microsoft/codecoverage/blob/main/docs/instrumentation.md#verifiable-instrumentation-probes",
+    "drift_source_locations": [
+      {
+        "file": "src/Trulic.Compiler/Analysis/VariantConstructionAnalyzer.cs",
+        "line": 453,
+        "owner": "AssertionRoots",
+        "default_and_repeat": "2/2",
+        "candidate_b1": "1/2"
+      },
+      {
+        "file": "src/Trulic.Compiler/Analysis/VariantConstructionAnalyzer.cs",
+        "line": 426,
+        "owner": "FunctionRoots",
+        "default_and_repeat": "5/6",
+        "candidate_b1": "6/6"
+      }
+    ],
+    "drift_cause_status": "Unproved. Source method-group conversion and lambda caching offer a first-use-order hypothesis; no IL or individual branch observation establishes it."
   }
 }
