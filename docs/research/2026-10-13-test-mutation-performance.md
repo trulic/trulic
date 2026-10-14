@@ -2,9 +2,9 @@
 
 Date: 2026-10-13. Base: `34b41a82b4f6e3012274482aae6d2886a9302a6a`. Branch: `spike/test-mutation-performance`.
 
-The largest measured gain is early exclusion of non-target mutation injection: a bounded Stryker sample falls from 223.36 seconds to 58.29 seconds in the same checkout, about 3.83x. Its initial-test and mutation-compilation phase falls from 178 to 19 seconds. All 40 target mutant identities and outcomes match.
+The final local Stryker candidate reduces mean command time from 596.69 to 235.54 seconds (2.53x) across two opposite-order pairs. It selects 40 mutants and uses all 10,745 independently discovered compiler-unit test IDs. Complete mutant outcomes and coverage match. The earlier 63-test prototype below measures a narrower scope.
 
-This establishes a useful optimization for focused mutation runs, not an order-of-magnitude improvement for the complete compiler sweep. The early-filter prototype remains in an isolated local worktree. The branch retains a tested source-index cache for E2E tests; that cache does not accelerate the compiler unit-test mutation job directly.
+This establishes an improvement for focused mutation runs. It does not establish an order-of-magnitude improvement for the complete compiler sweep. The Stryker changes remain in isolated local branches. The Trulic branch retains the source-index cache and alias partitions described below.
 
 ## Method
 
@@ -32,7 +32,19 @@ Phase boundaries come from second-resolution logs and exclude fractional startup
 
 Every run exits zero and reports exactly 29 killed, one survived, eight compile errors, and two ignored target mutants. Thirty mutants execute. Static flags match for all 40 identities, including 31 static mutants. Within the worktree, all 63 complete test records and every mutant's coverage ID multiset also match, including distinct theory cases with shared names. No mutation score, target population, or test count is traded for the gain.
 
-The local [prototype instructions](../../artifacts/performance-spike-20261013/stryker/README.md) preserve the hash-checked apply/restore transformation, configurations, capped runner, and report comparisons. They are one-off investigation artifacts, not a supported repository command. A durable implementation belongs at Stryker's early mutation decision: retain all compilation inputs and static coverage instrumentation while excluding non-target mutant injection. A complete sweep selects those files, so this particular saving cannot be assumed for it.
+The local [prototype instructions](../../artifacts/performance-spike-20261013/stryker/README.md) preserve the original directive experiment. The final source implementation makes the selection at Stryker's mutation decision, retaining all compilation inputs and static coverage instrumentation. A complete sweep selects those files, so the saving from early exclusion cannot be assumed for it.
+
+The final candidate also materializes executed test IDs once per result and corrects identifier-set algebra. Its frozen source is `0ab06d11756464236f82346a993ecd3c4c19fd90`. Two matched pairs use baseline/candidate/candidate/baseline order, the same target checkout, .NET 10.0.13, and Windows 26300.9711. All 3,484 frozen input hashes remain unchanged.
+
+| Command seconds | Baseline | Candidate |
+| --- | ---: | ---: |
+| Baseline-first pair | 627.984 | 251.661 |
+| Candidate-first pair | 565.389 | 219.410 |
+| Mean | 596.686 | 235.536 |
+
+Mean wall time falls 60.53%, sampled CPU 42.06%, peak process RSS 48.04%, and sampled tree RSS 28.88%. Each report retains 194 source files, 40 mutant identities, 31 static mutants, 522 coverage edges, and outcomes of 29 killed, one survived, eight compile errors, and two ignored. Complete test metadata matches the independent 10,745-ID census. Parallel fail-fast can change which tests report a kill; every reported killing ID remains valid.
+
+The [local validation summary](../../artifacts/perf-goal-20261013/root-validation/full-unit-final-summary.json) links the raw measurements and comparisons. This is a combined-change result on one target file. Process sampling can miss short-lived children. A preceding wrapper failure lost its measurements and is excluded. The JSON records these one-off measurements; CI does not assert their timings.
 
 ## Source indexing
 
@@ -99,7 +111,7 @@ Use `FullyQualifiedName~AnAliasIntrinsic_RunsLikeItsBase` for the partitioned al
 
 ## Further opportunities
 
-1. Turn early filtering into a bounded experiment across several compiler regions, especially static initializers and existing directives. Then consider an upstream Stryker change. The current result covers one target file and a selected test subset.
+1. Extend early filtering checks to several compiler regions, especially existing directives. The final result covers one target file and the full compiler-unit test inventory.
 2. Investigate compiler unit-test coverage concentration. The saved September 18 Stryker report, at source `5701355a27d3618099af0bfed8e0db34489bbaa2`, links 39.5% of coverage edges to the 694-row extern-taint claimant grid. Its rows call full semantic analysis and then taint analysis. Preserve its axes and refusal checks when separating focused owner tests from pipeline checks; removing rows would change coverage.
 3. Profile native Trulic mutation compilation before adding concurrency. `MutationRunner` analyzes each variant and its execution stage compiles emitted source again. Incremental compilation or compiling variant dispatch once could avoid repeated work; batching alone is not evidence that either works.
 4. Reuse parsed reader member maps and extracted citation facts. `WorkflowReaderSurface.BodyOf` rebuilds its member map for every call. Citation checks also repeatedly scan and parse source. Cache facts by content while preserving corpus enumeration and the existing untracked-document and citation-limit counterexamples. These are separate from the retained source index and remain unmeasured proposals.

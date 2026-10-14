@@ -700,5 +700,121 @@
     },
     "performance_measurement_valid": false,
     "limitation": "Untimed shared correctness window; equality/duplication census only."
+  },
+  "stryker_final_full_unit_inventory": {
+    "date": "2026-10-14",
+    "candidate_source": "0ab06d11756464236f82346a993ecd3c4c19fd90",
+    "candidate_cli_sha256": "69837f7f2d121ce1a0ed63137fd71c58b29f5683724093d1f61501ad039775e5",
+    "target_source": "f1e793497ab8459f1921c36dd77d09f02940232b",
+    "target": "Analysis/HostInstantFormats.cs",
+    "scope": "HostInstantFormats.cs: 40 mutants, full 10,745 independently discovered compiler-unit test IDs; combined early selection, result materialization and identifier-algebra fixes",
+    "order": [
+      "baseline",
+      "candidate",
+      "candidate",
+      "baseline"
+    ],
+    "metrics": {
+      "wall_seconds": {
+        "baseline_samples": [
+          627.9840428999996,
+          565.3888537999992
+        ],
+        "candidate_samples": [
+          251.6609621000025,
+          219.41033740000057
+        ],
+        "baseline_mean": 596.6864483499994,
+        "candidate_mean": 235.53564975000154,
+        "speedup": 2.533316926687424,
+        "reduction_percent": 60.52606014409716,
+        "paired_speedups": [
+          2.4953573953613737,
+          2.576856042882133
+        ]
+      },
+      "cpu_seconds": {
+        "baseline_samples": [
+          1324.265625,
+          1120.609375
+        ],
+        "candidate_samples": [
+          854.875,
+          561.578125
+        ],
+        "baseline_mean": 1222.4375,
+        "candidate_mean": 708.2265625,
+        "speedup": 1.7260542949488709,
+        "reduction_percent": 42.06439490771512,
+        "paired_speedups": [
+          1.5490751571867232,
+          1.9954647895161515
+        ]
+      },
+      "peak_process_rss_bytes": {
+        "baseline_samples": [
+          2109992960,
+          2132729856
+        ],
+        "candidate_samples": [
+          1184985088,
+          1019686912
+        ],
+        "baseline_mean": 2121361408,
+        "candidate_mean": 1102336000,
+        "speedup": 1.9244235949837436,
+        "reduction_percent": 48.03638852658906,
+        "paired_speedups": [
+          1.7806071834719999,
+          2.091553623863714
+        ]
+      },
+      "sampled_peak_tree_rss_bytes": {
+        "baseline_samples": [
+          4068245504,
+          3430281216
+        ],
+        "candidate_samples": [
+          3024723968,
+          2308513792
+        ],
+        "baseline_mean": 3749263360,
+        "candidate_mean": 2666618880,
+        "speedup": 1.4059989555012826,
+        "reduction_percent": 28.876191828786336,
+        "paired_speedups": [
+          1.3449972781119577,
+          1.4859262387287484
+        ]
+      }
+    },
+    "correctness": {
+      "source_files": 194,
+      "test_ids": 10745,
+      "mutants": 40,
+      "static_mutants": 31,
+      "coverage_edges": 522,
+      "outcomes": {
+        "Killed": 29,
+        "Survived": 1,
+        "CompileError": 8,
+        "Ignored": 2
+      }
+    },
+    "actual_runtime": "10.0.13",
+    "os_build": "26300.9711",
+    "frozen_input_count": 3484,
+    "all_exit_codes": 0,
+    "all_report_comparisons_equal": true,
+    "local_summary": "artifacts/perf-goal-20261013/root-validation/full-unit-final-summary.json",
+    "limitations": [
+      "Two matched pairs on one target file, not a complete compiler mutation sweep.",
+      "Combined-arm result does not attribute the gain to individual changes.",
+      "Killing-test IDs can differ with parallel scheduling; outcomes and coverage must match.",
+      "Process-tree CPU and memory are sampled every two seconds; short-lived child processes may be missed.",
+      "Wall time includes up to two seconds of process-exit sampling delay.",
+      "IDE and operating-system background work remain outside the agent timing lease."
+    ],
+    "excluded_attempt": "stryker-full-unit-final-ab-1: console decoding failed before metric persistence; no timing used"
   }
 }
