@@ -6626,5 +6626,140 @@
       "sha256": "920eefe3abe29c03aae5633fb76fec18c1ed421522c193c3b8886b77aac7f436"
     },
     "independent_check": "Recomputed all 60 raw samples and means from reports, checked all child exits and runtime headers, receipt/log/report hashes, drained jobs, and identical full output captures"
+  },
+  "semantic_scaling_benchmarks_2026_10_14": {
+    "disposition": "Retain four benchmark cases; initial baseline only, no optimization speedup claim.",
+    "source": {
+      "path": "src/Trulic.Benchmarks/SemanticScalingBenchmarks.cs",
+      "sha256": "fc9737cf69ae3c049b1f9542a356b494007dbe6c3c80438655aaf14dee31bace"
+    },
+    "source_base": "b71331ce",
+    "scope": "SemanticAnalyzer.Analyze on parsed independent modules, zero imports, two Integer functions and four verify rows per module. Setup and its compile/execute checks are excluded.",
+    "cases": [
+      {
+        "method": "Analyze_1Module",
+        "module_count": 1,
+        "mean_ms": 1.0791666666666668,
+        "actual_ms": [
+          1.3095,
+          0.9058,
+          1.0234
+        ],
+        "result_ms": [
+          1.3091,
+          0.9054,
+          1.023
+        ],
+        "allocated_bytes_per_operation": 1522176
+      },
+      {
+        "method": "Analyze_10Modules",
+        "module_count": 10,
+        "mean_ms": 8.791166666666665,
+        "actual_ms": [
+          10.1761,
+          8.8507,
+          7.3482
+        ],
+        "result_ms": [
+          10.1756,
+          8.8502,
+          7.3477
+        ],
+        "allocated_bytes_per_operation": 15561928
+      },
+      {
+        "method": "Analyze_50Modules",
+        "module_count": 50,
+        "mean_ms": 42.953583333333334,
+        "actual_ms": [
+          45.7852,
+          45.7699,
+          37.307
+        ],
+        "result_ms": [
+          45.78475,
+          45.76945,
+          37.30655
+        ],
+        "allocated_bytes_per_operation": 86797160
+      },
+      {
+        "method": "Analyze_200Modules",
+        "module_count": 200,
+        "mean_ms": 245.19376666666665,
+        "actual_ms": [
+          247.8456,
+          249.6006,
+          238.1366
+        ],
+        "result_ms": [
+          247.8451,
+          249.6001,
+          238.1361
+        ],
+        "allocated_bytes_per_operation": 491859288
+      }
+    ],
+    "configuration": {
+      "launches": 1,
+      "warmups": 1,
+      "measured_iterations": 3,
+      "invocations_per_iteration": 1,
+      "timeout_seconds": 900,
+      "runtime": ".NET 10.0.13",
+      "sdk": "10.0.400",
+      "os_build": "26300.9711",
+      "frozen_input_count": 6887
+    },
+    "wall_seconds": 70.10371309999027,
+    "cpu_seconds": 238.578125,
+    "checks": {
+      "source_and_ast_population_guards": true,
+      "executed_verify_rows_in_setup": 1044,
+      "invalid_semantic_tail_red_exit": 1,
+      "restored_green_exit": 0,
+      "main_build_warnings": 0,
+      "main_build_errors": 0,
+      "main_smoke_classes": 36,
+      "main_smoke_methods": 176,
+      "main_smoke_seconds": 46.06696229999943
+    },
+    "receipts": {
+      "timing": {
+        "path": "artifacts/perf-goal-20261013/semantic-scaling-next/artifacts/semantic-scaling-validation/results/semantic-scaling-bdn-initial-1-measurement.json",
+        "sha256": "fcac233601d46023b3cfdc3cb890f60234e544541b5b52ccb73e64c046865216"
+      },
+      "report": {
+        "path": "artifacts/perf-goal-20261013/semantic-scaling-next/artifacts/semantic-scaling-validation/timing-initial/results/Trulic.Benchmarks.SemanticScalingBenchmarks-report-full-compressed.json",
+        "sha256": "48d0e48b70b55c9f9d976336535d43fceeb87bb74575e6300ef74f7a61e641d4"
+      },
+      "restored_green": {
+        "path": "artifacts/perf-goal-20261013/semantic-scaling-next/artifacts/semantic-scaling-validation/results/semantic-scaling-setup-green-restored-1-measurement.json",
+        "sha256": "c4601a4e291e2f75a6cc89ab5a360c0dc466eb6d25af99b10d7832ce8bb42c9d"
+      },
+      "semantic_tail_red": {
+        "path": "artifacts/perf-goal-20261013/semantic-scaling-next/artifacts/semantic-scaling-validation/results/semantic-scaling-setup-semantic-tail-red-2-measurement.json",
+        "sha256": "9d80ae967653443ac42025d6a32791853af56e7e56ce0af3fb9ccb04e68cbc78"
+      },
+      "main_build": {
+        "path": "artifacts/perf-goal-20261013/semantic-scaling-next/artifacts/semantic-scaling-validation/main-results/semantic-scaling-main-build-initial-1-measurement.json",
+        "sha256": "c544a1350191bffd0e474390f595288490934f3eda555eee5cb6d90a0e63ed44"
+      },
+      "main_smoke": {
+        "path": "artifacts/perf-goal-20261013/semantic-scaling-next/artifacts/semantic-scaling-validation/main-results/semantic-scaling-main-smoke-initial-1-measurement.json",
+        "sha256": "cd451d551114e0067cab73e0db85066738f7ee6ac4f2f244e6a4c55c3619b445"
+      }
+    },
+    "excluded_attempts": [
+      "Fresh-worktree build lacked the pinned local Z3 feed; a hash-verified existing package restored it.",
+      "First semantic-tail RED used a stale output DLL after a preserved source timestamp; it is not evidence of a working guard. The second rebuilt RED fails, and restored GREEN passes."
+    ],
+    "limitations": [
+      "One warmup and three iterations show substantial drift; these are exploratory initial baselines, not a stable before/after comparison.",
+      "Independent modules do not represent import-graph scaling.",
+      "Parsing, emission, Roslyn compilation, row execution and startup are outside the benchmark body.",
+      "No full E2E, coverage, native mutation, ordinary build or Linux CI speedup follows."
+    ]
   }
 }

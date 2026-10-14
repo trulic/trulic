@@ -137,7 +137,7 @@ All six cases finish in 106.169 seconds under a 15-minute limit. Each has one la
 
 The six deliberately weakened guard checks fail for missing generated output, unchanged upstream and independent edits, missing phase input, failed compilation, and missing verification manifests. Restored sources pass setup and smoke. After integration, all 10,907 compiler unit cases and 130 parity cases pass with exact identities matching their prior validated populations; the Release build has zero warnings or errors; all 165 benchmark methods in 32 classes and both citation gates pass.
 
-Project-size scaling and the complete E2E suite with the CI coverage collector remain measurement gaps. The native policy benchmarks below extend the earlier small mutation fixture to real dogfooded corpora at explicit worker counts. None of these measurements represents ordinary MSBuild or GitHub job wall time.
+The complete E2E suite with the CI coverage collector remains a measurement gap. The independent-module scaling benchmarks below add a project-size baseline. The native policy benchmarks below extend the earlier small mutation fixture to real dogfooded corpora at explicit worker counts. None of these measurements represents ordinary MSBuild or GitHub job wall time.
 
 ## October 14: alias E2E reference-template experiment
 
@@ -197,3 +197,18 @@ Passing the emitter's pre-rewrite analysis into UFCS removes one duplicate full 
 Each arm uses three warmups and five measured iterations of eight invocations. The comparison retains every raw measured iteration. Strong within-arm warm-up drift exceeds the small differences. All 300 named generated sources match; twelve focused private cases pass, and three deliberate mechanism changes trigger their expected failures. These checks are investigation evidence, not retained CI assertions.
 
 All twelve benchmark children exit zero on .NET 10.0.13, and every private job drains. The second candidate controller exits one after workload completion because its guard mistakes BDN's filtered sample count for missing iterations; its complete raw measurements remain available. Frozen source, package, image, SDK, and runtime input checks pass, but the generated child-image byte closure is incomplete. No broad test suite, E2E, coverage, or CI speedup follows from this rejected experiment. The accompanying JSON preserves the raw-summary and receipt hashes.
+
+## October 14: semantic analysis across project sizes
+
+[SemanticScalingBenchmarks](../../src/Trulic.Benchmarks/SemanticScalingBenchmarks.cs) measures analysis of 1, 10, 50, and 200 independent modules. Each module has two Integer functions and four verification rows; every size has zero imports. Setup checks source and AST populations, compiles generated C#, executes all 1,044 rows across the four sizes, and checks an invalid final module. Parsing and those checks remain outside the timed method.
+
+| Modules | Mean analysis time (ms) | Allocated bytes per operation |
+| ---: | ---: | ---: |
+| 1 | 1.079 | 1,522,176 |
+| 10 | 8.791 | 15,561,928 |
+| 50 | 42.954 | 86,797,160 |
+| 200 | 245.194 | 491,859,288 |
+
+These initial Windows measurements use one warmup and three single-invocation iterations on .NET 10.0.13. All four children exit successfully in 70.104 seconds under a 15-minute limit; all 6,887 frozen source, image, SDK, and runtime inputs remain fixed. Short iterations and substantial warm-up drift limit timing precision. Allocation grows faster than the module population, which motivates the shared project-facts experiment; these measurements alone establish neither its cause nor a speedup.
+
+Deliberately omitting the final invalid module makes setup fail. Restored setup passes. The first attempted negative control used a stale DLL and is excluded. After integration, the Release build has zero warnings or errors, and smoke passes all 176 methods in 36 classes. The permanent setup guards run in CI smoke; timing is one-off evidence, not a CI performance threshold. The JSON retains exact samples, allocations, receipt hashes, and exclusions. Import graphs, full E2E with coverage, and Linux CI remain separate workloads.
