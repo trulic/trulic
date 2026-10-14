@@ -859,5 +859,95 @@
     "candidate_cli_sha256": "69837f7f2d121ce1a0ed63137fd71c58b29f5683724093d1f61501ad039775e5",
     "source_sha256": "eb4c2cae384be9bbfb29993815630836c1e01654c46ace88d2e666823fc6e238",
     "ci_assertion": false
+  },
+  "full_e2e_retained_harness_comparison": {
+    "source_commit": "30b2103c60acfd6ae6afbc608280a4f409564cd8",
+    "baseline": "Reconstructed current source index without cross-SourceOf reuse; intrinsic parent and six alias classes share one collection",
+    "candidate": "Retained source-index reuse and six independent alias class collections",
+    "scope": "Plain Windows Release, two xUnit workers, no coverage collector; not a GitHub Linux coverage run",
+    "discovered_ids": 70876,
+    "executed_cases_per_run": 70882,
+    "classes": 200,
+    "same_current_production_dependencies": true,
+    "syntax_and_member_caches_enabled": false,
+    "all_exact_identity_label_multiplicity_counter_checks_passed": true,
+    "all_frozen_input_and_population_guards_passed": true,
+    "frozen_input_count": 3559,
+    "input_manifest_sha256": "3d78d692ecef06dd437472db867d6a69ac29a7d58270f30efc9a4d203b76d0c7",
+    "population_manifest_sha256": "930bb35623a386bba05ead7e334323b407b0cd77adaab1b8287e06b665806fed",
+    "runtime": ".NET 10.0.13 / xUnit adapter v2.8.2+699d445a1a / VSTest 18.7.0",
+    "os_build": "26300.9711",
+    "worker_cap": 2,
+    "timeouts_seconds": {
+      "soft": 1740,
+      "owned_process": 1770,
+      "outer": 1800
+    },
+    "any_timeout": false,
+    "runs": [
+      {
+        "arm": "baseline",
+        "sample": "first",
+        "exit_code": 0,
+        "passed_cases": 70882,
+        "wall_seconds": 1314.104512900005,
+        "cpu_seconds": 1572.765625,
+        "peak_process_rss_bytes": 1573474304,
+        "sampled_peak_tree_rss_bytes": 2229878784
+      },
+      {
+        "arm": "candidate",
+        "sample": "first",
+        "exit_code": 0,
+        "passed_cases": 70882,
+        "wall_seconds": 806.4430554999999,
+        "cpu_seconds": 1385.59375,
+        "peak_process_rss_bytes": 1683693568,
+        "sampled_peak_tree_rss_bytes": 2443710464
+      },
+      {
+        "arm": "candidate",
+        "sample": "second",
+        "exit_code": 0,
+        "passed_cases": 70882,
+        "wall_seconds": 889.6603279999981,
+        "cpu_seconds": 1435.140625,
+        "peak_process_rss_bytes": 1664634880,
+        "sampled_peak_tree_rss_bytes": 2383212544
+      },
+      {
+        "arm": "baseline",
+        "sample": "second",
+        "exit_code": 0,
+        "passed_cases": 70882,
+        "wall_seconds": 930.6872220000005,
+        "cpu_seconds": 1546.953125,
+        "peak_process_rss_bytes": 1690488832,
+        "sampled_peak_tree_rss_bytes": 2479353856
+      }
+    ],
+    "mean_baseline_wall_seconds": 1122.3958674500027,
+    "mean_candidate_wall_seconds": 848.051691749999,
+    "wall_speedup": 1.323499355486079,
+    "mean_candidate_change_percent": {
+      "wallSeconds": -24.442728600141105,
+      "jobCpuSeconds": -9.583696446995427,
+      "peakProcessRssBytes": 2.5847507611066245,
+      "sampledPeakTreeRssBytes": 2.4991410914878998
+    },
+    "paired_wall_reduction_percent": [
+      38.63174141908109,
+      4.408236519229048
+    ],
+    "local_summary": "artifacts/perf-goal-20261013/full-e2e-v2/full-suite-abba-summary.json",
+    "limitations": [
+      "xUnit 2.9.3 randomizes collection GUID/order per fresh process; four runs bound observed variation only",
+      "Reconstructed mechanism baseline is not a historical binary baseline",
+      "Adapter timestamps are result events; per-test reported durations do not establish execution overlap",
+      "No coverage collector; this does not predict GitHub Linux coverage-job time.",
+      "Combined test-harness mechanisms, not every spike change or a historical binary comparison.",
+      "Two samples per arm; background machine work is outside the timing lease."
+    ],
+    "ci_assertion": false
   }
 }

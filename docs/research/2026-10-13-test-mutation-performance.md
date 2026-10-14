@@ -8,7 +8,7 @@ This establishes an improvement for focused mutation runs. It does not establish
 
 ## Method
 
-Windows, .NET SDK 10.0.400, Intel Core i9-13900H, 20 logical processors, 31.7 GiB RAM. E2E samples use Release builds and fresh test processes with `--no-build --no-restore`. Our timed jobs run sequentially. Existing IDE and background processes remain active; available memory fell to 1.30 GiB during one sample. Small wall-clock differences are inconclusive.
+Windows, .NET SDK 10.0.400, Intel Core i9-13900H, 20 logical processors, 31.7 GiB RAM. E2E samples use fresh processes and prebuilt Release assemblies; the full-suite comparison invokes VSTest directly. Our timed jobs run sequentially. Existing IDE and background processes remain active; available memory fell to 1.30 GiB during one sample. Small wall-clock differences are inconclusive.
 
 Every mutation process has a 1,800-second process-tree limit. No complete compiler mutation sweep is required for this spike. The local evidence directory is [artifacts/performance-spike-20261013](../../artifacts/performance-spike-20261013/). Raw TRX files, logs, commands, exit codes, and test population hashes are local artifacts; a [compact measurement record](2026-10-13-test-mutation-performance.json) accompanies this report.
 
@@ -111,12 +111,28 @@ An untimed full-row census finds 4,248 whole source/reference/options fingerprin
 
 Use `FullyQualifiedName~AnAliasIntrinsic_RunsLikeItsBase` for the partitioned alias rows. The JSON preserves the former class-qualified selector for the historical alias samples.
 
+## Full E2E comparison
+
+Four complete runs use baseline/candidate/candidate/baseline order, two xUnit workers, .NET 10.0.13, and Windows 26300.9711. Every run exits zero and passes all 70,882 cases from 70,876 independently discovered identities across 200 classes. Exact identities, serialized labels, multiplicities, and TRX counters match. All 3,559 frozen inputs and the supplemental file populations remain unchanged.
+
+The baseline reconstructs repeated source indexing and the single intrinsic collection on current source. The candidate retains source-index reuse and six independent alias collections. Both arms use the same current production dependencies. Syntax-tree and member-map caches are off. The harness changes preserve each case's original work and assertions.
+
+| Command seconds | Baseline | Candidate |
+| --- | ---: | ---: |
+| Baseline-first pair | 1,314.105 | 806.443 |
+| Candidate-first pair | 930.687 | 889.660 |
+| Mean | 1,122.396 | 848.052 |
+
+Mean wall time falls **24.44%**, from **18m42s to 14m08s** (1.32x). CPU falls 9.58%; mean peak process RSS rises 2.58%, and sampled tree RSS rises 2.50%. The paired wall gains differ substantially: 38.63% and 4.41%. Fresh xUnit collection order and service costs vary, so two samples per arm establish an observed improvement, not a stable speedup factor.
+
+Each run has a 29-minute test timeout, a 29m30s owned-process limit, and a 30-minute outer limit. All four finish without a timeout. These are plain local Windows runs without coverage collection; they do not predict the GitHub Linux coverage job. The [local full-suite summary](../../artifacts/perf-goal-20261013/full-e2e-v2/full-suite-abba-summary.json) preserves every run, population check, and class-duration comparison. This measures the two test-harness mechanisms together, not every change in the spike; CI does not assert these timings.
+
 ## Further opportunities
 
 1. Extend early filtering checks beyond the measured target and bounded parser span. The parser check preserves two existing directives; broader region coverage remains unmeasured.
 2. Investigate compiler unit-test coverage concentration. The saved September 18 Stryker report, at source `5701355a27d3618099af0bfed8e0db34489bbaa2`, links 39.5% of coverage edges to the 694-row extern-taint claimant grid. Its rows call full semantic analysis and then taint analysis. Preserve its axes and refusal checks when separating focused owner tests from pipeline checks; removing rows would change coverage.
 3. Profile native Trulic mutation compilation before adding concurrency. `MutationRunner` analyzes each variant and its execution stage compiles emitted source again. Incremental compilation or compiling variant dispatch once could avoid repeated work; batching alone is not evidence that either works.
-4. Reuse parsed reader member maps and extracted citation facts. `WorkflowReaderSurface.BodyOf` rebuilds its member map for every call. Citation checks also repeatedly scan and parse source. Cache facts by content while preserving corpus enumeration and the existing untracked-document and citation-limit counterexamples. These are separate from the retained source index and remain unmeasured proposals.
+4. Investigate extracted citation facts while preserving corpus enumeration and the existing untracked-document and citation-limit counterexamples. The separate reader member-map cache was rejected: opposite-order pairs across the same 300 tests reduced reported test duration only 0.7%, while sampled tree RSS rose about 7%. The [local member-cache summary](../../artifacts/perf-goal-20261013/reader-members/artifacts/test-helper-results/reader-members-abba-summary.json) preserves those measurements. Neither cache is retained.
 5. Measure memory before raising mutation worker counts. The historical four-to-eight-worker comparison improved wall time by about 1.47x while both runs approached system memory exhaustion. It is a different source revision and is not a before/after result for this branch.
 
 Follow-up assessments examine [compiler and generated runtime costs](2026-10-13-compiler-performance-assessment.md), [native mutation execution](2026-10-13-native-mutation-performance-assessment.md), [xUnit/TUnit options](2026-10-13-test-framework-assessment.md), the [BenchmarkDotNet workload audit](2026-10-13-benchmarkdotnet-assessment.md), and [25 current benchmark measurements](2026-10-13-benchmarkdotnet-results.md).
