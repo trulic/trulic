@@ -229,11 +229,15 @@ public static class TrulicList
     /// <summary>Concatenates one nested list level in outer-then-inner order.</summary>
     public static TrulicList<T> Flatten<T>(TrulicList<TrulicList<T>> lists)
     {
-        var result = ImmutableList<T>.Empty;
+        ImmutableList<T>.Builder? result = null;
         foreach (var list in lists)
-        foreach (var item in list)
-            result = result.Add(item);
-        return TrulicList<T>.CreateFrom(result.ToArray());
+        {
+            if (list.Length == 0) continue;
+            result ??= ImmutableList.CreateBuilder<T>();
+            foreach (var item in list)
+                result.Add(item);
+        }
+        return result is null ? Empty<T>() : result.ToImmutable();
     }
 
     /// <summary>

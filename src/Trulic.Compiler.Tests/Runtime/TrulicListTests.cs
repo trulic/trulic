@@ -222,6 +222,60 @@ public class TrulicListTests
     }
 
     [Fact]
+    public void Flatten_LargeInput_UsesBoundedAllocationWork()
+    {
+        const int count = 4096;
+        var batches = TrulicList.From(Enumerable.Range(0, 64)
+            .Select(batch => TrulicList.From(Enumerable.Range(batch * 64, 64))));
+        _ = TrulicList.Flatten(batches);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        var actual = TrulicList.Flatten(batches);
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(Enumerable.Range(0, count), actual);
+        Assert.InRange(allocated, 0, count * 128L);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(64)]
+    public void Flatten_EmptyBatches_UseBoundedAllocationWork(int count)
+    {
+        var batches = TrulicList.From(Enumerable.Repeat(default(TrulicList<long>), count));
+        _ = TrulicList.Flatten(batches);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        var actual = TrulicList.Flatten(batches);
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(TrulicList.Empty<long>(), actual);
+        Assert.InRange(allocated, 0, 128L);
+    }
+
+    [Fact]
+    public void Flatten_DefaultListsAndReferences_PreservePopulationAndInputs()
+    {
+        var first = new object();
+        var second = new object();
+        var initial = TrulicList.Of(first, second);
+        var batches = TrulicList.Of(default(TrulicList<object>), initial,
+            TrulicList.Of(first), TrulicList.Empty<object>());
+
+        var actual = TrulicList.Flatten(batches);
+
+        Assert.Equal(3, actual.Length);
+        Assert.Same(first, actual[0]);
+        Assert.Same(second, actual[1]);
+        Assert.Same(first, actual[2]);
+        Assert.Equal(TrulicList.Of(first, second), initial);
+        Assert.Equal(4, batches.Length);
+        Assert.Equal(TrulicList.Empty<object>(),
+            TrulicList.Flatten(default(TrulicList<TrulicList<object>>)));
+    }
+
+    [Fact]
     public void Add_IsImmutable()
     {
         var original = TrulicList.Of(1, 2);
