@@ -2847,5 +2847,348 @@
       }
     },
     "evidence_directory": "artifacts/perf-goal-20261013/benchmark-followup-20261014"
+  },
+  "generator_content_reuse_2026_10_14": {
+    "status": "Passed",
+    "order": "ABBA",
+    "source_parent": "cf32ce28",
+    "runs": [
+      {
+        "arm": "baseline",
+        "sample": "first",
+        "receipt": "C:/Dev/trulic/artifacts/perf-goal-20261013/generator-reuse-next/receipts/generator-reuse-baseline-first-measurement.json",
+        "report": "C:/Dev/trulic/artifacts/perf-goal-20261013/generator-reuse-next/receipts/generator-reuse-baseline-first-bdn/results/Trulic.Benchmarks.SourceGeneratorBenchmarks-report-full-compressed.json",
+        "report_sha256": "6cf4bab2bbad5b0d665e06ee0617b35c8378cf56ed6c51af20dc0faaaa907325",
+        "wall_seconds": 170.47614660000545,
+        "cases": {
+          "Cold_50Files": {
+            "mean_ms": 549.9322333333333,
+            "iteration_ms": [
+              526.587,
+              583.1737,
+              540.036
+            ],
+            "allocated_bytes": 582033616
+          },
+          "WarmUnchanged_50Files": {
+            "mean_ms": 0.6992967447916666,
+            "iteration_ms": [
+              0.6775427734375,
+              0.69764443359375,
+              0.72270302734375
+            ],
+            "allocated_bytes": 210081
+          },
+          "IdenticalContentReplacement_50Files": {
+            "mean_ms": 317.3106,
+            "iteration_ms": [
+              301.6303,
+              335.6101,
+              314.6914
+            ],
+            "allocated_bytes": 578000352
+          },
+          "IncrementalBodyEdit_50Files": {
+            "mean_ms": 352.52073333333334,
+            "iteration_ms": [
+              333.0705,
+              365.294,
+              359.1977
+            ],
+            "allocated_bytes": 578088072
+          }
+        }
+      },
+      {
+        "arm": "candidate",
+        "sample": "first",
+        "receipt": "C:/Dev/trulic/artifacts/perf-goal-20261013/generator-reuse-next/receipts/generator-reuse-candidate-first-measurement.json",
+        "report": "C:/Dev/trulic/artifacts/perf-goal-20261013/generator-reuse-next/receipts/generator-reuse-candidate-first-bdn/results/Trulic.Benchmarks.SourceGeneratorBenchmarks-report-full-compressed.json",
+        "report_sha256": "6c8b42f6343721b252de31c8533235712a3b5e65f5121e4ffefc36274febc5c2",
+        "wall_seconds": 134.17711319999944,
+        "cases": {
+          "Cold_50Files": {
+            "mean_ms": 335.746,
+            "iteration_ms": [
+              341.35015,
+              345.2367,
+              320.65115
+            ],
+            "allocated_bytes": 582126136
+          },
+          "WarmUnchanged_50Files": {
+            "mean_ms": 0.4447873860677083,
+            "iteration_ms": [
+              0.420524365234375,
+              0.4289869140625,
+              0.48485087890625
+            ],
+            "allocated_bytes": 210183
+          },
+          "IdenticalContentReplacement_50Files": {
+            "mean_ms": 2.9582579427083333,
+            "iteration_ms": [
+              2.9983359375,
+              2.900980859375,
+              2.97545703125
+            ],
+            "allocated_bytes": 221612
+          },
+          "IncrementalBodyEdit_50Files": {
+            "mean_ms": 321.75865,
+            "iteration_ms": [
+              310.85235,
+              321.55605,
+              332.86755
+            ],
+            "allocated_bytes": 577985436
+          }
+        }
+      },
+      {
+        "arm": "candidate",
+        "sample": "second",
+        "receipt": "C:/Dev/trulic/artifacts/perf-goal-20261013/generator-reuse-next/receipts/generator-reuse-candidate-second-measurement.json",
+        "report": "C:/Dev/trulic/artifacts/perf-goal-20261013/generator-reuse-next/receipts/generator-reuse-candidate-second-bdn/results/Trulic.Benchmarks.SourceGeneratorBenchmarks-report-full-compressed.json",
+        "report_sha256": "b5200c9958f7dfc1c56c370f58b883d7b07e2d9093dcb4b9befb3d0722308618",
+        "wall_seconds": 136.2429437000028,
+        "cases": {
+          "Cold_50Files": {
+            "mean_ms": 331.1225333333333,
+            "iteration_ms": [
+              332.8307,
+              333.7629,
+              326.774
+            ],
+            "allocated_bytes": 582040592
+          },
+          "WarmUnchanged_50Files": {
+            "mean_ms": 0.45375091959635416,
+            "iteration_ms": [
+              0.4536301025390625,
+              0.4591250244140625,
+              0.4484976318359375
+            ],
+            "allocated_bytes": 210183
+          },
+          "IdenticalContentReplacement_50Files": {
+            "mean_ms": 0.4666047037760417,
+            "iteration_ms": [
+              0.476997509765625,
+              0.4421431640625,
+              0.4806734375
+            ],
+            "allocated_bytes": 221599
+          },
+          "IncrementalBodyEdit_50Files": {
+            "mean_ms": 297.9711666666667,
+            "iteration_ms": [
+              272.9166,
+              320.67285,
+              300.32405
+            ],
+            "allocated_bytes": 578093772
+          }
+        }
+      },
+      {
+        "arm": "baseline",
+        "sample": "last",
+        "receipt": "C:/Dev/trulic/artifacts/perf-goal-20261013/generator-reuse-next/receipts/generator-reuse-baseline-last-measurement.json",
+        "report": "C:/Dev/trulic/artifacts/perf-goal-20261013/generator-reuse-next/receipts/generator-reuse-baseline-last-bdn/results/Trulic.Benchmarks.SourceGeneratorBenchmarks-report-full-compressed.json",
+        "report_sha256": "675b9e7c0f77e4277a1a9977a70e9e74be879b882e208c9c1eb95f1426d7db29",
+        "wall_seconds": 134.1574655000004,
+        "cases": {
+          "Cold_50Files": {
+            "mean_ms": 326.6637333333333,
+            "iteration_ms": [
+              316.21915,
+              336.25765,
+              327.5144
+            ],
+            "allocated_bytes": 582025332
+          },
+          "WarmUnchanged_50Files": {
+            "mean_ms": 0.4539655924479167,
+            "iteration_ms": [
+              0.45508447265625,
+              0.46237109375,
+              0.4444412109375
+            ],
+            "allocated_bytes": 210078
+          },
+          "IdenticalContentReplacement_50Files": {
+            "mean_ms": 338.23113333333333,
+            "iteration_ms": [
+              321.7146,
+              351.88115,
+              341.09765
+            ],
+            "allocated_bytes": 577985784
+          },
+          "IncrementalBodyEdit_50Files": {
+            "mean_ms": 319.6768333333333,
+            "iteration_ms": [
+              322.90015,
+              310.094,
+              326.03635
+            ],
+            "allocated_bytes": 577895804
+          }
+        }
+      }
+    ],
+    "comparisons": {
+      "Cold_50Files": {
+        "baseline": {
+          "mean_ms": 438.2979833333333,
+          "allocated_bytes": 582029474,
+          "launch_ms": [
+            549.9322333333333,
+            326.6637333333333
+          ]
+        },
+        "candidate": {
+          "mean_ms": 333.43426666666664,
+          "allocated_bytes": 582083364,
+          "launch_ms": [
+            335.746,
+            331.1225333333333
+          ]
+        },
+        "speedup": 1.3144959206352318,
+        "allocation_reduction_percent": -0.009258981272819433
+      },
+      "IdenticalContentReplacement_50Files": {
+        "baseline": {
+          "mean_ms": 327.7708666666667,
+          "allocated_bytes": 577993068,
+          "launch_ms": [
+            317.3106,
+            338.23113333333333
+          ]
+        },
+        "candidate": {
+          "mean_ms": 1.7124313232421875,
+          "allocated_bytes": 221605.5,
+          "launch_ms": [
+            2.9582579427083333,
+            0.4666047037760417
+          ]
+        },
+        "speedup": 191.40672225388298,
+        "allocation_reduction_percent": 99.96165948827608
+      },
+      "IncrementalBodyEdit_50Files": {
+        "baseline": {
+          "mean_ms": 336.09878333333336,
+          "allocated_bytes": 577991938,
+          "launch_ms": [
+            352.52073333333334,
+            319.6768333333333
+          ]
+        },
+        "candidate": {
+          "mean_ms": 309.86490833333335,
+          "allocated_bytes": 578039604,
+          "launch_ms": [
+            321.75865,
+            297.9711666666667
+          ]
+        },
+        "speedup": 1.084662297325321,
+        "allocation_reduction_percent": -0.00824682783031605
+      },
+      "WarmUnchanged_50Files": {
+        "baseline": {
+          "mean_ms": 0.5766311686197916,
+          "allocated_bytes": 210079.5,
+          "launch_ms": [
+            0.6992967447916666,
+            0.4539655924479167
+          ]
+        },
+        "candidate": {
+          "mean_ms": 0.4492691528320312,
+          "allocated_bytes": 210183,
+          "launch_ms": [
+            0.4447873860677083,
+            0.45375091959635416
+          ]
+        },
+        "speedup": 1.2834871145390596,
+        "allocation_reduction_percent": -0.049267063183222604
+      }
+    },
+    "limitations": [
+      "Two independent launches per arm, each with three measured iterations; timing noise remains.",
+      "Generator-driver measurements exclude MSBuild, emitted C# compilation, and test execution.",
+      "The 50-file corpus has no imports and shares function names.",
+      "The baseline first run precedes candidate validation builds; all timed runs have exclusive CPU lease."
+    ],
+    "tests": [
+      {
+        "label": "focused-red-4",
+        "total": 30,
+        "passed": 20,
+        "failed": 10,
+        "receipt": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\generator-content-next\\generator-content-focused-red-4-measurement.json",
+        "trx_sha256": "fdadf7ec8eea617c528825f93c0723610e9192b95a8246a549c5f91959e99323"
+      },
+      {
+        "label": "focused-green-5",
+        "total": 30,
+        "passed": 30,
+        "failed": 0,
+        "receipt": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\generator-content-next\\generator-content-focused-green-5-measurement.json",
+        "trx_sha256": "f8e042e451e81031c361315fad83a6c9ba62723ce4e9bbfdc5fe0ddb9d0c0be6"
+      },
+      {
+        "label": "allclass-synced-v2",
+        "total": 130,
+        "passed": 130,
+        "failed": 0,
+        "receipt": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\generator-content-next\\generator-content-allclass-synced-v2-measurement.json",
+        "trx_sha256": "6e1b540fd9bb90b47afded122ef34c6e274504af9dbe312de5b500e8c18c8de2"
+      }
+    ],
+    "candidate_manifest_sha256": "3dee3341c6925156beb93c7e72249142c721d152d60edcd2800f51da2e1d5f05",
+    "scope": "Retained for identical-content replacements on a reused GeneratorDriver; no ordinary MSBuild, E2E, or mutation speedup inferred.",
+    "compiler_host_source": "https://github.com/dotnet/dotnet/blob/14fbf8d5271c98133561eb55185fdb05b286f578/src/roslyn/src/Compilers/Core/Portable/CommandLine/CommonCompiler.cs#L735-L758",
+    "validation_notes": [
+      "Candidate build emits seven MINVER1001 worktree-metadata warnings; zero compiler errors.",
+      "A failed NuGet-audit network attempt, a stale incremental-build attempt, and fixture-validation mistakes are retained in raw artifacts and excluded from successful validation.",
+      "Thirteen checkout-only newline differences were synchronized to baseline bytes before timing."
+    ],
+    "integration": {
+      "parity": {
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\generator-reuse-next\\integration\\generator-reuse-integration-parity-final-measurement.json",
+        "exit_code": 0,
+        "wall_seconds": 46.08886139999959,
+        "raw_log_sha256": "1bfeab3f670a9836a65ecc580840b5d3943e3a7eec929ca4f56cff4627ac2c93",
+        "passed": 130
+      },
+      "build": {
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\generator-reuse-next\\integration\\generator-reuse-integration-build-final-measurement.json",
+        "exit_code": 0,
+        "wall_seconds": 12.050205300001835,
+        "raw_log_sha256": "d3fc20a2d4a101b67195031946796fe2bb564e466e2e6032727a7f5fffd55ce4"
+      },
+      "smoke": {
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\generator-reuse-next\\integration\\generator-reuse-integration-smoke-final-measurement.json",
+        "exit_code": 0,
+        "wall_seconds": 36.05774690000544,
+        "raw_log_sha256": "7dee9ec7662dcdbb41507a673fb7e34bbf53a19ff679c6110e55875699928ae3",
+        "classes": 31,
+        "methods": 159
+      },
+      "docs": {
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\generator-reuse-next\\integration\\generator-reuse-integration-docs-final-measurement.json",
+        "exit_code": 0,
+        "wall_seconds": 34.062891699999454,
+        "raw_log_sha256": "9ab3ba1e4b4b57d567911212267cea0ec8cf1eaa208fa60969f6e9968410d0e4",
+        "passed": 2
+      }
+    }
   }
 }

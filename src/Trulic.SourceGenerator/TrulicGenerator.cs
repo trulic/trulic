@@ -86,18 +86,22 @@ public sealed class TrulicGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var trulicFiles = context.AdditionalTextsProvider
-            .Where(static file => file.Path.EndsWith(".trulic", System.StringComparison.OrdinalIgnoreCase));
+            .Where(static file => file.Path.EndsWith(".trulic", System.StringComparison.OrdinalIgnoreCase))
+            .Select(static (file, ct) => AdditionalFileSnapshot.Read(file, ct))
+            .WithComparer(AdditionalFileSnapshotComparer.Instance);
 
         var parsed = trulicFiles.Select(static (file, ct) =>
         {
-            var sourceText = file.GetText(ct);
+            ct.ThrowIfCancellationRequested();
+            var sourceText = file.Text;
             if (sourceText == null)
                 return (Module: (ModuleDecl?)null, Diagnostics: (System.Collections.Generic.IReadOnlyList<CompilerDiagnostic>)System.Array.Empty<CompilerDiagnostic>(), Path: file.Path, Text: (Microsoft.CodeAnalysis.Text.SourceText?)null);
 
-            var source = sourceText.ToString();
-            var (module, diagnostics) = TrulicParser.TryParse(source);
+            var (module, diagnostics) = TrulicParser.TryParse(file.Content!);
             return (Module: module, Diagnostics: (System.Collections.Generic.IReadOnlyList<CompilerDiagnostic>)diagnostics, Path: file.Path, Text: (Microsoft.CodeAnalysis.Text.SourceText?)sourceText);
         });
+
+        parsed = parsed.WithTrackingName("TrulicParse");
 
         var collected = parsed.Collect();
 
@@ -107,24 +111,28 @@ public sealed class TrulicGenerator : IIncrementalGenerator
         var configs = context.AdditionalTextsProvider
             .Where(static file => System.IO.Path.GetFileName(file.Path)
                 .Equals(Trulic.Compiler.Config.TrulicProjectConfigLoader.FileName, System.StringComparison.OrdinalIgnoreCase))
+            .Select(static (file, ct) => AdditionalFileSnapshot.Read(file, ct))
+            .WithComparer(AdditionalFileSnapshotComparer.Instance)
             .Select(static (file, ct) =>
             {
-                var text = file.GetText(ct);
+                ct.ThrowIfCancellationRequested();
+                var text = file.Text;
                 if (text == null)
                     return (Config: (Trulic.Compiler.Config.TrulicProjectConfig?)null,
                             Diagnostics: (System.Collections.Generic.IReadOnlyList<CompilerDiagnostic>)System.Array.Empty<CompilerDiagnostic>(),
                             Path: file.Path,
                             Text: (Microsoft.CodeAnalysis.Text.SourceText?)null);
 
-                var (config, diagnostics) = Trulic.Compiler.Config.TrulicProjectConfigLoader.Parse(text.ToString(), file.Path);
+                var (config, diagnostics) = Trulic.Compiler.Config.TrulicProjectConfigLoader.Parse(file.Content!, file.Path);
                 return (Config: (Trulic.Compiler.Config.TrulicProjectConfig?)config,
                         Diagnostics: (System.Collections.Generic.IReadOnlyList<CompilerDiagnostic>)diagnostics,
                         Path: file.Path,
                         Text: (Microsoft.CodeAnalysis.Text.SourceText?)text);
             })
+            .WithTrackingName("TrulicConfigParse")
             .Collect();
 
-        context.RegisterSourceOutput(collected.Combine(configs), static (spc, pair) =>
+        context.RegisterSourceOutput(collected.Combine(configs).WithTrackingName("TrulicProject"), static (spc, pair) =>
         {
             var modules = pair.Left;
             var configEntries = pair.Right;

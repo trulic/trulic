@@ -29,7 +29,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// any difference is genuine divergence, never an incidental input mismatch.
 /// </para>
 /// </summary>
-public class CodegenPathParityTests
+public partial class CodegenPathParityTests
 {
     private static string Root => GoldenFile.RepoRoot();
 

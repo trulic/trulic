@@ -86,3 +86,21 @@ The identical-content replacement still incurs nearly the fresh driver's allocat
 All four cases complete in 146.228 seconds under a 15-minute limit, with one launch and three measured iterations each. All four child logs report .NET 10.0.13 on the frozen Windows host; all 2,069 input hashes remain unchanged. These exploratory means are not a before/after comparison with the October 13 results. The accompanying JSON records statistics, source hashes, commands, and local receipts.
 
 [VerificationRuntimeBenchmarks.Setup](../../src/Trulic.Benchmarks/VerificationRuntimeBenchmarks.cs) now gates exact verify-row identities, full source paths, outcome states, and the complete 50-row loaded execution. The full runner's synthetic VC population remains unpinned; its states must all be Verified. Separate controls demonstrate that the original guards accepted an extra row and invalid emitted C#. The final Release build has no warnings or errors, and all 159 benchmark methods across 31 classes pass smoke. Smoke uses the first declared parameter value and enforces no timing threshold.
+
+## October 14: content reuse comparison
+
+The generator now compares exact path and nullable content before parsing module and configuration inputs. [CodegenPathParityTests](../../src/Trulic.Compiler.Tests.E2E/CodegenPathParityTests.Incremental.cs) checks cached work and complete fresh-output equivalence across identical replacements, actual edits, error recovery, configuration moves, dependency changes, and cancellation. The final paired run has 10 expected cache failures among 30 tests before the change and 30 passing tests after it. All 130 tests in the owner class and all 159 benchmark methods pass after baseline source bytes are synchronized into the candidate checkout.
+
+The same four benchmark methods run in baseline/candidate/candidate/baseline order, with exclusive agent CPU scheduling and a 15-minute limit per invocation. Each invocation completes in 134–171 seconds. Each method has three measured iterations per launch; the accompanying JSON retains every launch, input manifest hash, raw-result hash, and test receipt.
+
+| Identical-content replacement, 50 files | Baseline | Candidate |
+| --- | ---: | ---: |
+| Mean of two launches | 327.771 ms | 1.712 ms |
+| Individual launch means | 317.311 / 338.231 ms | 2.958 / 0.467 ms |
+| Managed allocation per operation | 577,993,068 B | 221,606 B |
+
+This workload improves 191.4× by the paired means and reduces allocation 99.96%. Timing varies between launches; even the slower candidate launch beats the faster baseline by over 100×. Cold generation, unchanged runs, and genuine body edits remain controls, with no separate speedup claim from their noisy timings.
+
+The benefit requires a reused generator driver. The installed SDK's [Roslyn compiler source](https://github.com/dotnet/dotnet/blob/14fbf8d5271c98133561eb55185fdb05b286f578/src/roslyn/src/Compilers/Core/Portable/CommandLine/CommonCompiler.cs#L735-L758) creates a fresh driver unless its generator-cache feature is enabled; this repository does not enable it. These measurements establish no ordinary MSBuild, full E2E, or mutation speedup.
+
+After integration, the Release build has zero warnings or errors, all 130 parity tests pass, all 159 benchmark methods pass smoke, and both citation gates pass. These checks establish correctness and executability; CI imposes no latency threshold.
