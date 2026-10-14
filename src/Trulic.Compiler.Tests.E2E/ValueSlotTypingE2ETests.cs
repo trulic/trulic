@@ -668,6 +668,33 @@ public partial class ValueSlotTypingE2ETests
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.WholeNumberConstantOutsideSlotRange);
     }
 
+    /// <summary>A <c>Some</c> inside a <c>Some</c> is judged at the inner
+    /// payload's width, layer by layer, as the emitter writes it.</summary>
+    [Fact]
+    public void ANestedSomeConstant_IsJudgedAtTheInnerPayload()
+    {
+        AssertRefused("""
+            module Test.NestedSome
+            pure Wide(): Option<Option<Byte>>
+              verify "one" { () == Some(Some(1)) }
+            {
+              return Some(Some(300));
+            }
+            """,
+            DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
+            "`Some(300)` cannot fill the `Option<Byte>` slot required here: a `Byte` holds 0 to 255. "
+            + "Write a value in that range, or widen the slot to an `Int32`, which holds it.",
+            at: (5, 15));
+        AssertRowsPass("""
+            module Test.NestedSome
+            pure Fits(): Option<Option<Byte>>
+              verify "two hundred" { () == Some(Some(200)) }
+            {
+              return Some(Some(200));
+            }
+            """);
+    }
+
     /// <summary>A fold seed that is a <c>map</c> or a nested <c>fold</c> takes
     /// the fold's list slot, so its constant callback lands at the slot's
     /// element: it runs at an <c>Int32</c> and is judged at a <c>Byte</c>.</summary>

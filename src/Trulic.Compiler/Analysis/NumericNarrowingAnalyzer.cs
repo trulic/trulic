@@ -704,7 +704,7 @@ public static class NumericNarrowingAnalyzer
     /// exactly (<see cref="WholeNumberConstants"/>) and read against the range
     /// the emitter's type mapping gives the width. A <c>Some</c> of a constant
     /// at an <c>Option</c> slot is judged at the payload, as the bare constant
-    /// is. An alias slot declines as every rule here does
+    /// is, through each written <c>Option</c> layer. An alias slot declines as every rule here does
     /// (<see cref="IsTheBuiltInItself"/>); a width with no host range declines.
     /// </summary>
     private static void ReportIfConstantOutsideRange(
@@ -713,6 +713,15 @@ public static class NumericNarrowingAnalyzer
         var where = source is null ? "here" : $"here by {source}";
         if (Unwrap(value) is SomeExpr some)
         {
+            // A `Some` inside a `Some` at an `Option` of an `Option` is judged
+            // a layer down, as the emitter writes it (EmitSomeAt).
+            if (requiredType is { Name: "Option", TypeArgs: [{ Name: "Option" } inner] }
+                && !ctx.VisibleAliases.Shadows("Option")
+                && Unwrap(some.Value) is SomeExpr)
+            {
+                ReportIfConstantOutsideRange(some.Value, inner, ctx, source);
+                return;
+            }
             if (OptionPayloadWidthOf(requiredType, ctx) is not var (payloadWidth, lead))
                 return;
             // A payload that branches is each of its results, as a bare slot's
