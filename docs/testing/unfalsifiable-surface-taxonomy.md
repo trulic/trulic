@@ -50,6 +50,9 @@ counterfactual reports must fail its guard.
 pins generated files and runs independent function-result checks, including a
 body edit whose boundary result must change. The benchmark smoke gate executes
 these checks; it does not enforce latency thresholds.
+[VerificationRuntimeBenchmarks.Setup](../../src/Trulic.Benchmarks/VerificationRuntimeBenchmarks.cs)
+pins verify-row identities and every outcome state, including loaded phase execution.
+Counterfactual runs must fail its guard; the compile phase must reject invalid emitted C#.
 
 ### Wrong altitude
 

@@ -12,7 +12,7 @@ using Trulic.SourceGenerator;
 namespace Trulic.Benchmarks;
 
 /// <summary>
-/// Cold generation and single-file edits against the same warm 50-file driver.
+/// Cold generation, warm unchanged runs, and replacements against the same 50-file driver.
 /// Setup compiles every generated file and checks the function and verify-row populations.
 /// </summary>
 [MemoryDiagnoser]
@@ -25,6 +25,7 @@ public class SourceGeneratorBenchmarks
     private AdditionalText[] _texts50 = null!;
     private GeneratorDriver _warmDriver50 = null!;
     private AdditionalText _editTarget = null!;
+    private AdditionalText _identicalText = null!;
     private AdditionalText _addedFunctionText = null!;
     private AdditionalText _bodyEditedText = null!;
 
@@ -50,6 +51,13 @@ public class SourceGeneratorBenchmarks
 
         var editIndex = _texts50.Length / 2;
         _editTarget = _texts50[editIndex];
+        var originalText = _editTarget.GetText()
+            ?? throw new InvalidOperationException("The replacement fixture has no source text.");
+        _identicalText = new InMemoryAdditionalText(_editTarget.Path, originalText.ToString());
+        if (ReferenceEquals(_editTarget, _identicalText) ||
+            !string.Equals(_editTarget.Path, _identicalText.Path, StringComparison.Ordinal) ||
+            !originalText.ContentEquals(_identicalText.GetText()!))
+            throw new InvalidOperationException("The replacement must have a distinct identity and identical path and content.");
         _addedFunctionText = new InMemoryAdditionalText(_editTarget.Path,
             ModuleSource(editIndex, functions: 4));
         var bodySource = ModuleSource(editIndex);
@@ -61,6 +69,8 @@ public class SourceGeneratorBenchmarks
 
         AssertGenerated(RunCold(_texts10), 10);
         var baseline = AssertGenerated(_warmDriver50, 50);
+        AssertUnchanged(WarmUnchanged_50Files(), baseline, "unchanged inputs");
+        AssertUnchanged(IdenticalContentReplacement_50Files(), baseline, "identical-content replacement");
         AssertEdited(IncrementalEdit_50Files(), _addedFunctionText,
             EditKind.AddFunction, editIndex, baseline);
         AssertEdited(IncrementalBodyEdit_50Files(), _bodyEditedText,
@@ -72,6 +82,14 @@ public class SourceGeneratorBenchmarks
 
     [Benchmark(Description = "Generator cold: 50 files")]
     public GeneratorDriver Cold_50Files() => RunCold(_texts50);
+
+    [Benchmark(Description = "Generator warm: unchanged 50 files")]
+    public GeneratorDriver WarmUnchanged_50Files() => _warmDriver50.RunGenerators(_compilation);
+
+    [Benchmark(Description = "Generator incremental: identical-content replacement in 1 of 50 files")]
+    public GeneratorDriver IdenticalContentReplacement_50Files() => _warmDriver50
+        .ReplaceAdditionalText(_editTarget, _identicalText)
+        .RunGenerators(_compilation);
 
     [Benchmark(Description = "Generator incremental: add function in 1 of 50 files")]
     public GeneratorDriver IncrementalEdit_50Files() => _warmDriver50
@@ -96,6 +114,15 @@ public class SourceGeneratorBenchmarks
         BenchmarkHelpers.GenerateModule($"Bench.Gen{index}",
             types: 2, shapes: 3, unions: 1, functions: functions,
             traits: 1, withVerify: true);
+
+    private static void AssertUnchanged(GeneratorDriver driver,
+        IReadOnlyDictionary<string, string> baseline, string workload)
+    {
+        var actual = GeneratedSources(driver, 50);
+        foreach (var (hint, source) in baseline)
+            if (!string.Equals(source, actual[hint], StringComparison.Ordinal))
+                throw new InvalidOperationException($"Generator {workload} changes output: {hint}.");
+    }
 
     /// <summary>Shared function names link this corpus under <see cref="LogicHasher.ComputeTargetHashes"/>.</summary>
     private void AssertEdited(GeneratorDriver driver, AdditionalText editedText,

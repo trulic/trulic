@@ -69,3 +69,20 @@ Raw logs and JSON reports remain under ignored `artifacts/performance-spike-2026
 From `src/Trulic.Benchmarks`, build Release and run the recorded method filters with `--exporters JSON --allStats --stopOnFirstError --buildTimeout 300`. Use `--artifacts` with an absolute output path. The JSON contains the exact argument list. The local launcher stops its own process tree at 30 minutes; it does not run the full mutation population or the complete 168-case timing suite.
 
 Repeat decision-driving cases with more launches and controlled host load after a proposed optimization. Keep workloads, outcomes, runtime, and configuration identical for a before/after comparison. Priorities are reusable compilation/preparation, whole-project analysis allocation, source-generator invalidation, and measured concurrency budgets.
+
+## October 14: unchanged generator inputs
+
+[SourceGeneratorBenchmarks.Setup](../../src/Trulic.Benchmarks/SourceGeneratorBenchmarks.cs) now checks two additional workloads against all 500 validated outputs: an unchanged warm driver and replacement of one file object with identical path and text. Each invocation starts from the same warm driver.
+
+| Workload, 50 files | Mean (ms) | Managed allocation (MiB/op) |
+| --- | ---: | ---: |
+| Fresh driver | 351.954 | 555.071 |
+| Unchanged warm inputs | 0.508 | 0.200 |
+| Identical-content replacement | 340.235 | 551.215 |
+| One-file body edit | 577.590 | 551.231 |
+
+The identical-content replacement still incurs nearly the fresh driver's allocation. Content-based reuse is a candidate for a separate spike; this run implements no generator optimization and measures no complete build. The body-edit fixture still changes 51 outputs because its modules share function names. A real import graph and end-to-end incremental builds remain separate measurements.
+
+All four cases complete in 146.228 seconds under a 15-minute limit, with one launch and three measured iterations each. All four child logs report .NET 10.0.13 on the frozen Windows host; all 2,069 input hashes remain unchanged. These exploratory means are not a before/after comparison with the October 13 results. The accompanying JSON records statistics, source hashes, commands, and local receipts.
+
+[VerificationRuntimeBenchmarks.Setup](../../src/Trulic.Benchmarks/VerificationRuntimeBenchmarks.cs) now gates exact verify-row identities, full source paths, outcome states, and the complete 50-row loaded execution. The full runner's synthetic VC population remains unpinned; its states must all be Verified. Separate controls demonstrate that the original guards accepted an extra row and invalid emitted C#. The final Release build has no warnings or errors, and all 159 benchmark methods across 31 classes pass smoke. Smoke uses the first declared parameter value and enforces no timing threshold.
