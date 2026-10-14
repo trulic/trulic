@@ -1739,12 +1739,14 @@ public static partial class ExpressionEmitter
             : $"checked(({hostTarget})({value}))";
     }
 
-    private static Analysis.BoundType? SourceTypeOf(AstNode value)
+    private static Analysis.BoundType? SourceTypeOf(AstNode value) => SourceTypeOf(value, 0);
+
+    private static Analysis.BoundType? SourceTypeOf(AstNode value, int segment)
     {
         if (_expressionTypes is not { } expressionTypes)
             return null;
         return expressionTypes.TryGetValue(
-            new Analysis.Binding.ExpressionTypes.ExpressionSite(value.Location, value.End), out var exact)
+            new Analysis.Binding.ExpressionTypes.ExpressionSite(value.Location, value.End, segment), out var exact)
             ? exact
             : null;
     }
@@ -2049,7 +2051,8 @@ public static partial class ExpressionEmitter
         // passthrough would emit `x.text` and reach CS1061, and on a mapped host
         // type it would be untyped passthrough (#739). One runtime owner, so a
         // value reads the same in a domain string and in a diagnostic.
-        MemberAccessExpr { MemberName: "text" } tx => $"{EmittedTypeNames.TrulicText}.Of({EmitResolvedReceiver(tx.Object)})",
+        MemberAccessExpr { MemberName: "text" } tx =>
+            EmitTextProjection(EmitResolvedReceiver(tx.Object), SourceTypeOf(tx.Object)),
         // Every OTHER zero-argument intrinsic, written without parentheses.
         // `length` and `text` are spelled out above because they lower to a
         // helper rather than through EmitCall; the rest lower exactly as their
@@ -2102,6 +2105,15 @@ public static partial class ExpressionEmitter
                && _typeAnalysis?.ResolveBaseType(source) is { } resolved
             ? UnwrapAlias(emitted, resolved.AliasHops)
             : emitted;
+    }
+
+    private static string EmitTextProjection(string receiver, Analysis.BoundType? receiverType)
+    {
+        var method = receiverType is not null
+                     && _typeAnalysis?.ResolvedDeclarationOf(receiverType)?.Declaration is EnumDecl
+            ? "OfEnum"
+            : "Of";
+        return $"{EmittedTypeNames.TrulicText}.{method}({receiver})";
     }
 
     /// <summary>Emits a block of statements as C# code lines.</summary>
@@ -2652,7 +2664,7 @@ public static partial class ExpressionEmitter
         return segment switch
         {
             "length" => $"{EmittedTypeNames.TrulicString}.Length({receiver})",
-            "text" => $"{EmittedTypeNames.TrulicText}.Of({receiver})",
+            "text" => EmitTextProjection(receiver, SourceTypeOf(path, index)),
             _ when Analysis.IntrinsicMemberCalls.ZeroArgument(segment)
                 => TryEmitMemberIntrinsic($"{receiver}.{segment}", "", [], null)
                    ?? $"{receiver}.{CommonEmitter.EscapeCSharpIdentifier(segment)}",
@@ -2680,9 +2692,7 @@ public static partial class ExpressionEmitter
     }
 
     private static string UnwrapMemberReceiver(AstNode target, int segment, string receiver) =>
-        _expressionTypes is { } types
-        && types.TryGetValue(
-            new Analysis.Binding.ExpressionTypes.ExpressionSite(target.Location, target.End, segment), out var type)
+        SourceTypeOf(target, segment) is { } type
         && _typeAnalysis?.ResolveBaseType(type) is { } resolved
             ? UnwrapAlias(receiver, resolved.AliasHops)
             : receiver;

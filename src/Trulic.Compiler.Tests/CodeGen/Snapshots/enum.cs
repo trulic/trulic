@@ -190,7 +190,7 @@ public static class EnumsFunctions
         {
             Channel.Web => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, "online"),
             Channel.Store => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, "in store"),
-            Channel.Phone => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 2, global::Trulic.Runtime.TrulicText.Of(order.Channel)),
+            Channel.Phone => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 2, global::Trulic.Runtime.TrulicText.OfEnum(order.Channel)),
             _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
         };
     }

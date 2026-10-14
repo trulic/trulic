@@ -36,11 +36,21 @@ public sealed class TrulicEnumAliasAttribute : Attribute
     {
         if (value is null) throw new ArgumentNullException(nameof(value));
         var members = Cache.GetValue(value.GetType(), static _ => new ConcurrentDictionary<Enum, string>());
-        return members.GetOrAdd(value, static v =>
-        {
-            var name = v.ToString();
-            var field = v.GetType().GetField(name, BindingFlags.Public | BindingFlags.Static);
-            return field?.GetCustomAttribute<TrulicEnumAliasAttribute>()?.Alias ?? name;
-        });
+        return members.GetOrAdd(value, ResolveText);
+    }
+
+    internal static string TextOfEnum<TEnum>(TEnum value) where TEnum : struct, Enum =>
+        TypedCache<TEnum>.Members.GetOrAdd(value, static member => ResolveText((Enum)(object)member));
+
+    private static string ResolveText(Enum value)
+    {
+        var name = value.ToString();
+        var field = value.GetType().GetField(name, BindingFlags.Public | BindingFlags.Static);
+        return field?.GetCustomAttribute<TrulicEnumAliasAttribute>()?.Alias ?? name;
+    }
+
+    private static class TypedCache<TEnum> where TEnum : struct, Enum
+    {
+        internal static readonly ConcurrentDictionary<TEnum, string> Members = new();
     }
 }

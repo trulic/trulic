@@ -39,6 +39,8 @@ format records generic parameters but omits their constraints. A constraint
 can therefore disappear while the baseline stays green. The binary reflection
 test `RuntimeAbiTests.TrulicSortBy_KeyParameterRequiresSelfComparable` pins the
 constraint that makes an emitted one-argument `sort` call host-type-safe.
+`RuntimeAbiTests.TrulicText_OfEnum_RequiresAValueTypeEnum` pins the typed text
+helper's complete enum constraints and rejects a non-enum instantiation.
 
 Benchmark smoke execution can succeed while a fixture performs less work.
 [MutationSweepBenchmarks.Setup](../../src/Trulic.Benchmarks/MutationSweepBenchmarks.cs)
@@ -223,6 +225,11 @@ cell no gate here holds.
 intrinsic calls. `AnAliasTypedReceiver_IsSilentAndCompiles` now requires a
 clean Trulic check and host compilation; `AnAliasIntrinsic_RunsLikeItsBase`
 crosses alias depth and receiver roots with execution against the base receiver.
+That cube derives built-in receiver kinds; it cannot expose a declared enum
+alias on an example-rooted field path. `TypedEnumProjectionTests` crosses that
+declared receiver with alias depth, imports, receiver roots, and both spellings.
+`MemberSurfaceAnalyzerTests.EnumAliasField_RefusesTheNonUniversalMember` pins
+the refusal and location after the universal projection.
 
 **An exemption can keep an obsolete reason.**
 `IntrinsicReceiverGridTests.EveryUnslottedCell_SaysWhy` checks agreement between

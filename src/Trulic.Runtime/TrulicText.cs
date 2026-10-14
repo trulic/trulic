@@ -31,6 +31,10 @@ namespace Trulic.Runtime;
 /// </summary>
 public static class TrulicText
 {
+    /// <summary>The declared alias or member name of a known enum value.</summary>
+    public static string OfEnum<TEnum>(TEnum value) where TEnum : struct, Enum =>
+        TrulicEnumAliasAttribute.TextOfEnum(value);
+
     /// <summary>
     /// <paramref name="value"/> as its canonical Trulic text.
     /// </summary>

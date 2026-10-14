@@ -14,6 +14,23 @@ namespace Trulic.Compiler.Tests.Runtime;
 public class RuntimeAbiTests
 {
     [Fact]
+    public void TrulicText_OfEnum_RequiresAValueTypeEnum()
+    {
+        var method = Assert.Single(typeof(TrulicText).GetMethods(
+            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static),
+            candidate => candidate.Name == nameof(TrulicText.OfEnum));
+        var parameter = Assert.Single(method.GetGenericArguments());
+        Assert.Equal(System.Reflection.GenericParameterAttributes.NotNullableValueTypeConstraint
+                     | System.Reflection.GenericParameterAttributes.DefaultConstructorConstraint,
+            parameter.GenericParameterAttributes);
+        Assert.Equal(new[] { typeof(Enum), typeof(ValueType) },
+            parameter.GetGenericParameterConstraints().OrderBy(type => type.FullName, StringComparer.Ordinal));
+        Assert.Throws<ArgumentException>(() => method.MakeGenericMethod(typeof(int)));
+        Assert.Equal(typeof(string), method.ReturnType);
+        Assert.Equal("Monday", TrulicText.OfEnum(System.DayOfWeek.Monday));
+    }
+
+    [Fact]
     public void TrulicSortBy_KeyParameterRequiresSelfComparable()
     {
         var method = Assert.Single(typeof(TrulicSort).GetMethods(), candidate =>
@@ -351,7 +368,7 @@ public class RuntimeAbiTests
     }
 
     /// <summary>
-    /// <c>.text</c> lowers to <c>TrulicText.Of</c> in host code, so its return
+    /// The text projection helpers return a <c>String</c> in host code, so their return
     /// contract is ABI: it yields a <c>String</c> for every value it accepts and
     /// never null, because Trulic's <c>String</c> cannot be null (§3.1). A
     /// signature baseline cannot see that; a host concatenating the result would
