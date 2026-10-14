@@ -5883,5 +5883,644 @@
     },
     "root_independent_validation": "Passed: exact source bytes, receipts, populations, raw statistics, runtime headers, and cleanup",
     "toolchain_freeze_limitation": "The source and local build images are hash-frozen; installed dotnet host, hostfxr, SDK, and shared runtimes are not. Seven actual child headers report .NET 10.0.13."
+  },
+  "generator_leaf_allocation_profile_2026_10_14": {
+    "status": "SampledOwnerRankingAvailable",
+    "marker_ranges": 16,
+    "marker_sequences": [
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20
+    ],
+    "events_lost": 0,
+    "events_lost_evidence": "Decoder rejects nonzero TraceLog.EventsLost; returned ranking with no reasons.",
+    "actual_runtime": {
+      "ProcessId": 30328,
+      "RuntimeVersion": "10.0.13",
+      "FrameworkDescription": ".NET 10.0.13",
+      "CoreLib": {
+        "Path": "C:\\Program Files\\dotnet\\shared\\Microsoft.NETCore.App\\10.0.13\\System.Private.CoreLib.dll",
+        "Sha256": "0A175CDD09067C52F8B2477CFCEBF894B2F926D7302E55AE76FC921529662C7B"
+      },
+      "Benchmark": {
+        "Path": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\generator-leaf-allocation\\direct\\bin\\Release\\net10.0\\Trulic.Benchmarks.dll",
+        "Sha256": "3A803510B82127724A4699EC96A9326103F29450BF4BA56F6B3E85A87F8F907F"
+      },
+      "Compiler": {
+        "Path": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\generator-leaf-allocation\\direct\\bin\\Release\\net10.0\\Trulic.Compiler.dll",
+        "Sha256": "DF8645E3CA692C2881D3C910AC4283614E1C7C05F5E3A14717D3480BF219B42F"
+      },
+      "Generator": {
+        "Path": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\generator-leaf-allocation\\direct\\bin\\Release\\net10.0\\Trulic.SourceGenerator.dll",
+        "Sha256": "6F7D9E1C6A1C852A1E073516072D450D82731C01283F2A447C32A5A2AD905561"
+      },
+      "Runtime": {
+        "Path": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\generator-leaf-allocation\\direct\\bin\\Release\\net10.0\\Trulic.Runtime.dll",
+        "Sha256": "B630FC78E47CAA9753748B83E4EC1C7E5520474762926AAA44DE96D8A9E51FCE"
+      },
+      "Operation": "UnrelatedLeafBodyEdit_50DependencyModules"
+    },
+    "states": {
+      "OutsideRangeSetup": {
+        "Bytes": 0,
+        "Samples": 0
+      },
+      "OutsideRangeOther": {
+        "Bytes": 65010912,
+        "Samples": 37
+      },
+      "InsideOperationOtherThread": {
+        "Bytes": 0,
+        "Samples": 0
+      },
+      "InsideRangeSetup": {
+        "Bytes": 0,
+        "Samples": 0
+      },
+      "InsideRangeMissingStack": {
+        "Bytes": 0,
+        "Samples": 0
+      },
+      "InsideRangeMissingBenchmarkRoot": {
+        "Bytes": 0,
+        "Samples": 0
+      },
+      "InsideRangeUnresolvedStack": {
+        "Bytes": 0,
+        "Samples": 0
+      },
+      "InsideRangeUnknownOwner": {
+        "Bytes": 0,
+        "Samples": 0
+      },
+      "InsideRangeAttributed": {
+        "Bytes": 1875831160,
+        "Samples": 17593
+      }
+    },
+    "allocation_sample_count": 17630,
+    "sampled_bytes_per_operation": 117239447.5,
+    "unprofiled_bytes_per_operation": 117432700,
+    "coarse_sampling_sanity_ratio": 0.99835435530308,
+    "owner_rank": [
+      {
+        "owner": "SemanticAnalyzer",
+        "sampled_weighted_bytes_over16": 828377856,
+        "sampled_weighted_bytes_per_operation": 51773616.0,
+        "samples": 7771
+      },
+      {
+        "owner": "CSharpEmitter",
+        "sampled_weighted_bytes_over16": 532466912,
+        "sampled_weighted_bytes_per_operation": 33279182.0,
+        "samples": 4991
+      },
+      {
+        "owner": "ManifestEmitter",
+        "sampled_weighted_bytes_over16": 452625288,
+        "sampled_weighted_bytes_per_operation": 28289080.5,
+        "samples": 4246
+      },
+      {
+        "owner": "LogicHasher",
+        "sampled_weighted_bytes_over16": 56172088,
+        "sampled_weighted_bytes_per_operation": 3510755.5,
+        "samples": 527
+      },
+      {
+        "owner": "OtherCodeGenPreparation",
+        "sampled_weighted_bytes_over16": 4585432,
+        "sampled_weighted_bytes_per_operation": 286589.5,
+        "samples": 43
+      },
+      {
+        "owner": "OtherGeneratorOrRoslynWork",
+        "sampled_weighted_bytes_over16": 1496984,
+        "sampled_weighted_bytes_per_operation": 93561.5,
+        "samples": 14
+      },
+      {
+        "owner": "ParserSnapshot",
+        "sampled_weighted_bytes_over16": 106600,
+        "sampled_weighted_bytes_per_operation": 6662.5,
+        "samples": 1
+      }
+    ],
+    "secondary_owners": {
+      "SemanticAnalyzer/ModuleAnalysis": {
+        "Bytes": 703643792,
+        "Samples": 6601
+      },
+      "SemanticAnalyzer/VariantDomains": {
+        "Bytes": 158719232,
+        "Samples": 1489
+      },
+      "LogicHasher/ModuleAnalysis": {
+        "Bytes": 26331256,
+        "Samples": 247
+      },
+      "LogicHasher/VariantDomains": {
+        "Bytes": 6077344,
+        "Samples": 57
+      },
+      "CSharpEmitter/ModuleAnalysis": {
+        "Bytes": 364593984,
+        "Samples": 3417
+      },
+      "CSharpEmitter/VariantDomains": {
+        "Bytes": 128098808,
+        "Samples": 1201
+      },
+      "ManifestEmitter/ModuleAnalysis": {
+        "Bytes": 317981024,
+        "Samples": 2983
+      },
+      "ManifestEmitter/VariantDomains": {
+        "Bytes": 105624496,
+        "Samples": 991
+      }
+    },
+    "trace_sha256": "8F6E9EAE952F36DE67ED72FE9AFD7CC0A5E3DD7E50456106DC2BA8605C8BF684",
+    "decoded_sha256": "d4b2b414dff1dc0e1511693ef3e0855896a6c1077978ad63f775cbc87e5ec68c",
+    "frozen_input_manifest_sha256": "6972d1facc57544dd19260f2af9c0874956a7e2b286df5d45f291fa1a8ebd7a5",
+    "capture_spec_sha256": "69c3a14ac1d50336a10637b3930dea4908313a95b40ee7d962e86b6bd84ccabd",
+    "capture_validation_sha256": "7630d611700832ca4a99f1c16dc962d42491700a8a70764d0f2e68822d6e231f",
+    "limitations": [
+      "Sampled allocation weights rank owners; they are not exact owner percentages, retained heap, native allocation, or a speed comparison.",
+      "The 20% total-comparison tolerance is a coarse sanity bound, not statistical confidence.",
+      "Secondary owner and frame-presence totals overlap. Inlining can hide caller routes.",
+      "This single Windows leaf-edit capture does not establish ordinary build, E2E, native mutation, or Linux CI costs.",
+      "The private profile host build has eight recorded MSB3277 dependency-version warnings; traced Trulic and Roslyn images match the frozen originals.",
+      "Three rejected BenchmarkDotNet profiling attempts produced no measured trace; the accepted capture uses a separate DiagnosticsClient host.",
+      "Primary owner buckets identify caller context, not exact stage costs. Receipts observe loaded managed assemblies; native runtime files are frozen but not individually observed loaded. Zero lost events follows the frozen decoder check and successful result; the decoded JSON does not repeat that counter."
+    ],
+    "receipts": [
+      {
+        "path": "artifacts/benchmark-followup-20261014/generator-leaf-allocation/direct/runs/direct-leaf-control-initial-1-measurement.json",
+        "sha256": "ccdcdfaac1304950914bc7e5b80049f3fbd8d981ae6f4a4086866823c3421b3c",
+        "name": "direct-leaf-control-initial-1",
+        "command": [
+          "C:/Program Files/dotnet/dotnet.exe",
+          "C:/Dev/trulic/artifacts/benchmark-followup-20261014/generator-leaf-allocation/direct/bin/Release/net10.0/DirectLeafCapture.dll",
+          "--control",
+          "--artifacts",
+          "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\generator-leaf-allocation\\direct\\runs/direct-leaf-control-initial-1-control"
+        ],
+        "working_directory": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\generator-leaf-allocation\\direct",
+        "started_utc": "2026-10-14T18:53:05.661396+00:00",
+        "os_build_before": "26300.9711",
+        "spec_sha256": "69c3a14ac1d50336a10637b3930dea4908313a95b40ee7d962e86b6bd84ccabd",
+        "wrapper_sha256": "225aaa1e732007fc31eabdc8abc23fa0d494af85aa5513ce4147ccf592bc2e66",
+        "raw_log": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\generator-leaf-allocation\\direct\\runs\\direct-leaf-control-initial-1.log",
+        "timeout_seconds": 600.0,
+        "hard_timeout": false,
+        "validation_status": "DeferredToPopulationValidator",
+        "status": "Measured",
+        "pid": 64680,
+        "ownership": "PrivateKillOnCloseJob",
+        "root_exit_before_cleanup": 0,
+        "owned_processes_before_cleanup": 0,
+        "owned_processes_after_cleanup": 0,
+        "exit_code": 0,
+        "wall_seconds": 8.06114499999967,
+        "cpu_seconds": 10.921875,
+        "sampled_process_cpu_seconds": 10.921875,
+        "peak_process_rss_bytes": 295854080,
+        "sampled_peak_tree_rss_bytes": 308211712,
+        "observed_processes": 3,
+        "job_total_processes": 3,
+        "owned_process_identities": [
+          {
+            "pid": 64680,
+            "created": 134364775856681214
+          },
+          {
+            "pid": 54316,
+            "created": 134364775858342208
+          },
+          {
+            "pid": 33120,
+            "created": 134364775858384199
+          }
+        ],
+        "os_build_after": "26300.9711",
+        "raw_log_sha256": "8d582c0fb6c622e4c131c26afe9cfc27bf01f6d36f30d543e8c254f6cde8d882",
+        "console_decode_replacements": 0,
+        "trx_exists": false
+      },
+      {
+        "path": "artifacts/benchmark-followup-20261014/generator-leaf-allocation/direct/runs/direct-leaf-capture-initial-1-measurement.json",
+        "sha256": "3cd98fec895f59787b9e86a051ce2fb67a55570a1212439c28be7dfa987c619b",
+        "name": "direct-leaf-capture-initial-1",
+        "command": [
+          "C:/Program Files/dotnet/dotnet.exe",
+          "C:/Dev/trulic/artifacts/benchmark-followup-20261014/generator-leaf-allocation/direct/bin/Release/net10.0/DirectLeafCapture.dll",
+          "--capture",
+          "--artifacts",
+          "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\generator-leaf-allocation\\direct\\runs/direct-leaf-capture-initial-1-capture"
+        ],
+        "working_directory": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\generator-leaf-allocation\\direct",
+        "started_utc": "2026-10-14T18:53:40.168143+00:00",
+        "os_build_before": "26300.9711",
+        "spec_sha256": "69c3a14ac1d50336a10637b3930dea4908313a95b40ee7d962e86b6bd84ccabd",
+        "wrapper_sha256": "225aaa1e732007fc31eabdc8abc23fa0d494af85aa5513ce4147ccf592bc2e66",
+        "raw_log": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\generator-leaf-allocation\\direct\\runs\\direct-leaf-capture-initial-1.log",
+        "timeout_seconds": 900.0,
+        "hard_timeout": false,
+        "validation_status": "DeferredToPopulationValidator",
+        "status": "Measured",
+        "pid": 11476,
+        "ownership": "PrivateKillOnCloseJob",
+        "root_exit_before_cleanup": 0,
+        "owned_processes_before_cleanup": 0,
+        "owned_processes_after_cleanup": 0,
+        "exit_code": 0,
+        "wall_seconds": 8.058721000001242,
+        "cpu_seconds": 11.90625,
+        "sampled_process_cpu_seconds": 11.90625,
+        "peak_process_rss_bytes": 313065472,
+        "sampled_peak_tree_rss_bytes": 318296064,
+        "observed_processes": 3,
+        "job_total_processes": 3,
+        "owned_process_identities": [
+          {
+            "pid": 11476,
+            "created": 134364776201756160
+          },
+          {
+            "pid": 30328,
+            "created": 134364776203295054
+          },
+          {
+            "pid": 54824,
+            "created": 134364776203340365
+          }
+        ],
+        "os_build_after": "26300.9711",
+        "raw_log_sha256": "e212e72600459e8434595df171b9b16bb51a25a09e91eb9998bbd8927338e560",
+        "console_decode_replacements": 0,
+        "trx_exists": false
+      },
+      {
+        "path": "artifacts/benchmark-followup-20261014/generator-leaf-allocation/direct/runs/direct-leaf-decode-decode-initial-1-measurement.json",
+        "sha256": "abd62752376effa1dc21b374d42d1b6358dd36f6077de2c93312099549d5e63a",
+        "name": "direct-leaf-decode-decode-initial-1",
+        "command": [
+          "C:/Program Files/dotnet/dotnet.exe",
+          "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\generator-leaf-allocation\\decoder\\bin\\Release\\net10.0\\LeafAllocationDecoder.dll",
+          "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\generator-leaf-allocation\\direct\\runs\\direct-leaf-capture-initial-1-capture\\leaf.nettrace",
+          "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\generator-leaf-allocation\\direct\\runs\\direct-leaf-capture-initial-1.log",
+          "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\generator-leaf-allocation\\direct\\runs\\direct-leaf-control-initial-1-control\\operation.json",
+          "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\generator-leaf-allocation\\direct\\decoded-initial.json"
+        ],
+        "working_directory": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\generator-leaf-allocation\\direct",
+        "started_utc": "2026-10-14T18:54:45.486931+00:00",
+        "os_build_before": "26300.9711",
+        "spec_sha256": "1c9aba448f37bf4a23f93f9558233557691e4d53220cc171b24d67fc7f52697a",
+        "wrapper_sha256": "225aaa1e732007fc31eabdc8abc23fa0d494af85aa5513ce4147ccf592bc2e66",
+        "raw_log": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\generator-leaf-allocation\\direct\\runs\\direct-leaf-decode-decode-initial-1.log",
+        "timeout_seconds": 600.0,
+        "hard_timeout": false,
+        "validation_status": "DeferredToPopulationValidator",
+        "status": "Measured",
+        "pid": 60320,
+        "ownership": "PrivateKillOnCloseJob",
+        "root_exit_before_cleanup": 0,
+        "owned_processes_before_cleanup": 0,
+        "owned_processes_after_cleanup": 0,
+        "exit_code": 0,
+        "wall_seconds": 2.0481789000041317,
+        "cpu_seconds": 1.546875,
+        "sampled_process_cpu_seconds": 1.546875,
+        "peak_process_rss_bytes": 273453056,
+        "sampled_peak_tree_rss_bytes": 5615616,
+        "observed_processes": 1,
+        "job_total_processes": 1,
+        "owned_process_identities": [
+          {
+            "pid": 60320,
+            "created": 134364776854946256
+          }
+        ],
+        "os_build_after": "26300.9711",
+        "raw_log_sha256": "614e312087770e82d23a0eb1d1a74860af3ef9984e0bd643ba630a927ce60cdd",
+        "console_decode_replacements": 0,
+        "trx_exists": false
+      }
+    ],
+    "frozen_input_count": 4448,
+    "freeze_scope": "Original benchmark/compiler/generator images plus private host, installed dotnet host, hostfxr, SDK, and shared runtime closure.",
+    "production_source_revision": "5e13eb00",
+    "operation": "UnrelatedLeafBodyEdit_50DependencyModules",
+    "warmups": 4,
+    "in_operation_sample_count": 17593,
+    "stack_triage": {
+      "DecodedSha256": "d4b2b414dff1dc0e1511693ef3e0855896a6c1077978ad63f775cbc87e5ec68c",
+      "Operations": 16,
+      "Units": "Sampled allocation weights in bytes summed over 16 operations",
+      "Limitations": [
+        "Frame-presence totals overlap; do not add them together.",
+        "ModuleAnalysis.Build caller routes partition only allocations whose resolved prefix contains that method; inlined calls can be absent.",
+        "Sampled stack weights rank likely owners and do not establish exact allocation percentages or speed gains."
+      ],
+      "InclusiveFramePresence": [
+        {
+          "FrameContains": "ModuleAnalysis.Build(",
+          "Owners": {
+            "CSharpEmitter": {
+              "Bytes": 226315416,
+              "Samples": 2121
+            },
+            "ManifestEmitter": {
+              "Bytes": 182825640,
+              "Samples": 1715
+            },
+            "SemanticAnalyzer": {
+              "Bytes": 326274048,
+              "Samples": 3061
+            },
+            "LogicHasher": {
+              "Bytes": 19294384,
+              "Samples": 181
+            }
+          },
+          "InclusiveBytes": 754709488
+        },
+        {
+          "FrameContains": "ModuleAnalysis.VariantInjectionScope(",
+          "Owners": {
+            "SemanticAnalyzer": {
+              "Bytes": 7677008,
+              "Samples": 72
+            }
+          },
+          "InclusiveBytes": 7677008
+        },
+        {
+          "FrameContains": "VariantDomains+InjectionScope.Build(",
+          "Owners": {
+            "CSharpEmitter": {
+              "Bytes": 104543648,
+              "Samples": 980
+            },
+            "ManifestEmitter": {
+              "Bytes": 86014712,
+              "Samples": 807
+            },
+            "SemanticAnalyzer": {
+              "Bytes": 127907696,
+              "Samples": 1200
+            },
+            "LogicHasher": {
+              "Bytes": 2025400,
+              "Samples": 19
+            }
+          },
+          "InclusiveBytes": 320491456
+        },
+        {
+          "FrameContains": "UfcsRewriter.RewriteModuleCore(",
+          "Owners": {
+            "CSharpEmitter": {
+              "Bytes": 76750712,
+              "Samples": 720
+            },
+            "ManifestEmitter": {
+              "Bytes": 76319744,
+              "Samples": 716
+            },
+            "SemanticAnalyzer": {
+              "Bytes": 74734096,
+              "Samples": 701
+            },
+            "LogicHasher": {
+              "Bytes": 36025944,
+              "Samples": 338
+            }
+          },
+          "InclusiveBytes": 263830496
+        },
+        {
+          "FrameContains": "ScalarLiteralOperands.EmitMaps(",
+          "Owners": {
+            "CSharpEmitter": {
+              "Bytes": 105668856,
+              "Samples": 991
+            },
+            "ManifestEmitter": {
+              "Bytes": 105210384,
+              "Samples": 987
+            }
+          },
+          "InclusiveBytes": 210879240
+        },
+        {
+          "FrameContains": "IntrinsicOperations.ForEmission(",
+          "Owners": {
+            "ManifestEmitter": {
+              "Bytes": 49564480,
+              "Samples": 465
+            }
+          },
+          "InclusiveBytes": 49564480
+        },
+        {
+          "FrameContains": "NumericNarrowingAnalyzer+VisibleAliases.For(",
+          "Owners": {
+            "SemanticAnalyzer": {
+              "Bytes": 8845816,
+              "Samples": 83
+            }
+          },
+          "InclusiveBytes": 8845816
+        },
+        {
+          "FrameContains": "NumericNarrowingAnalyzer.Analyze(",
+          "Owners": {
+            "SemanticAnalyzer": {
+              "Bytes": 43390944,
+              "Samples": 407
+            }
+          },
+          "InclusiveBytes": 43390944
+        },
+        {
+          "FrameContains": "RejectionRowAnalyzer+<Analyze>",
+          "Owners": {
+            "SemanticAnalyzer": {
+              "Bytes": 15243800,
+              "Samples": 143
+            }
+          },
+          "InclusiveBytes": 15243800
+        },
+        {
+          "FrameContains": "BarePayloadVariants.Collect(",
+          "Owners": {
+            "CSharpEmitter": {
+              "Bytes": 16297712,
+              "Samples": 153
+            },
+            "ManifestEmitter": {
+              "Bytes": 14494080,
+              "Samples": 136
+            },
+            "SemanticAnalyzer": {
+              "Bytes": 15144200,
+              "Samples": 142
+            },
+            "LogicHasher": {
+              "Bytes": 6930272,
+              "Samples": 65
+            }
+          },
+          "InclusiveBytes": 52866264
+        }
+      ],
+      "ModuleAnalysisBuildCallerRoutes": [
+        {
+          "Owner": "SemanticAnalyzer",
+          "NearestTrulicCallerAfterModuleAnalysisBuild": "Trulic.Compiler.Analysis.ModuleAnalysis.BuildWithoutCallReturnTypes(class Trulic.Compiler.Ast.ModuleDecl,class System.Collections.Generic.IReadOnlyList`1<class Trulic.Compiler.Ast.ModuleDecl>)",
+          "Bytes": 115754368,
+          "Samples": 1086
+        },
+        {
+          "Owner": "CSharpEmitter",
+          "NearestTrulicCallerAfterModuleAnalysisBuild": "Trulic.Compiler.CodeGen.CSharpEmitter+<EmitCore>d__3.MoveNext()",
+          "Bytes": 85070496,
+          "Samples": 796
+        },
+        {
+          "Owner": "ManifestEmitter",
+          "NearestTrulicCallerAfterModuleAnalysisBuild": "Trulic.Compiler.Analysis.IntrinsicOperations.ForEmission(class Trulic.Compiler.Ast.ModuleDecl,class System.Collections.Generic.IReadOnlyList`1<class Trulic.Compiler.Ast.ModuleDecl>)",
+          "Bytes": 43278992,
+          "Samples": 406
+        },
+        {
+          "Owner": "CSharpEmitter",
+          "NearestTrulicCallerAfterModuleAnalysisBuild": "Trulic.Compiler.Analysis.ScalarLiteralOperands.EmitMaps(class Trulic.Compiler.Ast.ModuleDecl,class System.Collections.Generic.IReadOnlyList`1<class Trulic.Compiler.Ast.ModuleDecl>)",
+          "Bytes": 42968856,
+          "Samples": 403
+        },
+        {
+          "Owner": "ManifestEmitter",
+          "NearestTrulicCallerAfterModuleAnalysisBuild": "Trulic.Compiler.Analysis.ScalarLiteralOperands.EmitMaps(class Trulic.Compiler.Ast.ModuleDecl,class System.Collections.Generic.IReadOnlyList`1<class Trulic.Compiler.Ast.ModuleDecl>)",
+          "Bytes": 42532672,
+          "Samples": 399
+        },
+        {
+          "Owner": "SemanticAnalyzer",
+          "NearestTrulicCallerAfterModuleAnalysisBuild": "Trulic.Compiler.Analysis.TaintAnalyzer.Analyze(class Trulic.Compiler.Ast.ModuleDecl,class Trulic.Compiler.Analysis.SymbolTable,class System.Collections.Generic.IReadOnlyDictionary`2<class System.String,class Trulic.Compiler.Analysis.SymbolTable>,class System.Collections.Generic.IReadOnlyList`1<class Trulic.Compiler.Ast.ModuleDecl>)",
+          "Bytes": 42529664,
+          "Samples": 399
+        },
+        {
+          "Owner": "SemanticAnalyzer",
+          "NearestTrulicCallerAfterModuleAnalysisBuild": "Trulic.Compiler.Analysis.BoundaryParserTypeAnalyzer.Analyze(class System.Collections.Generic.IReadOnlyList`1<class Trulic.Compiler.Ast.ModuleDecl>)",
+          "Bytes": 42216968,
+          "Samples": 396
+        },
+        {
+          "Owner": "SemanticAnalyzer",
+          "NearestTrulicCallerAfterModuleAnalysisBuild": "Trulic.Compiler.Analysis.ModuleAnalysisSet.Build(class System.Collections.Generic.IReadOnlyList`1<class Trulic.Compiler.Ast.ModuleDecl>)",
+          "Bytes": 42109328,
+          "Samples": 395
+        },
+        {
+          "Owner": "SemanticAnalyzer",
+          "NearestTrulicCallerAfterModuleAnalysisBuild": "Trulic.Compiler.Analysis.IntegerRangeAnalyzer.Analyze(class Trulic.Compiler.Ast.ModuleDecl,class System.Collections.Generic.IReadOnlyList`1<class Trulic.Compiler.Ast.ModuleDecl>)",
+          "Bytes": 42099936,
+          "Samples": 395
+        },
+        {
+          "Owner": "ManifestEmitter",
+          "NearestTrulicCallerAfterModuleAnalysisBuild": "Trulic.Compiler.Analysis.UfcsRewriter.RewriteModuleCore(class Trulic.Compiler.Ast.ModuleDecl,class Trulic.Compiler.Analysis.SymbolTable,class System.Collections.Generic.IReadOnlyList`1<class Trulic.Compiler.Ast.ModuleDecl>,class System.Collections.Generic.IReadOnlyDictionary`2<class System.String,class Trulic.Compiler.Ast.ModuleDecl>,class System.Collections.Generic.IReadOnlyDictionary`2<value class System.ValueTuple`2<class System.String,class System.String>,bool>)",
+          "Bytes": 41894560,
+          "Samples": 393
+        },
+        {
+          "Owner": "SemanticAnalyzer",
+          "NearestTrulicCallerAfterModuleAnalysisBuild": "Trulic.Compiler.Analysis.UfcsRewriter.RewriteModuleCore(class Trulic.Compiler.Ast.ModuleDecl,class Trulic.Compiler.Analysis.SymbolTable,class System.Collections.Generic.IReadOnlyList`1<class Trulic.Compiler.Ast.ModuleDecl>,class System.Collections.Generic.IReadOnlyDictionary`2<class System.String,class Trulic.Compiler.Ast.ModuleDecl>,class System.Collections.Generic.IReadOnlyDictionary`2<value class System.ValueTuple`2<class System.String,class System.String>,bool>)",
+          "Bytes": 41563784,
+          "Samples": 390
+        },
+        {
+          "Owner": "CSharpEmitter",
+          "NearestTrulicCallerAfterModuleAnalysisBuild": "Trulic.Compiler.CodeGen.ParserEmitter+Registry.Build(class Trulic.Compiler.Ast.ModuleDecl,class System.Collections.Generic.IReadOnlyList`1<class Trulic.Compiler.Ast.ModuleDecl>,class Trulic.Compiler.Config.TrulicProjectConfig)",
+          "Bytes": 41558992,
+          "Samples": 390
+        },
+        {
+          "Owner": "CSharpEmitter",
+          "NearestTrulicCallerAfterModuleAnalysisBuild": "Trulic.Compiler.Analysis.UfcsRewriter.RewriteModuleCore(class Trulic.Compiler.Ast.ModuleDecl,class Trulic.Compiler.Analysis.SymbolTable,class System.Collections.Generic.IReadOnlyList`1<class Trulic.Compiler.Ast.ModuleDecl>,class System.Collections.Generic.IReadOnlyDictionary`2<class System.String,class Trulic.Compiler.Ast.ModuleDecl>,class System.Collections.Generic.IReadOnlyDictionary`2<value class System.ValueTuple`2<class System.String,class System.String>,bool>)",
+          "Bytes": 41046792,
+          "Samples": 385
+        },
+        {
+          "Owner": "ManifestEmitter",
+          "NearestTrulicCallerAfterModuleAnalysisBuild": "Trulic.Compiler.CodeGen.ManifestEmitter+<EmitCore>d__4.MoveNext()",
+          "Bytes": 40727024,
+          "Samples": 382
+        },
+        {
+          "Owner": "LogicHasher",
+          "NearestTrulicCallerAfterModuleAnalysisBuild": "Trulic.Compiler.Analysis.UfcsRewriter.RewriteModuleCore(class Trulic.Compiler.Ast.ModuleDecl,class Trulic.Compiler.Analysis.SymbolTable,class System.Collections.Generic.IReadOnlyList`1<class Trulic.Compiler.Ast.ModuleDecl>,class System.Collections.Generic.IReadOnlyDictionary`2<class System.String,class Trulic.Compiler.Ast.ModuleDecl>,class System.Collections.Generic.IReadOnlyDictionary`2<value class System.ValueTuple`2<class System.String,class System.String>,bool>)",
+          "Bytes": 19294384,
+          "Samples": 181
+        },
+        {
+          "Owner": "CSharpEmitter",
+          "NearestTrulicCallerAfterModuleAnalysisBuild": "Trulic.Compiler.Analysis.ModuleAnalysis.BuildWithoutCallReturnTypes(class Trulic.Compiler.Ast.ModuleDecl,class System.Collections.Generic.IReadOnlyList`1<class Trulic.Compiler.Ast.ModuleDecl>)",
+          "Bytes": 15670280,
+          "Samples": 147
+        },
+        {
+          "Owner": "ManifestEmitter",
+          "NearestTrulicCallerAfterModuleAnalysisBuild": "Trulic.Compiler.Analysis.ModuleAnalysis.BuildWithoutCallReturnTypes(class Trulic.Compiler.Ast.ModuleDecl,class System.Collections.Generic.IReadOnlyList`1<class Trulic.Compiler.Ast.ModuleDecl>)",
+          "Bytes": 14392392,
+          "Samples": 135
+        }
+      ]
+    },
+    "artifact_evidence": [
+      {
+        "path": "artifacts/benchmark-followup-20261014/generator-leaf-allocation/direct/direct-profile-evidence.json",
+        "sha256": "3f6bc01eb0c3fcf59e8f76c49fd43456305793f9d381af04ffae321904e6f1a4"
+      },
+      {
+        "path": "artifacts/benchmark-followup-20261014/generator-leaf-allocation/direct/decoded-stack-triage.json",
+        "sha256": "ae1f762d68aa6f9346f661124eae49bd6ed9af172e22357a7cf57fa76ea591af"
+      },
+      {
+        "path": "artifacts/benchmark-followup-20261014/generator-leaf-allocation/direct/decoded-initial.json",
+        "sha256": "d4b2b414dff1dc0e1511693ef3e0855896a6c1077978ad63f775cbc87e5ec68c"
+      },
+      {
+        "path": "artifacts/benchmark-followup-20261014/generator-leaf-allocation/direct/direct-capture-validation.json",
+        "sha256": "7630d611700832ca4a99f1c16dc962d42491700a8a70764d0f2e68822d6e231f"
+      },
+      {
+        "path": "artifacts/benchmark-followup-20261014/generator-leaf-allocation/direct/complete-inputs.json",
+        "sha256": "6972d1facc57544dd19260f2af9c0874956a7e2b286df5d45f291fa1a8ebd7a5"
+      },
+      {
+        "path": "artifacts/benchmark-followup-20261014/generator-leaf-allocation/direct/direct-frozen-plan.json",
+        "sha256": "69c3a14ac1d50336a10637b3930dea4908313a95b40ee7d962e86b6bd84ccabd"
+      }
+    ],
+    "root_validation": "Passed: trace and compact evidence hashes, receipt exits and cleanup, exact marker ranges, frozen input manifest agreement, observed image hashes, complete sample accounting, and disjoint owner sums. The complete SDK was not rehashed during concurrent candidate timing."
   }
 }

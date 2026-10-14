@@ -166,3 +166,20 @@ These initial Windows means use one launch and three measured invocations per ca
 All 2,716 source and local-image input hashes remain fixed, and all seven child headers report .NET 10.0.13. The installed host, hostfxr, SDK, and shared runtime files were not hash-frozen. Zero-case and duplicate-job attempts are excluded and retained as rejected evidence. The private offline build override leaves repository audit settings unchanged.
 
 Removing the exact ledger comparison makes its permanent negative controls fail. Restored sources pass all seven cases. After integration, the Release build has zero warnings or errors, all 172 methods in 35 classes pass smoke in 46.069 seconds, and both citation checks pass. Smoke checks execution and does not impose a performance threshold. The stale workflow population comment now cites the benchmark guards instead of repeating a count.
+
+## October 14: allocation ownership for a dependency edit
+
+A private EventPipe capture profiles 16 invocations of `UnrelatedLeafBodyEdit_50DependencyModules` after four warmups. It uses the frozen benchmark, compiler, and generator images from the dependency baseline. All 16 marker ranges close; no events are lost; all 17,593 in-operation allocation samples have resolved owners. Setup and outside-range allocation remain excluded and separately counted.
+
+| Owner | Sampled allocation weight per operation (MiB) |
+| --- | ---: |
+| Semantic analysis | 49.375 |
+| C# emission | 31.738 |
+| Manifest emission | 26.979 |
+| Logic hashing | 3.348 |
+
+These sampled weights rank allocation owners, not exact percentages or elapsed costs. Parsing contributes little in this edit workload. The sampled total is 117.239 MB per operation; the matched unprofiled control allocates 117.433 MB. Their close agreement passes a coarse sampling check, not a statistical confidence test. Nested analysis and variant-domain stacks overlap these owner totals and must not be added to them.
+
+The trace directs the next experiment toward repeated analysis construction during emission. It does not establish that sharing analysis across different source scopes or rewritten trees is safe. The accompanying JSON records caller routes, complete sample accounting, runtime images, input hashes, and receipt hashes.
+
+The host and child report .NET 10.0.13. All 4,448 frozen inputs include the installed host, hostfxr, SDK, shared runtime, and private images. The capture, control, and decoder exit successfully and drain their private process jobs. The private host build retains eight dependency-version warnings. This one-off investigation is not a CI performance assertion and establishes no ordinary build, full E2E, mutation, or Linux CI speedup.
