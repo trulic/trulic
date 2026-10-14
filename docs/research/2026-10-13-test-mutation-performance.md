@@ -133,6 +133,14 @@ The same final Stryker CLI runs the 63-case, 40-mutant fixture with xUnit 2, xUn
 
 Two coverage comparisons use complete classes, each in uncollected/collected/collected/uncollected order. The 91-row compilation-diagnostics class averages 10.067/14.066 seconds without/with collection. The 33-row fresh-load class averages 9.079/12.067 seconds. All 496 executed rows pass, and repeated coverage denominators match. Startup and two-second completion polling materially affect these short commands; their percentages do not predict the full E2E or GitHub job. No coverage configuration or exclusion changes are retained. The [local coverage receipt](../../artifacts/perf-goal-20261013/coverage-strata-v3/timing-both/abba-analysis.json) records the complete scope and limitations. These are one-off measurements, not CI timing assertions.
 
+## List-slot collection split
+
+The retained split moves 2,240 list-slot grid rows into four collections of 640/640/480/480 rows. The other 712 parent rows stay intact. Each executable cell keeps its analysis, emission, compilation, fresh assembly, and execution. `ListSlotElementGridTests.TheGrid_CrossesEveryAxis` compares every runner-selected full-argument row with the original cube. Counterfactual checks demonstrate failures for missing or duplicate partitions and invalid test declarations; CI runs the closure itself.
+
+Four runs use baseline/candidate/candidate/baseline order, two xUnit workers, Release, .NET 10.0.13, and Windows 26300.9711. Each exits zero and passes exactly 2,952 cases; identities, serialized labels, definitions, counters, and all 6,545 frozen inputs match the accepted comparison. Mean wall time falls **243.191 to 159.160 seconds (34.55%)**, with paired reductions of 39.63% and 30.29%. CPU rises 23.08%, peak process RSS rises 1.73%, and sampled tree RSS rises 1.33%. This measures the affected group separately from the full-suite result above; it establishes no additional whole-suite or GitHub speedup.
+
+A separate collectible-loading variant runs all 3,150 cases in its three affected classes. Its four runs preserve exact output, but mean wall time rises 5.66% and CPU rises 6.22%. Peak process RSS falls 14.08%, and sampled tree RSS falls 12.70%. The speed spike rejects this variant despite its memory benefit. The [eight-run summary](../../artifacts/perf-goal-20261013/list-slot-eight-run-summary.json) preserves both experiments and lifecycle evidence. All runs finish within their time limits. CI does not assert these timings.
+
 ## Further opportunities
 
 1. Extend early filtering checks beyond the measured target and bounded parser span. The parser check preserves two existing directives; broader region coverage remains unmeasured.

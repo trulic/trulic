@@ -1129,5 +1129,188 @@
     ],
     "local_summary": "artifacts/perf-goal-20261013/coverage-strata-v3/timing-both/abba-analysis.json",
     "ci_assertion": false
+  },
+  "list_slot_experiments": {
+    "configuration": "Release, two xUnit workers, .NET 10.0.13, Windows 26300.9711, no coverage",
+    "experiments": {
+      "collectible": {
+        "retained": false,
+        "rows_per_run": 3150,
+        "runs": [
+          {
+            "arm": "baseline",
+            "sample": 1,
+            "passed_cases": 3150,
+            "measurement": "artifacts/perf-goal-20261013/list-slot-collectible/artifacts/list-slot-timing/list-slot-collectible-cap2-baseline-abba1-measurement.json",
+            "exit_code": 0,
+            "wall_seconds": 254.25676590000512,
+            "cpu_seconds": 228.125,
+            "peak_process_rss_bytes": 756375552,
+            "sampled_peak_tree_rss_bytes": 884355072
+          },
+          {
+            "arm": "candidate",
+            "sample": 2,
+            "passed_cases": 3150,
+            "measurement": "artifacts/perf-goal-20261013/list-slot-collectible/artifacts/list-slot-timing/list-slot-collectible-cap2-candidate-abba2-measurement.json",
+            "exit_code": 0,
+            "wall_seconds": 218.1454709000027,
+            "cpu_seconds": 196.4375,
+            "peak_process_rss_bytes": 724561920,
+            "sampled_peak_tree_rss_bytes": 853872640
+          },
+          {
+            "arm": "candidate",
+            "sample": 3,
+            "passed_cases": 3150,
+            "measurement": "artifacts/perf-goal-20261013/list-slot-collectible/artifacts/list-slot-timing/list-slot-collectible-cap2-candidate-abba3-measurement.json",
+            "exit_code": 0,
+            "wall_seconds": 266.18345659999613,
+            "cpu_seconds": 245.65625,
+            "peak_process_rss_bytes": 701960192,
+            "sampled_peak_tree_rss_bytes": 820559872
+          },
+          {
+            "arm": "baseline",
+            "sample": 4,
+            "passed_cases": 3150,
+            "measurement": "artifacts/perf-goal-20261013/list-slot-collectible/artifacts/list-slot-timing/list-slot-collectible-cap2-baseline-abba4-measurement.json",
+            "exit_code": 0,
+            "wall_seconds": 204.1302250000008,
+            "cpu_seconds": 188.09375,
+            "peak_process_rss_bytes": 903876608,
+            "sampled_peak_tree_rss_bytes": 1033625600
+          }
+        ],
+        "means": {
+          "baseline": {
+            "wall_seconds": 229.19349545000296,
+            "cpu_seconds": 208.109375,
+            "peak_process_rss_bytes": 830126080,
+            "sampled_peak_tree_rss_bytes": 958990336
+          },
+          "candidate": {
+            "wall_seconds": 242.1644637499994,
+            "cpu_seconds": 221.046875,
+            "peak_process_rss_bytes": 713261056,
+            "sampled_peak_tree_rss_bytes": 837216256
+          }
+        },
+        "candidate_change_percent": {
+          "wall_seconds": 5.659396343045864,
+          "cpu_seconds": 6.216682934154205,
+          "peak_process_rss_bytes": -14.077984876706918,
+          "sampled_peak_tree_rss_bytes": -12.69815507296207
+        },
+        "paired_wall_reduction_percent": [
+          14.20268792933691,
+          -30.398845442900523
+        ],
+        "frozen_input_files": 6545,
+        "manifest_sha256": "8398604ae3c56046be40b25d7504d673bac9dfd2ded21c53c29405a426f636e5",
+        "decision": "Reject for the speed spike: lower memory but higher mean wall time and CPU; opposite-order pairs disagree."
+      },
+      "partitions": {
+        "retained": true,
+        "rows_per_run": 2952,
+        "runs": [
+          {
+            "arm": "baseline",
+            "sample": 1,
+            "passed_cases": 2952,
+            "measurement": "artifacts/perf-goal-20261013/list-slot-partitions/artifacts/list-slot-timing/list-slot-partitions-cap2-baseline-abba1-measurement.json",
+            "exit_code": 0,
+            "wall_seconds": 222.15897289999702,
+            "cpu_seconds": 195.5625,
+            "peak_process_rss_bytes": 878067712,
+            "sampled_peak_tree_rss_bytes": 1009684480
+          },
+          {
+            "arm": "candidate",
+            "sample": 2,
+            "passed_cases": 2952,
+            "measurement": "artifacts/perf-goal-20261013/list-slot-partitions/artifacts/list-slot-timing/list-slot-partitions-cap2-candidate-abba2-measurement.json",
+            "exit_code": 0,
+            "wall_seconds": 134.119286000001,
+            "cpu_seconds": 226.015625,
+            "peak_process_rss_bytes": 890085376,
+            "sampled_peak_tree_rss_bytes": 1019023360
+          },
+          {
+            "arm": "candidate",
+            "sample": 3,
+            "passed_cases": 2952,
+            "measurement": "artifacts/perf-goal-20261013/list-slot-partitions/artifacts/list-slot-timing/list-slot-partitions-cap2-candidate-abba3-measurement.json",
+            "exit_code": 0,
+            "wall_seconds": 184.1999680999943,
+            "cpu_seconds": 274.1875,
+            "peak_process_rss_bytes": 888520704,
+            "sampled_peak_tree_rss_bytes": 1018298368
+          },
+          {
+            "arm": "baseline",
+            "sample": 4,
+            "passed_cases": 2952,
+            "measurement": "artifacts/perf-goal-20261013/list-slot-partitions/artifacts/list-slot-timing/list-slot-partitions-cap2-baseline-abba4-measurement.json",
+            "exit_code": 0,
+            "wall_seconds": 264.2228363999966,
+            "cpu_seconds": 210.84375,
+            "peak_process_rss_bytes": 870313984,
+            "sampled_peak_tree_rss_bytes": 1000976384
+          }
+        ],
+        "means": {
+          "baseline": {
+            "wall_seconds": 243.1909046499968,
+            "cpu_seconds": 203.203125,
+            "peak_process_rss_bytes": 874190848,
+            "sampled_peak_tree_rss_bytes": 1005330432
+          },
+          "candidate": {
+            "wall_seconds": 159.15962704999765,
+            "cpu_seconds": 250.1015625,
+            "peak_process_rss_bytes": 889303040,
+            "sampled_peak_tree_rss_bytes": 1018660864
+          }
+        },
+        "candidate_change_percent": {
+          "wall_seconds": -34.553626798229956,
+          "cpu_seconds": 23.079584775086516,
+          "peak_process_rss_bytes": 1.72870626986934,
+          "sampled_peak_tree_rss_bytes": 1.3259751794721275
+        },
+        "paired_wall_reduction_percent": [
+          39.62913842765483,
+          30.2861287049613
+        ],
+        "frozen_input_files": 6545,
+        "manifest_sha256": "dd76649b5226096603fb0e9dd3c46cd9a843ac9f6a3936c54028744fdcaf4fcc",
+        "decision": "Retain the collection split for affected-group elapsed time, with increased CPU."
+      }
+    },
+    "limits": [
+      "Each process has a 1770-second hard limit and 1740-second test timeout.",
+      "Affected-class measurements do not establish an additional whole-suite or GitHub improvement.",
+      "Collection splitting preserves fresh analysis, compilation and execution for each executable grid cell.",
+      "Two samples per arm; measured CPU and elapsed time vary substantially between fresh hosts.",
+      "Memory peaks are sampled; successful collectible reclamation is a separate lifecycle observation."
+    ],
+    "ci_assertion": false,
+    "post_integration_validation": {
+      "status": "Passed",
+      "wholeDiscoveryIds": 70876,
+      "wholeExpectedRuntimeRows": 70882,
+      "testClasses": 204,
+      "canonicalListSlotRows": 2952,
+      "focusedRows": 2989,
+      "passedRows": 2989,
+      "inputCount": 3322,
+      "inputManifestSha256": "fc357054c6a3485966c5ca91717b3fdfab2413e494c52e179108fb1b69b01c8b",
+      "actualRuntimeAdapter": [
+        "v2.8.2+699d445a1a (64-bit .NET 10.0.13)"
+      ],
+      "fullSuiteExecuted": false,
+      "local_summary": "artifacts/perf-goal-20261013/root-validation/list-slot-post-integration/summary.json"
+    }
   }
 }

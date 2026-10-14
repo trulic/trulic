@@ -82,7 +82,7 @@ public class GateProvenanceAuditTests
     /// newlines. One value, and it duplicates no key.
     /// </summary>
     private const string CensusDigest =
-        "da8cc15cccc67543d93c7fc28e23f0fbe753c3d1fd66d936e0de7c4d79e4a95f";
+        "79aa7affa320fa34ead2d698167d0e0d26411732a6cbfa2e87c51c106a268028";
 
     /// <summary>
     /// Every test class has a row, and every row names a test class.
@@ -330,7 +330,7 @@ public class GateProvenanceAuditTests
         {
             [GateProvenance.NoClaim] = 77,
             [GateProvenance.Derived] = 38,
-            [GateProvenance.Closed] = 27,
+            [GateProvenance.Closed] = 31,
             [GateProvenance.StatedUnowned] = 31,
             [GateProvenance.Unowned] = 27,
         };
@@ -339,7 +339,7 @@ public class GateProvenanceAuditTests
         foreach (var state in expected.Keys) actual[state] = census.GetValueOrDefault(state);
 
         Assert.Equal(expected, actual);
-        Assert.Equal(200, GateProvenanceAudit.Rows.Count);
+        Assert.Equal(204, GateProvenanceAudit.Rows.Count);
         Assert.Equal(GateProvenanceAudit.Rows.Count, census.Values.Sum());
     }
 
@@ -518,7 +518,7 @@ public class GateProvenanceAuditTests
             .GroupBy(row => row.Owner!.Reach)
             .ToDictionary(group => group.Key, group => group.Count());
 
-        Assert.Equal(36, unread.GetValueOrDefault(OwnerReach.Resolved));
+        Assert.Equal(40, unread.GetValueOrDefault(OwnerReach.Resolved));
         Assert.Equal(26, unread.GetValueOrDefault(OwnerReach.Filled));
     }
 

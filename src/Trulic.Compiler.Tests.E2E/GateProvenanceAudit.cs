@@ -687,6 +687,30 @@ internal static class GateProvenanceAudit
                 + "position and binder axes are hand-kept, and the class states that a new way to "
                 + "declare a reading, a new position or a new binder kind is not crossed until an "
                 + "axis names it"),
+            ["ListSlotElementGridTests+Position0"] = new(
+                Closed, "ListSlotElementGridTests.TheGrid_CrossesEveryAxis",
+                "a position partition of the shared list-slot cube; the closure compares every "
+                + "runner-selected full-argument row against the original cube",
+                Owner.Resolving(
+                    "Trulic.Compiler.Tests.E2E.ListSlotElementGridTests", "Cells")),
+            ["ListSlotElementGridTests+Position1"] = new(
+                Closed, "ListSlotElementGridTests.TheGrid_CrossesEveryAxis",
+                "a position partition of the shared list-slot cube; the closure compares every "
+                + "runner-selected full-argument row against the original cube",
+                Owner.Resolving(
+                    "Trulic.Compiler.Tests.E2E.ListSlotElementGridTests", "Cells")),
+            ["ListSlotElementGridTests+Position2"] = new(
+                Closed, "ListSlotElementGridTests.TheGrid_CrossesEveryAxis",
+                "a position partition of the shared list-slot cube; the closure compares every "
+                + "runner-selected full-argument row against the original cube",
+                Owner.Resolving(
+                    "Trulic.Compiler.Tests.E2E.ListSlotElementGridTests", "Cells")),
+            ["ListSlotElementGridTests+Position3"] = new(
+                Closed, "ListSlotElementGridTests.TheGrid_CrossesEveryAxis",
+                "a position partition of the shared list-slot cube; the closure compares every "
+                + "runner-selected full-argument row against the original cube",
+                Owner.Resolving(
+                    "Trulic.Compiler.Tests.E2E.ListSlotElementGridTests", "Cells")),
             ["ListSlotElementGridTests"] = new(
                 StatedUnowned, "TheGrid_CrossesEveryAxis",
                 "the numeric element types come from HostMappedScalarNames filtered by "
