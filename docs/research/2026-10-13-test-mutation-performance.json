@@ -816,5 +816,48 @@
       "IDE and operating-system background work remain outside the agent timing lease."
     ],
     "excluded_attempt": "stryker-full-unit-final-ab-1: console decoding failed before metric persistence; no timing used"
+  },
+  "stryker_parser_selection_check": {
+    "scope": "Shared-window bounded parser correctness diagnostic; not a timing comparison",
+    "selected_mutants": 26,
+    "inventoried_mutants": 222,
+    "source_files": 194,
+    "test_ids": 10745,
+    "selected_outcomes": {
+      "Ignored": 8,
+      "Survived": 3,
+      "Killed": 8,
+      "CompileError": 4,
+      "NoCoverage": 3
+    },
+    "static_mutants": 17,
+    "coverage_edges": 0,
+    "exact_selected_parity": true,
+    "original_timeout_ids_now_survived": [
+      "34501",
+      "34504",
+      "34516"
+    ],
+    "baseline_additional_timeout_ms": 180000,
+    "baseline_exit_code": 0,
+    "baseline_elapsed_seconds": 525.4638822,
+    "actual_runtime": "10.0.13",
+    "both_existing_directive_reasons_preserved": true,
+    "config_sha256": "b77c08c445ff937cefef3cf38331b58c49a2af22fcc1ce7b203f15a28b4856ab",
+    "raw_log_sha256": "bc447d6b49ecbf60e9f6659fe943f62e5d8e55170a98ca00591f5421ac92384f",
+    "console_decode_replacements": 50,
+    "interpretation": "Increasing the unchanged baseline timeout removes all three outcome discrepancies.",
+    "limitation": "Debug logs establish all-test selection and successful session completion, but do not expose every completed test UID.",
+    "comparison_path": "artifacts/perf-goal-20261013/root-validation/parser-selection-generous-comparison.json",
+    "original_summary": "artifacts/perf-goal-20261013/root-validation/parser-selection-summary.json",
+    "selected_source_span": [
+      1941,
+      7431
+    ],
+    "target": "Syntax/Parsing/Parser.cs",
+    "candidate_source": "0ab06d11756464236f82346a993ecd3c4c19fd90",
+    "candidate_cli_sha256": "69837f7f2d121ce1a0ed63137fd71c58b29f5683724093d1f61501ad039775e5",
+    "source_sha256": "eb4c2cae384be9bbfb29993815630836c1e01654c46ace88d2e666823fc6e238",
+    "ci_assertion": false
   }
 }

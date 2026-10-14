@@ -46,6 +46,8 @@ Mean wall time falls 60.53%, sampled CPU 42.06%, peak process RSS 48.04%, and sa
 
 The [local validation summary](../../artifacts/perf-goal-20261013/root-validation/full-unit-final-summary.json) links the raw measurements and comparisons. This is a combined-change result on one target file. Process sampling can miss short-lived children. A preceding wrapper failure lost its measurements and is excluded. The JSON records these one-off measurements; CI does not assert their timings.
 
+A second bounded correctness check selects 26 parser mutations, including two existing suppression directives, against the same independent 10,745-test inventory. The first baseline reports three timeouts where the candidate reports survivors. Increasing only the unchanged baseline's additional timeout to 180 seconds removes all three differences. The selected identities, outcomes, static flags, coverage, full source/test metadata, and directive reasons then match exactly. The [local parser summary](../../artifacts/perf-goal-20261013/root-validation/parser-selection-generous-summary.json) preserves the discrepancy and follow-up. Debug logs confirm all-test selection and successful session completion, but do not expose every completed test ID. These shared-window runs establish no timing result or whole-project guarantee.
+
 ## Source indexing
 
 `WorkflowReaderSurface.SourceOf` previously parsed every compiled project file on every lookup. It now creates one lazy name-to-file index per test host. It retains names and paths, not syntax trees. File population, parser symbols, ambiguous declarations, and unreadable files remain part of the contract.
@@ -111,7 +113,7 @@ Use `FullyQualifiedName~AnAliasIntrinsic_RunsLikeItsBase` for the partitioned al
 
 ## Further opportunities
 
-1. Extend early filtering checks to several compiler regions, especially existing directives. The final result covers one target file and the full compiler-unit test inventory.
+1. Extend early filtering checks beyond the measured target and bounded parser span. The parser check preserves two existing directives; broader region coverage remains unmeasured.
 2. Investigate compiler unit-test coverage concentration. The saved September 18 Stryker report, at source `5701355a27d3618099af0bfed8e0db34489bbaa2`, links 39.5% of coverage edges to the 694-row extern-taint claimant grid. Its rows call full semantic analysis and then taint analysis. Preserve its axes and refusal checks when separating focused owner tests from pipeline checks; removing rows would change coverage.
 3. Profile native Trulic mutation compilation before adding concurrency. `MutationRunner` analyzes each variant and its execution stage compiles emitted source again. Incremental compilation or compiling variant dispatch once could avoid repeated work; batching alone is not evidence that either works.
 4. Reuse parsed reader member maps and extracted citation facts. `WorkflowReaderSurface.BodyOf` rebuilds its member map for every call. Citation checks also repeatedly scan and parse source. Cache facts by content while preserving corpus enumeration and the existing untracked-document and citation-limit counterexamples. These are separate from the retained source index and remain unmeasured proposals.
