@@ -5067,5 +5067,821 @@
       }
     ],
     "drift_cause_status": "Unproved. Source method-group conversion and lambda caching offer a first-use-order hypothesis; no IL or individual branch observation establishes it."
+  },
+  "native_policy_benchmarks_2026_10_14": {
+    "base_commit": "5e13eb006c78a25cb885d80584cb7c1742ea6810",
+    "scope": "Initial Windows variant-assessment baseline; excludes setup/startup; includes exact ledger validation",
+    "limits": [
+      "One launch and three samples per case; no before/after claim",
+      "No extrapolation to two-core Ubuntu CI",
+      "Allocated reports process-wide managed bytes/op; excludes native/Z3 allocations and retained heap",
+      "Proof tier enabled but these complete source fixtures contain zero proof blocks",
+      "Installed dotnet host, hostfxr, SDK and shared runtime binaries were not hash-frozen; seven actual child runtime headers were verified. Future paired comparisons require full toolchain closure"
+    ],
+    "owned_source_manifest": {
+      "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\owned-source-manifest.json",
+      "sha256": "21f971c5248b18f6a6c21a1b3b400019faf0247c4401db9776f213c2e1360d92"
+    },
+    "files": [
+      {
+        "relative_path": "src/Trulic.Benchmarks/NativePolicyMutationBenchmarks.cs",
+        "absolute_path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\src\\Trulic.Benchmarks\\NativePolicyMutationBenchmarks.cs",
+        "sha256": "fe3b659a76c04e9a62c2039467e683a27feba8844eab035c443608e9d14d3c5a",
+        "bytes": 1703
+      },
+      {
+        "relative_path": "src/Trulic.Benchmarks/NativePolicyMutationCatalog.cs",
+        "absolute_path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\src\\Trulic.Benchmarks\\NativePolicyMutationCatalog.cs",
+        "sha256": "a936efb2f42377239cbedc9ae8806e316032ea3819691c914fd8175a853e4e42",
+        "bytes": 6907
+      },
+      {
+        "relative_path": "src/Trulic.Benchmarks/NativePolicyMutationFixture.cs",
+        "absolute_path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\src\\Trulic.Benchmarks\\NativePolicyMutationFixture.cs",
+        "sha256": "587564f1381cbe4220efdcf0a3a9e2778e0c8f6e48819edfa0fd1a26a9a569f5",
+        "bytes": 20667
+      },
+      {
+        "relative_path": "src/Trulic.Benchmarks/Trulic.Benchmarks.csproj",
+        "absolute_path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\src\\Trulic.Benchmarks\\Trulic.Benchmarks.csproj",
+        "sha256": "97477b664ef5f407cfd1e2d2b82cf5063b729c73c6d7c2ab92447f0ca6bf12d8",
+        "bytes": 1875
+      },
+      {
+        "relative_path": "src/Trulic.Benchmarks/native-policy-expectations/cli.json",
+        "absolute_path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\src\\Trulic.Benchmarks\\native-policy-expectations\\cli.json",
+        "sha256": "30667b71e62cb3c2255fc9e5abec8a8f244299f48adfb6db8f270cb674703024",
+        "bytes": 45302
+      },
+      {
+        "relative_path": "src/Trulic.Benchmarks/native-policy-expectations/lsp.json",
+        "absolute_path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\src\\Trulic.Benchmarks\\native-policy-expectations\\lsp.json",
+        "sha256": "ca43cb2ddbd620be807a377fb40feacd01d2a1c7c57dc1cfb5455fcebc340950",
+        "bytes": 23269
+      },
+      {
+        "relative_path": "src/Trulic.Benchmarks/native-policy-expectations/worstof.json",
+        "absolute_path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\src\\Trulic.Benchmarks\\native-policy-expectations\\worstof.json",
+        "sha256": "2f165ea8685e9619cd663b77f90686512eff07158151dc082eb8cf67d8c09d2f",
+        "bytes": 58773
+      }
+    ],
+    "build_options": {
+      "offline_audit": "/p:NuGetAudit=false, local command override only",
+      "git": "process-scoped GIT_CONFIG_COUNT=1, safe.directory=C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next"
+    },
+    "scope_populations": {
+      "cli": {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\captured\\cli.json",
+        "sha256": "30667b71e62cb3c2255fc9e5abec8a8f244299f48adfb6db8f270cb674703024",
+        "Module": "Trulic.Cli.CliPolicy",
+        "Target": null,
+        "SourceSha256": "DB23FE03F73A542C5DE926E18223BAC556F69B04BEF205B895373DFF9514838F",
+        "ProofBlocks": 0,
+        "EffectiveOracleSize": 49,
+        "RefusedRows": 0,
+        "Denominator": 10,
+        "Distinguished": 10,
+        "Indistinguishable": 0,
+        "baseline_total_results": 58,
+        "variant_count": 10,
+        "outcome_counts": {
+          "DistinguishedByRowFailure": 10,
+          "DistinguishedByDefect": 0,
+          "DistinguishedByAnalysis": 0,
+          "DistinguishedByProof": 0,
+          "Indistinguishable": 0,
+          "NoIndependentOracle": 0,
+          "Unassessed": 0,
+          "EquivalentProved": 0
+        },
+        "executed_variant_rows": 23,
+        "equivalence_assessments": 0
+      },
+      "lsp": {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\captured\\lsp.json",
+        "sha256": "ca43cb2ddbd620be807a377fb40feacd01d2a1c7c57dc1cfb5455fcebc340950",
+        "Module": "Trulic.Lsp.LspPolicy",
+        "Target": null,
+        "SourceSha256": "3AC193C4186B9D8DA26EB26832D6A76B308CC77B4879B7FEB12A80E9072E2766",
+        "ProofBlocks": 0,
+        "EffectiveOracleSize": 19,
+        "RefusedRows": 0,
+        "Denominator": 19,
+        "Distinguished": 19,
+        "Indistinguishable": 0,
+        "baseline_total_results": 19,
+        "variant_count": 19,
+        "outcome_counts": {
+          "DistinguishedByRowFailure": 19,
+          "DistinguishedByDefect": 0,
+          "DistinguishedByAnalysis": 0,
+          "DistinguishedByProof": 0,
+          "Indistinguishable": 0,
+          "NoIndependentOracle": 0,
+          "Unassessed": 0,
+          "EquivalentProved": 0
+        },
+        "executed_variant_rows": 19,
+        "equivalence_assessments": 0
+      },
+      "worstof": {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\captured\\worstof.json",
+        "sha256": "2f165ea8685e9619cd663b77f90686512eff07158151dc082eb8cf67d8c09d2f",
+        "Module": "Trulic.Verification.VerificationPolicy",
+        "Target": "Trulic.Verification.VerificationPolicy.WorstOf",
+        "SourceSha256": "4571692DF3148ABA340F35EF02E24FB0503390C0C5357A4C082C4ACDF68D9476",
+        "ProofBlocks": 0,
+        "EffectiveOracleSize": 78,
+        "RefusedRows": 0,
+        "Denominator": 1,
+        "Distinguished": 0,
+        "Indistinguishable": 1,
+        "baseline_total_results": 78,
+        "variant_count": 1,
+        "outcome_counts": {
+          "DistinguishedByRowFailure": 0,
+          "DistinguishedByDefect": 0,
+          "DistinguishedByAnalysis": 0,
+          "DistinguishedByProof": 0,
+          "Indistinguishable": 1,
+          "NoIndependentOracle": 0,
+          "Unassessed": 0,
+          "EquivalentProved": 0
+        },
+        "executed_variant_rows": 4,
+        "equivalence_assessments": 1
+      }
+    },
+    "receipts": {
+      "build-benchmarks-final-scoped-git-v1": {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-build-benchmarks-final-scoped-git-v1-measurement.json",
+        "sha256": "c159435b0a42ea44c515c5ef4eead31f1bd31e1600dd5f7e921c26433f65d724",
+        "command": [
+          "dotnet",
+          "build",
+          "src/Trulic.Benchmarks/Trulic.Benchmarks.csproj",
+          "-c",
+          "Release",
+          "-p:UseSharedCompilation=false",
+          "-p:NuGetAudit=false",
+          "-m:1",
+          "-nodeReuse:false"
+        ],
+        "raw_log": {
+          "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-build-benchmarks-final-scoped-git-v1.log",
+          "sha256": "4263684ad351af732d5c9e392956118e8968ebc354cf34d9f7aab4e3ba60fada"
+        },
+        "exit_code": 0,
+        "status": "Measured",
+        "validation_status": "DeferredToPopulationValidator",
+        "hard_timeout": false,
+        "owned_processes_after_cleanup": 0,
+        "wall_seconds": 38.06046400000196,
+        "cpu_seconds": 179.125,
+        "peak_process_rss_bytes": 873668608,
+        "sampled_peak_tree_rss_bytes": 1036447744,
+        "spec_sha256": "222a9a982d9068a103c86c582ed51c8663fa3907db7d7366fe6d3842f1223d8a",
+        "wrapper_sha256": "225aaa1e732007fc31eabdc8abc23fa0d494af85aa5513ce4147ccf592bc2e66"
+      },
+      "build-capture-initial-v1": {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-build-capture-initial-v1-measurement.json",
+        "sha256": "afe86a03178ab362065b44aa2a9c3ccda1141a168a0344b842f4282c49942a01",
+        "command": [
+          "dotnet",
+          "build",
+          "artifacts/native-policy-validation/capture/CaptureNativePolicy.csproj",
+          "-c",
+          "Release",
+          "-p:UseSharedCompilation=false",
+          "-p:NuGetAudit=false",
+          "-m:1",
+          "-nodeReuse:false"
+        ],
+        "raw_log": {
+          "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-build-capture-initial-v1.log",
+          "sha256": "9f9bb50a73c998453105b3296377e9947b4a00a750698d67e939b21d34e02132"
+        },
+        "exit_code": 0,
+        "status": "Measured",
+        "validation_status": "DeferredToPopulationValidator",
+        "hard_timeout": false,
+        "owned_processes_after_cleanup": 0,
+        "wall_seconds": 4.058923600001435,
+        "cpu_seconds": 2.703125,
+        "peak_process_rss_bytes": 137789440,
+        "sampled_peak_tree_rss_bytes": 257515520,
+        "spec_sha256": "859323cf69283ae8000f6915f693f374b6b52f714f0cd38bc1c32844ecd5a65f",
+        "wrapper_sha256": "225aaa1e732007fc31eabdc8abc23fa0d494af85aa5513ce4147ccf592bc2e66"
+      },
+      "build-bdn-mutator-last-v3": {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-build-bdn-mutator-last-v3-measurement.json",
+        "sha256": "8bdc96136fe95f8588e9e00619a965a82b75610a2d7c7b64bc716b046ae3c82a",
+        "command": [
+          "dotnet",
+          "build",
+          "artifacts/native-policy-validation/bdn/NativePolicyBdn.csproj",
+          "-c",
+          "Release",
+          "-p:UseSharedCompilation=false",
+          "-p:NuGetAudit=false",
+          "-m:1",
+          "-nodeReuse:false"
+        ],
+        "raw_log": {
+          "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-build-bdn-mutator-last-v3.log",
+          "sha256": "14ffb99bc6559b1fe9f436a78280153c37dccb265154b2caefaafb0e5fe01237"
+        },
+        "exit_code": 0,
+        "status": "Measured",
+        "validation_status": "DeferredToPopulationValidator",
+        "hard_timeout": false,
+        "owned_processes_after_cleanup": 0,
+        "wall_seconds": 4.0593805000025895,
+        "cpu_seconds": 2.84375,
+        "peak_process_rss_bytes": 136048640,
+        "sampled_peak_tree_rss_bytes": 246611968,
+        "spec_sha256": "122c99b4089430a2acf2b97d946be4a10f8f5ad7847d2715e9e2cf6a5e8c05fb",
+        "wrapper_sha256": "225aaa1e732007fc31eabdc8abc23fa0d494af85aa5513ce4147ccf592bc2e66"
+      },
+      "validate-final-scoped-git-v1": {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-validate-final-scoped-git-v1-measurement.json",
+        "sha256": "46c009241cfc30d75772fa1f33d2756eb595673b53027027a731409ec9fdad8a",
+        "command": [
+          "dotnet",
+          "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\src\\Trulic.Benchmarks\\bin\\Release\\net10.0\\CaptureNativePolicy.dll",
+          "validate",
+          "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\captured"
+        ],
+        "raw_log": {
+          "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-validate-final-scoped-git-v1.log",
+          "sha256": "8a8626c5fe60da5f04ca5f683ab284757dd782a7e044ac1b0cf8936f73559ef5"
+        },
+        "exit_code": 0,
+        "status": "Measured",
+        "validation_status": "DeferredToPopulationValidator",
+        "hard_timeout": false,
+        "owned_processes_after_cleanup": 0,
+        "wall_seconds": 16.05786039999657,
+        "cpu_seconds": 34.921875,
+        "peak_process_rss_bytes": 341872640,
+        "sampled_peak_tree_rss_bytes": 349061120,
+        "spec_sha256": "70ff2fac48b9959f19c95a10ccfefe95fff80ca13a4949a2cbc07536ff3d38b2",
+        "wrapper_sha256": "225aaa1e732007fc31eabdc8abc23fa0d494af85aa5513ce4147ccf592bc2e66"
+      },
+      "ledgercost-green-validation-only-v1": {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-ledgercost-green-validation-only-v1-measurement.json",
+        "sha256": "11e87aa587dae0b9d5faa33914283753041344642d0b3936300ae8cf6861cae4",
+        "command": [
+          "dotnet",
+          "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\src\\Trulic.Benchmarks\\bin\\Release\\net10.0\\CaptureNativePolicy.dll",
+          "ledgercost",
+          "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\captured"
+        ],
+        "raw_log": {
+          "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-ledgercost-green-validation-only-v1.log",
+          "sha256": "07814f3af77c31a7061c45087680eb4fed3ad8456cac65cc5a4f1b2baf78c374"
+        },
+        "exit_code": 0,
+        "status": "Measured",
+        "validation_status": "DeferredToPopulationValidator",
+        "hard_timeout": false,
+        "owned_processes_after_cleanup": 0,
+        "wall_seconds": 12.066442499999539,
+        "cpu_seconds": 20.375,
+        "peak_process_rss_bytes": 304074752,
+        "sampled_peak_tree_rss_bytes": 327659520,
+        "spec_sha256": "70ff2fac48b9959f19c95a10ccfefe95fff80ca13a4949a2cbc07536ff3d38b2",
+        "wrapper_sha256": "225aaa1e732007fc31eabdc8abc23fa0d494af85aa5513ce4147ccf592bc2e66"
+      },
+      "smoke-final-scoped-git-v1": {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-smoke-final-scoped-git-v1-measurement.json",
+        "sha256": "306e98216010d220c70962ebcc90d25f13dcf75b57ebf08c5e38092af58f969b",
+        "command": [
+          "dotnet",
+          "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\src\\Trulic.Benchmarks\\bin\\Release\\net10.0\\Trulic.Benchmarks.dll",
+          "--smoke"
+        ],
+        "raw_log": {
+          "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-smoke-final-scoped-git-v1.log",
+          "sha256": "27cddf423e1f561431ed96f61c800efe52488d13fba1850d33083b8f135b999d"
+        },
+        "exit_code": 0,
+        "status": "Measured",
+        "validation_status": "DeferredToPopulationValidator",
+        "hard_timeout": false,
+        "owned_processes_after_cleanup": 0,
+        "wall_seconds": 44.06303789999947,
+        "cpu_seconds": 94.78125,
+        "peak_process_rss_bytes": 774160384,
+        "sampled_peak_tree_rss_bytes": 960942080,
+        "spec_sha256": "b8be056c6c2f2510bebe86d4d562f178b790aa56faf60334b186880204dcdb83",
+        "wrapper_sha256": "225aaa1e732007fc31eabdc8abc23fa0d494af85aa5513ce4147ccf592bc2e66"
+      },
+      "preflight-mutator-last-v3": {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-preflight-mutator-last-v3-measurement.json",
+        "sha256": "8aa54b675bcc4f2bb52fa96efb7ea257f8e5b4bc57d6f0fde0c6171ee888cb16",
+        "command": [
+          "dotnet",
+          "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\src\\Trulic.Benchmarks\\bin\\Release\\net10.0\\NativePolicyBdn.dll",
+          "--preflight-only"
+        ],
+        "raw_log": {
+          "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-preflight-mutator-last-v3.log",
+          "sha256": "14dd34d3cc160f3739a7128b08414511714f0c72dd05509593b6d871f4c790d3"
+        },
+        "exit_code": 0,
+        "status": "Measured",
+        "validation_status": "DeferredToPopulationValidator",
+        "hard_timeout": false,
+        "owned_processes_after_cleanup": 0,
+        "wall_seconds": 2.085922100006428,
+        "cpu_seconds": 0.125,
+        "peak_process_rss_bytes": 32972800,
+        "sampled_peak_tree_rss_bytes": 2150400,
+        "spec_sha256": "8a763e89aee1d13b3ee2633cf162904df9fd62da8c07c1c4689b017b54107e43",
+        "wrapper_sha256": "225aaa1e732007fc31eabdc8abc23fa0d494af85aa5513ce4147ccf592bc2e66"
+      }
+    },
+    "rejected_attempts": [
+      {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-build-benchmarks-initial-v1-measurement.json",
+        "sha256": "b13ffcb6432216373b258da67d03f97a48882d1ffaecb76d636985621a7162a1",
+        "command": [
+          "dotnet",
+          "build",
+          "src/Trulic.Benchmarks/Trulic.Benchmarks.csproj",
+          "-c",
+          "Release",
+          "-p:UseSharedCompilation=false",
+          "-m:1",
+          "-nodeReuse:false"
+        ],
+        "raw_log": {
+          "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-build-benchmarks-initial-v1.log",
+          "sha256": "fe7dcd36bbfec1db0485ddcda0e4f54700e85281b47b35d326ecad6c418983c7"
+        },
+        "exit_code": 1,
+        "status": "Measured",
+        "validation_status": "DeferredToPopulationValidator",
+        "hard_timeout": false,
+        "owned_processes_after_cleanup": 0,
+        "wall_seconds": 8.066718100002618,
+        "cpu_seconds": 1.984375,
+        "peak_process_rss_bytes": 145965056,
+        "sampled_peak_tree_rss_bytes": 130560000,
+        "spec_sha256": "c8526e12cdf57a6f19f2968c240ac14fe855be028d83677f44da33bff095d92a",
+        "wrapper_sha256": "225aaa1e732007fc31eabdc8abc23fa0d494af85aa5513ce4147ccf592bc2e66"
+      },
+      {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-build-benchmarks-initial-v2-offline-audit-measurement.json",
+        "sha256": "02014697f3e8bc152e7a19509bafaeada7d758d50680821164b7bb71fb7b13e8",
+        "command": [
+          "dotnet",
+          "build",
+          "src/Trulic.Benchmarks/Trulic.Benchmarks.csproj",
+          "-c",
+          "Release",
+          "-p:UseSharedCompilation=false",
+          "-p:NuGetAudit=false",
+          "-m:1",
+          "-nodeReuse:false"
+        ],
+        "raw_log": {
+          "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-build-benchmarks-initial-v2-offline-audit.log",
+          "sha256": "ad83f68d03766bfeeba78d2ef47b7dcfe387be2e3ffa18faa1fa76512b66625a"
+        },
+        "exit_code": 1,
+        "status": "Measured",
+        "validation_status": "DeferredToPopulationValidator",
+        "hard_timeout": false,
+        "owned_processes_after_cleanup": 0,
+        "wall_seconds": 40.06432730000233,
+        "cpu_seconds": 179.9375,
+        "peak_process_rss_bytes": 860639232,
+        "sampled_peak_tree_rss_bytes": 1029185536,
+        "spec_sha256": "859323cf69283ae8000f6915f693f374b6b52f714f0cd38bc1c32844ecd5a65f",
+        "wrapper_sha256": "225aaa1e732007fc31eabdc8abc23fa0d494af85aa5513ce4147ccf592bc2e66"
+      },
+      {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-build-benchmarks-initial-v3-policy-alias-measurement.json",
+        "sha256": "b5e5503e08142ee57322f99b34d93401414b5931e56dd32a7ab9b9beb11766c5",
+        "command": [
+          "dotnet",
+          "build",
+          "src/Trulic.Benchmarks/Trulic.Benchmarks.csproj",
+          "-c",
+          "Release",
+          "-p:UseSharedCompilation=false",
+          "-p:NuGetAudit=false",
+          "-m:1",
+          "-nodeReuse:false"
+        ],
+        "raw_log": {
+          "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-build-benchmarks-initial-v3-policy-alias.log",
+          "sha256": "3a6394a8d6a5fd2fe04d0b14d5424c11eea88792b84c67f475372828b9817904"
+        },
+        "exit_code": 1,
+        "status": "Measured",
+        "validation_status": "DeferredToPopulationValidator",
+        "hard_timeout": false,
+        "owned_processes_after_cleanup": 0,
+        "wall_seconds": 6.051176699998905,
+        "cpu_seconds": 13.046875,
+        "peak_process_rss_bytes": 434757632,
+        "sampled_peak_tree_rss_bytes": 470482944,
+        "spec_sha256": "859323cf69283ae8000f6915f693f374b6b52f714f0cd38bc1c32844ecd5a65f",
+        "wrapper_sha256": "225aaa1e732007fc31eabdc8abc23fa0d494af85aa5513ce4147ccf592bc2e66"
+      },
+      {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-bdn-initial-seven-v1-measurement.json",
+        "sha256": "901192278d861eaeb4a9638d900b91b4e6df96406b46a845f123840766b745d6",
+        "command": [
+          "powershell",
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\run-bdn.ps1"
+        ],
+        "raw_log": {
+          "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-bdn-initial-seven-v1.log",
+          "sha256": "0a8c3d6a7d4eaf8dc7d4100cca7e83722b26cbcf4cd7c7870a6f53096e2e43cb"
+        },
+        "exit_code": 0,
+        "status": "Measured",
+        "validation_status": "DeferredToPopulationValidator",
+        "hard_timeout": false,
+        "owned_processes_after_cleanup": 0,
+        "wall_seconds": 10.06142109999928,
+        "cpu_seconds": 4.84375,
+        "peak_process_rss_bytes": 155287552,
+        "sampled_peak_tree_rss_bytes": 302718976,
+        "spec_sha256": "b8be056c6c2f2510bebe86d4d562f178b790aa56faf60334b186880204dcdb83",
+        "wrapper_sha256": "225aaa1e732007fc31eabdc8abc23fa0d494af85aa5513ce4147ccf592bc2e66"
+      },
+      {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-preflight-exact-seven-v1-measurement.json",
+        "sha256": "6afedff5a8cfbd6e41034f76eae6762bd7ed42ac8224533bbad1041c909afc3d",
+        "command": [
+          "dotnet",
+          "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\src\\Trulic.Benchmarks\\bin\\Release\\net10.0\\NativePolicyBdn.dll",
+          "--preflight-only"
+        ],
+        "raw_log": {
+          "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-preflight-exact-seven-v1.log",
+          "sha256": "d0b0a26a152595a76d94710fba24d11fcc1a9b5d17ee492be7cbcb4f883ecfbe"
+        },
+        "exit_code": 1,
+        "status": "Measured",
+        "validation_status": "DeferredToPopulationValidator",
+        "hard_timeout": false,
+        "owned_processes_after_cleanup": 0,
+        "wall_seconds": 2.054854499998328,
+        "cpu_seconds": 0.140625,
+        "peak_process_rss_bytes": 34758656,
+        "sampled_peak_tree_rss_bytes": 2076672,
+        "spec_sha256": "8a763e89aee1d13b3ee2633cf162904df9fd62da8c07c1c4689b017b54107e43",
+        "wrapper_sha256": "225aaa1e732007fc31eabdc8abc23fa0d494af85aa5513ce4147ccf592bc2e66"
+      },
+      {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-preflight-diagnostic-v2-measurement.json",
+        "sha256": "4f9bdec78a71b0946f41b00b685944e1ccdd4a56c60c50da61f38365dc5d7be2",
+        "command": [
+          "dotnet",
+          "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\src\\Trulic.Benchmarks\\bin\\Release\\net10.0\\NativePolicyBdn.dll",
+          "--preflight-only"
+        ],
+        "raw_log": {
+          "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-preflight-diagnostic-v2.log",
+          "sha256": "fc42f28c76e13d21bf3c33cef3e72027100490d86c27163239e2865b6401c975"
+        },
+        "exit_code": 1,
+        "status": "Measured",
+        "validation_status": "DeferredToPopulationValidator",
+        "hard_timeout": false,
+        "owned_processes_after_cleanup": 0,
+        "wall_seconds": 2.053071499998623,
+        "cpu_seconds": 0.125,
+        "peak_process_rss_bytes": 34779136,
+        "sampled_peak_tree_rss_bytes": 2830336,
+        "spec_sha256": "8a763e89aee1d13b3ee2633cf162904df9fd62da8c07c1c4689b017b54107e43",
+        "wrapper_sha256": "225aaa1e732007fc31eabdc8abc23fa0d494af85aa5513ce4147ccf592bc2e66"
+      },
+      {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-bdn-explicit-audit-v2-abort.json",
+        "sha256": "3848d93d1977b614fd746d8afb1d108d42094700c878a37839438e86ace23e62"
+      },
+      {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-bdn-explicit-audit-v2-measurement.json",
+        "sha256": "274cdccc38d7f5e72a070700b8e0e4131b8d558707757459cfdcc3db495868d8"
+      }
+    ],
+    "all_seven_validation": {
+      "mode": "validate",
+      "runtime": "10.0.13",
+      "rows": [
+        {
+          "scope": "cli",
+          "degree": 1,
+          "count": 10,
+          "elapsedMilliseconds": 2960.7537
+        },
+        {
+          "scope": "cli",
+          "degree": 2,
+          "count": 10,
+          "elapsedMilliseconds": 1896.5602
+        },
+        {
+          "scope": "cli",
+          "degree": 4,
+          "count": 10,
+          "elapsedMilliseconds": 1561.2254
+        },
+        {
+          "scope": "lsp",
+          "degree": 1,
+          "count": 19,
+          "elapsedMilliseconds": 3135.9291
+        },
+        {
+          "scope": "lsp",
+          "degree": 2,
+          "count": 19,
+          "elapsedMilliseconds": 1679.6258
+        },
+        {
+          "scope": "lsp",
+          "degree": 4,
+          "count": 19,
+          "elapsedMilliseconds": 1299.5405
+        },
+        {
+          "scope": "worstof",
+          "degree": 1,
+          "count": 1,
+          "elapsedMilliseconds": 261.5887
+        }
+      ]
+    },
+    "guard_cost_control": {
+      "mode": "ledgercost",
+      "runtime": "10.0.13",
+      "rows": [
+        {
+          "scope": "cli",
+          "repetitions": 16,
+          "assessmentMilliseconds": 3467.023,
+          "ledgerMilliseconds": 12.71879375,
+          "ledgerBytes": 8420429
+        },
+        {
+          "scope": "lsp",
+          "repetitions": 16,
+          "assessmentMilliseconds": 3708.1804,
+          "ledgerMilliseconds": 6.02398125,
+          "ledgerBytes": 7636398
+        },
+        {
+          "scope": "worstof",
+          "repetitions": 16,
+          "assessmentMilliseconds": 342.8037,
+          "ledgerMilliseconds": 2.9260125,
+          "ledgerBytes": 2273001
+        }
+      ],
+      "limits": "16 warm repetitions over one real report per scope; reflection/hash/serialization/assertions; invoking-thread bytes only; assessment excluded"
+    },
+    "smoke": {
+      "classes": 35,
+      "methods": 172,
+      "wall_seconds": 44.06303789999947,
+      "peak_process_rss_bytes": 774160384,
+      "sampled_peak_tree_rss_bytes": 960942080
+    },
+    "red_control": {
+      "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-setup-red-ledger-comparison-measurement.json",
+      "sha256": "c87e80aec45c3cee52301cc18186a48c452068a0e0e8d5b56ab521424d28fbc1",
+      "command": [
+        "dotnet",
+        "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\src\\Trulic.Benchmarks\\bin\\Release\\net10.0\\CaptureNativePolicy.dll",
+        "setup",
+        "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\captured"
+      ],
+      "raw_log": {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-setup-red-ledger-comparison.log",
+        "sha256": "f148ec6e3d9a5a8190dc61e4962fd6658437df8059475a238a16f7dbc294600b"
+      },
+      "exit_code": 1,
+      "status": "Measured",
+      "validation_status": "DeferredToPopulationValidator",
+      "hard_timeout": false,
+      "owned_processes_after_cleanup": 0,
+      "wall_seconds": 4.058561000005284,
+      "cpu_seconds": 3.78125,
+      "peak_process_rss_bytes": 235130880,
+      "sampled_peak_tree_rss_bytes": 276529152,
+      "spec_sha256": "70ff2fac48b9959f19c95a10ccfefe95fff80ca13a4949a2cbc07536ff3d38b2",
+      "wrapper_sha256": "225aaa1e732007fc31eabdc8abc23fa0d494af85aa5513ce4147ccf592bc2e66"
+    },
+    "timing": {
+      "receipt": {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-bdn-exact-seven-v3-measurement.json",
+        "sha256": "62fed01faf3082db084072a4b800e0c6ed9e4fa24222fcb9b8ec80d6cc238929",
+        "command": [
+          "powershell",
+          "-NoProfile",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\run-bdn.ps1"
+        ],
+        "raw_log": {
+          "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\results\\native-policy-bdn-exact-seven-v3.log",
+          "sha256": "ec9c63be53f4318527f8c744b91dfe635c6d9b4e70c7cdbdc5916b2b77cc4014"
+        },
+        "exit_code": 0,
+        "status": "Measured",
+        "validation_status": "DeferredToPopulationValidator",
+        "hard_timeout": false,
+        "owned_processes_after_cleanup": 0,
+        "wall_seconds": 162.20362919999752,
+        "cpu_seconds": 477.953125,
+        "peak_process_rss_bytes": 869130240,
+        "sampled_peak_tree_rss_bytes": 1165684736,
+        "spec_sha256": "8a763e89aee1d13b3ee2633cf162904df9fd62da8c07c1c4689b017b54107e43",
+        "wrapper_sha256": "225aaa1e732007fc31eabdc8abc23fa0d494af85aa5513ce4147ccf592bc2e66"
+      },
+      "child_headers": [
+        ".NET 10.0.13 (10.0.1326.50504), X64 RyuJIT AVX2",
+        ".NET 10.0.13 (10.0.1326.50504), X64 RyuJIT AVX2",
+        ".NET 10.0.13 (10.0.1326.50504), X64 RyuJIT AVX2",
+        ".NET 10.0.13 (10.0.1326.50504), X64 RyuJIT AVX2",
+        ".NET 10.0.13 (10.0.1326.50504), X64 RyuJIT AVX2",
+        ".NET 10.0.13 (10.0.1326.50504), X64 RyuJIT AVX2",
+        ".NET 10.0.13 (10.0.1326.50504), X64 RyuJIT AVX2"
+      ],
+      "stats": [
+        {
+          "case": "Trulic.Benchmarks.CliPolicyMutationBenchmarks.Degree1",
+          "display": "CliPolicyMutationBenchmarks.Degree1: ShortRun(Arguments=/p:NuGetAudit=false, InvocationCount=1, IterationCount=3, LaunchCount=1, UnrollFactor=1, WarmupCount=1)",
+          "samples_ns": [
+            2720826800,
+            2282342000,
+            2063567900
+          ],
+          "mean_ms": 2355.5789,
+          "stddev_ms": 334.6939617747981,
+          "allocated_managed_bytes": 460327568
+        },
+        {
+          "case": "Trulic.Benchmarks.CliPolicyMutationBenchmarks.Degree2",
+          "display": "CliPolicyMutationBenchmarks.Degree2: ShortRun(Arguments=/p:NuGetAudit=false, InvocationCount=1, IterationCount=3, LaunchCount=1, UnrollFactor=1, WarmupCount=1)",
+          "samples_ns": [
+            1953204900,
+            1877164500,
+            1731146700
+          ],
+          "mean_ms": 1853.8387,
+          "stddev_ms": 112.85180882927841,
+          "allocated_managed_bytes": 460359112
+        },
+        {
+          "case": "Trulic.Benchmarks.CliPolicyMutationBenchmarks.Degree4",
+          "display": "CliPolicyMutationBenchmarks.Degree4: ShortRun(Arguments=/p:NuGetAudit=false, InvocationCount=1, IterationCount=3, LaunchCount=1, UnrollFactor=1, WarmupCount=1)",
+          "samples_ns": [
+            1798318600,
+            1639249100,
+            1595203500
+          ],
+          "mean_ms": 1677.5904,
+          "stddev_ms": 106.84791727623895,
+          "allocated_managed_bytes": 464049736
+        },
+        {
+          "case": "Trulic.Benchmarks.LspPolicyMutationBenchmarks.Degree1",
+          "display": "LspPolicyMutationBenchmarks.Degree1: ShortRun(Arguments=/p:NuGetAudit=false, InvocationCount=1, IterationCount=3, LaunchCount=1, UnrollFactor=1, WarmupCount=1)",
+          "samples_ns": [
+            3340071000,
+            3082520900,
+            2483864700
+          ],
+          "mean_ms": 2968.8188666666665,
+          "stddev_ms": 439.28171066870436,
+          "allocated_managed_bytes": 500358800
+        },
+        {
+          "case": "Trulic.Benchmarks.LspPolicyMutationBenchmarks.Degree2",
+          "display": "LspPolicyMutationBenchmarks.Degree2: ShortRun(Arguments=/p:NuGetAudit=false, InvocationCount=1, IterationCount=3, LaunchCount=1, UnrollFactor=1, WarmupCount=1)",
+          "samples_ns": [
+            2564664800,
+            2245010000,
+            2609163600
+          ],
+          "mean_ms": 2472.9461333333334,
+          "stddev_ms": 198.64842425645696,
+          "allocated_managed_bytes": 498634696
+        },
+        {
+          "case": "Trulic.Benchmarks.LspPolicyMutationBenchmarks.Degree4",
+          "display": "LspPolicyMutationBenchmarks.Degree4: ShortRun(Arguments=/p:NuGetAudit=false, InvocationCount=1, IterationCount=3, LaunchCount=1, UnrollFactor=1, WarmupCount=1)",
+          "samples_ns": [
+            2175284150,
+            2094630550,
+            1926926150
+          ],
+          "mean_ms": 2065.6136166666665,
+          "stddev_ms": 126.69613591603074,
+          "allocated_managed_bytes": 500235904
+        },
+        {
+          "case": "Trulic.Benchmarks.WorstOfPolicyMutationBenchmarks.Degree1",
+          "display": "WorstOfPolicyMutationBenchmarks.Degree1: ShortRun(Arguments=/p:NuGetAudit=false, InvocationCount=1, IterationCount=3, LaunchCount=1, UnrollFactor=1, WarmupCount=1)",
+          "samples_ns": [
+            575452700,
+            625885800,
+            671709000
+          ],
+          "mean_ms": 624.3491666666666,
+          "stddev_ms": 48.14654456888192,
+          "allocated_managed_bytes": 91930128
+        }
+      ],
+      "raw_reports": [
+        {
+          "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\timing-v3\\results\\Trulic.Benchmarks.CliPolicyMutationBenchmarks-report-full-compressed.json",
+          "sha256": "32692d1d521dde1a6f044115586f5419656967917d2fe4da90a9e57b972b4830"
+        },
+        {
+          "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\timing-v3\\results\\Trulic.Benchmarks.LspPolicyMutationBenchmarks-report-full-compressed.json",
+          "sha256": "f6e9dc957fa2c241d8a7dbc080a983e27d49658bb206376f9e969b70dba84cd7"
+        },
+        {
+          "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\timing-v3\\results\\Trulic.Benchmarks.WorstOfPolicyMutationBenchmarks-report-full-compressed.json",
+          "sha256": "610a5036c74278368d4fa652d2345d96b12382585c401daf3c4fcff8a7435c22"
+        }
+      ],
+      "raw_bdn_logs": [
+        {
+          "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\timing-v3\\BenchmarkRun-20261014-204754.log",
+          "sha256": "b522fe826d616b16f6565a64d4f876ef12fab9632b14789f5afd459d2804851e"
+        }
+      ],
+      "input_manifest": {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\timing-input-manifest.json",
+        "sha256": "9c8230401409ee2e7b9a3decae942dbae648653d2cb5d777df70b00cb4ff8e28"
+      },
+      "spec": {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\run-spec.json",
+        "sha256": "8a763e89aee1d13b3ee2633cf162904df9fd62da8c07c1c4689b017b54107e43"
+      },
+      "controller_sources": [
+        {
+          "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\bdn\\Program.cs",
+          "sha256": "453e631d65bd633a1b2eca691c8a7ad56c78ae8b3238b011ea54b66506fddb7b"
+        },
+        {
+          "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\bdn\\NativePolicyBdn.csproj",
+          "sha256": "2565334e2f70d1d90c9e70b0710ff89ae0d64b3a0b5af5b00f0bd4be6b370eda"
+        },
+        {
+          "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-policy-next\\artifacts\\native-policy-validation\\run-bdn.ps1",
+          "sha256": "1f45155e0bf541fc226f35e0c8e7303b7064a15219561c16bd508075f2b2c30d"
+        }
+      ]
+    },
+    "artifact_summary": {
+      "path": "artifacts/perf-goal-20261013/native-policy-next/artifacts/native-policy-validation/summary.json",
+      "sha256": "c6f7f1dacf0ba922addc4e9e838c5604b1cdac4daf1908f1e45cbcebc4aba87e"
+    },
+    "integration": {
+      "status": "Passed",
+      "benchmark_classes": 35,
+      "benchmark_methods": 172,
+      "citation_tests": 2,
+      "runs": {
+        "build": {
+          "receipt": "artifacts\\perf-goal-20261013\\native-policy-integration\\native-policy-integrated-build-v1-measurement.json",
+          "receipt_sha256": "5464f5a077dcda92bce4812c3d850abfdc4aed29e4affb4322585cd89a871f97",
+          "log_sha256": "e1c56fbe21f752f8718b3f1308c4e19c04ea05feb3f0a4b9d6a7de3b943c027b",
+          "wall_seconds": 42.12636890000431
+        },
+        "smoke": {
+          "receipt": "artifacts\\perf-goal-20261013\\native-policy-integration\\native-policy-integrated-smoke-v1-measurement.json",
+          "receipt_sha256": "a32926666e878181ee7441cba0c77ffa95afe4bf49f90cc025646c2dedd406e1",
+          "log_sha256": "27cddf423e1f561431ed96f61c800efe52488d13fba1850d33083b8f135b999d",
+          "wall_seconds": 46.06872250000015
+        },
+        "docs": {
+          "receipt": "artifacts\\perf-goal-20261013\\native-policy-integration\\native-policy-integrated-docs-v1-measurement.json",
+          "receipt_sha256": "1fdb43fa7a7d9c281244df6420b98de0cadca643144cb2b1f4b453b0a9c74c63",
+          "log_sha256": "ef72c175914981461bbc4652b049aaf0470488b8631fa9fb436a5586fde0605c",
+          "wall_seconds": 62.09294080000109
+        }
+      }
+    },
+    "root_independent_validation": "Passed: exact source bytes, receipts, populations, raw statistics, runtime headers, and cleanup",
+    "toolchain_freeze_limitation": "The source and local build images are hash-frozen; installed dotnet host, hostfxr, SDK, and shared runtimes are not. Seven actual child headers report .NET 10.0.13."
   }
 }

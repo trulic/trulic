@@ -137,7 +137,7 @@ All six cases finish in 106.169 seconds under a 15-minute limit. Each has one la
 
 The six deliberately weakened guard checks fail for missing generated output, unchanged upstream and independent edits, missing phase input, failed compilation, and missing verification manifests. Restored sources pass setup and smoke. After integration, all 10,907 compiler unit cases and 130 parity cases pass with exact identities matching their prior validated populations; the Release build has zero warnings or errors; all 165 benchmark methods in 32 classes and both citation gates pass.
 
-The remaining measurement gaps are real dogfooded mutation corpora at explicit worker counts, project-size scaling, and the complete E2E suite with the CI coverage collector. The current small mutation fixture does not establish scaling on those real corpora. None of the new measurements represents ordinary MSBuild or GitHub job wall time.
+Project-size scaling and the complete E2E suite with the CI coverage collector remain measurement gaps. The native policy benchmarks below extend the earlier small mutation fixture to real dogfooded corpora at explicit worker counts. None of these measurements represents ordinary MSBuild or GitHub job wall time.
 
 ## October 14: alias E2E reference-template experiment
 
@@ -150,3 +150,19 @@ Every run passes the same 4,536 exact test identities across six 756-row partiti
 The coverage-only `UseVerifiableInstrumentation=False` experiment changes probe implementation while retaining every inclusion and exclusion rule. [Microsoft documents the probe trade-off](https://github.com/microsoft/codecoverage/blob/main/docs/instrumentation.md#verifiable-instrumentation-probes). The four exploratory runs each pass the same 124 exact cases from two complete E2E classes. Default and candidate mean wall times are both about 14.06 seconds; candidate mean CPU is 2.46% higher. The wrapper polls every two seconds, so the sub-second wall difference supports no speed claim. No workflow or production change is retained.
 
 All 316,008 coverage records retain their identities, denominators, covered and uncovered hit sets, and raw line hits. One candidate run differs in branch fractions and summaries; a repeat with the same setting differs too. The full preservation comparison therefore remains unproved. Its comparator passes 21 controls, including 18 negative controls. The collector store and test image are frozen, but the dotnet host, hostfxr, SDK, and shared runtime files are not; the timing remains exploratory. These two-class Windows runs establish no complete E2E, merged coverage gate, or Linux result. The accompanying JSON preserves the scope, comparisons, limitations, and receipt hashes.
+
+## October 14: native policy mutation benchmarks
+
+[Native policy benchmarks](../../src/Trulic.Benchmarks/NativePolicyMutationBenchmarks.cs) add CLI and LSP assessment at one, two, and four workers, plus the single `WorstOf` variant. Their [fixture](../../src/Trulic.Benchmarks/NativePolicyMutationFixture.cs) pins complete source, independently specified mutation identities, baseline rows, all outcomes, row work, reach, denominator membership, and equivalence results. CLI preserves 10 distinguished variants and 49 verification rows plus nine table-reach results; LSP preserves 19 distinguished variants and 19 rows. `WorstOf` preserves one indistinguishable variant over 78 baseline rows and the explicit equivalence refusal. Proof settings are enabled, but these fixtures contain no proof blocks.
+
+| Assessment | One worker (ms) | Two workers (ms) | Four workers (ms) |
+| --- | ---: | ---: | ---: |
+| Complete CLI policy | 2355.579 | 1853.839 | 1677.590 |
+| Complete LSP policy | 2968.819 | 2472.946 | 2065.614 |
+| Selected `WorstOf` variant | 624.349 | — | — |
+
+These initial Windows means use one launch and three measured invocations per case. All seven cases finish in 162.204 seconds under a 15-minute limit. Variation is substantial; the observed roughly 1.4× four-worker ratios establish no code-change, Linux CI, or full-mutation speedup. Baseline verification and startup are excluded; exact ledger validation remains inside measurement. A separate warm control puts that validation below 1% of serial assessment time. Allocation is process-wide managed bytes, not native allocation or retained heap; the JSON preserves the full statistics.
+
+All 2,716 source and local-image input hashes remain fixed, and all seven child headers report .NET 10.0.13. The installed host, hostfxr, SDK, and shared runtime files were not hash-frozen. Zero-case and duplicate-job attempts are excluded and retained as rejected evidence. The private offline build override leaves repository audit settings unchanged.
+
+Removing the exact ledger comparison makes its permanent negative controls fail. Restored sources pass all seven cases. After integration, the Release build has zero warnings or errors, all 172 methods in 35 classes pass smoke in 46.069 seconds, and both citation checks pass. Smoke checks execution and does not impose a performance threshold. The stale workflow population comment now cites the benchmark guards instead of repeating a count.
