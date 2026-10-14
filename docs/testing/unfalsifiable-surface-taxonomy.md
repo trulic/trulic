@@ -102,6 +102,11 @@ names from a pinned framework-assembly population and takes an exact file,
 member, name, and count census of every non-output occurrence. Its mutations
 add a bare type and a second occurrence of an existing source-only spelling.
 
+A name projection can erase an owner's distinctions before a membership check
+reads them. `OwnerReadingTests.NestedTypes_KeepTheirDeclaringTypeIdentity` crosses
+direct type and type-keyed pair carriers with same-named nested types under
+different declaring types. The reader preserves their complete declaring paths.
+
 A lock-step equality between two walks passes when both walks skip the same
 subtree. `BranchSitesTests.Site_Count_Aligns_With_ComputeTCC` held while neither
 walk entered a lambda body (#659). It now also pins the exact TCC of a lambda

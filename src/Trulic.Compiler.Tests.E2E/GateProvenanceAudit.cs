@@ -645,6 +645,42 @@ internal static class GateProvenanceAudit
                         ["Entry"] = "a map's entry is a type no declaration can write (§3.12); "
                             + "CallbackElementGridTests crosses members on one",
                     })),
+            ["IntrinsicReceiverGridTests+LocalBody"] = new(
+                Closed, "IntrinsicReceiverGridTests.TheAliasLoweringCube_HasEveryCell",
+                "a route/context partition of the shared alias cube; the owner crosses all "
+                + "six partitions against every original full-argument row",
+                Owner.Resolving(
+                    "Trulic.Compiler.Tests.E2E.IntrinsicReceiverGridTests", "AliasLoweringCells")),
+            ["IntrinsicReceiverGridTests+LocalResultField"] = new(
+                Closed, "IntrinsicReceiverGridTests.TheAliasLoweringCube_HasEveryCell",
+                "a route/context partition of the shared alias cube; the owner crosses all "
+                + "six partitions against every original full-argument row",
+                Owner.Resolving(
+                    "Trulic.Compiler.Tests.E2E.IntrinsicReceiverGridTests", "AliasLoweringCells")),
+            ["IntrinsicReceiverGridTests+LocalGenericResultField"] = new(
+                Closed, "IntrinsicReceiverGridTests.TheAliasLoweringCube_HasEveryCell",
+                "a route/context partition of the shared alias cube; the owner crosses all "
+                + "six partitions against every original full-argument row",
+                Owner.Resolving(
+                    "Trulic.Compiler.Tests.E2E.IntrinsicReceiverGridTests", "AliasLoweringCells")),
+            ["IntrinsicReceiverGridTests+ImportedBody"] = new(
+                Closed, "IntrinsicReceiverGridTests.TheAliasLoweringCube_HasEveryCell",
+                "a route/context partition of the shared alias cube; the owner crosses all "
+                + "six partitions against every original full-argument row",
+                Owner.Resolving(
+                    "Trulic.Compiler.Tests.E2E.IntrinsicReceiverGridTests", "AliasLoweringCells")),
+            ["IntrinsicReceiverGridTests+ImportedResultField"] = new(
+                Closed, "IntrinsicReceiverGridTests.TheAliasLoweringCube_HasEveryCell",
+                "a route/context partition of the shared alias cube; the owner crosses all "
+                + "six partitions against every original full-argument row",
+                Owner.Resolving(
+                    "Trulic.Compiler.Tests.E2E.IntrinsicReceiverGridTests", "AliasLoweringCells")),
+            ["IntrinsicReceiverGridTests+ImportedGenericResultField"] = new(
+                Closed, "IntrinsicReceiverGridTests.TheAliasLoweringCube_HasEveryCell",
+                "a route/context partition of the shared alias cube; the owner crosses all "
+                + "six partitions against every original full-argument row",
+                Owner.Resolving(
+                    "Trulic.Compiler.Tests.E2E.IntrinsicReceiverGridTests", "AliasLoweringCells")),
             ["ExampleRootAmbiguityTests"] = new(
                 StatedUnowned, "TheCells_AreEverySpellingNamesakeAndPosition",
                 "the spelling axis is ImportBindings.QualifiersOf of one import; the namesake, "

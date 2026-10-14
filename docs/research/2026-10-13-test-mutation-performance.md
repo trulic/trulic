@@ -85,6 +85,16 @@ The total improves by 1.125x, but the gain occurs before coverage capture. Cover
 
 Failed setup attempts are excluded from these timings. The tool environment needed normal Windows SDK/NuGet folder discovery and a process-local Git safe-directory setting. The complete-solution build also reached an unrelated file-access failure; the comparable samples use the same focused project build and elevated launcher.
 
+## Alias collection partitions
+
+The October 14 follow-up splits the original 4,536 alias rows into six route/context classes. Every row retains analysis, emission, a fresh Roslyn compilation, PE stream, generated assembly name, collectible load context, and execution. `IntrinsicReceiverGridTests.TheAliasLoweringCube_HasEveryCell` checks the complete partition; removing one 756-row partition makes it fail.
+
+One baseline-first pair uses two xUnit workers and actual 64-bit .NET 10.0.13 hosts on Windows 26300.9711. Wall time falls from 297.356 to 182.853 seconds (38.51%). CPU rises from 247.859 to 264.203 seconds (6.59%). Peak process RSS falls from 690 to 649 MiB; sampled tree RSS falls from 796 to 779 MiB. Both hosts pass the same exact 4,536 full-argument identities. This is a subset result; reverse-order confirmation and full-population execution remain pending. The earlier cap-4 pair changes actual runtime from 10.0.12 to 10.0.13, so it establishes no code speedup.
+
+An untimed full-row census finds 4,248 whole source/reference/options fingerprints, with 288 repeated rows. The 29,592 emitted trees contain 7,405 unique exact tree inputs; their 195.2 million source characters contain 15.1 million unique characters. Every row still compiles and executes. These counts support a syntax-tree reuse experiment, but establish no cache speedup or PE-reuse safety. `OwnerReadingTests.NestedTypes_KeepTheirDeclaringTypeIdentity` protects the adjacent nested-name correction; the complete owner, provenance, and partition controls pass 38 tests.
+
+Use `FullyQualifiedName~AnAliasIntrinsic_RunsLikeItsBase` for the partitioned alias rows. The JSON preserves the former class-qualified selector for the historical alias samples.
+
 ## Further opportunities
 
 1. Turn early filtering into a bounded experiment across several compiler regions, especially static initializers and existing directives. Then consider an upstream Stryker change. The current result covers one target file and a selected test subset.

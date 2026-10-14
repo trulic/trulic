@@ -96,7 +96,9 @@ internal static class OwnerReading
     {
         null => null,
         string text => text,
-        Type type => type.Name,
+        Type type => type.DeclaringType is { } declaring
+            ? NameOf(declaring) + "+" + type.Name
+            : type.Name,
         _ => KeyOf(element),
     };
 

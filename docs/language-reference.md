@@ -3327,7 +3327,7 @@ cannot reopen a static or value-member path; the first such hop is
 `TRULIC2123`. An alias wrapper exposes its language-defined
 `.Value`, but it does not expose fields from the wrapped declaration directly.
 A carried intrinsic unwraps each alias hop before it applies the operation.
-`IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase` checks alias
+`IntrinsicReceiverGridTests.LocalBody.AnAliasIntrinsic_RunsLikeItsBase` checks alias
 depth and receiver roots. An alias is judged by the type it refines, and the
 intrinsic refusal names both
 — `'keys' is not a member of 'Email', an alias over 'String'`.

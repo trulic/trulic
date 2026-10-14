@@ -19,7 +19,7 @@
     "command_template": "dotnet test <project> --no-build --no-restore -c Release --filter <filter> --logger trx -- RunConfiguration.TreatNoTestsAsError=true [xUnit.PreEnumerateTheories=false]",
     "source_filter": "FullyQualifiedName~ReaderSurfaceTests|FullyQualifiedName~WorkflowCrashDumpTests.EveryMemberOf|FullyQualifiedName~WorkflowCrashDumpTests.EveryPinned",
     "discovery_filter": "FullyQualifiedName~ProjectSourceIndexTests.RepeatedLookups_ParseEveryFileExactlyOnce",
-    "alias_filter": "FullyQualifiedName~IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase",
+    "alias_filter": "FullyQualifiedName~AnAliasIntrinsic_RunsLikeItsBase",
     "samples": [
       {
         "name": "source-before-1",
@@ -253,7 +253,9 @@
         "inProgress": "0",
         "pending": "0"
       }
-    }
+    },
+    "historical_alias_filter": "FullyQualifiedName~IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase",
+    "historical_alias_filter_applies_to": "Existing samples named alias-*"
   },
   "stryker_early_filter": {
     "experiment": "early mutation filtering via Stryker disable-all comments",
@@ -520,5 +522,122 @@
         "executed_mutants": 30
       }
     ]
+  },
+  "alias_collection_partitions": {
+    "measured_date": "2026-10-14",
+    "source_base_sha": "f1e793497ab8459f1921c36dd77d09f02940232b",
+    "scope": "4536 original alias-lowering rows; six route/context classes, 756 rows each",
+    "configuration": "Release; direct fresh VSTest hosts; MaxParallelThreads=2; 2-second resource sampling",
+    "actual_testhost_runtime": ".NET 10.0.13",
+    "actual_test_adapter": "v2.8.2+699d445a1a",
+    "actual_testhost_architecture": "64",
+    "os": "Windows 11 26300.9711; nearby prior, in-flight, and after-exit observations agree; no direct phase-start OS observation",
+    "baseline": {
+      "wall_seconds": 297.35556980000183,
+      "cpu_seconds": 247.859375,
+      "peak_process_rss_bytes": 723406848,
+      "sampled_peak_tree_rss_bytes": 834162688,
+      "passed": 4536,
+      "exit_code": 0
+    },
+    "candidate": {
+      "wall_seconds": 182.85289249999914,
+      "cpu_seconds": 264.203125,
+      "peak_process_rss_bytes": 680247296,
+      "sampled_peak_tree_rss_bytes": 816701440,
+      "passed": 4536,
+      "exit_code": 0
+    },
+    "controls": "Exact method/full-eight-argument manifests match; a missing 756-row partition fails the census, restored partition passes.",
+    "limits": [
+      "One baseline-first pair; reverse-order confirmation pending.",
+      "This measures the alias subset, not full E2E suite wall time.",
+      "An earlier cap-4 pair changed actual runtime from 10.0.12 to 10.0.13 and establishes no code speedup."
+    ],
+    "local_artifacts": "artifacts/perf-goal-20261013/tests/artifacts/test-helper-results/partition-cap2-summary.json",
+    "adjacent_controls": {
+      "provenance_inventory_red": {
+        "failed": 1,
+        "missing_nested_classes": 6
+      },
+      "nested_identity_regression_red": {
+        "failed": 2,
+        "carriers": [
+          "direct Type",
+          "type-keyed pair"
+        ]
+      },
+      "owner_provenance_and_partition_green": {
+        "passed": 38,
+        "exit_code": 0
+      }
+    }
+  },
+  "alias_source_census": {
+    "logical_cases": 4536,
+    "unique_source_reference_option_fingerprints": 4248,
+    "duplicate_source_reference_option_rows": 288,
+    "bucket_size_distribution": {
+      "1": 4056,
+      "2": 108,
+      "3": 72,
+      "4": 12
+    },
+    "assembly_names_unique": 4536,
+    "assembly_identity_excluded_from_fingerprint": true,
+    "pe_cache_safety_established": false,
+    "all_cases_executed_and_passed": true,
+    "reuse_implemented": false,
+    "references_options_and_sources": "ordered exact emitted trees/hint paths/encoding/checksum algorithm+reference imageSHA/properties+Roslyn imageSHA/runtime; compilation/parse/default emit options asserted unchanged",
+    "syntax_tree_population": {
+      "total": 29592,
+      "unique_exact_text_path_encoding_checksum_inputs": 7405,
+      "repeated_tree_inputs": 22187,
+      "total_source_characters": 195213078,
+      "unique_tree_source_characters": 15084041,
+      "bucket_size_distribution": {
+        "306": 8,
+        "378": 1,
+        "153": 6,
+        "1": 7080,
+        "4074": 1,
+        "486": 2,
+        "243": 6,
+        "1512": 1,
+        "612": 2,
+        "1890": 1,
+        "2": 108,
+        "3": 80,
+        "72": 8,
+        "414": 2,
+        "207": 6,
+        "36": 18,
+        "288": 2,
+        "144": 6,
+        "462": 1,
+        "108": 2,
+        "4": 12,
+        "18": 4,
+        "54": 2,
+        "9": 10,
+        "81": 4,
+        "69": 4,
+        "102": 4,
+        "24": 8,
+        "12": 4,
+        "30": 4,
+        "15": 4,
+        "6": 4
+      },
+      "parse_options": "CSharpParseOptions.Default asserted for every tree"
+    },
+    "reference_image_validation": {
+      "images_hashed_once_per_process": 15,
+      "end_image_hashes_unchanged": true,
+      "same_reference_instances_asserted_per_row": true,
+      "limitation": "Hashes identify on-disk images at first use and end, not a separate dump of loaded metadata; reference instances and properties remain fixed throughout this bounded host."
+    },
+    "performance_measurement_valid": false,
+    "limitation": "Untimed shared correctness window; equality/duplication census only."
   }
 }
