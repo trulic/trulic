@@ -11,6 +11,8 @@ namespace Trulic.Compiler.Tests.E2E;
 
 public sealed class TypedEnumProjectionTests
 {
+    // These hand-kept axes bound this cube; they do not enumerate the language.
+    // Unlisted receiver forms and deeper aliases are not checked here.
     public static TheoryData<int, string, string, string> Cells()
     {
         var cells = new TheoryData<int, string, string, string>();

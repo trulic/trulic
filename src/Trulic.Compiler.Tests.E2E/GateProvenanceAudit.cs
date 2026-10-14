@@ -1356,6 +1356,10 @@ internal static class GateProvenanceAudit
                 + "this gate does not judge, and the contextual cell's oracle is non-clean for "
                 + "the purity rule rather than for the receiver, which the class says",
                 Owner.Resolving("Trulic.Compiler.Analysis.UfcsRewriter", "MembersResolvingOn")),
+            ["TypedEnumProjectionTests"] = new(
+                StatedUnowned, "Cube_HasEveryCell",
+                "the depth, import, receiver, and spelling axes are hand-kept. Cells states "
+                + "that unlisted receiver forms and deeper aliases are not checked"),
             ["UfcsEmitTargetE2ETests"] = new(
                 NoClaim, "",
                 "four emit sites, each pinned by emitted text and by execution"),
