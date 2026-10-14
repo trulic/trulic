@@ -3190,5 +3190,1554 @@
         "passed": 2
       }
     }
+  },
+  "intent_inference_preflight_2026_10_14": {
+    "status": "Passed",
+    "order": [
+      "baseline-first",
+      "candidate-first",
+      "candidate-second",
+      "baseline-last"
+    ],
+    "arms": [
+      {
+        "stage": "baseline-first",
+        "input_files": 2076,
+        "environment": {
+          "BenchmarkDotNetCaption": "BenchmarkDotNet",
+          "BenchmarkDotNetVersion": "0.14.0",
+          "OsVersion": "Windows 11 (10.0.26300.9711)",
+          "ProcessorName": "Unknown processor",
+          "PhysicalProcessorCount": null,
+          "PhysicalCoreCount": null,
+          "LogicalCoreCount": null,
+          "RuntimeVersion": ".NET 10.0.13 (10.0.1326.50504)",
+          "Architecture": "X64",
+          "HasAttachedDebugger": false,
+          "HasRyuJit": true,
+          "Configuration": "RELEASE",
+          "DotNetCliVersion": "10.0.400",
+          "ChronometerFrequency": {
+            "Hertz": 10000000
+          },
+          "HardwareTimerKind": "Unknown"
+        },
+        "cases": [
+          {
+            "method": "Cold_50Files",
+            "mean_ms": 321.49895,
+            "allocated_bytes": 582031672
+          },
+          {
+            "method": "IncrementalBodyEdit_50Files",
+            "mean_ms": 302.38256666666666,
+            "allocated_bytes": 578090848
+          }
+        ],
+        "report_sha256": "e37e80601d02c4cfda34da3d8c66066089fd1c05a910b7036da854735f7e11ec",
+        "raw_log_sha256": "e36125e6128ac23982429f6791d841ae9f55ec5f36b1cdb166b372c7d5e33430",
+        "child_runtime_headers": [
+          ".NET 10.0.13 (10.0.1326.50504), X64 RyuJIT AVX2\r",
+          ".NET 10.0.13 (10.0.1326.50504), X64 RyuJIT AVX2\r"
+        ],
+        "executed_child_methods": [
+          "Trulic.Benchmarks.SourceGeneratorBenchmarks.Cold_50Files",
+          "Trulic.Benchmarks.SourceGeneratorBenchmarks.IncrementalBodyEdit_50Files"
+        ],
+        "build_warning_lines": [],
+        "wall_seconds": 86.11686750000081,
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\shared-analysis-next\\artifacts\\shared-analysis-timing\\baseline-first\\shared-analysis-baseline-first-generator-v1-measurement.json",
+        "receipt_sha256": "f9137b5aaff56e456a052d2c2ad8d1c1574949ff59c1174297d45007079fd6de",
+        "input_manifest_sha256": "9fec53f7a13f242d062f090beab43a63f15c9f01f9fcfd6362fd4419bfdf145b",
+        "command": [
+          "dotnet",
+          "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\shared-analysis-next\\src\\Trulic.Benchmarks\\bin\\Release\\net10.0\\Trulic.Benchmarks.dll",
+          "--filter",
+          "*SourceGeneratorBenchmarks.Cold_50Files",
+          "*SourceGeneratorBenchmarks.IncrementalBodyEdit_50Files",
+          "--exporters",
+          "JSON",
+          "--allStats",
+          "--stopOnFirstError",
+          "--buildTimeout",
+          "300",
+          "--artifacts",
+          "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\shared-analysis-next\\artifacts\\shared-analysis-timing\\baseline-first\\bdn"
+        ],
+        "statistics": [
+          {
+            "method": "Cold_50Files",
+            "statistics": {
+              "OriginalValues": [
+                336890950,
+                311423700,
+                316182200
+              ],
+              "N": 3,
+              "Min": 311423700,
+              "LowerFence": 294702512.5,
+              "Q1": 313802950,
+              "Median": 316182200,
+              "Mean": 321498950,
+              "Q3": 326536575,
+              "UpperFence": 345637012.5,
+              "Max": 336890950,
+              "InterquartileRange": 12733625,
+              "LowerOutliers": [],
+              "UpperOutliers": [],
+              "AllOutliers": [],
+              "StandardError": 7817631.324182111,
+              "Variance": 183346078562500,
+              "StandardDeviation": 13540534.648325376,
+              "Skewness": 0.33211591478061886,
+              "Kurtosis": 0.6666666666666666,
+              "ConfidenceInterval": {
+                "N": 3,
+                "Mean": 321498950,
+                "StandardError": 7817631.324182111,
+                "Level": 12,
+                "Margin": 247029757.87169027,
+                "Lower": 74469192.12830973,
+                "Upper": 568528707.8716903
+              },
+              "Percentiles": {
+                "P0": 311423700,
+                "P25": 313802950,
+                "P50": 316182200,
+                "P67": 323223175,
+                "P80": 328607450,
+                "P85": 330678325,
+                "P90": 332749200,
+                "P95": 334820075,
+                "P100": 336890950
+              }
+            },
+            "memory": {
+              "Gen0Collections": 92,
+              "Gen1Collections": 4,
+              "Gen2Collections": 0,
+              "TotalOperations": 2,
+              "BytesAllocatedPerOperation": 582031672
+            }
+          },
+          {
+            "method": "IncrementalBodyEdit_50Files",
+            "statistics": {
+              "OriginalValues": [
+                313380550,
+                290604200,
+                303162950
+              ],
+              "N": 3,
+              "Min": 290604200,
+              "LowerFence": 279801312.5,
+              "Q1": 296883575,
+              "Median": 303162950,
+              "Mean": 302382566.6666667,
+              "Q3": 308271750,
+              "UpperFence": 325354012.5,
+              "Max": 313380550,
+              "InterquartileRange": 11388175,
+              "LowerOutliers": [],
+              "UpperOutliers": [],
+              "AllOutliers": [],
+              "StandardError": 6586533.697396867,
+              "Variance": 130147278440833.33,
+              "StandardDeviation": 11408211.009655867,
+              "Skewness": -0.0680853189884563,
+              "Kurtosis": 0.6666666666666673,
+              "ConfidenceInterval": {
+                "N": 3,
+                "Mean": 302382566.6666667,
+                "StandardError": 6586533.697396867,
+                "Level": 12,
+                "Margin": 208128236.93139595,
+                "Lower": 94254329.73527074,
+                "Upper": 510510803.59806263
+              },
+              "Percentiles": {
+                "P0": 290604200,
+                "P25": 296883575,
+                "P50": 303162950,
+                "P67": 306636934,
+                "P80": 309293510,
+                "P85": 310315270,
+                "P90": 311337030,
+                "P95": 312358790,
+                "P100": 313380550
+              }
+            },
+            "memory": {
+              "Gen0Collections": 92,
+              "Gen1Collections": 6,
+              "Gen2Collections": 0,
+              "TotalOperations": 2,
+              "BytesAllocatedPerOperation": 578090848
+            }
+          }
+        ]
+      },
+      {
+        "stage": "candidate-first",
+        "input_files": 2076,
+        "environment": {
+          "BenchmarkDotNetCaption": "BenchmarkDotNet",
+          "BenchmarkDotNetVersion": "0.14.0",
+          "OsVersion": "Windows 11 (10.0.26300.9711)",
+          "ProcessorName": "Unknown processor",
+          "PhysicalProcessorCount": null,
+          "PhysicalCoreCount": null,
+          "LogicalCoreCount": null,
+          "RuntimeVersion": ".NET 10.0.13 (10.0.1326.50504)",
+          "Architecture": "X64",
+          "HasAttachedDebugger": false,
+          "HasRyuJit": true,
+          "Configuration": "RELEASE",
+          "DotNetCliVersion": "10.0.400",
+          "ChronometerFrequency": {
+            "Hertz": 10000000
+          },
+          "HardwareTimerKind": "Unknown"
+        },
+        "cases": [
+          {
+            "method": "Cold_50Files",
+            "mean_ms": 250.18602222222222,
+            "allocated_bytes": 469862877
+          },
+          {
+            "method": "IncrementalBodyEdit_50Files",
+            "mean_ms": 247.74513333333334,
+            "allocated_bytes": 465843267
+          }
+        ],
+        "report_sha256": "2e424e0250176cf50bbb8855960bf8950367f5d845280dc896da5d4d4731faad",
+        "raw_log_sha256": "6281ebeaeaa50eafc32bc6cd4ef46a49fa47f17f6e3da2ee1bde0c72bf73425f",
+        "child_runtime_headers": [
+          ".NET 10.0.13 (10.0.1326.50504), X64 RyuJIT AVX2\r",
+          ".NET 10.0.13 (10.0.1326.50504), X64 RyuJIT AVX2\r"
+        ],
+        "executed_child_methods": [
+          "Trulic.Benchmarks.SourceGeneratorBenchmarks.Cold_50Files",
+          "Trulic.Benchmarks.SourceGeneratorBenchmarks.IncrementalBodyEdit_50Files"
+        ],
+        "build_warning_lines": [],
+        "wall_seconds": 88.10971539999446,
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\shared-analysis-next\\artifacts\\shared-analysis-timing\\candidate-first\\shared-analysis-candidate-first-generator-v1-measurement.json",
+        "receipt_sha256": "9f716eb3e9dd0357cba56d8028863918d5b8861a606a8368c1f77dc732f236cf",
+        "input_manifest_sha256": "2adb73d632c6bf035ec21fcf0cd9c30006b6d0a084056ce04437d6ec3fe62398",
+        "command": [
+          "dotnet",
+          "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\shared-analysis-next\\src\\Trulic.Benchmarks\\bin\\Release\\net10.0\\Trulic.Benchmarks.dll",
+          "--filter",
+          "*SourceGeneratorBenchmarks.Cold_50Files",
+          "*SourceGeneratorBenchmarks.IncrementalBodyEdit_50Files",
+          "--exporters",
+          "JSON",
+          "--allStats",
+          "--stopOnFirstError",
+          "--buildTimeout",
+          "300",
+          "--artifacts",
+          "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\shared-analysis-next\\artifacts\\shared-analysis-timing\\candidate-first\\bdn"
+        ],
+        "statistics": [
+          {
+            "method": "Cold_50Files",
+            "statistics": {
+              "OriginalValues": [
+                239383466.66666666,
+                251267400,
+                259907200
+              ],
+              "N": 3,
+              "Min": 239383466.66666666,
+              "LowerFence": 229932633.33333328,
+              "Q1": 245325433.3333333,
+              "Median": 251267400,
+              "Mean": 250186022.2222222,
+              "Q3": 255587300,
+              "UpperFence": 270980100,
+              "Max": 259907200,
+              "InterquartileRange": 10261866.666666687,
+              "LowerOutliers": [],
+              "UpperOutliers": [],
+              "AllOutliers": [],
+              "StandardError": 5949312.030482971,
+              "Variance": 106182940908148.25,
+              "StandardDeviation": 10304510.706877267,
+              "Skewness": -0.10378646262427893,
+              "Kurtosis": 0.6666666666666663,
+              "ConfidenceInterval": {
+                "N": 3,
+                "Mean": 250186022.2222222,
+                "StandardError": 5949312.030482971,
+                "Level": 12,
+                "Margin": 187992634.78277412,
+                "Lower": 62193387.43944809,
+                "Upper": 438178657.0049963
+              },
+              "Percentiles": {
+                "P0": 239383466.66666666,
+                "P25": 245325433.3333333,
+                "P50": 251267400,
+                "P67": 254204932,
+                "P80": 256451280,
+                "P85": 257315260,
+                "P90": 258179240,
+                "P95": 259043220,
+                "P100": 259907200
+              }
+            },
+            "memory": {
+              "Gen0Collections": 112,
+              "Gen1Collections": 6,
+              "Gen2Collections": 0,
+              "TotalOperations": 3,
+              "BytesAllocatedPerOperation": 469862877
+            }
+          },
+          {
+            "method": "IncrementalBodyEdit_50Files",
+            "statistics": {
+              "OriginalValues": [
+                253584733.33333334,
+                244936166.66666666,
+                244714500
+              ],
+              "N": 3,
+              "Min": 244714500,
+              "LowerFence": 238172658.33333328,
+              "Q1": 244825333.3333333,
+              "Median": 244936166.66666666,
+              "Mean": 247745133.33333334,
+              "Q3": 249260450,
+              "UpperFence": 255913125.00000003,
+              "Max": 253584733.33333334,
+              "InterquartileRange": 4435116.666666687,
+              "LowerOutliers": [],
+              "UpperOutliers": [],
+              "AllOutliers": [],
+              "StandardError": 2920501.1069893395,
+              "Variance": 25587980147777.863,
+              "StandardDeviation": 5058456.300866685,
+              "Skewness": 0.3840688397565636,
+              "Kurtosis": 0.6666666666666637,
+              "ConfidenceInterval": {
+                "N": 3,
+                "Mean": 247745133.33333334,
+                "StandardError": 2920501.1069893395,
+                "Level": 12,
+                "Margin": 92285073.49687009,
+                "Lower": 155460059.83646327,
+                "Upper": 340030206.8302034
+              },
+              "Percentiles": {
+                "P0": 244714500,
+                "P25": 244825333.3333333,
+                "P50": 244936166.66666666,
+                "P67": 247876679.3333333,
+                "P80": 250125306.6666667,
+                "P85": 250990163.3333333,
+                "P90": 251855020,
+                "P95": 252719876.6666667,
+                "P100": 253584733.33333334
+              }
+            },
+            "memory": {
+              "Gen0Collections": 111,
+              "Gen1Collections": 8,
+              "Gen2Collections": 0,
+              "TotalOperations": 3,
+              "BytesAllocatedPerOperation": 465843267
+            }
+          }
+        ]
+      },
+      {
+        "stage": "candidate-second",
+        "input_files": 2076,
+        "environment": {
+          "BenchmarkDotNetCaption": "BenchmarkDotNet",
+          "BenchmarkDotNetVersion": "0.14.0",
+          "OsVersion": "Windows 11 (10.0.26300.9711)",
+          "ProcessorName": "Unknown processor",
+          "PhysicalProcessorCount": null,
+          "PhysicalCoreCount": null,
+          "LogicalCoreCount": null,
+          "RuntimeVersion": ".NET 10.0.13 (10.0.1326.50504)",
+          "Architecture": "X64",
+          "HasAttachedDebugger": false,
+          "HasRyuJit": true,
+          "Configuration": "RELEASE",
+          "DotNetCliVersion": "10.0.400",
+          "ChronometerFrequency": {
+            "Hertz": 10000000
+          },
+          "HardwareTimerKind": "Unknown"
+        },
+        "cases": [
+          {
+            "method": "Cold_50Files",
+            "mean_ms": 251.518,
+            "allocated_bytes": 469823260
+          },
+          {
+            "method": "IncrementalBodyEdit_50Files",
+            "mean_ms": 225.8312111111111,
+            "allocated_bytes": 465780064
+          }
+        ],
+        "report_sha256": "649bb1352b19db8f0d9d40382c350cdd66c8fe80f9eb0c2e84582473b91fc5ab",
+        "raw_log_sha256": "8d95ea502972acedc2ff336f6d79d978c4c73b8af6e4efb57b5314f666f1b067",
+        "child_runtime_headers": [
+          ".NET 10.0.13 (10.0.1326.50504), X64 RyuJIT AVX2\r",
+          ".NET 10.0.13 (10.0.1326.50504), X64 RyuJIT AVX2\r"
+        ],
+        "executed_child_methods": [
+          "Trulic.Benchmarks.SourceGeneratorBenchmarks.Cold_50Files",
+          "Trulic.Benchmarks.SourceGeneratorBenchmarks.IncrementalBodyEdit_50Files"
+        ],
+        "build_warning_lines": [],
+        "wall_seconds": 86.1052200999984,
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\shared-analysis-next\\artifacts\\shared-analysis-timing\\candidate-second\\shared-analysis-candidate-second-generator-v1-measurement.json",
+        "receipt_sha256": "a9753301c0afae105836e50105c0abc8dab7051b6c789929039b377274319b7d",
+        "input_manifest_sha256": "2adb73d632c6bf035ec21fcf0cd9c30006b6d0a084056ce04437d6ec3fe62398",
+        "command": [
+          "dotnet",
+          "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\shared-analysis-next\\src\\Trulic.Benchmarks\\bin\\Release\\net10.0\\Trulic.Benchmarks.dll",
+          "--filter",
+          "*SourceGeneratorBenchmarks.Cold_50Files",
+          "*SourceGeneratorBenchmarks.IncrementalBodyEdit_50Files",
+          "--exporters",
+          "JSON",
+          "--allStats",
+          "--stopOnFirstError",
+          "--buildTimeout",
+          "300",
+          "--artifacts",
+          "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\shared-analysis-next\\artifacts\\shared-analysis-timing\\candidate-second\\bdn"
+        ],
+        "statistics": [
+          {
+            "method": "Cold_50Files",
+            "statistics": {
+              "OriginalValues": [
+                266620850,
+                236772650,
+                251160500
+              ],
+              "N": 3,
+              "Min": 236772650,
+              "LowerFence": 221580425,
+              "Q1": 243966575,
+              "Median": 251160500,
+              "Mean": 251518000,
+              "Q3": 258890675,
+              "UpperFence": 281276825,
+              "Max": 266620850,
+              "InterquartileRange": 14924100,
+              "LowerOutliers": [],
+              "UpperOutliers": [],
+              "AllOutliers": [],
+              "StandardError": 8618287.059068061,
+              "Variance": 222824615497500,
+              "StandardDeviation": 14927311.060519239,
+              "Skewness": 0.023935653655017566,
+              "Kurtosis": 0.6666666666666666,
+              "ConfidenceInterval": {
+                "N": 3,
+                "Mean": 251518000,
+                "StandardError": 8618287.059068061,
+                "Level": 12,
+                "Margin": 272329722.0329126,
+                "Lower": -20811722.032912612,
+                "Upper": 523847722.0329126
+              },
+              "Percentiles": {
+                "P0": 236772650,
+                "P25": 243966575,
+                "P50": 251160500,
+                "P67": 256417019,
+                "P80": 260436710,
+                "P85": 261982745,
+                "P90": 263528780,
+                "P95": 265074815,
+                "P100": 266620850
+              }
+            },
+            "memory": {
+              "Gen0Collections": 74,
+              "Gen1Collections": 4,
+              "Gen2Collections": 0,
+              "TotalOperations": 2,
+              "BytesAllocatedPerOperation": 469823260
+            }
+          },
+          {
+            "method": "IncrementalBodyEdit_50Files",
+            "statistics": {
+              "OriginalValues": [
+                228363166.66666666,
+                225965066.66666666,
+                223165400
+              ],
+              "N": 3,
+              "Min": 223165400,
+              "LowerFence": 220666908.3333333,
+              "Q1": 224565233.3333333,
+              "Median": 225965066.66666666,
+              "Mean": 225831211.11111107,
+              "Q3": 227164116.66666666,
+              "UpperFence": 231062441.6666667,
+              "Max": 228363166.66666666,
+              "InterquartileRange": 2598883.3333333433,
+              "LowerOutliers": [],
+              "UpperOutliers": [],
+              "AllOutliers": [],
+              "StandardError": 1501957.895836028,
+              "Variance": 6767632562592.566,
+              "StandardDeviation": 2601467.386417244,
+              "Skewness": -0.05131764235019223,
+              "Kurtosis": 0.6666666666666643,
+              "ConfidenceInterval": {
+                "N": 3,
+                "Mean": 225831211.11111107,
+                "StandardError": 1501957.895836028,
+                "Level": 12,
+                "Margin": 47460449.329984844,
+                "Lower": 178370761.78112623,
+                "Upper": 273291660.44109595
+              },
+              "Percentiles": {
+                "P0": 223165400,
+                "P25": 224565233.3333333,
+                "P50": 225965066.66666666,
+                "P67": 226780420.66666666,
+                "P80": 227403926.66666663,
+                "P85": 227643736.66666663,
+                "P90": 227883546.66666666,
+                "P95": 228123356.66666666,
+                "P100": 228363166.66666666
+              }
+            },
+            "memory": {
+              "Gen0Collections": 111,
+              "Gen1Collections": 8,
+              "Gen2Collections": 0,
+              "TotalOperations": 3,
+              "BytesAllocatedPerOperation": 465780064
+            }
+          }
+        ]
+      },
+      {
+        "stage": "baseline-last",
+        "input_files": 2076,
+        "environment": {
+          "BenchmarkDotNetCaption": "BenchmarkDotNet",
+          "BenchmarkDotNetVersion": "0.14.0",
+          "OsVersion": "Windows 11 (10.0.26300.9711)",
+          "ProcessorName": "Unknown processor",
+          "PhysicalProcessorCount": null,
+          "PhysicalCoreCount": null,
+          "LogicalCoreCount": null,
+          "RuntimeVersion": ".NET 10.0.13 (10.0.1326.50504)",
+          "Architecture": "X64",
+          "HasAttachedDebugger": false,
+          "HasRyuJit": true,
+          "Configuration": "RELEASE",
+          "DotNetCliVersion": "10.0.400",
+          "ChronometerFrequency": {
+            "Hertz": 10000000
+          },
+          "HardwareTimerKind": "Unknown"
+        },
+        "cases": [
+          {
+            "method": "Cold_50Files",
+            "mean_ms": 308.88535,
+            "allocated_bytes": 582117696
+          },
+          {
+            "method": "IncrementalBodyEdit_50Files",
+            "mean_ms": 330.29925,
+            "allocated_bytes": 577997024
+          }
+        ],
+        "report_sha256": "8ee5b804b3a03ffe41ea89323d07d4c3b60dd5abb0af4aa68e85ec8d341bc348",
+        "raw_log_sha256": "bcd9dfa9279db4e3f7584bd9a8e9ea2622ed463d1166fa3b2f868086a483f98b",
+        "child_runtime_headers": [
+          ".NET 10.0.13 (10.0.1326.50504), X64 RyuJIT AVX2\r",
+          ".NET 10.0.13 (10.0.1326.50504), X64 RyuJIT AVX2\r"
+        ],
+        "executed_child_methods": [
+          "Trulic.Benchmarks.SourceGeneratorBenchmarks.Cold_50Files",
+          "Trulic.Benchmarks.SourceGeneratorBenchmarks.IncrementalBodyEdit_50Files"
+        ],
+        "build_warning_lines": [],
+        "wall_seconds": 86.12252040000021,
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\shared-analysis-next\\artifacts\\shared-analysis-timing\\baseline-last\\shared-analysis-baseline-last-generator-v1-measurement.json",
+        "receipt_sha256": "f34d471d53ea331a48d8f78acb56e2930eaab263ce06c89b156b22363cbfdd8d",
+        "input_manifest_sha256": "9fec53f7a13f242d062f090beab43a63f15c9f01f9fcfd6362fd4419bfdf145b",
+        "command": [
+          "dotnet",
+          "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\shared-analysis-next\\src\\Trulic.Benchmarks\\bin\\Release\\net10.0\\Trulic.Benchmarks.dll",
+          "--filter",
+          "*SourceGeneratorBenchmarks.Cold_50Files",
+          "*SourceGeneratorBenchmarks.IncrementalBodyEdit_50Files",
+          "--exporters",
+          "JSON",
+          "--allStats",
+          "--stopOnFirstError",
+          "--buildTimeout",
+          "300",
+          "--artifacts",
+          "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\shared-analysis-next\\artifacts\\shared-analysis-timing\\baseline-last\\bdn"
+        ],
+        "statistics": [
+          {
+            "method": "Cold_50Files",
+            "statistics": {
+              "OriginalValues": [
+                296214800,
+                317960300,
+                312480950
+              ],
+              "N": 3,
+              "Min": 296214800,
+              "LowerFence": 288038750,
+              "Q1": 304347875,
+              "Median": 312480950,
+              "Mean": 308885350,
+              "Q3": 315220625,
+              "UpperFence": 331529750,
+              "Max": 317960300,
+              "InterquartileRange": 10872750,
+              "LowerOutliers": [],
+              "UpperOutliers": [],
+              "AllOutliers": [],
+              "StandardError": 6529751.069336411,
+              "Variance": 127912947082500,
+              "StandardDeviation": 11309860.61286787,
+              "Skewness": -0.2857849288130145,
+              "Kurtosis": 0.6666666666666666,
+              "ConfidenceInterval": {
+                "N": 3,
+                "Mean": 308885350,
+                "StandardError": 6529751.069336411,
+                "Level": 12,
+                "Margin": 206333959.5755806,
+                "Lower": 102551390.4244194,
+                "Upper": 515219309.5755806
+              },
+              "Percentiles": {
+                "P0": 296214800,
+                "P25": 304347875,
+                "P50": 312480950,
+                "P67": 314343929,
+                "P80": 315768560,
+                "P85": 316316495,
+                "P90": 316864430,
+                "P95": 317412365,
+                "P100": 317960300
+              }
+            },
+            "memory": {
+              "Gen0Collections": 92,
+              "Gen1Collections": 4,
+              "Gen2Collections": 0,
+              "TotalOperations": 2,
+              "BytesAllocatedPerOperation": 582117696
+            }
+          },
+          {
+            "method": "IncrementalBodyEdit_50Files",
+            "statistics": {
+              "OriginalValues": [
+                301997450,
+                358224800,
+                330675500
+              ],
+              "N": 3,
+              "Min": 301997450,
+              "LowerFence": 274165962.5,
+              "Q1": 316336475,
+              "Median": 330675500,
+              "Mean": 330299250,
+              "Q3": 344450150,
+              "UpperFence": 386620662.5,
+              "Max": 358224800,
+              "InterquartileRange": 28113675,
+              "LowerOutliers": [],
+              "UpperOutliers": [],
+              "AllOutliers": [],
+              "StandardError": 16232527.992198259,
+              "Variance": 790484895052500,
+              "StandardDeviation": 28115563.2177714,
+              "Skewness": -0.013379871365878933,
+              "Kurtosis": 0.6666666666666666,
+              "ConfidenceInterval": {
+                "N": 3,
+                "Mean": 330299250,
+                "StandardError": 16232527.992198259,
+                "Level": 12,
+                "Margin": 512932535.8634372,
+                "Lower": -182633285.86343718,
+                "Upper": 843231785.8634372
+              },
+              "Percentiles": {
+                "P0": 301997450,
+                "P25": 316336475,
+                "P50": 330675500,
+                "P67": 340042262,
+                "P80": 347205080,
+                "P85": 349960010,
+                "P90": 352714940,
+                "P95": 355469870,
+                "P100": 358224800
+              }
+            },
+            "memory": {
+              "Gen0Collections": 92,
+              "Gen1Collections": 6,
+              "Gen2Collections": 0,
+              "TotalOperations": 2,
+              "BytesAllocatedPerOperation": 577997024
+            }
+          }
+        ]
+      }
+    ],
+    "comparison": {
+      "Cold_50Files": {
+        "baseline_ms": 315.19214999999997,
+        "candidate_ms": 250.8520111111111,
+        "time_reduction_percent": 20.412988993821347,
+        "baseline_bytes": 582074684.0,
+        "candidate_bytes": 469843068.5,
+        "allocation_reduction_percent": 19.2813084961448
+      },
+      "IncrementalBodyEdit_50Files": {
+        "baseline_ms": 316.34090833333335,
+        "candidate_ms": 236.78817222222222,
+        "time_reduction_percent": 25.147786459310908,
+        "baseline_bytes": 578043936.0,
+        "candidate_bytes": 465811665.5,
+        "allocation_reduction_percent": 19.415871962369312
+      }
+    },
+    "source_sha256": {
+      "src/Trulic.Compiler/Analysis/IntentInferrer.cs": "2113feb96bd114d1539c4a96718ae649073eea06dd3cd7a37f0b727e12f47b29",
+      "src/Trulic.Compiler.Tests/Analysis/IntentInferenceWorkTests.cs": "52d2a103c403f6197ea6778bc5ee236263f6edbdce3f1e2797a45ab2ee6f5ea0"
+    },
+    "validation": {
+      "red": {
+        "total": "6",
+        "executed": "6",
+        "passed": "3",
+        "failed": "3",
+        "error": "0",
+        "timeout": "0",
+        "aborted": "0",
+        "inconclusive": "0",
+        "passedButRunAborted": "0",
+        "notRunnable": "0",
+        "notExecuted": "0",
+        "disconnected": "0",
+        "warning": "0",
+        "completed": "0",
+        "inProgress": "0",
+        "pending": "0"
+      },
+      "focused": {
+        "total": "45",
+        "executed": "45",
+        "passed": "45",
+        "failed": "0",
+        "error": "0",
+        "timeout": "0",
+        "aborted": "0",
+        "inconclusive": "0",
+        "passedButRunAborted": "0",
+        "notRunnable": "0",
+        "notExecuted": "0",
+        "disconnected": "0",
+        "warning": "0",
+        "completed": "0",
+        "inProgress": "0",
+        "pending": "0"
+      },
+      "unit": {
+        "total": "10907",
+        "executed": "10907",
+        "passed": "10907",
+        "failed": "0",
+        "error": "0",
+        "timeout": "0",
+        "aborted": "0",
+        "inconclusive": "0",
+        "passedButRunAborted": "0",
+        "notRunnable": "0",
+        "notExecuted": "0",
+        "disconnected": "0",
+        "warning": "0",
+        "completed": "0",
+        "inProgress": "0",
+        "pending": "0"
+      },
+      "unit_discovered": 10770,
+      "unit_source_resolved_expected": 10907,
+      "deferred_fixture_rows": {
+        "Trulic.Compiler.Tests.CodeGen.ExpressionEmitterTests.CanEmit_True_ForExpressionEmittableNodes": 20,
+        "Trulic.Compiler.Tests.CodeGen.ExpressionEmitterTests.Emit_DoesNotThrow_WhenCanEmitIsTrue": 20,
+        "Trulic.Compiler.Tests.CodeGen.ExpressionEmitterTests.CanEmit_False_ForNonExpressionNodes": 6,
+        "Trulic.Compiler.Tests.CodeGen.ExpressionEmitterTests.Emit_Throws_WhenCanEmitIsFalse": 6,
+        "Trulic.Compiler.Tests.Analysis.ColorColorCallTests.ACallBothReadingsAnswer_IsRefusedOnce": 56,
+        "Trulic.Compiler.Tests.Analysis.ColorColorCallTests.OneReadingAcrossThePopulation_IsSilent": 35
+      },
+      "deferred_color_derivation": "12 built-in members minus reserved List; fire=4*11+4*2+2*2=56; silence=(11+2+2)+2*(8+1+1)=35. Source ColorColorCallTests and owners ExpressionEmitter/BuiltInConstructors inspected; fixture methods recomputed in successful population tests.",
+      "unicode_name_normalization": "Discovery emits non-BMP characters; TRX escapes their UTF-16 units. Exact equality after only that normalization.",
+      "parity": {
+        "total": "100",
+        "executed": "100",
+        "passed": "100",
+        "failed": "0",
+        "error": "0",
+        "timeout": "0",
+        "aborted": "0",
+        "inconclusive": "0",
+        "passedButRunAborted": "0",
+        "notRunnable": "0",
+        "notExecuted": "0",
+        "disconnected": "0",
+        "warning": "0",
+        "completed": "0",
+        "inProgress": "0",
+        "pending": "0"
+      },
+      "parity_discovered": 100,
+      "new_rows": 6,
+      "stale_attempt_excluded": "focused-v1 reused unfixed DLL due preserved Copy-Item timestamp; focused-v2 rebuilds touched fixed source.",
+      "receipts": [
+        {
+          "name": "shared-analysis-red-v1",
+          "exit_code": 1,
+          "owned_processes_after_cleanup": 0,
+          "hard_timeout": false
+        },
+        {
+          "name": "shared-analysis-focused-v2",
+          "exit_code": 0,
+          "owned_processes_after_cleanup": 0,
+          "hard_timeout": false
+        },
+        {
+          "name": "shared-analysis-unit-inventory-v1",
+          "exit_code": 0,
+          "owned_processes_after_cleanup": 0,
+          "hard_timeout": false
+        },
+        {
+          "name": "shared-analysis-unit-v1",
+          "exit_code": 0,
+          "owned_processes_after_cleanup": 0,
+          "hard_timeout": false
+        },
+        {
+          "name": "shared-analysis-parity-v1",
+          "exit_code": 0,
+          "owned_processes_after_cleanup": 0,
+          "hard_timeout": false
+        },
+        {
+          "name": "shared-analysis-parity-inventory-v1",
+          "exit_code": 0,
+          "owned_processes_after_cleanup": 0,
+          "hard_timeout": false
+        }
+      ],
+      "source_sha256": "2113feb96bd114d1539c4a96718ae649073eea06dd3cd7a37f0b727e12f47b29"
+    },
+    "scope": "Retained no-visible-emit preflight. Same 50-file generator corpus; no full E2E, ordinary MSBuild, or mutation speedup inferred.",
+    "limitations": [
+      "One launch and three measured iterations per arm; exploratory timings.",
+      "The 50-file fixture has shared function names and no import graph.",
+      "Warm unchanged inputs and identical-content replacement are outside this comparison."
+    ],
+    "integration": {
+      "status": "Passed",
+      "runs": [
+        {
+          "arm": "unit",
+          "wall_seconds": 36.12894979999692,
+          "exit_code": 0,
+          "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\benchmark-additions\\integration\\benchmark-additions-unit-v1-measurement.json",
+          "log_sha256": "eaeff1d082dd9cb8c1361d5c63bc614c3da105f825707661ac2bb761179f19ce",
+          "identities_match_prior_validated_population": true,
+          "passed": 10907,
+          "trx_sha256": "4ff43eb1126a3a871fb461d1d916e23e1a19e6f80068c8a868ff769c5fb562e3"
+        },
+        {
+          "arm": "parity",
+          "wall_seconds": 38.15252359999431,
+          "exit_code": 0,
+          "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\benchmark-additions\\integration\\benchmark-additions-parity-v1-measurement.json",
+          "log_sha256": "40fefe2ed5851fe4b42c720f1eadc01f4073d1c6fbe7f2440aae46f0786e5ca9",
+          "identities_match_prior_validated_population": true,
+          "passed": 130,
+          "trx_sha256": "e287fb53c72e27ab7a79f3522667bd9732cc7c103f6c00580f80cc9de45e6edc"
+        },
+        {
+          "arm": "build",
+          "wall_seconds": 14.072090599998774,
+          "exit_code": 0,
+          "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\benchmark-additions\\integration\\benchmark-additions-build-v1-measurement.json",
+          "log_sha256": "5957b0d367a8f180f7696dee71269a0561fc71d7e845e23155950451364d4442"
+        },
+        {
+          "arm": "smoke",
+          "wall_seconds": 38.09433790000185,
+          "exit_code": 0,
+          "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\benchmark-additions\\integration\\benchmark-additions-smoke-v1-measurement.json",
+          "log_sha256": "800c868af15a26325df8a32a7e8ca53ed9e183cddcd8dee2d939ec8a4ffd86d2",
+          "classes": 32,
+          "methods": 165
+        },
+        {
+          "arm": "docs",
+          "wall_seconds": 32.07088419999491,
+          "exit_code": 0,
+          "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\benchmark-additions\\integration\\benchmark-additions-docs-v1-measurement.json",
+          "log_sha256": "918b47ece39f7417ee18c6bb26b08ba285c909c186f2a0f8c47c263be00217d3",
+          "passed": 2,
+          "trx_sha256": "d7f5f0f599f63d418eaabe3647f6746d1d62c74ec0b1aaf628dd916bf39772cf"
+        }
+      ]
+    }
+  },
+  "benchmark_additions_2026_10_14": {
+    "status": "Passed",
+    "cases": [
+      {
+        "name": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.Cold_50DependencyModules",
+        "mean_ms": 164.88978333333336,
+        "statistics": {
+          "OriginalValues": [
+            254767550,
+            138228000,
+            101673800
+          ],
+          "N": 3,
+          "Min": 101673800,
+          "LowerFence": 5130587.5,
+          "Q1": 119950900,
+          "Median": 138228000,
+          "Mean": 164889783.33333334,
+          "Q3": 196497775,
+          "UpperFence": 311318087.5,
+          "Max": 254767550,
+          "InterquartileRange": 76546875,
+          "LowerOutliers": [],
+          "UpperOutliers": [],
+          "AllOutliers": [],
+          "StandardError": 46161174.48733598,
+          "Variance": 6392562090150834,
+          "StandardDeviation": 79953499.54911813,
+          "Skewness": 0.29638480359174874,
+          "Kurtosis": 0.6666666666666664,
+          "ConfidenceInterval": {
+            "N": 3,
+            "Mean": 164889783.33333334,
+            "StandardError": 46161174.48733598,
+            "Level": 12,
+            "Margin": 1458649466.035349,
+            "Lower": -1293759682.7020156,
+            "Upper": 1623539249.3686821
+          },
+          "Percentiles": {
+            "P0": 101673800,
+            "P25": 119950900,
+            "P50": 138228000,
+            "P67": 177851447,
+            "P80": 208151730,
+            "P85": 219805685.00000003,
+            "P90": 231459639.99999997,
+            "P95": 243113594.99999997,
+            "P100": 254767550
+          }
+        },
+        "memory": {
+          "Gen0Collections": 18,
+          "Gen1Collections": 2,
+          "Gen2Collections": 0,
+          "TotalOperations": 2,
+          "BytesAllocatedPerOperation": 117281880
+        }
+      },
+      {
+        "name": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.UpstreamBodyEdit_50DependencyModules",
+        "mean_ms": 104.36845555555554,
+        "statistics": {
+          "OriginalValues": [
+            113546733.33333333,
+            112241833.33333333,
+            87316800
+          ],
+          "N": 3,
+          "Min": 87316800,
+          "LowerFence": 80106866.66666666,
+          "Q1": 99779316.66666666,
+          "Median": 112241833.33333333,
+          "Mean": 104368455.55555554,
+          "Q3": 112894283.33333333,
+          "UpperFence": 132566733.33333334,
+          "Max": 113546733.33333333,
+          "InterquartileRange": 13114966.666666672,
+          "LowerOutliers": [],
+          "UpperOutliers": [],
+          "AllOutliers": [],
+          "StandardError": 8534145.3173215,
+          "Variance": 218494908891481.38,
+          "StandardDeviation": 14781573.288776854,
+          "Skewness": -0.38152838635589775,
+          "Kurtosis": 0.6666666666666652,
+          "ConfidenceInterval": {
+            "N": 3,
+            "Mean": 104368455.55555554,
+            "StandardError": 8534145.3173215,
+            "Level": 12,
+            "Margin": 269670922.55406535,
+            "Lower": -165302466.99850982,
+            "Upper": 374039378.10962087
+          },
+          "Percentiles": {
+            "P0": 87316800,
+            "P25": 99779316.66666666,
+            "P50": 112241833.33333333,
+            "P67": 112685499.33333333,
+            "P80": 113024773.33333331,
+            "P85": 113155263.33333331,
+            "P90": 113285753.33333333,
+            "P95": 113416243.33333333,
+            "P100": 113546733.33333333
+          }
+        },
+        "memory": {
+          "Gen0Collections": 27,
+          "Gen1Collections": 1,
+          "Gen2Collections": 0,
+          "TotalOperations": 3,
+          "BytesAllocatedPerOperation": 116711597
+        }
+      },
+      {
+        "name": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.UnrelatedLeafBodyEdit_50DependencyModules",
+        "mean_ms": 93.67195555555554,
+        "statistics": {
+          "OriginalValues": [
+            108780100,
+            93141733.33333333,
+            79094033.33333333
+          ],
+          "N": 3,
+          "Min": 79094033.33333333,
+          "LowerFence": 63853333.333333336,
+          "Q1": 86117883.33333333,
+          "Median": 93141733.33333333,
+          "Mean": 93671955.55555554,
+          "Q3": 100960916.66666666,
+          "UpperFence": 123225466.66666666,
+          "Max": 108780100,
+          "InterquartileRange": 14843033.333333328,
+          "LowerOutliers": [],
+          "UpperOutliers": [],
+          "AllOutliers": [],
+          "StandardError": 8573729.064962499,
+          "Variance": 220526490238148.22,
+          "StandardDeviation": 14850134.350845052,
+          "Skewness": 0.03565935917759047,
+          "Kurtosis": 0.6666666666666667,
+          "ConfidenceInterval": {
+            "N": 3,
+            "Mean": 93671955.55555554,
+            "StandardError": 8573729.064962499,
+            "Level": 12,
+            "Margin": 270921731.5510518,
+            "Lower": -177249775.99549627,
+            "Upper": 364593687.1066073
+          },
+          "Percentiles": {
+            "P0": 79094033.33333333,
+            "P25": 86117883.33333333,
+            "P50": 93141733.33333333,
+            "P67": 98458778,
+            "P80": 102524753.33333333,
+            "P85": 104088590,
+            "P90": 105652426.66666667,
+            "P95": 107216263.33333333,
+            "P100": 108780100
+          }
+        },
+        "memory": {
+          "Gen0Collections": 27,
+          "Gen1Collections": 1,
+          "Gen2Collections": 0,
+          "TotalOperations": 3,
+          "BytesAllocatedPerOperation": 116284131
+        }
+      },
+      {
+        "name": "Trulic.Benchmarks.VerificationRuntimeBenchmarks.Phase_ParseCSharp",
+        "mean_ms": 2.6497572916666665,
+        "statistics": {
+          "OriginalValues": [
+            2794626.5625,
+            2684243.75,
+            2470401.5625
+          ],
+          "N": 3,
+          "Min": 2470401.5625,
+          "LowerFence": 2334153.90625,
+          "Q1": 2577322.65625,
+          "Median": 2684243.75,
+          "Mean": 2649757.2916666665,
+          "Q3": 2739435.15625,
+          "UpperFence": 2982603.90625,
+          "Max": 2794626.5625,
+          "InterquartileRange": 162112.5,
+          "LowerOutliers": [],
+          "UpperOutliers": [],
+          "AllOutliers": [],
+          "StandardError": 95170.81049798928,
+          "Variance": 27172449512.532555,
+          "StandardDeviation": 164840.6791800269,
+          "Skewness": -0.20005386126305053,
+          "Kurtosis": 0.6666666666666659,
+          "ConfidenceInterval": {
+            "N": 3,
+            "Mean": 2649757.2916666665,
+            "StandardError": 95170.81049798928,
+            "Level": 12,
+            "Margin": 3007307.6228406634,
+            "Lower": -357550.3311739969,
+            "Upper": 5657064.914507329
+          },
+          "Percentiles": {
+            "P0": 2470401.5625,
+            "P25": 2577322.65625,
+            "P50": 2684243.75,
+            "P67": 2721773.90625,
+            "P80": 2750473.4375,
+            "P85": 2761511.71875,
+            "P90": 2772550,
+            "P95": 2783588.28125,
+            "P100": 2794626.5625
+          }
+        },
+        "memory": {
+          "Gen0Collections": 3,
+          "Gen1Collections": 0,
+          "Gen2Collections": 0,
+          "TotalOperations": 64,
+          "BytesAllocatedPerOperation": 794574
+        }
+      },
+      {
+        "name": "Trulic.Benchmarks.VerificationRuntimeBenchmarks.Phase_BindAndEmit",
+        "mean_ms": 58.8039,
+        "statistics": {
+          "OriginalValues": [
+            69719020,
+            54041460,
+            52651220
+          ],
+          "N": 3,
+          "Min": 52651220,
+          "LowerFence": 40545490,
+          "Q1": 53346340,
+          "Median": 54041460,
+          "Mean": 58803900,
+          "Q3": 61880240,
+          "UpperFence": 74681090,
+          "Max": 69719020,
+          "InterquartileRange": 8533900,
+          "LowerOutliers": [],
+          "UpperOutliers": [],
+          "AllOutliers": [],
+          "StandardError": 5472296.144374255,
+          "Variance": 89838075275200,
+          "StandardDeviation": 9478294.956119481,
+          "Skewness": 0.3756052912698498,
+          "Kurtosis": 0.6666666666666666,
+          "ConfidenceInterval": {
+            "N": 3,
+            "Mean": 58803900,
+            "StandardError": 5472296.144374255,
+            "Level": 12,
+            "Margin": 172919383.82479113,
+            "Lower": -114115483.82479113,
+            "Upper": 231723283.82479113
+          },
+          "Percentiles": {
+            "P0": 52651220,
+            "P25": 53346340,
+            "P50": 54041460,
+            "P67": 59371830.4,
+            "P80": 63447996,
+            "P85": 65015752.00000001,
+            "P90": 66583507.99999999,
+            "P95": 68151264,
+            "P100": 69719020
+          }
+        },
+        "memory": {
+          "Gen0Collections": 1,
+          "Gen1Collections": 0,
+          "Gen2Collections": 0,
+          "TotalOperations": 5,
+          "BytesAllocatedPerOperation": 4105080
+        }
+      },
+      {
+        "name": "Trulic.Benchmarks.VerificationRuntimeBenchmarks.Phase_LoadAndDiscover",
+        "mean_ms": 1.6610874348958333,
+        "statistics": {
+          "OriginalValues": [
+            1636274.8046875,
+            1712284.5703125,
+            1634702.9296875
+          ],
+          "N": 3,
+          "Min": 1634702.9296875,
+          "LowerFence": 1577302.63671875,
+          "Q1": 1635488.8671875,
+          "Median": 1636274.8046875,
+          "Mean": 1661087.4348958333,
+          "Q3": 1674279.6875,
+          "UpperFence": 1732465.91796875,
+          "Max": 1712284.5703125,
+          "InterquartileRange": 38790.8203125,
+          "LowerOutliers": [],
+          "UpperOutliers": [],
+          "AllOutliers": [],
+          "StandardError": 25602.58908722765,
+          "Variance": 1966477703.9082847,
+          "StandardDeviation": 44344.985104386775,
+          "Skewness": 0.38435618963780144,
+          "Kurtosis": 0.6666666666666693,
+          "ConfidenceInterval": {
+            "N": 3,
+            "Mean": 1661087.4348958333,
+            "StandardError": 25602.58908722765,
+            "Level": 12,
+            "Margin": 809017.6065917144,
+            "Lower": 852069.8283041188,
+            "Upper": 2470105.0414875476
+          },
+          "Percentiles": {
+            "P0": 1634702.9296875,
+            "P25": 1635488.8671875,
+            "P50": 1636274.8046875,
+            "P67": 1662118.125,
+            "P80": 1681880.6640625,
+            "P85": 1689481.640625,
+            "P90": 1697082.6171875,
+            "P95": 1704683.59375,
+            "P100": 1712284.5703125
+          }
+        },
+        "memory": {
+          "Gen0Collections": 0,
+          "Gen1Collections": 0,
+          "Gen2Collections": 0,
+          "TotalOperations": 256,
+          "BytesAllocatedPerOperation": 35210
+        }
+      }
+    ],
+    "wall_seconds": 106.16901069999585,
+    "reports": [
+      {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\benchmark-additions\\timing\\bdn\\results\\Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks-report-full-compressed.json",
+        "sha256": "ca2ba22d66be0791675728803ac3a390ef58a00c264337211fc5b8c3f25bc9ec",
+        "environment": {
+          "BenchmarkDotNetCaption": "BenchmarkDotNet",
+          "BenchmarkDotNetVersion": "0.14.0",
+          "OsVersion": "Windows 11 (10.0.26300.9711)",
+          "ProcessorName": "Unknown processor",
+          "PhysicalProcessorCount": null,
+          "PhysicalCoreCount": null,
+          "LogicalCoreCount": null,
+          "RuntimeVersion": ".NET 10.0.13 (10.0.1326.50504)",
+          "Architecture": "X64",
+          "HasAttachedDebugger": false,
+          "HasRyuJit": true,
+          "Configuration": "RELEASE",
+          "DotNetCliVersion": "10.0.400",
+          "ChronometerFrequency": {
+            "Hertz": 10000000
+          },
+          "HardwareTimerKind": "Unknown"
+        }
+      },
+      {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\benchmark-additions\\timing\\bdn\\results\\Trulic.Benchmarks.VerificationRuntimeBenchmarks-report-full-compressed.json",
+        "sha256": "ca2659743547a9adee07799fc940795ed8bf31a76a57ef14fd10eed5c27ac3f2",
+        "environment": {
+          "BenchmarkDotNetCaption": "BenchmarkDotNet",
+          "BenchmarkDotNetVersion": "0.14.0",
+          "OsVersion": "Windows 11 (10.0.26300.9711)",
+          "ProcessorName": "Unknown processor",
+          "PhysicalProcessorCount": null,
+          "PhysicalCoreCount": null,
+          "LogicalCoreCount": null,
+          "RuntimeVersion": ".NET 10.0.13 (10.0.1326.50504)",
+          "Architecture": "X64",
+          "HasAttachedDebugger": false,
+          "HasRyuJit": true,
+          "Configuration": "RELEASE",
+          "DotNetCliVersion": "10.0.400",
+          "ChronometerFrequency": {
+            "Hertz": 10000000
+          },
+          "HardwareTimerKind": "Unknown"
+        }
+      }
+    ],
+    "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\benchmark-additions\\timing\\benchmark-additions-six-cases-v1-measurement.json",
+    "raw_log_sha256": "4867658d71e14dd6706a82ef842a6fb7ea877bd92b6a75a04e77ce901bc14328",
+    "inputs": 2083,
+    "input_manifest_sha256": "91fd7a4f2e3da1339a2de7a5a8581ccdfad143cbd4936d3c1f9f0b16c755cd59",
+    "actual_child_runtime_headers": [
+      ".NET 10.0.13 (10.0.1326.50504), X64 RyuJIT AVX2\r",
+      ".NET 10.0.13 (10.0.1326.50504), X64 RyuJIT AVX2\r",
+      ".NET 10.0.13 (10.0.1326.50504), X64 RyuJIT AVX2\r",
+      ".NET 10.0.13 (10.0.1326.50504), X64 RyuJIT AVX2\r",
+      ".NET 10.0.13 (10.0.1326.50504), X64 RyuJIT AVX2\r",
+      ".NET 10.0.13 (10.0.1326.50504), X64 RyuJIT AVX2\r"
+    ],
+    "command": [
+      "dotnet",
+      "C:\\Dev\\trulic\\src\\Trulic.Benchmarks\\bin\\Release\\net10.0\\Trulic.Benchmarks.dll",
+      "--filter",
+      "*SourceGeneratorDependencyBenchmarks.*",
+      "*VerificationRuntimeBenchmarks.Phase_ParseCSharp",
+      "*VerificationRuntimeBenchmarks.Phase_BindAndEmit",
+      "*VerificationRuntimeBenchmarks.Phase_LoadAndDiscover",
+      "--exporters",
+      "JSON",
+      "--allStats",
+      "--stopOnFirstError",
+      "--buildTimeout",
+      "300",
+      "--artifacts",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\benchmark-additions\\timing\\bdn"
+    ],
+    "source_sha256": {
+      "C:\\Dev\\trulic\\src\\Trulic.Benchmarks\\SourceGeneratorDependencyBenchmarks.cs": "e6e0955d4094ed5e12ffd7879d02cfd6ffb2cff39dc6d9d4f5445af1658bd235",
+      "C:\\Dev\\trulic\\src\\Trulic.Benchmarks\\VerificationRuntimeBenchmarks.cs": "c7e39a2e8fce2ec54f99b793f92c6056109d7129395fbff95c57aa66cfb7fdf4",
+      "C:\\Dev\\trulic\\src\\Trulic.Benchmarks\\VerificationRuntimeCompilationBenchmarks.cs": "44b667fb9cd22581229cebbe4e78f1b62eacfb62f4e792e3f6feb0f36ba56e35",
+      "C:\\Dev\\trulic\\src\\Trulic.Compiler\\Analysis\\IntentInferrer.cs": "2113feb96bd114d1539c4a96718ae649073eea06dd3cd7a37f0b727e12f47b29",
+      "C:\\Dev\\trulic\\src\\Trulic.SourceGenerator\\AdditionalFileSnapshot.cs": "6b6f54e7fdb47f11d7e9cdca43d879c3a8ee37af67c40504199aa3b67ca8cdd8",
+      "C:\\Dev\\trulic\\src\\Trulic.SourceGenerator\\TrulicGenerator.cs": "0d6bac5775c915ff32af8457653a1d271f07ab5b0571319cb4ea26db05929675"
+    },
+    "limitations": [
+      "One launch and three measured iterations per case; baseline only, no speedup comparison.",
+      "Dependency and phase workloads differ; their times cannot be added.",
+      "Allocation excludes native and retained process memory.",
+      "No ordinary build, full E2E, or mutation timing inferred."
+    ],
+    "integration": {
+      "status": "Passed",
+      "runs": [
+        {
+          "arm": "unit",
+          "wall_seconds": 36.12894979999692,
+          "exit_code": 0,
+          "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\benchmark-additions\\integration\\benchmark-additions-unit-v1-measurement.json",
+          "log_sha256": "eaeff1d082dd9cb8c1361d5c63bc614c3da105f825707661ac2bb761179f19ce",
+          "identities_match_prior_validated_population": true,
+          "passed": 10907,
+          "trx_sha256": "4ff43eb1126a3a871fb461d1d916e23e1a19e6f80068c8a868ff769c5fb562e3"
+        },
+        {
+          "arm": "parity",
+          "wall_seconds": 38.15252359999431,
+          "exit_code": 0,
+          "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\benchmark-additions\\integration\\benchmark-additions-parity-v1-measurement.json",
+          "log_sha256": "40fefe2ed5851fe4b42c720f1eadc01f4073d1c6fbe7f2440aae46f0786e5ca9",
+          "identities_match_prior_validated_population": true,
+          "passed": 130,
+          "trx_sha256": "e287fb53c72e27ab7a79f3522667bd9732cc7c103f6c00580f80cc9de45e6edc"
+        },
+        {
+          "arm": "build",
+          "wall_seconds": 14.072090599998774,
+          "exit_code": 0,
+          "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\benchmark-additions\\integration\\benchmark-additions-build-v1-measurement.json",
+          "log_sha256": "5957b0d367a8f180f7696dee71269a0561fc71d7e845e23155950451364d4442"
+        },
+        {
+          "arm": "smoke",
+          "wall_seconds": 38.09433790000185,
+          "exit_code": 0,
+          "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\benchmark-additions\\integration\\benchmark-additions-smoke-v1-measurement.json",
+          "log_sha256": "800c868af15a26325df8a32a7e8ca53ed9e183cddcd8dee2d939ec8a4ffd86d2",
+          "classes": 32,
+          "methods": 165
+        },
+        {
+          "arm": "docs",
+          "wall_seconds": 32.07088419999491,
+          "exit_code": 0,
+          "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\benchmark-additions\\integration\\benchmark-additions-docs-v1-measurement.json",
+          "log_sha256": "918b47ece39f7417ee18c6bb26b08ba285c909c186f2a0f8c47c263be00217d3",
+          "passed": 2,
+          "trx_sha256": "d7f5f0f599f63d418eaabe3647f6746d1d62c74ec0b1aaf628dd916bf39772cf"
+        }
+      ]
+    },
+    "guard_checks": [
+      {
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\dependency-phase-validation\\results\\dependency-phase-setup-phases-green-initial-guards-v2-measurement.json",
+        "exit_code": 0,
+        "expected_text": "VerificationRuntimeBenchmarks.Setup succeeded.",
+        "receipt_sha256": "9159bd1abdba090d83c6ee9e58161bfebdd849cc12fd2cf19da3adfaa58f4a7c",
+        "raw_log_sha256": "187a8e076af8d1d1dfc152d235668797ce0d42bb2b01a5af28679e0b8b6a1dc5"
+      },
+      {
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\dependency-phase-validation\\results\\dependency-phase-rebuild-dependency-red-missing-guards-v2-measurement.json",
+        "exit_code": 0,
+        "expected_text": "Build succeeded.",
+        "receipt_sha256": "a39542ed3a5dec6b49dde86e8909f4d524bded5feb2a770a8caf0f310ea06b4a",
+        "raw_log_sha256": "872b4b1ba35480b2bd9635efd0f5bd5766afbe65959f337cca15a6c2307b9695"
+      },
+      {
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\dependency-phase-validation\\results\\dependency-phase-setup-dependency-red-missing-guards-v2-measurement.json",
+        "exit_code": 1,
+        "expected_text": "Benchmark guard accepts a missing generated file.",
+        "receipt_sha256": "f9dca541068789c5fe80d541a31fe5e2e8f5abf1bb9e66e19d24a746cf2fa0c9",
+        "raw_log_sha256": "b09ea3bcd20b02b2a849a2499b366ed31ab0b3a37a8bd555d843185c822c7084"
+      },
+      {
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\dependency-phase-validation\\results\\dependency-phase-rebuild-dependency-red-upstream-guards-v2-measurement.json",
+        "exit_code": 0,
+        "expected_text": "Build succeeded.",
+        "receipt_sha256": "c768f78c8910a8768ecd2f03d396a83ba1352f4644529119ac51f921032e4ed4",
+        "raw_log_sha256": "0b8c8a9efce07ad7f3f2a1dc1434486045a1248eb0b4cd64f59fa6213a171d0f"
+      },
+      {
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\dependency-phase-validation\\results\\dependency-phase-setup-dependency-red-upstream-guards-v2-measurement.json",
+        "exit_code": 1,
+        "expected_text": "Benchmark guard accepts an unchanged upstream edit.",
+        "receipt_sha256": "49578cd9497a9909133b65905ff6f038e48d7b8024df11ac950983a64411062f",
+        "raw_log_sha256": "9375ba7f09d7dc82f67124744602e0b01d2181fcdcb65892a60f68cad53d9cd7"
+      },
+      {
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\dependency-phase-validation\\results\\dependency-phase-rebuild-dependency-red-leaf-guards-v2-measurement.json",
+        "exit_code": 0,
+        "expected_text": "Build succeeded.",
+        "receipt_sha256": "052702a9f8c8c804ddaccdf4a25b7959fc76d98061dd30f80aa6187ddf1b97f0",
+        "raw_log_sha256": "38163e887a29e561786f4f0d327e6c7eee180ead9253d039ecbc23dcee4876ed"
+      },
+      {
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\dependency-phase-validation\\results\\dependency-phase-setup-dependency-red-leaf-guards-v2-measurement.json",
+        "exit_code": 1,
+        "expected_text": "Benchmark guard accepts an unchanged leaf edit.",
+        "receipt_sha256": "bb2b8514f2260adffb30f9637e098418e1d7590bc20ab2e0823824f6ba5f84c6",
+        "raw_log_sha256": "e891539a97bfa11e39bbf7dc7e066bd59a18995ff8f79f058c7d9bcba8079255"
+      },
+      {
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\dependency-phase-validation\\results\\dependency-phase-rebuild-dependency-green-restored-guards-v2-measurement.json",
+        "exit_code": 0,
+        "expected_text": "Build succeeded.",
+        "receipt_sha256": "0f4a3098171ff37b8cb8c0d424533d7b888805d3fbade45601c4529a8c3efdd9",
+        "raw_log_sha256": "07b0f9a7587d1eca21a7b2014d62a2cb1bc49da3f2191f171d489c0ebd10aa42"
+      },
+      {
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\dependency-phase-validation\\results\\dependency-phase-setup-dependency-green-restored-guards-v2-measurement.json",
+        "exit_code": 0,
+        "expected_text": "SourceGeneratorDependencyBenchmarks.Setup succeeded.",
+        "receipt_sha256": "662ee673b3e65f4dc8be5bfbd43bdf1250ccd7056a9309b48894a6aea32c19d5",
+        "raw_log_sha256": "c3a1f15d2a8c07e69a40b0fed165637592d36207d31861138025a7bbfbad3bf9"
+      },
+      {
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\dependency-phase-validation\\results\\dependency-phase-rebuild-phase-red-input-guards-v2-measurement.json",
+        "exit_code": 0,
+        "expected_text": "Build succeeded.",
+        "receipt_sha256": "c89ffff01a67418c48dce60d9f102a3f27ece8f24536d18e9196efebb4d27a51",
+        "raw_log_sha256": "5c0e750c829fad92ba1dc281568acf4060d5a3dab62ab76a5a4a5b5fca141c7e"
+      },
+      {
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\dependency-phase-validation\\results\\dependency-phase-setup-phases-red-input-guards-v2-measurement.json",
+        "exit_code": 1,
+        "expected_text": "Compilation phase guard accepts a missing source.",
+        "receipt_sha256": "476ed4627508dd20d0556c8ed605ee0202da6f5cd950791d3b7f9a3d07b98d8f",
+        "raw_log_sha256": "f1fdff0a4f9a2cf339254266001091699cf88ea3432b0efdb38f6dee5fc8f320"
+      },
+      {
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\dependency-phase-validation\\results\\dependency-phase-rebuild-phase-red-emit-guards-v2-measurement.json",
+        "exit_code": 0,
+        "expected_text": "Build succeeded.",
+        "receipt_sha256": "7b5cdea05b9914ccc0fc24bacda7041bb43ea188d960a978b7d1a7f406bd6da9",
+        "raw_log_sha256": "851c97618e7851267c7452def322a64a03cb9f9ef943bf7abaea1dad3cadb3a3"
+      },
+      {
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\dependency-phase-validation\\results\\dependency-phase-setup-phases-red-emit-guards-v2-measurement.json",
+        "exit_code": 1,
+        "expected_text": "Compilation phase guard accepts a failed compilation.",
+        "receipt_sha256": "cd7352017eedf40f39ae28bbbabcf31b5c4e4ca68d18a66c554f633226e242d4",
+        "raw_log_sha256": "eca8dbb137707e356618ebf940386df46762bc67fbbf9432eae7303f7263528b"
+      },
+      {
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\dependency-phase-validation\\results\\dependency-phase-rebuild-phase-red-discovery-guards-v2-measurement.json",
+        "exit_code": 0,
+        "expected_text": "Build succeeded.",
+        "receipt_sha256": "fa70643b3faeae84bdda6318e6ad70ec7837ae653980947695bb7d23ab38f9bf",
+        "raw_log_sha256": "8b390597f1e0a459c9c4959e4b07770c61560ac644e0e8723a51f6ba06ab9ed3"
+      },
+      {
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\dependency-phase-validation\\results\\dependency-phase-setup-phases-red-discovery-guards-v2-measurement.json",
+        "exit_code": 1,
+        "expected_text": "Compilation phase guard accepts a missing verification manifest.",
+        "receipt_sha256": "96ce7ce6844700ea3e75aed9a9ea5e4cb4e7477bd373d897b6a735a62941632b",
+        "raw_log_sha256": "c905b5bd0cdaa7070c39c984b48ce2372d1a9f70bb911befbfcca33337565b7e"
+      },
+      {
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\dependency-phase-validation\\results\\dependency-phase-rebuild-all-green-restored-guards-v2-measurement.json",
+        "exit_code": 0,
+        "expected_text": "Build succeeded.",
+        "receipt_sha256": "9ef60135b1e4a1d4fef6249ada534888549b926e4cbcdf787d3f06bfb37df3d7",
+        "raw_log_sha256": "d84cf31297e8ac27a6582400ccace8bcffbd7528be16cd310cf17e0e4ce9421c"
+      },
+      {
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\dependency-phase-validation\\results\\dependency-phase-setup-dependency-all-green-guards-v2-measurement.json",
+        "exit_code": 0,
+        "expected_text": "SourceGeneratorDependencyBenchmarks.Setup succeeded.",
+        "receipt_sha256": "cc74300b43da092d6ce7da7ac3c6231a6b6df171ca8490ae673b76eb596dc834",
+        "raw_log_sha256": "c3a1f15d2a8c07e69a40b0fed165637592d36207d31861138025a7bbfbad3bf9"
+      },
+      {
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\dependency-phase-validation\\results\\dependency-phase-setup-phases-all-green-guards-v2-measurement.json",
+        "exit_code": 0,
+        "expected_text": "VerificationRuntimeBenchmarks.Setup succeeded.",
+        "receipt_sha256": "47c46b603430dfc9d71791ee36b9770ff3f454ffe6cdd4dd0f66337f8aab8070",
+        "raw_log_sha256": "187a8e076af8d1d1dfc152d235668797ce0d42bb2b01a5af28679e0b8b6a1dc5"
+      },
+      {
+        "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\dependency-phase-validation\\results\\dependency-phase-smoke-all-green-guards-v2-measurement.json",
+        "exit_code": 0,
+        "expected_text": "Benchmark smoke OK: 32 classes, 165 [Benchmark] methods ran one iteration each.",
+        "receipt_sha256": "e6cb8f392b887a2d5974735067c9d91090e28a3b04614825bc3017e339ddee45",
+        "raw_log_sha256": "800c868af15a26325df8a32a7e8ca53ed9e183cddcd8dee2d939ec8a4ffd86d2"
+      }
+    ],
+    "guard_journal_sha256": "4eec5745310246482035803f809ce036d0a181a376883aa9bf46d7e598617482",
+    "validation_notes": [
+      "The first reflection-helper phase attempt had the wrong examples base directory and is excluded.",
+      "Six weakened guards fail with their intended reasons, then the restored sources pass.",
+      "Smoke exercises each method once; it sets no latency threshold."
+    ]
   }
 }

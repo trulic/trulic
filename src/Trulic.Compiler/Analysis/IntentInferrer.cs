@@ -160,6 +160,18 @@ public static class IntentInferrer
             .OfType<FunctionDecl>()
             .ToList();
 
+        var directCandidates = new List<(FunctionDecl Function, HashSet<string> Types)>();
+        foreach (var func in allFunctions)
+        {
+            if (func.Body is null) continue;
+            var emitTypes = FindAllDirectEmitTypes(func.Body);
+            if (emitTypes.Count > 0)
+                directCandidates.Add((func, emitTypes));
+        }
+        // Without a visible direct emit, propagation cannot add an emitting function.
+        if (directCandidates.Count == 0)
+            return new Dictionary<string, string>();
+
         // A dotted target is a call exactly when its head is not a variant
         // domain — `Status.Ready(1)` constructs, it does not call. `BuildIndex`
         // applies the import filter itself, so it is given the raw set rather
@@ -203,12 +215,8 @@ public static class IntentInferrer
 
         // Phase 1: Direct inference — find all emit statements in each function body
         var directEmits = new Dictionary<string, string>();
-        foreach (var func in allFunctions)
+        foreach (var (func, emitTypes) in directCandidates)
         {
-            if (func.Body is null) continue;
-            var emitTypes = FindAllDirectEmitTypes(func.Body);
-            if (emitTypes.Count == 0) continue;
-
             // Use the first visible union type; multiple distinct types would
             // be a semantic error caught elsewhere.
             //

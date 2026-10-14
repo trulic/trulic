@@ -104,3 +104,37 @@ This workload improves 191.4× by the paired means and reduces allocation 99.96%
 The benefit requires a reused generator driver. The installed SDK's [Roslyn compiler source](https://github.com/dotnet/dotnet/blob/14fbf8d5271c98133561eb55185fdb05b286f578/src/roslyn/src/Compilers/Core/Portable/CommandLine/CommonCompiler.cs#L735-L758) creates a fresh driver unless its generator-cache feature is enabled; this repository does not enable it. These measurements establish no ordinary MSBuild, full E2E, or mutation speedup.
 
 After integration, the Release build has zero warnings or errors, all 130 parity tests pass, all 159 benchmark methods pass smoke, and both citation gates pass. These checks establish correctness and executability; CI imposes no latency threshold.
+
+## October 14: intent-inference preflight
+
+`IntentInferrer.InferEmits` now checks its existing visible-function population for direct emissions before building binding indexes. With no direct emissions, the propagation map must remain empty. The emitting path retains the same resolution and propagation owners. [IntentInferenceWorkTests](../../src/Trulic.Compiler.Tests/Analysis/IntentInferenceWorkTests.cs) checks the skipped project scans, selective imports, active propagation, cycles, and unresolved targets. Three of its six cases fail against the original owner; all six pass after the change. The focused 45 cases, all 10,907 compiler unit cases, and the candidate checkout's 100 parity cases pass.
+
+| Generator workload, 50 files | Baseline mean | Candidate mean | Time reduction | Allocation reduction |
+| --- | ---: | ---: | ---: | ---: |
+| Cold generation | 315.192 ms | 250.852 ms | 20.4% | 19.3% |
+| One-file body edit | 316.341 ms | 236.788 ms | 25.1% | 19.4% |
+
+These are means of two launches per arm in baseline/candidate/candidate/baseline order, with three measured iterations per launch. Both candidate launches beat both baseline launches. The four runs use the same 2,076 input files apart from the owner and its rebuilt dependencies; repeated arms have identical source and binary hashes. Each run checks both actual child runtimes, the exact two-method population, successful exit, and private process cleanup under a 15-minute limit. The accompanying JSON preserves statistics, input and result hashes, commands, and correctness receipts.
+
+The fixture still has shared function names and no imports. This comparison predates integration with the content-reuse change and establishes no combined speedup, ordinary build, full E2E, or mutation timing.
+
+## October 14: dependency and compilation-stage benchmarks
+
+[SourceGeneratorDependencyBenchmarks](../../src/Trulic.Benchmarks/SourceGeneratorDependencyBenchmarks.cs) adds cold generation, an upstream body edit, and an independent-rule edit over 50 modules with unique function names and explicit imports. Setup pins all 100 generated files, fresh/incremental output equality, 150 function values per image, and every verification-row identity and outcome. The baseline has 50 Verified rows; the upstream edit has 48 Failed and two Verified rows; the independent edit has one Failed and 49 Verified rows. These deliberate edits leave the original verification expectations in place.
+
+[VerificationRuntimeCompilationBenchmarks](../../src/Trulic.Benchmarks/VerificationRuntimeCompilationBenchmarks.cs) adds fresh C# parsing, fresh compilation and PE emission from pre-parsed trees, and collectible loading plus manifest discovery from a frozen image. It uses the production reference-template policy. Setup validates both named source files and syntax trees, compiles the output, and executes all 50 exact verification rows. The existing combined compilation and full-runner cases remain available.
+
+| Workload | Mean (ms) | Managed allocation (MiB/op) |
+| --- | ---: | ---: |
+| Dependency corpus: cold generation | 164.8898 | 111.8487 |
+| Dependency corpus: shared-policy edit | 104.3685 | 111.3049 |
+| Dependency corpus: independent-rule edit | 93.6720 | 110.8972 |
+| Fifty-row corpus: C# parsing | 2.6498 | 0.7578 |
+| Fifty-row corpus: fresh binding and PE emission | 58.8039 | 3.9149 |
+| Fifty-row corpus: collectible load and discovery | 1.6611 | 0.0336 |
+
+All six cases finish in 106.169 seconds under a 15-minute limit. Each has one launch and three measured iterations on .NET 10.0.13; all 2,083 input hashes remain unchanged. These are initial baselines on the integrated compiler and generator. The dependency corpus differs from the earlier shared-name fixture; no speedup follows from comparing their times. Independently measured phases cannot be added into a full-runner time.
+
+The six deliberately weakened guard checks fail for missing generated output, unchanged upstream and independent edits, missing phase input, failed compilation, and missing verification manifests. Restored sources pass setup and smoke. After integration, all 10,907 compiler unit cases and 130 parity cases pass with exact identities matching their prior validated populations; the Release build has zero warnings or errors; all 165 benchmark methods in 32 classes and both citation gates pass.
+
+The remaining measurement gaps are real dogfooded mutation corpora at explicit worker counts, project-size scaling, and the complete E2E suite with the CI coverage collector. The current small mutation fixture does not establish scaling on those real corpora. None of the new measurements represents ordinary MSBuild or GitHub job wall time.

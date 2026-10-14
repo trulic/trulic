@@ -77,6 +77,7 @@ public partial class VerificationRuntimeBenchmarks
         AssertVerified(new VerifyRun([], VerificationExecutor.Run(_loadedEntries)), "loaded execution", FiftyRows,
             requireOnlyVerifyRows: true);
         AssertCompileGuardRejectsInvalidSources();
+        SetupCompilationPhases();
     }
 
     [GlobalCleanup]
