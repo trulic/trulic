@@ -49,9 +49,9 @@ This ADR covers the v0.2 verification-cluster substrate:
 
 ## Decisions
 
-### Branch C — replace xUnit immediately (and, per amendment, drop xUnit emission)
+### Branch C — native verification replaces generated xUnit tests
 
-xUnit ceases to be part of the Trulic toolchain. The original Branch C kept xUnit as an opt-in export format; the 2026-05-27 amendment dropped this in favor of TRX/JUnit XML exporters on `compile verify`. There is no parallel-runtime release-cycle window; the in-process runtime is *the* runtime from the day the cut-over PR lands. Branch B (parallel runtimes during a transition cycle) was rejected as ongoing maintenance tax. Branch A (keep xUnit indefinitely) was rejected as locking in an asymmetry that gets worse with every new verification feature. v0.x's explicit "breaking changes permitted" posture makes Branch C affordable; the user base is small enough that a clean cut-over costs less than dual maintenance.
+The native runtime executes Trulic verification rows. Repository tests retain their xUnit framework; see [ADR-0025](0025-test-surface-on-microsoft-testing-platform.md#consequences). The original Branch C kept xUnit as an opt-in export format; the 2026-05-27 amendment dropped this in favor of TRX/JUnit XML exporters on `compile verify`. There is no parallel-runtime release-cycle window; the in-process runtime is *the* runtime from the day the cut-over PR lands. Branch B (parallel runtimes during a transition cycle) was rejected as ongoing maintenance tax. Branch A (keep generated xUnit verification indefinitely) was rejected as locking in an asymmetry that gets worse with every new verification feature. v0.x's explicit "breaking changes permitted" posture makes Branch C affordable; the user base is small enough that a clean cut-over costs less than dual maintenance.
 
 ### Project layout — `Trulic.Verification` (net10.0)
 
@@ -127,9 +127,9 @@ The C# emitter includes source-span metadata in generated code so that runtime f
 
 | Branch | Description | Why rejected / chosen |
 |---|---|---|
-| A | Keep xUnit indefinitely; live with the asymmetry | Two formats, two caches, two debugging stories forever — tax that compounds with every verification feature. |
-| B | In-process runtime alongside xUnit, default flip after a release cycle of equivalence-harness green | Lower up-front churn but maintains the dual-runtime tax for a release cycle and requires a second cut-over PR. v0.x's breaking-change posture makes the gentler path unnecessary. |
-| C ✓ | Replace xUnit immediately; emit-xunit as opt-in from day one | Selected. |
+| A | Keep generated xUnit verification indefinitely | Two formats, two caches, two debugging stories forever — tax that compounds with every verification feature. |
+| B | Native verification alongside generated xUnit verification for one release cycle | Lower up-front churn but maintains the dual-runtime tax for a release cycle and requires a second cut-over PR. v0.x's breaking-change posture makes the gentler path unnecessary. |
+| C ✓ | Use native verification; generated xUnit tests were originally an opt-in export | Selected; the amendment drops the export. |
 
 ### Project-layout options
 

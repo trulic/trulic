@@ -127,9 +127,7 @@ Mean wall time falls **24.44%**, from **18m42s to 14m08s** (1.32x). CPU falls 9.
 
 Each run has a 29-minute test timeout, a 29m30s owned-process limit, and a 30-minute outer limit. All four finish without a timeout. These are plain local Windows runs without coverage collection; they do not predict the GitHub Linux coverage job. The [local full-suite summary](../../artifacts/perf-goal-20261013/full-e2e-v2/full-suite-abba-summary.json) preserves every run, population check, and class-duration comparison. This measures the two test-harness mechanisms together, not every change in the spike; CI does not assert these timings.
 
-## Framework and coverage checks
-
-The same final Stryker CLI runs the 63-case, 40-mutant fixture with xUnit 2, xUnit 3, and TUnit, then repeats in reverse order. All six commands exit zero and match their independently validated framework pilot's test metadata, mutant identities, outcomes, static flags, and coverage links. The observed command times are 52.271/50.333 seconds for xUnit 2, 50.168/48.189 for xUnit 3, and 48.135/46.167 for TUnit. Every reverse sample has a runtime-observation gap, and shared Roslyn compiler work falls outside private-job resource accounting. These descriptive measurements do not establish a whole-suite framework gain. No migration is retained. The [local framework receipt](../../artifacts/perf-goal-20261013/stryker-final/framework-timing-v3/framework-six-run-summary.json) preserves the gaps and all six results.
+## Coverage checks
 
 Two coverage comparisons use complete classes, each in uncollected/collected/collected/uncollected order. The 91-row compilation-diagnostics class averages 10.067/14.066 seconds without/with collection. The 33-row fresh-load class averages 9.079/12.067 seconds. All 496 executed rows pass, and repeated coverage denominators match. Startup and two-second completion polling materially affect these short commands; their percentages do not predict the full E2E or GitHub job. No coverage configuration or exclusion changes are retained. The [local coverage receipt](../../artifacts/perf-goal-20261013/coverage-strata-v3/timing-both/abba-analysis.json) records the complete scope and limitations. These are one-off measurements, not CI timing assertions.
 
@@ -141,22 +139,9 @@ Four runs use baseline/candidate/candidate/baseline order, two xUnit workers, Re
 
 A separate collectible-loading variant runs all 3,150 cases in its three affected classes. Its four runs preserve exact output, but mean wall time rises 5.66% and CPU rises 6.22%. Peak process RSS falls 14.08%, and sampled tree RSS falls 12.70%. The speed spike rejects this variant despite its memory benefit. The [eight-run summary](../../artifacts/perf-goal-20261013/list-slot-eight-run-summary.json) preserves both experiments and lifecycle evidence. All runs finish within their time limits. CI does not assert these timings.
 
-## Custom runner feasibility
+## Separate executor experiment
 
-The October 15 private host calls unchanged test methods with fresh instances and typed arguments. All twelve timed processes exit zero and pass their complete populations: 13,626 original body invocations. Failure mapping and four corrupted-ledger controls also pass. The prototype retains xUnit assertions and remains outside production.
-
-| Complete theory | xUnit seconds | Direct serial seconds |
-| --- | ---: | ---: |
-| 756 compilation/execution rows, first pair | 79.223 | 53.772 |
-| Same rows, reverse pair | 53.157 | 48.935 |
-| 1,515 semantic-only rows, first pair | 6.861 | 3.917 |
-| Same rows, reverse pair | 6.896 | 3.969 |
-
-The cheap slice improves 1.74x. The compilation slice has substantial baseline drift; its paired reductions are 32.1% and 7.9%. These are whole-command comparisons, not isolated framework dispatch costs. The [pinned adapter discovers the whole assembly before filtering](https://github.com/xunit/visualstudio.xunit/blob/2.8.2/src/xunit.runner.visualstudio/VsTestRunner.cs#L400-L426), whereas repeated direct runs use a prepared typed ledger. Preparation is excluded. Execution order also differs, and the direct host removes xUnit's invocation context.
-
-Separate two-worker direct runs take 32.997/32.279 seconds for compilation rows and 3.130/3.122 seconds for cheap rows. Compilation CPU increases relative to direct serial execution. This changes scheduling and cannot be attributed to framework removal. Cheap direct execution also increases peak process memory because the private validation parses a large accepted TRX.
-
-The [local evidence](../../artifacts/perf-goal-20261013/direct-alias-validation/summary.json) retains all populations, receipts, typed identities, runtime checks and limitations. A validated process-exit wait removes the old wrapper's two-second timing quantization; it does not improve Trulic. No full-suite, GitHub, native-mutation or Stryker speedup follows from this experiment. These are one-off measurements, not CI timing assertions or a retained framework migration.
+The specialized grid executor lives on [its own branch](https://github.com/trulic/trulic/tree/spike/custom-e2e-executor), tracked by [#1201](https://github.com/trulic/trulic/issues/1201). It is outside this performance spike. Repository tests retain the current xUnit framework; see [ADR-0025](../adr/0025-test-surface-on-microsoft-testing-platform.md#consequences).
 
 ## E2E body allocation profile
 
@@ -195,7 +180,7 @@ These are one-off diagnostic samples, not CI timing assertions or a retained opt
 4. Investigate extracted citation facts while preserving corpus enumeration and the existing untracked-document and citation-limit counterexamples. The separate reader member-map cache was rejected: opposite-order pairs across the same 300 tests reduced reported test duration only 0.7%, while sampled tree RSS rose about 7%. The [local member-cache summary](../../artifacts/perf-goal-20261013/reader-members/artifacts/test-helper-results/reader-members-abba-summary.json) preserves those measurements. Neither cache is retained.
 5. Measure memory before raising mutation worker counts. The historical four-to-eight-worker comparison improved wall time by about 1.47x while both runs approached system memory exhaustion. It is a different source revision and is not a before/after result for this branch.
 
-Follow-up assessments examine [compiler and generated runtime costs](2026-10-13-compiler-performance-assessment.md), [native mutation execution](2026-10-13-native-mutation-performance-assessment.md), [xUnit/TUnit options](2026-10-13-test-framework-assessment.md), the [BenchmarkDotNet workload audit](2026-10-13-benchmarkdotnet-assessment.md), and [25 current benchmark measurements](2026-10-13-benchmarkdotnet-results.md).
+Follow-up assessments examine [compiler and generated runtime costs](2026-10-13-compiler-performance-assessment.md), [native mutation execution](2026-10-13-native-mutation-performance-assessment.md), the [BenchmarkDotNet workload audit](2026-10-13-benchmarkdotnet-assessment.md), and [25 current benchmark measurements](2026-10-13-benchmarkdotnet-results.md).
 
 ## Validation
 

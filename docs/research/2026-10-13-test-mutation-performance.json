@@ -950,92 +950,6 @@
     ],
     "ci_assertion": false
   },
-  "framework_final_cli_comparison": {
-    "scope": {
-      "testCases": 63,
-      "sourceFiles": 194,
-      "mutants": 40,
-      "staticMutants": 31,
-      "coverageEdges": 63,
-      "outcomes": {
-        "Killed": 29,
-        "Survived": 1,
-        "CompileError": 8,
-        "Ignored": 2
-      }
-    },
-    "configuration": "Debug/perTest/four Stryker workers/serial test project",
-    "cli_sha256": "95d46686758b4d899e2bc86e4312952ee7921e033a19d6d4987d1fe2890e7bc4",
-    "input_files": 8313,
-    "input_manifest_sha256": "e6025e024a5c7dd6d28d6d7bcfdd47d6ea6cecddd2124b5e4a4462897508ec2a",
-    "runs": [
-      {
-        "framework": "v2",
-        "sample": "first",
-        "actualExit": 0,
-        "reportValidation": "Passed",
-        "runtimeCertification": "Passed",
-        "wallSeconds": 52.27058319999924,
-        "unsampledJobProcessCount": 32
-      },
-      {
-        "framework": "v3",
-        "sample": "first",
-        "actualExit": 0,
-        "reportValidation": "Passed",
-        "runtimeCertification": "Passed",
-        "wallSeconds": 50.16751099999965,
-        "unsampledJobProcessCount": 32
-      },
-      {
-        "framework": "tunit",
-        "sample": "first",
-        "actualExit": 0,
-        "reportValidation": "Passed",
-        "runtimeCertification": "Passed",
-        "wallSeconds": 48.13487479999458,
-        "unsampledJobProcessCount": 40
-      },
-      {
-        "framework": "tunit",
-        "sample": "second",
-        "actualExit": 0,
-        "reportValidation": "Passed",
-        "runtimeCertification": "Incomplete",
-        "wallSeconds": 46.166698399996676,
-        "unsampledJobProcessCount": 39
-      },
-      {
-        "framework": "v3",
-        "sample": "second",
-        "actualExit": 0,
-        "reportValidation": "Passed",
-        "runtimeCertification": "Incomplete",
-        "wallSeconds": 48.18936450000183,
-        "unsampledJobProcessCount": 33
-      },
-      {
-        "framework": "v2",
-        "sample": "second",
-        "actualExit": 0,
-        "reportValidation": "Passed",
-        "runtimeCertification": "Incomplete",
-        "wallSeconds": 50.33291050000116,
-        "unsampledJobProcessCount": 22
-      }
-    ],
-    "migration_retained": false,
-    "decision": "No migration: these small descriptive elapsed-time differences do not establish a whole-suite gain, and all reverse samples have explicit runtime observation gaps",
-    "resource_scope": "Private owned job only; the preexisting shared compiler contributes unowned CPU/RSS, so these are incomplete whole-command resource measurements",
-    "limitations": [
-      "Two fresh samples per framework on a63-case/40-mutant fixture do not establish whole-suite framework gains",
-      "Project closures are warm, but each Stryker command includes build and instrumentation work; log phase timestamps have one-second precision",
-      "Short-lived unsampled descendants are explicitly unverified; incomplete observed runtime receipts are excluded from fully certified aggregates/ranking",
-      "The earlier failed launcher and incomplete basename classifier samples remain diagnostic and are excluded"
-    ],
-    "local_summary": "artifacts/perf-goal-20261013/stryker-final/framework-timing-v3/framework-six-run-summary.json",
-    "ci_assertion": false
-  },
   "e2e_coverage_strata": {
     "status": "ValidatedExclusiveABBA",
     "total_passed_rows": 496,
@@ -1313,122 +1227,6 @@
       "local_summary": "artifacts/perf-goal-20261013/root-validation/list-slot-post-integration/summary.json"
     }
   },
-  "custom_runner_feasibility_2026_10_15": {
-    "status": "MeasuredPrivatePrototypeNoFrameworkMigration",
-    "summary": "artifacts/perf-goal-20261013/direct-alias-validation/summary.json",
-    "summary_sha256": "b5106ea829540f7169c3ff81f28bacfe62f07c6660f697c40ec83bb685b7b6d3",
-    "root_audit": "artifacts/perf-goal-20261013/direct-alias-validation/audit-root.py",
-    "root_audit_sha256": "168ab83cd687e8cdc96b0e1973826a6d05c2636924ecf5d8ddd5c7c9b14a6b7f",
-    "environment": {
-      "os_build": "26300.9711",
-      "actual_child_runtime": ".NET10.0.13",
-      "sdk_frozen_directory": "10.0.400",
-      "host": "This Windows host only; no Linux CI extrapolation"
-    },
-    "timed_processes": 12,
-    "original_body_invocations": 13626,
-    "serial_comparisons": {
-      "local": {
-        "case_population": 756,
-        "wall_seconds_in_abba_order": [
-          79.22329189999436,
-          53.77159249999386,
-          48.934745200007455,
-          53.156709100003354
-        ],
-        "cpu_seconds_in_abba_order": [
-          89.875,
-          60.359375,
-          55.015625,
-          60.15625
-        ],
-        "paired_direct_wall_reduction_percent": [
-          32.12653600929492,
-          7.942485476392358
-        ],
-        "mean_xunit_wall_seconds": 66.19000049999886,
-        "mean_direct_wall_seconds": 51.35316885000066,
-        "mean_ratio_xunit_over_direct": 1.2889175484639643,
-        "xunit_first_to_last_wall_change_percent": -32.90267568393338,
-        "publication_order_matched": false
-      },
-      "cheap": {
-        "case_population": 1515,
-        "wall_seconds_in_abba_order": [
-          6.860554600003525,
-          3.9170916000002762,
-          3.9694635000050766,
-          6.896123200000147
-        ],
-        "cpu_seconds_in_abba_order": [
-          8.8125,
-          4.375,
-          4.265625,
-          8.984375
-        ],
-        "paired_direct_wall_reduction_percent": [
-          42.90415529965662,
-          42.43920265222362
-        ],
-        "mean_xunit_wall_seconds": 6.878338900001836,
-        "mean_direct_wall_seconds": 3.9432775500026764,
-        "mean_ratio_xunit_over_direct": 1.7443202546057575,
-        "xunit_first_to_last_wall_change_percent": 0.5184507969166807,
-        "publication_order_matched": false
-      }
-    },
-    "degree2_separate": [
-      {
-        "scope": "local",
-        "cases": 756,
-        "wall_seconds": 32.99678889999632,
-        "cpu_seconds": 68.28125
-      },
-      {
-        "scope": "local",
-        "cases": 756,
-        "wall_seconds": 32.279164599996875,
-        "cpu_seconds": 65.578125
-      },
-      {
-        "scope": "cheap",
-        "cases": 1515,
-        "wall_seconds": 3.1296500000025844,
-        "cpu_seconds": 4.3125
-      },
-      {
-        "scope": "cheap",
-        "cases": 1515,
-        "wall_seconds": 3.1217032999993535,
-        "cpu_seconds": 4.234375
-      }
-    ],
-    "validation": [
-      "All complete original typed argument/name populations and outcomes agree; no test bodies/assertions were ported.",
-      "Fresh original objects per row; supported-shape guard rejects fixtures/lifetime/interfaces/fields/hooks/async void/unknown theory attrs.",
-      "Distinct raw xUnitUniqueID and accepted/actual VSTest GUIDs preserved through exact typed/name bijections.",
-      "Private protocol demonstrates Failed/Failed/Error/Passed, wrapped assertion visibility and continuation.",
-      "Four stale-image/duplicate-ID/missing-row/argument-drift RED controls fail before body/journal start.",
-      "Every timed child validates actual10.0.13 runtime, expected case count, complete outcomes/counters/journal, zero root exit and drained ownership.",
-      "Every timed arm freezes source closure, complete original/private images, dotnet host/hostfxr/SDK/sharedruntime/reference packs; raw specs/manifests/logs are hashed."
-    ],
-    "limitations": [
-      "Local firstxUnit79.22s versus last53.16s is substantial drift; paired savings32.1% then7.94%, not a settled mean framework tax.",
-      "VSTest source-based invocation discovers the whole assembly before FQN filtering; targeted persisted discovery/typed-ledger construction is excluded in the direct repeated-run path.",
-      "This compares whole host/framework/discovery/execution pipelines, including removal of xUnit row synchronization context/reflection, not isolated dispatch cost.",
-      "Accepted TRX publication order differs from actual xUnit runs and does not prove execution-start order.",
-      "Direct process validates loaded images and current Cells, hashes/parses accepted TRX, and performs two synchronous journal flushes per row. Cheap accepted TRX117MB parsing raises direct process peakRSS.",
-      "Runtimeconfig is copied from original image; no Roslyn cache, compilation, semantic-analysis or source change.",
-      "RSS sampled every2seconds may miss short-lived peaks; CPU uses whole-job accounting.",
-      "Synchronous row cannot be interrupted safely; cancellation/timeout partial populations never qualify as green.",
-      "Original E2E image and xunit.assert/core/abstractions/execution libraries remain referenced; only execution/discovery pipeline is bypassed.",
-      "Degree2 scheduling is separate; no full-suite/native mutation/Stryker speedup or framework migration follows."
-    ],
-    "whole_assembly_discovery_source": "https://github.com/xunit/visualstudio.xunit/blob/2.8.2/src/xunit.runner.visualstudio/VsTestRunner.cs#L400-L426",
-    "timing_wrapper": "artifacts/perf-goal-20261013/root-validation/measure-e2e-arm-eventwait.py",
-    "timing_wrapper_controls": "artifacts/perf-goal-20261013/root-validation/eventwait-controls-v1/summary.json",
-    "timing_wrapper_note": "Wake on root exit removes two-second polling quantization; RSS remains sampled every two seconds. This is measurement accuracy, not a product speedup."
-  },
   "e2e_direct_body_allocation_profile_20261015": {
     "status": "Exact756BodyProfileDecoded_UnknownStacksVisible_GcIntervalsIncomplete",
     "scope": "Unchanged LocalBody756 bodies in a copied private serial direct host; not VSTest/framework overhead.",
@@ -1691,5 +1489,13 @@
       "Both hosts exit; each wrapper terminates one remaining owned auxiliary process, leaving zero owned processes.",
       "Large trace/report/SDK hashes reuse frozen decoder and immutable-input receipts; compact evidence is independently checked without bulk rehash."
     ]
+  },
+  "separate_executor_experiment": {
+    "branch": "spike/custom-e2e-executor",
+    "issue": "https://github.com/trulic/trulic/issues/1201",
+    "published_commit": "6f46e570b49612f7b3d6cbb4b725fdd3cc520393",
+    "url": "https://github.com/trulic/trulic/tree/spike/custom-e2e-executor",
+    "scope": "Specialized generated-grid executor; repository tests retain current xUnit.",
+    "included_in_performance_spike": false
   }
 }

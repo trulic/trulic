@@ -1,6 +1,7 @@
 ---
 status: accepted
 date: 2026-08-13
+amended: 2026-10-15
 ---
 
 # The test surface is a Microsoft.Testing.Platform test framework
@@ -76,8 +77,7 @@ Supporting decisions:
 ## Considered options
 
 - **VSTest.** Rejected. Its outcome set forces the same collapse TRX forces,
-  and its location model is weaker. MSTest, xUnit v3, and NUnit are all moving
-  to MTP.
+  and its location model is weaker.
 - **Both, via `Microsoft.Testing.Extensions.VSTestBridge`.** Rejected for now.
   The documentation calls the bridge a transitional step and recommends a
   native implementation.
@@ -104,8 +104,8 @@ Supporting decisions:
   `Microsoft.NET.Test.Sdk` 17.12, which are VSTest. An MTP test application is
   an ordinary executable, so CI runs it directly. The legacy
   `TestingPlatformDotnetTestSupport` bridge is documented as removed in MTP v2
-  on the .NET 10 SDK, so it is a dead end. Migrating this repository to
-  xUnit v3 is worthwhile and is its own issue.
+  on the .NET 10 SDK, so it is a dead end. Repository tests retain the current
+  xUnit framework and VSTest integration.
 - **The dogfood gate diffs, it does not smoke-test.** The framework runs over
   `examples/` and its per-row outcomes are compared against
   `trulic compile verify` for the same corpus, on row name, state, file, line,
