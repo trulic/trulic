@@ -283,3 +283,22 @@ The type-rich check runs the original 756 LocalBody alias rows through xUnit in 
 All unit and E2E jobs exit zero on .NET 10.0.13 and drain without timeout or descendant termination. Builds report zero warnings or errors; RSS is sampled every two seconds. A rejected E2E preflight starts no managed workload: a relative manifest path fails before job creation. Resolving that controller path precedes the accepted run, with prepared images unchanged.
 
 A complete 2,456-file source comparison proves the tested candidate equals the three-file integration on the working branch, with exact focused source hashes. The measured analysis gains and correctness checks support retention. The [full-unit summary](../../artifacts/perf-goal-20261013/lazy-analysis-fullunit-validation/full-unit-runs/lazy-fullunit-v1-summary.json), [type-rich comparison](../../artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-summary.json), and accompanying JSON preserve exact manifests, images, receipts, negative controls, and hashes. No full-unit timing, mutation, or Linux CI gain is inferred.
+
+Focused cold confirmation preserves the original mixed result above. A separate cold-only ABBA uses the unchanged fixture, twelve warmups, and ten raw iterations of sixteen invocations. Original means are 48.846 and 47.770 ms; retained means are 46.656 and 45.307 ms. Both pairs favor the retained code by 4.48% and 5.16%, with 4.10% and 4.44% less managed allocation. All 40 raw samples remain included.
+
+This bounded follow-up shows no consistent cold regression; it establishes neither the cause of the earlier slowdown nor a broader generator gain. All 300 named sources match, frozen inputs remain fixed, and all four children exit zero on .NET 10.0.13 with drained private jobs. The [separate confirmation](../../artifacts/perf-goal-20261013/lazy-cold-confirmation-validation/summary-v1.json) preserves raw samples, actual child-image closures, and provenance hashes. The original 140 measurements remain unchanged.
+
+## October 15: bound-site let snapshots
+
+A direct dictionary loop replaces LINQ filtering and copying for each selected `BoundSite.Lets` snapshot. It preserves ordinal keys, filtered bindings, fresh snapshots, and initializer identities. The allocation win passes integration validation.
+
+| Whole `BoundSites.Collect` workload | Baseline bytes/op | Candidate bytes/op | Reduction |
+| --- | ---: | ---: | ---: |
+| 64 identifier sites, no lets | 119,488 | 108,176 | 9.47% |
+| 32 annotated Integer lets, 33 identifier sites | 512,592 | 505,968 | 1.29% |
+
+Both allocation counts repeat exactly in the longer opposite-order comparison. Two four-arm comparisons use 512 and 8,192 invocations, ten warmups, and five raw iterations per case. All 80 raw observations remain included. Every paired timing direction favors the candidate, but reverse-pair differences remain within observed variation; no stable latency percentage is claimed.
+
+The complete captures match. Four correctness checks run through original, candidate, unfiltered, live-map, and restored stages with exact expected outcomes. The two negative controls expose filtering and snapshot defects. Unchanged control sources and validators justify reuse after BDN-only harness corrections. All benchmark children report .NET 10.0.13; controller and child processes exit zero, and private jobs drain.
+
+The [local proof](../../artifacts/perf-goal-20261013/bound-sites-snapshot-next/artifacts/bound-sites-snapshot-validation/micro-final-evidence.json) retains sources, raw samples, exact populations, inputs, receipts, actual child images, generated closures, and failed preparation attempts. Integration passes all 61 affected binder tests, the independently counted 37-class/178-method normal benchmark smoke, two listed cases, and two actual .NET 10.0.13 benchmark children. Shortened collection triggers the intended setup failure before clean restoration. The [integration proof](../../artifacts/perf-goal-20261013/bound-sites-snapshot-permanent-stage/integration-runs/main-actual-resume-v1/summary.json) pins sources, receipts, and generated executable closures. An initial actual-case run is excluded for nine asset-file input changes; matched priming and a fresh freeze produce a stable rerun. These one-off measurements establish no overall compiler, E2E, mutation, or Linux CI gain.

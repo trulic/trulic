@@ -32,8 +32,10 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// <see cref="Types"/> is the declared <see cref="TypeRef"/> of each name in
 /// <see cref="Scope"/> the root's enumerator carried one for — a parameter or
 /// field written with a type — narrowed by the same binders: a <c>let</c>
-/// keeps only a written annotation, a collection lambda parameter takes its
-/// receiver element type while an unowned lambda parameter is removed, and an arm
+/// takes its written or inferred type from
+/// <see cref="ExpressionTypes.InferLetTypeRef"/>; a collection lambda parameter
+/// takes its receiver element type while an unowned lambda parameter is
+/// removed, and an arm
 /// or row payload takes the type the pattern reaches by walking the subject's
 /// declared type (<see cref="ExpressionTypes.ArmBindingTypeRefs"/>). It answers
 /// what <see cref="Scope"/> cannot: the argument of a generic the scope records
@@ -353,6 +355,10 @@ internal static class BoundSites
                     boundTypes[pair.Key] = bound;
             var siteTypes = new Dictionary<string, TypeRef>(types, StringComparer.Ordinal);
             var siteBinders = new HashSet<string>(inScope, StringComparer.Ordinal);
+            var siteLets = new Dictionary<string, AstNode>(StringComparer.Ordinal);
+            foreach (var pair in lets)
+                if (types.ContainsKey(pair.Key))
+                    siteLets.Add(pair.Key, pair.Value);
             sites.Add(new BoundSite(
                 node,
                 new TypedScope(
@@ -361,8 +367,7 @@ internal static class BoundSites
                 siteTypes,
                 boundTypes,
                 guards,
-                lets.Where(pair => types.ContainsKey(pair.Key))
-                    .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal),
+                siteLets,
                 CopyMap(bindingInitializers),
                 // Placeholder: the walk does not carry the root down. Collect
                 // stamps the real (post-normalization) root on every site

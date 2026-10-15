@@ -8269,6 +8269,252 @@
         "artifacts/perf-goal-20261013/lazy-analysis-fullunit-validation/full-unit-runs/lazy-fullunit-v1-candidate-runtime-trx-proof.json": "4750b2a7c8b0e9123de1b51e7644434008d31df1231c2b4e74dfb72f6312f876"
       },
       "retention": "Root approved the exact two analyzer files plus8-row LazyAnalysisBuildTests after repeatable semantic10/50/200 improvements, allocation reductions and complete correctness/type-rich controls. No new benchmark/project/workflow surface."
+    },
+    "focused_cold_confirmation": {
+      "status": "ValidatedFocusedColdConfirmation_NoConsistentRegressionInThesePairs",
+      "summary": {
+        "path": "artifacts/perf-goal-20261013/lazy-cold-confirmation-validation/summary-v1.json",
+        "sha256": "feb2a658022d03f705caf364a4edfae37ac7df500de86ab401969b4c40938fa7"
+      },
+      "comparison": "Exact original91d31d9e compiler vs exact retainedlazy02d9d332 in fresh isolated worktrees; original casebody and fixture unchanged.",
+      "case": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.Cold_50DependencyModules",
+      "warmup_iterations": 12,
+      "actual_iterations": 10,
+      "invocations": 16,
+      "raw_actual_samples": 40,
+      "arms": [
+        {
+          "arm": "baseline",
+          "raw_actual_ms_per_op": [
+            47.374275,
+            46.408025,
+            46.8558375,
+            48.2957125,
+            48.5204125,
+            48.25165,
+            47.72105,
+            50.34548125,
+            53.9351875,
+            50.75303125
+          ],
+          "raw_mean_ms": 48.84606625,
+          "allocated_managed_bytes_per_op": 116620515,
+          "actual_child_runtime": ".NET 10.0.13 (10.0.1326.50504), X64 RyuJIT AVX2",
+          "receipt": "artifacts/perf-goal-20261013/lazy-cold-confirmation-validation/bdn-runs/lazy-cold-abba-v1-1-baseline/lazy-cold-bdn-timing-lazy-cold-abba-v1-1-baseline-measurement.json",
+          "wall_seconds_including_build_setup": 67.58260419999715,
+          "cpu_seconds_including_build_setup": 219.359375,
+          "peak_process_rss_bytes": 871952384,
+          "sampled_peak_tree_rss_bytes": 1175363584,
+          "exit_code": 0,
+          "owned_processes_after_cleanup": 0
+        },
+        {
+          "arm": "candidate",
+          "raw_actual_ms_per_op": [
+            44.59046875,
+            46.39320625,
+            51.99199375,
+            53.56983125,
+            45.956825,
+            44.00471875,
+            44.56586875,
+            44.72584375,
+            45.4228875,
+            45.34325625
+          ],
+          "raw_mean_ms": 46.65649,
+          "allocated_managed_bytes_per_op": 111835441,
+          "actual_child_runtime": ".NET 10.0.13 (10.0.1326.50504), X64 RyuJIT AVX2",
+          "receipt": "artifacts/perf-goal-20261013/lazy-cold-confirmation-validation/bdn-runs/lazy-cold-abba-v1-2-candidate/lazy-cold-bdn-timing-lazy-cold-abba-v1-2-candidate-measurement.json",
+          "wall_seconds_including_build_setup": 67.1135559000104,
+          "cpu_seconds_including_build_setup": 220.03125,
+          "peak_process_rss_bytes": 870203392,
+          "sampled_peak_tree_rss_bytes": 1139060736,
+          "exit_code": 0,
+          "owned_processes_after_cleanup": 0
+        },
+        {
+          "arm": "candidate",
+          "raw_actual_ms_per_op": [
+            43.52776875,
+            46.21903125,
+            44.9757875,
+            41.1690875,
+            46.2936875,
+            46.1554,
+            46.14406875,
+            46.9074875,
+            45.56594375,
+            46.11246875
+          ],
+          "raw_mean_ms": 45.307073125,
+          "allocated_managed_bytes_per_op": 111787441,
+          "actual_child_runtime": ".NET 10.0.13 (10.0.1326.50504), X64 RyuJIT AVX2",
+          "receipt": "artifacts/perf-goal-20261013/lazy-cold-confirmation-validation/bdn-runs/lazy-cold-abba-v1-3-candidate/lazy-cold-bdn-timing-lazy-cold-abba-v1-3-candidate-measurement.json",
+          "wall_seconds_including_build_setup": 66.09457010000187,
+          "cpu_seconds_including_build_setup": 217.546875,
+          "peak_process_rss_bytes": 875880448,
+          "sampled_peak_tree_rss_bytes": 1161203712,
+          "exit_code": 0,
+          "owned_processes_after_cleanup": 0
+        },
+        {
+          "arm": "baseline",
+          "raw_actual_ms_per_op": [
+            47.58980625,
+            46.6886125,
+            46.5624375,
+            47.38930625,
+            48.2509875,
+            52.977075,
+            44.78739375,
+            48.42626875,
+            48.4941375,
+            46.5332875
+          ],
+          "raw_mean_ms": 47.76993125,
+          "allocated_managed_bytes_per_op": 116986182,
+          "actual_child_runtime": ".NET 10.0.13 (10.0.1326.50504), X64 RyuJIT AVX2",
+          "receipt": "artifacts/perf-goal-20261013/lazy-cold-confirmation-validation/bdn-runs/lazy-cold-abba-v1-4-baseline/lazy-cold-bdn-timing-lazy-cold-abba-v1-4-baseline-measurement.json",
+          "wall_seconds_including_build_setup": 67.21897099999478,
+          "cpu_seconds_including_build_setup": 216.65625,
+          "peak_process_rss_bytes": 874987520,
+          "sampled_peak_tree_rss_bytes": 1167994880,
+          "exit_code": 0,
+          "owned_processes_after_cleanup": 0
+        }
+      ],
+      "paired_time_reduction_percent": [
+        4.482605085931568,
+        5.155666044631369
+      ],
+      "paired_allocation_reduction_percent": [
+        4.103115133730972,
+        4.443893211251226
+      ],
+      "all300named_generated_sources_byte_equal": true,
+      "source_sha256": {
+        "baseline": {
+          "src/Trulic.Compiler/Analysis/BytesConstructorAnalyzer.cs": "050afea472269b50a08e64594e06338b4999673a8677bee5ab999f2697e46698",
+          "src/Trulic.Compiler/Analysis/BoundaryParserTypeAnalyzer.cs": "01c307df125a403cd0f53e2e26654f80bc77354bdb9fef7ad9ca7c1c72e6ca81",
+          "src/Trulic.Benchmarks/SourceGeneratorDependencyBenchmarks.cs": "ad112b5783d763f69fc7eb484409dab793e5417ecbac7ddda26b845e09e0b16c"
+        },
+        "candidate": {
+          "src/Trulic.Compiler/Analysis/BytesConstructorAnalyzer.cs": "cdb4c41373334e697926df9219550cd7e4ea4d589b75c857690c6046bf0c3fb0",
+          "src/Trulic.Compiler/Analysis/BoundaryParserTypeAnalyzer.cs": "12b70aaa2af99180c8c05faec9f4155436058ff1e747a60885a00bc5ad0203ff",
+          "src/Trulic.Benchmarks/SourceGeneratorDependencyBenchmarks.cs": "ad112b5783d763f69fc7eb484409dab793e5417ecbac7ddda26b845e09e0b16c"
+        }
+      },
+      "manifest_provenance": "Compact summary preserves38raw/spec/manifest/report/image-provenance hashes and actual generated-child source/project/runtimeconfig/fullimage closures; installed host/SDK/runtime/package/source hashes stay fixed per arm.",
+      "limits": [
+        "Original authoritative140samples including the opposing cold pair remain unchanged; this40sample confirmation is separate.",
+        "No cause for the previousanomalouspair is established; no noise/tiering/GC attribution follows from elapsedtimealone.",
+        "Untimed separate allocation iteration cannot explain individual timed outliers.",
+        "Both new pairs favor retainedlazy, establishing no consistent coldregression in this bounded comparison, not a general sourcegenerator/fullsuite/CI/mutation gain.",
+        "Parent vs actually executed rebuilt child hashes may differ; exact actualchildidentities, generated source/project/runtimeconfig/fullimage closures and host/SDK/runtime/package/source freezes are retained.",
+        "No unit or E2E reruns: production bytes are unchanged from retained validatedcandidate."
+      ]
+    }
+  },
+  "bound_sites_snapshot_loop_2026_10_15": {
+    "status": "AllocationWinAccepted_IntegrationValidated",
+    "mechanism": "Replace selected BoundSite.Lets LINQ filtering/copy with a direct ordinal dictionary loop; preserve fresh snapshots, key filtering and exact initializer references.",
+    "measured_base": "fc6a4af53f83951c7d0c5a460dfa3c18c60f805c",
+    "source_sha256": {
+      "baseline.BoundSites.cs": "0d7c0fac52c9f02417aa92002e0a5034664c8483b501d2fcae2da5d06bcbe337",
+      "candidate.BoundSites.cs": "56167bd6490e39c068a85330735129f6316fa06294999f2b10967624e587932d",
+      "candidate.BoundSitesSelectionTests.cs": "fccceccadc06a2cb090b1a58cb7caaf2b255027dd91f253c6942f3f3617f6758",
+      "poison-shared.BoundSites.cs": "342c48efc2d172e5088e31c44735de32e9b5a66f9bab7aa2eaf963950e4cd918",
+      "poison-unfiltered.BoundSites.cs": "ad6a547095f585e25e9c1327a7412b5f1b76a818ab4f3d3d05d1950d009b4cd5"
+    },
+    "proof": {
+      "path": "artifacts/perf-goal-20261013/bound-sites-snapshot-next/artifacts/bound-sites-snapshot-validation/micro-final-evidence.json",
+      "sha256": "56debfe99e4aa42a060df584b785a8f9ba5ea5513e14007e426858e0327e8bd3"
+    },
+    "controls": {
+      "per_stage_population": 4,
+      "stages": [
+        "4Passed",
+        "4Passed",
+        "3Passed1ExpectedBadFilterFailure",
+        "2Passed2ExpectedLiveMapFailures",
+        "4Passed"
+      ],
+      "reuse": "Same compiler/test/poison/fixture/control code; BDN archive handling and invocation-count config changes only. Exact resource hashes and Python AST comparison recorded."
+    },
+    "measurements": {
+      "orders": [
+        "baseline",
+        "candidate",
+        "candidate",
+        "baseline"
+      ],
+      "invocations_per_iteration": [
+        512,
+        8192
+      ],
+      "warmups": 10,
+      "raw_iterations": 5,
+      "raw_measurements_total": 80,
+      "actual_runtime": ".NET 10.0.13 (10.0.1326.50504)",
+      "sdk": "10.0.400",
+      "all_controller_and_child_exits": 0,
+      "all_owned_jobs_drained": true
+    },
+    "allocations_bytes_per_operation_8192": {
+      "Collect_EmptyLets64Sites": {
+        "baseline": [
+          119488,
+          119488
+        ],
+        "candidate": [
+          108176,
+          108176
+        ],
+        "reduction_bytes": 11312,
+        "reduction_percent": 9.467059453668991
+      },
+      "Collect_TypedLets33Sites": {
+        "baseline": [
+          512592,
+          512592
+        ],
+        "candidate": [
+          505968,
+          505968
+        ],
+        "reduction_bytes": 6624,
+        "reduction_percent": 1.2922558291974862
+      }
+    },
+    "latency_interpretation": "Both opposite-order pairs favor the candidate at512 and8192invocations, but reverse-pair deltas remain within observed variation; no stable time percentage is claimed.",
+    "limits": [
+      "Allocation savings apply to these64/33-site whole-walk fixtures only; no overall compiler, E2E, mutation or LinuxCI gain is inferred.",
+      "Valid Integer fixtures cannot express an untyped binding; the full-ledger permanent unit test and demonstrated bad-filter RED own exclusion coverage.",
+      "All input manifests, exact raw observations, receipts, actual loaded child images, generated project/source/runtimeconfig/output closures and excluded attempts are referenced by the compact local proof.",
+      "Normal integration gates establish correctness and benchmark execution, not an overall compiler or E2E performance gain."
+    ],
+    "integration": {
+      "summary": {
+        "path": "artifacts/perf-goal-20261013/bound-sites-snapshot-permanent-stage/integration-runs/main-actual-resume-v1/summary.json",
+        "sha256": "1981aba6193752758beafa1fd2f83c48459dfc90ec4b08068ed24cb78d6a1093"
+      },
+      "binder_passed": 61,
+      "smoke_classes": 37,
+      "smoke_methods": 178,
+      "listed_cases": 2,
+      "actual_cases": 2,
+      "shortened_collection_setup_red": "Exact intended missing-site failure; clean source restored before final gates.",
+      "actual_runtime": ".NET 10.0.13 (10.0.1326.50504)",
+      "all_owned_jobs_drained": true,
+      "source_sha256": {
+        "src/Trulic.Compiler/Analysis/Binding/BoundSites.cs": "54452a2f8b56231eaf85677ffda881aa3d44a38e601b6f1be8dd7e57e3dbfe01",
+        "src/Trulic.Compiler.Tests/Analysis/BoundSitesSelectionTests.cs": "fccceccadc06a2cb090b1a58cb7caaf2b255027dd91f253c6942f3f3617f6758",
+        "src/Trulic.Benchmarks/BoundSitesSnapshotBenchmarks.cs": "5a08ca4c8d8f1dfa09b294cfe315aa0277852a00a7ec4e3f3e8a3b14a20f96b3",
+        "src/Trulic.Compiler/Trulic.Compiler.csproj": "cc5e675be600dd092137c39a4327f61a10bcc575679b28d94c35c31fa4ad06ae"
+      },
+      "image_observation": "On-disk generated executable closure, direct generated Setup/workload calls and runtime headers; not in-process managed loaded-image observation.",
+      "excluded_attempts": "Original sandbox preflight starts no managed job. Initial actual-case run is rejected for nine project.assets.json input changes; one restore pair reproduces every before/after hash, then exact-path/environment priming and a fresh freeze yield stable complete inputs. Prior successful gates are reused with exact source/image/validator proof."
     }
   }
 }
