@@ -1,0 +1,45 @@
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.Analysis;
+
+/// <summary>
+/// Declared conformance to a trait (§3.8.2, #698): a type conforms only by
+/// naming the trait in its <c>:</c> list, never by carrying its members. The
+/// emitter lowers a trait to a nominal interface that only a declaring type
+/// implements, so the analyzer's slot owner and the emitter ask the same
+/// question here.
+/// </summary>
+internal static class TraitConformance
+{
+    /// <summary>The trait a slot's type resolves to, or null.</summary>
+    public static TraitDecl? TraitOf(BoundType slot, ModuleAnalysis analysis) =>
+        analysis.ResolvedDeclarationOf(slot)?.Declaration as TraitDecl;
+
+    /// <summary>
+    /// The name of the declaration a value's type resolves to when that
+    /// declaration cannot conform to <paramref name="trait"/>: a shape or an
+    /// entity that does not name it, or a union, enum or error, which declare
+    /// no traits. Null when the type conforms, is the trait or another trait,
+    /// or is no declaration (a built-in or a type parameter).
+    /// </summary>
+    public static string? UndeclaredBy(BoundType value, TraitDecl trait, ModuleAnalysis analysis)
+    {
+        var (name, declared) = analysis.ResolvedDeclarationOf(value)?.Declaration switch
+        {
+            ShapeDecl shape => (shape.Name, shape.TraitImpls),
+            EntityDecl entity => (entity.Name, entity.TraitImpls),
+            UnionDecl union => (union.Name, []),
+            EnumDecl e => (e.Name, []),
+            ErrorDecl error => (error.Name, []),
+            _ => ((string?)null, (IReadOnlyList<TypeRef>)[]),
+        };
+        return name is null || declared.Any(impl => Names(impl, trait)) ? null : name;
+    }
+
+    /// <summary>A conformance entry that names the trait, bare or
+    /// module-qualified.</summary>
+    private static bool Names(TypeRef impl, TraitDecl trait) =>
+        string.Equals(impl.Name.Split('.')[^1], trait.Name, System.StringComparison.Ordinal);
+}

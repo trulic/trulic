@@ -1666,6 +1666,19 @@ public static partial class ExpressionEmitter
             return coerced;
         }
 
+        // An alias value at a trait slot unwraps to the declared type its
+        // aliases resolve to: the host converts an alias to its base and a
+        // base to the trait's interface, but never both in one step (#698).
+        if (targetType is not null
+            && _typeAnalysis is { } traitAnalysis
+            && traitAnalysis.BindType(targetType) is { } traitTarget
+            && Analysis.TraitConformance.TraitOf(traitTarget, traitAnalysis) is not null
+            && SourceTypeOf(value) is { } aliasSource
+            && traitAnalysis.ResolveBaseType(aliasSource) is { AliasHops: > 0 } aliasResolved)
+        {
+            return UnwrapAlias(Emit(value), aliasResolved.AliasHops);
+        }
+
         // A whole-number constant at an alias over a number is spelled at the
         // alias's base width and landed through its path, so the signed
         // minimum, a literal past `ulong` at a `Decimal` and constant

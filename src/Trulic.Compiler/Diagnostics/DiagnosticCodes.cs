@@ -1797,6 +1797,14 @@ public static class DiagnosticCodes
     /// </summary>
     public const string WholeNumberConstantOutsideSlotRange = "TRULIC2142";
 
+    /// <summary>
+    /// A value of a declared type at a trait-typed slot whose type does not
+    /// name the trait in its conformance list (#698). Conformance is declared
+    /// with <c>:</c>, never inferred from matching members, and the emitter
+    /// lowers a trait to an interface only a declaring type implements.
+    /// </summary>
+    public const string TraitConformanceNotDeclared = "TRULIC2144";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

@@ -1724,6 +1724,8 @@ public static class NumericNarrowingAnalyzer
             ReportSlotMismatch(value, aggregate, requiredType.Name, source, ctx);
             return;
         }
+        if (ReportIfTraitNotDeclared(value, requiredType, ctx, source))
+            return;
 
         // The DECLARED names, never their resolved bases. Unfolding an alias
         // here reads `ModuleAnalysis.ResolveBaseTypeName`, which answers in the
@@ -1797,6 +1799,40 @@ public static class NumericNarrowingAnalyzer
             return;
 
         ReportSlotMismatch(value, declared, slotName, source, ctx);
+    }
+
+    /// <summary>
+    /// Conformance is declared, not inferred (§3.8.2, #698): a value of a
+    /// declared type fills a trait slot only when that type, or the base its
+    /// aliases resolve to, names the trait in its <c>:</c> list. The emitter
+    /// lowers a trait to a nominal interface a type implements only by that
+    /// declaration, so a type that merely carries the trait's members reached
+    /// the host as CS1503. A value typed by the trait itself, a type parameter,
+    /// a built-in or a value nothing types is not judged here. True when the
+    /// value was refused.
+    /// </summary>
+    private static bool ReportIfTraitNotDeclared(
+        AstNode value, TypeRef requiredType, Context ctx, string? source)
+    {
+        var analysis = ctx.Analysis!;
+        if (analysis.BindType(requiredType) is not { } slotType
+            || TraitConformance.TraitOf(slotType, analysis) is not { } trait
+            || Binding.ExpressionTypes.ResolveBoundType(
+                Unwrap(value), ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value),
+                analysis, ctx.BindersAt(value)) is not { } valueType
+            || TraitConformance.UndeclaredBy(valueType, trait, analysis) is not { } declaration)
+        {
+            return false;
+        }
+        var where = source is null ? "here" : $"here by {source}";
+        ctx.Diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.TraitConformanceNotDeclared,
+            $"A value of type `{valueType.Type.Format()}` cannot fill the `{requiredType.Format()}` slot required {where}: "
+            + $"`{declaration}` does not declare `{trait.Name}`, and matching members do not make it conform. "
+            + $"Add `: {trait.Name}` to the declaration of `{declaration}`, or pass a value of a type that declares it.",
+            DiagnosticSeverity.Error,
+            value.Location));
+        return true;
     }
 
     private static void ReportSlotMismatch(
