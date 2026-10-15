@@ -165,6 +165,7 @@
 | TRULIC2140 | EmittingCallInProjectionHandler |
 | TRULIC2141 | EffectfulCallInCheckClause |
 | TRULIC2142 | WholeNumberConstantOutsideSlotRange |
+| TRULIC2143 | OptionPayloadOutsideElementRange |
 | TRULIC2144 | TraitConformanceNotDeclared |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)

@@ -1798,6 +1798,16 @@ public static class DiagnosticCodes
     public const string WholeNumberConstantOutsideSlotRange = "TRULIC2142";
 
     /// <summary>
+    /// A <c>Some(&lt;constant&gt;)</c> compared with an <c>Option</c> whose
+    /// element's host type cannot hold the constant (#1160, after #970):
+    /// <c>o == Some(300)</c> over an <c>Option&lt;Byte&gt;</c>, in a body
+    /// comparison or a claim-row expectation. The payload is converted to
+    /// the element, which the host refuses (CS1503); the bare
+    /// <c>b == 300</c> converts nothing and compares two values.
+    /// </summary>
+    public const string OptionPayloadOutsideElementRange = "TRULIC2143";
+
+    /// <summary>
     /// A value of a declared type at a trait-typed slot whose type does not
     /// name the trait in its conformance list (#698). Conformance is declared
     /// with <c>:</c>, never inferred from matching members, and the emitter
