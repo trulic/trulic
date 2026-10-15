@@ -300,6 +300,7 @@ public class TraitArgumentConformanceE2ETests
     [InlineData("Option<List<Totalled>>", "Some(List.Repeat(b, 1))")]
     [InlineData("Option<List<Totalled>>", "Some([t].add(b))")]
     [InlineData("Option<List<Totalled>>", "Some(if (c) { [b] } else { [t] })")]
+    [InlineData("Option<Option<List<Totalled>>>", "Some(Some([b]))")]
     public void AnUndeclaredResultOrElementOfASomePayload_IsRefused(string slot, string value)
     {
         var errors = Errors($$"""
@@ -323,7 +324,8 @@ public class TraitArgumentConformanceE2ETests
 
     /// <summary>A <c>Some</c> of a list at an <c>Option</c> of a list of the
     /// trait takes the list from the slot, so a declaring shape fills it
-    /// beside a trait-typed value, through every list builder.</summary>
+    /// beside a trait-typed value, through every list builder and every
+    /// <c>Option</c> layer.</summary>
     [Fact]
     public void ASomeOfAMixedListAtAnOptionOfAListOfATrait_FillsTheSlot()
     {
@@ -345,6 +347,11 @@ public class TraitArgumentConformanceE2ETests
               verify "an add" { (Bill.Ex) != None }
             {
               return Some([b].add(b));
+            }
+            pure Nested(b: Bill, t: Totalled): Option<Option<List<Totalled>>>
+              verify "a nested literal" { (Bill.Ex, Bill.Ex) != None }
+            {
+              return Some(Some([b, t]));
             }
             pure Repeated(b: Bill): Option<List<Totalled>>
               verify "a repeat" { (Bill.Ex) != None }

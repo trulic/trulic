@@ -680,16 +680,14 @@ public static class NumericNarrowingAnalyzer
                 ReportIfSlotMismatch(fold, requiredType, ctx, source);
                 return;
             case SomeExpr some when OptionPayloadOf(requiredType, ctx) is { } listPayload
-                                    && ListElementTarget(listPayload, ctx) is { } payloadElement
-                                    && ctx.Analysis is { } someAnalysis
-                                    && someAnalysis.BindType(payloadElement) is { } boundElement
-                                    && TraitConformance.TraitOf(boundElement, someAnalysis) is not null:
-                // A `Some` at an `Option` of a list of a trait lowers its
-                // payload at the list (EmitSomeAt), so the payload takes the
-                // list as a bare value does: each list builder's elements are
-                // judged at the trait, and a literal is typed by the slot
-                // rather than by its own elements. The `Some` itself is then
-                // judged as any value is.
+                                    && HoldsAListOfATrait(listPayload, ctx):
+                // A `Some` at an `Option` of a list of a trait, through any
+                // number of `Option` layers, lowers its payload at the payload
+                // type (EmitSomeAt), so the payload takes that type as a bare
+                // value does: an inner `Some` is judged a layer down, each
+                // list builder's elements at the trait, and a literal is
+                // typed by the slot rather than by its own elements. The
+                // `Some` itself is then judged as any value is.
                 CheckValue(some.Value, listPayload, ctx, source);
                 CheckSlotValue(some, requiredType, ctx, source);
                 return;
@@ -697,6 +695,18 @@ public static class NumericNarrowingAnalyzer
                 CheckSlotValue(unwrapped, requiredType, ctx, source);
                 return;
         }
+    }
+
+    /// <summary>Whether a type is a list of a trait, or an <c>Option</c> of
+    /// one through any number of layers.</summary>
+    private static bool HoldsAListOfATrait(TypeRef type, Context ctx)
+    {
+        if (OptionPayloadOf(type, ctx) is { } payload)
+            return HoldsAListOfATrait(payload, ctx);
+        return ListElementTarget(type, ctx) is { } element
+               && ctx.Analysis is { } analysis
+               && analysis.BindType(element) is { } boundElement
+               && TraitConformance.TraitOf(boundElement, analysis) is not null;
     }
 
     /// <summary>The rules a value that routes nowhere further is judged by at
