@@ -1815,9 +1815,26 @@ public static class NumericNarrowingAnalyzer
         AstNode value, TypeRef requiredType, Context ctx, string? source)
     {
         var analysis = ctx.Analysis!;
-        // A `Some` at an `Option` of a trait is judged at its payload.
+        // A `Some` at an `Option` of a trait is judged at its payload, each
+        // result of a branching payload and each element of a list literal
+        // payload alike.
         if (Unwrap(value) is SomeExpr some && OptionPayloadOf(requiredType, ctx) is { } payload)
-            return ReportIfTraitNotDeclared(some.Value, payload, ctx, source);
+        {
+            var refused = false;
+            foreach (var leaf in ResultFlow.Leaves(some.Value))
+            {
+                if (Unwrap(leaf) is ListExpr list && payload is { Name: "List", TypeArgs: [var element] })
+                {
+                    foreach (var item in list.Elements)
+                        refused |= ReportIfTraitNotDeclared(item, element, ctx, source);
+                }
+                else
+                {
+                    refused |= ReportIfTraitNotDeclared(leaf, payload, ctx, source);
+                }
+            }
+            return refused;
+        }
         if (analysis.BindType(requiredType) is not { } slotType
             || TraitConformance.TraitOf(slotType, analysis) is not { } trait
             || Binding.ExpressionTypes.ResolveBoundType(

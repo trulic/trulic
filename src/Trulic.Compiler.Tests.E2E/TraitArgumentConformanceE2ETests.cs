@@ -289,4 +289,70 @@ public class TraitArgumentConformanceE2ETests
             }
             """);
     }
+
+    /// <summary>A branching <c>Some</c> payload is judged in each result, and
+    /// a list literal payload at an <c>Option</c> of a list of the trait in
+    /// each element.</summary>
+    [Theory]
+    [InlineData("Option<Totalled>", "Some(if (c) { b } else { t })")]
+    [InlineData("Option<Totalled>", "Some(match c {\n    true => b\n    false => t\n  })")]
+    [InlineData("Option<List<Totalled>>", "Some([b])")]
+    public void AnUndeclaredResultOrElementOfASomePayload_IsRefused(string slot, string value)
+    {
+        var errors = Errors($$"""
+            module Test.SomeLeaves
+            {{Trait}}
+            shape Bill {
+              Total: Integer
+              example Ex {
+                Total: 5
+              }
+            }
+            pure Wrap(b: Bill, t: Totalled, c: Boolean): {{slot}}
+              verify "a row" { (Bill.Ex, Bill.Ex, true) == None }
+            {
+              return {{value}};
+            }
+            """);
+
+        Assert.Contains(errors, error => error.Code == DiagnosticCodes.TraitConformanceNotDeclared);
+    }
+
+    /// <summary>A conformance entry is bound in the module that writes it: a
+    /// consumer that declares its own trait of the same name does not change
+    /// what an imported shape conforms to.</summary>
+    [Fact]
+    public void AnImportedShapesConformance_IsReadInItsOwnModule()
+    {
+        var outcome = InvariantClassifier.ClassifySources([("Core.trulic", """
+            module Test.Core
+            trait Totalled {
+              Total: Integer
+            }
+            shape Bill : Totalled {
+              Total: Integer
+              example Ex {
+                Total: 5
+              }
+            }
+            pure Take(xs: List<Totalled>): Integer
+              verify "a row" { ([Bill.Ex]) == 1 }
+            {
+              return xs.length;
+            }
+            """), ("Consumer.trulic", """
+            module Test.Consumer
+            import Test.Core { Bill, Take }
+            trait Totalled {
+              Name: String
+            }
+            pure One(): Integer
+              verify "a call" { () == 1 }
+            {
+              return Take([Bill.Ex]);
+            }
+            """)]);
+
+        Assert.Equal("clean", outcome.Status);
+    }
 }
