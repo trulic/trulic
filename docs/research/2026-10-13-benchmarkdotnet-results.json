@@ -7607,7 +7607,7 @@
     ]
   },
   "lazy_analysis_owners_2026_10_15": {
-    "status": "ValidatedExploratoryLazyOwnerAbbaRequiresTypeRichAndFullUnitBeforeRetention",
+    "status": "RetainedAfterFullCompilerUnitAndTyped756Validation",
     "mechanism": "Bytes builds its original lower-tier analysis only on an existing matched constructor-call path; Boundary builds its original full-tier analysis only on an existing governed-type binding path. Each module retains at most one fresh owner per invocation.",
     "baseline_source": "af512faf555553fa011180f5f6e9abc65fe324e3",
     "candidate_base": "91d31d9e149e0eb5af4e140a82b17250213e3f25",
@@ -8061,9 +8061,10 @@
       "bdn-runs/lazy-abba-v1-1-baseline"
     ],
     "limits": [
-      "All7 benchmark workloads are function-only; full-unit and type-rich756 xUnit comparison remain required.",
-      "Filtered BDN Statistics.N is not used; all140 positive Workload/Actual samples retained.",
-      "No CI or fullsuite speedup extrapolation."
+      "All7BDN workloads are function-only; Boundary demand-path overhead is separately exercised by the original756typedalias xUnit slice.",
+      "Filtered BDN Statistics.N is not used; all140positive Workload/Actual samples retained.",
+      "E2E paired reductions0.96%/3.79% are scoped Windows observations, not a settled full-suite speedup.",
+      "No mutation or Linux CI speedup inferred; unit-suite timings establish correctness only."
     ],
     "validation": [
       "Eight new and27 existing focused rows pass; original eager owner placement triggers exactly two no-work failures while the other six new rows and27 existing rows pass.",
@@ -8071,7 +8072,8 @@
       "All300 named generated C# outputs are byte equal.",
       "All28 benchmark children and four controllers exit zero on actual .NET10.0.13; every private job drains without descendant termination.",
       "All140 positive Workload/Actual samples (five per case per arm, eight invocations) are retained, independent of BDN filtered Statistics.N.",
-      "Each arm freezes complete source, packages, host, SDK10.0.400, runtime10.0.13 and parent images; actual generated child source, build files, runtimeconfig and image closure are retained separately. Parent and rebuilt child DLL bytes need not match."
+      "Each arm freezes complete source, packages, host, SDK10.0.400, runtime10.0.13 and parent images; actual generated child source, build files, runtimeconfig and image closure are retained separately. Parent and rebuilt child DLL bytes need not match.",
+      "Fresh whole compiler-unit discovery/provider catalogs preserve exactly10907common runtime rows plus8new rows; all10915candidate rows and3024original type-rich xUnit invocations pass, with strict fullTRX identities/counters/cross-links and negative controls."
     ],
     "excluded_timing_attempt": {
       "label": "lazy-abba-v1-1-baseline",
@@ -8080,6 +8082,193 @@
       "audit": "artifacts/perf-goal-20261013/lazy-analysis-validation/bdn-runs/lazy-abba-v1-1-baseline/input-drift-audit.json",
       "recovery": "Preserve all before/after assets and actual rejected child closure; archive only the validated generated root, refresh baseline preflight under the current restore paths, then freeze anew for v2. No guard is weakened and production/images are not rebuilt."
     },
-    "interpretation": "Analysis10/50/200 improves in both pairs and all seven allocations decrease. Generator and one-module timings are mixed. Full compiler-unit correctness and original756-row type-rich xUnit comparison remain required before retention."
+    "interpretation": "Retain the narrow lazy construction change for repeatable analysis10/50/200 gains and all7allocation reductions. Generator/one-module timings remain mixed. Full compiler-unit and original756type-rich xUnit validation pass; no broad generator/CI claim.",
+    "promotion_validation": {
+      "source_integration": {
+        "files": 2456,
+        "result": "CompleteCanonicalSourceEquality_ExactFocusedPinsUnchanged",
+        "path": "artifacts/perf-goal-20261013/lazy-analysis-validation/results/main-integration-source-v1.json",
+        "sha256": "5bff9b78dea380a235342414cc40c6590fec243a98ad81a6bef1a962da5958fd"
+      },
+      "full_compiler_unit": {
+        "baseline_discovery_ids": 10770,
+        "candidate_discovery_ids": 10778,
+        "baseline_passed_rows": 10907,
+        "candidate_passed_rows": 10915,
+        "common_population": "Exact identity/display/argument-provider expansion equality; exactly8newfixedrows.",
+        "deferred_providers": 6,
+        "validator_negative_controls_each": 6,
+        "negative_controls": [
+          "missing-row",
+          "duplicate-row",
+          "wrong-outcome",
+          "wrong-counter",
+          "bad-definition",
+          "wrong-entry"
+        ],
+        "summary_path": "artifacts/perf-goal-20261013/lazy-analysis-fullunit-validation/full-unit-runs/lazy-fullunit-v1-summary.json",
+        "sha256": "a3c7262027383c8328677eae9d2db95905f665ef115ad3aca8a612f0571e2d16",
+        "runtime": ".NET10.0.13",
+        "performance_interpretation": "Correctness run only; full-unit timing is not a paired performance result."
+      },
+      "type_rich_xunit_abba": {
+        "scope": "Original756LocalBody alias rows; unchanged public C# bodies/assertions; xUnit versus xUnit only, same serial.runsettings and complete assembly discovery.",
+        "original_body_invocations": 3024,
+        "arms": [
+          {
+            "arm": "baseline",
+            "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-e2e-validation\\runs\\lazy-e2e-abba-v2-1-baseline\\lazy-e2e-xunit-lazy-e2e-abba-v2-1-baseline-measurement.json",
+            "receipt_sha256": "1b7addea8d5f58f40337e040f8864029d6012a69f3d9924effbedc9bbee002e7",
+            "rows": 756,
+            "outcomes": {
+              "Passed": 756
+            },
+            "trx": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-e2e-validation\\runs\\lazy-e2e-abba-v2-1-baseline\\result.trx",
+            "trx_sha256": "319cd60d6728ac5e1a2b1bba8f40b069e4132fe95287c1f56fd924940da00730",
+            "wall_seconds": 50.014429600007134,
+            "cpu_seconds": 57.078125,
+            "peak_process_rss_bytes": 644870144,
+            "sampled_peak_tree_rss_bytes": 845705216,
+            "runtime": ".NET10.0.13",
+            "validation_status": "All756Passed_StrictSourceImageIdentityOutcomeAndTrxLinks_6NegativeControlsRejected",
+            "exit_code": 0,
+            "owned_processes_after_cleanup": 0
+          },
+          {
+            "arm": "candidate",
+            "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-e2e-validation\\runs\\lazy-e2e-abba-v2-2-candidate\\lazy-e2e-xunit-lazy-e2e-abba-v2-2-candidate-measurement.json",
+            "receipt_sha256": "83c7d81ef2275626b231decf97676bc6c0a72f2d7484d3fee3c1e3d4b37cdb2a",
+            "rows": 756,
+            "outcomes": {
+              "Passed": 756
+            },
+            "trx": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-e2e-validation\\runs\\lazy-e2e-abba-v2-2-candidate\\result.trx",
+            "trx_sha256": "d7fe8b0680eaecbe6a84b929f3ef4ed6c4ece6694b07122b585aadf51fee5ffb",
+            "wall_seconds": 49.53534180000133,
+            "cpu_seconds": 56.609375,
+            "peak_process_rss_bytes": 632655872,
+            "sampled_peak_tree_rss_bytes": 838684672,
+            "runtime": ".NET10.0.13",
+            "validation_status": "All756Passed_StrictSourceImageIdentityOutcomeAndTrxLinks_6NegativeControlsRejected",
+            "exit_code": 0,
+            "owned_processes_after_cleanup": 0
+          },
+          {
+            "arm": "candidate",
+            "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-e2e-validation\\runs\\lazy-e2e-abba-v2-3-candidate\\lazy-e2e-xunit-lazy-e2e-abba-v2-3-candidate-measurement.json",
+            "receipt_sha256": "8fee3766f47a52a77dd2d9018df8fb6009b6edc3ac869b0b1023942d4a823f77",
+            "rows": 756,
+            "outcomes": {
+              "Passed": 756
+            },
+            "trx": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-e2e-validation\\runs\\lazy-e2e-abba-v2-3-candidate\\result.trx",
+            "trx_sha256": "02d8eeaee83a184f0d33a9cf01566001b8668c119a9d656ac41561835824db96",
+            "wall_seconds": 49.59331710000697,
+            "cpu_seconds": 55.515625,
+            "peak_process_rss_bytes": 630996992,
+            "sampled_peak_tree_rss_bytes": 841060352,
+            "runtime": ".NET10.0.13",
+            "validation_status": "All756Passed_StrictSourceImageIdentityOutcomeAndTrxLinks_6NegativeControlsRejected",
+            "exit_code": 0,
+            "owned_processes_after_cleanup": 0
+          },
+          {
+            "arm": "baseline",
+            "receipt": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-e2e-validation\\runs\\lazy-e2e-abba-v2-4-baseline\\lazy-e2e-xunit-lazy-e2e-abba-v2-4-baseline-measurement.json",
+            "receipt_sha256": "c16fe4bf6134fc71e0b96724feba84a5e0c03b40be4ca5a0317d4faf44094f33",
+            "rows": 756,
+            "outcomes": {
+              "Passed": 756
+            },
+            "trx": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-e2e-validation\\runs\\lazy-e2e-abba-v2-4-baseline\\result.trx",
+            "trx_sha256": "94f3f49e648c3a7c1b5418bc013e1960aaa09b361bcddb9c2a45448605ce63f0",
+            "wall_seconds": 51.54834850000043,
+            "cpu_seconds": 59.0,
+            "peak_process_rss_bytes": 662380544,
+            "sampled_peak_tree_rss_bytes": 877428736,
+            "runtime": ".NET10.0.13",
+            "validation_status": "All756Passed_StrictSourceImageIdentityOutcomeAndTrxLinks_6NegativeControlsRejected",
+            "exit_code": 0,
+            "owned_processes_after_cleanup": 0
+          }
+        ],
+        "paired_wall_reduction_percent": [
+          0.9578991579776597,
+          3.7926169448346925
+        ],
+        "same_typed_arguments_and_raw_xunit_unique_ids": true,
+        "dual_identity_layers": "Raw xUnitUniqueID preserved separately from accepted/actual VSTestGuid; complete mapping and definition/source/TestEntries cross-links checked.",
+        "source_and_runtime_images": "Complete images/SDK/runtime/source freezes per arm; accepted prepared image reused unchanged.",
+        "baseline_e2e_dll_sha256": "71612e9c97fc2c52b75db60e65179c1b1bb1f9c899d9612868422240e3efc359",
+        "interpretation": "Small positive scoped observations; no settled full-suite/CI speedup.",
+        "rss_sampling_seconds": 2
+      },
+      "rejected_e2e_preflight": {
+        "path": "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v1-rejected-preflight.json",
+        "sha256": "d77835c3c07fcb1b36bae228ff8a4cdb469c37cb82cb7452a7daa394984c6ae2",
+        "managed_workloads": 0,
+        "reason": "Relative prepared-manifest path failed before private-job construction; normalize the path at the controller boundary and use a newlabel, with no source/image/build change."
+      },
+      "artifact_sha256": {
+        "artifacts/perf-goal-20261013/lazy-analysis-fullunit-validation/full-unit-runs/lazy-fullunit-v1-summary.json": "a3c7262027383c8328677eae9d2db95905f665ef115ad3aca8a612f0571e2d16",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-summary.json": "c4991220bbbe8ab6f12e605d5d05384134b4a2306cbdb178ecf63818ca9bb092",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-prep-v1-prepared.json": "d062063fbd113d7e9d8a49389c7e7cb201bec28b14f770f44ff7ce4078de01e6",
+        "artifacts/perf-goal-20261013/lazy-analysis-validation/results/main-integration-source-v1.json": "5bff9b78dea380a235342414cc40c6590fec243a98ad81a6bef1a962da5958fd",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v1-rejected-preflight.json": "d77835c3c07fcb1b36bae228ff8a4cdb469c37cb82cb7452a7daa394984c6ae2",
+        "artifacts/perf-goal-20261013/lazy-analysis-fullunit-validation/full-unit-runs/lazy-fullunit-v1-population-comparison.json": "2e25de060d70363bfd006a5bd76fafea91cf0b1f1e198406ea30f764d252784a",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-prep-v1-xunit-uid-comparison.json": "0e0cf0977ac8b41c30dcd3d6707a879b55fc7b8c45631413da84f3d53e9e7ff6",
+        "artifacts/perf-goal-20261013/lazy-analysis-fullunit-validation/run-full-unit.py": "5550b7e2df88eaf9a59c27b848477f69d5c41538bda2df1f3f9d1b68ee830e0c",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/run-e2e.py": "d2a2e746659278c0d282f256c44f12fa858e6ef48d0767b37c6ddc78e11e1b17",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-1-baseline/lazy-e2e-xunit-lazy-e2e-abba-v2-1-baseline-measurement.json": "1b7addea8d5f58f40337e040f8864029d6012a69f3d9924effbedc9bbee002e7",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-1-baseline/lazy-e2e-xunit-lazy-e2e-abba-v2-1-baseline.log": "a05e4c78e78da94cf41a051414d82b02c8681ac482b818ed50997dad8b159fa2",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-1-baseline/result.trx": "319cd60d6728ac5e1a2b1bba8f40b069e4132fe95287c1f56fd924940da00730",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-1-baseline/spec.json": "4c0b811eee39c1bbff101e950f35f01bcfcf7b00bf97ee5fbae60f3db636ff16",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-1-baseline/complete-inputs.json": "8f0fde7cbc606c9eb40b836dc0a1b8e8142f1cb1774578dd453ec96fca39fe28",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-1-baseline/populations.json": "2fe68ffdc00df604e39d6d456ff25c5d56cab370f12174612c4c0e8f17b6d7cd",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-1-baseline/typed-identity-map.json": "8c7211db932b38be1d33a7dc6c4152bcd0943a7bdd67482fe3e2f2fe7c4fc05d",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-1-baseline/validator-controls.json": "1f392d1b54945d00f09a654592cd9838b7751f7689098d10e1db52e081967de2",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-2-candidate/lazy-e2e-xunit-lazy-e2e-abba-v2-2-candidate-measurement.json": "83c7d81ef2275626b231decf97676bc6c0a72f2d7484d3fee3c1e3d4b37cdb2a",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-2-candidate/lazy-e2e-xunit-lazy-e2e-abba-v2-2-candidate.log": "67a21f7126c0d622cdd8d19763d535cd027cdfd71b43e11cc11f2e09f2043fe4",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-2-candidate/result.trx": "d7fe8b0680eaecbe6a84b929f3ef4ed6c4ece6694b07122b585aadf51fee5ffb",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-2-candidate/spec.json": "6f4919aaac35d4a70b9aa404112fea86341868fdf1d16d8e775e66bef104345e",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-2-candidate/complete-inputs.json": "70b0dc6e439c23aea5f8faf3acb0b57fea60afc8e4fca0821974393c3a66a1db",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-2-candidate/populations.json": "83391ed3b72015ceb22f9aa4301846e8eb627f647e4d7aac495c9b923d3b1161",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-2-candidate/typed-identity-map.json": "8c7211db932b38be1d33a7dc6c4152bcd0943a7bdd67482fe3e2f2fe7c4fc05d",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-2-candidate/validator-controls.json": "1f392d1b54945d00f09a654592cd9838b7751f7689098d10e1db52e081967de2",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-3-candidate/lazy-e2e-xunit-lazy-e2e-abba-v2-3-candidate-measurement.json": "8fee3766f47a52a77dd2d9018df8fb6009b6edc3ac869b0b1023942d4a823f77",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-3-candidate/lazy-e2e-xunit-lazy-e2e-abba-v2-3-candidate.log": "05ca3994014bc31e1608598b52fe298706e5e18eda48e9d931dbcd627ffeb838",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-3-candidate/result.trx": "02d8eeaee83a184f0d33a9cf01566001b8668c119a9d656ac41561835824db96",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-3-candidate/spec.json": "6286412d99796c32de379e2e4357b6a4134b7ea0f1488b8825bb587d8b2bf10b",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-3-candidate/complete-inputs.json": "6de9352da4b5f5fd0115442cccb3529344302ba5136aab0e5dbfb4a55a2314eb",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-3-candidate/populations.json": "83391ed3b72015ceb22f9aa4301846e8eb627f647e4d7aac495c9b923d3b1161",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-3-candidate/typed-identity-map.json": "8c7211db932b38be1d33a7dc6c4152bcd0943a7bdd67482fe3e2f2fe7c4fc05d",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-3-candidate/validator-controls.json": "1f392d1b54945d00f09a654592cd9838b7751f7689098d10e1db52e081967de2",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-4-baseline/lazy-e2e-xunit-lazy-e2e-abba-v2-4-baseline-measurement.json": "c16fe4bf6134fc71e0b96724feba84a5e0c03b40be4ca5a0317d4faf44094f33",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-4-baseline/lazy-e2e-xunit-lazy-e2e-abba-v2-4-baseline.log": "e8e86558fc9815ebdd73edaa2133d84ca7ff2344b3f57d19e620a87c99927c01",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-4-baseline/result.trx": "94f3f49e648c3a7c1b5418bc013e1960aaa09b361bcddb9c2a45448605ce63f0",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-4-baseline/spec.json": "519bcd1d2df23e154df18a0a52552061228dd45de751774608ecd13798e2c01a",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-4-baseline/complete-inputs.json": "45953684764792b3d7afbaaf3082e41ac1340b174bce912eb7e110770f9111df",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-4-baseline/populations.json": "2fe68ffdc00df604e39d6d456ff25c5d56cab370f12174612c4c0e8f17b6d7cd",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-4-baseline/typed-identity-map.json": "8c7211db932b38be1d33a7dc6c4152bcd0943a7bdd67482fe3e2f2fe7c4fc05d",
+        "artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-4-baseline/validator-controls.json": "1f392d1b54945d00f09a654592cd9838b7751f7689098d10e1db52e081967de2",
+        "artifacts/perf-goal-20261013/lazy-analysis-fullunit-validation/full-unit-runs/lazy-fullunit-v1-baseline-full/lazy-analysis-full-unit-unit-lazy-fullunit-v1-baseline-full-measurement.json": "60cdf29a5c592760e06e8b3eacca0ceeb8ab13746952e227254b46662a0f4f84",
+        "artifacts/perf-goal-20261013/lazy-analysis-fullunit-validation/full-unit-runs/lazy-fullunit-v1-baseline-full/lazy-analysis-full-unit-unit-lazy-fullunit-v1-baseline-full.log": "80ffcbb715ec15332c2a6f2d8b2e55c7d0a6b7ddb47266e4ffe7aca13fc1d62a",
+        "artifacts/perf-goal-20261013/lazy-analysis-fullunit-validation/full-unit-runs/lazy-fullunit-v1-baseline-full/result.trx": "ac84c7887a86cc53e48eb5fca5b5d7aec6c88149c356e2721861e13c6e64b4b7",
+        "artifacts/perf-goal-20261013/lazy-analysis-fullunit-validation/full-unit-runs/lazy-fullunit-v1-baseline-full/spec.json": "879ed59c5ac6d818912baa2edb8497ded4884d36a60d024045ffa6c0421debec",
+        "artifacts/perf-goal-20261013/lazy-analysis-fullunit-validation/full-unit-runs/lazy-fullunit-v1-baseline-full/complete-inputs.json": "f6e0db6b13d202bf95c6145f40e9fe748ee861241abd8d523e9411f4679e75ed",
+        "artifacts/perf-goal-20261013/lazy-analysis-fullunit-validation/full-unit-runs/lazy-fullunit-v1-baseline-catalog.json": "6e868395e638234017339fea78820853ad9897c9fe12da0403789c9e0c4def53",
+        "artifacts/perf-goal-20261013/lazy-analysis-fullunit-validation/full-unit-runs/lazy-fullunit-v1-baseline-runtime-trx.json": "f1d323d12a53a0b358939574855203540f3f024018ad68172966278eb77280b1",
+        "artifacts/perf-goal-20261013/lazy-analysis-fullunit-validation/full-unit-runs/lazy-fullunit-v1-baseline-runtime-trx-proof.json": "1f728471f604d4671b1e2b66ef5c8887060b060094e165744a5bf6078abbcb2c",
+        "artifacts/perf-goal-20261013/lazy-analysis-fullunit-validation/full-unit-runs/lazy-fullunit-v1-candidate-full/lazy-analysis-full-unit-unit-lazy-fullunit-v1-candidate-full-measurement.json": "e6ddf6fb2d4218af2ffed94f649951acb02e0e420f403e04745876edad0935b1",
+        "artifacts/perf-goal-20261013/lazy-analysis-fullunit-validation/full-unit-runs/lazy-fullunit-v1-candidate-full/lazy-analysis-full-unit-unit-lazy-fullunit-v1-candidate-full.log": "86f0f0a26337c26894b1e31036ac68ee0112a2fd8580f4443c240d3d4c7bf8d8",
+        "artifacts/perf-goal-20261013/lazy-analysis-fullunit-validation/full-unit-runs/lazy-fullunit-v1-candidate-full/result.trx": "5aa62e415617ead2f4a7d9d8995498a7df43514a4d16df2145590e128fb3a211",
+        "artifacts/perf-goal-20261013/lazy-analysis-fullunit-validation/full-unit-runs/lazy-fullunit-v1-candidate-full/spec.json": "897ed09d3b3affd85df0689b8d54b2de9eca4c3cc987f21768ab7395ef838874",
+        "artifacts/perf-goal-20261013/lazy-analysis-fullunit-validation/full-unit-runs/lazy-fullunit-v1-candidate-full/complete-inputs.json": "014b6965f054ccf372b49a69a09102cab8dba2dbfee0d874e42b8d8f47883186",
+        "artifacts/perf-goal-20261013/lazy-analysis-fullunit-validation/full-unit-runs/lazy-fullunit-v1-candidate-catalog.json": "d61e8e361d097538f2aca2b098b263046b8114d5c17c054df951f0cef699cf90",
+        "artifacts/perf-goal-20261013/lazy-analysis-fullunit-validation/full-unit-runs/lazy-fullunit-v1-candidate-runtime-trx.json": "3f7b8b01c82a159b231286f93e3d60fbb536f028aea4e053946e78282ece23e5",
+        "artifacts/perf-goal-20261013/lazy-analysis-fullunit-validation/full-unit-runs/lazy-fullunit-v1-candidate-runtime-trx-proof.json": "4750b2a7c8b0e9123de1b51e7644434008d31df1231c2b4e74dfb72f6312f876"
+      },
+      "retention": "Root approved the exact two analyzer files plus8-row LazyAnalysisBuildTests after repeatable semantic10/50/200 improvements, allocation reductions and complete correctness/type-rich controls. No new benchmark/project/workflow surface."
+    }
   }
 }

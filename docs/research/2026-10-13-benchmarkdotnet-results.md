@@ -249,7 +249,7 @@ The valid initial pass uses one warmup and three measurements; its drift limits 
 
 ## October 15: lazy construction of diagnostic analysis owners
 
-A private candidate defers two per-module analyses until their existing diagnostic paths need binding. Bytes preserves its lower-tier owner; Boundary preserves its full-tier owner. Each invocation constructs a fresh owner at most once per module. The candidate remains outside production.
+The retained change defers two per-module analyses until their existing diagnostic paths need binding. Bytes preserves its lower-tier owner; Boundary preserves its full-tier owner. Each invocation constructs a fresh owner at most once per module. The production change is limited to these two analyzers.
 
 | Workload | Baseline mean (ms) | Candidate mean (ms) | Paired time reductions | Managed allocation reduction |
 | --- | ---: | ---: | ---: | ---: |
@@ -263,10 +263,23 @@ A private candidate defers two per-module analyses until their existing diagnost
 
 The opposite-order pairs improve analysis at 10, 50, and 200 modules. One-module and generator timings remain mixed; negative reductions denote regressions. All seven workloads allocate less. Each arm uses twelve warmups and five measured iterations of eight invocations. All 140 positive raw measurements remain included; this result establishes no broad generator, full-suite, mutation, or Linux CI gain.
 
-Eight new and 27 existing focused checks pass. Restoring eager construction makes both no-work checks fail; two diagnostic mutations each trigger the expected single failure. Restored complete populations pass again. All 300 named generated outputs match. These are private investigation controls, not retained CI assertions.
+Eight new and 27 existing focused checks pass. Restoring eager construction makes both no-work checks fail; two diagnostic mutations each trigger the expected single failure. Restored complete populations pass again. All 300 named generated outputs match. The eight [LazyAnalysisBuildTests](../../src/Trulic.Compiler.Tests/Analysis/LazyAnalysisBuildTests.cs) run in compiler-unit CI; deliberate source mutations remain private investigation controls.
 
 All 28 benchmark children and four controllers exit zero on .NET 10.0.13; their private jobs drain without descendant termination. Complete source, package, parent-image, host, SDK, and runtime inputs remain fixed. Actual generated child source and image closures are retained separately. The [local summary](../../artifacts/perf-goal-20261013/lazy-analysis-validation/summary-v2.json) and accompanying JSON preserve exact raw samples, file hashes, manifests, command specifications, receipts, and child-image provenance.
 
 The first timing attempt is excluded: strict validation detects nine assets files whose package and config root paths change during restore. Preserved before/after files isolate that drift; every other frozen input remains fixed. A refreshed baseline preflight and new freezes precede the accepted comparison; no timing guard is weakened. Earlier build and fixture failures also remain recorded.
 
-These seven fixtures contain functions only, so Boundary takes its no-governed-type path. Full compiler-unit correctness and the original 756-row type-rich xUnit comparison remain required before retention. No production change is committed from this measurement.
+The seven BDN fixtures contain functions only, so Boundary takes its no-governed-type path. Fresh full-unit catalogs preserve all 10,907 baseline runtime rows and add exactly eight controls; all 10,915 candidate rows pass. Both catalogs independently enumerate the six deferred theory providers. Each TRX validator rejects six malformed controls, including wrong definition and execution-entry links.
+
+The type-rich check runs the original 756 LocalBody alias rows through xUnit in both arms. All 3,024 invocations pass with equal typed arguments and raw xUnit IDs, complete identity and outcome checks, and frozen inputs per arm. This includes each original compile, load, assertion, and unload. The opposite-order wall reductions are 0.96% and 3.79%; these small observations establish no settled full-suite gain.
+
+| E2E arm | Wall (s) | CPU (s) | Peak process RSS (bytes) | Sampled tree RSS (bytes) |
+| --- | ---: | ---: | ---: | ---: |
+| 1: baseline | 50.014 | 57.078 | 644,870,144 | 845,705,216 |
+| 2: candidate | 49.535 | 56.609 | 632,655,872 | 838,684,672 |
+| 3: candidate | 49.593 | 55.516 | 630,996,992 | 841,060,352 |
+| 4: baseline | 51.548 | 59.000 | 662,380,544 | 877,428,736 |
+
+All unit and E2E jobs exit zero on .NET 10.0.13 and drain without timeout or descendant termination. Builds report zero warnings or errors; RSS is sampled every two seconds. A rejected E2E preflight starts no managed workload: a relative manifest path fails before job creation. Resolving that controller path precedes the accepted run, with prepared images unchanged.
+
+A complete 2,456-file source comparison proves the tested candidate equals the three-file integration on the working branch, with exact focused source hashes. The measured analysis gains and correctness checks support retention. The [full-unit summary](../../artifacts/perf-goal-20261013/lazy-analysis-fullunit-validation/full-unit-runs/lazy-fullunit-v1-summary.json), [type-rich comparison](../../artifacts/perf-goal-20261013/lazy-analysis-e2e-validation/runs/lazy-e2e-abba-v2-summary.json), and accompanying JSON preserve exact manifests, images, receipts, negative controls, and hashes. No full-unit timing, mutation, or Linux CI gain is inferred.

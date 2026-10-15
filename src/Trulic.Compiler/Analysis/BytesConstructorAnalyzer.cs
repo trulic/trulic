@@ -26,11 +26,18 @@ public static class BytesConstructorAnalyzer
     /// not judged here.
     /// </summary>
     public static IReadOnlyList<Diagnostic> Analyze(
-        ModuleDecl module, IReadOnlyList<ModuleDecl>? allModules = null)
+        ModuleDecl module, IReadOnlyList<ModuleDecl>? allModules = null) =>
+        Analyze(module, allModules, ModuleAnalysis.BuildWithoutCallReturnTypes);
+
+    internal static IReadOnlyList<Diagnostic> Analyze(
+        ModuleDecl module, IReadOnlyList<ModuleDecl>? allModules,
+        System.Func<ModuleDecl, IReadOnlyList<ModuleDecl>, ModuleAnalysis> buildAnalysis)
     {
+        if (module is null) throw new System.ArgumentNullException(nameof(module));
         var modules = allModules ?? [module];
-        var analysis = ModuleAnalysis.BuildWithoutCallReturnTypes(module, modules);
-        var builtInHeads = Binding.BuiltInHeadedQualifiedNames.Collect(module, analysis);
+        var builtInHeads = new System.Lazy<IReadOnlyCollection<Binding.ValueHeadedQualifiedNames.Site>>(
+            () => Binding.BuiltInHeadedQualifiedNames.Collect(
+                module, buildAnalysis(module, modules)), false);
         var diagnostics = new List<Diagnostic>();
         foreach (var root in Binding.ExpressionRootEnumerator.Enumerate(module))
             Walk(root.Node, builtInHeads, diagnostics);
@@ -39,12 +46,12 @@ public static class BytesConstructorAnalyzer
 
     private static void Walk(
         AstNode node,
-        IReadOnlyCollection<Binding.ValueHeadedQualifiedNames.Site> builtInHeads,
+        System.Lazy<IReadOnlyCollection<Binding.ValueHeadedQualifiedNames.Site>> builtInHeads,
         List<Diagnostic> diagnostics)
     {
         if (node is CallExpr { Target: QualifiedIdentifierExpr { Parts: { Count: 2 } parts } target } call
             && parts[0] == "Bytes"
-            && builtInHeads.Contains(new(target.Location, target.End, parts[0])))
+            && builtInHeads.Value.Contains(new(target.Location, target.End, parts[0])))
         {
             Validate(parts[1], call, diagnostics);
         }
