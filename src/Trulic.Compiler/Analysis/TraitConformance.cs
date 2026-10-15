@@ -17,25 +17,30 @@ internal static class TraitConformance
     public static TraitDecl? TraitOf(BoundType slot, ModuleAnalysis analysis) =>
         analysis.ResolvedDeclarationOf(slot)?.Declaration as TraitDecl;
 
+    /// <summary>A declaration that does not conform to a trait: its name,
+    /// and its kind when that kind has no <c>:</c> list to name a trait in
+    /// (a union, an enum or an error), else null.</summary>
+    public sealed record Undeclared(string Name, string? KindWithoutTraits);
+
     /// <summary>
-    /// The name of the declaration a value's type resolves to when that
-    /// declaration cannot conform to <paramref name="trait"/>: a shape or an
-    /// entity that does not name it, or a union, enum or error, which declare
-    /// no traits. Null when the type conforms, is the trait or another trait,
-    /// or is no declaration (a built-in or a type parameter).
+    /// The declaration a value's type resolves to when that declaration does
+    /// not conform to <paramref name="trait"/>: a shape or an entity that does
+    /// not name it, or a union, enum or error, which declare no traits. Null
+    /// when the type conforms, is the trait or another trait, or is no
+    /// declaration (a built-in or a type parameter).
     /// </summary>
-    public static string? UndeclaredBy(BoundType value, TraitDecl trait, ModuleAnalysis analysis)
+    public static Undeclared? UndeclaredBy(BoundType value, TraitDecl trait, ModuleAnalysis analysis)
     {
-        var (name, declared) = analysis.ResolvedDeclarationOf(value)?.Declaration switch
+        var (name, declared, kind) = analysis.ResolvedDeclarationOf(value)?.Declaration switch
         {
-            ShapeDecl shape => (shape.Name, shape.TraitImpls),
-            EntityDecl entity => (entity.Name, entity.TraitImpls),
-            UnionDecl union => (union.Name, []),
-            EnumDecl e => (e.Name, []),
-            ErrorDecl error => (error.Name, []),
-            _ => ((string?)null, (IReadOnlyList<TypeRef>)[]),
+            ShapeDecl shape => (shape.Name, shape.TraitImpls, null),
+            EntityDecl entity => (entity.Name, entity.TraitImpls, null),
+            UnionDecl union => (union.Name, [], "union"),
+            EnumDecl e => (e.Name, [], "enum"),
+            ErrorDecl error => (error.Name, [], "error"),
+            _ => ((string?)null, (IReadOnlyList<TypeRef>)[], (string?)null),
         };
-        return name is null || declared.Any(impl => Names(impl, trait, analysis)) ? null : name;
+        return name is null || declared.Any(impl => Names(impl, trait, analysis)) ? null : new Undeclared(name, kind);
     }
 
     /// <summary>A conformance entry that names the trait: the entry is bound

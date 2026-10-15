@@ -291,12 +291,15 @@ public class TraitArgumentConformanceE2ETests
     }
 
     /// <summary>A branching <c>Some</c> payload is judged in each result, and
-    /// a list literal payload at an <c>Option</c> of a list of the trait in
-    /// each element.</summary>
+    /// a payload that builds a list at an <c>Option</c> of a list of the trait
+    /// in each element, whichever list builder writes it.</summary>
     [Theory]
     [InlineData("Option<Totalled>", "Some(if (c) { b } else { t })")]
     [InlineData("Option<Totalled>", "Some(match c {\n    true => b\n    false => t\n  })")]
     [InlineData("Option<List<Totalled>>", "Some([b])")]
+    [InlineData("Option<List<Totalled>>", "Some(List.Repeat(b, 1))")]
+    [InlineData("Option<List<Totalled>>", "Some([t].add(b))")]
+    [InlineData("Option<List<Totalled>>", "Some(if (c) { [b] } else { [t] })")]
     public void AnUndeclaredResultOrElementOfASomePayload_IsRefused(string slot, string value)
     {
         var errors = Errors($$"""
@@ -316,6 +319,65 @@ public class TraitArgumentConformanceE2ETests
             """);
 
         Assert.Contains(errors, error => error.Code == DiagnosticCodes.TraitConformanceNotDeclared);
+    }
+
+    /// <summary>A <c>Some</c> of a list at an <c>Option</c> of a list of the
+    /// trait takes the list from the slot, so a declaring shape fills it
+    /// beside a trait-typed value, through every list builder.</summary>
+    [Fact]
+    public void ASomeOfAMixedListAtAnOptionOfAListOfATrait_FillsTheSlot()
+    {
+        AssertRowsPass($$"""
+            module Test.SomeMixed
+            {{Trait}}
+            shape Bill : Totalled {
+              Total: Integer
+              example Ex {
+                Total: 5
+              }
+            }
+            pure Literal(b: Bill, t: Totalled): Option<List<Totalled>>
+              verify "a literal" { (Bill.Ex, Bill.Ex) != None }
+            {
+              return Some([b, t]);
+            }
+            pure Added(b: Bill): Option<List<Totalled>>
+              verify "an add" { (Bill.Ex) != None }
+            {
+              return Some([b].add(b));
+            }
+            pure Repeated(b: Bill): Option<List<Totalled>>
+              verify "a repeat" { (Bill.Ex) != None }
+            {
+              return Some(List.Repeat(b, 2));
+            }
+            """);
+    }
+
+    /// <summary>An enum declares no traits, so the refusal points at a
+    /// conforming value rather than at a <c>:</c> list it cannot have.</summary>
+    [Fact]
+    public void AnEnumAtATraitSlot_IsRefusedWithoutADeclarationEdit()
+    {
+        var errors = Errors($$"""
+            module Test.EnumAtTrait
+            {{Trait}}
+            enum Tone {
+              Warm
+              Cold
+            }
+            pure Take(t: Totalled): Integer
+              verify "a row" { (Tone.Warm) == 0 }
+            {
+              return t.Total;
+            }
+            """);
+
+        var refusal = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.TraitConformanceNotDeclared, refusal.Code);
+        Assert.EndsWith(
+            "An enum declares no traits, so pass a value of a type that declares `Totalled`.",
+            refusal.Message, StringComparison.Ordinal);
     }
 
     /// <summary>A conformance entry is bound in the module that writes it: a

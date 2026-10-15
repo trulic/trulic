@@ -679,21 +679,42 @@ public static class NumericNarrowingAnalyzer
                 ReportIfNarrowing(fold, requiredType, ctx, source);
                 ReportIfSlotMismatch(fold, requiredType, ctx, source);
                 return;
+            case SomeExpr some when OptionPayloadOf(requiredType, ctx) is { } listPayload
+                                    && ListElementTarget(listPayload, ctx) is { } payloadElement
+                                    && ctx.Analysis is { } someAnalysis
+                                    && someAnalysis.BindType(payloadElement) is { } boundElement
+                                    && TraitConformance.TraitOf(boundElement, someAnalysis) is not null:
+                // A `Some` at an `Option` of a list of a trait lowers its
+                // payload at the list (EmitSomeAt), so the payload takes the
+                // list as a bare value does: each list builder's elements are
+                // judged at the trait, and a literal is typed by the slot
+                // rather than by its own elements. The `Some` itself is then
+                // judged as any value is.
+                CheckValue(some.Value, listPayload, ctx, source);
+                CheckSlotValue(some, requiredType, ctx, source);
+                return;
             case var unwrapped:
-                // A plain integer literal at an `Integer`, `Int64` or `Int32`
-                // slot is TRULIC2054's (IntegerRangeAnalyzer); every other
-                // whole-number constant past its slot's range is TRULIC2142's.
-                var literalRange = ctx.Analysis is { } analysis
-                    ? IntegerRangeAnalyzer.CheckSlotLiterals(
-                        unwrapped, requiredType, analysis, ctx.ScopeAt(unwrapped))
-                    : [];
-                ctx.Diagnostics.AddRange(literalRange);
-                if (literalRange.Count == 0)
-                    ReportIfConstantOutsideRange(unwrapped, requiredType, ctx, source);
-                ReportIfNarrowing(unwrapped, requiredType, ctx, source);
-                ReportIfSlotMismatch(unwrapped, requiredType, ctx, source);
+                CheckSlotValue(unwrapped, requiredType, ctx, source);
                 return;
         }
+    }
+
+    /// <summary>The rules a value that routes nowhere further is judged by at
+    /// its slot.</summary>
+    private static void CheckSlotValue(AstNode unwrapped, TypeRef requiredType, Context ctx, string? source)
+    {
+        // A plain integer literal at an `Integer`, `Int64` or `Int32` slot is
+        // TRULIC2054's (IntegerRangeAnalyzer); every other whole-number
+        // constant past its slot's range is TRULIC2142's.
+        var literalRange = ctx.Analysis is { } analysis
+            ? IntegerRangeAnalyzer.CheckSlotLiterals(
+                unwrapped, requiredType, analysis, ctx.ScopeAt(unwrapped))
+            : [];
+        ctx.Diagnostics.AddRange(literalRange);
+        if (literalRange.Count == 0)
+            ReportIfConstantOutsideRange(unwrapped, requiredType, ctx, source);
+        ReportIfNarrowing(unwrapped, requiredType, ctx, source);
+        ReportIfSlotMismatch(unwrapped, requiredType, ctx, source);
     }
 
     /// <summary>
@@ -1816,23 +1837,13 @@ public static class NumericNarrowingAnalyzer
     {
         var analysis = ctx.Analysis!;
         // A `Some` at an `Option` of a trait is judged at its payload, each
-        // result of a branching payload and each element of a list literal
-        // payload alike.
+        // result of a branching payload alike. A payload that builds a list
+        // of a trait is CheckValue's, which walks every list builder.
         if (Unwrap(value) is SomeExpr some && OptionPayloadOf(requiredType, ctx) is { } payload)
         {
             var refused = false;
             foreach (var leaf in ResultFlow.Leaves(some.Value))
-            {
-                if (Unwrap(leaf) is ListExpr list && payload is { Name: "List", TypeArgs: [var element] })
-                {
-                    foreach (var item in list.Elements)
-                        refused |= ReportIfTraitNotDeclared(item, element, ctx, source);
-                }
-                else
-                {
-                    refused |= ReportIfTraitNotDeclared(leaf, payload, ctx, source);
-                }
-            }
+                refused |= ReportIfTraitNotDeclared(leaf, payload, ctx, source);
             return refused;
         }
         if (analysis.BindType(requiredType) is not { } slotType
@@ -1845,11 +1856,14 @@ public static class NumericNarrowingAnalyzer
             return false;
         }
         var where = source is null ? "here" : $"here by {source}";
+        var remedy = declaration.KindWithoutTraits is { } kind
+            ? $"An {kind} declares no traits, so pass a value of a type that declares `{trait.Name}`."
+            : $"Add `: {trait.Name}` to the declaration of `{declaration.Name}`, or pass a value of a type that declares it.";
         ctx.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.TraitConformanceNotDeclared,
             $"A value of type `{valueType.Type.Format()}` cannot fill the `{requiredType.Format()}` slot required {where}: "
-            + $"`{declaration}` does not declare `{trait.Name}`, and matching members do not make it conform. "
-            + $"Add `: {trait.Name}` to the declaration of `{declaration}`, or pass a value of a type that declares it.",
+            + $"`{declaration.Name}` does not declare `{trait.Name}`, and matching members do not make it conform. "
+            + remedy,
             DiagnosticSeverity.Error,
             value.Location));
         return true;
