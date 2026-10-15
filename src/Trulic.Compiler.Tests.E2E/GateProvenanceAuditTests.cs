@@ -96,8 +96,7 @@ public class GateProvenanceAuditTests
     [Fact]
     public void EveryTestClass_HasARowAndEveryRowNamesATestClass()
     {
-        var declared = GateProvenanceAudit.TestClasses()
-            .Select(GateProvenanceAudit.KeyOf)
+        var declared = GateProvenanceAudit.TestClassKeys()
             .OrderBy(key => key, StringComparer.Ordinal)
             .ToList();
 
@@ -212,7 +211,9 @@ public class GateProvenanceAuditTests
     [Fact]
     public void EveryJudgedRow_NamesAClaimThatExists()
     {
+        // A grid part shares its declaring class's key; the declaring class holds the claim.
         var byKey = GateProvenanceAudit.TestClasses()
+            .Where(type => !type.IsDefined(typeof(GridPartAttribute), inherit: false))
             .ToDictionary(GateProvenanceAudit.KeyOf, type => type, StringComparer.Ordinal);
 
         var broken = new List<string>();
@@ -646,6 +647,7 @@ public class GateProvenanceAuditTests
                 "Reach",                    // TheOwnersThisGateDoesNotRead_AreExactlyThisMany
                 "Resolving",                // EveryRowClaimingAnOwner_NamesOneThatResolves
                 "Rows",                     // EveryTestClass_HasARowAndEveryRowNamesATestClass
+                "TestClassKeys",            // EveryMemberOfACrossedOwner_IsCoveredOrDeclined
                 "TestClasses",              // TheDerivation_AsksXunitRatherThanMatchingAName
                 "Where",                    // EveryRowClaimingAnOwner_NamesOneThatResolves
                 "_testClasses",             // the cache, answered by nothing on its own

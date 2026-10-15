@@ -2239,6 +2239,7 @@ public sealed class IntrinsicReceiverGridTests
         RoslynCompilationAssert.EmitOrFail(compilation, peStream, emitted, because);
     }
 
+    [GridPart]
     public sealed class AnAliasIntrinsic_RunsLikeItsBase_Part0
     {
         public static IEnumerable<object[]> Cells() => GridPartition.Of(IntrinsicReceiverGridTests.AliasLoweringCells(), 0);
@@ -2250,6 +2251,7 @@ public sealed class IntrinsicReceiverGridTests
             IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase(kind, member, application, depth, root, argumentDepth, route, emissionContext);
     }
 
+    [GridPart]
     public sealed class AnAliasIntrinsic_RunsLikeItsBase_Part1
     {
         public static IEnumerable<object[]> Cells() => GridPartition.Of(IntrinsicReceiverGridTests.AliasLoweringCells(), 1);
@@ -2261,6 +2263,7 @@ public sealed class IntrinsicReceiverGridTests
             IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase(kind, member, application, depth, root, argumentDepth, route, emissionContext);
     }
 
+    [GridPart]
     public sealed class AnAliasIntrinsic_RunsLikeItsBase_Part2
     {
         public static IEnumerable<object[]> Cells() => GridPartition.Of(IntrinsicReceiverGridTests.AliasLoweringCells(), 2);
@@ -2272,6 +2275,7 @@ public sealed class IntrinsicReceiverGridTests
             IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase(kind, member, application, depth, root, argumentDepth, route, emissionContext);
     }
 
+    [GridPart]
     public sealed class AnAliasIntrinsic_RunsLikeItsBase_Part3
     {
         public static IEnumerable<object[]> Cells() => GridPartition.Of(IntrinsicReceiverGridTests.AliasLoweringCells(), 3);
@@ -2283,6 +2287,7 @@ public sealed class IntrinsicReceiverGridTests
             IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase(kind, member, application, depth, root, argumentDepth, route, emissionContext);
     }
 
+    [GridPart]
     public sealed class AQualifiedPathFromADeclaration_ReadsLikeAValue_Part0
     {
         public static IEnumerable<object[]> Cells() => GridPartition.Of(IntrinsicReceiverGridTests.QualifiedPathCells(), 0);
@@ -2293,6 +2298,7 @@ public sealed class IntrinsicReceiverGridTests
             IntrinsicReceiverGridTests.AQualifiedPathFromADeclaration_ReadsLikeAValue(kind, member, spelling, qualifier);
     }
 
+    [GridPart]
     public sealed class AQualifiedPathFromADeclaration_ReadsLikeAValue_Part1
     {
         public static IEnumerable<object[]> Cells() => GridPartition.Of(IntrinsicReceiverGridTests.QualifiedPathCells(), 1);
@@ -2303,6 +2309,7 @@ public sealed class IntrinsicReceiverGridTests
             IntrinsicReceiverGridTests.AQualifiedPathFromADeclaration_ReadsLikeAValue(kind, member, spelling, qualifier);
     }
 
+    [GridPart]
     public sealed class AQualifiedPathFromADeclaration_ReadsLikeAValue_Part2
     {
         public static IEnumerable<object[]> Cells() => GridPartition.Of(IntrinsicReceiverGridTests.QualifiedPathCells(), 2);
@@ -2313,6 +2320,7 @@ public sealed class IntrinsicReceiverGridTests
             IntrinsicReceiverGridTests.AQualifiedPathFromADeclaration_ReadsLikeAValue(kind, member, spelling, qualifier);
     }
 
+    [GridPart]
     public sealed class AQualifiedPathFromADeclaration_ReadsLikeAValue_Part3
     {
         public static IEnumerable<object[]> Cells() => GridPartition.Of(IntrinsicReceiverGridTests.QualifiedPathCells(), 3);
