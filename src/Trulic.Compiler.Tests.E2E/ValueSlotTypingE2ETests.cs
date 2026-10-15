@@ -695,6 +695,72 @@ public partial class ValueSlotTypingE2ETests
             """);
     }
 
+    /// <summary>An alias over an <c>Option</c> is a layer too: a nested
+    /// <c>Some</c> at an <c>Option</c> of an alias over <c>Option&lt;Byte&gt;</c>
+    /// is judged at the alias's payload.</summary>
+    [Fact]
+    public void ANestedSomeThroughAnOptionAlias_IsJudgedAtThePayload()
+    {
+        AssertRefused("""
+            module Test.NestedAlias
+            type Inner: Option<Byte>
+            pure Wide(): Option<Inner>
+              verify "one" { () == Some(Some(1)) }
+            {
+              return Some(Some(300));
+            }
+            """,
+            DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
+            "`Some(300)` cannot fill the `Inner` slot required here: `Inner` is an `Option<Byte>`, "
+            + "and a `Byte` holds 0 to 255. Write a value in that range, or widen the slot to an `Int32`, which holds it.",
+            at: (6, 15));
+    }
+
+    /// <summary>A constant at an alias over a number takes the base's
+    /// spelling: the <c>Int32</c> minimum and a literal past <c>ulong</c> at a
+    /// <c>Decimal</c> run through an alias, constrained or not, at a return,
+    /// a field and an argument.</summary>
+    [Fact]
+    public void AConstantAtANumericAlias_TakesTheBasesSpelling()
+    {
+        AssertRowsPass("""
+            module Test.AliasConstant
+            type Count: Int32
+            type Money: Decimal
+            type Neg: Int32
+              check value <= 0 rejects NotNeg("must not be positive")
+            shape Box {
+              N: Count
+              M: Money
+            }
+            pure Smallest(): Count
+              verify "min" { () == -2147483648 }
+            {
+              return -2147483648;
+            }
+            pure Large(): Money
+              verify "big" { () == 20000000000000000000 }
+            {
+              return 20000000000000000000;
+            }
+            pure Lowest(): Neg
+              verify "min" { () == -2147483648 }
+            {
+              return -2147483648;
+            }
+            pure Id(c: Count): Count
+              verify "min" { (-2147483648) == -2147483648 }
+            {
+              return c;
+            }
+            pure Make(): Box
+              verify "box" { () == Box { N: -2147483648, M: 20000000000000000000 } }
+            {
+              return Box { N: Id(-2147483648), M: 20000000000000000000 };
+            }
+            """);
+    }
+
     /// <summary>A fold seed that is a <c>map</c> or a nested <c>fold</c> takes
     /// the fold's list slot, so its constant callback lands at the slot's
     /// element: it runs at an <c>Int32</c> and is judged at a <c>Byte</c>.</summary>

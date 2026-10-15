@@ -713,11 +713,10 @@ public static class NumericNarrowingAnalyzer
         var where = source is null ? "here" : $"here by {source}";
         if (Unwrap(value) is SomeExpr some)
         {
-            // A `Some` inside a `Some` at an `Option` of an `Option` is judged
-            // a layer down, as the emitter writes it (EmitSomeAt).
-            if (requiredType is { Name: "Option", TypeArgs: [{ Name: "Option" } inner] }
-                && !ctx.VisibleAliases.Shadows("Option")
-                && Unwrap(some.Value) is SomeExpr)
+            // A `Some` inside a `Some` is judged a layer down, at the slot's
+            // payload, written or through an alias, as the emitter writes it
+            // (EmitSomeAt).
+            if (Unwrap(some.Value) is SomeExpr && OptionPayloadOf(requiredType, ctx) is { } inner)
             {
                 ReportIfConstantOutsideRange(some.Value, inner, ctx, source);
                 return;
@@ -745,6 +744,21 @@ public static class NumericNarrowingAnalyzer
         string.Equals(spelled, width, System.StringComparison.Ordinal)
             ? ScalarSlotFit.Describe(width)
             : $"`{spelled}` is {ScalarSlotFit.Describe(width)}, which";
+
+    /// <summary>The payload of an <c>Option</c> slot, spelled directly or
+    /// through an alias over the <c>Option</c>; null for any other slot.</summary>
+    private static TypeRef? OptionPayloadOf(TypeRef slot, Context ctx)
+    {
+        if (slot is { Name: "Option", TypeArgs: [var payload] } && !ctx.VisibleAliases.Shadows("Option"))
+            return payload;
+        return ctx.Analysis is { } analysis
+               && ctx.VisibleAliases.Shadows(slot.Name)
+               && analysis.BindType(slot) is { } bound
+               && analysis.ResolveBaseType(bound)?.Base is
+                   { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [{ } payloadType] }
+            ? payloadType.Type
+            : null;
+    }
 
     /// <summary>The width of an <c>Option</c> slot's payload, spelled
     /// directly or through an alias over the <c>Option</c> (the slot is bound

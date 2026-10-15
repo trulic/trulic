@@ -1666,6 +1666,19 @@ public static partial class ExpressionEmitter
             return coerced;
         }
 
+        // A whole-number constant at an alias over a number is spelled at the
+        // alias's base width and landed through its path, so the signed
+        // minimum, a literal past `ulong` at a `Decimal` and constant
+        // arithmetic take the base's spelling (#1035).
+        if (targetType is not null
+            && Analysis.Binding.WholeNumberConstants.Fold(value) is not null
+            && _typeAnalysis is { } constantAnalysis
+            && constantAnalysis.BindType(targetType) is { } constantTarget
+            && constantAnalysis.ResolveBaseType(constantTarget) is { AliasHops: > 0 })
+        {
+            return EmitCoerced(value, constantTarget, typeUntypedNone);
+        }
+
         return EmitCoercedCore(value, targetType, typeUntypedNone);
     }
 
