@@ -35,11 +35,14 @@ internal static class TraitConformance
             ErrorDecl error => (error.Name, []),
             _ => ((string?)null, (IReadOnlyList<TypeRef>)[]),
         };
-        return name is null || declared.Any(impl => Names(impl, trait)) ? null : name;
+        return name is null || declared.Any(impl => Names(impl, trait, analysis)) ? null : name;
     }
 
-    /// <summary>A conformance entry that names the trait, bare or
-    /// module-qualified.</summary>
-    private static bool Names(TypeRef impl, TraitDecl trait) =>
-        string.Equals(impl.Name.Split('.')[^1], trait.Name, System.StringComparison.Ordinal);
+    /// <summary>A conformance entry that names the trait: the entry is bound
+    /// in the module that writes it, so a same-named trait of another module
+    /// is not this one.</summary>
+    private static bool Names(TypeRef impl, TraitDecl trait, ModuleAnalysis analysis) =>
+        analysis.BindType(impl) is { } bound
+            ? ReferenceEquals(analysis.ResolvedDeclarationOf(bound)?.Declaration, trait)
+            : string.Equals(impl.Name, trait.Name, System.StringComparison.Ordinal);
 }

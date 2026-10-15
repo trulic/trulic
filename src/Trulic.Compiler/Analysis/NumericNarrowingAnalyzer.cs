@@ -1815,6 +1815,9 @@ public static class NumericNarrowingAnalyzer
         AstNode value, TypeRef requiredType, Context ctx, string? source)
     {
         var analysis = ctx.Analysis!;
+        // A `Some` at an `Option` of a trait is judged at its payload.
+        if (Unwrap(value) is SomeExpr some && OptionPayloadOf(requiredType, ctx) is { } payload)
+            return ReportIfTraitNotDeclared(some.Value, payload, ctx, source);
         if (analysis.BindType(requiredType) is not { } slotType
             || TraitConformance.TraitOf(slotType, analysis) is not { } trait
             || Binding.ExpressionTypes.ResolveBoundType(

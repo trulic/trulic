@@ -226,4 +226,67 @@ public class TraitArgumentConformanceE2ETests
             }
             """);
     }
+
+    /// <summary>A <c>Some</c> at an <c>Option</c> of a trait is judged at its
+    /// payload, as a bare value at the trait is.</summary>
+    [Fact]
+    public void AnUndeclaredSomePayloadAtAnOptionOfATrait_IsRefused()
+    {
+        var errors = Errors($$"""
+            module Test.OptionTrait
+            {{Trait}}
+            shape Bill {
+              Total: Integer
+              example Ex {
+                Total: 5
+              }
+            }
+            pure Wrap(b: Bill): Option<Totalled>
+              verify "a row" { (Bill.Ex) == None }
+            {
+              return Some(b);
+            }
+            """);
+
+        var refusal = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.TraitConformanceNotDeclared, refusal.Code);
+    }
+
+    /// <summary>An alias value in a result of an <c>if</c> or a <c>match</c>
+    /// at a trait slot unwraps to its base in that result, beside a result
+    /// of the base itself.</summary>
+    [Fact]
+    public void AnAliasResultOfABranchAtATraitSlot_FillsTheTrait()
+    {
+        AssertRowsPass($$"""
+            module Test.AliasBranch
+            {{Trait}}
+            shape Bill : Totalled {
+              Total: Integer
+              example Ex {
+                Total: 5
+              }
+            }
+            type Invoice: Bill
+            pure TotalOf(t: Totalled): Integer
+              verify "a row" { (Bill.Ex) == 5 }
+            {
+              return t.Total;
+            }
+            pure Either(i: Invoice, b: Bill, c: Boolean): Integer
+              verify "the alias" { (Bill.Ex, Bill.Ex, true) == 5 }
+              verify "the base" { (Bill.Ex, Bill.Ex, false) == 5 }
+            {
+              return TotalOf(if (c) { i } else { b });
+            }
+            pure Both(i: Invoice, j: Invoice, c: Boolean): Integer
+              verify "either alias" { (Bill.Ex, Bill.Ex, true) == 5 }
+            {
+              return TotalOf(match c {
+                true => i
+                false => j
+              });
+            }
+            """);
+    }
 }
