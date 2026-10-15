@@ -230,3 +230,19 @@ Sharing declaration indexes and variant-injection metadata within the rewritten 
 The 200-module case improves in both pairs, by 17.13% and 11.06%, with 3.93% less managed allocation. Smaller and edit workloads show no general repeatable latency benefit. Every arm uses twelve warmups and five measured iterations of eight invocations; all 140 raw measurements remain included. Between-process drift and small-project variation remain material.
 
 All 300 named generated outputs match. Twelve focused checks pass; restoring the original owner triggers four expected failures, and five targeted negative controls fail before restoration passes again. All 28 benchmark children and four controllers exit zero on .NET 10.0.13, within 15-minute limits, with no owned processes left. Frozen sources, images, packages, toolchain files, and generated child outputs are preserved in the [local comparison](../../artifacts/perf-goal-20261013/project-facts-validation/bdn-runs/project-facts-abba-v1-abba.json). These one-off checks establish no full-suite, mutation, or CI gain; the JSON records their scope and limitations.
+
+## October 15: native mutation compilation sharing
+
+A private prototype shares one Roslyn compilation across eligible mutation bodies while the existing runner retains its gates. Full assessment includes preparation, repeated analysis and emission, qualification, compilation, and fresh collectible execution. The candidate remains outside production.
+
+| Workload | Forward original / packed (ms) | Reverse original / packed (ms) | Speedup, forward / reverse |
+| --- | ---: | ---: | ---: |
+| CLI: 10 variants | 1827.507 / 783.392 | 1767.431 / 740.430 | 2.33× / 2.39× |
+| LSP: 19 variants | 2794.841 / 747.330 | 2493.155 / 820.210 | 3.74× / 3.04× |
+| `WorstOf`: one variant | 400.835 / 446.808 | 379.310 / 454.514 | 0.90× / 0.83× |
+
+The paired controllers use twelve warmups and five measured single invocations per case. An explicit orderer reverses actual execution; all 60 raw observations remain included. CLI and LSP improve in both orders. Packing one `WorstOf` variant regresses, and its original observations remain noisy. Managed allocation increases by about 55%, 31%, and 129%, respectively.
+
+The independent catalogs, complete ledgers, reports, manifests, logic hashes, results, traces, and branch paths match. Ten controls pass per corpus, including independent compile-failure fallback and fresh collectible contexts. These fixtures contain no proof blocks; enabled proof settings therefore establish no nonempty proof workload. In-flight cancellation, disposal, and mixed fallback populations remain promotion requirements.
+
+The valid initial pass uses one warmup and three measurements; its drift limits interpretation. Paired passes finish in 205.227 and 202.786 seconds. All eighteen valid benchmark children report .NET 10.0.13, all three controllers exit zero, and their private jobs drain under 15-minute limits. Frozen inputs and 251 generated child files per pass are preserved in the [local evidence](../../artifacts/perf-goal-20261013/native-schemata-next/artifacts/native-schemata/runs/native-confirm-reverse-v1/timing-validation.json). Two zero-workload setup attempts remain excluded. The JSON retains raw observations, allocations, hashes, and limits. This one-off result establishes no full-suite or Linux CI gain.

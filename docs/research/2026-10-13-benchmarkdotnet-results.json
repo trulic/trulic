@@ -7092,5 +7092,518 @@
       "Initial preparation failed in a metadata helper because scoped PowerShell could not find Get-FileHash. Original helper is archived; .NET hashing fixes preparation. No benchmark work ran in that attempt.",
       "Investigation measurements are not CI timing assertions."
     ]
+  },
+  "native_mutation_compilation_sharing_2026_10_15": {
+    "status": "PrivatePrototypeConfirmedForNativeCorporaNotPromoted",
+    "prototype_base_commit": "03095a1d0a19a002244ae718f285898fa77d8308",
+    "population": {
+      "cli_variants": 10,
+      "lsp_variants": 19,
+      "worstof_variants": 1,
+      "proof_blocks": 0,
+      "cases_per_controller": 6
+    },
+    "scope": "Existing full MutationRunner assessment. Each packed invocation includes duplicate prepass enumeration, semantic analysis, emission, qualification, packed compilation and isolated execution. Baseline verification and startup remain setup. Proof and equivalence settings remain enabled.",
+    "paired_comparison": [
+      {
+        "scope": "cli",
+        "forward": {
+          "original_mean_ms": 1827.50654,
+          "packed_mean_ms": 783.3917799999999,
+          "original_over_packed": 2.332813014708937,
+          "managed_allocation_ratio": 1.554671691491373
+        },
+        "reverse": {
+          "original_mean_ms": 1767.43134,
+          "packed_mean_ms": 740.43016,
+          "original_over_packed": 2.387033153808862,
+          "managed_allocation_ratio": 1.5519876224579705
+        }
+      },
+      {
+        "scope": "lsp",
+        "forward": {
+          "original_mean_ms": 2794.84138,
+          "packed_mean_ms": 747.3299,
+          "original_over_packed": 3.739769250501017,
+          "managed_allocation_ratio": 1.3097430084230346
+        },
+        "reverse": {
+          "original_mean_ms": 2493.1551600000003,
+          "packed_mean_ms": 820.21002,
+          "original_over_packed": 3.0396545996841153,
+          "managed_allocation_ratio": 1.3135220510972485
+        }
+      },
+      {
+        "scope": "worstof",
+        "forward": {
+          "original_mean_ms": 400.8347,
+          "packed_mean_ms": 446.8078,
+          "original_over_packed": 0.8971076601617072,
+          "managed_allocation_ratio": 2.293059253077625
+        },
+        "reverse": {
+          "original_mean_ms": 379.30974,
+          "packed_mean_ms": 454.51358,
+          "original_over_packed": 0.8345399492794032,
+          "managed_allocation_ratio": 2.2863397652291804
+        }
+      }
+    ],
+    "runs": [
+      {
+        "arm": "initial",
+        "settings": {
+          "warmups": 1,
+          "actual_iterations": 3,
+          "invocations": 1
+        },
+        "cases": [
+          {
+            "scope": "cli",
+            "method": "OriginalRunner",
+            "raw_actual_ms": [
+              2454.7816,
+              2256.9836,
+              1935.3062
+            ],
+            "raw_mean_ms": 2215.6904666666665,
+            "raw_stdev_ms": 262.18793821732777,
+            "managed_bytes": 455795304
+          },
+          {
+            "scope": "cli",
+            "method": "PackedBodiesRunner",
+            "raw_actual_ms": [
+              1291.7862,
+              1207.0846,
+              1055.9242
+            ],
+            "raw_mean_ms": 1184.9316666666666,
+            "raw_stdev_ms": 119.48131695982156,
+            "managed_bytes": 708359776
+          },
+          {
+            "scope": "lsp",
+            "method": "OriginalRunner",
+            "raw_actual_ms": [
+              2943.4426,
+              2664.518,
+              2450.4619
+            ],
+            "raw_mean_ms": 2686.1408333333334,
+            "raw_stdev_ms": 247.2006327543345,
+            "managed_bytes": 494033272
+          },
+          {
+            "scope": "lsp",
+            "method": "PackedBodiesRunner",
+            "raw_actual_ms": [
+              997.6849,
+              994.4845,
+              956.4092
+            ],
+            "raw_mean_ms": 982.8595333333334,
+            "raw_stdev_ms": 22.962485495331983,
+            "managed_bytes": 647334224
+          },
+          {
+            "scope": "worstof",
+            "method": "OriginalRunner",
+            "raw_actual_ms": [
+              534.3554,
+              577.0816,
+              601.7935
+            ],
+            "raw_mean_ms": 571.0768333333333,
+            "raw_stdev_ms": 34.117697019924016,
+            "managed_bytes": 91748464
+          },
+          {
+            "scope": "worstof",
+            "method": "PackedBodiesRunner",
+            "raw_actual_ms": [
+              930.5225,
+              792.4118,
+              877.3372
+            ],
+            "raw_mean_ms": 866.7571666666666,
+            "raw_stdev_ms": 69.66056411358825,
+            "managed_bytes": 209249688
+          }
+        ],
+        "actual_project_reference": "artifacts/perf-goal-20261013/native-schemata-next/artifacts/native-schemata/trulic.csproj",
+        "runtime": ".NET 10.0.13 (10.0.1326.50504)",
+        "sdk": "10.0.400",
+        "receipt": {
+          "path": "artifacts/perf-goal-20261013/native-schemata-next/artifacts/native-schemata/runs/native-measure-v3/native-schemata-measure-native-measure-v3-measurement.json",
+          "sha256": "d303f3e0fe3b00f093f542b1ff2817ab458a2d44d9aa0f0e6ec2d7471ce9473c",
+          "wall_seconds": 112.27234140000655,
+          "cpu_seconds": 283.140625,
+          "input_count": 12332,
+          "root_exit": 0,
+          "owned_survivors": 0
+        },
+        "validation": {
+          "path": "artifacts/perf-goal-20261013/native-schemata-next/artifacts/native-schemata/runs/native-measure-v3/timing-validation.json",
+          "sha256": "4ed9afdf3758b3979e8f1d78a9b3c2e7c282cb0c20fd629f61a23a82bbe5b13d",
+          "preserved_child_files": 251
+        },
+        "complete_inputs": {
+          "path": "artifacts/perf-goal-20261013/native-schemata-next/artifacts/native-schemata/runs/native-measure-v3/complete-inputs.json",
+          "sha256": "2758ef569212c411400b677cceca2840967324b504e5273b1da7a8cc16a757ce"
+        },
+        "child_core_images": {
+          "trulic.dll": {
+            "parent_sha256": "245511c7339b3db12138fc3a8bfbc577d7d8da75e74499ed40c61932a57370a4",
+            "child_sha256": "227f9b8860606ba73e25747ef96c090c1783f86e1248aeb5d38cafb0ee3f0483"
+          },
+          "Trulic.Compiler.dll": {
+            "parent_sha256": "6f1b385d0ad249cd91c86492d1c22590c8bdec9df434e0560b19a579cf985b35",
+            "child_sha256": "d22cc5cbdb946ed9f20e96e9eeaafc9becc6d5174af3bc2ab49023758878b9b2"
+          },
+          "Trulic.SourceGenerator.dll": {
+            "parent_sha256": null,
+            "child_sha256": "3687afba4b8a5fc0b9ac1a1a95b2467a22d661b8e5dd1bfd393d48c7632ede41"
+          },
+          "Trulic.Verification.dll": {
+            "parent_sha256": "965fb703fd8f889088bba306750f3f585cc639d7ee22508fbf14d860a093a556",
+            "child_sha256": "4ccfadb8eaa4ae92de0f3318c69ce80d30741e8275d81d1d1ce012d88d7fa8b0"
+          },
+          "Trulic.Verification.Execution.dll": {
+            "parent_sha256": "a522847fd6e368b321da929a3c082dd8dc6dc5f2218a62f62724514b434baf5a",
+            "child_sha256": "4117fe22e0b2842b60ebff77f9df971876e12695b5b6bc8750e986c38e2f2a18"
+          },
+          "Trulic.Runtime.dll": {
+            "parent_sha256": "7045ace66770b09bc3a3bc1f1d12b9002e20011ec78a753ee7278ce934073a5e",
+            "child_sha256": "1764edc1c0e62965a0caa88f71ee48d6d524e1facccea04f117426e777aafd53"
+          },
+          "BenchmarkDotNet.dll": {
+            "parent_sha256": "e89d53c63ed7c24060b35ae7f95a88543dbc4c9fd7e78427b16d1f92cf071bef",
+            "child_sha256": "e89d53c63ed7c24060b35ae7f95a88543dbc4c9fd7e78427b16d1f92cf071bef"
+          }
+        }
+      },
+      {
+        "arm": "forward",
+        "settings": {
+          "warmups": 12,
+          "actual_iterations": 5,
+          "invocations": 1
+        },
+        "cases": [
+          {
+            "scope": "cli",
+            "method": "OriginalRunner",
+            "raw_actual_ms": [
+              1766.8023,
+              1929.8263,
+              1744.1222,
+              1793.9285,
+              1902.8534
+            ],
+            "raw_mean_ms": 1827.50654,
+            "raw_stdev_ms": 83.53430474926449,
+            "managed_bytes": 455640704
+          },
+          {
+            "scope": "cli",
+            "method": "PackedBodiesRunner",
+            "raw_actual_ms": [
+              785.3742,
+              762.1179,
+              748.4013,
+              787.454,
+              833.6115
+            ],
+            "raw_mean_ms": 783.3917799999999,
+            "raw_stdev_ms": 32.47831414247051,
+            "managed_bytes": 708371704
+          },
+          {
+            "scope": "lsp",
+            "method": "OriginalRunner",
+            "raw_actual_ms": [
+              2644.7802,
+              3069.9228,
+              2885.0651,
+              2701.3369,
+              2673.1019
+            ],
+            "raw_mean_ms": 2794.84138,
+            "raw_stdev_ms": 180.2027010019466,
+            "managed_bytes": 494449824
+          },
+          {
+            "scope": "lsp",
+            "method": "PackedBodiesRunner",
+            "raw_actual_ms": [
+              748.1441,
+              755.7462,
+              774.1877,
+              739.8273,
+              718.7442
+            ],
+            "raw_mean_ms": 747.3299,
+            "raw_stdev_ms": 20.409983460429352,
+            "managed_bytes": 647602200
+          },
+          {
+            "scope": "worstof",
+            "method": "OriginalRunner",
+            "raw_actual_ms": [
+              365.4235,
+              533.5092,
+              462.4345,
+              325.8602,
+              316.9461
+            ],
+            "raw_mean_ms": 400.8347,
+            "raw_stdev_ms": 93.95409019295008,
+            "managed_bytes": 90763488
+          },
+          {
+            "scope": "worstof",
+            "method": "PackedBodiesRunner",
+            "raw_actual_ms": [
+              469.1141,
+              431.5607,
+              452.7411,
+              439.3217,
+              441.3014
+            ],
+            "raw_mean_ms": 446.8078,
+            "raw_stdev_ms": 14.591189646152916,
+            "managed_bytes": 208126056
+          }
+        ],
+        "actual_project_reference": "artifacts/perf-goal-20261013/native-schemata-next/artifacts/native-schemata/trulic.csproj",
+        "runtime": ".NET 10.0.13 (10.0.1326.50504)",
+        "sdk": "10.0.400",
+        "receipt": {
+          "path": "artifacts/perf-goal-20261013/native-schemata-next/artifacts/native-schemata/runs/native-confirm-forward-v1/native-schemata-measure-native-confirm-forward-v1-measurement.json",
+          "sha256": "6c8cb6e2aacbb0693e7e64e4af672f8cdbc7b0dcb9c7f4bd238ace66dd4f4fa5",
+          "wall_seconds": 205.22713759999897,
+          "cpu_seconds": 396.21875,
+          "input_count": 12583,
+          "root_exit": 0,
+          "owned_survivors": 0
+        },
+        "validation": {
+          "path": "artifacts/perf-goal-20261013/native-schemata-next/artifacts/native-schemata/runs/native-confirm-forward-v1/timing-validation.json",
+          "sha256": "a1f73452fcd13288b58a1787f7e557108dbc64f1557273c5e803a770a9f14f63",
+          "preserved_child_files": 251
+        },
+        "complete_inputs": {
+          "path": "artifacts/perf-goal-20261013/native-schemata-next/artifacts/native-schemata/runs/native-confirm-forward-v1/complete-inputs.json",
+          "sha256": "29e8eb9b4ece03916f36a3f85ba05d751ac1a57af727b76e4be09ac9b45c9f69"
+        },
+        "child_core_images": {
+          "trulic.dll": {
+            "parent_sha256": "31757e4126d3dc6bb820e9a153cb5b9335e28d2872cf80a040f1680535b26ef0",
+            "child_sha256": "a9d456457a5eb11bd8387367425d41ceea378108460e2da648374fca48ed42d5"
+          },
+          "Trulic.Compiler.dll": {
+            "parent_sha256": "6f1b385d0ad249cd91c86492d1c22590c8bdec9df434e0560b19a579cf985b35",
+            "child_sha256": "649be23640c1e998220326f77c489f25356c8940e5bc107fbcd0d20e6836bc57"
+          },
+          "Trulic.SourceGenerator.dll": {
+            "parent_sha256": null,
+            "child_sha256": "1635c4490ca3dbb3902d711cb4d6dc7b82f4eb24098de4681c5681ee0631bb56"
+          },
+          "Trulic.Verification.dll": {
+            "parent_sha256": "965fb703fd8f889088bba306750f3f585cc639d7ee22508fbf14d860a093a556",
+            "child_sha256": "f854d01d931e29258cda7af053e5e41e549c924eb0ba530daeba26ceda94976e"
+          },
+          "Trulic.Verification.Execution.dll": {
+            "parent_sha256": "a522847fd6e368b321da929a3c082dd8dc6dc5f2218a62f62724514b434baf5a",
+            "child_sha256": "90b340ba35fa8b1aea1cd174ece04794c1c08c4a2b7e01d865970eda6cd78873"
+          },
+          "Trulic.Runtime.dll": {
+            "parent_sha256": "7045ace66770b09bc3a3bc1f1d12b9002e20011ec78a753ee7278ce934073a5e",
+            "child_sha256": "629ca30920e76f322300f4d25e21327fa611d7952a10e147ee7b34a7e203ee0c"
+          },
+          "BenchmarkDotNet.dll": {
+            "parent_sha256": "e89d53c63ed7c24060b35ae7f95a88543dbc4c9fd7e78427b16d1f92cf071bef",
+            "child_sha256": "e89d53c63ed7c24060b35ae7f95a88543dbc4c9fd7e78427b16d1f92cf071bef"
+          }
+        }
+      },
+      {
+        "arm": "reverse",
+        "settings": {
+          "warmups": 12,
+          "actual_iterations": 5,
+          "invocations": 1
+        },
+        "cases": [
+          {
+            "scope": "cli",
+            "method": "OriginalRunner",
+            "raw_actual_ms": [
+              1858.4869,
+              1737.5186,
+              1765.5497,
+              1753.3735,
+              1722.228
+            ],
+            "raw_mean_ms": 1767.43134,
+            "raw_stdev_ms": 53.45650662672414,
+            "managed_bytes": 456336160
+          },
+          {
+            "scope": "cli",
+            "method": "PackedBodiesRunner",
+            "raw_actual_ms": [
+              741.9806,
+              724.7314,
+              737.5944,
+              748.8957,
+              748.9487
+            ],
+            "raw_mean_ms": 740.43016,
+            "raw_stdev_ms": 10.014082031469497,
+            "managed_bytes": 708228072
+          },
+          {
+            "scope": "lsp",
+            "method": "OriginalRunner",
+            "raw_actual_ms": [
+              2483.4478,
+              2537.1644,
+              2566.8135,
+              2442.7746,
+              2435.5755
+            ],
+            "raw_mean_ms": 2493.1551600000003,
+            "raw_stdev_ms": 57.68495290526818,
+            "managed_bytes": 493365744
+          },
+          {
+            "scope": "lsp",
+            "method": "PackedBodiesRunner",
+            "raw_actual_ms": [
+              806.4974,
+              810.7194,
+              792.7167,
+              824.7893,
+              866.3273
+            ],
+            "raw_mean_ms": 820.21002,
+            "raw_stdev_ms": 28.203562628629065,
+            "managed_bytes": 648046784
+          },
+          {
+            "scope": "worstof",
+            "method": "OriginalRunner",
+            "raw_actual_ms": [
+              485.3191,
+              403.3538,
+              385.1137,
+              319.9911,
+              302.771
+            ],
+            "raw_mean_ms": 379.30974,
+            "raw_stdev_ms": 72.84687184912609,
+            "managed_bytes": 90819464
+          },
+          {
+            "scope": "worstof",
+            "method": "PackedBodiesRunner",
+            "raw_actual_ms": [
+              473.7403,
+              529.2827,
+              421.5814,
+              441.451,
+              406.5125
+            ],
+            "raw_mean_ms": 454.51358,
+            "raw_stdev_ms": 48.78358131715014,
+            "managed_bytes": 207644152
+          }
+        ],
+        "actual_project_reference": "artifacts/perf-goal-20261013/native-schemata-next/artifacts/native-schemata/trulic.csproj",
+        "runtime": ".NET 10.0.13 (10.0.1326.50504)",
+        "sdk": "10.0.400",
+        "receipt": {
+          "path": "artifacts/perf-goal-20261013/native-schemata-next/artifacts/native-schemata/runs/native-confirm-reverse-v1/native-schemata-measure-reverse-native-confirm-reverse-v1-measurement.json",
+          "sha256": "90befbe7bfe2db219dbae00648e43d98dda6d4d68792a48fff0be05fef60b0d5",
+          "wall_seconds": 202.78573889999825,
+          "cpu_seconds": 382.1875,
+          "input_count": 12834,
+          "root_exit": 0,
+          "owned_survivors": 0
+        },
+        "validation": {
+          "path": "artifacts/perf-goal-20261013/native-schemata-next/artifacts/native-schemata/runs/native-confirm-reverse-v1/timing-validation.json",
+          "sha256": "b829574108ebfb5529594c87a94ce67942d27698b88c7cc97feb2d6b5a4d9a10",
+          "preserved_child_files": 251
+        },
+        "complete_inputs": {
+          "path": "artifacts/perf-goal-20261013/native-schemata-next/artifacts/native-schemata/runs/native-confirm-reverse-v1/complete-inputs.json",
+          "sha256": "0e1e4df03da266037c1b67cdc1dc9b68347ecbe8ee7089fbee9a2837e2c6e8c2"
+        },
+        "child_core_images": {
+          "trulic.dll": {
+            "parent_sha256": "31757e4126d3dc6bb820e9a153cb5b9335e28d2872cf80a040f1680535b26ef0",
+            "child_sha256": "eb2bb02c3e08ff289974a6f05da6cd577b2f2bcc4149d84224eba47faf5cd7e0"
+          },
+          "Trulic.Compiler.dll": {
+            "parent_sha256": "6f1b385d0ad249cd91c86492d1c22590c8bdec9df434e0560b19a579cf985b35",
+            "child_sha256": "3c2c8da0e1cff49599f10de72f405e45050accba06fa1b9affc7a74a4f901a53"
+          },
+          "Trulic.SourceGenerator.dll": {
+            "parent_sha256": null,
+            "child_sha256": "1407bcc64b17d3bc39c074a7f531f2937d62fcc4e38ba2da5af1ba5a742b8c18"
+          },
+          "Trulic.Verification.dll": {
+            "parent_sha256": "965fb703fd8f889088bba306750f3f585cc639d7ee22508fbf14d860a093a556",
+            "child_sha256": "cc28d8ec46cdeac63346defafe6cb193944edd3fb51ebbf2e18306a4fd99a7ed"
+          },
+          "Trulic.Verification.Execution.dll": {
+            "parent_sha256": "a522847fd6e368b321da929a3c082dd8dc6dc5f2218a62f62724514b434baf5a",
+            "child_sha256": "32face723166231de6dc1faa37a8f4c55fc7d2c7686a26676938f4a7fc728cdd"
+          },
+          "Trulic.Runtime.dll": {
+            "parent_sha256": "7045ace66770b09bc3a3bc1f1d12b9002e20011ec78a753ee7278ce934073a5e",
+            "child_sha256": "4a30b8712b18fe4f2460c19dd9bd61f8aecf560ca3513b49f5ae66f20b61c76b"
+          },
+          "BenchmarkDotNet.dll": {
+            "parent_sha256": "e89d53c63ed7c24060b35ae7f95a88543dbc4c9fd7e78427b16d1f92cf071bef",
+            "child_sha256": "e89d53c63ed7c24060b35ae7f95a88543dbc4c9fd7e78427b16d1f92cf071bef"
+          }
+        }
+      }
+    ],
+    "validation": [
+      "Complete independent native mutation catalog and outcome ledger, all executed-row counts, denominator, reach and equivalence results remain unchanged.",
+      "Full original/packed reports and execution fragments, including manifest metadata, logic hashes, results, traces and ordered branch paths, match.",
+      "Ten controls per corpus cover omitted bodies and oracle rows, wrong selector, stale hashes, changed branches and entry metadata, independent fallback on packed compile failure, precancel, collectible context isolation/drain and unchanged shared baseline.",
+      "Paired passes execute six cases in exact opposite orders through IOrderer; each has twelve warmups and five positive raw Workload/Actual single-invocation observations per case.",
+      "All eighteen valid benchmark children and three controllers exit zero on the recorded runtime; every owned job drains within its 900-second cap.",
+      "Source/project/image/toolchain inputs and generated child closures are hash-preserved; child images need not match parent rebuild bytes."
+    ],
+    "limits": [
+      "This is a throughput result on three native corpora, with one worker; it establishes no complete mutation, full-suite, ordinary build, E2E, coverage or Linux CI gain.",
+      "Managed allocations increase by about55% for CLI,31% for LSP and129% for WorstOf; managed bytes are neither retained heap nor native memory.",
+      "WorstOf single-variant packing regresses by11-20% in paired means and its original observations are noisy.",
+      "The initial one-warmup, three-observation pass shows visible warmup drift; paired evidence is separate.",
+      "General mixed eligibility/fallback populations and in-flight compile/execution cancellation and dispose contracts are not established by precancel or native-corpus controls.",
+      "Original compilation reports Roslyn errors only; no warning-preservation contract is inferred. Exact compile-error and manifest failure behavior still requires broader fixtures before promotion.",
+      "Investigation timing and controls are not retained CI performance assertions."
+    ],
+    "excluded_attempts": [
+      {
+        "label": "native-measure-v1",
+        "status": "InterruptedInvalidRunningReceipt",
+        "reason": "BDN selected the real test project; zero workloads. Ctrl-C closes the private job, but no terminal wrapper receipt is preserved."
+      },
+      {
+        "label": "native-measure-v2",
+        "status": "CleanFailureZeroWorkloads",
+        "reason": "BDN rejects duplicate private and real test project filenames. The private trulic project removes this ambiguity."
+      }
+    ]
   }
 }
