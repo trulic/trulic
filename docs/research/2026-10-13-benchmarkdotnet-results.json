@@ -8977,5 +8977,704 @@
       "Windows .NET10.0.13/no-coverage results only; no overall compiler, full-suite, mutation or Linux CI gain inferred.",
       "Main five file pins match exactly; checkout EOL differences and five inaccessible unrelated paths prevent a complete byte-parity claim, so main also passes its full unit population."
     ]
+  },
+  "native_mutation_refinements_2026_10_15": {
+    "status": "DoNotPromoteClockOnlyCandidate",
+    "production_promotion": false,
+    "measured_source_head": "f3a906a12031293a23bd0436982ce5ddae808ee5",
+    "controls": {
+      "proof": {
+        "path": "artifacts/perf-goal-20261013/native-refinement-validation/root-control-audit.json",
+        "sha256": "3a6eaec5820b8848160503dbaf638d2b6d5fa4a4a7a3289440925d421f997e68"
+      },
+      "rows": 312,
+      "passed": 305,
+      "intended_failed": 7,
+      "by_mode": [
+        {
+          "mode": "clock-red",
+          "rows": 3,
+          "failed": 1,
+          "proof": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-refinement-validation\\runs\\clock-red-v3\\validation.json",
+          "sha256": "5f8f5680be676c5966a96e6e09f3228b95fe45ec9bf85bc9fb56cf59b8520552"
+        },
+        {
+          "mode": "timeout-red",
+          "rows": 2,
+          "failed": 1,
+          "proof": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-refinement-validation\\runs\\timeout-red-v1\\validation.json",
+          "sha256": "9ea4cf2d56ae0c12575f82907bab0ab45ed8d59785134f73be43949427941e95"
+        },
+        {
+          "mode": "caller-red",
+          "rows": 1,
+          "failed": 1,
+          "proof": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-refinement-validation\\runs\\caller-red-v2\\validation.json",
+          "sha256": "fd1ea8f54bcf2d9bd519e80a5e583c2d769bf28bccd821c30e11f7f4aad9e4d0"
+        },
+        {
+          "mode": "clock-green",
+          "rows": 69,
+          "failed": 0,
+          "proof": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-refinement-validation\\runs\\clock-green-v1\\validation.json",
+          "sha256": "d006eda8565fb23f2f1031808ecfb44b7804b5a833ec8cbc2282dfe19970c209"
+        },
+        {
+          "mode": "indexed-red",
+          "rows": 7,
+          "failed": 3,
+          "proof": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-refinement-validation\\runs\\indexed-red-v2\\validation.json",
+          "sha256": "520025342110579d880cf7e1c0658e454299641a4e5df56262b1379c8a2a785b"
+        },
+        {
+          "mode": "indexed-green",
+          "rows": 66,
+          "failed": 0,
+          "proof": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-refinement-validation\\runs\\indexed-green-v1\\validation.json",
+          "sha256": "ab15ba2c9d91f218484766081a7e5b93a01421c5ba4cd80d96a9f9f723cfe076"
+        },
+        {
+          "mode": "sparse-red",
+          "rows": 17,
+          "failed": 1,
+          "proof": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-refinement-validation\\runs\\sparse-red-v1\\validation.json",
+          "sha256": "b577cf2583936d67e58f12f7a68cada7bcb3bec6ab11baea86a7daf91723296b"
+        },
+        {
+          "mode": "sparse-green",
+          "rows": 65,
+          "failed": 0,
+          "proof": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-refinement-validation\\runs\\sparse-green-v1\\validation.json",
+          "sha256": "2b770b71ce5022dc05af154b84f3d79820e20af5d9c473364b7bbd4d469d9046"
+        },
+        {
+          "mode": "combined-green",
+          "rows": 82,
+          "failed": 0,
+          "proof": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-refinement-validation\\runs\\combined-green-v1\\validation.json",
+          "sha256": "19253b7d862976cff553307e69fc3def47af99d302105cb072462c6fb5aa79d5"
+        }
+      ],
+      "clock_only_green_rows": 69,
+      "current_controller_plan": {
+        "path": "artifacts/perf-goal-20261013/native-refinement-validation/controller-plan.json",
+        "sha256": "4b57df7f84f95a0c6dc9db91cbd967f0e4ab2a7ccfb55c9f4770edec0e722ad8"
+      },
+      "compatible_prior_freezes": {
+        "6b330b22417cd1de02437f1f37c021478434798f2671850c93e0f6b65de04b9c": {
+          "plan": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-refinement-validation\\controller-plan.json.prior-bounded-ca2016.inert",
+          "controller": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-refinement-validation\\controller.py.prior-bounded-ca2016.inert",
+          "modes": [
+            "clock-red",
+            "timeout-red"
+          ]
+        },
+        "23e2b00ea8b40e87ca76ccea534706920ee2b9e033fca2be4829e48f1ebcd6b8": {
+          "plan": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-refinement-validation\\controller-plan.json.prior-ca1068.inert",
+          "controller": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-refinement-validation\\controller.py.prior-ca1068.inert",
+          "modes": [
+            "caller-red",
+            "clock-green"
+          ]
+        }
+      },
+      "historical_controller_sources": {
+        "0f3cb6db872b578505c9f24a97bab006b8de4beaf6a0a7eb6c118f70f1f10016": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-refinement-validation\\controller.py.prior-bounded-ca2016.inert",
+        "6b330b22417cd1de02437f1f37c021478434798f2671850c93e0f6b65de04b9c": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-refinement-validation\\controller-plan.json.prior-bounded-ca2016.inert",
+        "bb0129a0815a49ba4e734e6b99d533b0181b45fcd1a4ffffe8af2b75e2134342": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-refinement-validation\\controller.py.prior-ca1068.inert",
+        "23e2b00ea8b40e87ca76ccea534706920ee2b9e033fca2be4829e48f1ebcd6b8": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-refinement-validation\\controller-plan.json.prior-ca1068.inert"
+      },
+      "limit": "Typed argument matching remains in the separately frozen primary validator; this audit independently checks complete per-method outcomes and all receipt inputs."
+    },
+    "timing": {
+      "proof": {
+        "path": "artifacts/perf-goal-20261013/native-refinement-validation/root-clock-timing-audit.json",
+        "sha256": "3ed3e1b153cd8d9512dbfad59342d39298566c443f5d56fecd94ec1add1a25af"
+      },
+      "raw_samples": 120,
+      "actual_children": 24,
+      "observed_default_degree": 20,
+      "config": {
+        "launches": 1,
+        "warmups": 12,
+        "actual_iterations": 5,
+        "invocations": 4,
+        "unroll_factor": 1
+      },
+      "runtime": ".NET10.0.13",
+      "runs": {
+        "clock-forward-v1": {
+          "proof": {
+            "path": "artifacts/perf-goal-20261013/native-refinement-validation/runs/clock-timing-v1/timing/clock-forward-v1/timing-validation.json",
+            "sha256": "cbeba2cbfc7061f0e4070f4fd1e86515e65980cbd1c3b42db40dc0451e4250ec"
+          },
+          "receipt_sha256": "f3ff465fc94a40efe2a5bf8d8b9d6d6cc7b66008b44818ef20d411f9cfd1c020",
+          "report_sha256": "5142565c544844cd38ba764c42511e036ad7c560bf3bd966897a71b81ef03cfc",
+          "actual_children": 12,
+          "included_raw_samples": 60,
+          "observed_default_degree": 20,
+          "whole_job_wall_seconds": 152.5567202999955,
+          "whole_job_cpu_seconds": 380.6875,
+          "whole_job_sampled_peak_tree_rss_bytes": 1082585088,
+          "peak_observed_process_rss_bytes": 800931840,
+          "identity_rule": "Exact12 fullnames, actual child arguments and Setup markers form an ordered bijection; truncated display labels are metadata only.",
+          "allocation_scope": "MemoryDiagnoser separate untimed final workload; process-wide managed allocations including Parallel.For workers, excluding native/child-process allocation and retained heap."
+        },
+        "clock-reverse-v2": {
+          "proof": {
+            "path": "artifacts/perf-goal-20261013/native-refinement-validation/runs/clock-timing-v1/timing/clock-reverse-v2/timing-validation.json",
+            "sha256": "bb350e151fd35d41ed67d1dae116df3ccae978948af92b3664c9307e8ca00b4e"
+          },
+          "receipt_sha256": "2586611e05400ec653fa7ccc33d16b69563c0ada6378993ca728f769fa90e688",
+          "report_sha256": "91907aa6fa58d348007816510ea0fd862103a65c56207402e7c20dd2c5c9c314",
+          "actual_children": 12,
+          "included_raw_samples": 60,
+          "observed_default_degree": 20,
+          "whole_job_wall_seconds": 158.09079240000574,
+          "whole_job_cpu_seconds": 391.421875,
+          "whole_job_sampled_peak_tree_rss_bytes": 1092329472,
+          "peak_observed_process_rss_bytes": 820588544,
+          "identity_rule": "Exact12 fullnames, actual child arguments and Setup markers form an ordered bijection; truncated display labels are metadata only.",
+          "allocation_scope": "MemoryDiagnoser separate untimed final workload; process-wide managed allocations including Parallel.For workers, excluding native/child-process allocation and retained heap."
+        }
+      },
+      "paired_scenarios": [
+        {
+          "scope": "four",
+          "route": "explicit4",
+          "degree": 4,
+          "clock-forward-v1": {
+            "original_mean_ms": 77.482535,
+            "prepared_mean_ms": 90.03804,
+            "speedup_original_over_prepared": 0.8605533283487735,
+            "time_reduction_percent": -16.204303331066793,
+            "original_managed_bytes": 24435492,
+            "prepared_managed_bytes": 26876908,
+            "prepared_allocation_change_percent": 9.991270075511483,
+            "original_cv_percent": 5.293474529212013,
+            "prepared_cv_percent": 10.69364445385029
+          },
+          "clock-reverse-v2": {
+            "original_mean_ms": 77.53707,
+            "prepared_mean_ms": 128.675915,
+            "speedup_original_over_prepared": 0.6025764028956001,
+            "time_reduction_percent": -65.95405913584302,
+            "original_managed_bytes": 24377750,
+            "prepared_managed_bytes": 26827998,
+            "prepared_allocation_change_percent": 10.051165509532268,
+            "original_cv_percent": 3.7408803111532243,
+            "prepared_cv_percent": 12.18850402183252
+          }
+        },
+        {
+          "scope": "four",
+          "route": "default",
+          "degree": 20,
+          "clock-forward-v1": {
+            "original_mean_ms": 70.460675,
+            "prepared_mean_ms": 97.18214499999999,
+            "speedup_original_over_prepared": 0.7250372483546231,
+            "time_reduction_percent": -37.92394835842829,
+            "original_managed_bytes": 24247778,
+            "prepared_managed_bytes": 26891166,
+            "prepared_allocation_change_percent": 10.90156797047548,
+            "original_cv_percent": 9.50905804174307,
+            "prepared_cv_percent": 5.8775864601754115
+          },
+          "clock-reverse-v2": {
+            "original_mean_ms": 81.924145,
+            "prepared_mean_ms": 99.03869,
+            "speedup_original_over_prepared": 0.8271933423190472,
+            "time_reduction_percent": -20.89072153270566,
+            "original_managed_bytes": 24437036,
+            "prepared_managed_bytes": 26839912,
+            "prepared_allocation_change_percent": 9.832927364840804,
+            "original_cv_percent": 3.4308570385309194,
+            "prepared_cv_percent": 15.305227377568055
+          }
+        },
+        {
+          "scope": "eight",
+          "route": "explicit4",
+          "degree": 4,
+          "clock-forward-v1": {
+            "original_mean_ms": 209.41287,
+            "prepared_mean_ms": 137.81289,
+            "speedup_original_over_prepared": 1.5195448698594158,
+            "time_reduction_percent": 34.1908212231655,
+            "original_managed_bytes": 88120910,
+            "prepared_managed_bytes": 91291258,
+            "prepared_allocation_change_percent": 3.597724989449147,
+            "original_cv_percent": 8.08456337888285,
+            "prepared_cv_percent": 3.7958253957415535
+          },
+          "clock-reverse-v2": {
+            "original_mean_ms": 167.941815,
+            "prepared_mean_ms": 141.330365,
+            "speedup_original_over_prepared": 1.188292515907675,
+            "time_reduction_percent": 15.845636776046511,
+            "original_managed_bytes": 88258340,
+            "prepared_managed_bytes": 91715794,
+            "prepared_allocation_change_percent": 3.917424687570592,
+            "original_cv_percent": 2.2844643846160126,
+            "prepared_cv_percent": 2.8471885752337758
+          }
+        },
+        {
+          "scope": "eight",
+          "route": "default",
+          "degree": 20,
+          "clock-forward-v1": {
+            "original_mean_ms": 143.192355,
+            "prepared_mean_ms": 147.133845,
+            "speedup_original_over_prepared": 0.9732115340287613,
+            "time_reduction_percent": -2.752584102691813,
+            "original_managed_bytes": 88861014,
+            "prepared_managed_bytes": 91369746,
+            "prepared_allocation_change_percent": 2.8232088371172637,
+            "original_cv_percent": 4.9254924517108405,
+            "prepared_cv_percent": 6.497136205909117
+          },
+          "clock-reverse-v2": {
+            "original_mean_ms": 133.93043,
+            "prepared_mean_ms": 152.95677,
+            "speedup_original_over_prepared": 0.8756096902412361,
+            "time_reduction_percent": -14.206136723371987,
+            "original_managed_bytes": 88243918,
+            "prepared_managed_bytes": 91291432,
+            "prepared_allocation_change_percent": 3.453511662979425,
+            "original_cv_percent": 5.746522625789229,
+            "prepared_cv_percent": 5.841593228886185
+          }
+        },
+        {
+          "scope": "uncovered8",
+          "route": "explicit4",
+          "degree": 4,
+          "clock-forward-v1": {
+            "original_mean_ms": 17.800605,
+            "prepared_mean_ms": 17.44386,
+            "speedup_original_over_prepared": 1.020451035493291,
+            "time_reduction_percent": 2.004117275789219,
+            "original_managed_bytes": 42410120,
+            "prepared_managed_bytes": 42159776,
+            "prepared_allocation_change_percent": -0.5902930715593335,
+            "original_cv_percent": 4.844793160991327,
+            "prepared_cv_percent": 5.791189480002107
+          },
+          "clock-reverse-v2": {
+            "original_mean_ms": 19.44658,
+            "prepared_mean_ms": 19.220010000000002,
+            "speedup_original_over_prepared": 1.0117882352818754,
+            "time_reduction_percent": 1.165089182776602,
+            "original_managed_bytes": 42410072,
+            "prepared_managed_bytes": 42126456,
+            "prepared_allocation_change_percent": -0.6687468014673459,
+            "original_cv_percent": 10.516297734067232,
+            "prepared_cv_percent": 5.169503801878551
+          }
+        },
+        {
+          "scope": "uncovered8",
+          "route": "default",
+          "degree": 20,
+          "clock-forward-v1": {
+            "original_mean_ms": 19.850345,
+            "prepared_mean_ms": 18.070515,
+            "speedup_original_over_prepared": 1.0984935957829647,
+            "time_reduction_percent": 8.96624214843621,
+            "original_managed_bytes": 42703318,
+            "prepared_managed_bytes": 42103616,
+            "prepared_allocation_change_percent": -1.4043452080234164,
+            "original_cv_percent": 7.923348968952777,
+            "prepared_cv_percent": 4.120340611460888
+          },
+          "clock-reverse-v2": {
+            "original_mean_ms": 17.92975,
+            "prepared_mean_ms": 17.25862,
+            "speedup_original_over_prepared": 1.0388866549005655,
+            "time_reduction_percent": 3.743108520754601,
+            "original_managed_bytes": 42702656,
+            "prepared_managed_bytes": 42113488,
+            "prepared_allocation_change_percent": -1.3796987241261993,
+            "original_cv_percent": 4.668823309947851,
+            "prepared_cv_percent": 5.0901000911058505
+          }
+        }
+      ],
+      "decision": "Do not promote clock-only preparation: covered default20 cases regress; four variants also regress at degree4.",
+      "allocation_scope": "MemoryDiagnoser separate untimed final workload; process-wide managed allocations including Parallel.For workers, excluding native/child-process allocation and retained heap."
+    },
+    "validator_only_exclusion": {
+      "proof": {
+        "path": "artifacts/perf-goal-20261013/native-refinement-validation/runs/clock-timing-v1/timing/clock-forward-v1/initial-validator-failure.json",
+        "sha256": "62c369902aab5adaecdea5f179d9940c354387212e03367d11c862f7e89bf6bc"
+      },
+      "interpretation": "Initial validation falsely requires unique truncated display labels. Corrected full-identity, child-argument and setup-marker checks validate the unchanged original 60 forward samples; no raw workload is discarded or replaced."
+    },
+    "limits": [
+      "Clock-only successful preparation measured; indexed and sparse refinements have correctness controls but no performance claim here.",
+      "Four covered variants regress at degree 4 and default 20; eight covered variants regress at default 20. Eight covered at degree 4 improve with order drift and increased allocation; no promotion threshold is chosen.",
+      "Uncovered eight-variant differences are small; no general speedup inferred.",
+      "All 120 raw samples and 24 actual children remain in pinned validations; large input and child closure maps are referenced there.",
+      "MemoryDiagnoser process-wide managed allocations include Parallel.For workers but exclude native and child-process allocations and retained heap; timing and allocation are separate observations.",
+      "Windows synthetic crossover only; no whole-CLI, LSP, current full-suite, mutation-gate or Linux CI gain."
+    ]
+  },
+  "bound_sites_empty_lets_2026_10_15": {
+    "status": "AllocationImprovementRetained_MainValidationPassed",
+    "mechanism": "Share an immutable Ordinal empty BoundSite.Lets dictionary; leave nonempty copies unchanged.",
+    "controls": {
+      "proof": {
+        "path": "artifacts/perf-goal-20261013/bound-sites-empty-retained-next/artifacts/bound-sites-empty-validation/root-controls-audit.json",
+        "sha256": "7dc0ab10253f4ae0a59adc539fc7e14d278ec9f469b700c5b95ea6595baba0f6"
+      },
+      "summary": {
+        "path": "artifacts/perf-goal-20261013/bound-sites-empty-retained-next/artifacts/bound-sites-empty-validation/runs/empty-retained-controls-v6-controls.json",
+        "sha256": "97f4f5fca08413ef9ff21beaaf20cc00547a1bea57bfdd3eb0b7bac67ad1f5a0"
+      },
+      "runtime_rows": 54,
+      "rows_per_stage": 9,
+      "stage_order": [
+        "baseline",
+        "candidate",
+        "unfiltered_poison",
+        "nonempty_poison",
+        "mutable_poison",
+        "restored_candidate"
+      ],
+      "expected_failures": [
+        2,
+        0,
+        2,
+        4,
+        2,
+        0
+      ],
+      "exact_identity_parity": true,
+      "lifecycle_checks_passed": 6,
+      "preserved_excluded_attempts": [
+        "v4 validator failure",
+        "v5 validator failure"
+      ]
+    },
+    "timing": {
+      "proof": {
+        "path": "artifacts/perf-goal-20261013/bound-sites-empty-retained-next/artifacts/bound-sites-empty-validation/root-timing-audit.json",
+        "sha256": "8e10e53cd8440f733859087adec251207b923d06321f84c9fa431485a7b08395"
+      },
+      "summary": {
+        "path": "artifacts/perf-goal-20261013/bound-sites-empty-retained-next/artifacts/bound-sites-empty-validation/runs/empty-retained-abba-v6-abba.json",
+        "sha256": "5750bf843c8ee62bd7d1c94ec1f6b7ed0505349b8308a0c1f6342b37da586139"
+      },
+      "order": [
+        "baseline",
+        "candidate",
+        "candidate",
+        "baseline"
+      ],
+      "raw_samples": 40,
+      "actual_children": 8,
+      "preserved_child_files_checked": 608,
+      "comparisons": [
+        {
+          "case": "Collect_EmptyLets64Sites",
+          "raw_means_ns_abba": [
+            25991.787109375,
+            26025.18798828125,
+            22498.85498046875,
+            24361.21337890625
+          ],
+          "paired_time_reduction_percent": [
+            -0.12850551124359288,
+            7.644768630654775
+          ],
+          "allocated_bytes_abba": [
+            108176,
+            103056,
+            103056,
+            108176
+          ],
+          "allocation_reduction_percent": 4.733027658630384
+        },
+        {
+          "case": "Collect_TypedLets33Sites",
+          "raw_means_ns_abba": [
+            134480.61279296875,
+            133850.5615234375,
+            130213.056640625,
+            128434.81689453125
+          ],
+          "paired_time_reduction_percent": [
+            0.4685071375315708,
+            -1.384546487541627
+          ],
+          "allocated_bytes_abba": [
+            505968,
+            505888,
+            505888,
+            505968
+          ],
+          "allocation_reduction_percent": 0.015811276602473168
+        }
+      ]
+    },
+    "limits": [
+      "Stable managed allocation reduction only; paired latency directions are mixed.",
+      "No repeatable latency, CPU, full-suite, overall compiler or CI gain is established.",
+      "Raw samples, receipts and full source/input/generated-child closure maps remain in the pinned audit and summary files.",
+      "Full main unit and normal benchmark smoke pass; these integration checks establish no new timing result."
+    ],
+    "main_integration": {
+      "proof": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\empty-snapshot-main-validation\\integration-proof.json",
+      "sha256": "ef00a4ddf81ade75106ce59ebb06e58cbb2af6c096ec7bfb2a11a5d4335212a9",
+      "compiler_unit_passed": 10941,
+      "common_rows": 10930,
+      "new_facts": 11,
+      "benchmark_classes": 37,
+      "benchmark_methods": 178
+    }
+  },
+  "bound_sites_empty_metadata_2026_10_15": {
+    "status": "AllocationImprovementRetained_MainValidationPassed",
+    "mechanism": "Share immutable ordinal empty BindingInitializers and UntypedCallbacks in addition to EmptyLets; retain nonempty copies and the existing copy loop.",
+    "baseline_commit": "48f8dda34e7f3f698c10c01391c1b8e7575a785e",
+    "baseline_delta": "Previously measured EmptyLets-only keeper.",
+    "measured_sources": {
+      "owner": {
+        "path": "artifacts/perf-goal-20261013/bound-sites-empty-metadata-next/artifacts/bound-sites-empty-metadata-validation/source-v1/candidate.BoundSites.cs",
+        "sha256": "c1774bd6ea64a6a1f8866505588ef71b9a4d13f3ec45d6c81f1f9dc6e2a5a4bb"
+      },
+      "new_tests": {
+        "path": "artifacts/perf-goal-20261013/bound-sites-empty-metadata-next/artifacts/bound-sites-empty-metadata-validation/source-v1/candidate.BoundSitesEmptyMetadataSnapshotTests.cs",
+        "sha256": "be59105629d2bdc210eed43d2cb63e76ca53bb55451393f6d97cb8574099a04a"
+      }
+    },
+    "controls": {
+      "proof": {
+        "path": "artifacts/perf-goal-20261013/bound-sites-empty-metadata-next/artifacts/bound-sites-empty-metadata-validation/root-controls-audit-v2.json",
+        "sha256": "8216b7588985275df285f40347c825c99d479025fc26a9367d515f5e4b1a13cd"
+      },
+      "summary": {
+        "path": "artifacts/perf-goal-20261013/bound-sites-empty-metadata-next/artifacts/bound-sites-empty-metadata-validation/runs/metadata-controls-v2-controls.json",
+        "sha256": "1c0db6fd2e239bea9f507a9b93834d872337a6a0d2ea59b6176f21f430f86942"
+      },
+      "runtime_rows": 64,
+      "rows_per_stage": [
+        26,
+        6,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        26
+      ],
+      "expected_failures": [
+        0,
+        4,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        0
+      ],
+      "exact_identity_parity": true,
+      "preserved_excluded_attempts": [
+        {
+          "reason": "Invalid uppercase Item initializer binding raises ParseException before the intended assertion; 25 Passed and 1 Failed. Corrected only the initializer fixture/key/node ledger to iTem; ITEM negative lookup and callback fixture remain unchanged. No production algorithm correction.",
+          "trx": {
+            "path": "artifacts/perf-goal-20261013/bound-sites-empty-metadata-next/artifacts/bound-sites-empty-metadata-validation/runs/metadata-controls-v1-1-candidate-full-test/bound-sites-metadata-test-metadata-controls-v1-1-candidate-full.trx",
+            "sha256": "88c5643a16a8f1cfe347e7710d319c57823b99b887f8869db20450ba589a1b17"
+          },
+          "receipt": {
+            "path": "artifacts/perf-goal-20261013/bound-sites-empty-metadata-next/artifacts/bound-sites-empty-metadata-validation/runs/metadata-controls-v1-1-candidate-full-test/bound-sites-metadata-test-metadata-controls-v1-1-candidate-full-measurement.json",
+            "sha256": "e9bd5da94b5114f041c2d0a54db8f92e8c1c54fea595ac68fff72add130edbc2"
+          },
+          "original_freeze": {
+            "path": "artifacts/perf-goal-20261013/bound-sites-empty-metadata-stage/source-freeze-v1.json",
+            "sha256": "0b45817bd463d9b9cd89ba75a7939660142955a800184e14c30eaf2248de8ab0"
+          },
+          "corrected_freeze": {
+            "path": "artifacts/perf-goal-20261013/bound-sites-empty-metadata-stage/v2/source-freeze-v2.json",
+            "sha256": "713d4ad40e3d8d18483e67985fd2db5a888fe06c0a2313ac7ff8ddd28900236f"
+          }
+        }
+      ]
+    },
+    "preparation": {
+      "summary": {
+        "path": "artifacts/perf-goal-20261013/bound-sites-empty-metadata-next/artifacts/bound-sites-empty-metadata-validation/runs/metadata-prep-v2-prepared.json",
+        "sha256": "1e5ebe8f778f674f4adb6debafb0ef8a47143a3a159af37ff6d0330dbcabf980"
+      },
+      "complete_snapshot_sha256": "77684cc06180ff4afea4f42b7876f7f1d9cc04a13b263119bfcedc9e19a50633",
+      "baseline_candidate_snapshots_byte_equal": true,
+      "independent_allocation_invocations": 256
+    },
+    "timing": {
+      "proof": {
+        "path": "artifacts/perf-goal-20261013/bound-sites-empty-metadata-next/artifacts/bound-sites-empty-metadata-validation/root-timing-audit-v2.json",
+        "sha256": "f26edc35335ec087058c9c8fb8653fb7ca5fb444fa384e67e30f443d13099480"
+      },
+      "summary": {
+        "path": "artifacts/perf-goal-20261013/bound-sites-empty-metadata-next/artifacts/bound-sites-empty-metadata-validation/runs/metadata-abba-v2-abba.json",
+        "sha256": "7821db7ef954c6d714cd0a7c56c95954db56ee5389a67852239d8bcd0d5812dc"
+      },
+      "order": [
+        "baseline",
+        "candidate",
+        "candidate",
+        "baseline"
+      ],
+      "invocations": 8192,
+      "warmups": 10,
+      "raw_iterations": 5,
+      "raw_samples": 40,
+      "actual_children": 8,
+      "clean_receipts": 16,
+      "clean_watchdogs": 16,
+      "runtime": "10.0.13",
+      "comparisons": [
+        {
+          "case": "Collect_EmptyLets64Sites",
+          "raw_actual_ns_per_op_abba": [
+            [
+              21302.8564453125,
+              24728.22265625,
+              23565.75927734375,
+              32347.15576171875,
+              31723.64501953125
+            ],
+            [
+              20404.94384765625,
+              19216.97998046875,
+              19855.01708984375,
+              27172.76611328125,
+              28971.8994140625
+            ],
+            [
+              19671.58203125,
+              20416.49169921875,
+              20894.0185546875,
+              25701.318359375,
+              32646.98486328125
+            ],
+            [
+              21727.0751953125,
+              22477.2216796875,
+              26593.6279296875,
+              33382.58056640625,
+              33115.36865234375
+            ]
+          ],
+          "raw_means_ns_abba": [
+            26733.52783203125,
+            23124.3212890625,
+            23866.0791015625,
+            27459.1748046875
+          ],
+          "paired_time_reduction_percent": [
+            13.500674380297518,
+            13.085228265896864
+          ],
+          "pooled_raw_mean_ns_baseline_candidate": [
+            27096.351318359375,
+            23495.2001953125
+          ],
+          "pooled_time_reduction_percent": 13.290169885739866,
+          "pooled_raw_cv_percent_baseline_candidate": [
+            18.52567719208676,
+            20.268936841478823
+          ],
+          "allocated_bytes_abba": [
+            103056,
+            93840,
+            93840,
+            103056
+          ],
+          "allocation_reduction_bytes": 9216,
+          "allocation_reduction_percent": 8.94271075919888
+        },
+        {
+          "case": "Collect_TypedLets33Sites",
+          "raw_actual_ns_per_op_abba": [
+            [
+              173968.115234375,
+              174993.896484375,
+              174733.02001953125,
+              177399.98779296875,
+              175041.943359375
+            ],
+            [
+              175306.787109375,
+              177034.1796875,
+              178530.72509765625,
+              175893.95751953125,
+              184310.3271484375
+            ],
+            [
+              174388.671875,
+              174501.06201171875,
+              185594.34814453125,
+              180663.3544921875,
+              179912.48779296875
+            ],
+            [
+              177024.51171875,
+              177603.60107421875,
+              180490.869140625,
+              181477.60009765625,
+              174294.56787109375
+            ]
+          ],
+          "raw_means_ns_abba": [
+            175227.392578125,
+            178215.1953125,
+            179011.98486328125,
+            178178.22998046875
+          ],
+          "paired_time_reduction_percent": [
+            -1.7051002645279256,
+            -0.4679330818943894
+          ],
+          "pooled_raw_mean_ns_baseline_candidate": [
+            176702.81127929688,
+            178613.59008789062
+          ],
+          "pooled_time_reduction_percent": -1.0813516744640594,
+          "pooled_raw_cv_percent_baseline_candidate": [
+            1.4779860473028272,
+            2.229089927429641
+          ],
+          "allocated_bytes_abba": [
+            505888,
+            503696,
+            503696,
+            505888
+          ],
+          "allocation_reduction_bytes": 2192,
+          "allocation_reduction_percent": 0.43329748877222185
+        }
+      ]
+    },
+    "limits": [
+      "Typed workload pooled timing increases 1.0813516744640594%; paired increases are 1.7051002645279256% and 0.4679330818943894%.",
+      "Empty workload timing favors the candidate in both pairs but raw variation is high.",
+      "No broad latency, CPU, compiler, full-suite, mutation, or Linux CI gain is established.",
+      "All raw values remain included; full reports, closure maps and failed v1 evidence remain preserved.",
+      "Full main unit and normal benchmark smoke pass; these integration checks establish no new timing result."
+    ],
+    "main_integration": {
+      "proof": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\empty-snapshot-main-validation\\integration-proof.json",
+      "sha256": "ef00a4ddf81ade75106ce59ebb06e58cbb2af6c096ec7bfb2a11a5d4335212a9",
+      "compiler_unit_passed": 10941,
+      "common_rows": 10930,
+      "new_facts": 11,
+      "benchmark_classes": 37,
+      "benchmark_methods": 178
+    }
   }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis.Binding;
@@ -113,6 +114,12 @@ internal readonly record struct BoundSite(
 /// </summary>
 internal static class BoundSites
 {
+    private static readonly IReadOnlyDictionary<string, AstNode> EmptyLets =
+        ImmutableDictionary<string, AstNode>.Empty.WithComparers(StringComparer.Ordinal);
+    private static readonly IReadOnlyDictionary<string, AstNode> EmptyBindingInitializers = EmptyLets;
+    private static readonly ISet<string> EmptyUntypedCallbacks =
+        ImmutableHashSet<string>.Empty.WithComparer(StringComparer.Ordinal);
+
     public static IReadOnlyList<BoundSite> BranchResults(
         AstNode expression,
         IReadOnlyDictionary<string, string> scope,
@@ -355,10 +362,15 @@ internal static class BoundSites
                     boundTypes[pair.Key] = bound;
             var siteTypes = new Dictionary<string, TypeRef>(types, StringComparer.Ordinal);
             var siteBinders = new HashSet<string>(inScope, StringComparer.Ordinal);
-            var siteLets = new Dictionary<string, AstNode>(StringComparer.Ordinal);
-            foreach (var pair in lets)
-                if (types.ContainsKey(pair.Key))
-                    siteLets.Add(pair.Key, pair.Value);
+            IReadOnlyDictionary<string, AstNode> siteLets = EmptyLets;
+            if (lets.Count != 0)
+            {
+                var snapshot = new Dictionary<string, AstNode>(StringComparer.Ordinal);
+                foreach (var pair in lets)
+                    if (types.ContainsKey(pair.Key))
+                        snapshot.Add(pair.Key, pair.Value);
+                siteLets = snapshot;
+            }
             sites.Add(new BoundSite(
                 node,
                 new TypedScope(
@@ -368,13 +380,15 @@ internal static class BoundSites
                 boundTypes,
                 guards,
                 siteLets,
-                CopyMap(bindingInitializers),
+                bindingInitializers.Count == 0
+                    ? EmptyBindingInitializers : CopyMap(bindingInitializers),
                 // Placeholder: the walk does not carry the root down. Collect
                 // stamps the real (post-normalization) root on every site
                 // before returning, so no consumer ever observes this.
                 node,
                 siteBinders,
-                new HashSet<string>(untypedCallbacks, StringComparer.Ordinal)));
+                untypedCallbacks.Count == 0
+                    ? EmptyUntypedCallbacks : new HashSet<string>(untypedCallbacks, StringComparer.Ordinal)));
         }
         switch (node)
         {

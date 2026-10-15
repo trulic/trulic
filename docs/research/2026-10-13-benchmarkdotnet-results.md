@@ -337,3 +337,48 @@ All seven cases allocate less in both pairs. The 200-module case improves by 16.
 Thirteen new and 1,084 existing focused rows pass before and after four deliberate faults produce exactly seven intended failures. The Range and Taint controls reach full-pipeline diagnostic assertions; they do not isolate construction reuse. Independent complete catalogs preserve all 10,917 baseline unit rows and add exactly thirteen; all 10,930 candidate rows pass. Both TRX validators reject six malformed controls. The [main integration proof](../../artifacts/perf-goal-20261013/semantic-owner-lazy-validation/root-integration-proof.json) confirms the five source pins, all 10,930 rows, exact identities and outcomes, and unchanged frozen inputs.
 
 The clean E2E ABBA passes all 3,024 original LocalBody invocations with equal typed arguments and raw IDs, using each arm’s own complete payload. Wall times are 49.108 / 49.282 / 49.400 / 52.186 seconds; paired reductions of -0.36% and 5.34% establish no repeatable slice latency gain. The original two-arm attempt remains excluded because an independent audit overlaps its first arm. All accepted jobs exit zero on .NET 10.0.13 and drain. Actual generated child source, projects, dependencies, runtime configuration, and executable closures are preserved; these are on-disk execution evidence, not in-process managed loaded-image observations. The [broader proof](../../artifacts/perf-goal-20261013/semantic-owner-lazy-validation/broader-final-proof.json) retains population checks, negative controls, exclusions, and exact hashes. These one-off results establish no general compiler, full-suite, mutation, or Linux CI gain.
+
+## October 15: native mutation refinement checks
+
+Private refinements cover preparation clocks, caller cancellation and drain, indexed analysis, and sparse hash selection. The [independent control audit](../../artifacts/perf-goal-20261013/native-refinement-validation/root-control-audit.json) validates 312 rows: 305 pass and seven fail at intended RED assertions. Frozen controller compatibility preserves the earlier controls; the clock-only prerequisite passes all 69 rows. Only clock separation is timed here.
+
+| Scenario | Forward original / prepared (ms) | Reverse original / prepared (ms) | Speedup, forward / reverse |
+| --- | ---: | ---: | ---: |
+| 4 covered variants, degree 4 | 77.483 / 90.038 | 77.537 / 128.676 | 0.86× / 0.60× |
+| 4 covered variants, degree 20 | 70.461 / 97.182 | 81.924 / 99.039 | 0.73× / 0.83× |
+| 8 covered variants, degree 4 | 209.413 / 137.813 | 167.942 / 141.330 | 1.52× / 1.19× |
+| 8 covered variants, degree 20 | 143.192 / 147.134 | 133.930 / 152.957 | 0.97× / 0.88× |
+| 8 uncovered variants, degree 4 | 17.801 / 17.444 | 19.447 / 19.220 | 1.02× / 1.01× |
+| 8 uncovered variants, degree 20 | 19.850 / 18.071 | 17.930 / 17.259 | 1.10× / 1.04× |
+
+Do not promote the clock-only candidate. Four covered variants regress at both degree 4 and the observed default degree of 20; eight covered variants also regress at the default. Eight at degree 4 improve by 34.19% and 15.85%, with order drift and 3.60% / 3.92% more managed allocation. Small uncovered differences establish no general gain. The accompanying JSON records exact means, allocations, speedups, and coefficients of variation.
+
+Both orders use twelve warmups and five raw iterations of four invocations. All 24 children exit zero on .NET 10.0.13, all 120 raw samples remain included, and owned jobs drain. The [independent timing audit](../../artifacts/perf-goal-20261013/native-refinement-validation/root-clock-timing-audit.json) validates frozen inputs and actual child closures. A display-label collision rejects the initial validator, not the workload: full names, child arguments, and setup markers subsequently validate the unchanged 60 forward samples. Reports and failed validation evidence remain preserved. These synthetic Windows measurements establish no whole-CLI, LSP, current full-suite, mutation-gate, or Linux CI gain.
+
+## October 15: immutable empty Lets snapshots
+
+The candidate reuses an immutable ordinal dictionary when a selected `BoundSite.Lets` snapshot is empty; nonempty snapshots retain their existing copies. The stable allocation reduction is retained and passes full main validation. Opposite-order timing is mixed, so these measurements establish no repeatable latency, CPU, or full-suite gain.
+
+| Whole `BoundSites.Collect` workload | Baseline bytes/op | Candidate bytes/op | Allocation reduction | Paired time reductions |
+| --- | ---: | ---: | ---: | ---: |
+| 64 identifier sites, no lets | 108,176 | 103,056 | 4.7330% | -0.1285% / 7.6448% |
+| 32 annotated Integer lets, 33 identifier sites | 505,968 | 505,888 | 0.0158% | 0.4685% / -1.3845% |
+
+The [control audit](../../artifacts/perf-goal-20261013/bound-sites-empty-retained-next/artifacts/bound-sites-empty-validation/root-controls-audit.json) confirms 54 rows across six stages with exactly 2 / 0 / 2 / 4 / 2 / 0 failures; all six lifecycle checks pass. Earlier v4/v5 validator failures remain preserved and excluded. The [timing audit](../../artifacts/perf-goal-20261013/bound-sites-empty-retained-next/artifacts/bound-sites-empty-validation/root-timing-audit.json) retains all 40 raw samples, eight actual children, and 608 preserved child files with source, input, runtime, receipt, and cleanup checks. Allocation counts repeat exactly in both pairs; the JSON links the raw evidence. The shared main integration check below covers both empty-snapshot changes.
+
+## October 15: immutable empty bound-site metadata
+
+The candidate also reuses immutable ordinal collections for empty `BindingInitializers` and `UntypedCallbacks`. Nonempty copies retain the existing behavior. The allocation improvement is retained alongside EmptyLets and passes main integration validation.
+
+| Whole `BoundSites.Collect` workload | EmptyLets-only bytes/op | Candidate bytes/op | Allocation reduction | Paired time reductions |
+| --- | ---: | ---: | ---: | ---: |
+| 64 identifier sites, no lets | 103,056 | 93,840 | 8.9427% | 13.5007% / 13.0852% |
+| 32 annotated Integer lets, 33 identifier sites | 505,888 | 503,696 | 0.4333% | -1.7051% / -0.4679% |
+
+The typed workload takes 1.08% longer in the pooled raw observations, with slower means in both pairs. Empty workload timing favors the candidate, but its pooled raw coefficients of variation are 18.53% and 20.27%. These observations support no broad latency or CPU claim. Both allocation counts repeat exactly in both pairs and the independent 256-operation allocation checks.
+
+The [control audit](../../artifacts/perf-goal-20261013/bound-sites-empty-metadata-next/artifacts/bound-sites-empty-metadata-validation/root-controls-audit-v2.json) confirms 64 rows: 26 full candidate facts pass before and after, six new baseline facts fail exactly four times, and six targeted faults each fail the intended fact. Complete snapshot captures match byte for byte. The initial v1 candidate run remains preserved and excluded: an invalid uppercase initializer fixture produces 25 passes and one ParseException. The corrected fixture changes only `Item` to `iTem` in its initializer and exact key/node ledger; its `ITEM` negative lookup and existing callback case remain unchanged.
+
+Four opposite-order arms use 8,192 invocations, ten warmups, and five raw iterations per case. All 40 raw samples remain included in the accompanying JSON. The [timing audit](../../artifacts/perf-goal-20261013/bound-sites-empty-metadata-next/artifacts/bound-sites-empty-metadata-validation/root-timing-audit-v2.json) and [raw summary](../../artifacts/perf-goal-20261013/bound-sites-empty-metadata-next/artifacts/bound-sites-empty-metadata-validation/runs/metadata-abba-v2-abba.json) preserve eight actual .NET 10.0.13 children, exact reports, closures, source/input pins, and clean receipts. All 16 commands exit zero and their owned jobs drain without timeout or cleanup. No full-suite, mutation, or Linux CI speedup is inferred.
+
+The [main integration proof](../../artifacts/perf-goal-20261013/empty-snapshot-main-validation/integration-proof.json) confirms the exact measured sources, all 10,930 existing compiler-unit rows plus eleven new facts, and the normal 37-class/178-method benchmark smoke. Both owned jobs exit zero and drain without cleanup. These are functional checks, not timing comparisons.
