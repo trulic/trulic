@@ -697,16 +697,23 @@ public static class NumericNarrowingAnalyzer
         }
     }
 
-    /// <summary>Whether a type is a list of a trait, or an <c>Option</c> of
-    /// one through any number of layers.</summary>
-    private static bool HoldsAListOfATrait(TypeRef type, Context ctx)
+    /// <summary>Whether a type holds a list of a trait: a list whose element
+    /// is a trait, or an <c>Option</c> or a list of such a type, through any
+    /// number of layers. A layer already peeled declines, so a recursive
+    /// alias (<c>type A: Option&lt;A&gt;</c>, TRULIC2129) ends the walk.</summary>
+    private static bool HoldsAListOfATrait(TypeRef type, Context ctx, HashSet<string>? peeled = null)
     {
+        peeled ??= new(System.StringComparer.Ordinal);
+        if (!peeled.Add(type.Format()))
+            return false;
         if (OptionPayloadOf(type, ctx) is { } payload)
-            return HoldsAListOfATrait(payload, ctx);
-        return ListElementTarget(type, ctx) is { } element
-               && ctx.Analysis is { } analysis
+            return HoldsAListOfATrait(payload, ctx, peeled);
+        if (ListElementTarget(type, ctx) is not { } element)
+            return false;
+        return ctx.Analysis is { } analysis
                && analysis.BindType(element) is { } boundElement
-               && TraitConformance.TraitOf(boundElement, analysis) is not null;
+               && TraitConformance.TraitOf(boundElement, analysis) is not null
+               || HoldsAListOfATrait(element, ctx, peeled);
     }
 
     /// <summary>The rules a value that routes nowhere further is judged by at

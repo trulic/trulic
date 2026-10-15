@@ -301,6 +301,8 @@ public class TraitArgumentConformanceE2ETests
     [InlineData("Option<List<Totalled>>", "Some([t].add(b))")]
     [InlineData("Option<List<Totalled>>", "Some(if (c) { [b] } else { [t] })")]
     [InlineData("Option<Option<List<Totalled>>>", "Some(Some([b]))")]
+    [InlineData("Option<List<List<Totalled>>>", "Some([[b]])")]
+    [InlineData("Option<List<Option<List<Totalled>>>>", "Some([Some([b])])")]
     public void AnUndeclaredResultOrElementOfASomePayload_IsRefused(string slot, string value)
     {
         var errors = Errors($$"""
@@ -325,7 +327,7 @@ public class TraitArgumentConformanceE2ETests
     /// <summary>A <c>Some</c> of a list at an <c>Option</c> of a list of the
     /// trait takes the list from the slot, so a declaring shape fills it
     /// beside a trait-typed value, through every list builder and every
-    /// <c>Option</c> layer.</summary>
+    /// <c>Option</c> and list layer.</summary>
     [Fact]
     public void ASomeOfAMixedListAtAnOptionOfAListOfATrait_FillsTheSlot()
     {
@@ -352,6 +354,11 @@ public class TraitArgumentConformanceE2ETests
               verify "a nested literal" { (Bill.Ex, Bill.Ex) != None }
             {
               return Some(Some([b, t]));
+            }
+            pure Inner(b: Bill, t: Totalled): Option<List<List<Totalled>>>
+              verify "an inner literal" { (Bill.Ex, Bill.Ex) != None }
+            {
+              return Some([[b, t]]);
             }
             pure Repeated(b: Bill): Option<List<Totalled>>
               verify "a repeat" { (Bill.Ex) != None }
@@ -385,6 +392,26 @@ public class TraitArgumentConformanceE2ETests
         Assert.EndsWith(
             "An enum declares no traits, so pass a value of a type that declares `Totalled`.",
             refusal.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A recursive alias over an <c>Option</c> is refused as itself,
+    /// and the walk that peels <c>Option</c> layers for a list of a trait
+    /// ends on it rather than overflowing.</summary>
+    [Fact]
+    public void ARecursiveOptionAlias_EndsThePayloadWalk()
+    {
+        var errors = Errors("""
+            module Test.Recursive
+            type A: Option<A>
+            pure Make(): Option<A>
+              verify "a row" { () == None }
+            {
+              return Some(None);
+            }
+            """);
+
+        Assert.DoesNotContain(errors, error => error.Code == DiagnosticCodes.TraitConformanceNotDeclared);
+        Assert.NotEmpty(errors);
     }
 
     /// <summary>A conformance entry is bound in the module that writes it: a
