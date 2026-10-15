@@ -141,6 +141,23 @@ Four runs use baseline/candidate/candidate/baseline order, two xUnit workers, Re
 
 A separate collectible-loading variant runs all 3,150 cases in its three affected classes. Its four runs preserve exact output, but mean wall time rises 5.66% and CPU rises 6.22%. Peak process RSS falls 14.08%, and sampled tree RSS falls 12.70%. The speed spike rejects this variant despite its memory benefit. The [eight-run summary](../../artifacts/perf-goal-20261013/list-slot-eight-run-summary.json) preserves both experiments and lifecycle evidence. All runs finish within their time limits. CI does not assert these timings.
 
+## Custom runner feasibility
+
+The October 15 private host calls unchanged test methods with fresh instances and typed arguments. All twelve timed processes exit zero and pass their complete populations: 13,626 original body invocations. Failure mapping and four corrupted-ledger controls also pass. The prototype retains xUnit assertions and remains outside production.
+
+| Complete theory | xUnit seconds | Direct serial seconds |
+| --- | ---: | ---: |
+| 756 compilation/execution rows, first pair | 79.223 | 53.772 |
+| Same rows, reverse pair | 53.157 | 48.935 |
+| 1,515 semantic-only rows, first pair | 6.861 | 3.917 |
+| Same rows, reverse pair | 6.896 | 3.969 |
+
+The cheap slice improves 1.74x. The compilation slice has substantial baseline drift; its paired reductions are 32.1% and 7.9%. These are whole-command comparisons, not isolated framework dispatch costs. The [pinned adapter discovers the whole assembly before filtering](https://github.com/xunit/visualstudio.xunit/blob/2.8.2/src/xunit.runner.visualstudio/VsTestRunner.cs#L400-L426), whereas repeated direct runs use a prepared typed ledger. Preparation is excluded. Execution order also differs, and the direct host removes xUnit's invocation context.
+
+Separate two-worker direct runs take 32.997/32.279 seconds for compilation rows and 3.130/3.122 seconds for cheap rows. Compilation CPU increases relative to direct serial execution. This changes scheduling and cannot be attributed to framework removal. Cheap direct execution also increases peak process memory because the private validation parses a large accepted TRX.
+
+The [local evidence](../../artifacts/perf-goal-20261013/direct-alias-validation/summary.json) retains all populations, receipts, typed identities, runtime checks and limitations. A validated process-exit wait removes the old wrapper's two-second timing quantization; it does not improve Trulic. No full-suite, GitHub, native-mutation or Stryker speedup follows from this experiment. These are one-off measurements, not CI timing assertions or a retained framework migration.
+
 ## Further opportunities
 
 1. Extend early filtering checks beyond the measured target and bounded parser span. The parser check preserves two existing directives; broader region coverage remains unmeasured.
