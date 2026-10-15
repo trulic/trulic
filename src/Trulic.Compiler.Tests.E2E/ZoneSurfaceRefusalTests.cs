@@ -765,11 +765,11 @@ public class ZoneSurfaceRefusalTests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         Assert.True(
-            compilation.GetDiagnostics()
+            CompilationCache.Diagnostics(compilation)
                 .All(d => d.Severity != Microsoft.CodeAnalysis.DiagnosticSeverity.Error),
             why + "\n" + string.Join(
                 "\n",
-                compilation.GetDiagnostics()
+                CompilationCache.Diagnostics(compilation)
                     .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
                     .Select(d => d.ToString())));
     }
@@ -897,7 +897,7 @@ public class ZoneSurfaceRefusalTests
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         using var stream = new MemoryStream();
-        var result = compilation.Emit(stream);
+        var result = CompilationCache.Emit(compilation, stream);
         Assert.True(
             result.Success,
             string.Join(

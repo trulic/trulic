@@ -106,7 +106,7 @@ public class CapitalisedComponentPathTests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         using var stream = new MemoryStream();
-        var result = compilation.Emit(stream);
+        var result = CompilationCache.Emit(compilation, stream);
         Assert.True(
             result.Success,
             "Emitted code failed to compile:\n" + string.Join(

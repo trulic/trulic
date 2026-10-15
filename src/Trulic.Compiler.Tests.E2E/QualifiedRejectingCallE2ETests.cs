@@ -1573,7 +1573,7 @@ public class QualifiedRejectingCallE2ETests
     {
         var compilation = Compile(modules, paths, what);
         using var pe = new MemoryStream();
-        var result = compilation.Emit(pe);
+        var result = CompilationCache.Emit(compilation, pe);
         Assert.True(result.Success,
             $"{what}: emit failed:\n" + string.Join(
                 Environment.NewLine, result.Diagnostics

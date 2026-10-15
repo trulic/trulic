@@ -79,7 +79,7 @@ public class EqualityCompositionTests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         using var peStream = new MemoryStream();
-        var emitResult = compilation.Emit(peStream);
+        var emitResult = CompilationCache.Emit(compilation, peStream);
         if (!emitResult.Success)
         {
             throw new InvalidOperationException(

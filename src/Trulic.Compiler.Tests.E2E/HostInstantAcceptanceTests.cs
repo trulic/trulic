@@ -496,7 +496,7 @@ public sealed class HostInstantAcceptanceTests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         using var pe = new MemoryStream();
-        var result = compilation.Emit(pe);
+        var result = CompilationCache.Emit(compilation, pe);
         if (!result.Success)
             throw new InvalidOperationException(
                 "Fixture failed to compile:\n" + string.Join("\n",

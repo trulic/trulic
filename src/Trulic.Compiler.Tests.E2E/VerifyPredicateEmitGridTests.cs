@@ -1005,7 +1005,7 @@ public class VerifyPredicateEmitGridTests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         using var peStream = new MemoryStream();
-        var result = compilation.Emit(peStream);
+        var result = CompilationCache.Emit(compilation, peStream);
         var roslynErrors = result.Diagnostics
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .ToList();

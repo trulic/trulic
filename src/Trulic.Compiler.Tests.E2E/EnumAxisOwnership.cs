@@ -240,7 +240,7 @@ internal static class EnumAxisSurface
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         using var image = new MemoryStream();
-        var emitted = compilation.Emit(image);
+        var emitted = CompilationCache.Emit(compilation, image);
 
         if (!emitted.Success)
         {

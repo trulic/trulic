@@ -882,7 +882,7 @@ public class TimeTypeSetTests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         using var pe = new MemoryStream();
-        var result = compilation.Emit(pe);
+        var result = CompilationCache.Emit(compilation, pe);
         Assert.True(result.Success,
             "Emitted code failed to compile:\n" + string.Join(
                 Environment.NewLine,

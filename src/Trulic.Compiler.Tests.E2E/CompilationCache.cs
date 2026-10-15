@@ -66,6 +66,21 @@ internal static class CompilationCache
         return outcome;
     }
 
+    /// <summary>
+    /// <see cref="Emit(CSharpCompilation)"/> for a call site that reads the image
+    /// from a stream: a successful outcome writes its image into <paramref name="pe"/>.
+    /// </summary>
+    public static Outcome Emit(Compilation compilation, Stream pe)
+    {
+        var outcome = Emit((CSharpCompilation)compilation);
+        if (outcome.Image is { } image) pe.Write(image);
+        return outcome;
+    }
+
+    /// <summary><see cref="Diagnostics(CSharpCompilation)"/> for a site typed as <see cref="Compilation"/>.</summary>
+    public static IReadOnlyList<CachedDiagnostic> Diagnostics(Compilation compilation) =>
+        Diagnostics((CSharpCompilation)compilation);
+
     /// <summary>The compilation's diagnostics without an image.</summary>
     public static IReadOnlyList<CachedDiagnostic> Diagnostics(CSharpCompilation compilation)
     {

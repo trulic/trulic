@@ -779,7 +779,7 @@ public sealed class ListSlotElementGridTests
             emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
             RoslynReferences.Shared,
             new CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
-        return [.. compilation.GetDiagnostics()
+        return [.. CompilationCache.Diagnostics(compilation)
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .Select(d => $"{d.Id}: {d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}")
             .OrderBy(line => line, StringComparer.Ordinal)];

@@ -627,7 +627,7 @@ public sealed class StringSemanticsE2ETests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         using var peStream = new MemoryStream();
-        var emitResult = compilation.Emit(peStream);
+        var emitResult = CompilationCache.Emit(compilation, peStream);
         Assert.True(emitResult.Success,
             "Emitted code failed to compile:\n" + string.Join(
                 Environment.NewLine,

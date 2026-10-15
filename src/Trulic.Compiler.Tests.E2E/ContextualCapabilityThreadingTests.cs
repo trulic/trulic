@@ -639,7 +639,7 @@ public class ContextualCapabilityThreadingTests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         using var pe = new MemoryStream();
-        var result = compilation.Emit(pe);
+        var result = CompilationCache.Emit(compilation, pe);
         var codes = result.Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .Select(d => d.Id)

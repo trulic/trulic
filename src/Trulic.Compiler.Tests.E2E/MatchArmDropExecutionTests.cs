@@ -167,7 +167,7 @@ public class MatchArmDropExecutionTests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         using var peStream = new MemoryStream();
-        var result = compilation.Emit(peStream);
+        var result = CompilationCache.Emit(compilation, peStream);
         Assert.True(result.Success,
             "Emitted code failed to compile:\n" + string.Join(
                 Environment.NewLine,

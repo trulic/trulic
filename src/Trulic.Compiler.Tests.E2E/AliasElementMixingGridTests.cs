@@ -352,7 +352,7 @@ public sealed class AliasElementMixingGridTests
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         using var pe = new MemoryStream();
-        var result = compilation.Emit(pe);
+        var result = CompilationCache.Emit(compilation, pe);
         if (!result.Success)
             return (result.Diagnostics.Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
                 .Select(d => d.Id).Distinct().Order(StringComparer.Ordinal).ToList(), null);

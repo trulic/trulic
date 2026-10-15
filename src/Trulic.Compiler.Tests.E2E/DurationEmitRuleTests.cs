@@ -482,7 +482,7 @@ public class DurationEmitRuleTests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         using var pe = new MemoryStream();
-        var result = compilation.Emit(pe);
+        var result = CompilationCache.Emit(compilation, pe);
         Assert.True(result.Success,
             "emitted C# failed to compile:\n"
             + string.Join("\n", result.Diagnostics

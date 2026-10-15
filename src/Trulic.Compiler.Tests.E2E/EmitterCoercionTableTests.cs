@@ -148,7 +148,7 @@ public class EmitterCoercionTableTests
                 RoslynReferences.Shared,
                 new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
             using var peStream = new MemoryStream();
-            var result = compilation.Emit(peStream);
+            var result = CompilationCache.Emit(compilation, peStream);
             Assert.False(result.Success, $"Row '{row.TargetShape}' was expected to leak {row.ExpectedRoslynId}.");
             Assert.Contains(
                 result.Diagnostics.Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error),

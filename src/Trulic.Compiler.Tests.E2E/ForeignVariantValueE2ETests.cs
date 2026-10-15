@@ -1329,7 +1329,7 @@ public class ForeignVariantValueE2ETests
                 .Select(d => d.Id + ": " + d.GetMessage()));
     }
 
-    private static Microsoft.CodeAnalysis.Emit.EmitResult CompileProject(
+    private static CompilationCache.Outcome CompileProject(
         IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> modules)
     {
         var emitted = CodeGenPipeline.EmitProject(
@@ -1341,7 +1341,7 @@ public class ForeignVariantValueE2ETests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         using var peStream = new MemoryStream();
-        return compilation.Emit(peStream);
+        return CompilationCache.Emit(compilation, peStream);
     }
 
     [Fact]
@@ -1371,7 +1371,7 @@ public class ForeignVariantValueE2ETests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         using var peStream = new MemoryStream();
-        var result = compilation.Emit(peStream);
+        var result = CompilationCache.Emit(compilation, peStream);
         Assert.False(result.Success);
         Assert.Contains(
             result.Diagnostics.Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error),
@@ -1473,7 +1473,7 @@ public class ForeignVariantValueE2ETests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         using var peStream = new MemoryStream();
-        var result = compilation.Emit(peStream);
+        var result = CompilationCache.Emit(compilation, peStream);
         Assert.False(result.Success);
         Assert.Contains(
             result.Diagnostics.Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error),
@@ -1506,7 +1506,7 @@ public class ForeignVariantValueE2ETests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         using var peStream = new MemoryStream();
-        var result = compilation.Emit(peStream);
+        var result = CompilationCache.Emit(compilation, peStream);
         Assert.True(result.Success,
             "Emitted code failed to compile:\n" + string.Join(
                 Environment.NewLine,

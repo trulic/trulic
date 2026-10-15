@@ -108,7 +108,7 @@ public class AliasChainCoercionE2ETests
         // drifts visibly instead of staying "still broken".
         Assert.Equal(
             [],
-            compilation.GetDiagnostics()
+            CompilationCache.Diagnostics(compilation)
                 .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
                 .Select(d => d.Id)
                 .Distinct()

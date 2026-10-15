@@ -763,7 +763,7 @@ public class CallSiteEffectLoweringE2ETests
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
-        var roslyn = compilation.GetDiagnostics()
+        var roslyn = CompilationCache.Diagnostics(compilation)
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .ToList();
         Assert.True(roslyn.Count == 0,
@@ -771,7 +771,7 @@ public class CallSiteEffectLoweringE2ETests
                 Environment.NewLine, roslyn.Select(d => $"  {d.Id} {d.Location}: {d.GetMessage()}")));
 
         using var pe = new MemoryStream();
-        var result = compilation.Emit(pe);
+        var result = CompilationCache.Emit(compilation, pe);
         Assert.True(result.Success, $"{what}: emit failed");
         return Assembly.Load(pe.ToArray());
     }

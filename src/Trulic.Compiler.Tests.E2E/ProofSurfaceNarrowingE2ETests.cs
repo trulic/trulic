@@ -174,7 +174,7 @@ public class ProofSurfaceNarrowingE2ETests
     }
 
     private static List<string> RoslynErrors(CSharpCompilation compilation) =>
-        compilation.GetDiagnostics()
+        CompilationCache.Diagnostics(compilation)
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .Select(d => d.Id)
             .Distinct()

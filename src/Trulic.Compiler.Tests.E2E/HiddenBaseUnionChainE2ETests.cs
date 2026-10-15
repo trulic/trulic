@@ -146,7 +146,7 @@ public class HiddenBaseUnionChainE2ETests
                 .Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-        return compilation.GetDiagnostics()
+        return CompilationCache.Diagnostics(compilation)
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .Select(d => d.Id)
             .Distinct()
@@ -247,7 +247,7 @@ public class HiddenBaseUnionChainE2ETests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         using var peStream = new MemoryStream();
-        var result = compilation.Emit(peStream);
+        var result = CompilationCache.Emit(compilation, peStream);
         Assert.True(result.Success, string.Join(
             Environment.NewLine,
             result.Diagnostics
