@@ -158,6 +158,35 @@ Separate two-worker direct runs take 32.997/32.279 seconds for compilation rows 
 
 The [local evidence](../../artifacts/perf-goal-20261013/direct-alias-validation/summary.json) retains all populations, receipts, typed identities, runtime checks and limitations. A validated process-exit wait removes the old wrapper's two-second timing quantization; it does not improve Trulic. No full-suite, GitHub, native-mutation or Stryker speedup follows from this experiment. These are one-off measurements, not CI timing assertions or a retained framework migration.
 
+## E2E body allocation profile
+
+A private direct host runs the unchanged 756-row local alias theory with fresh instances and the original typed arguments. Control and profile both pass every original identity, raw xUnit ID, argument, and outcome. The frozen E2E image, loaded compiler/Roslyn images, and actual .NET 10.0.13 runtime match. The collector stops and drains the trace while the host remains alive; no events are lost. Both owned process jobs drain after wrapper cleanup.
+
+The single control/profile pair takes 45.252/45.990 command seconds and 50.422/54.625 job CPU seconds. These values check collector perturbation; they establish no speedup. The [local proof](../../artifacts/benchmark-followup-20261014/e2e-direct-body-profile/profile-evidence.json) retains independent population checks, source preservation, complete inputs, and trace/result/receipt hashes. The earlier VSTest trace remains excluded because its stream lacks a complete terminator.
+
+Complete stack prefixes to the existing test body account for 3,564,227,720 sampled allocation bytes. Their disjoint caller contexts are:
+
+| Caller context | Sampled allocation weight, bytes |
+| --- | ---: |
+| Trulic semantic analysis | 1,755,532,520 |
+| Trulic C# emission | 1,006,777,360 |
+| Roslyn emission | 497,838,032 |
+| Roslyn compilation creation | 160,140,920 |
+| Roslyn syntax parsing | 115,421,728 |
+| Trulic parsing | 23,973,048 |
+| Other rooted test work | 4,434,096 |
+| Generated assembly loading | 110,016 |
+
+Another 2,416,670,416 sampled bytes lack a complete body prefix and remain unclassified. Weights estimate allocation traffic, not retained heap or exact stage costs. Within semantic analysis and C# emission, overlapping `ModuleAnalysis` stacks carry 1,493,221,536 and 655,826,472 bytes; their `BoundSites` subgroups carry 663,608,528 and 278,151,872 bytes. These nested weights must not be added. They justify inspecting repeated analysis construction and bound-site snapshots, while preserving immutable owner and scope semantics.
+
+The 199,889 thread-stack events contain 13,153 `Managed` and 186,736 `External` samples. Only 3,658 managed samples have a complete body prefix; 9,435 lack the root and 60 contain an unresolved prefix. The corresponding external counts are 16,377/170,223/136. The runtime derives these labels from cooperative/preemptive GC mode; external samples can include native work and waits. They are not OS CPU measurements. Assembly-loading and wait-stack counts therefore cannot rank active CPU cost. [Runtime sample classification](https://github.com/dotnet/runtime/blob/v10.0.0/src/coreclr/vm/eventing/eventpipe/ep-rt-coreclr.cpp#L101-L118).
+
+Inlining and worker tasks can remove the synchronous body root. Missing roots do not identify setup or framework overhead. The compact summary cannot rank rootless managed stacks; the complete decoded stacks remain available. This direct-host profile does not measure VSTest discovery or invocation overhead.
+
+The whole captured host reports 335/134/16 GC starts at depths 0/1/2. Generic runtime suspension pairing has 22 nested starts and 22 unmatched ends. Its 3,170.887 ms sum is not a reliable GC pause total or GC CPU cost: the decoder does not separate suspension reasons, and the profiler itself suspends the runtime for sampling. Setup, private validation, post-run waiting, and rundown also remain in scope. [Runtime sampling suspension](https://github.com/dotnet/runtime/blob/v10.0.0/src/coreclr/vm/eventing/eventpipe/ep-rt-coreclr.cpp#L135-L145).
+
+These are one-off diagnostic samples, not CI timing assertions or a retained optimization.
+
 ## Further opportunities
 
 1. Extend early filtering checks beyond the measured target and bounded parser span. The parser check preserves two existing directives; broader region coverage remains unmeasured.

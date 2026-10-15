@@ -1428,5 +1428,268 @@
     "timing_wrapper": "artifacts/perf-goal-20261013/root-validation/measure-e2e-arm-eventwait.py",
     "timing_wrapper_controls": "artifacts/perf-goal-20261013/root-validation/eventwait-controls-v1/summary.json",
     "timing_wrapper_note": "Wake on root exit removes two-second polling quantization; RSS remains sampled every two seconds. This is measurement accuracy, not a product speedup."
+  },
+  "e2e_direct_body_allocation_profile_20261015": {
+    "status": "Exact756BodyProfileDecoded_UnknownStacksVisible_GcIntervalsIncomplete",
+    "scope": "Unchanged LocalBody756 bodies in a copied private serial direct host; not VSTest/framework overhead.",
+    "one_off_diagnostic_not_ci_timing_assertion": true,
+    "proof": {
+      "path": "artifacts/benchmark-followup-20261014/e2e-direct-body-profile/profile-evidence.json",
+      "sha256": "201a7a88ac14a671b551b228fde5386f72cba45baf4f1897d060c2e94dc412bb"
+    },
+    "compact_summary": {
+      "path": "artifacts/benchmark-followup-20261014/e2e-direct-body-profile/decoded-compact-initial-1.json",
+      "sha256": "17f7b49af66fd190291a37d7ba6cdc3a9901eb0cc13d732dee648ace4a5dbbb8"
+    },
+    "identity_and_runtime": {
+      "exact_original_cases_each_arm": 756,
+      "comparison": "All original ordinal/accepted identity/raw xUnit ID/name/typed arguments and Passed outcomes match the frozen independent ledger.",
+      "typed_original_xunit_ledger": {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\direct-alias-validation\\runs\\direct-host-v4-prepare\\result.json",
+        "sha256": "8deba35d724e2c28f5091220b88d79647f3cc14ec4a475f42502a3094b8892d8"
+      },
+      "source_preservation": {
+        "path": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\e2e-direct-body-profile\\host-source-preservation.json",
+        "sha256": "6655c2e6dce025c2e6c3d34882996c0e4a7e5b416d725f32de0fced5393cdae6"
+      },
+      "complete_manifest": {
+        "path": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\e2e-direct-body-profile\\complete-inputs.json",
+        "sha256": "2f1cd78f35821f3e7082b41e48d896e5b5b90615700fba9d694db5f4f122d7ef"
+      },
+      "frozen_files": 4348,
+      "runtime": "10.0.13",
+      "test_image_sha256": "71612E9C97FC2C52B75DB60E65179C1B1BB1F9C899D9612868422240E3EFC359",
+      "loaded_coreclr": {
+        "Path": "C:\\Program Files\\dotnet\\shared\\Microsoft.NETCore.App\\10.0.13\\coreclr.dll",
+        "Sha256": "18EED8C40D05FC455BE95D12CC77EACF379265063B15CA84BD7A11CF29078A22"
+      }
+    },
+    "build_receipts": {
+      "host": {
+        "path": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\e2e-direct-body-profile\\runs\\e2e-direct-body-profile-build-host-initial-1-measurement.json",
+        "sha256": "e8ab2700e0aa79f66548f2e904c6a31d6d9026b77a49a160a45ca710ef7b4190"
+      },
+      "collector": {
+        "path": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\e2e-direct-body-profile\\runs\\e2e-direct-body-profile-build-collector-initial-1-measurement.json",
+        "sha256": "eadb566f7388ae2d7d9582391c5501811cf706a942bd7ad3c64d275696e9063a"
+      },
+      "decoder": {
+        "path": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\e2e-direct-body-profile\\runs\\e2e-direct-body-profile-build-decoder-initial-1-measurement.json",
+        "sha256": "f01e86694146f12f4ac261f7ada0857bb600b6fdf69b9243219f2a9368da3986"
+      }
+    },
+    "control": {
+      "receipt": {
+        "path": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\e2e-direct-body-profile\\runs\\e2e-direct-body-profile-control-initial-1-measurement.json",
+        "sha256": "c861168107cfceca5ef7a01e1c7efa36797d22ea69a7240b7e2683a52ebb4c93"
+      },
+      "raw_log": {
+        "path": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\e2e-direct-body-profile\\runs\\e2e-direct-body-profile-control-initial-1.log",
+        "sha256": "5f630317ca9e2c29706aeb0eac75394654bc4e83f0b5e051fc8e3d05bfa538d7"
+      },
+      "result": {
+        "path": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\e2e-direct-body-profile\\runs\\e2e-direct-body-profile-control-initial-1-capture\\result.json",
+        "sha256": "890944daf60c90d967d7b79f8967c21c174cf57d674d86d9697c07fdd0e8a52e"
+      },
+      "wall_seconds": 45.25213150000491,
+      "job_cpu_seconds": 50.421875,
+      "collector_cpu_seconds": 0.078125,
+      "body_sweep_ms": 44507.9017,
+      "observed_processes": 3,
+      "job_total_processes": 3,
+      "owned_before_wrapper_cleanup": 1,
+      "owned_after_wrapper_cleanup": 0,
+      "startup_coreclr": {
+        "Path": "C:\\Program Files\\dotnet\\shared\\Microsoft.NETCore.App\\10.0.13\\coreclr.dll",
+        "Sha256": "18EED8C40D05FC455BE95D12CC77EACF379265063B15CA84BD7A11CF29078A22"
+      },
+      "host_image": {
+        "Path": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\e2e-direct-body-profile\\host\\bin\\Release\\net10.0\\DirectAliasProfileHost.dll",
+        "Sha256": "84CFA9BE3897F25F189138F37FB8170CC5AC4EAF7ABBF3B9C966F26AC5989722"
+      },
+      "test_image": {
+        "Path": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\e2e-direct-body-profile\\host\\bin\\Release\\net10.0\\Trulic.Compiler.Tests.E2E.dll",
+        "Sha256": "71612E9C97FC2C52B75DB60E65179C1B1BB1F9C899D9612868422240E3EFC359"
+      },
+      "ready_loaded_static_count": 12,
+      "done_loaded_static_count": 43,
+      "server_gc": false,
+      "synchronization_context_at_handshakes": null,
+      "completion": {
+        "Profile": false,
+        "HostProcessId": 20416,
+        "HostExitCode": 0,
+        "Rows": 756,
+        "Result": {
+          "Path": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\e2e-direct-body-profile\\runs\\e2e-direct-body-profile-control-initial-1-capture\\result.json",
+          "Sha256": "890944DAF60C90D967D7B79F8967C21C174CF57D674D86D9697C07FDD0E8A52E"
+        },
+        "StreamDrained": false,
+        "ExplicitRundownStopSucceeded": false,
+        "HostExitedAfterRundown": false,
+        "ShutdownRundownLimitation": false,
+        "CollectorCpuSeconds": 0.078125
+      }
+    },
+    "profile": {
+      "receipt": {
+        "path": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\e2e-direct-body-profile\\runs\\e2e-direct-body-profile-profile-initial-1-measurement.json",
+        "sha256": "f069effe898f91aff95792f25ddd3f3c905a25bc1a5316cd73d17e0ac9aae4ed"
+      },
+      "raw_log": {
+        "path": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\e2e-direct-body-profile\\runs\\e2e-direct-body-profile-profile-initial-1.log",
+        "sha256": "e24d4a7b56b56c58a90995fafdfe92d8b9cdee39143347adc5c1be4647b0afe1"
+      },
+      "result": {
+        "path": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\e2e-direct-body-profile\\runs\\e2e-direct-body-profile-profile-initial-1-capture\\result.json",
+        "sha256": "8196d25eeed3f1460ea8dee28e81bb5a6e8bacd26c3211841ee7bfc91a4fadc6"
+      },
+      "wall_seconds": 45.989534200009075,
+      "job_cpu_seconds": 54.625,
+      "collector_cpu_seconds": 0.640625,
+      "body_sweep_ms": 44887.0479,
+      "observed_processes": 3,
+      "job_total_processes": 3,
+      "owned_before_wrapper_cleanup": 1,
+      "owned_after_wrapper_cleanup": 0,
+      "startup_coreclr": {
+        "Path": "C:\\Program Files\\dotnet\\shared\\Microsoft.NETCore.App\\10.0.13\\coreclr.dll",
+        "Sha256": "18EED8C40D05FC455BE95D12CC77EACF379265063B15CA84BD7A11CF29078A22"
+      },
+      "host_image": {
+        "Path": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\e2e-direct-body-profile\\host\\bin\\Release\\net10.0\\DirectAliasProfileHost.dll",
+        "Sha256": "84CFA9BE3897F25F189138F37FB8170CC5AC4EAF7ABBF3B9C966F26AC5989722"
+      },
+      "test_image": {
+        "Path": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\e2e-direct-body-profile\\host\\bin\\Release\\net10.0\\Trulic.Compiler.Tests.E2E.dll",
+        "Sha256": "71612E9C97FC2C52B75DB60E65179C1B1BB1F9C899D9612868422240E3EFC359"
+      },
+      "ready_loaded_static_count": 12,
+      "done_loaded_static_count": 43,
+      "server_gc": false,
+      "synchronization_context_at_handshakes": null,
+      "completion": {
+        "Profile": true,
+        "HostProcessId": 46972,
+        "HostExitCode": 0,
+        "Rows": 756,
+        "Result": {
+          "Path": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\e2e-direct-body-profile\\runs\\e2e-direct-body-profile-profile-initial-1-capture\\result.json",
+          "Sha256": "8196D25EEED3F1460EA8DEE28E81BB5A6E8BACD26C3211841EE7BFC91A4FADC6"
+        },
+        "StreamDrained": true,
+        "ExplicitRundownStopSucceeded": true,
+        "HostExitedAfterRundown": true,
+        "ShutdownRundownLimitation": false,
+        "CollectorCpuSeconds": 0.640625
+      }
+    },
+    "decoder_receipt": {
+      "path": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\e2e-direct-body-profile\\runs\\e2e-direct-body-profile-decode-initial-1-measurement.json",
+      "sha256": "7d7912eba07a0194de28a96034e95c35315ec415070e2df8d0d2137266d4398a"
+    },
+    "raw_trace": {
+      "path": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\e2e-direct-body-profile\\runs\\e2e-direct-body-profile-profile-initial-1-capture\\body.nettrace",
+      "sha256": "F4FE06C0323988615888ED887105936BCD624BDEEF465C4165613AB2C6C85D46"
+    },
+    "decoded_report": {
+      "path": "C:\\Dev\\trulic\\artifacts\\benchmark-followup-20261014\\e2e-direct-body-profile\\decoded-initial-1.json",
+      "sha256": "fdcdda422b249e7338908b2d72edf49f850cb6e3c4c55e9b3baa2b92eec5c01f",
+      "bytes": 247260461
+    },
+    "events_lost": 0,
+    "sampled_allocation_weight_bytes_total": 5980898136,
+    "sampled_allocation_weight_bytes_complete_body_prefix": 3564227720,
+    "sampled_allocation_weight_bytes_unclassified": 2416670416,
+    "allocation_states": {
+      "BodyRootComplete": {
+        "Bytes": 3564227720,
+        "Samples": 33136
+      },
+      "MissingStack": {
+        "Bytes": 5810920,
+        "Samples": 30
+      },
+      "MissingBodyRoot": {
+        "Bytes": 2409020968,
+        "Samples": 22302
+      },
+      "UnresolvedBeforeBodyRoot": {
+        "Bytes": 1838528,
+        "Samples": 13
+      }
+    },
+    "disjoint_allocation_caller_buckets": {
+      "RoslynEmitCaller": 497838032,
+      "TrulicCSharpEmitterCaller": 1006777360,
+      "RoslynCompilationCreateCaller": 160140920,
+      "TrulicParserCaller": 23973048,
+      "TrulicSemanticAnalyzerCaller": 1755532520,
+      "RoslynSyntaxParseCaller": 115421728,
+      "OtherPositivelyRootedTestWork": 4434096,
+      "EmittedAssemblyLoadCaller": 110016
+    },
+    "overlapping_secondary_allocation_buckets": {
+      "TrulicSemanticAnalyzerCaller/ModuleAnalysis": 1493221536,
+      "TrulicSemanticAnalyzerCaller/BoundSites": 663608528,
+      "TrulicCSharpEmitterCaller/ModuleAnalysis": 655826472,
+      "TrulicCSharpEmitterCaller/BoundSites": 278151872,
+      "TrulicSemanticAnalyzerCaller/UfcsRewriter": 83582344,
+      "TrulicCSharpEmitterCaller/ExpressionTypes": 157125104,
+      "TrulicCSharpEmitterCaller/UfcsRewriter": 120929456,
+      "TrulicSemanticAnalyzerCaller/BuildTypeScopes": 30160072,
+      "TrulicCSharpEmitterCaller/BuildTypeScopes": 16293064,
+      "TrulicSemanticAnalyzerCaller/VariantDomains": 41981176,
+      "TrulicCSharpEmitterCaller/VariantDomains": 28873144,
+      "TrulicSemanticAnalyzerCaller/ExpressionTypes": 64876992
+    },
+    "thread_stack_event_denominators": {
+      "all": 199889,
+      "Managed": 13153,
+      "External": 186736,
+      "states_by_type": {
+        "MissingBodyRoot": {
+          "External": 170223,
+          "Managed": 9435
+        },
+        "BodyRootComplete": {
+          "External": 16377,
+          "Managed": 3658
+        },
+        "UnresolvedBeforeBodyRoot": {
+          "External": 136,
+          "Managed": 60
+        }
+      },
+      "managed_complete_body_prefix": 3658,
+      "managed_unclassified": 9495,
+      "interpretation": "Cooperative/preemptive GC mode labels, not OS CPU state. External includes native work and waits; counts are not CPU milliseconds.",
+      "source": "https://github.com/dotnet/runtime/blob/v10.0.0/src/coreclr/vm/eventing/eventpipe/ep-rt-coreclr.cpp#L101-L118"
+    },
+    "gc": {
+      "whole_captured_host_start_counts": {
+        "Generation0": 335,
+        "Generation1": 134,
+        "Generation2": 16
+      },
+      "pause_intervals_complete": false,
+      "nested_starts": 22,
+      "unmatched_ends": 22,
+      "generic_suspension_pair_sum_ms_not_gc_pause_or_cpu": 3170.8870999999126,
+      "interpretation": "Decoder pairs every runtime suspension without reason/CLR-instance matching and overwrites nested starts. SampleProfiler itself uses SUSPEND_OTHER; this sum cannot establish total GC pause or GC work.",
+      "source": "https://github.com/dotnet/runtime/blob/v10.0.0/src/coreclr/vm/eventing/eventpipe/ep-rt-coreclr.cpp#L135-L145"
+    },
+    "limitations": [
+      "Single control/profile pair checks perturbation only; no speedup or active CPU percentage claim.",
+      "Caller buckets are disjoint context classifications on complete body prefixes only; inlining can hide inner stages.",
+      "Secondary ModuleAnalysis/BoundSites/VariantDomains/etc. weights overlap; never add them.",
+      "Sampling weights estimate allocation traffic, not exact allocations or retained heap.",
+      "Missing body roots can include inlined work and Roslyn worker tasks, not just framework/setup; all remain unclassified.",
+      "Rootless managed stack owner ranking is unavailable in the compact summary; no large-report reread during another timing lease.",
+      "Whole-host GC starts and runtime suspensions include setup, private validation, post-run waiting, profiler suspensions and rundown.",
+      "Not a VSTest/framework-overhead profile; original truncated VSTest trace remains excluded.",
+      "Both hosts exit; each wrapper terminates one remaining owned auxiliary process, leaving zero owned processes.",
+      "Large trace/report/SDK hashes reuse frozen decoder and immutable-input receipts; compact evidence is independently checked without bulk rehash."
+    ]
   }
 }
