@@ -245,6 +245,7 @@ public static class ScalarSlotFit
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["Boolean"] = "a",
+            ["Byte"] = "a",
             ["Bytes"] = "a",
             ["CalendarDuration"] = "a",
             ["Date"] = "a",

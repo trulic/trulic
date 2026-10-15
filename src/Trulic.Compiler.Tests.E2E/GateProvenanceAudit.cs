@@ -629,7 +629,7 @@ internal static class GateProvenanceAudit
             ["IntegerRangeE2ETests"] = new(
                 NoClaim, "",
                 "selected representable integer boundaries and a large Decimal comparison "
-                + "compile and execute; exact negative-minimum literal emission remains #676"),
+                + "compile and execute; exact negative-minimum literals are ValueSlotTypingE2ETests' cells"),
             ["IntrinsicReceiverGridTests"] = new(
                 Derived, "TheGrid_CoversEveryJudgedReceiverKind",
                 "both axes come from their owners — the member axis is IntrinsicMemberCalls.All "
@@ -1238,6 +1238,14 @@ internal static class GateProvenanceAudit
                 "the corpus modules are read from their directories, so the claim that no "
                 + "shipped match needs a guard to close it covers whatever is committed",
                 Owner.Filling("examples/ and stdlib/")),
+            ["ValueSlotTypingE2ETests"] = new(
+                Derived, "EveryValuePosition_IsTypedByItsSlotOwnerOrDeclined",
+                "the positions are every node-carrying property the AST declares, read by "
+                + "reflection, and the typed ones are read from the IL of CheckValue's and "
+                + "EmitCoerced's callers; a position neither owner types is declined by name with "
+                + "a reason, and a decline an owner now types, or that the AST no longer declares, "
+                + "fails. The per-fix cells sample positions by hand and claim no set",
+                Owner.Resolving("Trulic.Compiler.Analysis.NumericNarrowingAnalyzer", "CheckValue")),
             ["TableCellTypingGridTests"] = new(
                 StatedUnowned, "TheClassVerdict_IsTheSameInBothConstructs_AndAgreesWithRoslyn",
                 "the RANGE half is derived from two owners — the names from "

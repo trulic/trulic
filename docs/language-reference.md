@@ -926,7 +926,10 @@ are `TRULIC2115`; declare the slot `Integer`. Arithmetic is judged where every
 operand is a number: an integer literal takes the other operand's type, and the
 result is the wider operand. A `fold` accumulates at its seed's type, and an
 integer-literal seed takes the slot the fold fills, as the literal would. With
-no slot it is an `Integer`, or a `Decimal` when the callback gives one. So
+no slot it is an `Integer`, or a `Decimal` when the callback gives one. A
+decision-table row's result fills the table's slot as a `match` arm's body
+does, so `(Ready(b)) => b` with `b: Int64` at an `Int32` return is
+`TRULIC2115` in both spellings. So
 `xs.fold(0, acc => x => acc + x)` over a `List<Int32>` fits an `Int32` slot, and
 over a `List<Integer>` it is `TRULIC2115` there. `DateTime` does not fit an
 `Instant` slot, and that one is the reason this rule is a soundness floor rather
@@ -936,6 +939,37 @@ Carry an `Instant` and project it down with `.in(zone)` where a civil label is
 wanted. Going the other way is written out: `.at(zone)` above, or one of its two
 total alternatives. The conversion is never implicit, because the zone is the
 part the value does not carry and the machine must not supply it.
+
+**A whole-number constant is judged by its value (`TRULIC2142`).** A constant
+takes the type of the slot it fills, so its value must fit that width: `256` at
+a `Byte`, `2147483647 + 1` at an `Int32`, and `Some(300)` at an `Option<Byte>`
+are refused, and the refusal names the width that holds the value. A plain
+integer literal at an `Int32`, `Int64` or `Integer` slot, `2147483648` at an
+`Int32`, is `TRULIC2054` instead, which names the slot's range; the literal
+draws one refusal, not both. Constant
+arithmetic (`+`, `-`, `*` and negation over whole numbers) is folded exactly
+and judged as one value, and the emitter spells that value at the slot's width,
+so `2147483647 + 1` at an `Integer` return gives 2147483648 where the host
+folded it at 32 bits before, and `(9223372036854775807 + 1) - 1` gives
+9223372036854775807 where the host overflowed on the way. The value of a `let` that states no type is an `Integer`,
+so constant arithmetic past 32 bits binds as one, and a constant past that
+width needs the annotation that holds it, `Decimal`. An alias over a width is
+judged at that width: `2147483647 + 1` at a `Count` declared `Int32` is refused,
+and the refusal names both; so is `Some(300)` at an alias over an `Option<Byte>`.
+A `Decimal` slot holds every whole number up to its own range. A list the
+binder types fills only a `List` slot of the same element: a `List<Integer>` at a
+`List<Int32>` slot, or the reverse, is `TRULIC2115`, because a list converts
+none of its elements; a list literal, a `List.Repeat`, a constant `map`
+callback and a `fold` seed take the slot's element instead. A scalar fills no
+`List` slot and a list literal fills no scalar slot, so `xs.map(x => true)` at a
+`List<List<Integer>>` and `xs.map(x => [1])` at a `List<Integer>` are
+`TRULIC2115`; a `map` callback at a list element takes that element as its
+slot, so `xs.map(x => [1])` at a `List<List<Integer>>` runs. A callback whose
+every result takes its type from the slot (a constant, a `Some`, a `None`, a
+list literal), or whose element is an `Option`, lands at the element the same
+way: `xs.map(x => None)` at a `List<Option<Integer>>` runs, and
+`xs.map(x => Some(300))` at a `List<Option<Byte>>` is `TRULIC2142`. An alias
+over a `List` or an `Option` takes the same rules as the list or `Option` it is.
 
 **An `Option` slot judges its payload one layer down (#1147).** An `Option` of
 a number fills an `Option` slot of another number at each position above. The
@@ -3058,6 +3092,9 @@ target. For example, `[1, q]` where `q: Quantity` accepts `List<Quantity>` or
 `List<Integer>`; that target selects alias validation or base unwrapping.
 `TRULIC2121` names those exact choices only when all elements fit them. Unknown
 elements remain untyped, and nested containers do not widen recursively.
+The empty literal `[]` takes its element type from the slot it fills; where
+no slot types it (§3.9.8), the typed empty list `List<T> { }` spells the
+element, as `Map<K, V> { }` does for a map.
 
 ```trulic ignore
 let orders: List<Order> = [Order.Draft, Order.Confirmed]
@@ -3144,7 +3181,14 @@ not by method-style factories:
   `if (c) { xs } else { [] }` at a `List<Integer>` return compiles.
   When neither operand of `==` gives a type, §3.7.5 gives the rule.
   So `[None]` is a `List<Option<Integer>>` in such a slot, and
-  `List.Repeat(0, 4)` is a `List<Integer>`.
+  `List.Repeat(0, 4)` is a `List<Integer>`. The seed of a `fold` fills the
+  slot the fold fills, so `xs.fold([], acc => x => acc.add(x))` at a
+  `List<Integer>` return seeds a `List<Integer>`. The empty literal `[]` in a
+  position no slot types — the value of a `let` that states no type, or the
+  seed of a `fold` whose result nothing declares — is `TRULIC2121` in code
+  the host compiles; write the typed empty list `List<T> { }` there, as
+  `List<Integer> { }`. A `proof` or `conjecture` row never reaches the host,
+  so the same `[]` in one is not refused.
 - `Result<T, E>` — bodied functions never construct `Result` directly; a `rejects`
   clause and a plain success return produce it (an explicit `Result<...>` return is
   extern-only, `TRULIC2044`). Only an `extern`'s host implementation builds the

@@ -1580,7 +1580,11 @@ public static class DiagnosticCodes
     /// argument type is <see cref="IntrinsicArgumentType"/>.</summary>
     public const string IntrinsicCallTypeMismatch = "TRULIC2120";
 
-    /// <summary>An untargeted list literal has known elements with incompatible owned types.</summary>
+    /// <summary>An untargeted list literal has no element type: its known
+    /// elements have incompatible owned types, or it is empty in a position
+    /// nothing types — the value of an unannotated <c>let</c>, the seed of a
+    /// <c>fold</c> no declared type reaches (#784). The remedy for the empty
+    /// literal is the typed spelling <c>List&lt;T&gt; { }</c>.</summary>
     public const string ListLiteralNeedsElementType = "TRULIC2121";
 
     /// <summary>
@@ -1784,6 +1788,14 @@ public static class DiagnosticCodes
     /// its wrapper.
     /// </summary>
     public const string EffectfulCallInCheckClause = "TRULIC2141";
+
+    /// <summary>
+    /// A whole-number constant, folded exactly, whose value the width of the
+    /// slot it fills cannot hold (#1035), except a plain integer literal at an
+    /// <c>Int32</c>, <c>Int64</c> or <c>Integer</c> slot, which is TRULIC2054's.
+    /// The refusal names the width that holds the value.
+    /// </summary>
+    public const string WholeNumberConstantOutsideSlotRange = "TRULIC2142";
 
     /// <summary>
     /// A <c>Some(&lt;constant&gt;)</c> compared with an <c>Option</c> whose

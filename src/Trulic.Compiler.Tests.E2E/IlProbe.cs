@@ -15,7 +15,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// mechanics are shared here so a new gate inherits them instead of carrying a
 /// fourth copy of the opcode table.
 /// </summary>
-internal static class IlProbe
+internal static partial class IlProbe
 {
     /// <summary>
     /// The <c>MoveNext</c> of an iterator's compiler-generated state machine —
@@ -83,12 +83,30 @@ internal static class IlProbe
     /// </summary>
     public static HashSet<string> DispatchedAstTypeNamesFrom(MethodBase entry, Type owner)
     {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var method in ReachableMethods([entry], [owner]))
+            foreach (var type in DispatchedAstTypesOf(method))
+                names.Add(type.Name);
+        return names;
+    }
+
+    /// <summary>
+    /// The methods reachable from <paramref name="entries"/> along the call,
+    /// construction and delegate-creation edges that stay inside
+    /// <paramref name="owners"/>, under the reachability rules
+    /// <see cref="DispatchedAstTypeNamesFrom"/> states.
+    /// </summary>
+    public static IReadOnlyList<MethodBase> ReachableMethods(
+        IEnumerable<MethodBase> entries, IEnumerable<Type> owners)
+    {
         var inOwner = new Dictionary<int, MethodBase>();
-        foreach (var method in DeclaredMethodsDeep(owner))
-            inOwner[method.MetadataToken] = method;
+        foreach (var owner in owners)
+            foreach (var method in DeclaredMethodsDeep(owner))
+                inOwner[method.MetadataToken] = method;
 
         var seen = new HashSet<int>();
         var frontier = new Queue<MethodBase>();
+        var reached = new List<MethodBase>();
 
         void Reach(MethodBase method)
         {
@@ -103,17 +121,15 @@ internal static class IlProbe
                 if (seen.Add(moved.MetadataToken)) frontier.Enqueue(moved);
         }
 
-        Reach(entry);
-        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in entries) Reach(entry);
         while (frontier.Count > 0)
         {
             var current = frontier.Dequeue();
-            foreach (var type in DispatchedAstTypesOf(current))
-                names.Add(type.Name);
+            reached.Add(current);
             foreach (var callee in Callees(current))
                 if (inOwner.TryGetValue(callee.MetadataToken, out var target)) Reach(target);
         }
-        return names;
+        return reached;
     }
 
     /// <summary>

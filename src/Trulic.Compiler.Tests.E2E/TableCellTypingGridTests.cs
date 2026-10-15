@@ -105,9 +105,8 @@ public class TableCellTypingGridTests
     }
 
     /// <summary>The same two constructs as the body of a lambda whose parameter
-    /// is the subject. The lambda answers with a <c>Boolean</c>, because an
-    /// <c>Integer</c> lambda result mis-emits for a reason of its own
-    /// (#1075).</summary>
+    /// is the subject. The lambda answers with a <c>Boolean</c>, so the cell
+    /// measures the pattern alone and not the lambda's result width.</summary>
     private static string LambdaSource(Construct construct, string type, string sample, string pattern)
     {
         var body = construct == Construct.Match
@@ -361,7 +360,7 @@ public class TableCellTypingGridTests
         var data = new TheoryData<string, string, bool, bool>();
         foreach (var (name, lo, hi) in IntegralColumns())
         {
-            data.Add(name, Text(lo), false, lo == 0);
+            data.Add(name, Text(lo), false, true);
             data.Add(name, Text(hi), false, true);
             data.Add(name, Text(lo - 1), true, true);
             data.Add(name, Text(hi + 1), true, true);
