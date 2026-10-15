@@ -6761,5 +6761,336 @@
       "Parsing, emission, Roslyn compilation, row execution and startup are outside the benchmark body.",
       "No full E2E, coverage, native mutation, ordinary build or Linux CI speedup follows."
     ]
+  },
+  "shared_project_facts_2026_10_15": {
+    "status": "NotPromotedMixedCommonWorkloadLatency",
+    "scope": "Share project facts within the rewritten ModuleAnalysisSet; standalone and lower-tier builds remain fresh.",
+    "baseline_source": "af512faf",
+    "job": {
+      "order": [
+        "baseline",
+        "candidate",
+        "candidate",
+        "baseline"
+      ],
+      "cases_per_arm": 7,
+      "warmup_iterations": 12,
+      "measured_iterations": 5,
+      "invocations_per_iteration": 8,
+      "launches": 1,
+      "timeout_seconds_per_arm": 900,
+      "runtime": ".NET10.0.13",
+      "sdk": "10.0.400",
+      "os_build": "26300.9711"
+    },
+    "summary": {
+      "status": "SummarizedAll140RawWorkloadMeasurements",
+      "cases": [
+        {
+          "case": "Trulic.Benchmarks.SemanticScalingBenchmarks.Analyze_10Modules",
+          "baseline_ms": 7.90428125,
+          "candidate_ms": 7.93067875,
+          "speedup": 0.9966714702698051,
+          "paired_reduction_percent": [
+            -5.622127264227461,
+            4.574316985545989
+          ],
+          "arm_means_ms_abba": [
+            7.6097975,
+            8.03763,
+            7.8237275,
+            8.198765
+          ],
+          "allocations_abba": [
+            15548120,
+            15496664,
+            15484744,
+            15554920
+          ],
+          "allocated_reduction_percent": 0.3910614525139633,
+          "raw_iteration_cvs_percent": [
+            4.045446082395021,
+            6.449632322520075,
+            7.377736558700515,
+            5.417763298083602
+          ]
+        },
+        {
+          "case": "Trulic.Benchmarks.SemanticScalingBenchmarks.Analyze_1Module",
+          "baseline_ms": 0.8501,
+          "candidate_ms": 0.8607925,
+          "speedup": 0.9875783071994703,
+          "paired_reduction_percent": [
+            -14.220403090551127,
+            9.95401283911075
+          ],
+          "arm_means_ms_abba": [
+            0.7885325,
+            0.900665,
+            0.82092,
+            0.9116675
+          ],
+          "allocations_abba": [
+            1517580,
+            1519124,
+            1518600,
+            1520240
+          ],
+          "allocated_reduction_percent": 0.003160160904858156,
+          "raw_iteration_cvs_percent": [
+            20.476438270358905,
+            11.973577108026834,
+            10.420781368606168,
+            10.397081304695453
+          ]
+        },
+        {
+          "case": "Trulic.Benchmarks.SemanticScalingBenchmarks.Analyze_200Modules",
+          "baseline_ms": 193.3659425,
+          "candidate_ms": 165.63207875,
+          "speedup": 1.1674425869632454,
+          "paired_reduction_percent": [
+            17.1258583882807,
+            11.063037845892133
+          ],
+          "arm_means_ms_abba": [
+            209.2002,
+            173.37287,
+            157.8912875,
+            177.531685
+          ],
+          "allocations_abba": [
+            490828460,
+            471557096,
+            471468288,
+            490810585
+          ],
+          "allocated_reduction_percent": 3.933590579620838,
+          "raw_iteration_cvs_percent": [
+            2.515931827269673,
+            2.13293133322597,
+            3.741416852001678,
+            4.442700854069211
+          ]
+        },
+        {
+          "case": "Trulic.Benchmarks.SemanticScalingBenchmarks.Analyze_50Modules",
+          "baseline_ms": 40.62670625,
+          "candidate_ms": 42.49099875,
+          "speedup": 0.9561250016510849,
+          "paired_reduction_percent": [
+            -12.315913745823725,
+            1.7889371486467631
+          ],
+          "arm_means_ms_abba": [
+            36.74025,
+            41.2651475,
+            43.71685,
+            44.5131625
+          ],
+          "allocations_abba": [
+            86695512,
+            85563211,
+            85633172,
+            86827115
+          ],
+          "allocated_reduction_percent": 1.340599805465137,
+          "raw_iteration_cvs_percent": [
+            0.6370262942905269,
+            2.2242986405034335,
+            2.5365549158198575,
+            2.1694135488541004
+          ]
+        },
+        {
+          "case": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.Cold_50DependencyModules",
+          "baseline_ms": 49.6430125,
+          "candidate_ms": 48.14856375,
+          "speedup": 1.0310382830474356,
+          "paired_reduction_percent": [
+            3.5885892787881346,
+            2.4165035636800947
+          ],
+          "arm_means_ms_abba": [
+            50.3075125,
+            48.5021825,
+            47.794945,
+            48.9785125
+          ],
+          "allocations_abba": [
+            116988386,
+            115968866,
+            116012866,
+            116988226
+          ],
+          "allocated_reduction_percent": 0.8525980365934993,
+          "raw_iteration_cvs_percent": [
+            5.099313556520162,
+            0.19459818262335724,
+            1.0955072563455972,
+            3.154865381409447
+          ]
+        },
+        {
+          "case": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.UnrelatedLeafBodyEdit_50DependencyModules",
+          "baseline_ms": 46.49090625,
+          "candidate_ms": 47.33447375,
+          "speedup": 0.982178580785426,
+          "paired_reduction_percent": [
+            -2.868566168388309,
+            -0.7542830603256556
+          ],
+          "arm_means_ms_abba": [
+            46.62521,
+            47.962685,
+            46.7062625,
+            46.3566025
+          ],
+          "allocations_abba": [
+            116497664,
+            115479858,
+            115524032,
+            116132224
+          ],
+          "allocated_reduction_percent": 0.6989634969002734,
+          "raw_iteration_cvs_percent": [
+            6.605435174120709,
+            0.9235244661393625,
+            2.4535438581994593,
+            3.4997501761796355
+          ]
+        },
+        {
+          "case": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.UpstreamBodyEdit_50DependencyModules",
+          "baseline_ms": 47.28535625,
+          "candidate_ms": 46.8507025,
+          "speedup": 1.009277422254234,
+          "paired_reduction_percent": [
+            -3.4485915562355585,
+            5.2688238021828315
+          ],
+          "arm_means_ms_abba": [
+            47.186655,
+            48.81393,
+            44.887475,
+            47.3840575
+          ],
+          "allocations_abba": [
+            116497680,
+            115522008,
+            115524168,
+            116455760
+          ],
+          "allocated_reduction_percent": 0.8187318461577608,
+          "raw_iteration_cvs_percent": [
+            2.9690656712429937,
+            1.4139041154560754,
+            5.01515835562439,
+            3.4743351707386694
+          ]
+        }
+      ]
+    },
+    "raw": {
+      "path": "artifacts/perf-goal-20261013/project-facts-validation/bdn-runs/project-facts-abba-v1-abba.json",
+      "sha256": "3ad1f3a005e2eb312be1dae50477613b5a42ff18fdd81285a738d0dadfdb9e4e"
+    },
+    "controls": {
+      "path": "artifacts/perf-goal-20261013/project-facts-validation/results/controls-v1-summary.json",
+      "sha256": "80aabc7c0f67c48bcac695743799f614a41c5f229b20ec83c78b155b1ae00500"
+    },
+    "prepared": {
+      "path": "artifacts/perf-goal-20261013/project-facts-validation/bdn-runs/project-facts-prep-v2-prepared.json",
+      "sha256": "72e4919d8e514db8c6f8ab58582b43feef485aa9ecd9f839b070a3c0fa905b05"
+    },
+    "source_sha256": {
+      "src/Trulic.Compiler/Analysis/ModuleAnalysis.cs": "760db039b16309cadbd2b7da128adb90e57b05e6eb88e3a8df898a3a1c617f15",
+      "src/Trulic.Compiler/Analysis/ModuleAnalysisSet.cs": "88e08f727bbd3d96fe14d45fb5abcf6e6045c296c6b8823b63cd0f65ad69cf6c",
+      "src/Trulic.Compiler/Analysis/ModuleAnalysisProjectFacts.cs": "955e12e44a215a283d0e2d22fc45a76418089d6e66a7a73b6fe31ca09f25d994",
+      "src/Trulic.Compiler.Tests/Analysis/ModuleAnalysisSetTests.cs": "4876bb1e67ee0d04525d9826f2f3300ab0fe1eb0dd054b073b7d6293a7264a02",
+      "src/Trulic.Compiler.Tests/Analysis/ModuleAnalysisSetTests.ProjectFacts.cs": "e44e6ff488f486c6f6cae0161b0c54ebe8f9df6a639b48a6a7699c32c283f43c"
+    },
+    "receipts": [
+      {
+        "arm": "baseline",
+        "path": "artifacts/perf-goal-20261013/project-facts-validation/bdn-runs/project-facts-abba-v1-1-baseline/project-facts-bdn-timing-project-facts-abba-v1-1-baseline-measurement.json",
+        "sha256": "80940cdfdca16f458fe1dd5e4cdcbe4afecaab234401d919d4fc868a0a254247",
+        "wall_seconds": 153.66694499998994,
+        "cpu_seconds": 363.875,
+        "input_count": 14426,
+        "validation": {
+          "path": "artifacts/perf-goal-20261013/project-facts-validation/bdn-runs/project-facts-abba-v1-1-baseline/timing-validation.json",
+          "sha256": "cf3af0f2a9964434b63ef16dbd28308bf41e1d482ed9a31ff2960247180a10d1"
+        },
+        "complete_inputs": {
+          "path": "artifacts/perf-goal-20261013/project-facts-validation/bdn-runs/project-facts-abba-v1-1-baseline/complete-inputs.json",
+          "sha256": "302435ddfbb95b57d925c7a4f4c73257e2eebfd170e2355bbf632eae14cdcdcc"
+        }
+      },
+      {
+        "arm": "candidate",
+        "path": "artifacts/perf-goal-20261013/project-facts-validation/bdn-runs/project-facts-abba-v1-2-candidate/project-facts-bdn-timing-project-facts-abba-v1-2-candidate-measurement.json",
+        "sha256": "4dc132d1fc03562a15fa96aab340084697f69c94d8b688736eb7394c43acfb11",
+        "wall_seconds": 150.1717115999927,
+        "cpu_seconds": 368.234375,
+        "input_count": 14824,
+        "validation": {
+          "path": "artifacts/perf-goal-20261013/project-facts-validation/bdn-runs/project-facts-abba-v1-2-candidate/timing-validation.json",
+          "sha256": "51c8b6b898132e502c49e3ad675625737253db349e7a1b0f3e7c448e0351e8e1"
+        },
+        "complete_inputs": {
+          "path": "artifacts/perf-goal-20261013/project-facts-validation/bdn-runs/project-facts-abba-v1-2-candidate/complete-inputs.json",
+          "sha256": "2c5164d30dd50cc54a642d03cf74afd595c689639c2b6036cb36d04abb77d6be"
+        }
+      },
+      {
+        "arm": "candidate",
+        "path": "artifacts/perf-goal-20261013/project-facts-validation/bdn-runs/project-facts-abba-v1-3-candidate/project-facts-bdn-timing-project-facts-abba-v1-3-candidate-measurement.json",
+        "sha256": "e324a0f729f2bd3368ce038c71306f8f2e6d8bc53e199741543ef942e580987c",
+        "wall_seconds": 145.93160409999837,
+        "cpu_seconds": 354.9375,
+        "input_count": 14824,
+        "validation": {
+          "path": "artifacts/perf-goal-20261013/project-facts-validation/bdn-runs/project-facts-abba-v1-3-candidate/timing-validation.json",
+          "sha256": "b8ccbc0dbcb7dd0a1c22bbf869f58f6ed378ec85e8c3648265cbadefa235bc3c"
+        },
+        "complete_inputs": {
+          "path": "artifacts/perf-goal-20261013/project-facts-validation/bdn-runs/project-facts-abba-v1-3-candidate/complete-inputs.json",
+          "sha256": "6508d643e73c0348bb3a2fe668c36712813d773f123d46060334471b40276417"
+        }
+      },
+      {
+        "arm": "baseline",
+        "path": "artifacts/perf-goal-20261013/project-facts-validation/bdn-runs/project-facts-abba-v1-4-baseline/project-facts-bdn-timing-project-facts-abba-v1-4-baseline-measurement.json",
+        "sha256": "39bb59ab0815f95cba67138ce6751478c12e8e9749f211783aff9e5df7fd9a9b",
+        "wall_seconds": 149.31699249999656,
+        "cpu_seconds": 354.328125,
+        "input_count": 14426,
+        "validation": {
+          "path": "artifacts/perf-goal-20261013/project-facts-validation/bdn-runs/project-facts-abba-v1-4-baseline/timing-validation.json",
+          "sha256": "b4e52eb9f525ec47577ee4166ff43bdff1e190aeb12bc42022d035d27442020e"
+        },
+        "complete_inputs": {
+          "path": "artifacts/perf-goal-20261013/project-facts-validation/bdn-runs/project-facts-abba-v1-4-baseline/complete-inputs.json",
+          "sha256": "a2df0a9f6d665c02286d29218fe53d98f1994b0da18f6ec24f65462e9dfac250"
+        }
+      }
+    ],
+    "validation": [
+      "Exact seven workloads and all 140 positive raw measured iterations; no filtered Statistics.N test.",
+      "300 independently named generated sources match byte for byte.",
+      "Twelve focused cases pass; original-owner API shim produces four expected failures.",
+      "Five targeted negative controls fail for intended reasons; restored twelve cases pass.",
+      "Frozen source/package/image/SDK/runtime populations and actual generated child closures are preserved.",
+      "All 28 benchmark children and four controllers exit zero; every owned job drains."
+    ],
+    "limitations": [
+      "Two processes per arm; small-project variation and between-process drift remain substantial.",
+      "The 200-module paired reductions are 17.13% and 11.06%; smaller and edit workloads are mixed.",
+      "Managed allocation is not retained heap or native memory.",
+      "No production change, full-unit run, E2E, mutation, coverage or Linux CI gain follows.",
+      "Initial preparation failed in a metadata helper because scoped PowerShell could not find Get-FileHash. Original helper is archived; .NET hashing fixes preparation. No benchmark work ran in that attempt.",
+      "Investigation measurements are not CI timing assertions."
+    ]
   }
 }

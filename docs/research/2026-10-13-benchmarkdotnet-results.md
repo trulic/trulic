@@ -212,3 +212,21 @@ All twelve benchmark children exit zero on .NET 10.0.13, and every private job d
 These initial Windows measurements use one warmup and three single-invocation iterations on .NET 10.0.13. All four children exit successfully in 70.104 seconds under a 15-minute limit; all 6,887 frozen source, image, SDK, and runtime inputs remain fixed. Short iterations and substantial warm-up drift limit timing precision. Allocation grows faster than the module population, which motivates the shared project-facts experiment; these measurements alone establish neither its cause nor a speedup.
 
 Deliberately omitting the final invalid module makes setup fail. Restored setup passes. The first attempted negative control used a stale DLL and is excluded. After integration, the Release build has zero warnings or errors, and smoke passes all 176 methods in 36 classes. The permanent setup guards run in CI smoke; timing is one-off evidence, not a CI performance threshold. The JSON retains exact samples, allocations, receipt hashes, and exclusions. Import graphs, full E2E with coverage, and Linux CI remain separate workloads.
+
+## October 15: shared project metadata
+
+Sharing declaration indexes and variant-injection metadata within the rewritten analysis set improves the 200-module workload, but produces mixed results elsewhere. The candidate remains outside production.
+
+| Workload | Baseline mean (ms) | Candidate mean (ms) |
+| --- | ---: | ---: |
+| Analysis: 1 module | 0.850 | 0.861 |
+| Analysis: 10 modules | 7.904 | 7.931 |
+| Analysis: 50 modules | 40.627 | 42.491 |
+| Analysis: 200 modules | 193.366 | 165.632 |
+| Generator: cold, 50 dependency modules | 49.643 | 48.149 |
+| Generator: upstream body edit | 47.285 | 46.851 |
+| Generator: independent body edit | 46.491 | 47.334 |
+
+The 200-module case improves in both pairs, by 17.13% and 11.06%, with 3.93% less managed allocation. Smaller and edit workloads show no general repeatable latency benefit. Every arm uses twelve warmups and five measured iterations of eight invocations; all 140 raw measurements remain included. Between-process drift and small-project variation remain material.
+
+All 300 named generated outputs match. Twelve focused checks pass; restoring the original owner triggers four expected failures, and five targeted negative controls fail before restoration passes again. All 28 benchmark children and four controllers exit zero on .NET 10.0.13, within 15-minute limits, with no owned processes left. Frozen sources, images, packages, toolchain files, and generated child outputs are preserved in the [local comparison](../../artifacts/perf-goal-20261013/project-facts-validation/bdn-runs/project-facts-abba-v1-abba.json). These one-off checks establish no full-suite, mutation, or CI gain; the JSON records their scope and limitations.
