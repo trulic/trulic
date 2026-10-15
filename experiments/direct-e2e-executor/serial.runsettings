@@ -1,0 +1,4 @@
+<RunSettings>
+  <RunConfiguration><MaxCpuCount>1</MaxCpuCount><TreatNoTestsAsError>true</TreatNoTestsAsError><TestSessionTimeout>870000</TestSessionTimeout></RunConfiguration>
+  <xUnit><MaxParallelThreads>2</MaxParallelThreads><ParallelizeTestCollections>true</ParallelizeTestCollections></xUnit>
+</RunSettings>

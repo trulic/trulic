@@ -1,0 +1,117 @@
+{
+  "status": "MeasuredSpecializedExecutorPrototype_SeparateBranch_CurrentXunitRetained",
+  "summary": "artifacts/perf-goal-20261013/direct-alias-validation/summary.json",
+  "summary_sha256": "b5106ea829540f7169c3ff81f28bacfe62f07c6660f697c40ec83bb685b7b6d3",
+  "root_audit": "artifacts/perf-goal-20261013/direct-alias-validation/audit-root.py",
+  "root_audit_sha256": "168ab83cd687e8cdc96b0e1973826a6d05c2636924ecf5d8ddd5c7c9b14a6b7f",
+  "environment": {
+    "os_build": "26300.9711",
+    "actual_child_runtime": ".NET10.0.13",
+    "sdk_frozen_directory": "10.0.400",
+    "host": "This Windows host only; no Linux CI extrapolation"
+  },
+  "timed_processes": 12,
+  "original_body_invocations": 13626,
+  "serial_comparisons": {
+    "local": {
+      "case_population": 756,
+      "wall_seconds_in_abba_order": [
+        79.22329189999436,
+        53.77159249999386,
+        48.934745200007455,
+        53.156709100003354
+      ],
+      "cpu_seconds_in_abba_order": [
+        89.875,
+        60.359375,
+        55.015625,
+        60.15625
+      ],
+      "paired_direct_wall_reduction_percent": [
+        32.12653600929492,
+        7.942485476392358
+      ],
+      "mean_xunit_wall_seconds": 66.19000049999886,
+      "mean_direct_wall_seconds": 51.35316885000066,
+      "mean_ratio_xunit_over_direct": 1.2889175484639643,
+      "xunit_first_to_last_wall_change_percent": -32.90267568393338,
+      "publication_order_matched": false
+    },
+    "cheap": {
+      "case_population": 1515,
+      "wall_seconds_in_abba_order": [
+        6.860554600003525,
+        3.9170916000002762,
+        3.9694635000050766,
+        6.896123200000147
+      ],
+      "cpu_seconds_in_abba_order": [
+        8.8125,
+        4.375,
+        4.265625,
+        8.984375
+      ],
+      "paired_direct_wall_reduction_percent": [
+        42.90415529965662,
+        42.43920265222362
+      ],
+      "mean_xunit_wall_seconds": 6.878338900001836,
+      "mean_direct_wall_seconds": 3.9432775500026764,
+      "mean_ratio_xunit_over_direct": 1.7443202546057575,
+      "xunit_first_to_last_wall_change_percent": 0.5184507969166807,
+      "publication_order_matched": false
+    }
+  },
+  "degree2_separate": [
+    {
+      "scope": "local",
+      "cases": 756,
+      "wall_seconds": 32.99678889999632,
+      "cpu_seconds": 68.28125
+    },
+    {
+      "scope": "local",
+      "cases": 756,
+      "wall_seconds": 32.279164599996875,
+      "cpu_seconds": 65.578125
+    },
+    {
+      "scope": "cheap",
+      "cases": 1515,
+      "wall_seconds": 3.1296500000025844,
+      "cpu_seconds": 4.3125
+    },
+    {
+      "scope": "cheap",
+      "cases": 1515,
+      "wall_seconds": 3.1217032999993535,
+      "cpu_seconds": 4.234375
+    }
+  ],
+  "validation": [
+    "All complete original typed argument/name populations and outcomes agree; no test bodies/assertions were ported.",
+    "Fresh original objects per row; supported-shape guard rejects fixtures/lifetime/interfaces/fields/hooks/async void/unknown theory attrs.",
+    "Distinct raw xUnitUniqueID and accepted/actual VSTest GUIDs preserved through exact typed/name bijections.",
+    "Private protocol demonstrates Failed/Failed/Error/Passed, wrapped assertion visibility and continuation.",
+    "Four stale-image/duplicate-ID/missing-row/argument-drift RED controls fail before body/journal start.",
+    "Every timed child validates actual10.0.13 runtime, expected case count, complete outcomes/counters/journal, zero root exit and drained ownership.",
+    "Every timed arm freezes source closure, complete original/private images, dotnet host/hostfxr/SDK/sharedruntime/reference packs; raw specs/manifests/logs are hashed."
+  ],
+  "limitations": [
+    "Local firstxUnit79.22s versus last53.16s is substantial drift; paired savings32.1% then7.94%, not a settled mean framework tax.",
+    "VSTest source-based invocation discovers the whole assembly before FQN filtering; targeted persisted discovery/typed-ledger construction is excluded in the direct repeated-run path.",
+    "This compares whole host/framework/discovery/execution pipelines, including removal of xUnit row synchronization context/reflection, not isolated dispatch cost.",
+    "Accepted TRX publication order differs from actual xUnit runs and does not prove execution-start order.",
+    "Direct process validates loaded images and current Cells, hashes/parses accepted TRX, and performs two synchronous journal flushes per row. Cheap accepted TRX117MB parsing raises direct process peakRSS.",
+    "Runtimeconfig is copied from original image; no Roslyn cache, compilation, semantic-analysis or source change.",
+    "RSS sampled every2seconds may miss short-lived peaks; CPU uses whole-job accounting.",
+    "Synchronous row cannot be interrupted safely; cancellation/timeout partial populations never qualify as green.",
+    "Original E2E image and xunit.assert/core/abstractions/execution libraries remain referenced; only execution/discovery pipeline is bypassed.",
+    "Degree2 scheduling is separate; no full-suite/native mutation/Stryker speedup or framework migration follows."
+  ],
+  "whole_assembly_discovery_source": "https://github.com/xunit/visualstudio.xunit/blob/2.8.2/src/xunit.runner.visualstudio/VsTestRunner.cs#L400-L426",
+  "timing_wrapper": "artifacts/perf-goal-20261013/root-validation/measure-e2e-arm-eventwait.py",
+  "timing_wrapper_controls": "artifacts/perf-goal-20261013/root-validation/eventwait-controls-v1/summary.json",
+  "timing_wrapper_note": "Wake on root exit removes two-second polling quantization; RSS remains sampled every two seconds. This is measurement accuracy, not a product speedup.",
+  "source_branch": "spike/custom-e2e-executor"
+}

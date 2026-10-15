@@ -1982,11 +1982,20 @@ public sealed class IntrinsicReceiverGridTests
         foreach (var context in new[] { "body", "result-field-predicate", "generic-result-field-predicate" })
             Assert.Equal(756, cells.Count(cell => (string)cell[6] == route && (string)cell[7] == context));
         Assert.Equal(cells.Count, cells.Select(cell => string.Join("/", cell)).Distinct(StringComparer.Ordinal).Count());
+
+        var partitions = typeof(IntrinsicReceiverGridTests).GetNestedTypes();
+        Assert.Equal(6, partitions.Length);
+        var partitioned = partitions.SelectMany(type =>
+        {
+            var provider = type.GetMethod("Cells");
+            Assert.NotNull(provider);
+            return Assert.IsAssignableFrom<IEnumerable<object[]>>(provider.Invoke(null, null));
+        }).ToList();
+        Assert.Equal(cells.Select(cell => string.Join("/", cell)).Order(StringComparer.Ordinal),
+            partitioned.Select(cell => string.Join("/", cell)).Order(StringComparer.Ordinal));
     }
 
-    [Theory]
-    [MemberData(nameof(AliasLoweringCells))]
-    public void AnAliasIntrinsic_RunsLikeItsBase(
+    internal static void AnAliasIntrinsic_RunsLikeItsBase(
         string kind, string member, string application, int depth, string root, int argumentDepth, string route,
         string emissionContext)
     {
@@ -2241,5 +2250,83 @@ public sealed class IntrinsicReceiverGridTests
                 Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
         using var peStream = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, peStream, emitted, because);
+    }
+
+    public sealed class LocalBody
+    {
+        public static IEnumerable<object[]> Cells() => AliasLoweringCells()
+            .Where(cell => (string)cell[6] == "local" && (string)cell[7] == "body");
+
+        [Theory]
+        [MemberData(nameof(Cells))]
+        public void AnAliasIntrinsic_RunsLikeItsBase(
+            string kind, string member, string application, int depth, string root, int argumentDepth, string route,
+            string emissionContext) => IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase(
+                kind, member, application, depth, root, argumentDepth, route, emissionContext);
+    }
+
+    public sealed class LocalResultField
+    {
+        public static IEnumerable<object[]> Cells() => AliasLoweringCells()
+            .Where(cell => (string)cell[6] == "local" && (string)cell[7] == "result-field-predicate");
+
+        [Theory]
+        [MemberData(nameof(Cells))]
+        public void AnAliasIntrinsic_RunsLikeItsBase(
+            string kind, string member, string application, int depth, string root, int argumentDepth, string route,
+            string emissionContext) => IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase(
+                kind, member, application, depth, root, argumentDepth, route, emissionContext);
+    }
+
+    public sealed class LocalGenericResultField
+    {
+        public static IEnumerable<object[]> Cells() => AliasLoweringCells()
+            .Where(cell => (string)cell[6] == "local" && (string)cell[7] == "generic-result-field-predicate");
+
+        [Theory]
+        [MemberData(nameof(Cells))]
+        public void AnAliasIntrinsic_RunsLikeItsBase(
+            string kind, string member, string application, int depth, string root, int argumentDepth, string route,
+            string emissionContext) => IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase(
+                kind, member, application, depth, root, argumentDepth, route, emissionContext);
+    }
+
+    public sealed class ImportedBody
+    {
+        public static IEnumerable<object[]> Cells() => AliasLoweringCells()
+            .Where(cell => (string)cell[6] == "imported" && (string)cell[7] == "body");
+
+        [Theory]
+        [MemberData(nameof(Cells))]
+        public void AnAliasIntrinsic_RunsLikeItsBase(
+            string kind, string member, string application, int depth, string root, int argumentDepth, string route,
+            string emissionContext) => IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase(
+                kind, member, application, depth, root, argumentDepth, route, emissionContext);
+    }
+
+    public sealed class ImportedResultField
+    {
+        public static IEnumerable<object[]> Cells() => AliasLoweringCells()
+            .Where(cell => (string)cell[6] == "imported" && (string)cell[7] == "result-field-predicate");
+
+        [Theory]
+        [MemberData(nameof(Cells))]
+        public void AnAliasIntrinsic_RunsLikeItsBase(
+            string kind, string member, string application, int depth, string root, int argumentDepth, string route,
+            string emissionContext) => IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase(
+                kind, member, application, depth, root, argumentDepth, route, emissionContext);
+    }
+
+    public sealed class ImportedGenericResultField
+    {
+        public static IEnumerable<object[]> Cells() => AliasLoweringCells()
+            .Where(cell => (string)cell[6] == "imported" && (string)cell[7] == "generic-result-field-predicate");
+
+        [Theory]
+        [MemberData(nameof(Cells))]
+        public void AnAliasIntrinsic_RunsLikeItsBase(
+            string kind, string member, string application, int depth, string root, int argumentDepth, string route,
+            string emissionContext) => IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase(
+                kind, member, application, depth, root, argumentDepth, route, emissionContext);
     }
 }

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
+  </PropertyGroup>
+  <Target Name="RequireFrozenOriginalImage" BeforeTargets="ResolveReferences">
+    <Error Condition="'$(OriginalImage)' == ''" Text="OriginalImage must name the explicitly frozen E2E image." />
+    <Error Condition="!Exists('$(OriginalImage)/Trulic.Compiler.Tests.E2E.dll')" Text="OriginalImage has no original E2E assembly." />
+  </Target>
+  <ItemGroup>
+    <Reference Include="Trulic.Compiler.Tests.E2E"><HintPath>$(OriginalImage)/Trulic.Compiler.Tests.E2E.dll</HintPath></Reference>
+    <Reference Include="xunit.assert"><HintPath>$(OriginalImage)/xunit.assert.dll</HintPath></Reference>
+    <Reference Include="xunit.core"><HintPath>$(OriginalImage)/xunit.core.dll</HintPath></Reference>
+    <Reference Include="xunit.abstractions"><HintPath>$(OriginalImage)/xunit.abstractions.dll</HintPath></Reference>
+    <Reference Include="xunit.execution.dotnet"><HintPath>$(OriginalImage)/xunit.execution.dotnet.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>
