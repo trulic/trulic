@@ -302,3 +302,18 @@ Both allocation counts repeat exactly in the longer opposite-order comparison. T
 The complete captures match. Four correctness checks run through original, candidate, unfiltered, live-map, and restored stages with exact expected outcomes. The two negative controls expose filtering and snapshot defects. Unchanged control sources and validators justify reuse after BDN-only harness corrections. All benchmark children report .NET 10.0.13; controller and child processes exit zero, and private jobs drain.
 
 The [local proof](../../artifacts/perf-goal-20261013/bound-sites-snapshot-next/artifacts/bound-sites-snapshot-validation/micro-final-evidence.json) retains sources, raw samples, exact populations, inputs, receipts, actual child images, generated closures, and failed preparation attempts. Integration passes all 61 affected binder tests, the independently counted 37-class/178-method normal benchmark smoke, two listed cases, and two actual .NET 10.0.13 benchmark children. Shortened collection triggers the intended setup failure before clean restoration. The [integration proof](../../artifacts/perf-goal-20261013/bound-sites-snapshot-permanent-stage/integration-runs/main-actual-resume-v1/summary.json) pins sources, receipts, and generated executable closures. An initial actual-case run is excluded for nine asset-file input changes; matched priming and a fresh freeze produce a stable rerun. These one-off measurements establish no overall compiler, E2E, mutation, or Linux CI gain.
+
+## October 15: inferred primitive type reuse
+
+A private per-owner cache reuses nongeneric built-in types by ordinal name and source-location object identity. The candidate is rejected: a single walk regresses in both pairs, and eight-walk timing does not repeat.
+
+| Fresh-owner workload | Original / candidate, forward (µs) | Original / candidate, reverse (µs) | Paired time reductions |
+| --- | ---: | ---: | ---: |
+| One walk: 32 inferred lets, 33 identifier sites | 178.246 / 182.558 | 165.218 / 191.907 | -2.42% / -16.15% |
+| Eight walks over the same module | 1342.591 / 1267.925 | 1184.622 / 1318.700 | 5.56% / -11.32% |
+
+Each measured operation constructs a fresh analysis owner. One-walk managed allocation increases by 0.99% and 0.55%; eight-walk allocation falls by about 2.02% in both pairs. Four opposite-order arms use ten warmups and five raw iterations of 1,024 invocations. All 40 raw observations remain included. The conditional whole-semantic comparison is not run.
+
+Eight private controls pass on the candidate and restoration. Original code triggers two intended identity failures; four targeted mutations trigger exactly one, one, one, and two failures. Complete snapshot captures match. Initial controls with a missing-verification fixture and a network-dependent Z3 preparation failure remain excluded; corrected controls and checksum-pinned local acquisition precede timing.
+
+All eight benchmark children report .NET 10.0.13 and exit zero. Private jobs drain without timeout or descendant termination; successful builds report zero warnings. Source, package, parent-image, host, SDK, and runtime inputs remain fixed, with actual generated child closures preserved. The [local summary](../../artifacts/perf-goal-20261013/primitive-type-reuse-next/artifacts/primitive-type-reuse-validation/summary-micro-v1.json) retains exact raw observations, manifests, source hashes, and all 51 receipt hashes. No production, test, or benchmark files are retained from this experiment, and no overall compiler or CI gain is inferred.

@@ -8516,5 +8516,155 @@
       "image_observation": "On-disk generated executable closure, direct generated Setup/workload calls and runtime headers; not in-process managed loaded-image observation.",
       "excluded_attempts": "Original sandbox preflight starts no managed job. Initial actual-case run is rejected for nine project.assets.json input changes; one restore pair reproduces every before/after hash, then exact-path/environment priming and a fresh freeze yield stable complete inputs. Prior successful gates are reused with exact source/image/validator proof."
     }
+  },
+  "primitive_type_reuse_2026_10_15": {
+    "status": "Rejected; no production, test, or benchmark integration",
+    "base_commit": "979bd8b2b7615a5e0b4927c181ff17b76ab2b85b",
+    "summary": {
+      "path": "artifacts/perf-goal-20261013/primitive-type-reuse-next/artifacts/primitive-type-reuse-validation/summary-micro-v1.json",
+      "sha256": "827850903de489c1a3e972fd0df6c8f7354b9ecd075d589c8bd822e5a3e9a8ad"
+    },
+    "scope": "Fresh ModuleAnalysis.Build plus one or eight whole BoundSites.Collect walks over 32 inferred lets and 33 identifier sites; owner construction is measured.",
+    "candidate": "Per-owner lazy primitive-type dictionary keyed by ordinal built-in name and SourceLocation reference identity; nongeneric BuiltInType only.",
+    "job": {
+      "warmups": 10,
+      "actual_iterations": 5,
+      "invocations": 1024,
+      "unroll": 1,
+      "launches": 1,
+      "cases_per_arm": 2,
+      "total_raw_actual": 40,
+      "per_arm_cap_seconds": 900
+    },
+    "arm_order": [
+      "baseline",
+      "candidate",
+      "candidate",
+      "baseline"
+    ],
+    "means_microseconds_per_operation": {
+      "one_walk": [
+        178.2459765625,
+        182.5576953125,
+        191.90728515625,
+        165.2176171875
+      ],
+      "eight_walks": [
+        1342.591328125,
+        1267.92541015625,
+        1318.69955078125,
+        1184.62158203125
+      ]
+    },
+    "managed_allocated_bytes_per_operation": {
+      "one_walk": [
+        594268,
+        600124,
+        597564,
+        594268
+      ],
+      "eight_walks": [
+        4342548,
+        4254796,
+        4254756,
+        4342588
+      ]
+    },
+    "paired_reductions": [
+      {
+        "case": "PrimitiveTypeReuseBenchmarks.Collect_InferredLets_EightWalks",
+        "paired_time_reduction_percent": [
+          5.5613287829755995,
+          -11.318210877105484
+        ],
+        "paired_allocation_reduction_percent": [
+          2.0207491085878613,
+          2.0225727147037666
+        ]
+      },
+      {
+        "case": "PrimitiveTypeReuseBenchmarks.Collect_InferredLets_OneWalk",
+        "paired_time_reduction_percent": [
+          -2.4189711505146616,
+          -16.154250632038096
+        ],
+        "paired_allocation_reduction_percent": [
+          -0.9854139883015743,
+          -0.554631916912908
+        ]
+      }
+    ],
+    "decision": "Reject: one-walk time regresses in both pairs and allocation increases; eight-walk time has opposing directions despite about 2.02% lower allocation. Do not run the conditional seven-workload comparison.",
+    "controls": {
+      "summary": "artifacts/perf-goal-20261013/primitive-type-reuse-next/artifacts/primitive-type-reuse-validation/runs/primitive-controls-v2-controls.json",
+      "sha256": "6c8dac4fafc5b91874f96380094f63c2736f64a5dde6d757a0d8bbf642010140",
+      "populations": [
+        {
+          "arm": "baseline",
+          "rows": 8,
+          "failed": 2
+        },
+        {
+          "arm": "candidate",
+          "rows": 8,
+          "failed": 0
+        },
+        {
+          "arm": "poison-ignore-name",
+          "rows": 1,
+          "failed": 1
+        },
+        {
+          "arm": "poison-merge-equal-location-values",
+          "rows": 1,
+          "failed": 1
+        },
+        {
+          "arm": "poison-cross-owner-cache",
+          "rows": 1,
+          "failed": 1
+        },
+        {
+          "arm": "poison-written-type-cache-aliasing",
+          "rows": 2,
+          "failed": 2
+        },
+        {
+          "arm": "restored-candidate",
+          "rows": 8,
+          "failed": 0
+        }
+      ],
+      "total_rows": 29,
+      "baseline_failure_reason": "Both intended original failures are Assert.Same after successful clean-analysis assertions."
+    },
+    "validation": {
+      "raw_actual_samples": 40,
+      "actual_children": 8,
+      "actual_runtime": ".NET 10.0.13 (10.0.1326.50504)",
+      "sdk": "10.0.400",
+      "all_timing_exits": 0,
+      "all_owned_jobs_drained": true,
+      "all_private_jobs_including_controls_and_rejected_attempts": 51,
+      "successful_build_warning_counts": 0,
+      "complete_captures_equal": true,
+      "frozen_source_package_parent_image_host_sdk_runtime_inputs_unchanged": true,
+      "actual_generated_child_closures_retained": true
+    },
+    "source_sha256": {
+      "src/Trulic.Compiler/Analysis/ModuleAnalysis.cs": "9f4a7946352f83b779b35121992aef852789ad33483a9000366c0d5ea975088d",
+      "src/Trulic.Compiler.Tests/Analysis/PrimitiveTypeReuseTests.cs": "031f6b17ad57834046e6c6bae9cb867ea28a666e52eaef12c38e6ddaec2ee0c6",
+      "src/Trulic.Benchmarks/PrimitiveTypeReuseBenchmarks.cs": "3e3f82179d9415e0a282ef2cc2ef1d784c80bf7b49cd15f6fb88a277701249ad"
+    },
+    "baseline_owner_sha256": "c66814826e5dd9f0402418985b06cb4f145cf4b814f9dd57b3682591228e2fff",
+    "excluded_attempts": [
+      "Initial controls expose a fixture with missing verification before the intended identity assertion. Adding valid verification rows and checking the exact RED reason precedes accepted controls; production and benchmark bytes stay fixed.",
+      "Initial benchmark preparation fails before compilation when Z3 acquisition cannot reach the network. An existing checksum-pinned Microsoft.Z3 5.1.0 local-feed package precedes successful preparation; no source change or control rerun is needed."
+    ],
+    "limits": [
+      "Private Windows microbenchmark only; no whole-semantic, E2E, mutation, Linux CI, or causal GC claim.",
+      "All raw observations, warmups, input manifests, source/image hashes, command specifications and 51 receipt hashes are retained through the compact summary.",
+      "Rejected source remains isolated; the final candidate source is restored but the last parent benchmark image is baseline and would require rebuilding before further work."
+    ]
   }
 }
