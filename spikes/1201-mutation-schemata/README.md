@@ -67,8 +67,9 @@ can change, and skip analysis for a variant the cache can answer.
 
 - On main, cost grows faster than the variant count (2x input: 2.1x time; 4x
   input: 6.5x time), but much slower than the quadratic the analysis
-  estimated. With schema it grows about linearly (2.4x, 6.3x of a 17 s base,
-  most of it analysis and emit per variant).
+  estimated. With schema it grows at the same rate (2x input: 2.4x time; 4x
+  input: 6.3x time), from a base 3.5 times lower. Each variant still analyzes
+  and emits the whole project, so a larger project costs more per variant.
 - The cache keeps the row states only. A cached variant has no messages or
   timings beyond what the report needs.
 
