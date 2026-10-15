@@ -246,3 +246,27 @@ The paired controllers use twelve warmups and five measured single invocations p
 The independent catalogs, complete ledgers, reports, manifests, logic hashes, results, traces, and branch paths match. Ten controls pass per corpus, including independent compile-failure fallback and fresh collectible contexts. These fixtures contain no proof blocks; enabled proof settings therefore establish no nonempty proof workload. In-flight cancellation, disposal, and mixed fallback populations remain promotion requirements.
 
 The valid initial pass uses one warmup and three measurements; its drift limits interpretation. Paired passes finish in 205.227 and 202.786 seconds. All eighteen valid benchmark children report .NET 10.0.13, all three controllers exit zero, and their private jobs drain under 15-minute limits. Frozen inputs and 251 generated child files per pass are preserved in the [local evidence](../../artifacts/perf-goal-20261013/native-schemata-next/artifacts/native-schemata/runs/native-confirm-reverse-v1/timing-validation.json). Two zero-workload setup attempts remain excluded. The JSON retains raw observations, allocations, hashes, and limits. This one-off result establishes no full-suite or Linux CI gain.
+
+## October 15: lazy construction of diagnostic analysis owners
+
+A private candidate defers two per-module analyses until their existing diagnostic paths need binding. Bytes preserves its lower-tier owner; Boundary preserves its full-tier owner. Each invocation constructs a fresh owner at most once per module. The candidate remains outside production.
+
+| Workload | Baseline mean (ms) | Candidate mean (ms) | Paired time reductions | Managed allocation reduction |
+| --- | ---: | ---: | ---: | ---: |
+| Analysis: 1 module | 0.838 | 0.875 | 5.58% / -15.63% | 4.49% |
+| Analysis: 10 modules | 8.473 | 7.642 | 7.96% / 11.64% | 4.85% |
+| Analysis: 50 modules | 45.401 | 40.754 | 15.68% / 5.03% | 5.98% |
+| Analysis: 200 modules | 199.483 | 186.384 | 3.90% / 9.09% | 8.35% |
+| Generator: cold, 50 modules | 47.782 | 52.130 | -21.73% / 2.76% | 4.43% |
+| Generator: upstream body edit | 48.928 | 48.302 | 5.97% / -3.85% | 4.48% |
+| Generator: independent body edit | 47.823 | 48.460 | -10.62% / 7.41% | 4.28% |
+
+The opposite-order pairs improve analysis at 10, 50, and 200 modules. One-module and generator timings remain mixed; negative reductions denote regressions. All seven workloads allocate less. Each arm uses twelve warmups and five measured iterations of eight invocations. All 140 positive raw measurements remain included; this result establishes no broad generator, full-suite, mutation, or Linux CI gain.
+
+Eight new and 27 existing focused checks pass. Restoring eager construction makes both no-work checks fail; two diagnostic mutations each trigger the expected single failure. Restored complete populations pass again. All 300 named generated outputs match. These are private investigation controls, not retained CI assertions.
+
+All 28 benchmark children and four controllers exit zero on .NET 10.0.13; their private jobs drain without descendant termination. Complete source, package, parent-image, host, SDK, and runtime inputs remain fixed. Actual generated child source and image closures are retained separately. The [local summary](../../artifacts/perf-goal-20261013/lazy-analysis-validation/summary-v2.json) and accompanying JSON preserve exact raw samples, file hashes, manifests, command specifications, receipts, and child-image provenance.
+
+The first timing attempt is excluded: strict validation detects nine assets files whose package and config root paths change during restore. Preserved before/after files isolate that drift; every other frozen input remains fixed. A refreshed baseline preflight and new freezes precede the accepted comparison; no timing guard is weakened. Earlier build and fixture failures also remain recorded.
+
+These seven fixtures contain functions only, so Boundary takes its no-governed-type path. Full compiler-unit correctness and the original 756-row type-rich xUnit comparison remain required before retention. No production change is committed from this measurement.

@@ -7605,5 +7605,481 @@
         "reason": "BDN rejects duplicate private and real test project filenames. The private trulic project removes this ambiguity."
       }
     ]
+  },
+  "lazy_analysis_owners_2026_10_15": {
+    "status": "ValidatedExploratoryLazyOwnerAbbaRequiresTypeRichAndFullUnitBeforeRetention",
+    "mechanism": "Bytes builds its original lower-tier analysis only on an existing matched constructor-call path; Boundary builds its original full-tier analysis only on an existing governed-type binding path. Each module retains at most one fresh owner per invocation.",
+    "baseline_source": "af512faf555553fa011180f5f6e9abc65fe324e3",
+    "candidate_base": "91d31d9e149e0eb5af4e140a82b17250213e3f25",
+    "production_equivalence": "Baseline and candidate base have identical compiler/runtime/generator/verification/analyzer and benchmark sources; only two analyzer production files change.",
+    "summary": {
+      "path": "artifacts/perf-goal-20261013/lazy-analysis-validation/summary-v2.json",
+      "sha256": "9554838d02c0265185d965cf9f86cfbd2b90a4fc8cb1f68ff835b7d158ca9cac"
+    },
+    "independent_audit": "artifacts/perf-goal-20261013/root-validation/audit-lazy-v2.py",
+    "comparisons": [
+      {
+        "case": "Trulic.Benchmarks.SemanticScalingBenchmarks.Analyze_10Modules",
+        "raw_means_ms_abba": [
+          8.435045,
+          7.7634525,
+          7.520465,
+          8.511075
+        ],
+        "mean_baseline_ms": 8.47306,
+        "mean_candidate_ms": 7.64195875,
+        "paired_time_reduction_percent": [
+          7.961931441978081,
+          11.63907027020676
+        ],
+        "mean_time_reduction_percent": 9.80874973150196,
+        "allocated_managed_bytes_abba": [
+          15554600,
+          14806516,
+          14789272,
+          15551000
+        ],
+        "allocation_reduction_percent": 4.853826963633558,
+        "raw_actual_ms_per_op_abba": [
+          [
+            8.6489875,
+            8.1891,
+            8.2468875,
+            8.3480625,
+            8.7421875
+          ],
+          [
+            8.3822625,
+            6.927525,
+            7.0673375,
+            8.1389875,
+            8.30115
+          ],
+          [
+            7.648575,
+            7.0366,
+            7.69725,
+            7.6147625,
+            7.6051375
+          ],
+          [
+            8.70695,
+            8.4189625,
+            8.05035,
+            8.6190625,
+            8.76005
+          ]
+        ]
+      },
+      {
+        "case": "Trulic.Benchmarks.SemanticScalingBenchmarks.Analyze_1Module",
+        "raw_means_ms_abba": [
+          0.8809525,
+          0.8318325,
+          0.918555,
+          0.7943875
+        ],
+        "mean_baseline_ms": 0.83767,
+        "mean_candidate_ms": 0.87519375,
+        "paired_time_reduction_percent": [
+          5.575783030299591,
+          -15.630595899356422
+        ],
+        "mean_time_reduction_percent": -4.479538481741019,
+        "allocated_managed_bytes_abba": [
+          1519800,
+          1450272,
+          1451472,
+          1518208
+        ],
+        "allocation_reduction_percent": 4.48530747779466,
+        "raw_actual_ms_per_op_abba": [
+          [
+            1.0673375,
+            0.8053625,
+            0.7672875,
+            0.8400875,
+            0.9246875
+          ],
+          [
+            1.1023875,
+            0.848475,
+            0.7177375,
+            0.6879875,
+            0.802575
+          ],
+          [
+            1.1702625,
+            0.9150375,
+            0.8548,
+            0.8320375,
+            0.8206375
+          ],
+          [
+            0.871225,
+            0.7574625,
+            0.7495375,
+            0.7672875,
+            0.826425
+          ]
+        ]
+      },
+      {
+        "case": "Trulic.Benchmarks.SemanticScalingBenchmarks.Analyze_200Modules",
+        "raw_means_ms_abba": [
+          194.0627875,
+          186.4987075,
+          186.26933,
+          204.9042075
+        ],
+        "mean_baseline_ms": 199.4834975,
+        "mean_candidate_ms": 186.38401875,
+        "paired_time_reduction_percent": [
+          3.8977488149292916,
+          9.094433797802811
+        ],
+        "mean_time_reduction_percent": 6.566697954551354,
+        "allocated_managed_bytes_abba": [
+          490828625,
+          449785928,
+          449824492,
+          490756352
+        ],
+        "allocation_reduction_percent": 8.35124405128299,
+        "raw_actual_ms_per_op_abba": [
+          [
+            193.8314625,
+            190.0664,
+            197.3740625,
+            192.1764,
+            196.8656125
+          ],
+          [
+            177.748375,
+            172.7624375,
+            189.03095,
+            193.4876,
+            199.464175
+          ],
+          [
+            178.5325,
+            183.9719875,
+            182.1174,
+            199.810525,
+            186.9142375
+          ],
+          [
+            199.881375,
+            206.0021375,
+            203.8056625,
+            214.64415,
+            200.1877125
+          ]
+        ]
+      },
+      {
+        "case": "Trulic.Benchmarks.SemanticScalingBenchmarks.Analyze_50Modules",
+        "raw_means_ms_abba": [
+          44.3908075,
+          37.4315225,
+          44.0773975,
+          46.4115825
+        ],
+        "mean_baseline_ms": 45.401195,
+        "mean_candidate_ms": 40.75446,
+        "paired_time_reduction_percent": [
+          15.677311118974352,
+          5.02931568859993
+        ],
+        "mean_time_reduction_percent": 10.234829721993002,
+        "allocated_managed_bytes_abba": [
+          86821479,
+          81534424,
+          81730027,
+          86825112
+        ],
+        "allocation_reduction_percent": 5.97889076901026,
+        "raw_actual_ms_per_op_abba": [
+          [
+            45.081725,
+            44.8191875,
+            45.076075,
+            43.492125,
+            43.484925
+          ],
+          [
+            41.14365,
+            38.7477125,
+            37.9296375,
+            35.263675,
+            34.0729375
+          ],
+          [
+            44.6143375,
+            44.3133625,
+            44.057925,
+            43.9305125,
+            43.47085
+          ],
+          [
+            46.0213625,
+            46.49095,
+            45.9565875,
+            47.0022625,
+            46.58675
+          ]
+        ]
+      },
+      {
+        "case": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.Cold_50DependencyModules",
+        "raw_means_ms_abba": [
+          46.2765925,
+          56.3346775,
+          47.925785,
+          49.28641
+        ],
+        "mean_baseline_ms": 47.78150125,
+        "mean_candidate_ms": 52.13023125,
+        "paired_time_reduction_percent": [
+          -21.734713937721324,
+          2.7606494366296914
+        ],
+        "mean_time_reduction_percent": -9.101283731640809,
+        "allocated_managed_bytes_abba": [
+          116944308,
+          111787250,
+          111789258,
+          116986386
+        ],
+        "allocation_reduction_percent": 4.426176754727193,
+        "raw_actual_ms_per_op_abba": [
+          [
+            46.5704,
+            46.1782,
+            48.2558875,
+            46.8223625,
+            43.5561125
+          ],
+          [
+            55.1155875,
+            51.3879375,
+            54.121725,
+            66.3908375,
+            54.6573
+          ],
+          [
+            47.9626,
+            48.6253875,
+            46.7298875,
+            47.226925,
+            49.084125
+          ],
+          [
+            46.4644875,
+            49.6283125,
+            50.272125,
+            49.0545625,
+            51.0125625
+          ]
+        ]
+      },
+      {
+        "case": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.UnrelatedLeafBodyEdit_50DependencyModules",
+        "raw_means_ms_abba": [
+          46.3885775,
+          51.314845,
+          45.604485,
+          49.256565
+        ],
+        "mean_baseline_ms": 47.82257125,
+        "mean_candidate_ms": 48.459665,
+        "paired_time_reduction_percent": [
+          -10.619570087054298,
+          7.414402526850989
+        ],
+        "mean_time_reduction_percent": -1.332203044184915,
+        "allocated_managed_bytes_abba": [
+          116090144,
+          111298908,
+          111298992,
+          116455664
+        ],
+        "allocation_reduction_percent": 4.277827274357919,
+        "raw_actual_ms_per_op_abba": [
+          [
+            47.5154125,
+            46.9493,
+            46.1077,
+            46.1800875,
+            45.1903875
+          ],
+          [
+            50.691075,
+            51.6138125,
+            49.9685625,
+            52.7663375,
+            51.5344375
+          ],
+          [
+            47.4407375,
+            46.8669625,
+            47.72935,
+            42.754825,
+            43.23055
+          ],
+          [
+            50.3764625,
+            51.62695,
+            49.95945,
+            46.0796625,
+            48.2403
+          ]
+        ]
+      },
+      {
+        "case": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.UpstreamBodyEdit_50DependencyModules",
+        "raw_means_ms_abba": [
+          51.10086,
+          48.0485525,
+          48.55615,
+          46.7545275
+        ],
+        "mean_baseline_ms": 48.92769375,
+        "mean_candidate_ms": 48.30235125,
+        "paired_time_reduction_percent": [
+          5.973103975158148,
+          -3.8533647891105307
+        ],
+        "mean_time_reduction_percent": 1.2780951891892514,
+        "allocated_managed_bytes_abba": [
+          116551476,
+          110966728,
+          111301088,
+          116142160
+        ],
+        "allocation_reduction_percent": 4.480492109375952,
+        "raw_actual_ms_per_op_abba": [
+          [
+            51.0687,
+            52.9737,
+            51.6739125,
+            49.3389875,
+            50.449
+          ],
+          [
+            49.152425,
+            49.5509375,
+            48.9152375,
+            47.7689625,
+            44.8552
+          ],
+          [
+            50.440175,
+            49.02075,
+            47.5588,
+            50.1845125,
+            45.5765125
+          ],
+          [
+            44.2086875,
+            48.7659875,
+            44.01825,
+            49.6866125,
+            47.0931
+          ]
+        ]
+      }
+    ],
+    "source_sha256": {
+      "src/Trulic.Compiler/Analysis/BytesConstructorAnalyzer.cs": "cdb4c41373334e697926df9219550cd7e4ea4d589b75c857690c6046bf0c3fb0",
+      "src/Trulic.Compiler/Analysis/BoundaryParserTypeAnalyzer.cs": "12b70aaa2af99180c8c05faec9f4155436058ff1e747a60885a00bc5ad0203ff",
+      "src/Trulic.Compiler.Tests/Analysis/LazyAnalysisBuildTests.cs": "e3c6344737fabfd575abc86b1a7db734ffca9b5eae9e876d5b642b7afcbf5fb4",
+      "src/Trulic.Compiler.Tests/Analysis/BytesConstructorAnalyzerTests.cs": "5816e9866601969e26cfd12c81ee77a953d88ddfb70bee1c0acc1f4b158bda01",
+      "src/Trulic.Compiler.Tests/Analysis/BoundaryParserTypeAnalyzerTests.cs": "f9ff0f7ac915769a1f5f994a4a2881a364ebc14f75eaa8d149f0b545490699f4"
+    },
+    "artifact_sha256": {
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-1-baseline\\complete-inputs.json": "ade529f79c0449966fd3176f15824a574ce242871b84a4158ba3008d8846d9bd",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-1-baseline\\spec.json": "111d3097566140b9ea19cd144aa193086cef9ab2e81a6a313c3562fe9173eab1",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-1-baseline\\timing-validation.json": "f190b5d96c4d937cf5558f1ebf099bc80988b3b5236e1da3c40aac2d38f27964",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-1-baseline\\parent-managed-identities.json": "b979d30254a987a921eb8438bb0b93d11a23c49e92b8561d0d3b688c6954d469",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-1-baseline\\lazy-analysis-bdn-timing-lazy-abba-v2-1-baseline.log": "dfad3daf0015cfb71e5d954be4eac7dacc5d7e71a91ed5adabbe1b44c1c3ee77",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-1-baseline\\lazy-analysis-bdn-timing-lazy-abba-v2-1-baseline-measurement.json": "b9c3bc3ed824c491ae1f21c5dca63ae9286d6974ab95d658732ef6403e218d6c",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-1-baseline\\bdn\\results\\Trulic.Benchmarks.SemanticScalingBenchmarks-report-full-compressed.json": "dd043ca47efbb79dea11b4ed64b38e5ca28bf10e054b9b0fa17c2c59f239032a",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-1-baseline\\bdn\\results\\Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks-report-full-compressed.json": "79b06463b9ca065f814d0e62f4d1c9c067573a4876eb92c48c7c1f1fa40a1822",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-2-candidate\\complete-inputs.json": "fa1c86aad873032484a065f6bed0b4af8f700ba46a978995973eeed0d0af3f37",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-2-candidate\\spec.json": "8ab1144b742f97870a01138f8354799ca419229f0f648448796e03b0c3dfe85b",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-2-candidate\\timing-validation.json": "461037140bf5defe107727a46c4880e0d810e4fca2eec7d1065816cb8b552ffb",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-2-candidate\\parent-managed-identities.json": "d5bd7de9ff24302a01dbccdaec5e298a559dda64638e206df73d3a4908e021fd",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-2-candidate\\lazy-analysis-bdn-timing-lazy-abba-v2-2-candidate.log": "b0f321da859d07a1696b30962506870496ca91945aeeaee8949300022dd2e41a",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-2-candidate\\lazy-analysis-bdn-timing-lazy-abba-v2-2-candidate-measurement.json": "3de58d071d8796a1ec7899ce357bff3afa64d1fe2fd865515a871a3ade568ef2",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-2-candidate\\bdn\\results\\Trulic.Benchmarks.SemanticScalingBenchmarks-report-full-compressed.json": "6241bb6cebfbb9f6307231ca0381c15b1801b8d156b1c3d03eb1413d9e254206",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-2-candidate\\bdn\\results\\Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks-report-full-compressed.json": "eae63ab93d1d248b42385da3ee53e6545be47b4fca4f338a601bd82a5e1ce9ef",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-3-candidate\\complete-inputs.json": "92f011c2c560f54fc4556e27b4d8442c4852e412a87d91cf35515f69f7aa41e0",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-3-candidate\\spec.json": "a3551e2696caa0046fe04baf1942f44e0e95c024edd34c29c668c55dbe49ced6",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-3-candidate\\timing-validation.json": "b8fa3d8555f65fc4e41c28975be571661c2e2179988dedafea9dbdc81a821fb1",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-3-candidate\\parent-managed-identities.json": "d5bd7de9ff24302a01dbccdaec5e298a559dda64638e206df73d3a4908e021fd",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-3-candidate\\lazy-analysis-bdn-timing-lazy-abba-v2-3-candidate.log": "a0524b2b18d138a12edf63fbbb15b70b7193e6864be1ba49af995c14ed05f61a",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-3-candidate\\lazy-analysis-bdn-timing-lazy-abba-v2-3-candidate-measurement.json": "fef0960f588f498e7a4f00b097b4b2cc9a6c387a83c12a929b515baae3e80ee9",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-3-candidate\\bdn\\results\\Trulic.Benchmarks.SemanticScalingBenchmarks-report-full-compressed.json": "a9039a6dbcb8ca0d2f2fa5107879368d713ac7337eac7295d5bcfe40b4001bbb",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-3-candidate\\bdn\\results\\Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks-report-full-compressed.json": "276ec18a692de460ce518f961ef165b02daa8dc28a06c9d8cc5583031bc6b30a",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-4-baseline\\complete-inputs.json": "33e888e91f70459c9f794b25ef1ee248b709cecad22e02d2cad910b157fdc84f",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-4-baseline\\spec.json": "724fc1979241b6fa75985a3105c3bb92112252f4ccc5a67462781a96510b126a",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-4-baseline\\timing-validation.json": "5413488381b74d439e4d1e663f21ce3149655c24041880a68a1d1e8b9dc5d211",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-4-baseline\\parent-managed-identities.json": "b979d30254a987a921eb8438bb0b93d11a23c49e92b8561d0d3b688c6954d469",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-4-baseline\\lazy-analysis-bdn-timing-lazy-abba-v2-4-baseline.log": "5e92916fc9ee20f41474fcf999afc654b757541b334270e2145d43ae7145ad8f",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-4-baseline\\lazy-analysis-bdn-timing-lazy-abba-v2-4-baseline-measurement.json": "dcae13fa3e0e459e0c6ae1bf260c553b54820b4367ff95b9a5c25b2d2e8adbed",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-4-baseline\\bdn\\results\\Trulic.Benchmarks.SemanticScalingBenchmarks-report-full-compressed.json": "386272b14876987af1e96a008dc01564991a1fa383b5a9a34b4f4f58ebcfbe23",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-4-baseline\\bdn\\results\\Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks-report-full-compressed.json": "80b9393402fc5c405dbb8e22153589990ddd2967b8005dc9c33b697b49fb81a6",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-abba-v2-abba.json": "04c0eb972e96db3cfd331c100284530e38750d2c5b4c6f568e0bd58ddb29caf6",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\results\\lazy-controls-v3-summary.json": "76b50049f32bba16c4ed8ad2118930cbbf0355d074785ae83596534bb60e9a1e",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\bdn-runs\\lazy-prep-v2-prepared.json": "5d9ef93b5d74160b727eda52fc4b0913c4975a5b28b9befa8a1aac5591b82b91",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\resume-prep-v1.py": "06ed4ce08efea211d5a8df5c874bfa999f68fb0bde7e973efddb3e7985cbfc83",
+      "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\lazy-analysis-validation\\refresh-prep-v2.py": "83405a14185134c9b7d6b999c3537c19e6719772301265e345d12614eee70b61"
+    },
+    "controls": {
+      "new_green_rows": 8,
+      "existing_green_rows": 27,
+      "original_eager_red": 2,
+      "diagnostic_red": [
+        1,
+        1
+      ]
+    },
+    "generation_parity": "All300 exact named source outputs byte equal before timings.",
+    "environment": {
+      "runtime": "Actual7.NET10.0.13 child headers per arm",
+      "sdk": "10.0.400",
+      "host": "This Windows host only",
+      "warmup_iterations": 12,
+      "actual_iterations": 5,
+      "invocations": 8
+    },
+    "rejected_attempts": [
+      "results/lazy-analysis-build-lazy-controls-v1-green-measurement.json",
+      "results/lazy-analysis-test-lazy-controls-v2-green-measurement.json",
+      "bdn-runs/lazy-prep-v1-candidate-build-bench",
+      "bdn-runs/lazy-abba-v1-1-baseline"
+    ],
+    "limits": [
+      "All7 benchmark workloads are function-only; full-unit and type-rich756 xUnit comparison remain required.",
+      "Filtered BDN Statistics.N is not used; all140 positive Workload/Actual samples retained.",
+      "No CI or fullsuite speedup extrapolation."
+    ],
+    "validation": [
+      "Eight new and27 existing focused rows pass; original eager owner placement triggers exactly two no-work failures while the other six new rows and27 existing rows pass.",
+      "Two targeted diagnostic mutations trigger their exact expected single-row failure; restored complete focused populations pass.",
+      "All300 named generated C# outputs are byte equal.",
+      "All28 benchmark children and four controllers exit zero on actual .NET10.0.13; every private job drains without descendant termination.",
+      "All140 positive Workload/Actual samples (five per case per arm, eight invocations) are retained, independent of BDN filtered Statistics.N.",
+      "Each arm freezes complete source, packages, host, SDK10.0.400, runtime10.0.13 and parent images; actual generated child source, build files, runtimeconfig and image closure are retained separately. Parent and rebuilt child DLL bytes need not match."
+    ],
+    "excluded_timing_attempt": {
+      "label": "lazy-abba-v1-1-baseline",
+      "status": "RejectedFrozenInputDrift",
+      "reason": "After workload completion, strict frozen-input validation detects nine project.assets.json changes caused only by NuGet package/config root paths. Every other frozen input is unchanged; no v1 sample enters the accepted comparison.",
+      "audit": "artifacts/perf-goal-20261013/lazy-analysis-validation/bdn-runs/lazy-abba-v1-1-baseline/input-drift-audit.json",
+      "recovery": "Preserve all before/after assets and actual rejected child closure; archive only the validated generated root, refresh baseline preflight under the current restore paths, then freeze anew for v2. No guard is weakened and production/images are not rebuilt."
+    },
+    "interpretation": "Analysis10/50/200 improves in both pairs and all seven allocations decrease. Generator and one-module timings are mixed. Full compiler-unit correctness and original756-row type-rich xUnit comparison remain required before retention."
   }
 }
