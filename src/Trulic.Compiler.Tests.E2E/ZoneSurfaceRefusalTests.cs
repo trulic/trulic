@@ -932,6 +932,6 @@ public class ZoneSurfaceRefusalTests
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         using var stream = new MemoryStream();
-        return compilation.Emit(stream).Success;
+        return CompilationCache.Emit(compilation).Success;
     }
 }

@@ -1032,7 +1032,7 @@ internal static class InvariantClassifier
             .ToList();
         var compilation = CSharpCompilation.Create(
             "ProbeAssembly", trees, RoslynReferences.Shared, RoslynReferences.NrtStrictOptions);
-        var roslynErrors = compilation.GetDiagnostics()
+        var roslynErrors = CompilationCache.Diagnostics(compilation)
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .ToList();
 

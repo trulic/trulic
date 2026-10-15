@@ -22,7 +22,7 @@ internal static class RoslynCompilationAssert
         IEnumerable<(string HintName, string SourceText)> emitted,
         string context)
     {
-        var errors = compilation.GetDiagnostics()
+        var errors = CompilationCache.Diagnostics(compilation)
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .ToList();
 
@@ -40,23 +40,23 @@ internal static class RoslynCompilationAssert
         IEnumerable<(string HintName, string SourceText)> emitted,
         string context)
     {
-        var emitResult = compilation.Emit(peStream);
-        if (emitResult.Success)
+        var outcome = CompilationCache.Emit(compilation);
+        if (outcome.Success)
+        {
+            peStream.Write(outcome.Image);
             return;
+        }
 
-        var errors = emitResult.Diagnostics
-            .Where(d => d.Severity == DiagnosticSeverity.Error)
-            .ToList();
-        Fail(errors, emitted, context);
+        Fail([.. outcome.Errors], emitted, context);
     }
 
     private static void Fail(
-        IReadOnlyList<Diagnostic> errors,
+        IReadOnlyList<CompilationCache.CachedDiagnostic> errors,
         IEnumerable<(string HintName, string SourceText)> emitted,
         string context)
     {
         var detail = string.Join(Environment.NewLine,
-            errors.Select(d => $"  {d.Location}: {d.GetMessage()}"));
+            errors.Select(d => $"  {d.Location}: {d.Message}"));
         var sources = string.Join(Environment.NewLine + "---" + Environment.NewLine,
             emitted.Select(e => $"// {e.HintName}\n{e.SourceText}"));
         Assert.Fail($"{context}:\n{detail}\n\nGenerated sources:\n{sources}");

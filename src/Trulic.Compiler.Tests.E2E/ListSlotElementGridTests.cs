@@ -255,9 +255,7 @@ public sealed class ListSlotElementGridTests
         Assert.Equal(5 * 14 * 16 * 2, Cells().Count);
     }
 
-    [Theory]
-    [MemberData(nameof(Cells))]
-    public void ACell_PassesAndItsCounterpartFails(string spelling, string position, string element, string slot)
+    internal static void ACell_PassesAndItsCounterpartFails(string spelling, string position, string element, string slot)
     {
         var (v, w, code) = Elements[element];
         var spell = Spellings[spelling];
@@ -823,5 +821,45 @@ public sealed class ListSlotElementGridTests
                 };
             })
             .ToList();
+    }
+
+    public sealed class ACell_PassesAndItsCounterpartFails_Part0
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(ListSlotElementGridTests.Cells(), 0);
+
+        [Theory]
+        [MemberData(nameof(Cells))]
+        public void ACell_PassesAndItsCounterpartFails(string spelling, string position, string element, string slot) =>
+            ListSlotElementGridTests.ACell_PassesAndItsCounterpartFails(spelling, position, element, slot);
+    }
+
+    public sealed class ACell_PassesAndItsCounterpartFails_Part1
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(ListSlotElementGridTests.Cells(), 1);
+
+        [Theory]
+        [MemberData(nameof(Cells))]
+        public void ACell_PassesAndItsCounterpartFails(string spelling, string position, string element, string slot) =>
+            ListSlotElementGridTests.ACell_PassesAndItsCounterpartFails(spelling, position, element, slot);
+    }
+
+    public sealed class ACell_PassesAndItsCounterpartFails_Part2
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(ListSlotElementGridTests.Cells(), 2);
+
+        [Theory]
+        [MemberData(nameof(Cells))]
+        public void ACell_PassesAndItsCounterpartFails(string spelling, string position, string element, string slot) =>
+            ListSlotElementGridTests.ACell_PassesAndItsCounterpartFails(spelling, position, element, slot);
+    }
+
+    public sealed class ACell_PassesAndItsCounterpartFails_Part3
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(ListSlotElementGridTests.Cells(), 3);
+
+        [Theory]
+        [MemberData(nameof(Cells))]
+        public void ACell_PassesAndItsCounterpartFails(string spelling, string position, string element, string slot) =>
+            ListSlotElementGridTests.ACell_PassesAndItsCounterpartFails(spelling, position, element, slot);
     }
 }

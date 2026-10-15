@@ -190,7 +190,7 @@ public class ScalarSlotFitTests
             new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(
                 Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
         using var stream = new System.IO.MemoryStream();
-        return !compilation.Emit(stream).Success;
+        return !CompilationCache.Emit(compilation).Success;
     }
 
     /// <summary>

@@ -1141,9 +1141,7 @@ public sealed class IntrinsicReceiverGridTests
     /// spells it. Where analysis is clean both spellings compile, unless
     /// <see cref="KnownRed"/> names the cell on the <c>qualified:</c> axis.
     /// </summary>
-    [Theory]
-    [MemberData(nameof(QualifiedPathCells))]
-    public void AQualifiedPathFromADeclaration_ReadsLikeAValue(
+    internal static void AQualifiedPathFromADeclaration_ReadsLikeAValue(
         string kind, string member, string spelling, string qualifier)
     {
         var declared = PathDeclared(kind, member);
@@ -1332,7 +1330,7 @@ public sealed class IntrinsicReceiverGridTests
             new CSharpCompilationOptions(
                 Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
         using var peStream = new MemoryStream();
-        return compilation.Emit(peStream).Diagnostics
+        return CompilationCache.Emit(compilation).Diagnostics
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .Select(d => d.Id)
             .Distinct(StringComparer.Ordinal)
@@ -1984,9 +1982,7 @@ public sealed class IntrinsicReceiverGridTests
         Assert.Equal(cells.Count, cells.Select(cell => string.Join("/", cell)).Distinct(StringComparer.Ordinal).Count());
     }
 
-    [Theory]
-    [MemberData(nameof(AliasLoweringCells))]
-    public void AnAliasIntrinsic_RunsLikeItsBase(
+    internal static void AnAliasIntrinsic_RunsLikeItsBase(
         string kind, string member, string application, int depth, string root, int argumentDepth, string route,
         string emissionContext)
     {
@@ -2185,7 +2181,7 @@ public sealed class IntrinsicReceiverGridTests
             new CSharpCompilationOptions(
                 Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
         using var peStream = new MemoryStream();
-        return compilation.Emit(peStream).Diagnostics
+        return CompilationCache.Emit(compilation).Diagnostics
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .Select(d => d.Id)
             .Distinct(StringComparer.Ordinal)
@@ -2206,7 +2202,7 @@ public sealed class IntrinsicReceiverGridTests
             new CSharpCompilationOptions(
                 Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
         using var peStream = new MemoryStream();
-        return compilation.Emit(peStream).Success;
+        return CompilationCache.Emit(compilation).Success;
     }
 
     /// <summary>
@@ -2241,5 +2237,89 @@ public sealed class IntrinsicReceiverGridTests
                 Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
         using var peStream = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, peStream, emitted, because);
+    }
+
+    public sealed class AnAliasIntrinsic_RunsLikeItsBase_Part0
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(IntrinsicReceiverGridTests.AliasLoweringCells(), 0);
+
+        [Theory]
+        [MemberData(nameof(Cells))]
+        public void AnAliasIntrinsic_RunsLikeItsBase(string kind, string member, string application, int depth, string root, int argumentDepth, string route,
+        string emissionContext) =>
+            IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase(kind, member, application, depth, root, argumentDepth, route, emissionContext);
+    }
+
+    public sealed class AnAliasIntrinsic_RunsLikeItsBase_Part1
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(IntrinsicReceiverGridTests.AliasLoweringCells(), 1);
+
+        [Theory]
+        [MemberData(nameof(Cells))]
+        public void AnAliasIntrinsic_RunsLikeItsBase(string kind, string member, string application, int depth, string root, int argumentDepth, string route,
+        string emissionContext) =>
+            IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase(kind, member, application, depth, root, argumentDepth, route, emissionContext);
+    }
+
+    public sealed class AnAliasIntrinsic_RunsLikeItsBase_Part2
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(IntrinsicReceiverGridTests.AliasLoweringCells(), 2);
+
+        [Theory]
+        [MemberData(nameof(Cells))]
+        public void AnAliasIntrinsic_RunsLikeItsBase(string kind, string member, string application, int depth, string root, int argumentDepth, string route,
+        string emissionContext) =>
+            IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase(kind, member, application, depth, root, argumentDepth, route, emissionContext);
+    }
+
+    public sealed class AnAliasIntrinsic_RunsLikeItsBase_Part3
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(IntrinsicReceiverGridTests.AliasLoweringCells(), 3);
+
+        [Theory]
+        [MemberData(nameof(Cells))]
+        public void AnAliasIntrinsic_RunsLikeItsBase(string kind, string member, string application, int depth, string root, int argumentDepth, string route,
+        string emissionContext) =>
+            IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase(kind, member, application, depth, root, argumentDepth, route, emissionContext);
+    }
+
+    public sealed class AQualifiedPathFromADeclaration_ReadsLikeAValue_Part0
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(IntrinsicReceiverGridTests.QualifiedPathCells(), 0);
+
+        [Theory]
+        [MemberData(nameof(Cells))]
+        public void AQualifiedPathFromADeclaration_ReadsLikeAValue(string kind, string member, string spelling, string qualifier) =>
+            IntrinsicReceiverGridTests.AQualifiedPathFromADeclaration_ReadsLikeAValue(kind, member, spelling, qualifier);
+    }
+
+    public sealed class AQualifiedPathFromADeclaration_ReadsLikeAValue_Part1
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(IntrinsicReceiverGridTests.QualifiedPathCells(), 1);
+
+        [Theory]
+        [MemberData(nameof(Cells))]
+        public void AQualifiedPathFromADeclaration_ReadsLikeAValue(string kind, string member, string spelling, string qualifier) =>
+            IntrinsicReceiverGridTests.AQualifiedPathFromADeclaration_ReadsLikeAValue(kind, member, spelling, qualifier);
+    }
+
+    public sealed class AQualifiedPathFromADeclaration_ReadsLikeAValue_Part2
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(IntrinsicReceiverGridTests.QualifiedPathCells(), 2);
+
+        [Theory]
+        [MemberData(nameof(Cells))]
+        public void AQualifiedPathFromADeclaration_ReadsLikeAValue(string kind, string member, string spelling, string qualifier) =>
+            IntrinsicReceiverGridTests.AQualifiedPathFromADeclaration_ReadsLikeAValue(kind, member, spelling, qualifier);
+    }
+
+    public sealed class AQualifiedPathFromADeclaration_ReadsLikeAValue_Part3
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(IntrinsicReceiverGridTests.QualifiedPathCells(), 3);
+
+        [Theory]
+        [MemberData(nameof(Cells))]
+        public void AQualifiedPathFromADeclaration_ReadsLikeAValue(string kind, string member, string spelling, string qualifier) =>
+            IntrinsicReceiverGridTests.AQualifiedPathFromADeclaration_ReadsLikeAValue(kind, member, spelling, qualifier);
     }
 }

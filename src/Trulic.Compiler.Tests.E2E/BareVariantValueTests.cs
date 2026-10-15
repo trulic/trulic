@@ -941,7 +941,7 @@ public sealed class BareVariantValueTests : IDisposable
             RoslynReferences.Shared,
             new CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
         using var stream = new MemoryStream();
-        return compilation.Emit(stream).Diagnostics
+        return CompilationCache.Emit(compilation).Diagnostics
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .Select(d => $"{d.Id} {d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)}")
             .Distinct(StringComparer.Ordinal)

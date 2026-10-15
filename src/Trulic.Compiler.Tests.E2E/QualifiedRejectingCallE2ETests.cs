@@ -499,7 +499,7 @@ public class QualifiedRejectingCallE2ETests
             emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-        var roslyn = compilation.GetDiagnostics()
+        var roslyn = CompilationCache.Diagnostics(compilation)
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .Select(d => d.Id)
             .OrderBy(code => code, StringComparer.Ordinal)
@@ -1216,7 +1216,7 @@ public class QualifiedRejectingCallE2ETests
             emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-        var roslyn = compilation.GetDiagnostics()
+        var roslyn = CompilationCache.Diagnostics(compilation)
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .Select(d => d.Id)
             .OrderBy(code => code, StringComparer.Ordinal)
@@ -1559,7 +1559,7 @@ public class QualifiedRejectingCallE2ETests
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
-        var roslyn = compilation.GetDiagnostics()
+        var roslyn = CompilationCache.Diagnostics(compilation)
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .ToList();
         Assert.True(roslyn.Count == 0,
