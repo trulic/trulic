@@ -442,14 +442,17 @@ public class OptionPayloadLiteralE2ETests
 
     /// <summary>
     /// A payload at the element's exact bound is accepted, emitted and run:
-    /// the refusal reads the host range and not a narrower one (#1160). The
-    /// signed minimum, <c>Some(-2147483648)</c>, is accepted by this rule
-    /// but its row input is the signed-minimum emission #676 covers, so the
-    /// cell that runs takes the upper bound.
+    /// the refusal reads the host range and not a narrower one (#1160). A
+    /// whole number past <c>ulong</c> over a <c>Decimal</c> element is a
+    /// decimal constant in the comparison and in the row input, not a cast of
+    /// an integral token the host cannot read.
     /// </summary>
     [Theory]
     [InlineData("Byte", "255", "Some(255)", "Some(0)")]
     [InlineData("Int32", "2147483647", "Some(2147483647)", "Some(0)")]
+    [InlineData("Int32", "-2147483648", "Some(-2147483648)", "Some(0)")]
+    [InlineData("Decimal", "20000000000000000000", "Some(20000000000000000000)", "Some(0)")]
+    [InlineData("Decimal", "-20000000000000000000", "Some(-20000000000000000000)", "Some(0)")]
     public void APayloadAtTheElementsBound_Runs(string element, string payload, string equal, string unequal)
     {
         var entries = CompileManifest($$"""

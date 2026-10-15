@@ -3177,8 +3177,14 @@ public static partial class ExpressionEmitter
         }
         // A payload of another number converts as an `Option` payload does at a
         // slot (#1147): `Some(n)` over an `Integer` in a `List<Option<Int32>>`.
+        // A whole-number constant payload takes the element's own spelling
+        // (#1160): `20000000000000000000` at a `Decimal` is a decimal constant,
+        // which a cast of the integral token cannot give (CS1021).
         var payload = some.Value is SomeExpr inner && EmitSomeAt(inner, element, analysis) is { } nested
             ? nested
+            : Analysis.Binding.WholeNumberConstants.Fold(some.Value) is not null
+              && element is { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "Decimal" } }
+                ? EmitCoerced(some.Value, element, typeUntypedNone: true)
             : SourceTypeOf(some.Value) is { } payloadType
               && NumericPayloadConversion("", payloadType, element) is not null
                 ? NumericPayloadConversion(Emit(some.Value), payloadType, element)!
