@@ -143,9 +143,9 @@ internal static class MutationSchema
 
     private static MethodDeclarationSyntax Dispatcher(MethodDeclarationSyntax original, IReadOnlyList<int> ids)
     {
-        var arguments = string.Join(", ", original.ParameterList.Parameters.Select(p => p.Identifier.ValueText));
+        var arguments = string.Join(", ", original.ParameterList.Parameters.Select(p => p.Identifier.Text));
         var typeArguments = original.TypeParameterList is { } tps
-            ? "<" + string.Join(", ", tps.Parameters.Select(p => p.Identifier.ValueText)) + ">"
+            ? "<" + string.Join(", ", tps.Parameters.Select(p => p.Identifier.Text)) + ">"
             : "";
         var isVoid = original.ReturnType is PredefinedTypeSyntax { Keyword.RawKind: (int)SyntaxKind.VoidKeyword };
         var cases = string.Join(" ", ids.Select(id => isVoid
