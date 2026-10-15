@@ -114,10 +114,39 @@ internal static class CompilationCache
         return Convert.ToHexString(hash.GetHashAndReset());
     }
 
-    private static string ReferenceKey(MetadataReference reference) =>
-        reference is PortableExecutableReference { FilePath: { } path }
-            ? Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)))
-            : throw new InvalidOperationException($"Uncacheable reference {reference.Display}");
+    private static string ReferenceKey(MetadataReference reference)
+    {
+        if (reference is not PortableExecutableReference { FilePath: { } path })
+            throw new InvalidOperationException($"Uncacheable reference {reference.Display}");
+        // Each build stamps its own version into Trulic.Runtime.dll, so its bytes
+        // differ between commits that never touched it. Key it by its sources.
+        if (Path.GetFileName(path) == "Trulic.Runtime.dll" && RuntimeSources() is { } sources)
+            return "runtime-src:" + sources;
+        return Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
+    }
+
+    private static string? RuntimeSources()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            var runtime = Path.Combine(dir.FullName, "src", "Trulic.Runtime");
+            if (!Directory.Exists(runtime)) continue;
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var files = Directory.EnumerateFiles(runtime, "*", SearchOption.AllDirectories)
+                .Where(f => (f.EndsWith(".cs", StringComparison.Ordinal) || f.EndsWith(".csproj", StringComparison.Ordinal))
+                            && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                            && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+                .Select(f => (Relative: Path.GetRelativePath(runtime, f).Replace('\\', '/'), Full: f))
+                .OrderBy(f => f.Relative, StringComparer.Ordinal);
+            foreach (var (relative, full) in files)
+            {
+                hash.AppendData(Encoding.UTF8.GetBytes(relative + "\0"));
+                hash.AppendData(File.ReadAllBytes(full));
+            }
+            return Convert.ToHexString(hash.GetHashAndReset());
+        }
+        return null;
+    }
 
     private static bool TryRead(string key, out Outcome outcome)
     {
