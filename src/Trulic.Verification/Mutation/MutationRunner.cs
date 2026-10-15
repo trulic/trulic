@@ -126,12 +126,88 @@ internal sealed class MutationRunner : IMutationRunner
             MaxDegreeOfParallelism = Math.Max(1, options.MaxDegreeOfParallelism),
             CancellationToken = cancellationToken,
         };
+        var timing = Environment.GetEnvironmentVariable("TRULIC_MUTATION_TIMING") == "1";
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        void Phase(string name)
+        {
+            if (timing) Console.Error.WriteLine($"[mutation-timing] {name} {clock.Elapsed.TotalSeconds:F2}s");
+            clock.Restart();
+        }
+
+        // Spike (#1201): prepare every variant first, so the execution stage can
+        // serve them together. Analysis, oracle closure and coverage run as before.
+        var prepared = new object[ordered.Count];
         Parallel.For(0, ordered.Count, parallelOptions, index =>
         {
             var (moduleIndex, variant) = ordered[index];
-            results[index] = AssessVariant(
+            prepared[index] = Prepare(
                 baseline, options, oracle, references, variantConfig, moduleIndex, variant, cancellationToken);
         });
+        var pending = new List<int>();
+        for (var i = 0; i < prepared.Length; i++)
+        {
+            if (prepared[i] is MutationVariantResult done) results[i] = done;
+            else pending.Add(i);
+        }
+        Phase($"prepare variants={ordered.Count} pending={pending.Count}");
+
+        var fragments = new ExecutionStage.RunFragment?[ordered.Count];
+        var cache = MutationOutcomeCache.FromEnvironment();
+        var keys = new string?[ordered.Count];
+        var toRun = new List<int>();
+        foreach (var i in pending)
+        {
+            var p = (Pending)prepared[i];
+            if (cache is not null)
+            {
+                keys[i] = MutationOutcomeCache.Key(p.Substituted, p.Variant.TargetFqn, p.Selected);
+                if (cache.TryGet(keys[i]!, out var executed, out var loss, out var rows))
+                {
+                    var diagnostics = loss
+                        ? new[] { new Trulic.Compiler.Diagnostics.Diagnostic(
+                            Trulic.Compiler.Diagnostics.DiagnosticCodes.GeneratedCodeCompileFailure, "cached loss",
+                            Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error, new SourceLocation(0, 0)) }
+                        : Array.Empty<Trulic.Compiler.Diagnostics.Diagnostic>();
+                    fragments[i] = new ExecutionStage.RunFragment(diagnostics, rows,
+                        new Dictionary<string, IReadOnlyList<Trulic.Compiler.CodeGen.EmittedBranchSite>>(), executed);
+                    continue;
+                }
+            }
+            toRun.Add(i);
+        }
+        if (cache is not null) Phase($"cache hits={cache.Hits} misses={cache.Misses}");
+
+        var perVariant = toRun;
+        if (Environment.GetEnvironmentVariable("TRULIC_MUTATION_ENGINE") == "schema" && toRun.Count > 0)
+        {
+            var schema = MutationSchemaStage.Run(
+                baseline, variantConfig, references,
+                toRun.Select(i => (Id: i + 1, Pending: (Pending)prepared[i])).Select(x =>
+                    new MutationSchemaStage.Request(x.Id, x.Pending.AnalyzedModules, x.Pending.Selected)).ToList(),
+                parallelOptions, cancellationToken, out var report);
+            foreach (var i in toRun)
+                if (schema.TryGetValue(i + 1, out var fragment)) fragments[i] = fragment;
+            perVariant = toRun.Where(i => !schema.ContainsKey(i + 1)).ToList();
+            Phase($"schema {report} spliced={schema.Count} fallback={perVariant.Count}");
+        }
+
+        Parallel.ForEach(perVariant, parallelOptions, i =>
+        {
+            fragments[i] = ExecutePerVariant(baseline, options, references, variantConfig, (Pending)prepared[i], cancellationToken);
+        });
+        Phase($"per-variant executions={perVariant.Count}");
+
+        Parallel.ForEach(pending, parallelOptions, i =>
+        {
+            var p = (Pending)prepared[i];
+            results[i] = Complete(baseline, options, p, fragments[i], cancellationToken);
+            if (cache is not null && fragments[i] is { } f && toRun.Contains(i))
+            {
+                var loss = f.Diagnostics.Any(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+                cache.Put(keys[i]!, f.Executed, loss, f.Results);
+            }
+        });
+        Phase("complete");
 
         cancellationToken.ThrowIfCancellationRequested();
         return new MutationRunReport(results, baseline.EffectiveOracleSize, baseline.RefusedVerifyRowCount);
@@ -167,7 +243,7 @@ internal sealed class MutationRunner : IMutationRunner
             .ToList();
     }
 
-    private MutationVariantResult AssessVariant(
+    private object Prepare(
         MutationBaseline baseline,
         MutationRunOptions options,
         MutationOracleIndex oracle,
@@ -253,8 +329,31 @@ internal sealed class MutationRunner : IMutationRunner
         // leaked thread is the documented cost of the pathological path) and
         // the variant classifies as infrastructure loss below — the run, and
         // the CI gate on it, always complete.
+        return new Pending(moduleIndex, variant, substituted, analysis.Modules.ToList(), selected,
+            qualified.Count, disqualifiedCount);
+    }
+
+    private sealed record Pending(
+        int ModuleIndex,
+        MutationVariant Variant,
+        List<ModuleDecl> Substituted,
+        List<ModuleDecl> AnalyzedModules,
+        HashSet<(string, string)> Selected,
+        int QualifiedCount,
+        int DisqualifiedCount);
+
+    private ExecutionStage.RunFragment? ExecutePerVariant(
+        MutationBaseline baseline,
+        MutationRunOptions options,
+        MetadataReference[] references,
+        Trulic.Compiler.Config.TrulicProjectConfig? variantConfig,
+        Pending pending,
+        CancellationToken cancellationToken)
+    {
+        var analysisModules = pending.AnalyzedModules;
+        var selected = pending.Selected;
         var stageCall = Task.Run(() => _stage.Run(
-            analysis.Modules.ToList(), baseline.ModulePaths, variantConfig, references,
+            analysisModules, baseline.ModulePaths, variantConfig, references,
             e => selected.Contains((e.TargetFunction, e.Name)),
             cancellationToken));
         ExecutionStage.RunFragment? timedFragment = null;
@@ -289,13 +388,28 @@ internal sealed class MutationRunner : IMutationRunner
         }
         cancellationToken.ThrowIfCancellationRequested();
 
+        return timedFragment;
+    }
+
+    private MutationVariantResult Complete(
+        MutationBaseline baseline,
+        MutationRunOptions options,
+        Pending pending,
+        ExecutionStage.RunFragment? timedFragment,
+        CancellationToken cancellationToken)
+    {
+        var variant = pending.Variant;
+        var moduleIndex = pending.ModuleIndex;
+        var substituted = pending.Substituted;
+        var disqualifiedCount = pending.DisqualifiedCount;
+        var qualifiedCount = pending.QualifiedCount;
         if (timedFragment is null)
         {
             return Finish(
                 variant,
                 MutationOutcomePolicy.Classify(
                     false, oracleEmpty: false, MutationOutcomePolicy.InfrastructureLossSignal),
-                qualified.Count, disqualifiedCount, executedRowCount: 0, siteReached: true,
+                qualifiedCount, disqualifiedCount, executedRowCount: 0, siteReached: true,
                 equivalenceAssessment: null);
         }
         var fragment = timedFragment;
@@ -317,7 +431,7 @@ internal sealed class MutationRunner : IMutationRunner
             baseline, moduleIndex, variant, options, ref outcome, cancellationToken);
 
         return Finish(
-            variant, outcome, qualified.Count, disqualifiedCount,
+            variant, outcome, qualifiedCount, disqualifiedCount,
             executedRowCount: infrastructureLoss ? 0 : fragment.Results.Count,
             siteReached: true, equivalenceAssessment);
     }
