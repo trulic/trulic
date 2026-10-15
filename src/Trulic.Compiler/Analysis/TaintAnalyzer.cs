@@ -47,9 +47,25 @@ public static class TaintAnalyzer
         if (symbols is null) throw new ArgumentNullException(nameof(symbols));
         if (allModules is null) throw new ArgumentNullException(nameof(allModules));
 
+        return AnalyzeCore(module, symbols, allModuleTables, ModuleAnalysis.Build(module, allModules));
+    }
+
+    internal static IReadOnlyList<Diagnostic> AnalyzeWithOwner(
+        ModuleDecl module, SymbolTable symbols,
+        IReadOnlyDictionary<string, SymbolTable>? allModuleTables, ModuleAnalysisSet owner)
+    {
+        if (module is null) throw new ArgumentNullException(nameof(module));
+        if (symbols is null) throw new ArgumentNullException(nameof(symbols));
+        if (owner is null) throw new ArgumentNullException(nameof(owner));
+        return AnalyzeCore(module, symbols, allModuleTables, owner.For(module));
+    }
+
+    private static List<Diagnostic> AnalyzeCore(
+        ModuleDecl module, SymbolTable symbols,
+        IReadOnlyDictionary<string, SymbolTable>? allModuleTables, ModuleAnalysis analysis)
+    {
         var diagnostics = new List<Diagnostic>();
         var ctx = new TaintContext(module, symbols, allModuleTables);
-        var analysis = ModuleAnalysis.Build(module, allModules);
         ctx.Analysis = analysis;
         foreach (var root in CodeRootEnumerator.Enumerate(module)
                      .Where(root => root.Kind == CodeRootKind.FunctionBody))

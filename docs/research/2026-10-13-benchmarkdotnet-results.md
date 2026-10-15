@@ -317,3 +317,23 @@ Each measured operation constructs a fresh analysis owner. One-walk managed allo
 Eight private controls pass on the candidate and restoration. Original code triggers two intended identity failures; four targeted mutations trigger exactly one, one, one, and two failures. Complete snapshot captures match. Initial controls with a missing-verification fixture and a network-dependent Z3 preparation failure remain excluded; corrected controls and checksum-pinned local acquisition precede timing.
 
 All eight benchmark children report .NET 10.0.13 and exit zero. Private jobs drain without timeout or descendant termination; successful builds report zero warnings. Source, package, parent-image, host, SDK, and runtime inputs remain fixed, with actual generated child closures preserved. The [local summary](../../artifacts/perf-goal-20261013/primitive-type-reuse-next/artifacts/primitive-type-reuse-validation/summary-micro-v1.json) retains exact raw observations, manifests, source hashes, and all 51 receipt hashes. No production, test, or benchmark files are retained from this experiment, and no overall compiler or CI gain is inferred.
+
+## October 15: semantic analysis owner handoff
+
+The retained change passes the existing per-run analysis owners to Taint and IntegerRange instead of rebuilding them. Each owner set keeps an immutable ordered module snapshot and rejects foreign module instances. This change adds no cross-edit cache.
+
+| Workload | Paired time reductions | Paired managed allocation reductions |
+| --- | ---: | ---: |
+| Analysis: 1 independent module | -11.42% / -1.27% | 4.00% / 4.06% |
+| Analysis: 10 independent modules | 2.55% / -0.46% | 4.40% / 4.32% |
+| Analysis: 50 independent modules | -0.39% / -4.01% | 5.56% / 5.47% |
+| Analysis: 200 independent modules | 16.71% / 14.04% | 8.72% / 8.73% |
+| Generator: cold, 50 dependency modules | 4.97% / 10.90% | 5.00% / 4.95% |
+| Generator: upstream body edit | -7.14% / 6.52% | 4.71% / 4.38% |
+| Generator: independent body edit | 13.53% / 4.53% | 4.71% / 4.93% |
+
+All seven cases allocate less in both pairs. The 200-module case improves by 16.71% and 14.04%; smaller and edit timings remain mixed, including regressions. Four opposite-order arms use twelve warmups and five measured iterations of eight invocations. All 140 raw measurements remain included. All 300 named generated outputs match. The [measurement summary](../../artifacts/perf-goal-20261013/semantic-owner-lazy-validation/owners-result-summary.json) pins the exact seven methods, raw means, allocations, receipts, and full raw reports.
+
+Thirteen new and 1,084 existing focused rows pass before and after four deliberate faults produce exactly seven intended failures. The Range and Taint controls reach full-pipeline diagnostic assertions; they do not isolate construction reuse. Independent complete catalogs preserve all 10,917 baseline unit rows and add exactly thirteen; all 10,930 candidate rows pass. Both TRX validators reject six malformed controls. The [main integration proof](../../artifacts/perf-goal-20261013/semantic-owner-lazy-validation/root-integration-proof.json) confirms the five source pins, all 10,930 rows, exact identities and outcomes, and unchanged frozen inputs.
+
+The clean E2E ABBA passes all 3,024 original LocalBody invocations with equal typed arguments and raw IDs, using each arm’s own complete payload. Wall times are 49.108 / 49.282 / 49.400 / 52.186 seconds; paired reductions of -0.36% and 5.34% establish no repeatable slice latency gain. The original two-arm attempt remains excluded because an independent audit overlaps its first arm. All accepted jobs exit zero on .NET 10.0.13 and drain. Actual generated child source, projects, dependencies, runtime configuration, and executable closures are preserved; these are on-disk execution evidence, not in-process managed loaded-image observations. The [broader proof](../../artifacts/perf-goal-20261013/semantic-owner-lazy-validation/broader-final-proof.json) retains population checks, negative controls, exclusions, and exact hashes. These one-off results establish no general compiler, full-suite, mutation, or Linux CI gain.

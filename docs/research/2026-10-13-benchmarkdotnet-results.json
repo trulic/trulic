@@ -8666,5 +8666,316 @@
       "All raw observations, warmups, input manifests, source/image hashes, command specifications and 51 receipt hashes are retained through the compact summary.",
       "Rejected source remains isolated; the final candidate source is restored but the last parent benchmark image is baseline and would require rebuilding before further work."
     ]
+  },
+  "semantic_owner_reuse_2026_10_15": {
+    "status": "RetainedValidatedFiveFileIntegration",
+    "base": "abc20adc9f909cbde1dabb4c53ec5c5ab89220e8",
+    "mechanism": "Reuse existing same-run module owners for Taint and IntegerRange; immutable ordered module snapshot and reference membership; no cross-edit cache.",
+    "decision": "Retain scoped allocation reductions and repeatable 200-module time reductions; no general latency gain.",
+    "case_comparisons": [
+      {
+        "case": "Trulic.Benchmarks.SemanticScalingBenchmarks.Analyze_1Module",
+        "raw_mean_ms_ABBA": [
+          0.9157075,
+          1.020295,
+          0.890125,
+          0.879
+        ],
+        "faster_pct_pair1": -11.42149649314874,
+        "faster_pct_reverse_pair2": -1.2656427758816813,
+        "allocated_bytes_ABBA": [
+          1436128,
+          1378666,
+          1378824,
+          1437100
+        ],
+        "allocation_reduction_pct_pair1": 4.0011753826956875,
+        "allocation_reduction_pct_pair2": 4.055110987405186,
+        "raw_cv_pct_ABBA": [
+          13.3451012807167,
+          19.015792196773916,
+          8.251627763431204,
+          12.310025631102983
+        ]
+      },
+      {
+        "case": "Trulic.Benchmarks.SemanticScalingBenchmarks.Analyze_10Modules",
+        "raw_mean_ms_ABBA": [
+          7.976845,
+          7.7735625,
+          7.732285,
+          7.6965325
+        ],
+        "faster_pct_pair1": 2.5484072963684268,
+        "faster_pct_reverse_pair2": -0.4645273699552366,
+        "allocated_bytes_ABBA": [
+          14666688,
+          14021438,
+          14019844,
+          14653032
+        ],
+        "allocation_reduction_pct_pair1": 4.399425419017577,
+        "allocation_reduction_pct_pair2": 4.321208061239479,
+        "raw_cv_pct_ABBA": [
+          8.12846243919242,
+          6.988606090445314,
+          4.284928719437656,
+          1.603684419612483
+        ]
+      },
+      {
+        "case": "Trulic.Benchmarks.SemanticScalingBenchmarks.Analyze_50Modules",
+        "raw_mean_ms_ABBA": [
+          42.5279975,
+          42.6927425,
+          40.7601275,
+          39.18908
+        ],
+        "faster_pct_pair1": -0.38738010177883364,
+        "faster_pct_reverse_pair2": -4.008890997185954,
+        "allocated_bytes_ABBA": [
+          81102424,
+          76596392,
+          76596453,
+          81031224
+        ],
+        "allocation_reduction_pct_pair1": 5.55597697055269,
+        "allocation_reduction_pct_pair2": 5.472916218074165,
+        "raw_cv_pct_ABBA": [
+          0.6743873995269518,
+          4.655849775047287,
+          5.753552652429835,
+          1.3409584794090963
+        ]
+      },
+      {
+        "case": "Trulic.Benchmarks.SemanticScalingBenchmarks.Analyze_200Modules",
+        "raw_mean_ms_ABBA": [
+          185.2440275,
+          154.2943275,
+          153.18389,
+          178.2126525
+        ],
+        "faster_pct_pair1": 16.707529207655558,
+        "faster_pct_reverse_pair2": 14.04432409758336,
+        "allocated_bytes_ABBA": [
+          446899726,
+          407934411,
+          407973046,
+          447011075
+        ],
+        "allocation_reduction_pct_pair1": 8.719028617171276,
+        "allocation_reduction_pct_pair2": 8.733123446661805,
+        "raw_cv_pct_ABBA": [
+          3.146692390475084,
+          2.8807718474222055,
+          2.470672803449174,
+          6.315637362094546
+        ]
+      },
+      {
+        "case": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.Cold_50DependencyModules",
+        "raw_mean_ms_ABBA": [
+          45.8134625,
+          43.53493,
+          43.1033225,
+          48.3767475
+        ],
+        "faster_pct_pair1": 4.973499874627462,
+        "faster_pct_reverse_pair2": 10.90074317212003,
+        "allocated_bytes_ABBA": [
+          111150814,
+          105598808,
+          105598850,
+          111100410
+        ],
+        "allocation_reduction_pct_pair1": 4.99502054928721,
+        "allocation_reduction_pct_pair2": 4.951880915650985,
+        "raw_cv_pct_ABBA": [
+          5.358295805873653,
+          4.0079712522514095,
+          4.267414377538826,
+          4.933032901586427
+        ]
+      },
+      {
+        "case": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.UpstreamBodyEdit_50DependencyModules",
+        "raw_mean_ms_ABBA": [
+          42.0327575,
+          45.032875,
+          42.23738,
+          45.1848475
+        ],
+        "faster_pct_pair1": -7.137570024997775,
+        "faster_pct_reverse_pair2": 6.523132561197642,
+        "allocated_bytes_ABBA": [
+          110613856,
+          105406904,
+          105444904,
+          110279736
+        ],
+        "allocation_reduction_pct_pair1": 4.707323465877544,
+        "allocation_reduction_pct_pair2": 4.38415267878407,
+        "raw_cv_pct_ABBA": [
+          1.9014062667151033,
+          5.175798595505488,
+          2.613777040758009,
+          3.905881173304554
+        ]
+      },
+      {
+        "case": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.UnrelatedLeafBodyEdit_50DependencyModules",
+        "raw_mean_ms_ABBA": [
+          51.638385,
+          44.653745,
+          42.5489,
+          44.56894
+        ],
+        "faster_pct_pair1": 13.526062056355947,
+        "faster_pct_reverse_pair2": 4.532394084310731,
+        "allocated_bytes_ABBA": [
+          110613840,
+          105406888,
+          105156128,
+          110612296
+        ],
+        "allocation_reduction_pct_pair1": 4.707324146779468,
+        "allocation_reduction_pct_pair2": 4.9326957285110495,
+        "raw_cv_pct_ABBA": [
+          4.453637874278862,
+          1.7283221023868989,
+          2.4856502714266404,
+          2.848102491335895
+        ]
+      }
+    ],
+    "measurement": {
+      "order": [
+        "baseline",
+        "candidate",
+        "candidate",
+        "baseline"
+      ],
+      "launches": 1,
+      "warmups": 12,
+      "raw_iterations": 5,
+      "invocations_per_iteration": 8,
+      "unroll_factor": 1,
+      "included_raw_actual_samples": 140,
+      "benchmark_processes": 28,
+      "named_generated_sources_equal": 300,
+      "runtime": ".NET 10.0.13 (10.0.1326.50504)",
+      "sdk": "10.0.400",
+      "proof": {
+        "path": "artifacts/perf-goal-20261013/semantic-owner-lazy-validation/owners-result-summary.json",
+        "sha256": "5141974bc631aacc8c9c77e8441ee84538ab6042079f3fec0b317f5b428ee1dd"
+      },
+      "raw_abba": {
+        "path": "artifacts/perf-goal-20261013/semantic-owner-lazy-validation/bdn-runs/owners-abba-v1-abba.json",
+        "sha256": "5aebc3f163dee9bbfe1aef8505e9f23443a78edd4b997b46ae22383464abfbc1"
+      },
+      "independent_audit": {
+        "path": "artifacts/perf-goal-20261013/semantic-owner-lazy-validation/root-independent-timing-audit.json",
+        "sha256": "bd31ee5757b4236d016e86ed0cddbd590382cff22c76fc356b14150f3b06c9c7"
+      }
+    },
+    "focused_controls": {
+      "new_rows": 13,
+      "existing_rows": 1084,
+      "initial_and_restored_passed_each": 1097,
+      "red_row_populations": [
+        1,
+        2,
+        4,
+        4
+      ],
+      "intended_failed_counts": [
+        1,
+        2,
+        2,
+        2
+      ],
+      "diagnostic_red_altitude": "Range/Taint loss controls reach the full-pipeline diagnostic assertion; no construction-reuse-specific RED claim.",
+      "proof": {
+        "path": "artifacts/perf-goal-20261013/semantic-owner-lazy-validation/control-runs/owners-controls-v5-summary.json",
+        "sha256": "7ab3204fc695e61428d6c7bd341e46a2e4558503b0e82d76ad73219173917e41"
+      }
+    },
+    "broader_validation": {
+      "compiler_unit_runtime_rows": {
+        "baseline": 10917,
+        "candidate": 10930,
+        "added": 13,
+        "dropped_or_changed_common": 0
+      },
+      "full_unit_trx_negative_controls": 12,
+      "unit_proof": {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\semantic-owner-lazy-validation\\broader-validation\\full-unit-runs\\owners-fullunit-v3-summary.json",
+        "sha256": "2370c0da5baee9b375c8ae6cd09f73d6aa6a7aa5598fb8f64dcb5458cf60a7f8"
+      },
+      "unit_population_proof": {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\semantic-owner-lazy-validation\\broader-validation\\full-unit-runs\\owners-fullunit-v3-population-comparison.json",
+        "sha256": "6219b0009b90a236994cf938385da96ad52175330e4c5c9d6b62adbc6e3f9a84"
+      },
+      "e2e_body_invocations": 3024,
+      "e2e_trx_negative_controls": 24,
+      "e2e_ABBA_wall_seconds": [
+        49.10762429999886,
+        49.2824879999971,
+        49.40005769999698,
+        52.18610420002369
+      ],
+      "e2e_ABBA_cpu_seconds": [
+        56.1875,
+        56.484375,
+        56.140625,
+        58.765625
+      ],
+      "e2e_paired_wall_reduction_percent": [
+        -0.35608258898862655,
+        5.338675003115966
+      ],
+      "e2e_typed_arguments_and_raw_ids_equal": true,
+      "each_arm_uses_own_complete_production_payload": true,
+      "e2e_proof": {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\semantic-owner-lazy-validation\\broader-validation\\runs\\owners-e2e-abba-v2-summary.json",
+        "sha256": "e6b50381cb15f39ab53283c9141a51ab8d5ef4a7f26645c0edb449dd080869fe"
+      },
+      "broader_proof": {
+        "path": "artifacts/perf-goal-20261013/semantic-owner-lazy-validation/broader-final-proof.json",
+        "sha256": "0b21f2bee31a4489877bc0f3823df330287b90cf3fa495f65e388a10198ab08f"
+      }
+    },
+    "main_integration": {
+      "status": "ExactFiveFileIntegration_MainFullUnitPassed",
+      "runtime_rows": 10930,
+      "raw_ids": 10793,
+      "unique_execution_ids": 10930,
+      "exact_private_candidate_population": true,
+      "frozen_inputs_unchanged": 783,
+      "proof": {
+        "path": "artifacts/perf-goal-20261013/semantic-owner-lazy-validation/root-integration-proof.json",
+        "sha256": "d4426c452c3b21ff72f8312ef50c31818a07df38b53f007bcf441902f1874620"
+      }
+    },
+    "excluded_attempts": {
+      "preparation": [
+        "controls-v1 CA1859 compiler private signatures",
+        "controls-v2 test analyzer signatures/Single predicate overload",
+        "controls-v3 catalog output name collision before tests",
+        "controls-v4 Taint fixture newline parse error, four failures excluded",
+        "original ABBA process terminated in header-description post-validator; successful first measured baseline revalidated and retained, no raw samples excluded"
+      ],
+      "contaminated_e2e_original_sequence": {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\semantic-owner-lazy-validation\\broader-validation\\runs\\owners-e2e-abba-v1-timing-exclusion.json",
+        "sha256": "a4306b7c40a5513b36b02f9186276f1d9c19138f17d70f9e92a7fe5d007c8615"
+      }
+    },
+    "limits": [
+      "Actual generated child source/project/deps/runtimeconfig/output closures and runtime headers establish on-disk executable provenance, not in-process managed loaded-image observation.",
+      "All accepted raw samples remain included; smaller semantic cases and upstream-edit timings are mixed or regress. E2E paired directions do not establish a repeatable whole-slice latency gain.",
+      "Windows .NET10.0.13/no-coverage results only; no overall compiler, full-suite, mutation or Linux CI gain inferred.",
+      "Main five file pins match exactly; checkout EOL differences and five inaccessible unrelated paths prevent a complete byte-parity claim, so main also passes its full unit population."
+    ]
   }
 }

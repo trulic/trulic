@@ -146,8 +146,19 @@ public static class IntegerRangeAnalyzer
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (allModules is null) throw new ArgumentNullException(nameof(allModules));
 
+        return AnalyzeCore(module, ModuleAnalysis.Build(module, allModules));
+    }
+
+    internal static IReadOnlyList<Diagnostic> AnalyzeWithOwner(ModuleDecl module, ModuleAnalysisSet owner)
+    {
+        if (module is null) throw new ArgumentNullException(nameof(module));
+        if (owner is null) throw new ArgumentNullException(nameof(owner));
+        return AnalyzeCore(module, owner.For(module));
+    }
+
+    private static List<Diagnostic> AnalyzeCore(ModuleDecl module, ModuleAnalysis analysis)
+    {
         var diagnostics = new List<Diagnostic>();
-        var analysis = ModuleAnalysis.Build(module, allModules);
         var checks = CheckRoots(module);
         foreach (var root in ExpressionRootEnumerator.EmittedRoots(module))
         {

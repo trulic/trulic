@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using Trulic.Compiler.Ast;
 
@@ -12,17 +13,24 @@ internal sealed class ModuleAnalysisSet
 {
     private readonly Dictionary<ModuleDecl, ModuleAnalysis> _byModule;
 
-    private ModuleAnalysisSet(Dictionary<ModuleDecl, ModuleAnalysis> byModule) =>
+    private ModuleAnalysisSet(
+        IReadOnlyList<ModuleDecl> modules, Dictionary<ModuleDecl, ModuleAnalysis> byModule)
+    {
+        Modules = modules;
         _byModule = byModule;
+    }
+
+    internal IReadOnlyList<ModuleDecl> Modules { get; }
 
     public static ModuleAnalysisSet Build(IReadOnlyList<ModuleDecl> modules)
     {
         if (modules is null) throw new ArgumentNullException(nameof(modules));
 
+        var snapshot = Array.AsReadOnly(modules.ToArray());
         var byModule = new Dictionary<ModuleDecl, ModuleAnalysis>(ModuleIdentityComparer.Instance);
-        foreach (var module in modules)
-            byModule.Add(module, ModuleAnalysis.Build(module, modules));
-        return new ModuleAnalysisSet(byModule);
+        foreach (var module in snapshot)
+            byModule.Add(module, ModuleAnalysis.Build(module, snapshot));
+        return new ModuleAnalysisSet(snapshot, byModule);
     }
 
     public ModuleAnalysis For(ModuleDecl module)
