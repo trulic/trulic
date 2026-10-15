@@ -3177,8 +3177,13 @@ public static partial class ExpressionEmitter
         }
         // A payload of another number converts as an `Option` payload does at a
         // slot (#1147): `Some(n)` over an `Integer` in a `List<Option<Int32>>`.
+        // A whole number past `ulong` at a `Decimal` element is a decimal
+        // constant (#1160): a cast of the integral token is CS1021.
         var payload = some.Value is SomeExpr inner && EmitSomeAt(inner, element, analysis) is { } nested
             ? nested
+            : element is { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: var elementName } }
+              && WideDecimalConstant(some.Value, elementName) is { } wideDecimal
+                ? wideDecimal
             : SourceTypeOf(some.Value) is { } payloadType
               && NumericPayloadConversion("", payloadType, element) is not null
                 ? NumericPayloadConversion(Emit(some.Value), payloadType, element)!

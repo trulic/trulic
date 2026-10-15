@@ -248,10 +248,17 @@ public sealed class OptionTypingGridTests
         if (RefusedNarrowings.Contains(pair))
         {
             // A verify row is a slot of its own, so each of the four rows is
-            // refused, and so is each of the three examples.
+            // refused, and so is each of the three examples. The "big" row
+            // compares `Some(3000000000)` with an `Option<Int32>` subject, a
+            // payload the element cannot hold, which the comparison owner
+            // refuses beside the slot's refusal (TRULIC2143, #1160); inside a
+            // list literal the payload is no comparison operand.
             var slots = position switch { "verify-row" => 4, "example" => 3, _ => 1 };
+            string[] outsideRange = slot == "Int32" && position != "list"
+                ? [DiagnosticCodes.OptionPayloadOutsideElementRange]
+                : [];
             Assert.Equal(
-                Enumerable.Repeat(DiagnosticCodes.ScalarSlotTypeMismatch, slots),
+                [.. Enumerable.Repeat(DiagnosticCodes.ScalarSlotTypeMismatch, slots), .. outsideRange],
                 AnalysisErrors([module]).Select(d => d.Code));
             return;
         }
