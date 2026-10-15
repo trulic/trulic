@@ -9,11 +9,12 @@ namespace Trulic.Verification.Mutation;
 
 /// <summary>
 /// Spike (#1201): mutant schemata over emitted C#. A variant edits one Trulic
-/// declaration, so its emitted project differs from the baseline's in one
-/// method. Every such method joins the baseline as a renamed copy, and the
+/// declaration, so its emitted project differs from the baseline's in a few
+/// methods. Every such method joins the baseline as a renamed copy, and the
 /// original method dispatches to it when the thread's active variant id names
 /// it. One compilation then serves every variant. A variant whose emission
-/// differs anywhere else is not spliced and runs the per-variant path.
+/// differs outside its methods (a type, a field, a new member) is not spliced
+/// and runs the per-variant path.
 /// </summary>
 internal static class MutationSchema
 {
@@ -31,18 +32,40 @@ internal static class MutationSchema
         }
         """;
 
-    /// <summary>The one method a variant changes: its file, its key in that file, and its variant text.</summary>
-    public sealed record Splice(string HintName, string MethodKey, MethodDeclarationSyntax VariantMethod);
+    /// <summary>One method a variant changes: its file, its key in that file, and its variant text.</summary>
+    public sealed record Edit(string HintName, string MethodKey, MethodDeclarationSyntax VariantMethod);
+
+    /// <summary>Every method a variant changes.</summary>
+    public sealed record Splice(IReadOnlyList<Edit> Edits);
+
+    /// <summary>The baseline's files, normalized once and parsed once for every variant.</summary>
+    public sealed class Baseline(IReadOnlyList<(string HintName, string SourceText)> sources)
+    {
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<int, (SyntaxNode Root, Dictionary<string, MethodDeclarationSyntax> Methods)> _parsed = new();
+        private readonly string[] _normalized = sources.Select(s => Comparable(s.SourceText)).ToArray();
+
+        public IReadOnlyList<(string HintName, string SourceText)> Sources { get; } = sources;
+
+        public string NormalizedText(int index) => _normalized[index];
+
+        public (SyntaxNode Root, Dictionary<string, MethodDeclarationSyntax> Methods) Parsed(int index) =>
+            _parsed.GetOrAdd(index, i =>
+            {
+                var root = CSharpSyntaxTree.ParseText(Sources[i].SourceText).GetRoot();
+                return (root, Methods(root));
+            });
+    }
 
     /// <summary>
     /// The splice for a variant, or null with the reason when the emitted
-    /// difference is not exactly one static method without ref-like parameters.
+    /// difference is not a set of static methods without ref-like parameters.
     /// </summary>
     public static Splice? Find(
-        IReadOnlyList<(string HintName, string SourceText)> baseline,
+        Baseline baselineFiles,
         IReadOnlyList<(string HintName, string SourceText)> variant,
         out string? reason)
     {
+        var baseline = baselineFiles.Sources;
         reason = null;
         if (baseline.Count != variant.Count
             || !baseline.Select(s => s.HintName).SequenceEqual(variant.Select(s => s.HintName), StringComparer.Ordinal))
@@ -54,52 +77,64 @@ internal static class MutationSchema
         // metadata no row reads while it runs, so the baseline's stamp serves.
         var changed = Enumerable.Range(0, baseline.Count)
             .Where(i => !string.Equals(
-                WithoutLogicHashes(baseline[i].SourceText), WithoutLogicHashes(variant[i].SourceText), StringComparison.Ordinal))
+                baselineFiles.NormalizedText(i), Comparable(variant[i].SourceText), StringComparison.Ordinal))
             .ToList();
-        if (changed.Count != 1)
+        if (changed.Count == 0)
         {
-            reason = changed.Count == 0 ? "no emitted change" : $"{changed.Count} files differ";
+            reason = "no emitted change";
             return null;
         }
-        var index = changed[0];
-        var baseRoot = CSharpSyntaxTree.ParseText(baseline[index].SourceText).GetRoot();
-        var variantRoot = CSharpSyntaxTree.ParseText(variant[index].SourceText).GetRoot();
-        var baseMethods = Methods(baseRoot);
-        var variantMethods = Methods(variantRoot);
-        if (!baseMethods.Keys.OrderBy(k => k, StringComparer.Ordinal)
-                .SequenceEqual(variantMethods.Keys.OrderBy(k => k, StringComparer.Ordinal), StringComparer.Ordinal))
+        var edits = new List<Edit>();
+        foreach (var index in changed)
         {
-            reason = "method set differs";
-            return null;
+            var (baseRoot, baseMethods) = baselineFiles.Parsed(index);
+            var variantRoot = CSharpSyntaxTree.ParseText(variant[index].SourceText).GetRoot();
+            var variantMethods = Methods(variantRoot);
+            if (!baseMethods.Keys.OrderBy(k => k, StringComparer.Ordinal)
+                    .SequenceEqual(variantMethods.Keys.OrderBy(k => k, StringComparer.Ordinal), StringComparer.Ordinal))
+            {
+                reason = "method set differs";
+                return null;
+            }
+            var differing = baseMethods.Keys
+                .Where(k => !string.Equals(baseMethods[k].ToFullString(), variantMethods[k].ToFullString(), StringComparison.Ordinal))
+                .ToList();
+            if (differing.Count == 0)
+            {
+                reason = "file differs outside its methods";
+                return null;
+            }
+            // The rest of the file must be untouched: putting the variant methods
+            // into the baseline file must give the variant file.
+            var replacements = differing.ToDictionary(k => (SyntaxNode)baseMethods[k], k => (SyntaxNode)variantMethods[k]);
+            var rebuilt = baseRoot.ReplaceNodes(replacements.Keys, (original, _) => replacements[original]).ToFullString();
+            if (!string.Equals(Comparable(rebuilt), Comparable(variant[index].SourceText), StringComparison.Ordinal))
+            {
+                if (Environment.GetEnvironmentVariable("TRULIC_MUTATION_SCHEMA_DUMP") is { Length: > 0 } dump)
+                {
+                    var stem = System.IO.Path.Combine(dump, Guid.NewGuid().ToString("N")[..8]);
+                    System.IO.File.WriteAllText(stem + ".rebuilt.cs", rebuilt);
+                    System.IO.File.WriteAllText(stem + ".variant.cs", variant[index].SourceText);
+                }
+                reason = "file differs outside its methods";
+                return null;
+            }
+            foreach (var key in differing)
+            {
+                var baseMethod = baseMethods[key];
+                if (!baseMethod.Modifiers.Any(SyntaxKind.StaticKeyword)
+                    || baseMethod.ParameterList.Parameters.Any(p => p.Modifiers.Any(m =>
+                        m.IsKind(SyntaxKind.RefKeyword) || m.IsKind(SyntaxKind.OutKeyword) || m.IsKind(SyntaxKind.InKeyword)))
+                    || (baseMethod.Body is null && baseMethod.ExpressionBody is null))
+                {
+                    reason = baseMethod.Modifiers.Any(SyntaxKind.StaticKeyword) ? "by-reference parameter or no body" : "instance method";
+                    return null;
+                }
+                edits.Add(new Edit(baseline[index].HintName, key, variantMethods[key]));
+            }
         }
-        var differing = baseMethods.Keys
-            .Where(k => !string.Equals(baseMethods[k].ToFullString(), variantMethods[k].ToFullString(), StringComparison.Ordinal))
-            .ToList();
-        if (differing.Count != 1)
-        {
-            reason = $"{differing.Count} methods differ";
-            return null;
-        }
-        var key = differing[0];
-        var baseMethod = baseMethods[key];
-        var variantMethod = variantMethods[key];
-        // The rest of the file must be untouched: putting the variant method into
-        // the baseline file must give the variant file.
-        var rebuilt = baseRoot.ReplaceNode(baseMethod, variantMethod).ToFullString();
-        if (!string.Equals(rebuilt, variant[index].SourceText, StringComparison.Ordinal))
-        {
-            reason = "file differs outside the method";
-            return null;
-        }
-        if (!baseMethod.Modifiers.Any(SyntaxKind.StaticKeyword)
-            || baseMethod.ParameterList.Parameters.Any(p => p.Modifiers.Any(m =>
-                m.IsKind(SyntaxKind.RefKeyword) || m.IsKind(SyntaxKind.OutKeyword) || m.IsKind(SyntaxKind.InKeyword)))
-            || (baseMethod.Body is null && baseMethod.ExpressionBody is null))
-        {
-            reason = baseMethod.Modifiers.Any(SyntaxKind.StaticKeyword) ? "by-reference parameter or no body" : "instance method";
-            return null;
-        }
-        return new Splice(baseline[index].HintName, key, variantMethod);
+        reason = null;
+        return new Splice(edits);
     }
 
     /// <summary>
@@ -109,7 +144,8 @@ internal static class MutationSchema
         IReadOnlyList<(string HintName, string SourceText)> baseline,
         IReadOnlyList<(int Id, Splice Splice)> splices)
     {
-        var byFile = splices.GroupBy(s => s.Splice.HintName, StringComparer.Ordinal)
+        var byFile = splices.SelectMany(s => s.Splice.Edits.Select(e => (s.Id, Edit: e)))
+            .GroupBy(s => s.Edit.HintName, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
         var result = new List<(string, string)>(baseline.Count + 1);
         foreach (var (hint, text) in baseline)
@@ -122,11 +158,11 @@ internal static class MutationSchema
             var root = CSharpSyntaxTree.ParseText(text).GetRoot();
             var methods = Methods(root);
             var replacements = new Dictionary<SyntaxNode, IEnumerable<SyntaxNode>>();
-            foreach (var group in fileSplices.GroupBy(s => s.Splice.MethodKey, StringComparer.Ordinal))
+            foreach (var group in fileSplices.GroupBy(s => s.Edit.MethodKey, StringComparer.Ordinal))
             {
                 var original = methods[group.Key];
                 var nodes = new List<SyntaxNode> { Dispatcher(original, group.Select(s => s.Id).ToList()) };
-                nodes.AddRange(group.Select(s => (SyntaxNode)Copy(s.Splice.VariantMethod, s.Id)));
+                nodes.AddRange(group.Select(s => (SyntaxNode)Copy(s.Edit.VariantMethod, s.Id)));
                 replacements[original] = nodes;
             }
             var rewritten = root;
@@ -166,6 +202,13 @@ internal static class MutationSchema
         new(@"LogicHash: \d+UL,", System.Text.RegularExpressions.RegexOptions.Compiled);
 
     private static string WithoutLogicHashes(string text) => LogicHashStamp.Replace(text, "LogicHash: 0UL,");
+
+    private static readonly System.Text.RegularExpressions.Regex DocCommentLine =
+        new(@"^[ \t]*///.*$", System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.Multiline);
+
+    // A doc comment restates a check's source text, so a mutated check changes
+    // the comment on its type. The comment never reaches the image a row runs.
+    private static string Comparable(string text) => DocCommentLine.Replace(WithoutLogicHashes(text), "");
 
     private static MethodDeclarationSyntax Copy(MethodDeclarationSyntax variant, int id) =>
         variant

@@ -241,7 +241,10 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
         // measures nothing, so the smart constructor refuses Result-style and
         // the refusal renders the offenders — honestly, on the warning path,
         // with its own exit code so CI can tell "not measured" from "failed".
+        var baselineClock = System.Diagnostics.Stopwatch.StartNew();
         var baselineResult = MutationBaseline.Run(files, config, configDirectory, cancellationToken);
+        if (Environment.GetEnvironmentVariable("TRULIC_MUTATION_TIMING") == "1")
+            Console.Error.WriteLine($"[mutation-timing] baseline {baselineClock.Elapsed.TotalSeconds:F2}s");
         if (baselineResult.IsError)
         {
             var rejection = baselineResult.Error;

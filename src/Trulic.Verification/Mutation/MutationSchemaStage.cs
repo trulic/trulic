@@ -35,19 +35,34 @@ internal static class MutationSchemaStage
         out string report)
     {
         var result = new Dictionary<int, ExecutionStage.RunFragment>();
+        var timing = Environment.GetEnvironmentVariable("TRULIC_MUTATION_TIMING") == "1";
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        void Phase(string name)
+        {
+            if (timing) Console.Error.WriteLine($"[mutation-timing]   schema.{name} {clock.Elapsed.TotalSeconds:F2}s");
+            clock.Restart();
+        }
         var analyzed = SemanticAnalyzer.Analyze(
             baseline.Modules, config, baseline.AbsolutePaths, baseline.ConfigDirectory).Modules.ToList();
         var baseSources = VerificationPipeline.EmitAll(analyzed, baseline.ModulePaths, config, out var branchTables);
 
+        Phase("baseline-emit");
         var splices = new ConcurrentBag<(int Id, MutationSchema.Splice Splice)>();
         var reasons = new ConcurrentDictionary<string, int>(StringComparer.Ordinal);
+        var baselineFiles = new MutationSchema.Baseline(baseSources);
+        long emitTicks = 0, findTicks = 0;
         Parallel.ForEach(requests, parallelOptions, request =>
         {
+            var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             var variantSources = VerificationPipeline.EmitAll(request.AnalyzedModules, baseline.ModulePaths, config);
-            var splice = MutationSchema.Find(baseSources, variantSources, out var reason);
+            var t1 = System.Diagnostics.Stopwatch.GetTimestamp();
+            var splice = MutationSchema.Find(baselineFiles, variantSources, out var reason);
+            Interlocked.Add(ref emitTicks, t1 - t0);
+            Interlocked.Add(ref findTicks, System.Diagnostics.Stopwatch.GetTimestamp() - t1);
             if (splice is null) reasons.AddOrUpdate(reason!, 1, (_, n) => n + 1);
             else splices.Add((request.Id, splice));
         });
+        Phase($"variant-emit-and-find (cpu: emit {emitTicks / (double)System.Diagnostics.Stopwatch.Frequency:F2}s, find {findTicks / (double)System.Diagnostics.Stopwatch.Frequency:F2}s)");
         var reasonText = string.Join(", ", reasons.Select(kv => $"{kv.Key}={kv.Value}"));
         if (splices.IsEmpty)
         {
@@ -59,8 +74,10 @@ internal static class MutationSchemaStage
         var implSources = VerificationPipeline.CollectExternImplSources(
             analyzed, baseline.ModulePaths, out var implDiagnostics, out var implHintNames);
         sources.AddRange(implSources);
+        Phase("build");
         var (assembly, loadContext, compileDiagnostics) = VerificationPipeline.CompileInMemory(
             sources, references, cancellationToken, implHintNames);
+        Phase("compile");
         if (assembly is null || loadContext is null
             || VerificationPipeline.HasErrors(implDiagnostics) || VerificationPipeline.HasErrors(compileDiagnostics))
         {
@@ -72,6 +89,7 @@ internal static class MutationSchemaStage
         try
         {
             RunAll(assembly, splices.Select(s => s.Id).ToList(), requests, branchTables, result, parallelOptions, cancellationToken);
+            Phase("run");
         }
         finally
         {
