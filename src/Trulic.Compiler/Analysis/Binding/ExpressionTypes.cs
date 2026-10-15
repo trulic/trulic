@@ -195,11 +195,8 @@ internal static class ExpressionTypes
         // List.Repeat(value, count) is the typed empty-list seed used by folds.
         // Its element type is the value's owned type; the constructor analyzer
         // owns the arity and count-slot diagnostics.
-        if (node is CallExpr
-            {
-                Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] },
-                Arguments.Count: 2,
-            } repeat
+        if (node is CallExpr repeat
+            && ListBuilders.IsRepeat(repeat)
             && ResolveBoundType(
                 repeat.Arguments[0], scope, types, boundTypes, analysis, binders) is { } repeated)
         {

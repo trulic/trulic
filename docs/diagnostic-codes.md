@@ -164,6 +164,7 @@
 | TRULIC2139 | EffectfulCallInConditionalPosition |
 | TRULIC2140 | EmittingCallInProjectionHandler |
 | TRULIC2141 | EffectfulCallInCheckClause |
+| TRULIC2142 | WholeNumberConstantOutsideSlotRange |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

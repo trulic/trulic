@@ -6,11 +6,15 @@
 1032-variant-pattern-over-a-map-callback
 1033-a-map-walked-through-values
 1034-framework-date-name-capture
+1035-a-whole-number-past-its-slots-range
+1035-b-constant-arithmetic-folds-at-int
 1036-a-count-over-a-string-at-an-int32-slot
 1036-a-fold-over-a-string-accumulates-at-int
 1036-a-member-after-an-intrinsic-on-a-path
 1036-color-color-value-of-an-imported-union
 1057-same-name-facade-alias
+1075-a-constant-map-callback
+1075-an-untargeted-constant-map-callback
 1076-recursive-option-alias
 1079-a-length-in-a-lambda
 1079-a-member-after-head-is-not-judged
@@ -191,6 +195,7 @@
 694-an-effectful-call-in-a-conditional-position
 698-trait-argument-conformance
 704-bare-call-foreign-rejecting-namesake
+705-a-list-of-bytes-in-an-untargeted-let
 706-value-named-bytes-calls-a-member
 707-a-rejecting-call-in-expression-position
 709-field-named-after-type-parameter
@@ -332,6 +337,7 @@
 881-an-option-payload-loses-qualified-variant-rooting
 882-an-option-payload-divisor-is-refused
 887-division-in-a-check-clause
+888-a-table-row-result-at-a-return-slot
 951-deep-string-alias-check
 956-equality-row-binding-scope
 961-alias-coercion-past-two-hops

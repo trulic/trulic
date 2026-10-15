@@ -2336,6 +2336,11 @@ public static class TransitionAnalyzer
     /// integer, not handed to <c>decimal.TryParse</c>, which cannot read
     /// <c>0x</c>.
     /// </para>
+    /// <para>
+    /// An integer literal that decimal can hold but <c>ulong</c> cannot
+    /// (<c>20000000000000000000</c>) is left alone here: it is a representable
+    /// value, and the emitter writes it as a decimal constant.
+    /// </para>
     /// </summary>
     private static bool LiteralOutsideHostRange(string terminal, AstNode pattern, out string range)
     {
