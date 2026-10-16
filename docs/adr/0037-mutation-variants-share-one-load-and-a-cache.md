@@ -64,6 +64,10 @@ the same way as to a per-variant run.
 
 - the cache format version, `TrulicVersion.ProofCacheKey`, the Roslyn build
   and the .NET runtime;
+- the globalization of the process: the Turkish and Lithuanian case
+  tailorings and the ICU collation version. Invariant mode,
+  predefined-cultures-only mode and another ICU build each change it, because
+  a row can pass in one and throw or compare differently in another;
 - the transitive Logic Hash of the mutated declaration over the substituted
   module set;
 - for each subject of a selected row, `LogicHasher.ComputeSpecifiedHashes`:

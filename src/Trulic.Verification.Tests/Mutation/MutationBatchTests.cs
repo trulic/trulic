@@ -374,6 +374,24 @@ public sealed class MutationBatchTests : IDisposable
     }
 
     [Fact]
+    public void AnotherGlobalization_MovesTheKey()
+    {
+        // Invariant mode cannot be switched inside one process; the identity stands for it.
+        var modules = Baseline(Grade).Modules;
+        (string, string)[] selected = [("Probe.BatchGrade.Grade", "graded")];
+        var icu = MutationOutcomeCache.ForRoot(_tempDir, hasHostCode: false, "\u0131")!;
+        var invariant = MutationOutcomeCache.ForRoot(_tempDir, hasHostCode: false, "i")!;
+
+        Assert.Equal(
+            icu.Key(modules, "Probe.BatchGrade.Grade", selected),
+            MutationOutcomeCache.ForRoot(_tempDir, hasHostCode: false, "\u0131")!.Key(modules, "Probe.BatchGrade.Grade", selected));
+        Assert.NotEqual(
+            icu.Key(modules, "Probe.BatchGrade.Grade", selected),
+            invariant.Key(modules, "Probe.BatchGrade.Grade", selected));
+        Assert.Equal(MutationOutcomeCache.GlobalizationIdentity(), MutationOutcomeCache.GlobalizationIdentity());
+    }
+
+    [Fact]
     public void AnEditedRowExpectation_MissesTheCache_AndAnUnrelatedEditDoesNot()
     {
         var cacheRoot = Path.Combine(_tempDir, "cache");

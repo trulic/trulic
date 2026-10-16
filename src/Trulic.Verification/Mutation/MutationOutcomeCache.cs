@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -18,7 +19,8 @@ namespace Trulic.Verification.Mutation;
 /// The executed rows of a variant, stored under what decides them (ADR-0037).
 /// The cache lives under <c>&lt;root&gt;/.trulic/mutation-cache/</c>
 /// (gitignored). The key folds the toolchain build, the Roslyn and .NET
-/// builds, the transitive Logic Hash of the mutated declaration, the selected
+/// builds, the process's globalization (<see cref="GlobalizationIdentity"/>),
+/// the transitive Logic Hash of the mutated declaration, the selected
 /// rows, and <see cref="LogicHasher.ComputeSpecifiedHashes"/> of each row's
 /// subject. A project with extern host C# is not cached: host code can keep
 /// state across rows, so an outcome can depend on what no key holds, such as
@@ -51,16 +53,52 @@ internal sealed class MutationOutcomeCache
     /// Open the cache under <paramref name="rootDir"/> for one run, or null
     /// when the project has extern host C# (<paramref name="hasHostCode"/>).
     /// </summary>
-    public static MutationOutcomeCache? ForRoot(string rootDir, bool hasHostCode)
+    public static MutationOutcomeCache? ForRoot(string rootDir, bool hasHostCode) =>
+        ForRoot(rootDir, hasHostCode, GlobalizationIdentity());
+
+    /// <summary>As <see cref="ForRoot(string, bool)"/>, with the globalization
+    /// identity given, so a test can stand for another process.</summary>
+    internal static MutationOutcomeCache? ForRoot(string rootDir, bool hasHostCode, string globalization)
     {
         ArgumentNullException.ThrowIfNull(rootDir);
+        ArgumentNullException.ThrowIfNull(globalization);
         if (hasHostCode) return null;
         var environment = new StringBuilder()
             .Append(Version).Append('\0')
             .Append(TrulicVersion.ProofCacheKey).Append('\0')
             .Append(typeof(Compilation).Assembly.ManifestModule.ModuleVersionId.ToString("N")).Append('\0')
-            .Append(RuntimeInformation.FrameworkDescription).Append('\0');
+            .Append(RuntimeInformation.FrameworkDescription).Append('\0')
+            .Append(globalization).Append('\0');
         return new MutationOutcomeCache(Path.Combine(rootDir, ".trulic", "mutation-cache"), environment.ToString());
+    }
+
+    /// <summary>
+    /// What the rows see of this process's globalization: the named-culture
+    /// tailorings the runtime's case mapping uses, and the ICU collation
+    /// version. Invariant mode, predefined-cultures-only mode and another ICU
+    /// build each give another value, because a row can pass in one and throw
+    /// or compare differently in another.
+    /// </summary>
+    internal static string GlobalizationIdentity()
+    {
+        static string Probe(Func<string> read)
+        {
+            try
+            {
+                return read();
+            }
+            catch (Exception e) when (e is CultureNotFoundException or PlatformNotSupportedException)
+            {
+                return "!" + e.GetType().Name;
+            }
+        }
+
+        return string.Join(
+            '\0',
+            Probe(() => CultureInfo.GetCultureInfo("tr-TR").TextInfo.ToLower("I")),
+            Probe(() => CultureInfo.GetCultureInfo("lt-LT").TextInfo.ToLower("I\u0300")),
+            Probe(() => CultureInfo.GetCultureInfo("en").CompareInfo.Version is { } v ? $"{v.FullVersion}/{v.SortId}" : ""),
+            Probe(() => CultureInfo.InvariantCulture.CompareInfo.Version is { } v ? $"{v.FullVersion}/{v.SortId}" : ""));
     }
 
     /// <summary>The key of one variant over its substituted module set, or null
