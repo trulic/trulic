@@ -297,7 +297,7 @@ public class TransitionFieldPathTests
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         using var pe = new MemoryStream();
-        var result = CompilationCache.Emit(compilation, pe);
+        var result = compilation.Emit(pe);
         var errors = result.Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .Select(d => $"  {d.Id} {d.Location}: {d.GetMessage()}")
@@ -510,7 +510,7 @@ public class TransitionFieldPathTests
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         using var pe = new MemoryStream();
-        var result = CompilationCache.Emit(compilation, pe);
+        var result = compilation.Emit(pe);
         var errors = result.Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .Select(d => $"  {d.Id} {d.Location}: {d.GetMessage()}")

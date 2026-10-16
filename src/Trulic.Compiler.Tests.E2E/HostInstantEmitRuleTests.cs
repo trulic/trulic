@@ -579,7 +579,7 @@ public class HostInstantEmitRuleTests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         using var pe = new MemoryStream();
-        var result = CompilationCache.Emit(compilation, pe);
+        var result = compilation.Emit(pe);
         Assert.True(result.Success,
             "emitted C# failed to compile:\n"
             + string.Join("\n", result.Diagnostics

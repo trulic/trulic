@@ -60,7 +60,7 @@ public sealed class IntegerRangeE2ETests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         using var stream = new MemoryStream();
-        var result = CompilationCache.Emit(compilation, stream);
+        var result = compilation.Emit(stream);
         Assert.True(result.Success,
             string.Join(Environment.NewLine, result.Diagnostics
                 .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)));

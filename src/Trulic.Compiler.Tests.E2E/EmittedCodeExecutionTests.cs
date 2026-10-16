@@ -51,7 +51,7 @@ public class EmittedCodeExecutionTests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         using var peStream = new MemoryStream();
-        var emitResult = CompilationCache.Emit(compilation, peStream);
+        var emitResult = compilation.Emit(peStream);
         Assert.True(emitResult.Success,
             "Emitted code failed to compile:\n" + string.Join(
                 Environment.NewLine,
@@ -1054,7 +1054,7 @@ public class EmittedCodeExecutionTests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         using var peStream = new MemoryStream();
-        var emitResult = CompilationCache.Emit(compilation, peStream);
+        var emitResult = compilation.Emit(peStream);
         Assert.True(emitResult.Success,
             "Emitted code failed to compile:\n" + string.Join(
                 Environment.NewLine,

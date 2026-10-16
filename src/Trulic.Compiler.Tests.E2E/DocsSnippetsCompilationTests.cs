@@ -280,7 +280,7 @@ public class DocsSnippetsCompilationTests
                 RoslynReferences.Shared,
                 new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
-            var errors = CompilationCache.Diagnostics(compilation)
+            var errors = compilation.GetDiagnostics()
                 .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
                 .ToList();
             if (errors.Count == 0)

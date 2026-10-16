@@ -63,7 +63,7 @@ public class AliasChainForeignHopE2ETests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         Assert.Equal(
             [],
-            CompilationCache.Diagnostics(compilation)
+            compilation.GetDiagnostics()
                 .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
                 .Select(d => d.Id)
                 .Distinct()

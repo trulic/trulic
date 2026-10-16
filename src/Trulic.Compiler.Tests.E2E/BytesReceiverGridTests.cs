@@ -1425,7 +1425,7 @@ public sealed class BytesReceiverGridTests
             new CSharpCompilationOptions(
                 Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
         using var peStream = new MemoryStream();
-        return CompilationCache.Emit(compilation).Diagnostics
+        return compilation.Emit(peStream).Diagnostics
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .Select(d => d.GetMessage())
             .ToList();
@@ -1443,7 +1443,7 @@ public sealed class BytesReceiverGridTests
             new CSharpCompilationOptions(
                 Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
         using var peStream = new MemoryStream();
-        return CompilationCache.Emit(compilation).Success;
+        return compilation.Emit(peStream).Success;
     }
 
     private static void CompileOrFail(Trulic.Compiler.Ast.ModuleDecl module, string because)

@@ -916,7 +916,7 @@ public class TargetTypeResolutionMatrixTests
             emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-        var errors = CompilationCache.Diagnostics(compilation)
+        var errors = compilation.GetDiagnostics()
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .Select(d => d.Id)
             .Distinct()

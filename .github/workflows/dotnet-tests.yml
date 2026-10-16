@@ -118,34 +118,10 @@ jobs:
           dotnet-coverage collect -f cobertura -o coverage/lsp.xml \
             "dotnet test src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj --no-build -c Release"
 
-      - name: Restore the Roslyn cache of E2E tests
-        # CompilationCache keys each entry by every Roslyn input, so the newest cache of any run is safe to reuse.
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/roslyn-cache
-          key: e2e-roslyn-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: e2e-roslyn-${{ runner.os }}-
-
-      - name: Mark the start of the E2E run
-        env:
-          TRULIC_CELL_CACHE: ${{ runner.temp }}/roslyn-cache
-        run: touch "$TRULIC_CELL_CACHE.started"
-
       - name: E2E Tests
-        env:
-          TRULIC_CELL_CACHE: ${{ runner.temp }}/roslyn-cache
         run: |
           dotnet-coverage collect -f cobertura -o coverage/e2e.xml \
             "dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release"
-
-      - name: Keep only the Roslyn cache entries this run used
-        # A hit or a write sets the write time of an entry's files, so older files belong to code that is gone.
-        env:
-          TRULIC_CELL_CACHE: ${{ runner.temp }}/roslyn-cache
-        run: |
-          find "$TRULIC_CELL_CACHE" -type f ! -newer "$TRULIC_CELL_CACHE.started" -delete
-          find "$TRULIC_CELL_CACHE" -name '*.tmp' -delete
-          echo "Roslyn cache: $(find "$TRULIC_CELL_CACHE" -name '*.json' | wc -l) entries, $(du -sh "$TRULIC_CELL_CACHE" | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Trulic source coverage (dogfooded modules)
         # Coverage of the .trulic policy module measured at the source level
@@ -352,19 +328,9 @@ jobs:
       - name: Build
         run: dotnet build src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-restore -c Release
 
-      - name: Restore the Roslyn cache of E2E tests
-        # Shared with `suites`: the cache holds only Roslyn outputs, and no time zone changes them.
-        # Restore only, so the three cells do not save three copies; `suites` saves the cache.
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/roslyn-cache
-          key: e2e-roslyn-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: e2e-roslyn-${{ runner.os }}-
-
       - name: E2E Tests (TZ=${{ matrix.tz }})
         env:
           TZ: ${{ matrix.tz }}
-          TRULIC_CELL_CACHE: ${{ runner.temp }}/roslyn-cache
         run: dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release
 
       - name: Upload crash dumps

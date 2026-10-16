@@ -738,14 +738,6 @@ internal static class GateProvenanceAudit
             ["CollectionMapIntrinsicsE2ETests"] = new(
                 NoClaim, "",
                 "one intrinsic per test, each asserting the value it returns"),
-            ["CompilationCacheRoutingTests"] = new(
-                Derived, "EveryRoslynStage_GoesThroughTheCache",
-                "the population is every file this project compiles, bound by Roslyn, and the "
-                + "gate fails when it finds no direct call in the one file it allows",
-                Owner.Resolving("Trulic.Compiler.Tests.E2E.ProjectSources", "Files")),
-            ["CompilationCacheTests"] = new(
-                NoClaim, "",
-                "each case names one input of the cache key or one corruption of an entry"),
             ["ConstructMatrixTests"] = new(
                 Unowned, "Matrix_MismatchesMatchCommittedBaseline",
                 "the axis values live in MatrixCells, hand-written, and the baseline turnstile "

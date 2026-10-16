@@ -115,7 +115,7 @@ public class ReadmeExampleTests
                 .WithNullableContextOptions(NullableContextOptions.Enable));
 
         using var pe = new MemoryStream();
-        var emit = CompilationCache.Emit(compilation, pe);
+        var emit = compilation.Emit(pe);
         Assert.True(emit.Success,
             "The README host program does not compile against the emitted C#:\n"
             + string.Join("\n", emit.Diagnostics

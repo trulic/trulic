@@ -478,7 +478,7 @@ public sealed class ValuePathPatternTests : IDisposable
             RoslynReferences.Shared,
             new CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
         using var stream = new MemoryStream();
-        return CompilationCache.Emit(compilation).Diagnostics
+        return compilation.Emit(stream).Diagnostics
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .Select(d => d.Id)
             .Distinct(StringComparer.Ordinal)

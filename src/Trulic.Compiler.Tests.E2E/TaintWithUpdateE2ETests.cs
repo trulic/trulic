@@ -99,7 +99,7 @@ public class TaintWithUpdateE2ETests
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         using var stream = new MemoryStream();
-        var result = CompilationCache.Emit(compilation, stream);
+        var result = compilation.Emit(stream);
         Assert.True(result.Success, string.Join(Environment.NewLine, result.Diagnostics));
         return Assembly.Load(stream.ToArray());
     }
@@ -240,7 +240,7 @@ public class TaintWithUpdateE2ETests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         using var peStream = new MemoryStream();
-        var emitResult = CompilationCache.Emit(compilation, peStream);
+        var emitResult = compilation.Emit(peStream);
         Assert.True(emitResult.Success,
             "Emitted code failed to compile:\n" + string.Join(
                 Environment.NewLine,

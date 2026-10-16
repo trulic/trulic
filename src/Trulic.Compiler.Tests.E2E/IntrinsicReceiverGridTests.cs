@@ -1330,7 +1330,7 @@ public sealed class IntrinsicReceiverGridTests
             new CSharpCompilationOptions(
                 Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
         using var peStream = new MemoryStream();
-        return CompilationCache.Emit(compilation).Diagnostics
+        return compilation.Emit(peStream).Diagnostics
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .Select(d => d.Id)
             .Distinct(StringComparer.Ordinal)
@@ -2181,7 +2181,7 @@ public sealed class IntrinsicReceiverGridTests
             new CSharpCompilationOptions(
                 Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
         using var peStream = new MemoryStream();
-        return CompilationCache.Emit(compilation).Diagnostics
+        return compilation.Emit(peStream).Diagnostics
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .Select(d => d.Id)
             .Distinct(StringComparer.Ordinal)
@@ -2202,7 +2202,7 @@ public sealed class IntrinsicReceiverGridTests
             new CSharpCompilationOptions(
                 Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
         using var peStream = new MemoryStream();
-        return CompilationCache.Emit(compilation).Success;
+        return compilation.Emit(peStream).Success;
     }
 
     /// <summary>

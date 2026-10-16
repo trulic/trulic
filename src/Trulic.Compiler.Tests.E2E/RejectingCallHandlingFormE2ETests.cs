@@ -1409,7 +1409,7 @@ public class RejectingCallHandlingFormE2ETests
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
-        var roslyn = CompilationCache.Diagnostics(compilation)
+        var roslyn = compilation.GetDiagnostics()
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .ToList();
         Assert.True(roslyn.Count == 0,
@@ -1417,7 +1417,7 @@ public class RejectingCallHandlingFormE2ETests
                 Environment.NewLine, roslyn.Select(d => $"  {d.Id} {d.Location}: {d.GetMessage()}")));
 
         using var pe = new MemoryStream();
-        var result = CompilationCache.Emit(compilation, pe);
+        var result = compilation.Emit(pe);
         Assert.True(result.Success, $"{what}: emit failed");
         return Assembly.Load(pe.ToArray());
     }

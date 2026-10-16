@@ -153,7 +153,7 @@ public class LiteralPatternTypingGridTests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         using var peStream = new MemoryStream();
-        var result = CompilationCache.Emit(compilation, peStream);
+        var result = compilation.Emit(peStream);
         return result.Diagnostics
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .Select(d => d.Id)

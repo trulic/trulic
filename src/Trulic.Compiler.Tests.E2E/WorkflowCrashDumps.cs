@@ -991,13 +991,6 @@ internal static class WorkflowCrashDumps
     public static readonly FrozenDictionary<string, string> AccountedActions =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["actions/cache@v4"] =
-                "restores a directory and saves it in a post step after every other step; its "
-                + "bundle defines `exportVariable` and has no call site of it, so it writes "
-                + "nothing to GITHUB_ENV",
-            ["actions/cache/restore@v4"] =
-                "restores a directory; its bundle defines `exportVariable` and has no call site "
-                + "of it, so it writes nothing to GITHUB_ENV",
             ["actions/checkout@v4"] =
                 "clones the repository and reports the ref it checked out; it has no "
                 + "`exportVariable` call site at all, so it writes nothing to GITHUB_ENV",

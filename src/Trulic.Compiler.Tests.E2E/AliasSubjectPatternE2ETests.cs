@@ -181,7 +181,7 @@ public class AliasSubjectPatternE2ETests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         using var peStream = new MemoryStream();
-        var result = CompilationCache.Emit(compilation, peStream);
+        var result = compilation.Emit(peStream);
         Assert.True(result.Success,
             "Emitted code failed to compile:\n" + string.Join(
                 Environment.NewLine,
@@ -330,7 +330,7 @@ public class AliasSubjectPatternE2ETests
             emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-        var wholeErrors = CompilationCache.Diagnostics(whole)
+        var wholeErrors = whole.GetDiagnostics()
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .ToList();
         Assert.Equal(
@@ -350,7 +350,7 @@ public class AliasSubjectPatternE2ETests
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         using var peStream = new MemoryStream();
-        var result = CompilationCache.Emit(domain, peStream);
+        var result = domain.Emit(peStream);
         Assert.True(result.Success, string.Join(
             Environment.NewLine,
             result.Diagnostics
@@ -422,7 +422,7 @@ public class AliasSubjectPatternE2ETests
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         using var peStream = new MemoryStream();
-        var result = CompilationCache.Emit(compilation, peStream);
+        var result = compilation.Emit(peStream);
         Assert.True(result.Success, string.Join(
             Environment.NewLine,
             result.Diagnostics
@@ -480,7 +480,7 @@ public class AliasSubjectPatternE2ETests
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         using var peStream = new MemoryStream();
-        var result = CompilationCache.Emit(compilation, peStream);
+        var result = compilation.Emit(peStream);
         Assert.True(result.Success, string.Join(
             Environment.NewLine,
             result.Diagnostics

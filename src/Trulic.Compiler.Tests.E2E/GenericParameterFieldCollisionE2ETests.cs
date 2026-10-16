@@ -345,7 +345,7 @@ public class GenericParameterFieldCollisionE2ETests
             emitted.Select(file => CSharpSyntaxTree.ParseText(file.SourceText, path: file.HintName)),
             RoslynReferences.Shared,
             RoslynReferences.NrtStrictOptions);
-        var roslynErrors = CompilationCache.Diagnostics(compilation)
+        var roslynErrors = compilation.GetDiagnostics()
             .Where(diagnostic => diagnostic.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .ToList();
         Assert.True(roslynErrors.Count == 0,

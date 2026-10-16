@@ -327,7 +327,7 @@ public class TemporalMemberTableTests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         using var stream = new MemoryStream();
-        var result = CompilationCache.Emit(compilation, stream);
+        var result = compilation.Emit(stream);
         Assert.True(
             result.Success,
             $"'{expression}' emitted C# that does not compile:\n" + string.Join(

@@ -107,7 +107,7 @@ public class ForeignModulePrefixE2ETests
             emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-        var ids = CompilationCache.Diagnostics(compilation)
+        var ids = compilation.GetDiagnostics()
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .Select(d => d.Id)
             .Distinct()
@@ -152,7 +152,7 @@ public class ForeignModulePrefixE2ETests
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         using var peStream = new MemoryStream();
-        var result = CompilationCache.Emit(compilation, peStream);
+        var result = compilation.Emit(peStream);
         Assert.True(result.Success, string.Join(
             Environment.NewLine,
             result.Diagnostics
@@ -210,7 +210,7 @@ public class ForeignModulePrefixE2ETests
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         using var peStream = new MemoryStream();
-        var result = CompilationCache.Emit(compilation, peStream);
+        var result = compilation.Emit(peStream);
         Assert.True(result.Success, string.Join(
             Environment.NewLine,
             result.Diagnostics

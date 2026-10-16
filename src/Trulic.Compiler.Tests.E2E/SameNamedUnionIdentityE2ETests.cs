@@ -204,7 +204,7 @@ public class SameNamedUnionIdentityE2ETests
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         using var peStream = new MemoryStream();
-        var result = CompilationCache.Emit(compilation, peStream);
+        var result = compilation.Emit(peStream);
         Assert.True(result.Success, string.Join(
             Environment.NewLine,
             result.Diagnostics

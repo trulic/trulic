@@ -179,7 +179,7 @@ public class CodeGenCompilationTests
             RoslynReferences.Shared,
             RoslynReferences.NrtStrictOptions);
 
-        var errors = CompilationCache.Diagnostics(compilation)
+        var errors = compilation.GetDiagnostics()
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .ToList();
 
@@ -1533,7 +1533,7 @@ public class CodeGenCompilationTests
             RoslynReferences.Shared,
             RoslynReferences.NrtStrictOptions);
 
-        var diagnostics = CompilationCache.Diagnostics(compilation)
+        var diagnostics = compilation.GetDiagnostics()
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .ToList();
 
@@ -1764,7 +1764,7 @@ public class CodeGenCompilationTests
             RoslynReferences.Shared,
             RoslynReferences.NrtStrictOptions);
 
-        var diagnostics = CompilationCache.Diagnostics(compilation)
+        var diagnostics = compilation.GetDiagnostics()
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .ToList();
 
@@ -1866,7 +1866,7 @@ public class CodeGenCompilationTests
             RoslynReferences.Shared,
             RoslynReferences.NrtStrictOptions);
 
-        var diagnostics = CompilationCache.Diagnostics(compilation)
+        var diagnostics = compilation.GetDiagnostics()
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .ToList();
 

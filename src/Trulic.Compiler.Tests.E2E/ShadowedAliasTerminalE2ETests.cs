@@ -107,7 +107,7 @@ public class ShadowedAliasTerminalE2ETests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         using var peStream = new MemoryStream();
-        var result = CompilationCache.Emit(compilation, peStream);
+        var result = compilation.Emit(peStream);
         if (!result.Success)
         {
             return (null, result.Diagnostics

@@ -187,7 +187,7 @@ public class ManifestImportClosureE2ETests
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
-        var roslynErrors = CompilationCache.Diagnostics(compilation)
+        var roslynErrors = compilation.GetDiagnostics()
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .ToList();
         Assert.True(roslynErrors.Count == 0,

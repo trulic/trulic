@@ -301,7 +301,7 @@ public sealed class EnumE2ETests
             RoslynReferences.NrtStrictOptions);
 
         using var pe = new MemoryStream();
-        var result = CompilationCache.Emit(compilation, pe);
+        var result = compilation.Emit(pe);
         if (!result.Success)
             throw new InvalidOperationException(
                 "Fixture failed to compile:\n" + string.Join("\n",
