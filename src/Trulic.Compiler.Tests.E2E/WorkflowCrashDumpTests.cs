@@ -2713,8 +2713,8 @@ public class WorkflowCrashDumpTests
     {
         string[] expected =
         [
-            "actions/checkout@v4", "actions/setup-dotnet@v4", "actions/setup-node@v4",
-            "actions/upload-artifact@v4",
+            "actions/cache/restore@v4", "actions/cache@v4", "actions/checkout@v4",
+            "actions/setup-dotnet@v4", "actions/setup-node@v4", "actions/upload-artifact@v4",
         ];
 
         var actual = WorkflowCrashDumps.AccountedActions.Keys
