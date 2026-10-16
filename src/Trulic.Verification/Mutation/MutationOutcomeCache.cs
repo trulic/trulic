@@ -18,51 +18,49 @@ namespace Trulic.Verification.Mutation;
 /// The executed rows of a variant, stored under what decides them (ADR-0037).
 /// The cache lives under <c>&lt;root&gt;/.trulic/mutation-cache/</c>
 /// (gitignored). The key folds the toolchain build, the Roslyn and .NET
-/// builds, the host C# of the project's extern modules, the transitive Logic
-/// Hash of the mutated declaration, the selected rows, and
-/// <see cref="LogicHasher.ComputeSpecifiedHashes"/> of each row's subject, or
-/// of every declaration when there is host C#. It inherits every limit of the
-/// Logic Hash name closure the proof cache (ADR-0002) also relies on.
+/// builds, the transitive Logic Hash of the mutated declaration, the selected
+/// rows, and <see cref="LogicHasher.ComputeSpecifiedHashes"/> of each row's
+/// subject. A project with extern host C# is not cached: host code can keep
+/// state across rows, so an outcome can depend on what no key holds, such as
+/// the order the rows run in. It inherits every limit of the Logic Hash name
+/// closure the proof cache (ADR-0002) also relies on.
 /// </summary>
 internal sealed class MutationOutcomeCache
 {
     private const char Version = '1';
 
+    private static readonly JsonSerializerOptions ReadOptions = new()
+    {
+        RespectRequiredConstructorParameters = true,
+        RespectNullableAnnotations = true,
+    };
+
     private readonly string _directory;
     private readonly string _environment;
-    private readonly bool _hasHostCode;
 
-    private MutationOutcomeCache(string directory, string environment, bool hasHostCode)
+    private MutationOutcomeCache(string directory, string environment)
     {
         _directory = directory;
         _environment = environment;
-        _hasHostCode = hasHostCode;
     }
 
     /// <summary>The directory entries live in.</summary>
     public string CacheDirectory => _directory;
 
     /// <summary>
-    /// Open the cache under <paramref name="rootDir"/> for one run.
-    /// <paramref name="externImplSources"/> are the host C# files bound to the
-    /// project's extern modules, which no Logic Hash covers.
+    /// Open the cache under <paramref name="rootDir"/> for one run, or null
+    /// when the project has extern host C# (<paramref name="hasHostCode"/>).
     /// </summary>
-    public static MutationOutcomeCache ForRoot(
-        string rootDir,
-        IEnumerable<(string HintName, string SourceText)> externImplSources)
+    public static MutationOutcomeCache? ForRoot(string rootDir, bool hasHostCode)
     {
         ArgumentNullException.ThrowIfNull(rootDir);
-        ArgumentNullException.ThrowIfNull(externImplSources);
-        var hostSources = externImplSources.ToList();
+        if (hasHostCode) return null;
         var environment = new StringBuilder()
             .Append(Version).Append('\0')
             .Append(TrulicVersion.ProofCacheKey).Append('\0')
             .Append(typeof(Compilation).Assembly.ManifestModule.ModuleVersionId.ToString("N")).Append('\0')
             .Append(RuntimeInformation.FrameworkDescription).Append('\0');
-        foreach (var (hint, text) in hostSources.OrderBy(s => s.HintName, StringComparer.Ordinal))
-            environment.Append(hint).Append('\0').Append(text).Append('\0');
-        return new MutationOutcomeCache(
-            Path.Combine(rootDir, ".trulic", "mutation-cache"), environment.ToString(), hostSources.Count > 0);
+        return new MutationOutcomeCache(Path.Combine(rootDir, ".trulic", "mutation-cache"), environment.ToString());
     }
 
     /// <summary>The key of one variant over its substituted module set, or null
@@ -82,12 +80,6 @@ internal sealed class MutationOutcomeCache
             if (!specified.TryGetValue(subject, out var subjectHash)) return null;
             key.Append(subject).Append('=').Append(subjectHash).Append('\0');
         }
-        // Host code can call any declaration, and no name closure follows it.
-        if (_hasHostCode)
-        {
-            foreach (var (name, hash) in specified.OrderBy(h => h.Key, StringComparer.Ordinal))
-                key.Append(name).Append('=').Append(hash).Append('\0');
-        }
         foreach (var (subject, entry) in selected
                      .OrderBy(s => s.TargetFunction, StringComparer.Ordinal)
                      .ThenBy(s => s.EntryName, StringComparer.Ordinal))
@@ -98,22 +90,24 @@ internal sealed class MutationOutcomeCache
     }
 
     /// <summary>The stored fragment for <paramref name="key"/>, or null on a miss.
-    /// An entry that does not read is a miss.</summary>
-    public ExecutionStage.RunFragment? TryGet(string key)
+    /// An entry that does not read, or whose rows are not exactly
+    /// <paramref name="selected"/>, is a miss.</summary>
+    public ExecutionStage.RunFragment? TryGet(string key, IReadOnlySet<(string TargetFunction, string EntryName)> selected)
     {
         var path = Path.Combine(_directory, key + ".json");
         Stored? stored;
         try
         {
             if (!File.Exists(path)) return null;
-            stored = JsonSerializer.Deserialize<Stored>(File.ReadAllText(path));
+            stored = JsonSerializer.Deserialize<Stored>(File.ReadAllText(path), ReadOptions);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
             return null;
         }
-        if (stored?.Rows is null
-            || stored.Rows.Any(r => r?.EntryName is null || r.TargetFunction is null || !Enum.IsDefined(r.State)))
+        if (stored is not { Executed: true, Rows: not null }
+            || stored.Rows.Any(r => r is null || !Enum.IsDefined(r.State))
+            || !CoversExactly(stored.Rows.Select(r => (r.TargetFunction, r.EntryName)).ToList(), selected))
             return null;
         var rows = stored.Rows.Select(r => new VerificationResult(
             r.EntryName, "", 0, 0, r.State,
@@ -126,10 +120,17 @@ internal sealed class MutationOutcomeCache
 
     /// <summary>Store <paramref name="fragment"/> under <paramref name="key"/>.
     /// A run with an error diagnostic lost its execution, possibly for a
-    /// transient reason, and is not stored.</summary>
-    public void Put(string key, ExecutionStage.RunFragment fragment)
+    /// transient reason, and is not stored; nor is a run whose rows are not
+    /// exactly <paramref name="selected"/>.</summary>
+    public void Put(
+        string key,
+        IReadOnlySet<(string TargetFunction, string EntryName)> selected,
+        ExecutionStage.RunFragment fragment)
     {
-        if (fragment.Diagnostics.Any(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)) return;
+        if (!fragment.Executed
+            || fragment.Diagnostics.Any(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            || !CoversExactly(fragment.Results.Select(r => (r.TargetFunction ?? "", r.EntryName)).ToList(), selected))
+            return;
         var stored = new Stored(
             fragment.Executed,
             fragment.Results.Select(r => new Row(
@@ -148,6 +149,12 @@ internal sealed class MutationOutcomeCache
             // A cache that cannot write costs the next run its speed, not this run its result.
         }
     }
+
+    /// <summary>Each selected row once, and no other row.</summary>
+    private static bool CoversExactly(
+        IReadOnlyCollection<(string TargetFunction, string EntryName)> rows,
+        IReadOnlySet<(string TargetFunction, string EntryName)> selected) =>
+        rows.Count == selected.Count && selected.SetEquals(rows);
 
     private sealed record Row(string EntryName, string TargetFunction, VerificationState State, bool NoOutcome);
 

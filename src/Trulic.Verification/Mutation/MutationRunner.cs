@@ -146,14 +146,14 @@ internal sealed class MutationRunner : IMutationRunner
         var fragments = new ExecutionStage.RunFragment?[ordered.Count];
         var cache = options.CacheRoot is null
             ? null
-            : MutationOutcomeCache.ForRoot(options.CacheRoot, ExternImplSources(baseline));
+            : MutationOutcomeCache.ForRoot(options.CacheRoot, hasHostCode: ExternImplSources(baseline).Count > 0);
         var keys = new string?[ordered.Count];
         var toRun = new List<int>();
         foreach (var i in pending)
         {
             var p = (Pending)prepared[i];
             keys[i] = cache?.Key(p.Substituted, p.Variant.TargetFqn, p.Selected);
-            if (keys[i] is { } key && cache!.TryGet(key) is { } stored) fragments[i] = stored;
+            if (keys[i] is { } key && cache!.TryGet(key, p.Selected) is { } stored) fragments[i] = stored;
             else toRun.Add(i);
         }
 
@@ -174,7 +174,7 @@ internal sealed class MutationRunner : IMutationRunner
                     p.AnalyzedModules, baseline.ModulePaths, variantConfig, references,
                     e => p.Selected.Contains((e.TargetFunction, e.Name)),
                     cancellationToken), options, cancellationToken);
-            if (keys[i] is { } key && fragments[i] is { } fragment) cache!.Put(key, fragment);
+            if (keys[i] is { } key && fragments[i] is { } fragment) cache!.Put(key, p.Selected, fragment);
         });
 
         Parallel.ForEach(pending, parallelOptions, i =>

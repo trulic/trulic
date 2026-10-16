@@ -210,7 +210,7 @@ public sealed class MutationBatchTests : IDisposable
     }
 
     [Fact]
-    public void AProjectWithHostCode_RunsEveryVariantOnItsOwn()
+    public void AProjectWithHostCode_RunsEveryVariantOnItsOwn_AndIsNotCached()
     {
         var directory = Path.Combine(_tempDir, "host");
         Directory.CreateDirectory(directory);
@@ -232,12 +232,19 @@ public sealed class MutationBatchTests : IDisposable
         var result = MutationBaseline.Run([Path.Combine(directory, "Ext.trulic"), gradePath]);
         Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : "");
 
+        // Host code can keep state across rows, so an outcome can depend on their order.
+        var cacheRoot = Path.Combine(_tempDir, "cache");
         var stage = new CountingStage();
-        using var runner = new MutationRunner(stage);
-        runner.Run(result.Value, Options());
+        using (var runner = new MutationRunner(stage))
+            runner.Run(result.Value, Options(cacheRoot));
+        var again = new CountingStage();
+        using (var runner = new MutationRunner(again))
+            runner.Run(result.Value, Options(cacheRoot));
 
         Assert.True(stage.PerVariantRuns > 0);
         Assert.Equal(0, stage.BatchRuns);
+        Assert.Equal(stage.Executions, again.Executions);
+        Assert.False(Directory.Exists(Path.Combine(cacheRoot, ".trulic", "mutation-cache")));
     }
 
     /// <summary>A batch that holds every variant run until released.</summary>
@@ -367,25 +374,6 @@ public sealed class MutationBatchTests : IDisposable
     }
 
     [Fact]
-    public void WithHostCode_AnEditToAnyDeclarationMovesTheKey()
-    {
-        var before = Baseline(Grade, Step).Modules;
-        var after = Baseline(Grade, Step
-            .Replace("n + 1", "n + 2", StringComparison.Ordinal)
-            .Replace("(1) == 2", "(1) == 3", StringComparison.Ordinal)).Modules;
-        (string, string)[] selected = [("Probe.BatchGrade.Grade", "graded")];
-        var withoutHost = MutationOutcomeCache.ForRoot(_tempDir, []);
-        var withHost = MutationOutcomeCache.ForRoot(_tempDir, [("Host.cs", "static class Host { }")]);
-
-        Assert.Equal(
-            withoutHost.Key(before, "Probe.BatchGrade.Grade", selected),
-            withoutHost.Key(after, "Probe.BatchGrade.Grade", selected));
-        Assert.NotEqual(
-            withHost.Key(before, "Probe.BatchGrade.Grade", selected),
-            withHost.Key(after, "Probe.BatchGrade.Grade", selected));
-    }
-
-    [Fact]
     public void AnEditedRowExpectation_MissesTheCache_AndAnUnrelatedEditDoesNot()
     {
         var cacheRoot = Path.Combine(_tempDir, "cache");
@@ -415,6 +403,13 @@ public sealed class MutationBatchTests : IDisposable
     [InlineData("{\"Executed\":true,\"Rows\":[null]}")]
     [InlineData("{\"Executed\":true,\"Rows\":[{\"EntryName\":\"graded\",\"TargetFunction\":\"Probe.BatchGrade.Grade\",\"State\":99,\"NoOutcome\":false}]}")]
     [InlineData("{\"Executed\":true,\"Rows\":[{\"TargetFunction\":\"Probe.BatchGrade.Grade\",\"State\":0,\"NoOutcome\":false}]}")]
+    // Each variant selects the one row "graded": no row, another row, or the row twice is not its outcome.
+    [InlineData("{\"Executed\":true,\"Rows\":[]}")]
+    [InlineData("{\"Executed\":true,\"Rows\":[{\"EntryName\":\"other\",\"TargetFunction\":\"Probe.BatchGrade.Grade\",\"State\":0,\"NoOutcome\":false}]}")]
+    [InlineData("{\"Executed\":true,\"Rows\":[{\"EntryName\":\"graded\",\"TargetFunction\":\"Probe.BatchGrade.Grade\",\"State\":0,\"NoOutcome\":false},{\"EntryName\":\"graded\",\"TargetFunction\":\"Probe.BatchGrade.Grade\",\"State\":0,\"NoOutcome\":false}]}")]
+    [InlineData("{\"Executed\":true,\"Rows\":[{\"EntryName\":\"graded\",\"TargetFunction\":\"Probe.BatchGrade.Grade\",\"NoOutcome\":false}]}")]
+    [InlineData("{\"Rows\":[{\"EntryName\":\"graded\",\"TargetFunction\":\"Probe.BatchGrade.Grade\",\"State\":0,\"NoOutcome\":false}]}")]
+    [InlineData("{\"Executed\":false,\"Rows\":[{\"EntryName\":\"graded\",\"TargetFunction\":\"Probe.BatchGrade.Grade\",\"State\":0,\"NoOutcome\":false}]}")]
     public void ACorruptEntry_IsAMiss_AndTheRunRewritesIt(string corrupt)
     {
         var baseline = Baseline(Grade);

@@ -248,7 +248,7 @@ What a `compile mutate` run lost, as one value every output reads — the consol
 _Avoid_: lost tier, missed variant, skipped variant, lost measurement.
 
 **Variant outcome cache**:
-The executed rows of each mutation variant, stored in `.trulic/mutation-cache/` under the `compile mutate` input directory and keyed by the toolchain, the extern host C#, the mutated declaration's Logic Hash, the selected rows, and each row subject's logic with its spec blocks. It replaces only the execution of the rows; the classification runs every time. Distinct from the proof cache, which stays out of variant runs. See [ADR-0037](docs/adr/0037-mutation-variants-share-one-load-and-a-cache.md).
+The executed rows of each mutation variant, stored in `.trulic/mutation-cache/` under the `compile mutate` input directory and keyed by the toolchain, the mutated declaration's Logic Hash, the selected rows, and each row subject's logic with its spec blocks. A project with extern host C# is not cached, because host state can make an outcome depend on the order of the rows. It replaces only the execution of the rows; the classification runs every time. Distinct from the proof cache, which stays out of variant runs. See [ADR-0037](docs/adr/0037-mutation-variants-share-one-load-and-a-cache.md).
 _Avoid_: mutation cache (ambiguous with the baseline file of `--fail-on-new`).
 
 **`trulic compile docs`**:

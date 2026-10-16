@@ -64,7 +64,6 @@ the same way as to a per-variant run.
 
 - the cache format version, `TrulicVersion.ProofCacheKey`, the Roslyn build
   and the .NET runtime;
-- the host C# of the project's extern modules, which no Logic Hash covers;
 - the transitive Logic Hash of the mutated declaration over the substituted
   module set;
 - for each subject of a selected row, `LogicHasher.ComputeSpecifiedHashes`:
@@ -73,14 +72,17 @@ the same way as to a per-variant run.
   blocks reference followed. The Logic Hash omits them, and an edited row
   expectation, an edited example that a row reads, or a helper that only a
   row names must miss;
-- the selected rows;
-- when the project has extern host C#, the specified hash of every
-  declaration, because host code can call any of them and no name closure
-  follows it.
+- the selected rows.
+
+A project with extern host C# is not cached. Host code can call any
+declaration and keep state across rows, so an outcome can depend on what no
+key holds, such as the order in which the rows run.
 
 A wall-clock expiry and a run with an error diagnostic are not stored,
-because their cause can be transient. An entry that does not read is a miss and
-the run writes it again. A failed write does not change the result of the
+because their cause can be transient. A run is stored only when its rows are
+exactly the selected rows, each one time. An entry that does not read, that
+does not give each field, or whose rows are not exactly the selected rows is
+a miss, and the run writes it again. A failed write does not change the result of the
 run. `compile mutate --no-cache` ignores the cache. The classification,
 equivalence check and report do not change: the cache replaces only the
 execution of the rows.
