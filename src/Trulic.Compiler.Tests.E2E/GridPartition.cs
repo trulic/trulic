@@ -10,6 +10,13 @@ internal static class GridPartition
 
     public static IEnumerable<object[]> Of(IEnumerable<object[]> rows, int partition) =>
         rows.Where((_, index) => index % Count == partition);
+
+    /// <summary>Every <see cref="GridPartAttribute"/> class the built assembly declares.</summary>
+    public static IReadOnlyList<Type> Parts() =>
+        typeof(GridPartition).Assembly.GetTypes()
+            .Where(type => type.IsDefined(typeof(GridPartAttribute), inherit: false))
+            .OrderBy(type => type.FullName, StringComparer.Ordinal)
+            .ToList();
 }
 
 /// <summary>

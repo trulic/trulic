@@ -649,6 +649,12 @@ internal static class GateProvenanceAudit
                 + "byte string carries and the refusals derived from the remainder, and the "
                 + "closure test asserts the three sets sum to the vocabulary",
                 Owner.Resolving("Trulic.Compiler.Analysis.IntrinsicMemberCalls", "All")),
+            ["GridPartitionTests"] = new(
+                Closed, "TheSplitTheories_AreExactlyThese",
+                "the split theories and their providers are a table the class keeps, and this "
+                + "test crosses its keys in both directions against the theories the grid "
+                + "part classes declare, found by reflection over the built assembly",
+                Owner.Resolving("Trulic.Compiler.Tests.E2E.GridPartition", "Parts")),
             ["IntegerRangeE2ETests"] = new(
                 NoClaim, "",
                 "selected representable integer boundaries and a large Decimal comparison "
