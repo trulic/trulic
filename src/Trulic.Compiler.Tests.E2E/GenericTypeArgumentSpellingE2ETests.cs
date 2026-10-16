@@ -257,6 +257,57 @@ public class GenericTypeArgumentSpellingE2ETests
             + "itself. Build the value as a `Box<Qty>`, or declare the slot as `Box<Integer>`.",
             (11, 21));
 
+    /// <summary>Distinct built-in arguments are two instantiations unless they
+    /// emit one C# type, compared through nested arguments too.</summary>
+    [Theory]
+    [InlineData("List<Integer>", "[1]", "Option<Integer>")]
+    [InlineData("List<Integer>", "[1]", "String")]
+    [InlineData("String", "\"s\"", "List<Integer>")]
+    [InlineData("Byte", "1", "Integer")]
+    [InlineData("List<Integer>", "[1]", "List<String>")]
+    public void ABuiltInArgumentExampleAtASlotOfAnotherHostType_IsRefused(string value, string payload, string slot) =>
+        AssertRefused($$"""
+            module Test.Spelling
+            shape Box<T> {
+              Payload: T
+
+              example One: Box<{{value}}> {
+                Payload: {{payload}}
+              }
+            }
+            pure Read(b: Box<{{slot}}>): Integer
+              verify "a row" { (Box.One) == 1 }
+            {
+              return 1;
+            }
+            """,
+            DiagnosticCodes.GenericTypeArgumentMismatch,
+            $"A value of type `Box<{value}>` cannot fill the `Box<{slot}>` slot required here by parameter 'b' of "
+            + "function 'Read': its type arguments differ, and a generic type converts to no other instantiation of "
+            + $"itself. Build the value as a `Box<{slot}>`, or declare the slot as `Box<{value}>`.",
+            (10, 21));
+
+    /// <summary>A spelled example's literal is read at the substituted field
+    /// type, so text that names no <c>Uuid</c> is refused at check rather
+    /// than thrown when the example class initializes.</summary>
+    [Fact]
+    public void ASpelledExampleWithALiteralItsArgumentCannotRead_IsRefused() =>
+        AssertRefused("""
+            module Test.Spelling
+            shape Box<T> {
+              Payload: T
+
+              example Bad: Box<Uuid> {
+                Payload: "bad"
+              }
+            }
+            """,
+            DiagnosticCodes.ScalarLiteralNamesNoValue,
+            "Literal \"bad\" cannot be a `Uuid` — the declared type of field 'Payload' of 'Box'. A `Uuid` names "
+            + "thirty-two hexadecimal digits, as in '11111111-1111-1111-1111-111111111111': this text names no such "
+            + "value, and reading it at run time would throw out of a function that declares no rejection.",
+            (6, 14));
+
     // ------------------------------------------------------------ clean
 
     /// <summary>A spelled example and a spelled construction of a shape,
@@ -374,6 +425,30 @@ public class GenericTypeArgumentSpellingE2ETests
             }
             pure Read(b: Box<Qty>): Qty
               verify "the example" { (Box.One) == 1 }
+            {
+              return b.Payload;
+            }
+            """);
+
+    /// <summary>A bare variant fills a field its example's argument types as
+    /// a union, as it would in a spelled construction.</summary>
+    [Fact]
+    public void ASpelledExampleWithABareVariantOfItsArgument_Runs() =>
+        AssertRowsPass("""
+            module Test.Spelling
+            union Flag {
+              On
+              Off
+            }
+            shape Box<T> {
+              Payload: T
+
+              example Ok: Box<Flag> {
+                Payload: On
+              }
+            }
+            pure Read(b: Box<Flag>): Flag
+              verify "the example" { (Box.Ok) == On }
             {
               return b.Payload;
             }

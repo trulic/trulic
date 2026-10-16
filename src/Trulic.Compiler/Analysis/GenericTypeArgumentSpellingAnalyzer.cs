@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
@@ -93,7 +94,7 @@ internal static class GenericTypeArgumentSpellingAnalyzer
     /// <summary>
     /// Whether a value of <paramref name="value"/> positively cannot fill a
     /// <paramref name="slot"/> of the same generic shape or entity because a
-    /// type argument differs (TRULIC2146). Arguments that lower to one host
+    /// type argument differs (TRULIC2146). Built-in arguments that emit one C#
     /// type agree, an alias argument agrees only with itself, and a type
     /// parameter declines.
     /// </summary>
@@ -120,11 +121,13 @@ internal static class GenericTypeArgumentSpellingAnalyzer
         // `Box<Qty>` is no `Box<Integer>` in C# and the identities decide.
         if (value.Identity is BoundTypeIdentity.TypeParameter || slot.Identity is BoundTypeIdentity.TypeParameter)
             return false;
+        // Two built-ins agree only when they emit one C# type (`Integer` and
+        // `Int64` are both `long`); a generic type converts to no other
+        // instantiation of itself, so slot acceptance does not reach here.
         if (value.Identity is BoundTypeIdentity.BuiltIn { Name: var valueName }
             && slot.Identity is BoundTypeIdentity.BuiltIn { Name: var slotName })
         {
-            return ScalarSlotFit.Governs(valueName, slotName)
-                   && !(ScalarSlotFit.Accepts(valueName, slotName) && ScalarSlotFit.Accepts(slotName, valueName));
+            return !string.Equals(CommonEmitter.MapType(valueName), CommonEmitter.MapType(slotName), StringComparison.Ordinal);
         }
         return true;
     }
