@@ -1261,6 +1261,11 @@ internal static class GateProvenanceAudit
                 "the corpus modules are read from their directories, so the claim that no "
                 + "shipped match needs a guard to close it covers whatever is committed",
                 Owner.Filling("examples/ and stdlib/")),
+            ["TraitArgumentConformanceE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #698: an undeclared shape refused at a body call and a verify "
+                + "row, and a silence corpus (declared shape and entity, trait to trait, a "
+                + "cross-module trait, an alias over a declaring shape) asserted quiet and running"),
             ["ValueSlotTypingE2ETests"] = new(
                 Derived, "EveryValuePosition_IsTypedByItsSlotOwnerOrDeclined",
                 "the positions are every node-carrying property the AST declares, read by "

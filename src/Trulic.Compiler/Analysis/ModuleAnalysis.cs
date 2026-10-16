@@ -2561,9 +2561,15 @@ internal sealed class ModuleAnalysis
                         break;
                     case ShapeDecl shape:
                         AddFields(shape.Fields, scope, shape.Name, shape.TypeParams);
+                        // A conformance entry names a trait in the module
+                        // that writes it (TraitConformance, #698).
+                        foreach (var trait in shape.TraitImpls)
+                            Add(trait, scope, shape.Name, shape.TypeParams);
                         break;
                     case EntityDecl entity:
                         AddFields(entity.Fields, scope, entity.Name, entity.TypeParams);
+                        foreach (var trait in entity.TraitImpls)
+                            Add(trait, scope, entity.Name, entity.TypeParams);
                         break;
                     case TraitDecl trait:
                         AddFields(trait.Fields, scope, trait.Name);
