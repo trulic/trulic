@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
@@ -17,8 +18,9 @@ namespace Trulic.Verification.Tests.Mutation;
 /// The batch path of <see cref="MutationRunner"/> (ADR-0037) against the
 /// per-variant path it replaces: the same results on real baselines, a
 /// negative control that shows the comparison can fail, the wall clock on a
-/// batch run, and the variant outcome cache (hits, the edits that must miss,
-/// and a corrupt entry).
+/// batch run, the batch lifecycle under cancel and dispose, and the variant
+/// outcome cache (hits, the edits that must miss, and each kind of corrupt
+/// entry).
 /// </summary>
 public sealed class MutationBatchTests : IDisposable
 {
@@ -416,36 +418,173 @@ public sealed class MutationBatchTests : IDisposable
         Assert.Equal(0, unrelated.Executions);
     }
 
+    /// <summary>Each case damages one part of a real warmed entry and keeps the rest,
+    /// so only the check named by the case can turn it into a miss.</summary>
     [Theory]
-    [InlineData("{ not json")]
-    [InlineData("{\"Executed\":true,\"Rows\":[null]}")]
-    [InlineData("{\"Executed\":true,\"Rows\":[{\"EntryName\":\"graded\",\"TargetFunction\":\"Probe.BatchGrade.Grade\",\"State\":99,\"NoOutcome\":false}]}")]
-    [InlineData("{\"Executed\":true,\"Rows\":[{\"TargetFunction\":\"Probe.BatchGrade.Grade\",\"State\":0,\"NoOutcome\":false}]}")]
-    // Each variant selects the one row "graded": no row, another row, or the row twice is not its outcome.
-    [InlineData("{\"Executed\":true,\"Rows\":[]}")]
-    [InlineData("{\"Executed\":true,\"Rows\":[{\"EntryName\":\"other\",\"TargetFunction\":\"Probe.BatchGrade.Grade\",\"State\":0,\"NoOutcome\":false}]}")]
-    [InlineData("{\"Executed\":true,\"Rows\":[{\"EntryName\":\"graded\",\"TargetFunction\":\"Probe.BatchGrade.Grade\",\"State\":0,\"NoOutcome\":false},{\"EntryName\":\"graded\",\"TargetFunction\":\"Probe.BatchGrade.Grade\",\"State\":0,\"NoOutcome\":false}]}")]
-    [InlineData("{\"Executed\":true,\"Rows\":[{\"EntryName\":\"graded\",\"TargetFunction\":\"Probe.BatchGrade.Grade\",\"NoOutcome\":false}]}")]
-    [InlineData("{\"Rows\":[{\"EntryName\":\"graded\",\"TargetFunction\":\"Probe.BatchGrade.Grade\",\"State\":0,\"NoOutcome\":false}]}")]
-    [InlineData("{\"Executed\":false,\"Rows\":[{\"EntryName\":\"graded\",\"TargetFunction\":\"Probe.BatchGrade.Grade\",\"State\":0,\"NoOutcome\":false}]}")]
-    public void ACorruptEntry_IsAMiss_AndTheRunRewritesIt(string corrupt)
+    [InlineData(nameof(Corruption.NotJson))]
+    [InlineData(nameof(Corruption.NullRow))]
+    [InlineData(nameof(Corruption.UnknownState))]
+    [InlineData(nameof(Corruption.MissingState))]
+    [InlineData(nameof(Corruption.MissingEntryName))]
+    [InlineData(nameof(Corruption.MissingExecuted))]
+    [InlineData(nameof(Corruption.NotExecuted))]
+    [InlineData(nameof(Corruption.NoRows))]
+    [InlineData(nameof(Corruption.MissingRow))]
+    [InlineData(nameof(Corruption.OtherRow))]
+    [InlineData(nameof(Corruption.DuplicateRow))]
+    public void ACorruptEntry_IsAMiss_AndTheRunRewritesIt(string corruptionName)
     {
+        var corruption = Enum.Parse<Corruption>(corruptionName);
         var baseline = Baseline(Grade);
         var cacheRoot = Path.Combine(_tempDir, "cache");
+        List<string> fresh;
         using (var warm = new MutationRunner(new CountingStage()))
-            warm.Run(baseline, Options(cacheRoot));
+            fresh = Render(warm.Run(baseline, Options(cacheRoot)));
         var entries = Directory.GetFiles(Path.Combine(cacheRoot, ".trulic", "mutation-cache"), "*.json");
         Assert.NotEmpty(entries);
-        foreach (var entry in entries) File.WriteAllText(entry, corrupt);
+        foreach (var entry in entries)
+        {
+            var node = JsonNode.Parse(File.ReadAllText(entry))!.AsObject();
+            var rows = node["Rows"]!.AsArray();
+            // Grade's one verify block has two cases, and every variant selects both.
+            Assert.Equal(2, rows.Count);
+            Assert.All(rows, r => Assert.StartsWith("Grade_graded_Case", (string?)r!["EntryName"], StringComparison.Ordinal));
+            var first = rows[0]!.AsObject();
+            switch (corruption)
+            {
+                case Corruption.NotJson: File.WriteAllText(entry, "{ not json"); continue;
+                case Corruption.NullRow: rows[0] = null; break;
+                case Corruption.UnknownState: first["State"] = 99; break;
+                case Corruption.MissingState: first.Remove("State"); break;
+                case Corruption.MissingEntryName: first.Remove("EntryName"); break;
+                case Corruption.MissingExecuted: node.Remove("Executed"); break;
+                case Corruption.NotExecuted: node["Executed"] = false; break;
+                case Corruption.NoRows: rows.Clear(); break;
+                case Corruption.MissingRow: rows.RemoveAt(0); break;
+                case Corruption.OtherRow: first["EntryName"] = "Grade_graded_Case3"; break;
+                case Corruption.DuplicateRow: rows[1] = first.DeepClone(); break;
+            }
+            File.WriteAllText(entry, node.ToJsonString());
+        }
 
         var stage = new CountingStage();
         using var runner = new MutationRunner(stage);
-        runner.Run(baseline, Options(cacheRoot));
+        var rewritten = Render(runner.Run(baseline, Options(cacheRoot)));
 
         Assert.Equal(entries.Length, stage.Executions);
+        Assert.Equal(fresh, rewritten);
         var reread = new CountingStage();
         using var again = new MutationRunner(reread);
-        again.Run(baseline, Options(cacheRoot));
+        Assert.Equal(fresh, Render(again.Run(baseline, Options(cacheRoot))));
         Assert.Equal(0, reread.Executions);
+    }
+
+    public enum Corruption
+    {
+        NotJson,
+        NullRow,
+        UnknownState,
+        MissingState,
+        MissingEntryName,
+        MissingExecuted,
+        NotExecuted,
+        NoRows,
+        MissingRow,
+        OtherRow,
+        DuplicateRow,
+    }
+
+    /// <summary>A batch the test holds mid-flight, which records when each run
+    /// returns and when the batch is disposed.</summary>
+    private sealed class ObservedBatchStage : IVariantExecutionStage, IVariantBatchStage
+    {
+        private readonly System.Collections.Concurrent.ConcurrentQueue<string> _events = new();
+
+        public ManualResetEventSlim Entered { get; } = new(false);
+
+        public ManualResetEventSlim Release { get; } = new(false);
+
+        public IReadOnlyList<string> Events => _events.ToList();
+
+        public ExecutionStage.RunFragment Run(
+            IReadOnlyList<ModuleDecl> modules,
+            IReadOnlyList<string> modulePaths,
+            Trulic.Compiler.Config.TrulicProjectConfig? config,
+            MetadataReference[] references,
+            Func<VerifyEntry, bool>? entryFilter,
+            CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Every variant belongs to the batch.");
+
+        public IVariantBatch Prepare(
+            MutationBaseline baseline,
+            Trulic.Compiler.Config.TrulicProjectConfig? config,
+            MetadataReference[] references,
+            IReadOnlyList<VariantBatchRequest> requests,
+            ParallelOptions parallelOptions,
+            CancellationToken cancellationToken) => new Observed(this);
+
+        private sealed class Observed(ObservedBatchStage owner) : IVariantBatch
+        {
+            public bool Contains(int id) => true;
+
+            public ExecutionStage.RunFragment Run(int id, CancellationToken cancellationToken)
+            {
+                owner.Entered.Set();
+                owner.Release.Wait(CancellationToken.None);
+                owner._events.Enqueue("returned");
+                cancellationToken.ThrowIfCancellationRequested();
+                return new ExecutionStage.RunFragment(
+                    [], [], new Dictionary<string, IReadOnlyList<Trulic.Compiler.CodeGen.EmittedBranchSite>>(), Executed: true);
+            }
+
+            public void Dispose() => owner._events.Enqueue("disposed");
+        }
+    }
+
+    private static void AssertDisposedOnceAfterEveryRun(ObservedBatchStage stage)
+    {
+        var events = stage.Events;
+        Assert.Equal("disposed", events[^1]);
+        Assert.Single(events, e => e == "disposed");
+        Assert.Contains("returned", events);
+    }
+
+    [Fact]
+    public async Task CancelMidBatchRun_PropagatesCancellation_AndDisposesTheBatchAfterTheRun()
+    {
+        var baseline = Baseline(Grade);
+        var stage = new ObservedBatchStage();
+        using var runner = new MutationRunner(stage);
+        using var cts = new CancellationTokenSource();
+
+        var run = Task.Run(() => runner.Run(baseline, Options(), cts.Token));
+        Assert.True(stage.Entered.Wait(WaitBudget), "the batch was never entered");
+        cts.Cancel();
+        await Task.Delay(TimeSpan.FromMilliseconds(200));
+        Assert.DoesNotContain("disposed", stage.Events);
+
+        stage.Release.Set();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.WaitAsync(WaitBudget));
+        AssertDisposedOnceAfterEveryRun(stage);
+    }
+
+    [Fact]
+    public async Task DisposingTheRunner_DrainsTheBatchRun_BeforeTheBatchIsDisposed()
+    {
+        var baseline = Baseline(Grade);
+        var stage = new ObservedBatchStage();
+        var runner = new MutationRunner(stage);
+
+        var run = Task.Run(() => runner.Run(baseline, Options()));
+        Assert.True(stage.Entered.Wait(WaitBudget), "the batch was never entered");
+        var dispose = Task.Run(runner.Dispose);
+        var winner = await Task.WhenAny(dispose, Task.Delay(TimeSpan.FromMilliseconds(200)));
+        Assert.False(ReferenceEquals(winner, dispose), "Dispose returned while a batch run was in flight");
+        Assert.DoesNotContain("disposed", stage.Events);
+
+        stage.Release.Set();
+        await dispose.WaitAsync(WaitBudget);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.WaitAsync(WaitBudget));
+        AssertDisposedOnceAfterEveryRun(stage);
     }
 }
