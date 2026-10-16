@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
@@ -139,7 +140,9 @@ internal sealed class CompilationCache
         new(true, Lite(compilation.GetDiagnostics()), null);
 
     private static List<CachedDiagnostic> Lite(IEnumerable<Diagnostic> diagnostics) =>
-        diagnostics.Select(d => new CachedDiagnostic(d.Id, d.Severity, Where(d.Location), d.GetMessage(System.Globalization.CultureInfo.InvariantCulture))).ToList();
+        diagnostics
+            .Select(d => new CachedDiagnostic(d.Id, d.Severity, Where(d.Location), d.GetMessage(CultureInfo.InvariantCulture)))
+            .ToList();
 
     private static string Where(Location location)
     {
