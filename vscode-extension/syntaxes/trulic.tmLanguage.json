@@ -792,9 +792,9 @@
       ]
     },
     "examples": {
-      "comment": "An example body scopes one `Field: value` assignment per line. It takes `#block`'s column-0 exit.",
+      "comment": "An example body scopes one `Field: value` assignment per line. The header may write the example's type after `:` (`example One: Box<Integer> {`). It takes `#block`'s column-0 exit.",
       "name": "meta.example.trulic",
-      "begin": "\\b(example)\\b(?:\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*))?(?:\\s+(\"[^\"]*\"))?\\s*\\{",
+      "begin": "\\b(example)\\b(?:\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*))?(?:\\s*(:)\\s*([\\p{Lu}][^{\\n]*?))?(?:\\s+(\"[^\"]*\"))?\\s*\\{",
       "beginCaptures": {
         "1": {
           "name": "keyword.declaration.example.trulic"
@@ -803,6 +803,16 @@
           "name": "entity.name.struct.trulic"
         },
         "3": {
+          "name": "punctuation.separator.keyvalue.trulic"
+        },
+        "4": {
+          "patterns": [
+            {
+              "include": "#identTypes"
+            }
+          ]
+        },
+        "5": {
           "name": "string.quoted.double.description.trulic"
         }
       },

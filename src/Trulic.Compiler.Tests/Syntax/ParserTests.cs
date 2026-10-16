@@ -719,6 +719,30 @@ shape LineItem {
         var decl = module.Declarations.OfType<ShapeDecl>().Single();
         Assert.Single(decl.Examples);
         Assert.Equal("Standard", decl.Examples[0].Name);
+        Assert.Null(decl.Examples[0].Type);
+    }
+
+    [Fact]
+    public void Shape_WithSpelledExampleType_Parses()
+    {
+        // #700: the type after the name carries its arguments, and the
+        // assignments still follow.
+        var module = Parse(@"
+module Test.Shapes
+
+shape Box<T> {
+  Payload: T
+
+  example One: Box<List<Integer>> {
+    Payload: [1]
+  }
+}
+");
+        var example = module.Declarations.OfType<ShapeDecl>().Single().Examples.Single();
+        Assert.Equal("One", example.Name);
+        Assert.Equal("Box<List<Integer>>", example.Type!.Format());
+        Assert.Equal((7, 16), (example.Type.Location.Line, example.Type.Location.Column));
+        Assert.Equal(["Payload"], example.Assignments.Select(a => a.Path[0]));
     }
 
     // -----------------------------------------------------------------------

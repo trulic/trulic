@@ -1147,6 +1147,12 @@ public sealed partial class Parser
 
         var name = Expect(TokenKind.TypeIdentifier, "after `example` to name it",
             help: "examples are named values: `example Standard { Sku: \"WIDGET-001\" }`");
+        TypeRef? type = null;
+        if (Kind == TokenKind.Colon)
+        {
+            Advance();
+            type = ParseTypeRefInternal();
+        }
         Expect(TokenKind.LBrace, $"to open example `{name.Value}`");
         SkipNewlines();
 
@@ -1160,7 +1166,7 @@ public sealed partial class Parser
 
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, $"to close example `{name.Value}`");
-        return Spanned(new ExampleBlock(name.Value, fields, loc) { Doc = doc });
+        return Spanned(new ExampleBlock(name.Value, fields, loc) { Doc = doc, Type = type });
     }
 
     // -------------------------------------------------------------------------

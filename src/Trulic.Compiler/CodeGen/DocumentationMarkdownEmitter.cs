@@ -1017,7 +1017,8 @@ public static class DocumentationMarkdownEmitter
     {
         foreach (var ex in examples)
         {
-            sb.Append("**Example `").Append(ex.Name).Append("`**");
+            sb.Append("**Example `").Append(ex.Name)
+              .Append(ex.Type is null ? "" : ": " + ex.Type.Format()).Append("`**");
             if (ex.Doc is not null)
                 sb.Append(" — ").Append(EscapePipe(SummarizeDoc(ex.Doc)));
             sb.Append("\n\n");

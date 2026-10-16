@@ -353,6 +353,11 @@ public record ExampleBlock(
 ) : AstNode(Location)
 {
     public DocComment? Doc { get; init; }
+
+    /// <summary>The type written after the name (<c>example One: Box&lt;Integer&gt;</c>),
+    /// or null when none is. A generic declaration's example must spell it
+    /// (<see cref="Diagnostics.DiagnosticCodes.GenericTypeArgumentsNotSpelled"/>).</summary>
+    public TypeRef? Type { get; init; }
 }
 
 // ---------------------------------------------------------------------------

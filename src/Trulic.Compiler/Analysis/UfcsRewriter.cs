@@ -3634,8 +3634,10 @@ internal static class UfcsRewriter
             foreach (var example in examples)
             {
                 var key = $"{name}.{example.Name}";
+                if (example.Type is { } spelled)
+                    SeedType(spelled, owner);
                 if (!exampleTypes.ContainsKey(key))
-                    exampleTypes[key] = self;
+                    exampleTypes[key] = example.Type ?? self;
             }
         }
 

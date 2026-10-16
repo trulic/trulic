@@ -232,6 +232,7 @@ ModuleDecl @1:1-199:3
               Key: <null>
               IsMapEntry: false
           Doc: <null>
+          Type: <null>
       Tags: []
       ImplementBlocks: []
       Doc: DocComment @77:1-77:28
@@ -350,6 +351,7 @@ ModuleDecl @1:1-199:3
               Key: <null>
               IsMapEntry: false
           Doc: <null>
+          Type: <null>
       Tags: []
       ImplementBlocks: []
       ExplicitIdentityFields: <null>

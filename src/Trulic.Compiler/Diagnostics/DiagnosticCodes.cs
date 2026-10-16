@@ -1815,6 +1815,25 @@ public static class DiagnosticCodes
     /// </summary>
     public const string TraitConformanceNotDeclared = "TRULIC2144";
 
+    /// <summary>
+    /// A value of a generic shape or entity built without its type arguments
+    /// (#700): an <c>example</c> with no <c>: Box&lt;Integer&gt;</c> after its
+    /// name, or a construction <c>Box { … }</c> in any lowered position. An
+    /// example's annotation that names another type or another arity is the
+    /// same refusal. Nothing infers type arguments, so the host saw the bare
+    /// generic name (CS0305).
+    /// </summary>
+    public const string GenericTypeArgumentsNotSpelled = "TRULIC2145";
+
+    /// <summary>
+    /// A value of one instantiation of a generic shape or entity at a slot of
+    /// another (#700): a <c>Box&lt;Integer&gt;</c> where a
+    /// <c>Box&lt;String&gt;</c> is required. A generic type is invariant in
+    /// the host, so the value reached it as CS1503. Type arguments that lower
+    /// to one host type, such as <c>Integer</c> and <c>Int64</c>, agree.
+    /// </summary>
+    public const string GenericTypeArgumentMismatch = "TRULIC2146";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

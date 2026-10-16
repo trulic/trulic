@@ -184,7 +184,7 @@ public class EntityEmitterTests
     }
 
     [Fact]
-    public void Entity_GenericWithExample_EmitsGenericStaticProperty()
+    public void Entity_GenericWithExample_EmitsTheSpelledInstantiationInACompanion()
     {
         var code = EmitEntity("""
             module Test.E
@@ -192,16 +192,31 @@ public class EntityEmitterTests
               Id: Uuid
               Items: List<T>
 
-              example Empty {
+              example Empty: Page<Integer> {
                 Id: "00000000-0000-0000-0000-000000000000"
                 Items: []
               }
             }
             """);
 
-        // Generic entities must emit the parameterized type name so the
-        // static readonly member compiles inside the `Page<T>` record.
-        Assert.Contains("static readonly Page<T> Empty", code);
+        // #700: `Page.Empty` names a non-generic class, so the example is a
+        // member of one beside the record, typed at the spelled arguments.
+        var companion = code[code.IndexOf("/// <summary>The examples of the generic", StringComparison.Ordinal)..];
+        Assert.Equal("""
+            /// <summary>The examples of the generic <c>Page</c>.</summary>
+            [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+            public static partial class Page
+            {
+                /// <summary>Example: Empty</summary>
+                public static readonly Page<long> Empty = new(
+                    Id: new global::System.Guid("00000000-0000-0000-0000-000000000000"),
+                    Items: global::Trulic.Runtime.TrulicList.Of<long>()
+                );
+
+            }
+
+            """.ReplaceLineEndings("\n"), companion);
+        Assert.DoesNotContain("static readonly Page<T>", code, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -578,7 +578,7 @@ internal sealed class ModuleAnalysis
         {
             var exampleType = TypeRef.Simple(name, location);
             foreach (var example in examples)
-                exampleTypes[$"{name}.{example.Name}"] = exampleType;
+                exampleTypes[$"{name}.{example.Name}"] = example.Type ?? exampleType;
             foreach (var f in fields)
             {
                 var key = (name, f.Name);
@@ -2547,6 +2547,14 @@ internal sealed class ModuleAnalysis
             foreach (var field in fields)
                 Add(field.Type, scope, declarationName, parameters);
         }
+        // An example's type is a static member outside the generic record,
+        // so its arguments name no type parameter.
+        void AddExampleTypes(IEnumerable<ExampleBlock> examples, ModuleDecl scope, string declarationName)
+        {
+            foreach (var example in examples)
+                if (example.Type is { } type)
+                    Add(type, scope, declarationName);
+        }
         foreach (var scope in modules)
             foreach (var declaration in scope.Declarations)
                 switch (declaration)
@@ -2561,6 +2569,7 @@ internal sealed class ModuleAnalysis
                         break;
                     case ShapeDecl shape:
                         AddFields(shape.Fields, scope, shape.Name, shape.TypeParams);
+                        AddExampleTypes(shape.Examples, scope, shape.Name);
                         // A conformance entry names a trait in the module
                         // that writes it (TraitConformance, #698).
                         foreach (var trait in shape.TraitImpls)
@@ -2568,6 +2577,7 @@ internal sealed class ModuleAnalysis
                         break;
                     case EntityDecl entity:
                         AddFields(entity.Fields, scope, entity.Name, entity.TypeParams);
+                        AddExampleTypes(entity.Examples, scope, entity.Name);
                         foreach (var trait in entity.TraitImpls)
                             Add(trait, scope, entity.Name, entity.TypeParams);
                         break;

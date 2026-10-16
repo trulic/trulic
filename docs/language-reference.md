@@ -3197,6 +3197,13 @@ not by method-style factories:
   `Result` value.
 - `Map<K, V>` — the `Map<K, V> { key: value }` literal. The empty form seeds a
   `fold` (§3.9.6).
+- A user-declared generic shape or entity — the construction spells its type
+  arguments: `Page<Product> { ... }`. Nothing infers them, so `Page { ... }` is
+  `TRULIC2145` in every position the host compiles: a body, a verify row, an
+  example value, and inside another construction. A value of one instantiation
+  fills no slot of another: a `Page<Product>` at a `Page<Order>` slot is
+  `TRULIC2146`. An example of a generic declaration spells its type the same way
+  (§8).
 
 ## 3.10 Optionality (The "Air Lock")
 
@@ -6634,6 +6641,38 @@ pure ExampleUsingAttachedExamples(order: Order, user: User): Receipt
   }
 {
   // ...
+}
+```
+
+**Examples of a generic declaration.** An example of a generic shape or entity
+is a value of one instantiation, so it spells its type arguments after its name:
+`example One: Box<Integer> { ... }`. The type must be the declaration's own name
+with one argument for each type parameter. An example without it, or with another
+name or arity, is `TRULIC2145`. Its fields take the types the arguments give
+them, so `Payload: "x"` in `example One: Box<Integer>` is `TRULIC2115`.
+`Box.One` is a `Box<Integer>`, so a `Box<String>` slot refuses it as
+`TRULIC2146`. A non-generic declaration's example may write its own name
+(`example Standard: Order { ... }`) or leave the type out.
+
+```trulic emit
+module Docs.GenericExample
+
+shape Box<T> {
+  Payload: T
+  Label: String
+
+  example One: Box<Integer> {
+    Payload: 1
+    Label: "one"
+  }
+}
+
+pure Doubled(b: Box<Integer>): Integer
+  verify "the example's payload" {
+    (Box.One) == 2
+  }
+{
+  return b.Payload * 2;
 }
 ```
 
