@@ -207,6 +207,56 @@ public class GenericTypeArgumentSpellingE2ETests
             """,
             DiagnosticCodes.GenericTypeArgumentMismatch, MismatchedInstantiation, (19, 14));
 
+    /// <summary>Each <c>type X: Base</c> emits its own host type, so an alias
+    /// argument and its base are two instantiations, in both directions.</summary>
+    [Fact]
+    public void AnAliasArgumentExampleAtASlotOfItsBase_IsRefused() =>
+        AssertRefused("""
+            module Test.Spelling
+            type Qty: Integer
+            shape Box<T> {
+              Payload: T
+
+              example One: Box<Qty> {
+                Payload: 1
+              }
+            }
+            pure Read(b: Box<Integer>): Integer
+              verify "a row" { (Box.One) == 1 }
+            {
+              return b.Payload;
+            }
+            """,
+            DiagnosticCodes.GenericTypeArgumentMismatch,
+            "A value of type `Box<Qty>` cannot fill the `Box<Integer>` slot required here by parameter 'b' of "
+            + "function 'Read': its type arguments differ, and a generic type converts to no other instantiation of "
+            + "itself. Build the value as a `Box<Integer>`, or declare the slot as `Box<Qty>`.",
+            (11, 21));
+
+    [Fact]
+    public void ABaseArgumentExampleAtASlotOfAnAlias_IsRefused() =>
+        AssertRefused("""
+            module Test.Spelling
+            type Qty: Integer
+            shape Box<T> {
+              Payload: T
+
+              example One: Box<Integer> {
+                Payload: 1
+              }
+            }
+            pure Read(b: Box<Qty>): Qty
+              verify "a row" { (Box.One) == 1 }
+            {
+              return b.Payload;
+            }
+            """,
+            DiagnosticCodes.GenericTypeArgumentMismatch,
+            "A value of type `Box<Integer>` cannot fill the `Box<Qty>` slot required here by parameter 'b' of "
+            + "function 'Read': its type arguments differ, and a generic type converts to no other instantiation of "
+            + "itself. Build the value as a `Box<Qty>`, or declare the slot as `Box<Integer>`.",
+            (11, 21));
+
     // ------------------------------------------------------------ clean
 
     /// <summary>A spelled example and a spelled construction of a shape,
@@ -305,6 +355,25 @@ public class GenericTypeArgumentSpellingE2ETests
             }
             pure Read(b: Box<Integer>): Integer
               verify "the example" { (Box.Wide) == 7 }
+            {
+              return b.Payload;
+            }
+            """);
+
+    [Fact]
+    public void AnAliasArgumentExampleAtASlotOfTheSameAlias_Runs() =>
+        AssertRowsPass("""
+            module Test.Spelling
+            type Qty: Integer
+            shape Box<T> {
+              Payload: T
+
+              example One: Box<Qty> {
+                Payload: 1
+              }
+            }
+            pure Read(b: Box<Qty>): Qty
+              verify "the example" { (Box.One) == 1 }
             {
               return b.Payload;
             }

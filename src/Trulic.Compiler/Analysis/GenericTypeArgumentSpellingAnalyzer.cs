@@ -94,30 +94,31 @@ internal static class GenericTypeArgumentSpellingAnalyzer
     /// Whether a value of <paramref name="value"/> positively cannot fill a
     /// <paramref name="slot"/> of the same generic shape or entity because a
     /// type argument differs (TRULIC2146). Arguments that lower to one host
-    /// type agree, and a type parameter or an alias argument that is not the
-    /// slot's declines.
+    /// type agree, an alias argument agrees only with itself, and a type
+    /// parameter declines.
     /// </summary>
     internal static bool InstantiationsDisagree(BoundType value, BoundType slot, ModuleAnalysis analysis) =>
         value.TypeArguments.Count > 0
         && Equals(value.Identity, slot.Identity)
         && value.TypeArguments.Count == slot.TypeArguments.Count
         && analysis.DeclarationOf(slot)?.Declaration is ShapeDecl or EntityDecl
-        && ArgumentsDisagree(value, slot, analysis);
+        && ArgumentsDisagree(value, slot);
 
-    private static bool ArgumentsDisagree(BoundType value, BoundType slot, ModuleAnalysis analysis)
+    private static bool ArgumentsDisagree(BoundType value, BoundType slot)
     {
         if (Equals(value.Identity, slot.Identity))
         {
             if (value.TypeArguments.Count != slot.TypeArguments.Count)
                 return false;
             for (var i = 0; i < value.TypeArguments.Count; i++)
-                if (ArgumentsDisagree(value.TypeArguments[i], slot.TypeArguments[i], analysis))
+                if (ArgumentsDisagree(value.TypeArguments[i], slot.TypeArguments[i]))
                     return true;
             return false;
         }
-        if (value.Identity is BoundTypeIdentity.TypeParameter || slot.Identity is BoundTypeIdentity.TypeParameter
-            || analysis.DeclarationOf(value)?.Declaration is TypeAliasDecl
-            || analysis.DeclarationOf(slot)?.Declaration is TypeAliasDecl)
+        // An argument still open is judged where it is closed. An alias is not
+        // transparent here: each `type X: Base` emits its own host type, so a
+        // `Box<Qty>` is no `Box<Integer>` in C# and the identities decide.
+        if (value.Identity is BoundTypeIdentity.TypeParameter || slot.Identity is BoundTypeIdentity.TypeParameter)
             return false;
         if (value.Identity is BoundTypeIdentity.BuiltIn { Name: var valueName }
             && slot.Identity is BoundTypeIdentity.BuiltIn { Name: var slotName })

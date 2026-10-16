@@ -3202,8 +3202,9 @@ not by method-style factories:
   `TRULIC2145` in every position the host compiles: a body, a verify row, an
   example value, and inside another construction. A value of one instantiation
   fills no slot of another: a `Page<Product>` at a `Page<Order>` slot is
-  `TRULIC2146`. An example of a generic declaration spells its type the same way
-  (§8).
+  `TRULIC2146` (a `Some` payload and an `==` operand are not judged yet). An
+  alias argument is its own type, so a `Page<Qty>` fills no `Page<Integer>` slot.
+  An example of a generic declaration spells its type the same way (§8).
 
 ## 3.10 Optionality (The "Air Lock")
 
@@ -6652,7 +6653,10 @@ name or arity, is `TRULIC2145`. Its fields take the types the arguments give
 them, so `Payload: "x"` in `example One: Box<Integer>` is `TRULIC2115`.
 `Box.One` is a `Box<Integer>`, so a `Box<String>` slot refuses it as
 `TRULIC2146`. A non-generic declaration's example may write its own name
-(`example Standard: Order { ... }`) or leave the type out.
+(`example Standard: Order { ... }`) or leave the type out. A generic
+declaration's examples emit into a non-generic class of its bare name, so that
+name must be free in the module: examples of `shape BoxFunctions<T>` in module
+`R.Box` meet the module's `BoxFunctions` functions class, `TRULIC2003`.
 
 ```trulic emit
 module Docs.GenericExample
