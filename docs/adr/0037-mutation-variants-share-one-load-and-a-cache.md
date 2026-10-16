@@ -34,7 +34,10 @@ A variant does not splice, and runs on the per-variant path as before, when:
   parameters, or contains `yield`;
 - static initialization can reach a changed method: a static field,
   property or const initializer, or a static constructor, names it directly
-  or through any member of a name it names, transitively. That code runs
+  or through any member of a name it names, transitively. A type name
+  stands for its constructors, operators and instance initializers, and the
+  declared type of a static field or property counts, because a
+  target-typed `new()` or a conversion runs code without naming it. That code runs
   once per load, so every variant would see one value. The search covers the
   host C# of extern modules too. It matches simple names, so it refuses more
   than it must; that costs speed only. Lambdas count, except the row lambdas
@@ -65,7 +68,10 @@ the same way as to a per-variant run.
   blocks reference followed. The Logic Hash omits them, and an edited row
   expectation, an edited example that a row reads, or a helper that only a
   row names must miss;
-- the selected rows.
+- the selected rows;
+- when the project has extern host C#, the specified hash of every
+  declaration, because host code can call any of them and no name closure
+  follows it.
 
 A wall-clock expiry and a run with an error diagnostic are not stored,
 because their cause can be transient. An entry that does not read is a miss and

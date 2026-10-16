@@ -210,13 +210,16 @@ internal static class MutationSchema
 
     private static HashSet<string> NamesReachedFromStaticState(IReadOnlyList<SyntaxNode> roots)
     {
-        // Every member body by simple name; a type name stands for its constructors and instance initializers.
+        // Every member body by simple name. A type name stands for what C# can
+        // run without naming it: constructors, operators and instance initializers.
         var bodies = new Dictionary<string, List<SyntaxNode>>(StringComparer.Ordinal);
         void Add(string name, SyntaxNode body)
         {
             if (!bodies.TryGetValue(name, out var list)) bodies[name] = list = [];
             list.Add(body);
         }
+        static string? TypeOf(SyntaxNode member) =>
+            (member.Parent as BaseTypeDeclarationSyntax)?.Identifier.ValueText;
         var pending = new Stack<string>();
         foreach (var node in roots.SelectMany(r => r.DescendantNodes()))
         {
@@ -227,8 +230,10 @@ internal static class MutationSchema
                     break;
                 case PropertyDeclarationSyntax property:
                     Add(property.Identifier.ValueText, property);
-                    if (property.Initializer is not null && property.Modifiers.Any(SyntaxKind.StaticKeyword))
-                        Push(property.Initializer);
+                    if (property.Initializer is null) break;
+                    // The declared type counts: a target-typed `new()` or a conversion names only it.
+                    if (property.Modifiers.Any(SyntaxKind.StaticKeyword)) Push(property.Type, property.Initializer);
+                    else if (TypeOf(property) is { } owner) Add(owner, property);
                     break;
                 case ConstructorDeclarationSyntax ctor when ctor.Modifiers.Any(SyntaxKind.StaticKeyword):
                     Push(ctor);
@@ -236,11 +241,14 @@ internal static class MutationSchema
                 case ConstructorDeclarationSyntax ctor:
                     Add(ctor.Identifier.ValueText, ctor);
                     break;
-                case VariableDeclaratorSyntax { Initializer: { } init, Parent.Parent: FieldDeclarationSyntax field }:
+                case BaseMethodDeclarationSyntax op and (OperatorDeclarationSyntax or ConversionOperatorDeclarationSyntax):
+                    if (TypeOf(op) is { } opOwner) Add(opOwner, op);
+                    break;
+                case FieldDeclarationSyntax field when field.Declaration.Variables.Any(v => v.Initializer is not null):
                     if (field.Modifiers.Any(SyntaxKind.StaticKeyword) || field.Modifiers.Any(SyntaxKind.ConstKeyword))
-                        Push(init);
-                    else if (field.Parent is BaseTypeDeclarationSyntax type)
-                        Add(type.Identifier.ValueText, init);
+                        Push(field);
+                    else if (TypeOf(field) is { } fieldOwner)
+                        Add(fieldOwner, field);
                     break;
             }
         }
@@ -255,9 +263,9 @@ internal static class MutationSchema
         }
         return reached;
 
-        void Push(SyntaxNode root)
+        void Push(params SyntaxNode[] rootNodes)
         {
-            foreach (var name in NamesIn(root)) pending.Push(name);
+            foreach (var name in rootNodes.SelectMany(NamesIn)) pending.Push(name);
         }
     }
 

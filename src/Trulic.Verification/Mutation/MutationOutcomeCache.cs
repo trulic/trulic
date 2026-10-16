@@ -20,9 +20,9 @@ namespace Trulic.Verification.Mutation;
 /// (gitignored). The key folds the toolchain build, the Roslyn and .NET
 /// builds, the host C# of the project's extern modules, the transitive Logic
 /// Hash of the mutated declaration, the selected rows, and
-/// <see cref="LogicHasher.ComputeSpecifiedHashes"/> of each row's subject. It
-/// inherits every limit of the Logic Hash name closure the proof cache
-/// (ADR-0002) also relies on.
+/// <see cref="LogicHasher.ComputeSpecifiedHashes"/> of each row's subject, or
+/// of every declaration when there is host C#. It inherits every limit of the
+/// Logic Hash name closure the proof cache (ADR-0002) also relies on.
 /// </summary>
 internal sealed class MutationOutcomeCache
 {
@@ -30,11 +30,13 @@ internal sealed class MutationOutcomeCache
 
     private readonly string _directory;
     private readonly string _environment;
+    private readonly bool _hasHostCode;
 
-    private MutationOutcomeCache(string directory, string environment)
+    private MutationOutcomeCache(string directory, string environment, bool hasHostCode)
     {
         _directory = directory;
         _environment = environment;
+        _hasHostCode = hasHostCode;
     }
 
     /// <summary>The directory entries live in.</summary>
@@ -51,15 +53,16 @@ internal sealed class MutationOutcomeCache
     {
         ArgumentNullException.ThrowIfNull(rootDir);
         ArgumentNullException.ThrowIfNull(externImplSources);
+        var hostSources = externImplSources.ToList();
         var environment = new StringBuilder()
             .Append(Version).Append('\0')
             .Append(TrulicVersion.ProofCacheKey).Append('\0')
             .Append(typeof(Compilation).Assembly.ManifestModule.ModuleVersionId.ToString("N")).Append('\0')
             .Append(RuntimeInformation.FrameworkDescription).Append('\0');
-        foreach (var (hint, text) in externImplSources.OrderBy(s => s.HintName, StringComparer.Ordinal))
+        foreach (var (hint, text) in hostSources.OrderBy(s => s.HintName, StringComparer.Ordinal))
             environment.Append(hint).Append('\0').Append(text).Append('\0');
         return new MutationOutcomeCache(
-            Path.Combine(rootDir, ".trulic", "mutation-cache"), environment.ToString());
+            Path.Combine(rootDir, ".trulic", "mutation-cache"), environment.ToString(), hostSources.Count > 0);
     }
 
     /// <summary>The key of one variant over its substituted module set, or null
@@ -78,6 +81,12 @@ internal sealed class MutationOutcomeCache
         {
             if (!specified.TryGetValue(subject, out var subjectHash)) return null;
             key.Append(subject).Append('=').Append(subjectHash).Append('\0');
+        }
+        // Host code can call any declaration, and no name closure follows it.
+        if (_hasHostCode)
+        {
+            foreach (var (name, hash) in specified.OrderBy(h => h.Key, StringComparer.Ordinal))
+                key.Append(name).Append('=').Append(hash).Append('\0');
         }
         foreach (var (subject, entry) in selected
                      .OrderBy(s => s.TargetFunction, StringComparer.Ordinal)

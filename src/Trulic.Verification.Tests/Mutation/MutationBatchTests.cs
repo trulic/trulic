@@ -336,6 +336,25 @@ public sealed class MutationBatchTests : IDisposable
     }
 
     [Fact]
+    public void WithHostCode_AnEditToAnyDeclarationMovesTheKey()
+    {
+        var before = Baseline(Grade, Step).Modules;
+        var after = Baseline(Grade, Step
+            .Replace("n + 1", "n + 2", StringComparison.Ordinal)
+            .Replace("(1) == 2", "(1) == 3", StringComparison.Ordinal)).Modules;
+        (string, string)[] selected = [("Probe.BatchGrade.Grade", "graded")];
+        var withoutHost = MutationOutcomeCache.ForRoot(_tempDir, []);
+        var withHost = MutationOutcomeCache.ForRoot(_tempDir, [("Host.cs", "static class Host { }")]);
+
+        Assert.Equal(
+            withoutHost.Key(before, "Probe.BatchGrade.Grade", selected),
+            withoutHost.Key(after, "Probe.BatchGrade.Grade", selected));
+        Assert.NotEqual(
+            withHost.Key(before, "Probe.BatchGrade.Grade", selected),
+            withHost.Key(after, "Probe.BatchGrade.Grade", selected));
+    }
+
+    [Fact]
     public void AnEditedRowExpectation_MissesTheCache_AndAnUnrelatedEditDoesNot()
     {
         var cacheRoot = Path.Combine(_tempDir, "cache");

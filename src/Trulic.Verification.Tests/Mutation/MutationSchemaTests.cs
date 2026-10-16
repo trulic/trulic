@@ -37,6 +37,14 @@ public sealed class MutationSchemaTests
 
                 public static int Square(int n) => n * n;
 
+                private static readonly Holder Held = new();
+
+                private static readonly Rounded Cast = (Rounded)3;
+
+                public static int Halve(int n) => n / 2;
+
+                public static int Clamp(int n) => n < 0 ? 0 : n;
+
                 public static int Grade(int n)
                 {
                     if (n < 10) return 0;
@@ -52,6 +60,20 @@ public sealed class MutationSchemaTests
                 public static System.Collections.Generic.IEnumerable<int> Items() { yield return 1; }
 
                 public int Instance() => 1;
+            }
+
+            public sealed class Holder
+            {
+                public int Half { get; } = Functions.Halve(4);
+            }
+
+            public readonly struct Rounded
+            {
+                public Rounded(int value) { Value = value; }
+
+                public int Value { get; }
+
+                public static explicit operator Rounded(int value) => new(Functions.Clamp(value));
             }
 
             public static class __TrulicVerificationManifest
@@ -102,6 +124,8 @@ public sealed class MutationSchemaTests
     [InlineData("public static int Start() => Base();", "public static int Start() => 2;", nameof(MutationSchema.Refusal.ReachedFromStaticState))]
     [InlineData("public static int Base() => 1;", "public static int Base() => 2;", nameof(MutationSchema.Refusal.ReachedFromStaticState))]
     [InlineData("n * n", "n + n", nameof(MutationSchema.Refusal.ReachedFromStaticState))]
+    [InlineData("n / 2", "n * 2", nameof(MutationSchema.Refusal.ReachedFromStaticState))]
+    [InlineData("n < 0 ? 0 : n", "n <= 0 ? 0 : n", nameof(MutationSchema.Refusal.ReachedFromStaticState))]
     [InlineData("private static readonly int Seed = Start();", "private static readonly int Seed = 2;", nameof(MutationSchema.Refusal.OutsideMethods))]
     [InlineData("{ n = 1; }", "{ n = 2; }", nameof(MutationSchema.Refusal.UnsupportedMethod))]
     [InlineData("yield return 1;", "yield return 2;", nameof(MutationSchema.Refusal.UnsupportedMethod))]
