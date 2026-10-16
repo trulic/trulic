@@ -255,7 +255,36 @@ public static class LogicHasher
 
         var tokens = new HashSet<string>(StringComparer.Ordinal);
         CollectNameTokens(block, tokens);
+        return FoldTokens(seed, tokens, self, targetHashes);
+    }
 
+    /// <summary>
+    /// The content hash of <paramref name="decl"/> with its specification
+    /// blocks included (<see cref="SkippedPropertyNames"/> leaves them out of
+    /// the Logic Hash), folded with the transitive hash of every declaration
+    /// any part of it names. The mutation outcome cache keys a row's subject by
+    /// it, so an edit to a row or to a helper the row names moves the key.
+    /// </summary>
+    public static ulong SpecifiedHash(
+        AstNode decl,
+        string self,
+        IReadOnlyDictionary<string, ulong> targetHashes)
+    {
+        if (decl is null) throw new ArgumentNullException(nameof(decl));
+        if (targetHashes is null) throw new ArgumentNullException(nameof(targetHashes));
+        var sb = new StringBuilder(256);
+        Normalize(decl, sb, SpecifiedPropertiesOf);
+        var tokens = new HashSet<string>(StringComparer.Ordinal);
+        CollectNameTokens(decl, tokens, SpecifiedPropertiesOf);
+        return FoldTokens(XxHash64(Encoding.UTF8.GetBytes(sb.ToString())), tokens, self, targetHashes);
+    }
+
+    private static ulong FoldTokens(
+        ulong seed,
+        HashSet<string> tokens,
+        string self,
+        IReadOnlyDictionary<string, ulong> targetHashes)
+    {
         var matches = new List<KeyValuePair<string, ulong>>();
         foreach (var kv in targetHashes)
         {
@@ -279,7 +308,9 @@ public static class LogicHasher
         return idx >= 0 ? qualified.Substring(idx + 1) : qualified;
     }
 
-    private static void Normalize(object? value, StringBuilder sb)
+    private static void Normalize(object? value, StringBuilder sb) => Normalize(value, sb, PropertiesOf);
+
+    private static void Normalize(object? value, StringBuilder sb, Func<Type, PropertyInfo[]> propertiesOf)
     {
         switch (value)
         {
@@ -288,10 +319,10 @@ public static class LogicHasher
                 break;
             case AstNode node:
                 sb.Append(node.GetType().Name).Append('{');
-                foreach (var prop in PropertiesOf(node.GetType()))
+                foreach (var prop in propertiesOf(node.GetType()))
                 {
                     sb.Append(prop.Name).Append('=');
-                    Normalize(prop.GetValue(node), sb);
+                    Normalize(prop.GetValue(node), sb, propertiesOf);
                 }
                 sb.Append('}');
                 break;
@@ -301,7 +332,7 @@ public static class LogicHasher
             case IEnumerable seq:
                 sb.Append('[');
                 foreach (var item in seq)
-                    Normalize(item, sb);
+                    Normalize(item, sb, propertiesOf);
                 sb.Append("];");
                 break;
             default:
@@ -316,14 +347,32 @@ public static class LogicHasher
     private static readonly ConcurrentDictionary<Type, PropertyInfo[]> PropertyCache = new();
 
     private static PropertyInfo[] PropertiesOf(Type type) =>
-        PropertyCache.GetOrAdd(type, t =>
-            t.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                .Where(p => p.CanRead && p.GetIndexParameters().Length == 0)
-                .Where(p => !SkippedPropertyNames.Contains(p.Name))
-                .Where(p => p.PropertyType != typeof(SourceLocation))
-                .Where(p => p.PropertyType != typeof(DocComment))
-                .OrderBy(p => p.Name, StringComparer.Ordinal)
-                .ToArray());
+        PropertyCache.GetOrAdd(type, t => Readable(t)
+            .Where(p => !SkippedPropertyNames.Contains(p.Name))
+            .ToArray());
+
+    private static readonly ConcurrentDictionary<Type, PropertyInfo[]> SpecifiedPropertyCache = new();
+
+    // Every property PropertiesOf keeps, plus the specification blocks.
+    private static PropertyInfo[] SpecifiedPropertiesOf(Type type) =>
+        SpecifiedPropertyCache.GetOrAdd(type, t => Readable(t)
+            .Where(p => !SkippedPropertyNames.Contains(p.Name) || SpecificationPropertyNames.Contains(p.Name))
+            .ToArray());
+
+    private static readonly HashSet<string> SpecificationPropertyNames = new(StringComparer.Ordinal)
+    {
+        "VerifyBlocks",
+        "ProofBlocks",
+        "ConjectureBlocks",
+        "Examples",
+    };
+
+    private static IEnumerable<PropertyInfo> Readable(Type type) =>
+        type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(p => p.CanRead && p.GetIndexParameters().Length == 0)
+            .Where(p => p.PropertyType != typeof(SourceLocation))
+            .Where(p => p.PropertyType != typeof(DocComment))
+            .OrderBy(p => p.Name, StringComparer.Ordinal);
 
     // ---------------------------------------------------------------------
     // Transitive per-target hashing.
@@ -709,7 +758,7 @@ public static class LogicHasher
         return XxHash64(Encoding.UTF8.GetBytes(string.Join(";", entries)));
     }
 
-    private static string? DeclName(AstNode decl) => decl switch
+    internal static string? DeclName(AstNode decl) => decl switch
     {
         FunctionDecl f => f.Name,
         ShapeDecl s => s.Name,
@@ -730,7 +779,10 @@ public static class LogicHasher
     /// resolving names against those edges (the mutation oracle's row-closure
     /// filter) collects tokens with identical, over-approximate semantics.
     /// </summary>
-    internal static void CollectNameTokens(object? value, HashSet<string> tokens)
+    internal static void CollectNameTokens(object? value, HashSet<string> tokens) =>
+        CollectNameTokens(value, tokens, PropertiesOf);
+
+    private static void CollectNameTokens(object? value, HashSet<string> tokens, Func<Type, PropertyInfo[]> propertiesOf)
     {
         switch (value)
         {
@@ -740,12 +792,12 @@ public static class LogicHasher
                 tokens.Add(s);
                 break;
             case AstNode node:
-                foreach (var prop in PropertiesOf(node.GetType()))
-                    CollectNameTokens(prop.GetValue(node), tokens);
+                foreach (var prop in propertiesOf(node.GetType()))
+                    CollectNameTokens(prop.GetValue(node), tokens, propertiesOf);
                 break;
             case IEnumerable seq:
                 foreach (var item in seq)
-                    CollectNameTokens(item, tokens);
+                    CollectNameTokens(item, tokens, propertiesOf);
                 break;
             default:
                 // Scalars (int / bool / enum) cannot name a declaration.

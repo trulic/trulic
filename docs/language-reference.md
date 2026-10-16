@@ -6319,6 +6319,8 @@ The **denominator** column is the distinguishing-power population; a ratio over 
 
 **Tiers.** Verify rows and the equivalence check run by default. Proofs, conjectures, and module VCs do not, and the report names the excluded tiers — a result against a partial oracle is a different claim. `--with-proofs` opts into re-discharging the mutated declaration's baseline-verified proofs (full SMT cost) against otherwise-indistinguishable variants. `--no-prove-equivalence` skips the default equivalence check for a faster local loop.
 
+**Speed.** Variants whose emitted C# differs from the baseline only in static method bodies share one compiled assembly, and a thread-static switch selects each variant's bodies. Other variants compile on their own. The executed rows of each variant are stored in `.trulic/mutation-cache/` under the input directory (gitignored), keyed by the toolchain, the extern host C#, the mutated declaration's Logic Hash, and each row subject's logic and spec blocks, so a second run over unchanged source does not execute the rows again. The report does not change. `--no-cache` executes every variant fresh. See [ADR-0037](adr/0037-mutation-variants-share-one-load-and-a-cache.md).
+
 **Usage.**
 
 ```bash
@@ -6330,6 +6332,7 @@ trulic compile mutate --input ./domain --write-baseline mutation-baseline.json
 trulic compile mutate --input ./domain --fail-on-new mutation-baseline.json   # the intended CI gate
 trulic compile mutate --input ./domain --max-parallel 2   # bound concurrent variants; result order does not change
 trulic compile mutate --input ./domain --no-prove-equivalence   # skip the default SMT equivalence check
+trulic compile mutate --input ./domain --no-cache   # ignore .trulic/mutation-cache and execute every variant
 ```
 
 **Every run says what it lost.** `MutationPolicy.trulic` folds the run's counts into one `MutationLoss` value, and every output reads it: the console line, the `--format json` artifact's `Loss` field, the `--write-baseline` decision and the exit code. Four shapes. `VariantsLost` — the harness dropped a variant, so nothing judged it, which is what a codegen regression that breaks every variant's manifest looks like. `NothingAssessed` — the assessed denominator is empty with at least one **no independent oracle** variant in it, so entanglement emptied the rows entitled to judge. Reading the assessed denominator rather than the derived count is what stops one variant leaving by another door from hiding the emptiness. `NothingDerived` — the catalog derived no variant, so the run measured its own reach rather than the verify surface. `NoLoss` — everything the run derived reached a verdict, which includes a denominator emptied only by analysis-rejected or proved-equivalent variants, because those carry evidence rather than silence.

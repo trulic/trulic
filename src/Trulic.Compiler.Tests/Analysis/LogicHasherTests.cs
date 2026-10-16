@@ -515,4 +515,73 @@ public class LogicHasherTests
         Assert.Equal(forward["M1.G"], reversed["M1.G"]);
         Assert.Equal(forward["M2.H"], reversed["M2.H"]);
     }
+
+    // ----- SpecifiedHash (mutation outcome cache, ADR-0037) -----
+
+    private const string Graded = """
+        module Probe.Specified
+
+        pure Threshold(): Integer {
+          return 10;
+        }
+
+        pure Grade(n: Integer): Integer
+          verify "graded" {
+            (5) == 0
+            (20) == 1
+          }
+        {
+          if (n < 10) {
+            return 0;
+          }
+          return 1;
+        }
+        """;
+
+    private static (ulong Logic, ulong Specified) GradeHashes(string source)
+    {
+        var modules = Parse(source);
+        var hashes = LogicHasher.ComputeTargetHashes(modules);
+        var grade = Function(modules[0], "Grade");
+        return (hashes["Probe.Specified.Grade"],
+            LogicHasher.SpecifiedHash(grade, "Probe.Specified.Grade", hashes));
+    }
+
+    [Fact]
+    public void SpecifiedHash_MovesWithARowExpectation_WhereTheLogicHashDoesNot()
+    {
+        var before = GradeHashes(Graded);
+        var after = GradeHashes(Graded.Replace("(20) == 1", "(20) == 0", StringComparison.Ordinal));
+
+        Assert.Equal(before.Logic, after.Logic);
+        Assert.NotEqual(before.Specified, after.Specified);
+    }
+
+    [Fact]
+    public void SpecifiedHash_MovesWithAHelperOnlyARowNames()
+    {
+        var before = GradeHashes(Graded);
+        var withHelper = GradeHashes(Graded.Replace("(20) == 1", "(Threshold()) == 1", StringComparison.Ordinal));
+        var helperEdited = GradeHashes(Graded
+            .Replace("(20) == 1", "(Threshold()) == 1", StringComparison.Ordinal)
+            .Replace("return 10;", "return 11;", StringComparison.Ordinal));
+
+        Assert.Equal(before.Logic, withHelper.Logic);
+        Assert.Equal(withHelper.Logic, helperEdited.Logic);
+        Assert.NotEqual(withHelper.Specified, helperEdited.Specified);
+    }
+
+    [Fact]
+    public void SpecifiedHash_StaysWhenAnUnrelatedDeclarationChanges()
+    {
+        var before = GradeHashes(Graded);
+        var after = GradeHashes(Graded + """
+
+            pure Unrelated(): Integer {
+              return 1;
+            }
+            """);
+
+        Assert.Equal(before.Specified, after.Specified);
+    }
 }

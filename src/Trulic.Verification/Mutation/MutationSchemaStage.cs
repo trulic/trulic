@@ -9,129 +9,121 @@ using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+using Trulic.Runtime.Verification;
 using Trulic.Verification.Internal;
 
 namespace Trulic.Verification.Mutation;
 
 /// <summary>
-/// Spike (#1201): the execution stage for many variants at once. It emits the
-/// baseline once, splices each variant's changed method into it
-/// (<see cref="MutationSchema"/>), compiles one assembly, and runs each
-/// variant's selected rows with the variant's id active on the thread.
-/// Variants it cannot splice are left out of the result, and the caller runs
-/// them one by one as before.
+/// The production <see cref="IVariantBatchStage"/> (ADR-0037): emit the
+/// baseline once, splice every variant that <see cref="MutationSchema.Find"/>
+/// accepts, and load one assembly for all of them. With <c>dispatch</c>
+/// false the batch never sets the switch, so every variant runs the baseline:
+/// the negative control of <c>MutationBatchTests</c>.
 /// </summary>
 internal static class MutationSchemaStage
 {
-    public sealed record Request(int Id, IReadOnlyList<ModuleDecl> AnalyzedModules, HashSet<(string, string)> Selected);
-
-    public static Dictionary<int, ExecutionStage.RunFragment> Run(
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "Ownership of the loaded stage transfers to the returned batch.")]
+    public static IVariantBatch Prepare(
         MutationBaseline baseline,
         Trulic.Compiler.Config.TrulicProjectConfig? config,
         MetadataReference[] references,
-        IReadOnlyList<Request> requests,
+        IReadOnlyList<VariantBatchRequest> requests,
         ParallelOptions parallelOptions,
         CancellationToken cancellationToken,
-        out string report)
+        bool dispatch = true)
     {
-        var result = new Dictionary<int, ExecutionStage.RunFragment>();
-        var timing = Environment.GetEnvironmentVariable("TRULIC_MUTATION_TIMING") == "1";
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        void Phase(string name)
-        {
-            if (timing) Console.Error.WriteLine($"[mutation-timing]   schema.{name} {clock.Elapsed.TotalSeconds:F2}s");
-            clock.Restart();
-        }
         var analyzed = SemanticAnalyzer.Analyze(
             baseline.Modules, config, baseline.AbsolutePaths, baseline.ConfigDirectory).Modules.ToList();
         var baseSources = VerificationPipeline.EmitAll(analyzed, baseline.ModulePaths, config, out var branchTables);
-
-        Phase("baseline-emit");
-        var splices = new ConcurrentBag<(int Id, MutationSchema.Splice Splice)>();
-        var reasons = new ConcurrentDictionary<string, int>(StringComparer.Ordinal);
         var baselineFiles = new MutationSchema.Baseline(baseSources);
-        long emitTicks = 0, findTicks = 0;
+
+        var splices = new ConcurrentBag<(int Id, MutationSchema.Splice Splice)>();
         Parallel.ForEach(requests, parallelOptions, request =>
         {
-            var t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             var variantSources = VerificationPipeline.EmitAll(request.AnalyzedModules, baseline.ModulePaths, config);
-            var t1 = System.Diagnostics.Stopwatch.GetTimestamp();
-            var splice = MutationSchema.Find(baselineFiles, variantSources, out var reason);
-            Interlocked.Add(ref emitTicks, t1 - t0);
-            Interlocked.Add(ref findTicks, System.Diagnostics.Stopwatch.GetTimestamp() - t1);
-            if (splice is null) reasons.AddOrUpdate(reason!, 1, (_, n) => n + 1);
-            else splices.Add((request.Id, splice));
+            if (MutationSchema.Find(baselineFiles, variantSources, out _) is { } splice)
+                splices.Add((request.Id, splice));
         });
-        Phase($"variant-emit-and-find (cpu: emit {emitTicks / (double)System.Diagnostics.Stopwatch.Frequency:F2}s, find {findTicks / (double)System.Diagnostics.Stopwatch.Frequency:F2}s)");
-        var reasonText = string.Join(", ", reasons.Select(kv => $"{kv.Key}={kv.Value}"));
-        if (splices.IsEmpty)
-        {
-            report = $"nothing spliced ({reasonText})";
-            return result;
-        }
+        if (splices.IsEmpty) return SchemaBatch.Empty;
 
         var sources = MutationSchema.Build(baseSources, splices.OrderBy(s => s.Id).ToList());
-        var implSources = VerificationPipeline.CollectExternImplSources(
-            analyzed, baseline.ModulePaths, out var implDiagnostics, out var implHintNames);
-        sources.AddRange(implSources);
-        Phase("build");
-        var (assembly, loadContext, compileDiagnostics) = VerificationPipeline.CompileInMemory(
-            sources, references, cancellationToken, implHintNames);
-        Phase("compile");
-        if (assembly is null || loadContext is null
-            || VerificationPipeline.HasErrors(implDiagnostics) || VerificationPipeline.HasErrors(compileDiagnostics))
-        {
-            loadContext?.Unload();
-            report = $"schema compile failed: {(compileDiagnostics.Count > 0 ? compileDiagnostics[0].Message : "no diagnostics")}";
-            return result;
-        }
+        var load = ExecutionStage.LoadEmitted(
+            sources, branchTables, analyzed, baseline.ModulePaths, references, cancellationToken);
+        // A schema that does not compile costs speed only: every variant then
+        // runs the per-variant path.
+        if (load.Stage is null) return SchemaBatch.Empty;
 
-        try
-        {
-            RunAll(assembly, splices.Select(s => s.Id).ToList(), requests, branchTables, result, parallelOptions, cancellationToken);
-            Phase("run");
-        }
-        finally
-        {
-            loadContext.Unload();
-        }
-        report = reasonText.Length == 0 ? "all spliced" : $"not spliced: {reasonText}";
-        return result;
+        var selected = requests.ToDictionary(r => r.Id, r => r.Selected);
+        return new SchemaBatch(
+            load.Stage, load.Diagnostics, branchTables,
+            splices.ToDictionary(s => s.Id, s => selected[s.Id]), dispatch);
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void RunAll(
-        Assembly assembly,
-        IReadOnlyList<int> ids,
-        IReadOnlyList<Request> requests,
-        IReadOnlyDictionary<string, IReadOnlyList<Trulic.Compiler.CodeGen.EmittedBranchSite>> branchTables,
-        Dictionary<int, ExecutionStage.RunFragment> result,
-        ParallelOptions parallelOptions,
-        CancellationToken cancellationToken)
+    private sealed class SchemaBatch : IVariantBatch
     {
-        var active = assembly.GetType(MutationSchema.SwitchTypeName)!.GetField("Active")!;
-        var entries = ManifestLoader.DiscoverEntries(assembly);
-        var byId = requests.ToDictionary(r => r.Id);
-        // Negative control: with the switch never set, every variant runs the
-        // baseline method, so no variant may be distinguished by a row.
-        var control = Environment.GetEnvironmentVariable("TRULIC_MUTATION_SCHEMA_CONTROL") == "1";
-        var fragments = new ConcurrentDictionary<int, ExecutionStage.RunFragment>();
-        Parallel.ForEach(ids, parallelOptions, id =>
+        public static readonly SchemaBatch Empty = new(null, [], new Dictionary<string, IReadOnlyList<EmittedBranchSite>>(), new(), dispatch: true);
+
+        private readonly IReadOnlyList<Trulic.Compiler.Diagnostics.Diagnostic> _diagnostics;
+        private readonly IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> _branchTables;
+        private readonly Dictionary<int, IReadOnlySet<(string TargetFunction, string EntryName)>> _selected;
+        private ExecutionStage? _stage;
+        private IReadOnlyList<VerifyEntry>? _entries;
+        private FieldInfo? _active;
+        private readonly bool _dispatch;
+
+        public SchemaBatch(
+            ExecutionStage? stage,
+            IReadOnlyList<Trulic.Compiler.Diagnostics.Diagnostic> diagnostics,
+            IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables,
+            Dictionary<int, IReadOnlySet<(string TargetFunction, string EntryName)>> selected,
+            bool dispatch)
         {
-            var selected = byId[id].Selected;
-            var chosen = entries.Where(e => selected.Contains((e.TargetFunction, e.Name))).ToList();
-            if (!control) active.SetValue(null, id);
+            _dispatch = dispatch;
+            _stage = stage;
+            _diagnostics = diagnostics;
+            _branchTables = branchTables;
+            _selected = selected;
+            if (stage is not null)
+            {
+                _entries = stage.DiscoverManifestEntries();
+                _active = stage.LoadContext.Assemblies
+                    .Select(a => a.GetType(MutationSchema.SwitchTypeName))
+                    .OfType<Type>()
+                    .Single()
+                    .GetField("Active", BindingFlags.Public | BindingFlags.Static)!;
+            }
+        }
+
+        public bool Contains(int id) => _selected.ContainsKey(id);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public ExecutionStage.RunFragment Run(int id, CancellationToken cancellationToken)
+        {
+            var stage = _stage ?? throw new ObjectDisposedException(nameof(SchemaBatch));
+            var selected = _selected[id];
+            var chosen = _entries!.Where(e => selected.Contains((e.TargetFunction, e.Name))).ToList();
+            // The switch is thread-static, so variants run in parallel on separate threads.
+            if (_dispatch) _active!.SetValue(null, id);
             try
             {
-                var rows = VerificationExecutor.Run(chosen, cancellationToken);
-                fragments[id] = new ExecutionStage.RunFragment(
-                    Array.Empty<Trulic.Compiler.Diagnostics.Diagnostic>(), rows, branchTables, Executed: true);
+                return new ExecutionStage.RunFragment(
+                    _diagnostics, stage.Execute(chosen, cancellationToken), _branchTables, Executed: true);
             }
             finally
             {
-                active.SetValue(null, 0);
+                _active!.SetValue(null, 0);
             }
-        });
-        foreach (var kv in fragments) result[kv.Key] = kv.Value;
+        }
+
+        public void Dispose()
+        {
+            _entries = null;
+            _active = null;
+            _stage?.Dispose();
+            _stage = null;
+        }
     }
 }

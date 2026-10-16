@@ -20,8 +20,10 @@ namespace Trulic.Verification.Mutation;
 /// module, filter each variant's oracle (closure entanglement, then the
 /// coverage pre-filter), execute only the covering rows through the shared
 /// <see cref="ExecutionStage"/> seam, and classify with the dogfooded
-/// <c>MutationPolicy.trulic</c> fold. The per-variant pipeline is
-/// analyze → (emit → compile → load → execute); the equivalence check runs
+/// <c>MutationPolicy.trulic</c> fold. Each variant is analyzed on its own;
+/// the variants that reach execution share one compiled batch where the stage
+/// offers one (<see cref="IVariantBatchStage"/>, ADR-0037), and the rest run
+/// emit → compile → load → execute one by one. The equivalence check runs
 /// for indistinguishable variants by default. The proof tier and proof cache
 /// do not — the stage seam has no cache parameter, so <c>cacheRoot: null</c>
 /// holds by construction.
@@ -126,16 +128,7 @@ internal sealed class MutationRunner : IMutationRunner
             MaxDegreeOfParallelism = Math.Max(1, options.MaxDegreeOfParallelism),
             CancellationToken = cancellationToken,
         };
-        var timing = Environment.GetEnvironmentVariable("TRULIC_MUTATION_TIMING") == "1";
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        void Phase(string name)
-        {
-            if (timing) Console.Error.WriteLine($"[mutation-timing] {name} {clock.Elapsed.TotalSeconds:F2}s");
-            clock.Restart();
-        }
-
-        // Spike (#1201): prepare every variant first, so the execution stage can
-        // serve them together. Analysis, oracle closure and coverage run as before.
+        // Prepare every variant first, so one batch can serve the ones that reach execution.
         var prepared = new object[ordered.Count];
         Parallel.For(0, ordered.Count, parallelOptions, index =>
         {
@@ -149,65 +142,45 @@ internal sealed class MutationRunner : IMutationRunner
             if (prepared[i] is MutationVariantResult done) results[i] = done;
             else pending.Add(i);
         }
-        Phase($"prepare variants={ordered.Count} pending={pending.Count}");
 
         var fragments = new ExecutionStage.RunFragment?[ordered.Count];
-        var cache = MutationOutcomeCache.FromEnvironment();
+        var cache = options.CacheRoot is null
+            ? null
+            : MutationOutcomeCache.ForRoot(options.CacheRoot, ExternImplSources(baseline));
         var keys = new string?[ordered.Count];
         var toRun = new List<int>();
         foreach (var i in pending)
         {
             var p = (Pending)prepared[i];
-            if (cache is not null)
-            {
-                keys[i] = MutationOutcomeCache.Key(p.Substituted, p.Variant.TargetFqn, p.Selected);
-                if (cache.TryGet(keys[i]!, out var executed, out var loss, out var rows))
-                {
-                    var diagnostics = loss
-                        ? new[] { new Trulic.Compiler.Diagnostics.Diagnostic(
-                            Trulic.Compiler.Diagnostics.DiagnosticCodes.GeneratedCodeCompileFailure, "cached loss",
-                            Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error, new SourceLocation(0, 0)) }
-                        : Array.Empty<Trulic.Compiler.Diagnostics.Diagnostic>();
-                    fragments[i] = new ExecutionStage.RunFragment(diagnostics, rows,
-                        new Dictionary<string, IReadOnlyList<Trulic.Compiler.CodeGen.EmittedBranchSite>>(), executed);
-                    continue;
-                }
-            }
-            toRun.Add(i);
+            keys[i] = cache?.Key(p.Substituted, p.Variant.TargetFqn, p.Selected);
+            if (keys[i] is { } key && cache!.TryGet(key) is { } stored) fragments[i] = stored;
+            else toRun.Add(i);
         }
-        if (cache is not null) Phase($"cache hits={cache.Hits} misses={cache.Misses}");
 
-        var perVariant = toRun;
-        if (Environment.GetEnvironmentVariable("TRULIC_MUTATION_ENGINE") == "schema" && toRun.Count > 0)
-        {
-            var schema = MutationSchemaStage.Run(
+        // Batch ids are the slot index plus one: 0 selects the baseline.
+        using var batch = _stage is IVariantBatchStage batchStage && toRun.Count > 0
+            ? batchStage.Prepare(
                 baseline, variantConfig, references,
-                toRun.Select(i => (Id: i + 1, Pending: (Pending)prepared[i])).Select(x =>
-                    new MutationSchemaStage.Request(x.Id, x.Pending.AnalyzedModules, x.Pending.Selected)).ToList(),
-                parallelOptions, cancellationToken, out var report);
-            foreach (var i in toRun)
-                if (schema.TryGetValue(i + 1, out var fragment)) fragments[i] = fragment;
-            perVariant = toRun.Where(i => !schema.ContainsKey(i + 1)).ToList();
-            Phase($"schema {report} spliced={schema.Count} fallback={perVariant.Count}");
-        }
-
-        Parallel.ForEach(perVariant, parallelOptions, i =>
+                toRun.Select(i => new VariantBatchRequest(
+                    i + 1, ((Pending)prepared[i]).AnalyzedModules, ((Pending)prepared[i]).Selected)).ToList(),
+                parallelOptions, cancellationToken)
+            : null;
+        Parallel.ForEach(toRun, parallelOptions, i =>
         {
-            fragments[i] = ExecutePerVariant(baseline, options, references, variantConfig, (Pending)prepared[i], cancellationToken);
+            var p = (Pending)prepared[i];
+            fragments[i] = batch is not null && batch.Contains(i + 1)
+                ? Bounded(() => batch.Run(i + 1, cancellationToken), options, cancellationToken)
+                : Bounded(() => _stage.Run(
+                    p.AnalyzedModules, baseline.ModulePaths, variantConfig, references,
+                    e => p.Selected.Contains((e.TargetFunction, e.Name)),
+                    cancellationToken), options, cancellationToken);
+            if (keys[i] is { } key && fragments[i] is { } fragment) cache!.Put(key, fragment);
         });
-        Phase($"per-variant executions={perVariant.Count}");
 
         Parallel.ForEach(pending, parallelOptions, i =>
         {
-            var p = (Pending)prepared[i];
-            results[i] = Complete(baseline, options, p, fragments[i], cancellationToken);
-            if (cache is not null && fragments[i] is { } f && toRun.Contains(i))
-            {
-                var loss = f.Diagnostics.Any(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
-                cache.Put(keys[i]!, f.Executed, loss, f.Results);
-            }
+            results[i] = Complete(baseline, options, (Pending)prepared[i], fragments[i], cancellationToken);
         });
-        Phase("complete");
 
         cancellationToken.ThrowIfCancellationRequested();
         return new MutationRunReport(results, baseline.EffectiveOracleSize, baseline.RefusedVerifyRowCount);
@@ -333,6 +306,9 @@ internal sealed class MutationRunner : IMutationRunner
             qualified.Count, disqualifiedCount);
     }
 
+    private static List<(string HintName, string SourceText)> ExternImplSources(MutationBaseline baseline) =>
+        VerificationPipeline.CollectExternImplSources(baseline.Modules, baseline.ModulePaths, out _, out _);
+
     private sealed record Pending(
         int ModuleIndex,
         MutationVariant Variant,
@@ -342,20 +318,17 @@ internal sealed class MutationRunner : IMutationRunner
         int QualifiedCount,
         int DisqualifiedCount);
 
-    private ExecutionStage.RunFragment? ExecutePerVariant(
-        MutationBaseline baseline,
+    /// <summary>
+    /// Run one variant's execution under the defensive wall clock
+    /// (<see cref="MutationRunOptions.VariantWallClock"/>). Null means the
+    /// clock expired: the call is abandoned and the variant is Unassessed.
+    /// </summary>
+    private static ExecutionStage.RunFragment? Bounded(
+        Func<ExecutionStage.RunFragment> execute,
         MutationRunOptions options,
-        MetadataReference[] references,
-        Trulic.Compiler.Config.TrulicProjectConfig? variantConfig,
-        Pending pending,
         CancellationToken cancellationToken)
     {
-        var analysisModules = pending.AnalyzedModules;
-        var selected = pending.Selected;
-        var stageCall = Task.Run(() => _stage.Run(
-            analysisModules, baseline.ModulePaths, variantConfig, references,
-            e => selected.Contains((e.TargetFunction, e.Name)),
-            cancellationToken));
+        var stageCall = Task.Run(execute);
         ExecutionStage.RunFragment? timedFragment = null;
         try
         {

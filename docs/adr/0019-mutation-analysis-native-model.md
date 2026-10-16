@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted (per-variant pipeline and the schemata consequence superseded in part by ADR-0037)
 date: 2026-08-05
 ---
 
@@ -29,7 +29,9 @@ Pipeline consequence: the per-variant stage is emit → compile → load → exe
 (`VerifyRunner` phases 3–6). The SMT phases and `TraceCoverageChecker` never
 run per variant by default, and the proof cache is neither read nor written
 during variant runs (`cacheRoot: null`) — every variant's Logic Hash is fresh,
-so cached entries would be permanent garbage.
+so cached entries would be permanent garbage. ADR-0037 adds one load for
+every variant that splices into a schema, and a separate variant outcome
+cache; the proof cache stays out of variant runs.
 
 **Oracle closure: per-variant row filtering.** A row whose expression closure
 (input construction or expected side) contains the edited symbol is
@@ -187,7 +189,9 @@ command instead.
   `examples/`: naive per-variant recompile must fit a nightly-CI budget before
   schemata-style amortization (compile-once, switch-at-runtime) is considered —
   that optimization threads through `ExpressionEmitter`, the repo's
-  highest-defect-density surface, and is not bought lightly.
+  highest-defect-density surface, and is not bought lightly. ADR-0037
+  supersedes this point: the schema splices emitted C# text and leaves the
+  emitter as it is.
 - The variant-run loop is lifecycle-heavy (N compiles, N collectible-ALC
   load/unloads, cancellation mid-run); the `IMutationRunner` seam exists so a
   gated fake can pin cancel/dispose/no-stall deterministically before any

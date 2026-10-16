@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Microsoft.CodeAnalysis;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Runtime.Verification;
@@ -13,92 +15,138 @@ using Trulic.Verification.Internal;
 namespace Trulic.Verification.Mutation;
 
 /// <summary>
-/// Spike (#1201): the executed rows of a variant, keyed by what decides them.
-/// A row's outcome on a variant depends on the variant's logic, the logic of
-/// every row subject, the rows themselves, and the toolchain build. The key
-/// folds the Logic Hash of the mutated declaration and of each covering row's
-/// subject (both transitive over the name-reference closure, ADR-0011), the
-/// declaration text that holds each row, and the toolchain identity. An edit
-/// that leaves all of these alone reuses the stored rows. Off unless
-/// <c>TRULIC_MUTATION_CACHE</c> names a directory.
+/// The executed rows of a variant, stored under what decides them (ADR-0037).
+/// The cache lives under <c>&lt;root&gt;/.trulic/mutation-cache/</c>
+/// (gitignored). The key folds the toolchain build, the Roslyn and .NET
+/// builds, the host C# of the project's extern modules, the transitive Logic
+/// Hash of the mutated declaration, the selected rows, and
+/// <see cref="LogicHasher.SpecifiedHash"/> of each row's subject. It
+/// inherits every limit of the Logic Hash name closure the proof cache
+/// (ADR-0002) also relies on.
 /// </summary>
 internal sealed class MutationOutcomeCache
 {
-    private readonly string _root;
-    private int _hits;
-    private int _misses;
+    private const char Version = '1';
 
-    private MutationOutcomeCache(string root) => _root = root;
+    private readonly string _directory;
+    private readonly string _environment;
 
-    public static MutationOutcomeCache? FromEnvironment()
+    private MutationOutcomeCache(string directory, string environment)
     {
-        var root = Environment.GetEnvironmentVariable("TRULIC_MUTATION_CACHE");
-        if (string.IsNullOrWhiteSpace(root)) return null;
-        Directory.CreateDirectory(root);
-        return new MutationOutcomeCache(root);
+        _directory = directory;
+        _environment = environment;
     }
 
-    public int Hits => _hits;
-    public int Misses => _misses;
+    /// <summary>The directory entries live in.</summary>
+    public string CacheDirectory => _directory;
 
-    public sealed record Row(string EntryName, string TargetFunction, VerificationState State, bool NoOutcome);
+    /// <summary>
+    /// Open the cache under <paramref name="rootDir"/> for one run.
+    /// <paramref name="externImplSources"/> are the host C# files bound to the
+    /// project's extern modules, which no Logic Hash covers.
+    /// </summary>
+    public static MutationOutcomeCache ForRoot(
+        string rootDir,
+        IEnumerable<(string HintName, string SourceText)> externImplSources)
+    {
+        ArgumentNullException.ThrowIfNull(rootDir);
+        ArgumentNullException.ThrowIfNull(externImplSources);
+        var environment = new StringBuilder()
+            .Append(Version).Append('\0')
+            .Append(TrulicVersion.ProofCacheKey).Append('\0')
+            .Append(typeof(Compilation).Assembly.ManifestModule.ModuleVersionId.ToString("N")).Append('\0')
+            .Append(RuntimeInformation.FrameworkDescription).Append('\0');
+        foreach (var (hint, text) in externImplSources.OrderBy(s => s.HintName, StringComparer.Ordinal))
+            environment.Append(hint).Append('\0').Append(text).Append('\0');
+        return new MutationOutcomeCache(
+            Path.Combine(rootDir, ".trulic", "mutation-cache"), environment.ToString());
+    }
 
-    private sealed record Stored(bool Executed, bool InfrastructureLoss, List<Row> Rows);
-
-    public static string Key(
+    /// <summary>The key of one variant over its substituted module set, or null
+    /// when a subject has no declaration to hash, so the variant is not cached.</summary>
+    public string? Key(
         IReadOnlyList<ModuleDecl> substituted,
         string targetFqn,
         IEnumerable<(string TargetFunction, string EntryName)> selected)
     {
         var hashes = LogicHasher.ComputeTargetHashes(substituted);
-        var declarations = substituted
-            .SelectMany(m => m.Declarations
-                .Select(d => (Name: m.Name + "." + (d.GetType().GetProperty("Name")?.GetValue(d) as string), Node: d)))
-            .GroupBy(d => d.Name, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.First().Node, StringComparer.Ordinal);
-        var sb = new StringBuilder();
-        sb.Append("v1\0").Append(TrulicVersion.ProofCacheKey).Append('\0');
-        sb.Append(targetFqn).Append('=').Append(hashes.TryGetValue(targetFqn, out var t) ? t : 0UL).Append('\0');
-        foreach (var (target, entry) in selected.OrderBy(s => s.TargetFunction, StringComparer.Ordinal)
+        var declarations = new Dictionary<string, AstNode>(StringComparer.Ordinal);
+        foreach (var module in substituted)
+        {
+            foreach (var decl in module.Declarations)
+            {
+                if (LogicHasher.DeclName(decl) is { } name)
+                    declarations.TryAdd(module.Name + "." + name, decl);
+            }
+        }
+        var key = new StringBuilder(_environment);
+        if (!hashes.TryGetValue(targetFqn, out var target)) return null;
+        key.Append(targetFqn).Append('=').Append(target).Append('\0');
+        foreach (var subject in selected.Select(s => s.TargetFunction).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+        {
+            if (!declarations.TryGetValue(subject, out var decl)) return null;
+            key.Append(subject).Append('=').Append(LogicHasher.SpecifiedHash(decl, subject, hashes)).Append('\0');
+        }
+        foreach (var (subject, entry) in selected
+                     .OrderBy(s => s.TargetFunction, StringComparer.Ordinal)
                      .ThenBy(s => s.EntryName, StringComparer.Ordinal))
         {
-            sb.Append(target).Append('|').Append(entry).Append('=')
-                .Append(hashes.TryGetValue(target, out var h) ? h : 0UL).Append('|')
-                // NodeHash covers the whole declaration, verify blocks included.
-                .Append(declarations.TryGetValue(target, out var decl) ? LogicHasher.NodeHash(decl) : 0UL)
-                .Append('\0');
+            key.Append(subject).Append('|').Append(entry).Append('\0');
         }
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())));
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key.ToString())));
     }
 
-    public bool TryGet(string key, out bool executed, out bool infrastructureLoss, out IReadOnlyList<VerificationResult> rows)
+    /// <summary>The stored fragment for <paramref name="key"/>, or null on a miss.
+    /// An entry that does not read is a miss.</summary>
+    public ExecutionStage.RunFragment? TryGet(string key)
     {
-        var path = Path.Combine(_root, key + ".json");
-        if (!File.Exists(path))
+        var path = Path.Combine(_directory, key + ".json");
+        Stored? stored;
+        try
         {
-            System.Threading.Interlocked.Increment(ref _misses);
-            executed = false; infrastructureLoss = false; rows = Array.Empty<VerificationResult>();
-            return false;
+            if (!File.Exists(path)) return null;
+            stored = JsonSerializer.Deserialize<Stored>(File.ReadAllText(path));
         }
-        var stored = JsonSerializer.Deserialize<Stored>(File.ReadAllText(path))!;
-        System.Threading.Interlocked.Increment(ref _hits);
-        executed = stored.Executed;
-        infrastructureLoss = stored.InfrastructureLoss;
-        rows = stored.Rows.Select(r => new VerificationResult(
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+        if (stored?.Rows is null) return null;
+        var rows = stored.Rows.Select(r => new VerificationResult(
             r.EntryName, "", 0, 0, r.State,
             Message: r.NoOutcome ? CapturingRunContext.NoOutcomeMessage : null,
             TargetFunction: r.TargetFunction)).ToList();
-        return true;
+        return new ExecutionStage.RunFragment(
+            [], rows, new Dictionary<string, IReadOnlyList<Trulic.Compiler.CodeGen.EmittedBranchSite>>(),
+            stored.Executed);
     }
 
-    public void Put(string key, bool executed, bool infrastructureLoss, IReadOnlyList<VerificationResult> rows)
+    /// <summary>Store <paramref name="fragment"/> under <paramref name="key"/>.
+    /// A run with an error diagnostic lost its execution, possibly for a
+    /// transient reason, and is not stored.</summary>
+    public void Put(string key, ExecutionStage.RunFragment fragment)
     {
-        var stored = new Stored(executed, infrastructureLoss, rows.Select(r => new Row(
-            r.EntryName, r.TargetFunction, r.State,
-            string.Equals(r.Message, CapturingRunContext.NoOutcomeMessage, StringComparison.Ordinal))).ToList());
-        var path = Path.Combine(_root, key + ".json");
-        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        File.WriteAllBytes(temp, JsonSerializer.SerializeToUtf8Bytes(stored));
-        File.Move(temp, path, overwrite: true);
+        if (fragment.Diagnostics.Any(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)) return;
+        var stored = new Stored(
+            fragment.Executed,
+            fragment.Results.Select(r => new Row(
+                r.EntryName, r.TargetFunction, r.State,
+                string.Equals(r.Message, CapturingRunContext.NoOutcomeMessage, StringComparison.Ordinal))).ToList());
+        try
+        {
+            Directory.CreateDirectory(_directory);
+            var path = Path.Combine(_directory, key + ".json");
+            var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            File.WriteAllBytes(temp, JsonSerializer.SerializeToUtf8Bytes(stored));
+            File.Move(temp, path, overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // A cache that cannot write costs the next run its speed, not this run its result.
+        }
     }
+
+    private sealed record Row(string EntryName, string TargetFunction, VerificationState State, bool NoOutcome);
+
+    private sealed record Stored(bool Executed, List<Row> Rows);
 }

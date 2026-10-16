@@ -32,14 +32,60 @@ internal interface IVariantExecutionStage
 }
 
 /// <summary>
-/// Production stage: delegates to <see cref="ExecutionStage.Run"/>, the
-/// shared emit/compile/load/execute orchestration (ADR-0019 §Layout — the
-/// mutation runner is its third caller, not a third hand-rolled pipeline).
+/// The batch seam beside <see cref="IVariantExecutionStage"/> (ADR-0037): one
+/// load serves many variants. A stage that does not implement it runs every
+/// variant through <see cref="IVariantExecutionStage.Run"/>, so a test fake
+/// keeps its per-variant contract.
+/// </summary>
+internal interface IVariantBatchStage
+{
+    /// <summary>Load one batch for <paramref name="requests"/>. A request the
+    /// batch does not contain runs through the per-variant path.</summary>
+    IVariantBatch Prepare(
+        MutationBaseline baseline,
+        Trulic.Compiler.Config.TrulicProjectConfig? config,
+        MetadataReference[] references,
+        IReadOnlyList<VariantBatchRequest> requests,
+        System.Threading.Tasks.ParallelOptions parallelOptions,
+        CancellationToken cancellationToken);
+}
+
+/// <summary>One variant a batch can serve: its id (positive), its analyzed
+/// module set, and the manifest entries its oracle selects.</summary>
+internal sealed record VariantBatchRequest(
+    int Id,
+    IReadOnlyList<ModuleDecl> AnalyzedModules,
+    IReadOnlySet<(string TargetFunction, string EntryName)> Selected);
+
+/// <summary>A loaded batch. <see cref="Run"/> is safe to call in parallel;
+/// <see cref="IDisposable.Dispose"/> unloads the assembly.</summary>
+internal interface IVariantBatch : IDisposable
+{
+    bool Contains(int id);
+
+    ExecutionStage.RunFragment Run(int id, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Production stage: a variant runs through <see cref="ExecutionStage.Run"/>,
+/// the shared emit/compile/load/execute orchestration (ADR-0019 §Layout — the
+/// mutation runner is its third caller, not a third hand-rolled pipeline), and
+/// a batch through <see cref="MutationSchemaStage.Prepare"/>, which loads
+/// through the same orchestration.
 /// The stage never touches the proof cache by construction
 /// (<c>cacheRoot: null</c> is structural: the stage has no cache parameter).
 /// </summary>
-internal sealed class ExecutionStageAdapter : IVariantExecutionStage
+internal sealed class ExecutionStageAdapter : IVariantExecutionStage, IVariantBatchStage
 {
+    public IVariantBatch Prepare(
+        MutationBaseline baseline,
+        Trulic.Compiler.Config.TrulicProjectConfig? config,
+        MetadataReference[] references,
+        IReadOnlyList<VariantBatchRequest> requests,
+        System.Threading.Tasks.ParallelOptions parallelOptions,
+        CancellationToken cancellationToken) =>
+        MutationSchemaStage.Prepare(baseline, config, references, requests, parallelOptions, cancellationToken);
+
     public ExecutionStage.RunFragment Run(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,
