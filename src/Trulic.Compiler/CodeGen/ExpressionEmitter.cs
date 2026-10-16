@@ -1666,6 +1666,21 @@ public static partial class ExpressionEmitter
             return coerced;
         }
 
+        // An alias value at a trait slot unwraps to the declared type its
+        // aliases resolve to: the host converts an alias to its base and a
+        // base to the trait's interface, but never both in one step (#698).
+        // A branching value takes the trait slot in each result.
+        if (targetType is not null
+            && _typeAnalysis is { } traitAnalysis
+            && traitAnalysis.BindType(targetType) is { } traitTarget
+            && Analysis.TraitConformance.TraitOf(traitTarget, traitAnalysis) is not null)
+        {
+            if (Analysis.Binding.ResultFlow.Branches(value))
+                return EmitResultsAtSlot(value, traitTarget);
+            if (AliasValueAtTrait(value, traitTarget) is { } unwrapped)
+                return unwrapped;
+        }
+
         // A whole-number constant at an alias over a number is spelled at the
         // alias's base width and landed through its path, so the signed
         // minimum, a literal past `ulong` at a `Decimal` and constant
@@ -1685,6 +1700,8 @@ public static partial class ExpressionEmitter
     private static string EmitCoerced(
         AstNode value, Analysis.BoundType target, bool typeUntypedNone = false)
     {
+        if (AliasValueAtTrait(value, target) is { } unwrapped)
+            return unwrapped;
         if (IsListBuilder(value) && EmitListAtSlot(value, target) is { } list)
             return list;
         if ((value is SomeExpr some && _typeAnalysis is { } someAnalysis
@@ -4167,6 +4184,16 @@ public static partial class ExpressionEmitter
         var inners = $"{EmittedTypeNames.TrulicList}.From(({receiver}).Select({item} => {UnwrapAlias(item, elementAliasHops)}))";
         return $"{EmittedTypeNames.TrulicList}.Flatten({inners})";
     }
+
+    /// <summary>An alias value at a trait slot, unwrapped to the declared
+    /// type its aliases resolve to; null for any other value or slot.</summary>
+    private static string? AliasValueAtTrait(AstNode value, Analysis.BoundType slot) =>
+        _typeAnalysis is { } analysis
+        && Analysis.TraitConformance.TraitOf(slot, analysis) is not null
+        && SourceTypeOf(value) is { } source
+        && analysis.ResolveBaseType(source) is { AliasHops: > 0 } resolved
+            ? UnwrapAlias(Emit(value), resolved.AliasHops)
+            : null;
 
     private static string UnwrapAlias(string value, int hops)
     {

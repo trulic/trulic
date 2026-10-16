@@ -2734,6 +2734,8 @@ A `trait` defines a read-only data contract — a subset of fields that a shape 
 
 Shapes must **explicitly** declare conformance using the `:` syntax. This rejects implicit structural typing ("Duck Typing") to ensure refactoring safety, semantic intent, and predictable host code generation.
 
+The rule is checked wherever a trait fills a slot: a function argument, in a body or a verify row, a return, a field, and the payload of a `Some` at an `Option` of the trait or of a list of it. A value whose type carries the trait's fields but does not name the trait after `:` is `TRULIC2144`, which names the declaration to extend; a union, enum or error declares no traits, so there it asks for a conforming value instead. A value typed by an alias fills the trait when the alias's base declares it (#698).
+
 ### 3.8.1 Defining a Trait
 
 A trait is a pure data contract with no implementation logic.

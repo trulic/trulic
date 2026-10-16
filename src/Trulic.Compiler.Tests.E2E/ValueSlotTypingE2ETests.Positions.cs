@@ -296,7 +296,7 @@ public partial class ValueSlotTypingE2ETests
         var withoutResultFlow = AnalysisCoverage(includeResultFlow: false);
 
         var lost = full.Except(withoutResultFlow).OrderBy(p => p, StringComparer.Ordinal).ToList();
-        Assert.Equal(["ExprStatement.Expression", "IfExpr.ElseBranch", "IfExpr.ThenBranch", "SomeExpr.Value", "TableRow.Result"], lost);
+        Assert.Equal(["ExprStatement.Expression", "IfExpr.ElseBranch", "IfExpr.ThenBranch", "TableRow.Result"], lost);
     }
 
     private static readonly Assembly Compiler = typeof(SemanticAnalyzer).Assembly;

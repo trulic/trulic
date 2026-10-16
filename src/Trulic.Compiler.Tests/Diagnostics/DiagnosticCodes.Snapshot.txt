@@ -149,6 +149,7 @@ TRULIC2140	EmittingCallInProjectionHandler
 TRULIC2141	EffectfulCallInCheckClause
 TRULIC2142	WholeNumberConstantOutsideSlotRange
 TRULIC2143	OptionPayloadOutsideElementRange
+TRULIC2144	TraitConformanceNotDeclared
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember
