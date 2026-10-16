@@ -171,6 +171,32 @@ public class GenericTypeArgumentSpellingE2ETests
             + "and this language defines no conversion between them.",
             (7, 14));
 
+    /// <summary>A member of a spelled example is read at the instantiation:
+    /// <c>Box.Text.Payload</c> is a <c>String</c>, not the declaration's
+    /// <c>T</c>, so returning it from an <c>Integer</c> function is refused
+    /// rather than handed to the host as a string.</summary>
+    [Fact]
+    public void AMemberOfASpelledExampleAtASlotOfAnotherType_IsRefused() =>
+        AssertRefused("""
+            module Test.Spelling
+            shape Box<T> {
+              Payload: T
+
+              example Text: Box<String> {
+                Payload: "x"
+              }
+            }
+            pure Read(): Integer
+              verify "a row" { () == 1 }
+            {
+              return Box.Text.Payload;
+            }
+            """,
+            DiagnosticCodes.ScalarSlotTypeMismatch,
+            "a `String` cannot fill the `Integer` slot required here: a `String` is not an `Integer`, "
+            + "and this language defines no conversion between them.",
+            (12, 10));
+
     private const string MismatchedInstantiation =
         "A value of type `Box<Integer>` cannot fill the `Box<String>` slot required here by parameter 'b' of "
         + "function 'Lab': its type arguments differ, and a generic type converts to no other instantiation of "
@@ -451,6 +477,76 @@ public class GenericTypeArgumentSpellingE2ETests
               verify "the example" { (Box.Ok) == On }
             {
               return b.Payload;
+            }
+            """);
+
+    private const string FlagBox = """
+        union Flag {
+          On
+          Off
+        }
+        shape Box<T> {
+          Payload: T
+
+          example Ok: Box<Flag> {
+            Payload: On
+          }
+        }
+        """;
+
+    /// <summary>A <c>let</c> bound to a spelled example's member carries the
+    /// argument's union, so a <c>match</c> over it qualifies its bare arms.</summary>
+    [Fact]
+    public void AMatchOverALetOfASpelledExampleMember_Runs() =>
+        AssertRowsPass($$"""
+            module Test.Spelling
+            {{FlagBox}}
+            pure Read(): Integer
+              verify "the example" { () == 1 }
+            {
+              let flag = Box.Ok.Payload;
+              return match flag {
+                On => 1
+                Off => 0
+              };
+            }
+            """);
+
+    /// <summary>A table column read from a spelled example's member takes
+    /// the argument's union for its bare patterns.</summary>
+    [Fact]
+    public void ATableColumnOfASpelledExampleMember_Runs() =>
+        AssertRowsPass($$"""
+            module Test.Spelling
+            {{FlagBox}}
+            pure Read(n: Integer): Integer
+              verify "the matching row" { (1) == 1 }
+              verify "the fallback" { (2) == 0 }
+            {
+              let flag = Box.Ok.Payload;
+              return table (flag, n) {
+                (On, 1) => 1
+                (_, _) => 0
+              };
+            }
+            """);
+
+    /// <summary>A parameter of one instantiation reads its members at the
+    /// argument too, by the same field walk.</summary>
+    [Fact]
+    public void AMatchOverAMemberOfAnInstantiatedParameter_Runs() =>
+        AssertRowsPass($$"""
+            module Test.Spelling
+            {{FlagBox}}
+            pure Read(b: Box<Flag>): Integer
+              verify "on" { (Box<Flag> { Payload: Flag.On }) == 1 }
+              verify "off" { (Box<Flag> { Payload: Flag.Off }) == 0 }
+            {
+              let flag = b.Payload;
+              return match flag {
+                On => 1
+                Off => 0
+              };
             }
             """);
 

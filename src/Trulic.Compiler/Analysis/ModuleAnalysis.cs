@@ -2169,6 +2169,24 @@ internal sealed class ModuleAnalysis
         ExampleRootReadings(parts) is [var only] ? (only.Type, only.Length) : null;
 
     /// <summary>
+    /// The bound type of a path rooted at an example (<c>Box.Text.Payload</c>),
+    /// each member read through the instantiation the example's annotation
+    /// spells (#700): a field typed <c>T</c> of <c>example Text: Box&lt;String&gt;</c>
+    /// is a <c>String</c>. Null when no single example roots the path, the
+    /// root does not bind, or a segment is no member of the type before it.
+    /// Every reading of an example path asks here, so none reduces the root
+    /// to its bare declaration and answers a type parameter.
+    /// </summary>
+    public BoundType? ExamplePathType(IReadOnlyList<string> parts)
+    {
+        if (ExampleRoot(parts) is not { } root || BindType(root.Type) is not { } current)
+            return null;
+        for (var i = root.Length; i < parts.Count && current is not null; i++)
+            current = MemberTypeOf(current, parts[i]);
+        return current;
+    }
+
+    /// <summary>
     /// Every reading of the root of <paramref name="parts"/> as an example:
     /// the bare <c>Wrap.Holder</c>, then each import spelling followed by a
     /// type and its example, such as <c>Wrap.Holder.Sample</c> under
