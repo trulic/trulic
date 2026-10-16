@@ -209,6 +209,37 @@ public sealed class MutationBatchTests : IDisposable
         Assert.Contains(expected, line => line.Contains("|DistinguishedByRowFailure|", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void AProjectWithHostCode_RunsEveryVariantOnItsOwn()
+    {
+        var directory = Path.Combine(_tempDir, "host");
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, "Ext.trulic"), """
+            extern module Probe.Ext impl "Ext.impl.cs"
+
+            public extern Offset(n: Integer): Integer
+            """);
+        File.WriteAllText(Path.Combine(directory, "Ext.impl.cs"), """
+            namespace Probe.Ext;
+
+            public static partial class ExtFunctions
+            {
+                private static partial long Offset__Impl(long n) => n + 1;
+            }
+            """);
+        var gradePath = Path.Combine(directory, "Grade.trulic");
+        File.WriteAllText(gradePath, Grade);
+        var result = MutationBaseline.Run([Path.Combine(directory, "Ext.trulic"), gradePath]);
+        Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : "");
+
+        var stage = new CountingStage();
+        using var runner = new MutationRunner(stage);
+        runner.Run(result.Value, Options());
+
+        Assert.True(stage.PerVariantRuns > 0);
+        Assert.Equal(0, stage.BatchRuns);
+    }
+
     /// <summary>A batch that holds every variant run until released.</summary>
     private sealed class GatedBatchStage : IVariantExecutionStage, IVariantBatchStage
     {

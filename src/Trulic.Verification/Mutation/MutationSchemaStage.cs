@@ -38,9 +38,11 @@ internal static class MutationSchemaStage
         var analyzed = SemanticAnalyzer.Analyze(
             baseline.Modules, config, baseline.AbsolutePaths, baseline.ConfigDirectory).Modules.ToList();
         var baseSources = VerificationPipeline.EmitAll(analyzed, baseline.ModulePaths, config, out var branchTables);
-        var hostSources = VerificationPipeline.CollectExternImplSources(
-            baseline.Modules, baseline.ModulePaths, out _, out _);
-        var baselineFiles = new MutationSchema.Baseline(baseSources, hostSources);
+        // Host C# can keep state across rows and call any emitted method, and
+        // no syntax walk proves it does not, so such a project loads per variant.
+        if (VerificationPipeline.CollectExternImplSources(baseline.Modules, baseline.ModulePaths, out _, out _).Count > 0)
+            return SchemaBatch.Empty;
+        var baselineFiles = new MutationSchema.Baseline(baseSources);
 
         var splices = new ConcurrentBag<(int Id, MutationSchema.Splice Splice)>();
         Parallel.ForEach(requests, parallelOptions, request =>

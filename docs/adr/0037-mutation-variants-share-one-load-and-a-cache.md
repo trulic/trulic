@@ -30,18 +30,23 @@ A variant does not splice, and runs on the per-variant path as before, when:
 
 - the variant emits a different file set or a different method set;
 - the difference is outside method bodies (a field initializer, a type);
+- the project has extern host C#. Host code can keep mutable state across
+  rows and call any emitted method, and no syntax walk proves that it does
+  not, so every variant of such a project loads on its own;
+- a baseline name already contains the copy marker `__mv`, so a copy could
+  become an overload of an existing method;
 - a changed method is not static, is async, has `ref`, `out` or `in`
   parameters, or contains `yield`;
 - static initialization can reach a changed method: a static field,
   property or const initializer, or a static constructor, names it directly
-  or through any member of a name it names, transitively. A type name
-  stands for its constructors, operators and instance initializers, and the
-  declared type of a static field or property counts, because a
-  target-typed `new()` or a conversion runs code without naming it. That code runs
-  once per load, so every variant would see one value. The search covers the
-  host C# of extern modules too. It matches simple names, so it refuses more
-  than it must; that costs speed only. Lambdas count, except the row lambdas
-  of the generated verification manifest, which only the runner calls.
+  or through any member of a name it names, transitively. A type name stands
+  for its constructors, operators, indexers, instance initializers and base
+  types, and the declared type of a static field or property counts, because
+  a target-typed `new()` or a conversion runs code without naming it. That
+  code runs once per load, so every variant would see one value. The walk
+  matches simple names, so it refuses more than it must; that costs speed
+  only. Lambdas count, except the row lambdas of the generated verification
+  manifest, which only the runner calls.
 
 The splice compares emitted C# text. It does not change `ExpressionEmitter`.
 A schema that does not compile costs speed only: every variant then runs on

@@ -45,6 +45,14 @@ public sealed class MutationSchemaTests
 
                 public static int Clamp(int n) => n < 0 ? 0 : n;
 
+                private static readonly Derived Kid = new();
+
+                private static readonly int Boxed = new Box()[0];
+
+                public static int Triple(int n) => n * 3;
+
+                public static int Decrement(int n) => n - 1;
+
                 public static int Grade(int n)
                 {
                     if (n < 10) return 0;
@@ -65,6 +73,20 @@ public sealed class MutationSchemaTests
             public sealed class Holder
             {
                 public int Half { get; } = Functions.Halve(4);
+            }
+
+            public class Parent
+            {
+                public int Tripled { get; } = Functions.Triple(1);
+            }
+
+            public sealed class Derived : Parent
+            {
+            }
+
+            public sealed class Box
+            {
+                public int this[int i] => Functions.Decrement(i);
             }
 
             public readonly struct Rounded
@@ -125,6 +147,8 @@ public sealed class MutationSchemaTests
     [InlineData("public static int Base() => 1;", "public static int Base() => 2;", nameof(MutationSchema.Refusal.ReachedFromStaticState))]
     [InlineData("n * n", "n + n", nameof(MutationSchema.Refusal.ReachedFromStaticState))]
     [InlineData("n / 2", "n * 2", nameof(MutationSchema.Refusal.ReachedFromStaticState))]
+    [InlineData("n * 3", "n + 3", nameof(MutationSchema.Refusal.ReachedFromStaticState))]
+    [InlineData("n - 1", "n + 1", nameof(MutationSchema.Refusal.ReachedFromStaticState))]
     [InlineData("n < 0 ? 0 : n", "n <= 0 ? 0 : n", nameof(MutationSchema.Refusal.ReachedFromStaticState))]
     [InlineData("private static readonly int Seed = Start();", "private static readonly int Seed = 2;", nameof(MutationSchema.Refusal.OutsideMethods))]
     [InlineData("{ n = 1; }", "{ n = 2; }", nameof(MutationSchema.Refusal.UnsupportedMethod))]
@@ -139,16 +163,15 @@ public sealed class MutationSchemaTests
     }
 
     [Fact]
-    public void AMethodHostInitializationCalls_IsRefused()
+    public void ABaselineThatAlreadyUsesTheCopyName_IsRefused()
     {
-        var host = new List<(string, string)>
-        {
-            ("Host.cs", "static class Host { static readonly int Value = Probe.Functions.Grade(1); }"),
-        };
+        var taken = Edit(("public static int Twice(int n) => n * 2;",
+            "public static int Twice(int n) => n * 2;\n\n        public static int Grade__mv1(object n) => 7;"));
 
         Assert.Null(MutationSchema.Find(
-            new MutationSchema.Baseline(Files(BaselineText), host), Files(Edit(("n < 10", "n <= 10"))), out var refusal));
-        Assert.Equal(MutationSchema.Refusal.ReachedFromStaticState, refusal);
+            new MutationSchema.Baseline(Files(taken)),
+            Files(taken.Replace("n < 10", "n <= 10", StringComparison.Ordinal)), out var refusal));
+        Assert.Equal(MutationSchema.Refusal.CopyNameInUse, refusal);
     }
 
     [Fact]

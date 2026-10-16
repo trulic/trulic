@@ -51,6 +51,7 @@ internal static class MutationSchema
         OutsideMethods,
         UnsupportedMethod,
         ReachedFromStaticState,
+        CopyNameInUse,
     }
 
     /// <summary>The baseline's files, compared and parsed once for every variant.</summary>
@@ -59,18 +60,18 @@ internal static class MutationSchema
         private readonly ConcurrentDictionary<int, (SyntaxNode Root, Dictionary<string, MethodDeclarationSyntax> Methods)> _parsed = new();
         private readonly string[] _comparable;
 
-        /// <param name="sources">The emitted files the variants are compared against.</param>
-        /// <param name="hostSources">The host C# that loads with them (extern
-        /// implementations). Only its static initialization is read.</param>
-        public Baseline(
-            IReadOnlyList<(string HintName, string SourceText)> sources,
-            IReadOnlyList<(string HintName, string SourceText)>? hostSources = null)
+        public Baseline(IReadOnlyList<(string HintName, string SourceText)> sources)
         {
             Sources = sources;
             _comparable = sources.Select(s => Comparable(s.SourceText)).ToArray();
             StaticallyReached = NamesReachedFromStaticState(
-                sources.Concat(hostSources ?? []).Select(s => CSharpSyntaxTree.ParseText(s.SourceText).GetRoot()).ToList());
+                sources.Select(s => CSharpSyntaxTree.ParseText(s.SourceText).GetRoot()).ToList());
+            UsesCopyNames = sources.Any(s => s.SourceText.Contains(CopyMarker, StringComparison.Ordinal));
         }
+
+        /// <summary>A baseline name already contains the copy marker, so a copy
+        /// could become an overload of an existing method.</summary>
+        public bool UsesCopyNames { get; }
 
         public IReadOnlyList<(string HintName, string SourceText)> Sources { get; }
 
@@ -101,6 +102,11 @@ internal static class MutationSchema
     {
         var baseline = baselineFiles.Sources;
         refusal = Refusal.None;
+        if (baselineFiles.UsesCopyNames)
+        {
+            refusal = Refusal.CopyNameInUse;
+            return null;
+        }
         if (baseline.Count != variant.Count
             || !baseline.Select(s => s.HintName).SequenceEqual(variant.Select(s => s.HintName), StringComparer.Ordinal))
         {
@@ -211,7 +217,8 @@ internal static class MutationSchema
     private static HashSet<string> NamesReachedFromStaticState(IReadOnlyList<SyntaxNode> roots)
     {
         // Every member body by simple name. A type name stands for what C# can
-        // run without naming it: constructors, operators and instance initializers.
+        // run without naming it: constructors, operators, indexers, instance
+        // initializers and its base types.
         var bodies = new Dictionary<string, List<SyntaxNode>>(StringComparer.Ordinal);
         void Add(string name, SyntaxNode body)
         {
@@ -243,6 +250,13 @@ internal static class MutationSchema
                     break;
                 case BaseMethodDeclarationSyntax op and (OperatorDeclarationSyntax or ConversionOperatorDeclarationSyntax):
                     if (TypeOf(op) is { } opOwner) Add(opOwner, op);
+                    break;
+                case IndexerDeclarationSyntax indexer:
+                    if (TypeOf(indexer) is { } indexerOwner) Add(indexerOwner, indexer);
+                    break;
+                case BaseTypeDeclarationSyntax { BaseList: { } bases } derived:
+                    // Constructing a type runs its base types' constructors and initializers.
+                    Add(derived.Identifier.ValueText, bases);
                     break;
                 case FieldDeclarationSyntax field when field.Declaration.Variables.Any(v => v.Initializer is not null):
                     if (field.Modifiers.Any(SyntaxKind.StaticKeyword) || field.Modifiers.Any(SyntaxKind.ConstKeyword))
@@ -315,7 +329,9 @@ internal static class MutationSchema
             .WithAttributeLists(default)
             .WithLeadingTrivia(SyntaxFactory.ElasticCarriageReturnLineFeed);
 
-    private static string Name(MethodDeclarationSyntax method, int id) => $"{method.Identifier.ValueText}__mv{id}";
+    private const string CopyMarker = "__mv";
+
+    private static string Name(MethodDeclarationSyntax method, int id) => $"{method.Identifier.ValueText}{CopyMarker}{id}";
 
     private static Dictionary<string, MethodDeclarationSyntax> Methods(SyntaxNode root) =>
         root.DescendantNodes().OfType<MethodDeclarationSyntax>()
