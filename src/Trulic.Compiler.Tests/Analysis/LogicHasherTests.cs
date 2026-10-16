@@ -515,4 +515,123 @@ public class LogicHasherTests
         Assert.Equal(forward["M1.G"], reversed["M1.G"]);
         Assert.Equal(forward["M2.H"], reversed["M2.H"]);
     }
+
+    // ----- ComputeSpecifiedHashes (mutation outcome cache, ADR-0037) -----
+
+    private const string Graded = """
+        module Probe.Specified
+
+        pure Threshold(): Integer {
+          return 10;
+        }
+
+        pure Grade(n: Integer): Integer
+          verify "graded" {
+            (5) == 0
+            (20) == 1
+          }
+        {
+          if (n < 10) {
+            return 0;
+          }
+          return 1;
+        }
+        """;
+
+    private static (ulong Logic, ulong Specified) GradeHashes(string source)
+    {
+        var modules = Parse(source);
+        return (LogicHasher.ComputeTargetHashes(modules)["Probe.Specified.Grade"],
+            LogicHasher.ComputeSpecifiedHashes(modules)["Probe.Specified.Grade"]);
+    }
+
+    [Fact]
+    public void SpecifiedHashes_MovesWithARowExpectation_WhereTheLogicHashDoesNot()
+    {
+        var before = GradeHashes(Graded);
+        var after = GradeHashes(Graded.Replace("(20) == 1", "(20) == 0", StringComparison.Ordinal));
+
+        Assert.Equal(before.Logic, after.Logic);
+        Assert.NotEqual(before.Specified, after.Specified);
+    }
+
+    [Fact]
+    public void SpecifiedHashes_MovesWithAHelperOnlyARowNames()
+    {
+        var before = GradeHashes(Graded);
+        var withHelper = GradeHashes(Graded.Replace("(20) == 1", "(Threshold()) == 1", StringComparison.Ordinal));
+        var helperEdited = GradeHashes(Graded
+            .Replace("(20) == 1", "(Threshold()) == 1", StringComparison.Ordinal)
+            .Replace("return 10;", "return 11;", StringComparison.Ordinal));
+
+        Assert.Equal(before.Logic, withHelper.Logic);
+        Assert.Equal(withHelper.Logic, helperEdited.Logic);
+        Assert.NotEqual(withHelper.Specified, helperEdited.Specified);
+    }
+
+    [Fact]
+    public void SpecifiedHashes_StaysWhenAnUnrelatedDeclarationChanges()
+    {
+        var before = GradeHashes(Graded);
+        var after = GradeHashes(Graded + """
+
+            pure Unrelated(): Integer {
+              return 1;
+            }
+            """);
+
+        Assert.Equal(before.Specified, after.Specified);
+    }
+
+    private const string Sized = """
+        module Probe.Specified
+
+        shape Sample {
+          N: Integer
+
+          example One {
+            N: 1
+          }
+        }
+
+        pure Grade(n: Integer): Integer
+          verify "graded" {
+            (Sample.One.N) == 1
+          }
+        {
+          return n * n;
+        }
+        """;
+
+    [Fact]
+    public void SpecifiedHashes_MoveWithAnExampleARowReads()
+    {
+        var before = GradeHashes(Sized);
+        var after = GradeHashes(Sized.Replace("N: 1\n", "N: 2\n", StringComparison.Ordinal));
+
+        Assert.Equal(before.Logic, after.Logic);
+        Assert.NotEqual(before.Specified, after.Specified);
+    }
+
+    [Fact]
+    public void SpecifiedHashes_KeepAFunctionThatSharesItsNameWithAnAlias()
+    {
+        const string source = """
+            module Probe.Specified
+
+            type Grade: Integer
+
+            pure Grade(n: Integer): Integer
+              verify "graded" {
+                (0) == 0
+              }
+            {
+              return n + n;
+            }
+            """;
+        var before = GradeHashes(source);
+        var after = GradeHashes(source.Replace("(0) == 0", "(1) == 2", StringComparison.Ordinal));
+
+        Assert.NotEqual(before.Specified, after.Specified);
+    }
 }

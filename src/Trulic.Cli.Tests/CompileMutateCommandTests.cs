@@ -187,6 +187,27 @@ public sealed class CompileMutateCommandTests : IDisposable
     }
 
     [Fact]
+    public void Mutate_StoresVariantOutcomesUnderTheInput_AndNoCacheLeavesThemAlone()
+    {
+        WriteFixture("MutationUnderConstrained.trulic", WeakSource);
+        var cache = Path.Combine(_dir, ".trulic", "mutation-cache");
+
+        var (freshExit, fresh) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--no-cache");
+        Assert.Equal(0, freshExit);
+        Assert.False(Directory.Exists(cache));
+
+        var (coldExit, cold) = CliCommandHarness.Run<CompileMutateCommand>("mutate", "--input", _dir);
+        Assert.Equal(0, coldExit);
+        Assert.Single(Directory.GetFiles(cache, "*.json"));
+
+        var (warmExit, warm) = CliCommandHarness.Run<CompileMutateCommand>("mutate", "--input", _dir);
+        Assert.Equal(0, warmExit);
+        Assert.Equal(fresh, cold);
+        Assert.Equal(fresh, warm);
+    }
+
+    [Fact]
     public void Mutate_NoProveEquivalence_ReportsThatNoRowIsPrescribed()
     {
         WriteFixture("MutationUnderConstrained.trulic", WeakSource);
