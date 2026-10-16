@@ -59,8 +59,9 @@ dotnet test src/Trulic.Testing.Tests/Trulic.Testing.Tests.csproj
 dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj
 ```
 
-Three notes go with that: what a solution-wide run costs, what holds the
-verification suite's memory, and why you cannot believe the summary line.
+Four notes go with that: what a solution-wide run costs, what holds the
+verification suite's memory, why you cannot believe the summary line, and how
+to reuse the Roslyn work of the E2E suite.
 
 ### Running the whole solution at once is heavy
 
@@ -138,6 +139,21 @@ status=$?
 echo "exit: $status"
 exit "$status"    # 0, and only 0, means the run finished and passed
 ```
+
+### The E2E suite can reuse its Roslyn work
+
+Set `TRULIC_CELL_CACHE` to a directory, and the E2E tests store each Roslyn
+`Emit` and `GetDiagnostics` result there. A later run with the same emitted C#,
+references and options reads the result instead of compiling again:
+
+```bash
+TRULIC_CELL_CACHE=~/.cache/trulic-roslyn dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj
+```
+
+The key covers the text and path of each syntax tree, the parse and compilation
+options, the references and the Roslyn build. It leaves out the assembly name.
+`CompilationCacheTests` holds each of these. CI keeps the directory between
+runs. Without the variable, every test compiles.
 
 Capture it first. Without `set -e`, whatever runs last supplies the script's
 own exit code, so an `echo` after the run reports success for a run that

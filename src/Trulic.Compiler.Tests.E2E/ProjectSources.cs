@@ -9,11 +9,13 @@ namespace Trulic.Compiler.Tests.E2E;
 /// This project's own source text, and the symbols it is read under.
 /// </summary>
 /// <remarks>
-/// <b>One consumer, and it is the only question source text answers better than
+/// <b>Two consumers, and each asks a question source text answers better than
 /// the assembly.</b> <see cref="WorkflowReaderSurface.SourceOf"/> asks which
 /// FILE declares a reader, so that a pin can quote the member's own words; a
-/// built assembly has no files in it. Every other question these gates ask —
-/// which calls exist, which types are readers, what a member does — is asked of
+/// built assembly has no files in it. <see cref="CompilationCacheRoutingTests"/>
+/// asks which file and line calls Roslyn directly, so that a refusal can point
+/// at the call. Every other question these gates ask —
+/// which types are readers, what a member does — is asked of
 /// the artifact instead, because a reading reconstructed from sources is
 /// bounded by what the reconstruction happens to read and cannot report its own
 /// narrowing.
