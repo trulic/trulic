@@ -360,8 +360,12 @@ public sealed class MutationBatchTests : IDisposable
         Assert.Equal(0, unrelated.Executions);
     }
 
-    [Fact]
-    public void ACorruptEntry_IsAMiss_AndTheRunRewritesIt()
+    [Theory]
+    [InlineData("{ not json")]
+    [InlineData("{\"Executed\":true,\"Rows\":[null]}")]
+    [InlineData("{\"Executed\":true,\"Rows\":[{\"EntryName\":\"graded\",\"TargetFunction\":\"Probe.BatchGrade.Grade\",\"State\":99,\"NoOutcome\":false}]}")]
+    [InlineData("{\"Executed\":true,\"Rows\":[{\"TargetFunction\":\"Probe.BatchGrade.Grade\",\"State\":0,\"NoOutcome\":false}]}")]
+    public void ACorruptEntry_IsAMiss_AndTheRunRewritesIt(string corrupt)
     {
         var baseline = Baseline(Grade);
         var cacheRoot = Path.Combine(_tempDir, "cache");
@@ -369,7 +373,7 @@ public sealed class MutationBatchTests : IDisposable
             warm.Run(baseline, Options(cacheRoot));
         var entries = Directory.GetFiles(Path.Combine(cacheRoot, ".trulic", "mutation-cache"), "*.json");
         Assert.NotEmpty(entries);
-        foreach (var entry in entries) File.WriteAllText(entry, "{ not json");
+        foreach (var entry in entries) File.WriteAllText(entry, corrupt);
 
         var stage = new CountingStage();
         using var runner = new MutationRunner(stage);

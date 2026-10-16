@@ -28,9 +28,14 @@ public sealed class MutationSchemaTests
             {
                 private static readonly int Seed = Start();
 
-                private static readonly System.Func<int, int> Later = n => Twice(n);
+                private static readonly int[] Eager = System.Linq.Enumerable.ToArray(
+                    System.Linq.Enumerable.Select(new[] { 1 }, n => Square(n)));
 
-                public static int Start() => 1;
+                public static int Start() => Base();
+
+                public static int Base() => 1;
+
+                public static int Square(int n) => n * n;
 
                 public static int Grade(int n)
                 {
@@ -47,6 +52,11 @@ public sealed class MutationSchemaTests
                 public static System.Collections.Generic.IEnumerable<int> Items() { yield return 1; }
 
                 public int Instance() => 1;
+            }
+
+            public static class __TrulicVerificationManifest
+            {
+                public static readonly System.Func<int, int> Run = n => Functions.Twice(n);
             }
         }
         """;
@@ -89,7 +99,9 @@ public sealed class MutationSchemaTests
     }
 
     [Theory]
-    [InlineData("public static int Start() => 1;", "public static int Start() => 2;", nameof(MutationSchema.Refusal.ReachedFromStaticState))]
+    [InlineData("public static int Start() => Base();", "public static int Start() => 2;", nameof(MutationSchema.Refusal.ReachedFromStaticState))]
+    [InlineData("public static int Base() => 1;", "public static int Base() => 2;", nameof(MutationSchema.Refusal.ReachedFromStaticState))]
+    [InlineData("n * n", "n + n", nameof(MutationSchema.Refusal.ReachedFromStaticState))]
     [InlineData("private static readonly int Seed = Start();", "private static readonly int Seed = 2;", nameof(MutationSchema.Refusal.OutsideMethods))]
     [InlineData("{ n = 1; }", "{ n = 2; }", nameof(MutationSchema.Refusal.UnsupportedMethod))]
     [InlineData("yield return 1;", "yield return 2;", nameof(MutationSchema.Refusal.UnsupportedMethod))]
@@ -100,6 +112,19 @@ public sealed class MutationSchemaTests
     {
         Assert.Null(Find(Edit((from, to)), out var refusal));
         Assert.Equal(Enum.Parse<MutationSchema.Refusal>(expected), refusal);
+    }
+
+    [Fact]
+    public void AMethodHostInitializationCalls_IsRefused()
+    {
+        var host = new List<(string, string)>
+        {
+            ("Host.cs", "static class Host { static readonly int Value = Probe.Functions.Grade(1); }"),
+        };
+
+        Assert.Null(MutationSchema.Find(
+            new MutationSchema.Baseline(Files(BaselineText), host), Files(Edit(("n < 10", "n <= 10"))), out var refusal));
+        Assert.Equal(MutationSchema.Refusal.ReachedFromStaticState, refusal);
     }
 
     [Fact]

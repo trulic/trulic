@@ -20,7 +20,7 @@ namespace Trulic.Verification.Mutation;
 /// (gitignored). The key folds the toolchain build, the Roslyn and .NET
 /// builds, the host C# of the project's extern modules, the transitive Logic
 /// Hash of the mutated declaration, the selected rows, and
-/// <see cref="LogicHasher.SpecifiedHash"/> of each row's subject. It
+/// <see cref="LogicHasher.ComputeSpecifiedHashes"/> of each row's subject. It
 /// inherits every limit of the Logic Hash name closure the proof cache
 /// (ADR-0002) also relies on.
 /// </summary>
@@ -63,29 +63,21 @@ internal sealed class MutationOutcomeCache
     }
 
     /// <summary>The key of one variant over its substituted module set, or null
-    /// when a subject has no declaration to hash, so the variant is not cached.</summary>
+    /// when the target or a row subject has no hash, so the variant is not cached.</summary>
     public string? Key(
         IReadOnlyList<ModuleDecl> substituted,
         string targetFqn,
         IEnumerable<(string TargetFunction, string EntryName)> selected)
     {
         var hashes = LogicHasher.ComputeTargetHashes(substituted);
-        var declarations = new Dictionary<string, AstNode>(StringComparer.Ordinal);
-        foreach (var module in substituted)
-        {
-            foreach (var decl in module.Declarations)
-            {
-                if (LogicHasher.DeclName(decl) is { } name)
-                    declarations.TryAdd(module.Name + "." + name, decl);
-            }
-        }
-        var key = new StringBuilder(_environment);
         if (!hashes.TryGetValue(targetFqn, out var target)) return null;
+        var specified = LogicHasher.ComputeSpecifiedHashes(substituted);
+        var key = new StringBuilder(_environment);
         key.Append(targetFqn).Append('=').Append(target).Append('\0');
         foreach (var subject in selected.Select(s => s.TargetFunction).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
-            if (!declarations.TryGetValue(subject, out var decl)) return null;
-            key.Append(subject).Append('=').Append(LogicHasher.SpecifiedHash(decl, subject, hashes)).Append('\0');
+            if (!specified.TryGetValue(subject, out var subjectHash)) return null;
+            key.Append(subject).Append('=').Append(subjectHash).Append('\0');
         }
         foreach (var (subject, entry) in selected
                      .OrderBy(s => s.TargetFunction, StringComparer.Ordinal)
@@ -111,7 +103,9 @@ internal sealed class MutationOutcomeCache
         {
             return null;
         }
-        if (stored?.Rows is null) return null;
+        if (stored?.Rows is null
+            || stored.Rows.Any(r => r?.EntryName is null || r.TargetFunction is null || !Enum.IsDefined(r.State)))
+            return null;
         var rows = stored.Rows.Select(r => new VerificationResult(
             r.EntryName, "", 0, 0, r.State,
             Message: r.NoOutcome ? CapturingRunContext.NoOutcomeMessage : null,

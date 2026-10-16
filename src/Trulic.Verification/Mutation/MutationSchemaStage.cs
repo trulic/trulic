@@ -38,7 +38,9 @@ internal static class MutationSchemaStage
         var analyzed = SemanticAnalyzer.Analyze(
             baseline.Modules, config, baseline.AbsolutePaths, baseline.ConfigDirectory).Modules.ToList();
         var baseSources = VerificationPipeline.EmitAll(analyzed, baseline.ModulePaths, config, out var branchTables);
-        var baselineFiles = new MutationSchema.Baseline(baseSources);
+        var hostSources = VerificationPipeline.CollectExternImplSources(
+            baseline.Modules, baseline.ModulePaths, out _, out _);
+        var baselineFiles = new MutationSchema.Baseline(baseSources, hostSources);
 
         var splices = new ConcurrentBag<(int Id, MutationSchema.Splice Splice)>();
         Parallel.ForEach(requests, parallelOptions, request =>

@@ -222,8 +222,13 @@ public static class LogicHasher
     public static ulong NodeHash(AstNode node)
     {
         if (node is null) throw new ArgumentNullException(nameof(node));
+        return NodeHash(node, PropertiesOf);
+    }
+
+    private static ulong NodeHash(AstNode node, Func<Type, PropertyInfo[]> propertiesOf)
+    {
         var sb = new StringBuilder(256);
-        Normalize(node, sb);
+        Normalize(node, sb, propertiesOf);
         return XxHash64(Encoding.UTF8.GetBytes(sb.ToString()));
     }
 
@@ -256,27 +261,6 @@ public static class LogicHasher
         var tokens = new HashSet<string>(StringComparer.Ordinal);
         CollectNameTokens(block, tokens);
         return FoldTokens(seed, tokens, self, targetHashes);
-    }
-
-    /// <summary>
-    /// The content hash of <paramref name="decl"/> with its specification
-    /// blocks included (<see cref="SkippedPropertyNames"/> leaves them out of
-    /// the Logic Hash), folded with the transitive hash of every declaration
-    /// any part of it names. The mutation outcome cache keys a row's subject by
-    /// it, so an edit to a row or to a helper the row names moves the key.
-    /// </summary>
-    public static ulong SpecifiedHash(
-        AstNode decl,
-        string self,
-        IReadOnlyDictionary<string, ulong> targetHashes)
-    {
-        if (decl is null) throw new ArgumentNullException(nameof(decl));
-        if (targetHashes is null) throw new ArgumentNullException(nameof(targetHashes));
-        var sb = new StringBuilder(256);
-        Normalize(decl, sb, SpecifiedPropertiesOf);
-        var tokens = new HashSet<string>(StringComparer.Ordinal);
-        CollectNameTokens(decl, tokens, SpecifiedPropertiesOf);
-        return FoldTokens(XxHash64(Encoding.UTF8.GetBytes(sb.ToString())), tokens, self, targetHashes);
     }
 
     private static ulong FoldTokens(
@@ -407,6 +391,21 @@ public static class LogicHasher
     }
 
     /// <summary>
+    /// <see cref="ComputeTargetHashes"/> with the specification blocks
+    /// (<c>verify</c>, <c>proof</c>, <c>conjecture</c>, examples) of every
+    /// declaration in the closure included, and the names they reference
+    /// followed. The mutation outcome cache keys a row's subject by it, so an
+    /// edit to a row, to an example a row reads, or to a helper only a row
+    /// names moves the key.
+    /// </summary>
+    public static IReadOnlyDictionary<string, ulong> ComputeSpecifiedHashes(
+        IReadOnlyList<ModuleDecl> modules)
+    {
+        var (ownHash, refs) = BuildReferenceGraph(modules, SpecifiedPropertiesOf);
+        return TransitiveHashes(ownHash, refs);
+    }
+
+    /// <summary>
     /// The two halves of <see cref="ComputeTargetHashes"/>: each declaration's
     /// own (non-transitive) content hash, and the name-reference edges between
     /// declarations. Split out so the transitive fold
@@ -415,7 +414,10 @@ public static class LogicHasher
     /// graph in a consumer.
     /// </summary>
     internal static (Dictionary<string, ulong> OwnHash, Dictionary<string, HashSet<string>> Refs)
-        BuildReferenceGraph(IReadOnlyList<ModuleDecl> modules)
+        BuildReferenceGraph(IReadOnlyList<ModuleDecl> modules) => BuildReferenceGraph(modules, PropertiesOf);
+
+    private static (Dictionary<string, ulong> OwnHash, Dictionary<string, HashSet<string>> Refs)
+        BuildReferenceGraph(IReadOnlyList<ModuleDecl> modules, Func<Type, PropertyInfo[]> propertiesOf)
     {
         if (modules is null) throw new ArgumentNullException(nameof(modules));
 
@@ -464,7 +466,7 @@ public static class LogicHasher
                 if (name is null) continue;
 
                 var qualified = module.Name + "." + name;
-                var h = NodeHash(decl);
+                var h = NodeHash(decl, propertiesOf);
                 // ADR-0011: the Logic Hash is purely source-derived — it no
                 // longer folds "active capability defaults", because codegen no
                 // longer injects them (the host supplies capabilities).
@@ -504,7 +506,7 @@ public static class LogicHasher
             var edges = new HashSet<string>(StringComparer.Ordinal);
             var tokens = new HashSet<string>(StringComparer.Ordinal);
             var hasQualifiedCollision = collidingOwnHashes[qualified].Count > 1;
-            CollectNameTokens(node, tokens);
+            CollectNameTokens(node, tokens, propertiesOf);
             foreach (var token in tokens)
                 if (bySimpleName.TryGetValue(token, out var targets))
                     foreach (var t in targets)
@@ -516,7 +518,7 @@ public static class LogicHasher
                 // one only when nested source mentions the shared name; omit
                 // the declaration's own Name so a collision alone adds none.
                 var nestedTokens = new HashSet<string>(StringComparer.Ordinal);
-                CollectDeclarationReferenceTokens(node, nestedTokens);
+                CollectDeclarationReferenceTokens(node, nestedTokens, propertiesOf);
                 if (nestedTokens.Contains(SimpleName(qualified))) edges.Add(qualified);
             }
             if (refs.TryGetValue(qualified, out var existing)) existing.UnionWith(edges);
@@ -526,12 +528,13 @@ public static class LogicHasher
         return (ownHash, refs);
     }
 
-    private static void CollectDeclarationReferenceTokens(AstNode declaration, HashSet<string> tokens)
+    private static void CollectDeclarationReferenceTokens(
+        AstNode declaration, HashSet<string> tokens, Func<Type, PropertyInfo[]> propertiesOf)
     {
-        foreach (var property in PropertiesOf(declaration.GetType()))
+        foreach (var property in propertiesOf(declaration.GetType()))
         {
             if (string.Equals(property.Name, "Name", StringComparison.Ordinal)) continue;
-            CollectNameTokens(property.GetValue(declaration), tokens);
+            CollectNameTokens(property.GetValue(declaration), tokens, propertiesOf);
         }
     }
 
@@ -758,7 +761,7 @@ public static class LogicHasher
         return XxHash64(Encoding.UTF8.GetBytes(string.Join(";", entries)));
     }
 
-    internal static string? DeclName(AstNode decl) => decl switch
+    private static string? DeclName(AstNode decl) => decl switch
     {
         FunctionDecl f => f.Name,
         ShapeDecl s => s.Name,

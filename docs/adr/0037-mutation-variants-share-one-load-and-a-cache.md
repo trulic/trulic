@@ -32,10 +32,13 @@ A variant does not splice, and runs on the per-variant path as before, when:
 - the difference is outside method bodies (a field initializer, a type);
 - a changed method is not static, is async, has `ref`, `out` or `in`
   parameters, or contains `yield`;
-- a changed method is called from a static field, property or const
-  initializer, or from a static constructor. That code runs once, while the
-  switch is 0. Calls inside a lambda in an initializer do not count, because
-  the lambda runs later.
+- static initialization can reach a changed method: a static field,
+  property or const initializer, or a static constructor, names it directly
+  or through any member of a name it names, transitively. That code runs
+  once per load, so every variant would see one value. The search covers the
+  host C# of extern modules too. It matches simple names, so it refuses more
+  than it must; that costs speed only. Lambdas count, except the row lambdas
+  of the generated verification manifest, which only the runner calls.
 
 The splice compares emitted C# text. It does not change `ExpressionEmitter`.
 A schema that does not compile costs speed only: every variant then runs on
@@ -56,10 +59,12 @@ the same way as to a per-variant run.
 - the host C# of the project's extern modules, which no Logic Hash covers;
 - the transitive Logic Hash of the mutated declaration over the substituted
   module set;
-- for each subject of a selected row, `LogicHasher.SpecifiedHash`: the Logic
-  Hash with the verify, proof, conjecture and example blocks of that subject
-  included, because the Logic Hash omits them and an edited row expectation
-  must miss;
+- for each subject of a selected row, `LogicHasher.ComputeSpecifiedHashes`:
+  the transitive Logic Hash with the verify, proof, conjecture and example
+  blocks of every declaration in the closure included, and the names those
+  blocks reference followed. The Logic Hash omits them, and an edited row
+  expectation, an edited example that a row reads, or a helper that only a
+  row names must miss;
 - the selected rows.
 
 A wall-clock expiry and a run with an error diagnostic are not stored,

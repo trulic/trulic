@@ -59,18 +59,24 @@ internal static class MutationSchema
         private readonly ConcurrentDictionary<int, (SyntaxNode Root, Dictionary<string, MethodDeclarationSyntax> Methods)> _parsed = new();
         private readonly string[] _comparable;
 
-        public Baseline(IReadOnlyList<(string HintName, string SourceText)> sources)
+        /// <param name="sources">The emitted files the variants are compared against.</param>
+        /// <param name="hostSources">The host C# that loads with them (extern
+        /// implementations). Only its static initialization is read.</param>
+        public Baseline(
+            IReadOnlyList<(string HintName, string SourceText)> sources,
+            IReadOnlyList<(string HintName, string SourceText)>? hostSources = null)
         {
             Sources = sources;
             _comparable = sources.Select(s => Comparable(s.SourceText)).ToArray();
-            StaticallyReached = new HashSet<string>(
-                sources.SelectMany(s => NamesReachedFromStaticState(CSharpSyntaxTree.ParseText(s.SourceText).GetRoot())),
-                StringComparer.Ordinal);
+            StaticallyReached = NamesReachedFromStaticState(
+                sources.Concat(hostSources ?? []).Select(s => CSharpSyntaxTree.ParseText(s.SourceText).GetRoot()).ToList());
         }
 
         public IReadOnlyList<(string HintName, string SourceText)> Sources { get; }
 
-        /// <summary>Simple names invoked from a static initializer or a static constructor.</summary>
+        /// <summary>Simple names that static initialization can reach: from a
+        /// static initializer or static constructor, through every member of
+        /// that name, transitively.</summary>
         public IReadOnlySet<string> StaticallyReached { get; }
 
         public string ComparableText(int index) => _comparable[index];
@@ -202,26 +208,68 @@ internal static class MutationSchema
         && !method.DescendantNodes(n => n is not LocalFunctionStatementSyntax and not AnonymousFunctionExpressionSyntax)
             .OfType<YieldStatementSyntax>().Any();
 
-    private static IEnumerable<string> NamesReachedFromStaticState(SyntaxNode root)
+    private static HashSet<string> NamesReachedFromStaticState(IReadOnlyList<SyntaxNode> roots)
     {
-        var bodies = root.DescendantNodes().Where(n => n switch
+        // Every member body by simple name; a type name stands for its constructors and instance initializers.
+        var bodies = new Dictionary<string, List<SyntaxNode>>(StringComparer.Ordinal);
+        void Add(string name, SyntaxNode body)
         {
-            VariableDeclaratorSyntax { Initializer: not null, Parent.Parent: FieldDeclarationSyntax field }
-                => field.Modifiers.Any(SyntaxKind.StaticKeyword) || field.Modifiers.Any(SyntaxKind.ConstKeyword),
-            PropertyDeclarationSyntax { Initializer: not null } property => property.Modifiers.Any(SyntaxKind.StaticKeyword),
-            ConstructorDeclarationSyntax ctor => ctor.Modifiers.Any(SyntaxKind.StaticKeyword),
-            _ => false,
-        });
-        // A lambda in an initializer runs when called, not while the type initializes.
-        return bodies.SelectMany(b => b.DescendantNodes(n => n is not AnonymousFunctionExpressionSyntax)
-                .OfType<InvocationExpressionSyntax>())
-            .Select(i => i.Expression switch
+            if (!bodies.TryGetValue(name, out var list)) bodies[name] = list = [];
+            list.Add(body);
+        }
+        var pending = new Stack<string>();
+        foreach (var node in roots.SelectMany(r => r.DescendantNodes()))
+        {
+            switch (node)
             {
-                MemberAccessExpressionSyntax member => member.Name.Identifier.ValueText,
-                SimpleNameSyntax name => name.Identifier.ValueText,
-                _ => null,
-            })
-            .OfType<string>();
+                case MethodDeclarationSyntax method:
+                    Add(method.Identifier.ValueText, method);
+                    break;
+                case PropertyDeclarationSyntax property:
+                    Add(property.Identifier.ValueText, property);
+                    if (property.Initializer is not null && property.Modifiers.Any(SyntaxKind.StaticKeyword))
+                        Push(property.Initializer);
+                    break;
+                case ConstructorDeclarationSyntax ctor when ctor.Modifiers.Any(SyntaxKind.StaticKeyword):
+                    Push(ctor);
+                    break;
+                case ConstructorDeclarationSyntax ctor:
+                    Add(ctor.Identifier.ValueText, ctor);
+                    break;
+                case VariableDeclaratorSyntax { Initializer: { } init, Parent.Parent: FieldDeclarationSyntax field }:
+                    if (field.Modifiers.Any(SyntaxKind.StaticKeyword) || field.Modifiers.Any(SyntaxKind.ConstKeyword))
+                        Push(init);
+                    else if (field.Parent is BaseTypeDeclarationSyntax type)
+                        Add(type.Identifier.ValueText, init);
+                    break;
+            }
+        }
+
+        var reached = new HashSet<string>(StringComparer.Ordinal);
+        while (pending.Count > 0)
+        {
+            var name = pending.Pop();
+            if (!reached.Add(name) || !bodies.TryGetValue(name, out var reachedBodies)) continue;
+            foreach (var body in reachedBodies)
+                foreach (var next in NamesIn(body)) pending.Push(next);
+        }
+        return reached;
+
+        void Push(SyntaxNode root)
+        {
+            foreach (var name in NamesIn(root)) pending.Push(name);
+        }
+    }
+
+    // The verification manifest stores row lambdas that only the runner calls;
+    // any other lambda may run while the type initializes.
+    private static IEnumerable<string> NamesIn(SyntaxNode body)
+    {
+        var deferred = body.Ancestors().OfType<ClassDeclarationSyntax>()
+            .Any(c => c.Identifier.ValueText == Trulic.Compiler.CodeGen.EmittedTypeNames.ManifestClass);
+        return body.DescendantNodesAndSelf(n => !deferred || n is not AnonymousFunctionExpressionSyntax)
+            .OfType<SimpleNameSyntax>()
+            .Select(n => n.Identifier.ValueText);
     }
 
     private static MethodDeclarationSyntax Dispatcher(MethodDeclarationSyntax original, IReadOnlyList<int> ids)
