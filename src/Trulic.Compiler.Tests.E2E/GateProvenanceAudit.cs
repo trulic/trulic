@@ -655,6 +655,11 @@ internal static class GateProvenanceAudit
                 + "test crosses its keys in both directions against the theories the grid "
                 + "part classes declare, found by reflection over the built assembly",
                 Owner.Resolving("Trulic.Compiler.Tests.E2E.GridPartition", "Parts")),
+            ["GridSampleTests"] = new(
+                Closed, "TheSampledGrids_AreExactlyThese",
+                "the sampled grids are a table the class keeps, and this test crosses it against "
+                + "every GridSample.Axes the built assembly declares, found by reflection",
+                Owner.Resolving("Trulic.Compiler.Tests.E2E.GridSample", "Cover")),
             ["IntegerRangeE2ETests"] = new(
                 NoClaim, "",
                 "selected representable integer boundaries and a large Decimal comparison "
