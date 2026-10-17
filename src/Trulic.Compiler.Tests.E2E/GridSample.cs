@@ -22,12 +22,19 @@ internal static class GridSample
     public const string SampledMode = "sampled";
 
     /// <summary>Whether this run samples.</summary>
-    public static bool Sampled =>
-        string.Equals(Environment.GetEnvironmentVariable(Variable), SampledMode, StringComparison.Ordinal);
+    public static bool Sampled => SamplesIn(Environment.GetEnvironmentVariable(Variable));
+
+    /// <summary>Whether <paramref name="mode"/>, the value of <see cref="Variable"/>, samples:
+    /// only <see cref="SampledMode"/> does.</summary>
+    public static bool SamplesIn(string? mode) => string.Equals(mode, SampledMode, StringComparison.Ordinal);
 
     /// <summary>The rows this run takes: every row, or the sample when <see cref="Sampled"/>.</summary>
     public static IEnumerable<object[]> Of(IEnumerable<object[]> rows, Axes axes) =>
-        Sampled ? Cover(rows.ToList(), axes) : rows;
+        Of(rows, axes, Environment.GetEnvironmentVariable(Variable));
+
+    /// <summary>The rows a run in <paramref name="mode"/> takes.</summary>
+    internal static IEnumerable<object[]> Of(IEnumerable<object[]> rows, Axes axes, string? mode) =>
+        SamplesIn(mode) ? Cover(rows.ToList(), axes) : rows;
 
     /// <summary>
     /// A greedy covering of <paramref name="rows"/>: the fewest rows it finds such that every
@@ -43,15 +50,17 @@ internal static class GridSample
             queue.Enqueue(index, (-pairsOf[index].Count, index));
 
         // Lazy greedy: a row's gain only falls as rows are chosen, so a stale gain is an
-        // upper bound, and a row whose fresh gain still beats the next bound is the best.
+        // upper bound. A row whose fresh priority (gain, then index) still comes before the
+        // next row's bound is the best; otherwise it goes back with its fresh priority.
         var chosen = new List<int>();
-        while (uncovered.Count > 0 && queue.TryDequeue(out var index, out var bound))
+        while (uncovered.Count > 0 && queue.TryDequeue(out var index, out _))
         {
             var gain = pairsOf[index].Count(uncovered.Contains);
             if (gain == 0) continue;
-            if (gain < -bound.Gain && queue.TryPeek(out _, out var next) && gain < -next.Gain)
+            var fresh = (-gain, index);
+            if (queue.TryPeek(out _, out var next) && fresh.CompareTo(next) > 0)
             {
-                queue.Enqueue(index, (-gain, index));
+                queue.Enqueue(index, fresh);
                 continue;
             }
             chosen.Add(index);
