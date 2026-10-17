@@ -1250,6 +1250,22 @@ describe("P15 — the recovery exit every declaration body takes", () => {
     }
   });
 
+  it("scopes an example's written type and keeps its body open", () => {
+    const all = tokens(
+      [
+        "shape Box<T> {",
+        "  Payload: T",
+        "  example One: Box<Integer> {",
+        "    Payload: 1",
+        "  }",
+        "}",
+      ].join("\n"),
+    );
+    expect(scopeOf(all, "One")).toBe("entity.name.struct.trulic");
+    expect(scopeOf(all, "Integer")).toBe("support.type.primitive.trulic");
+    expect(allScopesOn(all, "Payload")).toContain("meta.example.trulic");
+  });
+
   it("keeps a projection body open over its member blocks", () => {
     const all = tokens(
       [

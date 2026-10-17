@@ -597,6 +597,8 @@ public class ExpressionKindTypingConvergenceTests
                 + "VariantDomains' EFFECTIVE variants",
             ["FunctionDecl.ReturnType"] = "seeded: a call result carries the callee's own return-type "
                 + "occurrence, so it resolves where the callee was written (round 13)",
+            ["ExampleBlock.Type"] = "seeded: an example's written instantiation is an occurrence of "
+                + "its declaring module, seeded beside the aggregate's own name (#700)",
             ["TypeRef.TypeArgs"] = "seeded: a type argument is written in the same module as the type "
                 + "carrying it, so an element read hands back an occurrence with provenance (round 16)",
 

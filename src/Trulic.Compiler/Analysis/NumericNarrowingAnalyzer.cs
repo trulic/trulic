@@ -191,11 +191,11 @@ public static class NumericNarrowingAnalyzer
                     break;
 
                 case ShapeDecl s:
-                    WalkStructureMembers(s.Fields, s.Examples, s.Transitions, ctx);
+                    WalkStructureMembers(s.Name, s.Fields, s.Examples, s.Transitions, ctx);
                     break;
 
                 case EntityDecl e:
-                    WalkStructureMembers(e.Fields, e.Examples, e.Transitions, ctx);
+                    WalkStructureMembers(e.Name, e.Fields, e.Examples, e.Transitions, ctx);
                     break;
             }
         }
@@ -962,6 +962,7 @@ public static class NumericNarrowingAnalyzer
     // -------------------------------------------------------------------------
 
     private static void WalkStructureMembers(
+        string name,
         IReadOnlyList<FieldDecl> fields,
         IReadOnlyList<ExampleBlock> examples,
         TransitionsBlock? transitions,
@@ -979,9 +980,16 @@ public static class NumericNarrowingAnalyzer
             WalkValueSites(def, ctx);
         }
 
+        // A spelled example is the construction it names, so its fields take
+        // the substituted types the construction's do.
         foreach (var example in examples)
+        {
+            var exampleFields = example.Type is { } spelled && spelled.Name == name
+                ? ctx.Analysis?.ConstructFields(spelled) ?? fields
+                : fields;
             foreach (var assignment in example.Assignments)
-                CheckFieldAssignment(assignment, fields, ctx);
+                CheckFieldAssignment(assignment, exampleFields, ctx);
+        }
 
         if (transitions is not null)
         {
@@ -1764,6 +1772,8 @@ public static class NumericNarrowingAnalyzer
         }
         if (ReportIfTraitNotDeclared(value, requiredType, ctx, source))
             return;
+        if (ReportIfTypeArgumentsDiffer(value, requiredType, ctx, source))
+            return;
 
         // The DECLARED names, never their resolved bases. Unfolding an alias
         // here reads `ModuleAnalysis.ResolveBaseTypeName`, which answers in the
@@ -1881,6 +1891,35 @@ public static class NumericNarrowingAnalyzer
             $"A value of type `{valueType.Type.Format()}` cannot fill the `{requiredType.Format()}` slot required {where}: "
             + $"`{declaration.Name}` does not declare `{trait.Name}`, and matching members do not make it conform. "
             + remedy,
+            DiagnosticSeverity.Error,
+            value.Location));
+        return true;
+    }
+
+    /// <summary>
+    /// A value of one instantiation of a generic shape or entity at a slot of
+    /// another (#700, <c>TRULIC2146</c>): the host type is invariant in its
+    /// arguments, so <c>Box&lt;Integer&gt;</c> reached a <c>Box&lt;String&gt;</c>
+    /// slot as CS1503. True when the value was refused.
+    /// </summary>
+    private static bool ReportIfTypeArgumentsDiffer(
+        AstNode value, TypeRef requiredType, Context ctx, string? source)
+    {
+        var analysis = ctx.Analysis!;
+        if (analysis.BindType(requiredType) is not { } slotType
+            || Binding.ExpressionTypes.ResolveBoundType(
+                Unwrap(value), ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value),
+                analysis, ctx.BindersAt(value)) is not { } valueType
+            || !GenericTypeArgumentSpellingAnalyzer.InstantiationsDisagree(valueType, slotType, analysis))
+        {
+            return false;
+        }
+        var where = source is null ? "here" : $"here by {source}";
+        ctx.Diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.GenericTypeArgumentMismatch,
+            $"A value of type `{valueType.Type.Format()}` cannot fill the `{requiredType.Format()}` slot required {where}: "
+            + "its type arguments differ, and a generic type converts to no other instantiation of itself. "
+            + $"Build the value as a `{requiredType.Format()}`, or declare the slot as `{valueType.Type.Format()}`.",
             DiagnosticSeverity.Error,
             value.Location));
         return true;
