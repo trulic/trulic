@@ -52,6 +52,13 @@ internal sealed record MutationRunOptions
     /// assesses every declaration.
     /// </summary>
     public string? TargetFqn { get; init; }
+
+    /// <summary>
+    /// The root of the variant outcome cache (ADR-0037): entries live under
+    /// <c>&lt;root&gt;/.trulic/mutation-cache/</c>. Null (the default) reads
+    /// and writes no cache.
+    /// </summary>
+    public string? CacheRoot { get; init; }
 }
 
 /// <summary>

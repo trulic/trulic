@@ -358,15 +358,38 @@ internal static class GateProvenanceAudit
     private static IReadOnlyList<Type>? _testClasses;
 
     /// <summary>
+    /// The row keys of <see cref="TestClasses"/>, once each. Grid parts share
+    /// their declaring class's key, so this list can be shorter than the classes.
+    /// </summary>
+    public static IReadOnlyList<string> TestClassKeys() =>
+        TestClasses().Select(KeyOf).Distinct(StringComparer.Ordinal).ToList();
+
+    /// <summary>
     /// A class's row key: its full name with this project's root namespace
     /// removed, so a class in a sub-namespace keeps it.
     /// </summary>
     /// <remarks>
     /// A class outside the root namespace throws rather than being keyed by a
-    /// name that reads like a class in it.
+    /// name that reads like a class in it. A <see cref="GridPartAttribute"/>
+    /// class runs one partition of a theory its declaring class owns, so it is
+    /// keyed by that class and judged by that class's row. A part with no
+    /// declaring test class throws, because no row would judge its rows.
     /// </remarks>
     public static string KeyOf(Type type)
     {
+        if (type.IsDefined(typeof(GridPartAttribute), inherit: false))
+        {
+            const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic
+                | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+
+            return type.DeclaringType is { } owner && owner.GetMethods(Declared)
+                    .Any(method => method.GetCustomAttributes(typeof(FactAttribute), inherit: true).Length > 0)
+                ? KeyOf(owner)
+                : throw new InvalidOperationException(
+                    type.FullName + " is a grid part, and no test class declares it. Its rows "
+                    + "would run with no row in this audit judging them.");
+        }
+
         const string Root = "Trulic.Compiler.Tests.E2E.";
         var name = type.FullName ?? type.Name;
 
@@ -626,6 +649,12 @@ internal static class GateProvenanceAudit
                 + "byte string carries and the refusals derived from the remainder, and the "
                 + "closure test asserts the three sets sum to the vocabulary",
                 Owner.Resolving("Trulic.Compiler.Analysis.IntrinsicMemberCalls", "All")),
+            ["GridPartitionTests"] = new(
+                Closed, "TheSplitTheories_AreExactlyThese",
+                "the split theories and their providers are a table the class keeps, and this "
+                + "test crosses its keys in both directions against the theories the grid "
+                + "part classes declare, found by reflection over the built assembly",
+                Owner.Resolving("Trulic.Compiler.Tests.E2E.GridPartition", "Parts")),
             ["IntegerRangeE2ETests"] = new(
                 NoClaim, "",
                 "selected representable integer boundaries and a large Decimal comparison "
@@ -874,7 +903,7 @@ internal static class GateProvenanceAudit
                 + "over. This test crosses it against the test classes the built assembly "
                 + "declares, and that reading is itself crossed against xunit's own discovery",
                 Owner.Crossing(
-                    "Trulic.Compiler.Tests.E2E.GateProvenanceAudit", "TestClasses",
+                    "Trulic.Compiler.Tests.E2E.GateProvenanceAudit", "TestClassKeys",
                     typeof(GateProvenanceAudit), "Rows")),
             ["GenericParameterFieldCollisionE2ETests"] = new(
                 StatedUnowned, "Axes_BoundTheCoveredSourceExpressibleSubcube",
