@@ -4040,11 +4040,10 @@ public static partial class ExpressionEmitter
         {
             var body = callback.Body is ExprStatement { Expression: var inner } ? inner : callback.Body;
             var landed = EmitCoerced(body, element, typeUntypedNone: true);
-            // A lambda gives its results no target type, so results of two
-            // shapes of one trait join only under a cast to the trait.
-            if (_typeAnalysis is { } analysis
-                && Analysis.TraitConformance.TraitOf(element, analysis) is not null
-                && Analysis.Binding.ResultFlow.Branches(body))
+            // A lambda gives its results no target type, so the results of a
+            // branching body join only under a cast to the element: two
+            // shapes of one trait, or `Int32` results at an `Integer` element.
+            if (Analysis.Binding.ResultFlow.Branches(body))
             {
                 landed = $"({CommonEmitter.ResolveBoundType(element, BoundTypeNamespace)})({landed})";
             }

@@ -2001,7 +2001,10 @@ public static class NumericNarrowingAnalyzer
     /// emitter lowers, not the standalone seed's type: <c>[bill]</c> at a
     /// <c>List&lt;Totalled&gt;</c> return gives <c>acc</c> that type, not
     /// <c>List&lt;Bill&gt;</c>. The binder retypes each nested callback from
-    /// that entry scope (<see cref="BoundSites.CollectUnder"/>).
+    /// that entry scope (<see cref="BoundSites.CollectUnder"/>). The
+    /// <c>let</c> equations stay the root walk's, which this entry scope does
+    /// not carry: a <c>let n = 1</c> above the fold still reads as its
+    /// initializer inside the step.
     /// </summary>
     private static void RetypeFoldCallback(CallExpr fold, Context ctx)
     {
@@ -2021,7 +2024,6 @@ public static class NumericNarrowingAnalyzer
             ctx.Types[site.Node] = site.Types;
             ctx.BoundTypes[site.Node] = site.BoundTypes;
             ctx.Binders[site.Node] = site.Binders;
-            ctx.LetValues[site.Node] = site.Lets;
         }
     }
 

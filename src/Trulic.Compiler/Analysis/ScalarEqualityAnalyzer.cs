@@ -205,8 +205,10 @@ public static class ScalarEqualityAnalyzer
     /// judges a value at a slot. An operand that types as nothing as a whole
     /// (<c>a == (if (flag) { a } else { b })</c>, <c>o == Some(if …)</c>) is
     /// each of its results, read in its own scope
-    /// (<see cref="ResultSites"/>), against the operand that types. A trait
-    /// operand is <see cref="TraitEqualityAnalyzer"/>'s.
+    /// (<see cref="ResultSites"/>), against the operand that types, and when
+    /// neither types, each result of the right against the results of the
+    /// left (<c>(if (p) { a } else { b }) == (if (q) { b } else { a })</c>).
+    /// A trait operand is <see cref="TraitEqualityAnalyzer"/>'s.
     /// </summary>
     private static void CheckDeclaredPair(
         BinaryExpr node,
@@ -225,7 +227,21 @@ public static class ScalarEqualityAnalyzer
             return;
         }
         if ((left ?? right) is not { } typed)
+        {
+            // Neither operand types as a whole: each result of the right is
+            // judged against the results of the left at its depth, both read
+            // in their own scopes.
+            var lefts = ResultSites.Of(node.Left, scope, site.Types, site.BoundTypes, analysis);
+            foreach (var result in ResultSites.Of(node.Right, scope, site.Types, site.BoundTypes, analysis))
+            {
+                if (lefts.FirstOrDefault(l => l.Containers == result.Containers
+                        && DeclaredTypeFit.Judge(l.Type, result.Type, analysis) is { ValueIsATrait: false }) is { } other)
+                {
+                    ReportIfDeclarationsDiffer(other.Type, result.Type, node.Operator, result.Node.Location, analysis, diagnostics);
+                }
+            }
             return;
+        }
         var operand = left is null ? node.Left : node.Right;
         foreach (var result in ResultSites.At(operand, typed, scope, site.Types, site.BoundTypes, analysis))
         {

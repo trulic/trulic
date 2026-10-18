@@ -62,6 +62,72 @@ internal static class ResultSites
         return results;
     }
 
+    /// <summary>A result of a value no slot types, its type in its own
+    /// scope, and the containers it sits in, outermost first
+    /// (<c>Option/List/</c>), so two results compare at one depth.</summary>
+    internal sealed record OwnResult(AstNode Node, BoundType Type, string Containers);
+
+    /// <summary>
+    /// The results of <paramref name="value"/> as <see cref="At"/> gives them,
+    /// without a slot: through each branch, and through a <c>Some</c>, a list
+    /// builder or a <c>map</c> callback by their syntax, wherever a branch
+    /// lies below. Only the results that type are given. For two operands of
+    /// <c>==</c> that both branch, where neither types as a whole.
+    /// </summary>
+    public static IReadOnlyList<OwnResult> Of(
+        AstNode value,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis)
+    {
+        var paths = new Dictionary<AstNode, string>(ByReference.Instance);
+        GatherOwn(value, "", paths);
+        if (paths.Count == 0) return [];
+        var results = new List<OwnResult>();
+        foreach (var site in BoundSites.CollectUnder(value, scope, types, boundTypes, analysis, paths.ContainsKey))
+        {
+            if (ExpressionTypes.ResolveBoundType(
+                    site.Node is ExprStatement { Expression: var inner } ? inner : site.Node,
+                    site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is { } type)
+            {
+                results.Add(new OwnResult(site.Node, type, paths[site.Node]));
+            }
+        }
+        return results;
+    }
+
+    private static void GatherOwn(AstNode value, string containers, Dictionary<AstNode, string> into)
+    {
+        if (ResultFlow.Branches(value))
+        {
+            foreach (var leaf in ResultFlow.Leaves(value))
+                GatherOwn(leaf, containers, into);
+            return;
+        }
+        var node = value is ExprStatement { Expression: var expression } ? expression : value;
+        if (BranchesBelow(node))
+        {
+            if (node is SomeExpr some)
+            {
+                GatherOwn(some.Value, containers + "Option/", into);
+                return;
+            }
+            if (node is ListExpr literal)
+            {
+                foreach (var element in literal.Elements)
+                    GatherOwn(element, containers + "List/", into);
+                return;
+            }
+            if (ElementCallbackBody(node) is { } body)
+            {
+                GatherOwn(body, containers + "List/", into);
+                return;
+            }
+        }
+        into[node] = containers;
+    }
+
     private static void Gather(AstNode value, BoundType slot, ModuleAnalysis analysis, Dictionary<AstNode, BoundType> into)
     {
         if (ResultFlow.Branches(value))

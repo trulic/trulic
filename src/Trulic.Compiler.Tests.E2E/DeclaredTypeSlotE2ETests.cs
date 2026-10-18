@@ -914,4 +914,78 @@ public class DeclaredTypeSlotE2ETests
               return totals.fold(0, acc => t => acc + t.Total);
             }
             """);
+
+
+    // ------------------------------------------- Copilot round 4 (#1214)
+
+    /// <summary>Retyping a targeted fold's step keeps the <c>let</c>
+    /// equations above it, so a constant <c>let</c> still reads as its
+    /// initializer inside the step.</summary>
+    [Fact]
+    public void ALetConstantInATargetedFoldsStep_Runs() =>
+        AssertRowsPass("""
+            module App
+            pure Id(v: Int32): Int32
+              verify "i" { (1) == 1 }
+            {
+              return v;
+            }
+            pure F(xs: List<Integer>): List<Int32>
+              verify "f" { ([7]) == [1] }
+              verify "e" { ([]) == [] }
+            {
+              let n = 1;
+              return xs.fold([], acc => x => [Id(n)]);
+            }
+            """);
+
+    /// <summary>A branching <c>map</c> callback lands at its element under
+    /// a cast, so results of a narrower width, an alias, a <c>Decimal</c>
+    /// or an <c>Option</c> fill a list of the element.</summary>
+    [Theory]
+    [InlineData("type Unused: Integer", "xs: List<Integer>, a: Int32, b: Int32", "List<Integer>",
+        "([1, 0], 2, 3) == [2, 3]", "xs.map(x => if (x > 0) { a } else { b })")]
+    [InlineData("type Unused: Integer", "xs: List<Integer>, a: Int32, b: Int32", "List<Integer>",
+        "([1, 0], 2, 3) == [3, 2]", "xs.map(x => match x {\n    0 => a\n    _ => b\n  })")]
+    [InlineData("type Unused: Integer", "xs: List<Integer>", "List<Decimal>",
+        "([2, 0]) == [2.0, 0.0]", "xs.map(x => if (x > 0) { x } else { 0 })")]
+    [InlineData("type Unused: Integer", "xs: List<Integer>", "List<Option<Integer>>",
+        "([2, 0]) == [Some(2), None]", "xs.map(x => if (x > 0) { Some(x) } else { None })")]
+    [InlineData("type Count: Integer", "xs: List<Integer>, a: Count, b: Count", "List<Count>",
+        "([1, 0], Count(1), Count(2)) == [Count(1), Count(2)]", "xs.map(x => if (x > 0) { a } else { b })")]
+    public void ABranchingMapCallbackAtItsElement_Runs(
+        string declarations, string parameters, string returns, string row, string value) =>
+        AssertRowsPass($"module App\n{declarations}\npure F({parameters}): {returns}\n"
+            + $"  verify \"v\" {{ {row} }}\n{{\n  return {value};\n}}\n");
+
+    private const string BothBranch =
+        "module App\nshape A {\n  Total: Integer\n  example Ex { Total: 5 }\n}\n"
+        + "shape B {\n  Total: Integer\n  example Ex { Total: 6 }\n}\ntype BA: B\n"
+        + "pure F(p: Boolean, q: Boolean, a: A, b: B, ba: BA): Boolean\n"
+        + "  verify \"v\" { (true, false, A.Ex, B.Ex, BA(B.Ex)) == false }\n"
+        + "  verify \"w\" { (false, true, A.Ex, B.Ex, BA(B.Ex)) == false }\n"
+        + "{\n  return ";
+
+    /// <summary>When neither operand of <c>==</c> or <c>!=</c> types as a
+    /// whole, each result of the right is judged against the left's.</summary>
+    [Theory]
+    [InlineData("(if (p) { b } else { ba }) == (if (q) { b } else { a })", "`B == A`", 61)]
+    [InlineData("(if (p) { b } else { ba }) != (if (q) { b } else { a })", "`B != A`", 61)]
+    public void ABranchOfAnEqualityWhereBothOperandsBranch_IsRefused(string comparison, string pair, int column) =>
+        AssertRefused($"{BothBranch}{comparison};\n}}\n", DiagnosticCodes.DeclaredTypeMismatch,
+            pair + " is not an equality this language defines: `B` and `A` are different declarations, "
+            + "and a declared type converts to no other. Compare two values of one type.",
+            (15, column));
+
+    /// <summary>Each result of the right that fits no result of the left is
+    /// refused where it stands.</summary>
+    [Fact]
+    public void EachMismatchedResultOfTwoBranchingOperands_IsRefused()
+    {
+        var diagnostics = SemanticAnalyzer.Analyze(
+            [TrulicParser.Parse($"{BothBranch}(if (p) {{ a }} else {{ b }}) == (if (q) {{ b }} else {{ a }});\n}}\n")]).Diagnostics;
+        var refusals = diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        Assert.All(refusals, d => Assert.Equal(DiagnosticCodes.DeclaredTypeMismatch, d.Code));
+        Assert.Equal([(15, 49), (15, 60)], refusals.Select(d => (d.Location.Line, d.Location.Column)).Order());
+    }
 }
