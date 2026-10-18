@@ -31,6 +31,53 @@ internal static class ExpressionTypes
             ? joined
             : null;
 
+    /// <summary>
+    /// The one type every result of a branch that no slot types lands at
+    /// (#1216), judged over the whole set: their shared type; else the
+    /// declaration they reach through aliases (<see cref="BranchJoin"/>);
+    /// else a result's trait that every other result is a value of, so
+    /// <c>bill</c>, <c>card</c> and a <c>t: Totalled</c> join at
+    /// <c>Totalled</c> wherever they stand among the results. The binder,
+    /// the emitter (ExpressionEmitter.UntargetedJoinOf) and the slot owner
+    /// read this one answer. Null when there is none.
+    /// </summary>
+    internal static BoundType? CommonType(IReadOnlyList<BoundType> results, ModuleAnalysis analysis)
+    {
+        if (results.Count == 0)
+            return null;
+        if (results.All(result => ModuleAnalysis.SameType(result, results[0])))
+            return results[0];
+        if (DeclarationJoin(results[0], analysis) is { } joined
+            && results.All(result => DeclarationJoin(result, analysis) is { } other && ModuleAnalysis.SameType(other, joined)))
+        {
+            return joined;
+        }
+        return results.FirstOrDefault(candidate =>
+            TraitConformance.TraitOf(candidate, analysis) is not null
+            && results.All(result => analysis.ValueFitsSlot(result, candidate)));
+    }
+
+    private static bool IfResultTypes(
+        AstNode node,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders,
+        List<BoundType> into)
+    {
+        var value = node is ExprStatement { Expression: var inner } ? inner : node;
+        if (value is IfExpr conditional)
+        {
+            return IfResultTypes(conditional.ThenBranch, scope, types, boundTypes, analysis, binders, into)
+                && IfResultTypes(conditional.ElseBranch, scope, types, boundTypes, analysis, binders, into);
+        }
+        if (ResolveBoundType(value, scope, types, boundTypes, analysis, binders) is not { } type)
+            return false;
+        into.Add(type);
+        return true;
+    }
+
     /// <summary>A type with every alias read through, inside each
     /// <c>Option</c> and <c>List</c> layer, when what it holds there is a
     /// declaration; null where it is a built-in, or where an alias does not
@@ -39,6 +86,11 @@ internal static class ExpressionTypes
         Unaliased(type, analysis, 0) is { } unaliased && Innermost(unaliased).Identity is BoundTypeIdentity.Declared
             ? unaliased
             : null;
+
+    /// <summary>Whether a type is a <c>List</c> or an <c>Option</c> through
+    /// its aliases.</summary>
+    internal static bool IsListOrOption(BoundType type, ModuleAnalysis analysis) =>
+        analysis.ResolveBaseType(type)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Option" } };
 
     private static BoundType Innermost(BoundType type) =>
         type is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" or "List" }, TypeArguments: [var argument] }
@@ -133,35 +185,27 @@ internal static class ExpressionTypes
             var branchSites = BoundSites.BranchResults(node, scope, types, analysis);
             var expected = node is MatchExpr match ? match.Arms.Count : ((TableExpr)node).Rows.Count;
             if (branchSites.Count != expected) return null;
-            BoundType? common = null;
+            var candidates = new List<BoundType>(branchSites.Count);
             foreach (var site in branchSites)
             {
-                var candidate = ResolveBoundType(
-                    site.Node, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
-                if (candidate is null) return null;
-                if (common is null)
-                    common = candidate;
-                else if (!ModuleAnalysis.SameType(common, candidate))
+                if (ResolveBoundType(
+                        site.Node, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is not { } candidate)
                 {
-                    if (BranchJoin(common, candidate, analysis) is not { } joined)
-                        return null;
-                    common = joined;
+                    return null;
                 }
+                candidates.Add(candidate);
             }
-            return common is null ? null : analysis.Relocate(common, node.Location);
+            return CommonType(candidates, analysis) is { } common ? analysis.Relocate(common, node.Location) : null;
         }
 
         if (node is IfExpr conditional)
         {
-            var thenType = ResolveBoundType(
-                conditional.ThenBranch, scope, types, boundTypes, analysis, binders);
-            var elseType = ResolveBoundType(
-                conditional.ElseBranch, scope, types, boundTypes, analysis, binders);
-            if (thenType is null || elseType is null)
-                return null;
-            if (ModuleAnalysis.SameType(thenType, elseType))
-                return analysis.Relocate(thenType, conditional.Location);
-            return BranchJoin(thenType, elseType, analysis) is { } join
+            // A nested `if` is read through to its results, so the whole set
+            // is joined (#1216): `t` beside an inner `card` / `bill` joins at
+            // the trait, though the inner pair alone has no common type.
+            var results = new List<BoundType>();
+            return IfResultTypes(conditional, scope, types, boundTypes, analysis, binders, results)
+                   && CommonType(results, analysis) is { } join
                 ? analysis.Relocate(join, conditional.Location)
                 : null;
         }

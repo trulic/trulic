@@ -384,6 +384,13 @@ public static class NumericNarrowingAnalyzer
         public HashSet<AstNode> DisagreeingBranches
         { get; } = new(ByReference.Instance);
 
+        /// <summary>Every value <see cref="CheckValue"/> judged at a slot,
+        /// unwrapped, so a value a slot types is not read as one nothing
+        /// types: the receiver of an <c>add</c> a declared list targets
+        /// (#1216).</summary>
+        public HashSet<AstNode> SlottedValues
+        { get; } = new(ByReference.Instance);
+
         /// <summary>
         /// The binder's <c>let</c> defining equations at each node — name to
         /// the initializer that defines it — read from the same
@@ -617,6 +624,7 @@ public static class NumericNarrowingAnalyzer
     /// </summary>
     private static void CheckValue(AstNode value, TypeRef requiredType, Context ctx, string? source = null)
     {
+        ctx.SlottedValues.Add(Unwrap(value));
         // A value that branches is each of its results: a row's result is the
         // table's value as an arm's body is a match's (#888), and the
         // decision-table spelling of a program the match spelling refuses is
@@ -1388,7 +1396,8 @@ public static class NumericNarrowingAnalyzer
             BinaryExpr { Operator: "==" or "!=" } equality
                 when TypesAsNothing(equality.Left, ctx) && TypesAsNothing(equality.Right, ctx) =>
                 [equality.Left, equality.Right],
-            MemberAccessExpr { Object: var receiver, MemberName: var member } when IntrinsicMemberCalls.IsReserved(member) => [receiver],
+            MemberAccessExpr { Object: var receiver, MemberName: var member }
+                when IntrinsicMemberCalls.IsReserved(member) && !ctx.SlottedValues.Contains(Unwrap(receiver)) => [receiver],
             _ => [],
         };
         foreach (var root in roots)
@@ -1411,26 +1420,30 @@ public static class NumericNarrowingAnalyzer
             analysis, ctx.BindersAt(operand)) is null;
 
     /// <summary>Whether every result of a branching initializer is an
-    /// empty list literal or types as a list, in its own scope, and one
-    /// types: the emitter joins the empty ones at that list.</summary>
+    /// empty list literal or types as a list, in its own scope, and the
+    /// typed ones have a common list type
+    /// (<see cref="Binding.ExpressionTypes.CommonType"/>): the emitter joins
+    /// the empty ones at that list. A <c>List&lt;Integer&gt;</c> beside a
+    /// <c>List&lt;String&gt;</c> has none, so the empty list stays
+    /// refused.</summary>
     private static bool ASiblingTypesAsAList(AstNode initializer, Context ctx)
     {
         if (ctx.Analysis is not { } analysis)
             return false;
-        var typed = false;
+        var typed = new List<BoundType>();
         foreach (var leaf in ResultFlow.Leaves(initializer))
         {
             if (Unwrap(leaf) is ListExpr { Elements.Count: 0 })
                 continue;
             if (Binding.ExpressionTypes.ResolveBoundType(
-                    Unwrap(leaf), ctx.ScopeAt(leaf), ctx.TypesAt(leaf), ctx.BoundTypesAt(leaf), analysis, ctx.BindersAt(leaf)) is not { } type
-                || analysis.ResolveBaseType(type)?.Base is not { Identity: BoundTypeIdentity.BuiltIn { Name: "List" } })
+                    Unwrap(leaf), ctx.ScopeAt(leaf), ctx.TypesAt(leaf), ctx.BoundTypesAt(leaf), analysis, ctx.BindersAt(leaf)) is not { } type)
             {
                 return false;
             }
-            typed = true;
+            typed.Add(type);
         }
-        return typed;
+        return Binding.ExpressionTypes.CommonType(typed, analysis) is { } common
+            && analysis.ResolveBaseType(common)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" } };
     }
 
     private static void ReportUntargetedListConflict(ListExpr list, Context ctx)

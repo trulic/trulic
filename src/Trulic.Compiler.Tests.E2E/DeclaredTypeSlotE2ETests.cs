@@ -1146,4 +1146,141 @@ public class DeclaredTypeSlotE2ETests
     [Fact]
     public void ABranchingItemOfTwoShapesAddedToATraitList_Runs() =>
         AssertRowsPass($"{NoSlot}  return [t].add(if (p) {{ bill }} else {{ card }}).length() - 2;\n}}\n");
+
+    // ------------------------------------------- Copilot round 6 (#1214)
+
+    private static readonly string Stored = NoSlot
+        .Replace("xs: List<Integer>): Integer", "xs: List<Integer>, xba: List<BA>, xb: List<B>, oba: Option<BA>, ints: List<Integer>, texts: List<String>): Integer", StringComparison.Ordinal)
+        .Replace("None, [1]) == 0 }", "None, [1], [BA(B.Ex)], [B.Ex], Some(BA(B.Ex)), [1], [\"s\"]) == 0 }", StringComparison.Ordinal);
+
+    /// <summary>Results that clash in pairs still share a type when one of
+    /// them is a trait every other result declares, judged over the whole
+    /// set: a nested <c>if</c> in either order, a three-arm <c>match</c>, a
+    /// <c>table</c>, a list literal and a member read of the join, which the
+    /// binder types and the emitter lands at the trait.</summary>
+    [Theory]
+    [InlineData("let v = if (p) { bill } else { if (q) { card } else { t } };\n  return v.Total * 0;")]
+    [InlineData("let v = if (p) { t } else { if (q) { card } else { bill } };\n  return v.Total * 0;")]
+    [InlineData("let v = match n {\n    0 => bill\n    1 => card\n    _ => t\n  };\n  return v.Total * 0;")]
+    [InlineData("let v = table (p) {\n    (true) => card\n    (false) => t\n  };\n  return v.Total * 0;")]
+    [InlineData("return [if (p) { bill } else { if (q) { card } else { t } }].length() - 1;")]
+    [InlineData("return (match n {\n    0 => bill\n    1 => card\n    _ => t\n  }).Total * 0;")]
+    public void ResultsThatJoinAtATraitOneOfThemIs_Run(string body) =>
+        AssertRowsPass($"{NoSlot}  {body}\n}}\n");
+
+    /// <summary>Two shapes of a trait with no result of the trait, and a
+    /// list of a shape beside a list of its trait, have no common type: the
+    /// host converts no container to one of another element.</summary>
+    [Theory]
+    [InlineData("let v = match n {\n    0 => bill\n    1 => card\n    _ => card\n  };", "`match`", "Bill", "Card", 35, 10)]
+    [InlineData("let v = if (p) { [bill] } else { [t] };", "`if`", "List<Bill>", "List<Totalled>", 33, 36)]
+    public void ResultsWithNoTraitResult_AreRefused(string body, string kind, string first, string other, int line, int column) =>
+        AssertRefused($"{NoSlot}  {body}\n  return 0;\n}}\n", DiagnosticCodes.DeclaredTypeMismatch,
+            BranchMessage(kind, first, other, generic: false), (line, column));
+
+    /// <summary>A constant result of a branching intrinsic argument fits
+    /// only a slot it spells, so a <c>Boolean</c> or a number at a shape
+    /// element, a <c>Boolean</c> or a <c>String</c> at an <c>Integer</c>
+    /// element and a <c>Some(true)</c> at an <c>Option&lt;B&gt;</c> are
+    /// refused where they stand; an integer literal at an <c>Int32</c>
+    /// element still fits.</summary>
+    [Theory]
+    [InlineData("[b].add(if (p) { b } else { true })", "an element of type `B`", "true", "Boolean", "", 39)]
+    [InlineData("[b].add(if (p) { b } else { 1 })", "an element of type `B`", "1", "Integer", "", 39)]
+    [InlineData("ints.add(if (p) { n } else { true })", "an element of type `Integer`", "true", "Boolean", "", 40)]
+    [InlineData("ints.add(if (p) { n } else { \"s\" })", "an element of type `Integer`", "\"s\"", "String", "", 40)]
+    [InlineData("[ob].add(if (p) { ob } else { Some(true) })", "an element of type `Option<B>`", "true", "Boolean", " (a `B` inside its `Some`)", 46)]
+    public void AConstantResultOfABranchingArgumentThatDoesNotSpellItsSlot_IsRefused(
+        string call, string requirement, string written, string type, string inside, int column) =>
+        AssertRefused($"{Stored}  let v = {call};\n  return 0;\n}}\n", DiagnosticCodes.IntrinsicArgumentType,
+            $"`add` on a value of type `List` takes {requirement}{inside}, and the result `{written}` of its argument has type `{type}`.",
+            (33, column));
+
+    [Fact]
+    public void AnIntegerLiteralResultAtAnInt32Element_Runs() =>
+        AssertRowsPass($"{NoSlot}  let v = [i32].add(if (p) {{ 1 }} else {{ i32 }});\n  return v.length() - 2;\n}}\n");
+
+    private const string TraitList = """
+        module App
+        trait Totalled {
+          Total: Integer
+        }
+        shape Bill : Totalled {
+          Total: Integer
+          example Ex { Total: 3 }
+        }
+        shape Card : Totalled {
+          Total: Integer
+          example Ex { Total: 4 }
+        }
+        pure H(ts: List<Totalled>): Integer
+          verify "h" { ([Bill.Ex]) == 1 }
+        {
+          return ts.length();
+        }
+        """;
+
+    /// <summary>A receiver a slot types is not one nothing types: a list of
+    /// two shapes, a branching receiver and a chain of builders that a
+    /// <c>List&lt;Totalled&gt;</c> return, argument or annotated
+    /// <c>let</c> reaches take the trait.</summary>
+    [Theory]
+    [InlineData("return H([if (p) { bill } else { card }].add(t));")]
+    [InlineData("return H((if (p) { [bill] } else { [card] }).add(t));")]
+    [InlineData("return H([if (p) { bill } else { card }].add(t).add(bill)) - 1;")]
+    [InlineData("let v: List<Totalled> = [if (p) { bill } else { card }].add(t);\n  return v.length();")]
+    public void AReceiverASlotTypes_Runs(string body) =>
+        AssertRowsPass($"{TraitList}\npure F(p: Boolean, bill: Bill, card: Card, t: Totalled): Integer\n"
+            + "  verify \"v\" { (true, Bill.Ex, Card.Ex, Bill.Ex) == 2 }\n  verify \"w\" { (false, Bill.Ex, Card.Ex, Bill.Ex) == 2 }\n"
+            + $"{{\n  {body}\n}}\n");
+
+    [Fact]
+    public void ATraitListReturnBuiltFromABranchingReceiver_Runs() =>
+        AssertRowsPass($"{TraitList}\npure F(p: Boolean, bill: Bill, card: Card, t: Totalled): List<Totalled>\n"
+            + "  verify \"v\" { (true, Bill.Ex, Card.Ex, Bill.Ex) == [Bill.Ex, Bill.Ex] }\n"
+            + "{\n  return [if (p) { bill } else { card }].add(t);\n}\n");
+
+    /// <summary>An empty list beside lists of no common type stays
+    /// refused.</summary>
+    [Fact]
+    public void AnEmptyListBesideListsOfNoCommonType_IsRefused() =>
+        AssertRefused($"{Stored}  let v = match n {{\n    0 => []\n    1 => ints\n    _ => texts\n  }};\n  return 0;\n}}\n",
+            DiagnosticCodes.ListLiteralNeedsElementType,
+            "An empty list literal here is the value of a `let` that states no type, so it has no element type. "
+            + "Write the typed empty list `List<T> { }`, or declare the type the value fills.",
+            (34, 10));
+
+    /// <summary>Stored lists and options whose element differs by an alias
+    /// over one declaration join at the declaration and convert element by
+    /// element: two variables, a variable beside a literal, nested, in a
+    /// <c>match</c>, a <c>table</c>, a list, a <c>Some</c>, a receiver and
+    /// an operand of <c>==</c>.</summary>
+    [Theory]
+    [InlineData("let v = if (p) { xba } else { xb };\n  return v.length() - 1;")]
+    [InlineData("let v = if (p) { oba } else { ob };\n  return 0;")]
+    [InlineData("let v = if (p) { xba } else { [b] };\n  return v.length() - 1;")]
+    [InlineData("let v = if (p) { [ba] } else { xb };\n  return v.length() - 1;")]
+    [InlineData("let v = if (p) { xba } else { if (q) { xb } else { [ba] } };\n  return v.length() - 1;")]
+    [InlineData("let v = match n {\n    0 => xba\n    _ => xb\n  };\n  return v.length() - 1;")]
+    [InlineData("let v = table (p) {\n    (true) => oba\n    (false) => ob\n  };\n  return 0;")]
+    [InlineData("return [if (p) { xba } else { xb }].length() - 1;")]
+    [InlineData("let v = if (p) { Some(xba) } else { Some(xb) };\n  return 0;")]
+    [InlineData("return (if (p) { xba } else { xb }).length() - 1;")]
+    [InlineData("return if ((if (p) { xba } else { xb }) == xb) { 0 } else { 0 };")]
+    [InlineData("let v = match n {\n    0 => []\n    1 => xba\n    _ => xb\n  };\n  return v.length() * 0;")]
+    public void StoredContainersOfAnAliasAndItsBase_Run(string body) =>
+        AssertRowsPass($"{Stored}  {body}\n}}\n");
+
+    /// <summary>A stored container of an alias fills a slot of its base's
+    /// container: a return, an argument and a field.</summary>
+    [Theory]
+    [InlineData("List<B>", "[B.Ex]", "return xba;")]
+    [InlineData("Option<List<B>>", "Some([B.Ex])", "return Some(xba);")]
+    [InlineData("Integer", "1", "return G(xba);")]
+    [InlineData("Integer", "1", "let h = Holder { Items: xba };\n  return h.Items.length();")]
+    public void AStoredContainerOfAnAliasAtItsBasesSlot_Runs(string returns, string expected, string body) =>
+        AssertRowsPass("module App\nshape B {\n  Total: Integer\n  example Ex { Total: 6 }\n}\ntype BA: B\n"
+            + "shape Holder {\n  Items: List<B>\n}\n"
+            + "pure G(ys: List<B>): Integer\n  verify \"g\" { ([B.Ex]) == 1 }\n{\n  return ys.length();\n}\n"
+            + $"pure F(xba: List<BA>): {returns}\n  verify \"v\" {{ ([BA(B.Ex)]) == {expected} }}\n{{\n  {body}\n}}\n");
 }

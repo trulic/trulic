@@ -18,8 +18,9 @@ namespace Trulic.Compiler.Analysis;
 /// different declarations, or of two instantiations of one generic shape or
 /// entity, have none (CS0173, CS8506). The results are read in their own
 /// scopes (<see cref="ResultSites.Of"/>) and judged as a value at a slot is
-/// (<see cref="DeclaredTypeFit"/>): two results agree when either fills the
-/// other's type, so an alias and its base (which the binder joins at the
+/// (<see cref="DeclaredTypeFit"/>) over the whole set: the results agree
+/// when one of them is a type every result fills, so two shapes beside a
+/// trait result they declare agree, and an alias and its base (which the binder joins at the
 /// base, <see cref="ExpressionTypes.BranchJoin"/>), the variants of one union, a
 /// shape beside a trait it declares, <c>None</c> beside <c>Some(x)</c>, an
 /// empty list beside a full one and two numeric types agree.
@@ -60,21 +61,78 @@ internal static class BranchResultAgreement
         }
         foreach (var branch in branches)
         {
-            var seen = new List<BoundType>();
-            foreach (var result in results[branch])
+            var group = results[branch];
+            var landed = group.Select(result => result.InBranch(analysis)).ToList();
+            // The whole set is judged: results that clash pairwise still
+            // agree when one of them is a type every result fills, as two
+            // shapes beside a `t: Totalled` they declare.
+            if (landed.Any(candidate => landed.All(type => Fills(type, candidate, analysis))))
+                continue;
+            for (var i = 1; i < landed.Count; i++)
             {
-                var type = result.InBranch(analysis);
-                if (seen.Select(earlier => (Earlier: earlier, Mismatch: Clash(earlier, type, analysis)))
+                if (Enumerable.Range(0, i)
+                        .Select(j => (Earlier: landed[j], Mismatch: Clash(landed[j], landed[i], analysis)))
                         .FirstOrDefault(pair => pair.Mismatch is not null) is { Mismatch: { } mismatch } clash)
                 {
-                    found.Add(new Disagreement(branch, result.Node, clash.Earlier, type, mismatch));
+                    found.Add(new Disagreement(branch, group[i].Node, clash.Earlier, landed[i], mismatch));
                     break;
                 }
-                seen.Add(type);
+                // A list or an option of a shape beside one of a trait it
+                // declares: the declarations agree, but the host converts no
+                // container to one of another element.
+                if (Enumerable.Range(0, i)
+                        .Where(j => !Fills(landed[i], landed[j], analysis) && !Fills(landed[j], landed[i], analysis))
+                        .Select(j => (Earlier: landed[j], Mismatch: ElementMismatch(landed[j], landed[i], analysis)))
+                        .FirstOrDefault(pair => pair.Mismatch is not null) is { Mismatch: { } element } inside)
+                {
+                    found.Add(new Disagreement(branch, group[i].Node, inside.Earlier, landed[i], element));
+                    break;
+                }
             }
         }
         return found;
     }
+
+    /// <summary>Whether a result of type <paramref name="type"/> lands at
+    /// <paramref name="candidate"/>: the declarations agree
+    /// (<see cref="DeclaredTypeFit"/>), and a trait is one the result's
+    /// declaration declares.
+    /// Inside a <c>List</c> or an <c>Option</c> a trait is filled only by
+    /// itself, since the host converts no container to one of another
+    /// element.</summary>
+    private static bool Fills(BoundType type, BoundType candidate, ModuleAnalysis analysis)
+    {
+        if (DeclaredTypeFit.Judge(type, candidate, analysis) is not null)
+            return false;
+        if (TraitConformance.TraitOf(candidate, analysis) is not null)
+            return analysis.ValueFitsSlot(type, candidate);
+        var (typeElement, candidateElement) = (Element(type, analysis), Element(candidate, analysis));
+        return typeElement is null
+            || candidateElement is null
+            || TraitConformance.TraitOf(Innermost(candidateElement, analysis), analysis) is null
+            || ModuleAnalysis.SameType(Innermost(typeElement, analysis), Innermost(candidateElement, analysis));
+    }
+
+    /// <summary>The element of a <c>List</c> or the payload of an
+    /// <c>Option</c>, through aliases; null for any other type.</summary>
+    private static BoundType? Element(BoundType type, ModuleAnalysis analysis) =>
+        analysis.ResolveBaseType(type)?.Base is
+            { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Option" }, TypeArguments: [var argument] }
+            ? argument
+            : null;
+
+    private static BoundType Innermost(BoundType type, ModuleAnalysis analysis) =>
+        Element(type, analysis) is { } element ? Innermost(element, analysis) : analysis.ResolveBaseType(type)?.Base ?? type;
+
+    /// <summary>The two declarations inside the containers of two results
+    /// that do not fill each other, as a mismatch of declarations; null when
+    /// either holds no declaration.</summary>
+    private static DeclaredTypeFit.Mismatch? ElementMismatch(BoundType earlier, BoundType other, ModuleAnalysis analysis) =>
+        analysis.DeclarationOf(Innermost(earlier, analysis)) is { } earlierDeclaration
+        && analysis.DeclarationOf(Innermost(other, analysis)) is { } otherDeclaration
+        && !ReferenceEquals(earlierDeclaration.Declaration, otherDeclaration.Declaration)
+            ? new DeclaredTypeFit.Mismatch(DeclaredTypeFit.Misfit.Declaration, earlierDeclaration, otherDeclaration)
+            : null;
 
     /// <summary>Whether a branch below <paramref name="value"/> gives results
     /// with no common type, as <see cref="Of"/> reads it.</summary>

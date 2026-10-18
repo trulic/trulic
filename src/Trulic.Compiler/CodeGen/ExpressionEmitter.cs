@@ -1673,6 +1673,12 @@ public static partial class ExpressionEmitter
             return payloadConverted;
         }
         if (targetType is not null
+            && _typeAnalysis?.BindType(targetType) is { } containerSlot
+            && EmitAliasedContainer(value, containerSlot) is { } container)
+        {
+            return container;
+        }
+        if (targetType is not null
             && _typeAnalysis is { } analysis
             && analysis.BindType(targetType) is { } target
             && SourceTypeOf(value) is { } source
@@ -1792,6 +1798,8 @@ public static partial class ExpressionEmitter
         {
             return payloadConverted;
         }
+        if (EmitAliasedContainer(value, target) is { } container)
+            return container;
         if (_typeAnalysis is { } analysis
             && SourceTypeOf(value) is { } source
             && analysis.ConversionFrom(source, target) is { } conversion
@@ -3129,6 +3137,33 @@ public static partial class ExpressionEmitter
         SomeExpr some => IsConstantElement(some.Value),
         _ => IsListBuilder(value) && IsConstantBuilder(value),
     };
+
+    /// <summary>
+    /// A stored list or option at a slot whose element or payload differs
+    /// from its own only by aliases over one declaration (#1216): a
+    /// <c>List&lt;BA&gt;</c> variable at a <c>List&lt;B&gt;</c>, at any depth.
+    /// The host types are distinct, so each element converts
+    /// (<see cref="ConvertContainerValue"/>). Null for a builder, a
+    /// <c>Some</c> or a branch, which land their parts at the slot
+    /// themselves, and for any other pair.
+    /// </summary>
+    private static string? EmitAliasedContainer(AstNode value, Analysis.BoundType target)
+    {
+        if (_typeAnalysis is not { } analysis
+            || IsListBuilder(value)
+            || value is SomeExpr
+            || Analysis.Binding.ResultFlow.Branches(value)
+            || SourceTypeOf(value) is not { } source
+            || Analysis.ModuleAnalysis.SameType(source, target)
+            || !Analysis.Binding.ExpressionTypes.IsListOrOption(source, analysis)
+            || Analysis.Binding.ExpressionTypes.DeclarationJoin(source, analysis) is not { } joined
+            || Analysis.Binding.ExpressionTypes.DeclarationJoin(target, analysis) is not { } targetJoined
+            || !Analysis.ModuleAnalysis.SameType(joined, targetJoined))
+        {
+            return null;
+        }
+        return ConvertContainerValue(Emit(value), source, target, analysis, depth: 0);
+    }
 
     private static string? EmitContainerAt(AstNode value, Analysis.BoundType target)
     {
@@ -4967,44 +5002,40 @@ public static partial class ExpressionEmitter
     /// declaration it names, at any depth of <c>Option</c> and <c>List</c>
     /// (CS0172, CS0173), join at the declaration
     /// (<see cref="Analysis.Binding.ExpressionTypes.BranchJoin"/>), and an
-    /// empty list literal or a <c>None</c> beside
-    /// typed results joins at their type (CS0411). Each result then lands
-    /// there. Null when a slot types the branch, when another result does not
-    /// type, when the typed results share one type and nothing else needs
-    /// the slot, or when they reach no single base.
+    /// empty list literal or a <c>None</c> beside typed results joins at
+    /// their type (CS0411), and shapes beside a trait result they declare
+    /// join at the trait, over the whole set of results
+    /// (<see cref="Analysis.Binding.ExpressionTypes.CommonType"/>). Each
+    /// result then lands there, a stored container through its elements.
+    /// Null when a slot types the branch, when another result does not type,
+    /// when the typed results share one type and nothing else needs the
+    /// slot, or when they have no common type.
     /// </summary>
     private static Analysis.BoundType? UntargetedJoinOf(AstNode branching)
     {
         if (_typeAnalysis is not { } analysis)
             return null;
-        Analysis.BoundType? first = null;
-        Analysis.BoundType? joined = null;
-        var differ = false;
+        var typed = new List<Analysis.BoundType>();
+        var needsSlot = false;
         foreach (var leaf in Analysis.Binding.ResultFlow.Leaves(branching))
         {
             var value = leaf is ExprStatement { Expression: var inner } ? inner : leaf;
-            if (SourceTypeOf(value) is not { } type)
+            if (SourceTypeOf(value) is { } type)
             {
-                if (value is ListExpr { Elements.Count: 0 })
-                {
-                    differ = true;
-                    continue;
-                }
-                if (IsUntypedNone(value))
-                    continue;
-                return null;
-            }
-            var unaliased = Analysis.Binding.ExpressionTypes.DeclarationJoin(type, analysis) ?? type;
-            if (first is null)
-            {
-                (first, joined) = (type, unaliased);
+                typed.Add(type);
                 continue;
             }
-            if (!Analysis.ModuleAnalysis.SameType(joined!, unaliased))
+            if (value is ListExpr { Elements.Count: 0 })
+            {
+                needsSlot = true;
+                continue;
+            }
+            if (!IsUntypedNone(value))
                 return null;
-            differ |= !Analysis.ModuleAnalysis.SameType(first, type);
         }
-        return differ ? joined : null;
+        if (Analysis.Binding.ExpressionTypes.CommonType(typed, analysis) is not { } joined)
+            return null;
+        return needsSlot || typed.Any(type => !Analysis.ModuleAnalysis.SameType(type, joined)) ? joined : null;
     }
 
     /// <summary>A branch value, at the branch slot when there is one.</summary>
@@ -5014,6 +5045,15 @@ public static partial class ExpressionEmitter
             return Emit(body);
         var value = body is ExprStatement { Expression: var inner } ? inner : body;
         var emitted = EmitCoerced(value, slot);
+        // A nested branch of shapes at a trait slot has no host type of its
+        // own, so the branch recorder could not infer one; the cast gives it
+        // the trait (#1216).
+        if (_typeAnalysis is { } traitAnalysis
+            && Analysis.Binding.ResultFlow.Branches(value)
+            && Analysis.TraitConformance.TraitOf(slot, traitAnalysis) is not null)
+        {
+            emitted = $"(({CommonEmitter.ResolveBoundType(slot, BoundTypeNamespace)})({emitted}))";
+        }
         // A whole-number constant at a `Byte` slot is an `int` to the generic
         // branch recorder, so it is cast to the slot it fills.
         return _typeAnalysis?.ResolveBaseType(slot)?.Base.Identity

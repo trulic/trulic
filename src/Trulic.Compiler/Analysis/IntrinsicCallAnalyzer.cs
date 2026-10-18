@@ -398,15 +398,28 @@ public static class IntrinsicCallAnalyzer
                 foreach (var result in ResultSites.At(
                              call.Arguments[i], slot, site.Scope, site.Types, site.BoundTypes, analysis))
                 {
-                    // A constant takes the slot, whose range rule judges it.
-                    if (result.Type is not { } resultType
-                        || NumericNarrowingAnalyzer.IsConstant(result.Node)
-                        || analysis.ValueFitsSlot(resultType, result.Slot)
-                        || IntrinsicCallSignatures.ConstantSpellsSlot(result.Node, result.Slot, analysis))
+                    // A constant fits only a slot it spells, as a whole
+                    // argument does (an integer literal at an `Int32`).
+                    var resultNode = result.Node is ExprStatement { Expression: var inner } ? inner : result.Node;
+                    var resultSlot = result.Slot;
+                    // A `Some` of a constant types as nothing on its own, so
+                    // its payload is judged at the slot's payload.
+                    while (resultNode is SomeExpr { Value: var payload }
+                           && analysis.ResolveBaseType(resultSlot)?.Base is
+                               { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var payloadSlot] }
+                           && NumericNarrowingAnalyzer.IsConstant(payload))
+                    {
+                        (resultNode, resultSlot) = (payload, payloadSlot);
+                    }
+                    var judged = ReferenceEquals(resultSlot, result.Slot)
+                        ? result.Type
+                        : ExpressionTypes.ResolveBoundType(resultNode, result.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+                    if (judged is not { } resultType
+                        || analysis.ValueFitsSlot(resultType, resultSlot)
+                        || IntrinsicCallSignatures.ConstantSpellsSlot(resultNode, resultSlot, analysis))
                     {
                         continue;
                     }
-                    var resultNode = result.Node is ExprStatement { Expression: var inner } ? inner : result.Node;
                     var resultEnd = resultNode.End;
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.IntrinsicArgumentType,
@@ -414,6 +427,7 @@ public static class IntrinsicCallAnalyzer
                             + (expected[i].Kind == IntrinsicArgumentKind.Element
                                 ? $"an element of type `{result.Slot.Type.Format()}`"
                                 : $"a `{result.Slot.Type.Format()}` argument")
+                            + (ReferenceEquals(resultSlot, result.Slot) ? "" : $" (a `{resultSlot.Type.Format()}` inside its `Some`)")
                             + $", and the result `{TrulicExpressionFormatter.Format(resultNode)}` of its argument "
                             + $"{MapEntry.TypeClause(resultType)}.",
                         DiagnosticSeverity.Error,
