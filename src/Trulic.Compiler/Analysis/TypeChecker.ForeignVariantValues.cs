@@ -1069,9 +1069,11 @@ public sealed partial class TypeChecker
         if (required is null)
             return;
 
+        var variantName = MatchArmSubsumption.VariantName(value);
         // A bare name has no owner extractable (PatternUnionOwner yields null),
         // so unqualified values decline here — positively determined only.
-        if (QualifiedVariantSpelling(value) is not var (ownerName, variantName))
+        var ownerName = ExpressionTypes.PatternUnionOwner(value);
+        if (variantName is null || ownerName is null)
             return;
         // A dotted path rooted at an in-scope binding (`d.S`) — or at a name
         // bound along the flow expansion (an arm payload binder, a block let)
@@ -1094,16 +1096,6 @@ public sealed partial class TypeChecker
 
         ReportForeignVariant(value, variantName, [owner], required, position);
     }
-
-    /// <summary>The owner and the variant a value spells by its qualified
-    /// name (<c>Status.Draft</c>, <c>Status.Ready(2)</c>), or null. The
-    /// slot owner asks this too, so it declines exactly the values this rule
-    /// reads as a variant of another union.</summary>
-    internal static (string Owner, string Variant)? QualifiedVariantSpelling(AstNode value) =>
-        MatchArmSubsumption.VariantName(value) is { } variant
-        && ExpressionTypes.PatternUnionOwner(value) is { } owner
-            ? (owner, variant)
-            : null;
 
     /// <summary>
     /// The TRULIC2099 refusal: <paramref name="variantName"/> belongs to

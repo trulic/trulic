@@ -1420,6 +1420,37 @@ internal static class ExpressionTypes
         return VariantValueBoundType(parts, analysis, new SourceLocation(0, 0))?.Type.Name;
     }
 
+    /// <summary>
+    /// The union, enum or error a value denotes when it is a variant written
+    /// by its qualified name — <c>Status.Draft</c>, <c>Status.Ready(1)</c>,
+    /// <c>Status.Ready { … }</c> — read as <see cref="ResolveBoundType"/>
+    /// reads it, so a consumer that declines a variant declines exactly the
+    /// values typed as one. Null for a path rooted at a value in
+    /// <paramref name="scope"/>, and for a qualified call a function claims
+    /// (<c>L.Pick()</c> under an import qualifier <c>L</c>, even where an
+    /// enum declares <c>Pick</c>).
+    /// </summary>
+    internal static BoundType? VariantReferenceOf(
+        AstNode value, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+    {
+        var head = value switch
+        {
+            QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[0],
+            CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 2 } target } => target.Parts[0],
+            ConstructExpr construct when construct.Type.Name.Contains('.') => construct.Type.Name.Split('.')[0],
+            _ => null,
+        };
+        if (head is null
+            || scope.ContainsKey(head)
+            || MatchArmSubsumption.VariantName(value) is not { } variant
+            || PatternUnionOwner(value) is not { } owner
+            || value is CallExpr { Target: QualifiedIdentifierExpr callee } && analysis.CallReturnTypeName(callee) is not null)
+        {
+            return null;
+        }
+        return VariantValueBoundType([owner, variant], analysis, value.Location);
+    }
+
     private static BoundType? VariantValueBoundType(
         IReadOnlyList<string> parts,
         ModuleAnalysis analysis,

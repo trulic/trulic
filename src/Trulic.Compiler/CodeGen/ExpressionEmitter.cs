@@ -3978,7 +3978,10 @@ public static partial class ExpressionEmitter
     /// <summary>
     /// The arguments of a member call. A list literal or <c>List.Repeat</c> at
     /// an argument whose type the receiver gives (<see cref="ElementArgumentSlot"/>)
-    /// takes that type through the list owner; every other argument emits as
+    /// takes that type through the list owner, and any argument at a trait
+    /// element lands there as at any trait slot, so an alias over a declaring
+    /// shape unwraps to the shape (<c>xs.add(b)</c> with <c>b: Billed</c> and
+    /// <c>xs: List&lt;Totalled&gt;</c>, #1200); every other argument emits as
     /// written.
     /// </summary>
     private static string EmitMemberArguments(
@@ -3990,7 +3993,18 @@ public static partial class ExpressionEmitter
                 ? list
                 : GivesEveryElement(member, index) && EmitElementCallback(argument, slots.ResultSlot) is { } callback
                     ? callback
-                    : Emit(argument)));
+                    : TraitElementArgumentSlot(receiver, member, index) is { } trait
+                        ? EmitCoerced(argument, trait)
+                        : Emit(argument)));
+
+    /// <summary>The argument slot of <see cref="ElementArgumentSlot"/> when it
+    /// is a trait, else null.</summary>
+    private static Analysis.BoundType? TraitElementArgumentSlot(AstNode receiver, string member, int index) =>
+        _typeAnalysis is { } analysis
+        && ElementArgumentSlot(receiver, member, index) is { } slot
+        && Analysis.TraitConformance.TraitOf(slot, analysis) is not null
+            ? slot
+            : null;
 
     /// <summary>
     /// The callback that gives every element of the list a call fills, at the

@@ -668,6 +668,7 @@ public class DeclaredTypeSlotE2ETests
     [InlineData("pure F(xs: List<Integer>, a: A, b: B): B\n  verify \"v\" { ([], A.Ex, B.Ex) == B.Ex }\n{\n  return xs.fold(b, acc => x => if (x > 0) { a } else { acc });\n}", 18, 46)]
     [InlineData("pure F(xs: List<Integer>, a: A, b: B): B\n  verify \"v\" { ([], A.Ex, B.Ex) == B.Ex }\n{\n  return xs.fold(b, acc => x => match x {\n    0 => acc\n    _ => a\n  });\n}", 20, 10)]
     [InlineData("pure F(xs: List<Boolean>, a: A, b: B): B\n  verify \"v\" { ([], A.Ex, B.Ex) == B.Ex }\n  verify \"w\" { ([true, false], A.Ex, B.Ex) == B.Ex }\n{\n  return xs.fold(b, acc => x => table (x) {\n    (true) => a\n    (false) => acc\n  });\n}", 20, 15)]
+    [InlineData("pure F(xs: List<Option<A>>, b: B): B\n  verify \"v\" { ([], B.Ex) == B.Ex }\n  verify \"w\" { ([Some(A.Ex), None], B.Ex) == B.Ex }\n{\n  return xs.fold(b, acc => x => match x {\n    Some(p) => p\n    None => acc\n  });\n}", 20, 16)]
     public void ABranchOfAFoldStepOfAnotherDeclaration_IsRefused(string declarations, int line, int column) =>
         AssertRefused($"module App\n{TwoShapes}\n{declarations}\n", DiagnosticCodes.DeclaredTypeMismatch,
             SlotMessage(" by the seed of 'fold'"), (line, column));
@@ -677,6 +678,7 @@ public class DeclaredTypeSlotE2ETests
     [Theory]
     [InlineData("pure F(flag: Boolean, a: A, b: B): Option<B>\n  verify \"v\" { (true, A.Ex, B.Ex) == None }\n{\n  return Some(if (flag) { a } else { b });\n}", 18, 27)]
     [InlineData("pure F(flag: Boolean, a: A, b: B): Option<Option<B>>\n  verify \"v\" { (true, A.Ex, B.Ex) == None }\n{\n  return Some(Some(if (flag) { a } else { b }));\n}", 18, 32)]
+    [InlineData("pure F(flag: Boolean, a: A, b: B): Option<List<B>>\n  verify \"v\" { (true, A.Ex, B.Ex) == None }\n{\n  return Some([if (flag) { a } else { b }]);\n}", 18, 28)]
     public void ABranchOfAPayloadOfAnotherDeclaration_IsRefused(string declarations, int line, int column) =>
         AssertRefused($"module App\n{TwoShapes}\n{declarations}\n", DiagnosticCodes.DeclaredTypeMismatch,
             SlotMessage(""), (line, column));
@@ -731,4 +733,90 @@ public class DeclaredTypeSlotE2ETests
             + "`Color` and `B` are different declarations, and a declared type converts to no other. "
             + "Pass a value of type `B`, or declare the slot as `Color`.",
             (19, 15));
+
+
+    // ------------------------------------------- Copilot round 2 (#1214)
+
+    /// <summary>An alias over a declaring shape lands at a trait list's
+    /// element as at any trait slot, through each member that takes one.</summary>
+    [Fact]
+    public void AnAliasOverADeclaringShapeAtATraitListsElementSlot_Runs() =>
+        AssertRowsPass("""
+            module App
+            trait Totalled {
+              Total: Integer
+            }
+            shape Bill : Totalled {
+              Total: Integer
+              example Ex { Total: 3 }
+            }
+            type Billed: Bill
+            pure Added(xs: List<Totalled>, b: Billed): Integer
+              verify "a" { ([Bill.Ex], Billed(Bill.Ex)) == 2 }
+            {
+              return xs.add(b).length();
+            }
+            pure Has(xs: List<Totalled>, b: Billed): Boolean
+              verify "h" { ([Bill.Ex], Billed(Bill.Ex)) == true }
+            {
+              return xs.contains(b);
+            }
+            pure Put(xs: List<Totalled>, b: Billed): Integer
+              verify "p" { ([Bill.Ex], Billed(Bill.Ex)) == 1 }
+            {
+              return xs.set(0, b).length();
+            }
+            """);
+
+    /// <summary>A match-arm binder in a fold step types as the arm binds
+    /// it, so a payload that shadows an outer name of another declaration
+    /// runs.</summary>
+    [Fact]
+    public void AFoldStepArmBinderThatShadowsAnOuterName_Runs() =>
+        AssertRowsPass($$"""
+            module App
+            {{TwoShapes}}
+            pure F(xs: List<Option<B>>, a: A, b: B): Integer
+              verify "v" { ([], A.Ex, B.Ex) == 6 }
+              verify "w" { ([Some(B.Ex), None], A.Ex, B.Ex) == 6 }
+            {
+              let r = xs.fold(b, acc => x => match x {
+                Some(a) => a
+                None => acc
+              });
+              return r.Total + 0 * a.Total;
+            }
+            """);
+
+    /// <summary>A qualified call of a function that shares a variant's name
+    /// is a call, not the variant: at an unrelated enum it is this rule's.</summary>
+    [Fact]
+    public void AnImportedCallNamedLikeAVariantAtAnotherEnum_IsRefused() =>
+        AssertRefused(["""
+            module Lib.Colors
+            enum Color {
+              Pick
+            }
+            pure Pick(): Color
+              verify "p" { () == Color.Pick }
+            {
+              return Color.Pick;
+            }
+            """, """
+            module App
+            import Lib.Colors as L
+            enum Shade {
+              Dark
+            }
+            pure G(): Shade
+              verify "g" { () == Shade.Dark }
+            {
+              return L.Pick();
+            }
+            """],
+            DiagnosticCodes.DeclaredTypeMismatch,
+            "A value of type `Color` cannot fill the `Shade` slot required here: `Color` and `Shade` are different "
+            + "declarations, and a declared type converts to no other. "
+            + "Pass a value of type `Shade`, or declare the slot as `Color`.",
+            (9, 10));
 }
