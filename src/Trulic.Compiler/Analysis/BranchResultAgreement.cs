@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
@@ -60,21 +61,20 @@ internal static class BranchResultAgreement
             }
             list.Add(result);
         }
+        Func<AstNode, BoundType?>? typeOf = null;
         foreach (var branch in branches)
         {
             var group = results[branch];
             var landed = group.Select(result => result.InBranch(analysis)).ToList();
-            var builds = group.Select(result => LandsAtItsSlot(result.Node)).ToList();
-            // The whole set is judged: results that clash pairwise still
-            // agree when one of them is a type every result fills, as two
-            // shapes beside a `t: Totalled` they declare.
-            if (landed.Any(candidate => Enumerable.Range(0, landed.Count).All(k =>
-                    Fills(landed[k], candidate, analysis) && BuiltInFits(landed[k], builds[k], candidate, analysis))))
-            {
+            typeOf ??= TypesUnder(value, scope, types, boundTypes, analysis);
+            // The whole set is judged by the one owner the emitter also
+            // reads: results that clash pairwise still agree when one of them
+            // is a type every result fills and lands at.
+            var join = JoinOf(branch, typeOf, analysis);
+            if (join.Agrees)
                 continue;
-            }
             var reported = false;
-            for (var i = 1; i < landed.Count; i++)
+            for (var i = 1; i < landed.Count && !reported; i++)
             {
                 if (Enumerable.Range(0, i)
                         .Select(j => (Earlier: landed[j], Mismatch: Clash(landed[j], landed[i], analysis)))
@@ -97,82 +97,316 @@ internal static class BranchResultAgreement
                     break;
                 }
             }
-            // Built-in types that neither lands at: two scalar kinds, or two
-            // containers of different elements (#1216). An empty list among
-            // the results is TRULIC2121's, which names what it lacks.
-            reported |= ResultFlow.Leaves(branch).Any(leaf =>
-                (leaf is ExprStatement { Expression: var held } ? held : leaf) is ListExpr { Elements.Count: 0 });
+            // Built-in types, or containers, that land at no one type: the
+            // first pair neither of which lands at the other, else the first
+            // result that differs from the first. An empty list among the
+            // results is TRULIC2121's, which names what it lacks.
+            reported |= ResultFlow.Leaves(branch).Any(leaf => Unwrap(leaf) is ListExpr { Elements.Count: 0 });
             for (var i = 1; i < landed.Count && !reported; i++)
             {
-                for (var j = 0; j < i; j++)
+                for (var j = 0; j < i && !reported; j++)
                 {
-                    if (!BuiltInFits(landed[i], builds[i], landed[j], analysis)
-                        && !BuiltInFits(landed[j], builds[j], landed[i], analysis)
-                        && BuiltInReason(landed[j], landed[i], analysis) is { } reason)
+                    if (!StoredLands(landed[i], landed[j], analysis) && !StoredLands(landed[j], landed[i], analysis))
                     {
-                        found.Add(new Disagreement(branch, group[i].Node, landed[j], landed[i], null, reason));
+                        found.Add(new Disagreement(branch, group[i].Node, landed[j], landed[i], null,
+                            BuiltInReason(landed[j], landed[i], analysis)));
                         reported = true;
-                        break;
                     }
+                }
+            }
+            // Else the first result, as the join read it, that differs from
+            // the first: a builder that types only by its syntax among them.
+            for (var i = 1; i < join.Results.Count && !reported; i++)
+            {
+                var (first, other) = (join.Results[0].Type, join.Results[i].Type);
+                if (!ModuleAnalysis.SameType(first, other))
+                {
+                    found.Add(new Disagreement(branch, join.Results[i].Leaf, first, other, null,
+                        BuiltInReason(first, other, analysis)));
+                    reported = true;
                 }
             }
         }
         return found;
     }
 
-    /// <summary>Whether a result lands its parts at the slot it fills: a
-    /// list builder or a <c>Some</c>, whose elements the emitter converts
-    /// there, where a stored container keeps its own host type.</summary>
-    internal static bool LandsAtItsSlot(AstNode result)
-    {
-        var node = result is ExprStatement { Expression: var inner } ? inner : result;
-        return node is SomeExpr || ListBuilders.Builds(node);
-    }
+    /// <summary>The one answer to whether the results of a branch no slot
+    /// types join, and at what type (#1216): <see cref="Agrees"/> when they
+    /// do, with <see cref="Type"/> the type the emitter lands every result
+    /// at, or null where the host joins them itself (one type, or plain
+    /// numbers). <see cref="Unknown"/> when a result types as nothing and is
+    /// no builder, so nothing here judges it.</summary>
+    internal sealed record BranchJoin(
+        bool Agrees, BoundType? Type, bool Unknown, IReadOnlyList<(AstNode Leaf, BoundType Type)> Results);
 
     /// <summary>
-    /// Whether a result of built-in type <paramref name="type"/> lands at
-    /// <paramref name="candidate"/> with no slot to type it (#1216), each
-    /// read through its aliases: the same type; two numbers as whole values,
-    /// which the host joins; inside a <c>List</c> or an <c>Option</c> on both
-    /// sides, the same element, or a number that widens to the element when
-    /// the result is a builder that lands its parts at the slot
-    /// (<paramref name="lands"/>). Two scalar kinds, a container beside a
-    /// scalar and two container kinds do not. A declaration on either side
-    /// is <see cref="Fills"/>'s.
+    /// Whether the results of <paramref name="branch"/> join, and at what
+    /// type, read by the analysis (which refuses where they do not) and by
+    /// the emitter (which lands every result at the type): the one type a
+    /// candidate is, among the results' own common type
+    /// (<see cref="ExpressionTypes.CommonType"/>), each result's type and
+    /// each read through its aliases, that every result fills
+    /// (<see cref="Fills"/>) and lands at, layer by layer
+    /// (<see cref="Lands"/>). Plain built-in numbers, and a <c>DateTime</c>
+    /// beside an <c>Instant</c>, are joined by the host as whole values.
+    /// <paramref name="typeOf"/> types a node in its own scope.
     /// </summary>
-    internal static bool BuiltInFits(BoundType type, bool lands, BoundType candidate, ModuleAnalysis analysis) =>
-        ExpressionTypes.UnaliasedType(type, analysis) is not { } value
-        || ExpressionTypes.UnaliasedType(candidate, analysis) is not { } slot
-        || BuiltInFits(value, lands, slot, analysis, 0);
-
-    private static bool BuiltInFits(BoundType value, bool lands, BoundType slot, ModuleAnalysis analysis, int depth)
+    internal static BranchJoin JoinOf(AstNode branch, Func<AstNode, BoundType?> typeOf, ModuleAnalysis analysis)
     {
-        if (IsContainer(value) || IsContainer(slot))
+        var leaves = ResultFlow.Leaves(branch).Select(Unwrap).ToList();
+        var typed = new List<BoundType>();
+        var read = new List<(AstNode Leaf, BoundType Type)>();
+        var (needsSlot, unknown) = (false, false);
+        foreach (var leaf in leaves)
         {
-            return IsContainer(value) && IsContainer(slot)
-                && string.Equals(ContainerName(value), ContainerName(slot), System.StringComparison.Ordinal)
-                && BuiltInFits(value.TypeArguments[0], lands, slot.TypeArguments[0], analysis, depth + 1);
+            if (typeOf(leaf) is { } type)
+            {
+                typed.Add(type);
+                read.Add((leaf, type));
+                continue;
+            }
+            if (leaf is ListExpr or SomeExpr || IsNone(leaf))
+            {
+                // A builder that types as nothing on its own, as `Some(1)`
+                // or `[]`, lands at the others' type; a `Some` of a payload
+                // that types takes part as an option of it.
+                needsSlot = true;
+                if (BuilderType(leaf, typeOf, analysis, 0) is { } built)
+                {
+                    typed.Add(built);
+                    read.Add((leaf, built));
+                }
+                continue;
+            }
+            unknown = true;
         }
-        if (value.Identity is BoundTypeIdentity.TypeParameter || slot.Identity is BoundTypeIdentity.TypeParameter)
-            return true;
-        var (valueBuiltIn, slotBuiltIn) = (value.Identity is BoundTypeIdentity.BuiltIn, slot.Identity is BoundTypeIdentity.BuiltIn);
-        if (!valueBuiltIn && !slotBuiltIn)
-            return true;
-        if (valueBuiltIn != slotBuiltIn)
-            return false;
-        if (ModuleAnalysis.SameType(value, slot))
-            return true;
-        // The host joins a `DateTime` and an `Instant` as whole values, through
-        // the conversion #835 pins as inventing a zone; that stays as it ran.
-        if (depth == 0 && IsDateTimeAndInstant(value.Type.Name, slot.Type.Name))
-            return true;
-        if (!ScalarSlotFit.IsNumeric(value.Type.Name) || !ScalarSlotFit.IsNumeric(slot.Type.Name))
-            return false;
-        return depth == 0 || lands && analysis.ValueFitsSlot(value, slot);
+        if (typed.Count == 0
+            || !needsSlot && typed.All(type => ModuleAnalysis.SameType(type, typed[0]))
+            || !needsSlot && HostJoins(typed))
+        {
+            return new BranchJoin(true, null, unknown, read);
+        }
+        var candidates = new List<BoundType>();
+        if (ExpressionTypes.CommonType(typed, analysis) is { } common)
+            candidates.Add(common);
+        candidates.AddRange(typed);
+        candidates.AddRange(typed.Select(type => ExpressionTypes.UnaliasedType(type, analysis)).OfType<BoundType>());
+        foreach (var candidate in candidates)
+        {
+            if (typed.All(type => Fills(type, candidate, analysis))
+                && leaves.All(leaf => Lands(leaf, candidate, typeOf, analysis, 0)))
+            {
+                return new BranchJoin(
+                    true,
+                    needsSlot || typed.Any(type => !ModuleAnalysis.SameType(type, candidate)) ? candidate : null,
+                    unknown,
+                    read);
+            }
+        }
+        return new BranchJoin(false, null, unknown, read);
     }
 
-    private static bool IsDateTimeAndInstant(string value, string slot) =>
-        (value, slot) is ("DateTime", "Instant") or ("Instant", "DateTime");
+    /// <summary>The type a builder that types as nothing on its own gives,
+    /// read from its syntax the same way wherever it is asked: a literal's
+    /// own type, a <c>Some</c> as an option of its payload's, and a list
+    /// literal as a list of its first element that types.</summary>
+    private static BoundType? BuilderType(AstNode result, Func<AstNode, BoundType?> typeOf, ModuleAnalysis analysis, int depth)
+    {
+        var node = Unwrap(result);
+        if (depth > 16 || ResultFlow.Branches(node))
+            return null;
+        if (node is LiteralExpr { Kind: var kind } literal && LiteralTypeName(kind) is { } name)
+            return analysis.BuiltInType(name, literal.Location);
+        if (typeOf(node) is { } type)
+            return type;
+        if (node is SomeExpr some && BuilderType(some.Value, typeOf, analysis, depth + 1) is { } payload)
+            return analysis.BuiltInType("Option", [payload], payload.Type.Location);
+        if (node is ListExpr list
+            && list.Elements.Select(element => BuilderType(element, typeOf, analysis, depth + 1)).FirstOrDefault(element => element is not null) is { } item)
+        {
+            return analysis.BuiltInType("List", [item], item.Type.Location);
+        }
+        return null;
+    }
+
+    private static string? LiteralTypeName(LiteralKind kind) => kind switch
+    {
+        LiteralKind.Integer => "Integer",
+        LiteralKind.Decimal => "Decimal",
+        LiteralKind.String => "String",
+        LiteralKind.Boolean => "Boolean",
+        _ => null,
+    };
+
+    private static AstNode Unwrap(AstNode node) => node is ExprStatement { Expression: var inner } ? inner : node;
+
+    private static bool IsNone(AstNode node) =>
+        node is NoneExpr or IdentifierExpr { Name: "None" } or LiteralExpr { Kind: LiteralKind.None };
+
+    /// <summary>Results the host joins as whole values with no slot: plain
+    /// built-in numbers (<c>Byte</c> among them, which the host widens like
+    /// any other), or a <c>DateTime</c> beside an <c>Instant</c>, through the
+    /// conversion #835 pins as inventing a zone.</summary>
+    private static bool HostJoins(IReadOnlyList<BoundType> types) =>
+        types.All(type => type is { Identity: BoundTypeIdentity.BuiltIn { Name: var name }, TypeArguments.Count: 0 }
+                          && (ScalarSlotFit.IsNumeric(name) || name == "Byte"))
+        || types.All(type => type is { Identity: BoundTypeIdentity.BuiltIn { Name: "DateTime" or "Instant" } });
+
+    /// <summary>
+    /// Whether a result lands at <paramref name="join"/> as the emitter lands
+    /// it there: a branch through each of its results; a <c>Some</c>, a list
+    /// literal, a <c>List.Repeat</c> or an added item through each part, at
+    /// the element (a builder lands its parts, so a stored part starts its
+    /// own layers there); <c>None</c> at any option; a whole-number constant
+    /// at a number it fits, a fractional one at <c>Decimal</c>; and any other
+    /// value as it is stored (<see cref="StoredLands"/>). A part that types
+    /// as nothing is not judged here.
+    /// </summary>
+    private static bool Lands(AstNode result, BoundType join, Func<AstNode, BoundType?> typeOf, ModuleAnalysis analysis, int depth)
+    {
+        var node = Unwrap(result);
+        if (depth > 16)
+            return false;
+        if (ResultFlow.Branches(node))
+            return ResultFlow.Leaves(node).All(leaf => Lands(leaf, join, typeOf, analysis, depth + 1));
+        var element = join is { Identity: BoundTypeIdentity.BuiltIn { Name: var container }, TypeArguments: [var argument] }
+            ? (Container: container, Argument: argument)
+            : (Container: (string?)null, Argument: (BoundType?)null);
+        if (node is SomeExpr some)
+            return element is ("Option", { } payload) && Lands(some.Value, payload, typeOf, analysis, depth + 1);
+        if (IsNone(node))
+            return element.Container == "Option" || typeOf(node) is { } none && StoredLands(none, join, analysis);
+        if (node is ListExpr list)
+            return element is ("List", { } item) && list.Elements.All(part => Lands(part, item, typeOf, analysis, depth + 1));
+        if (node is CallExpr { Arguments: [var repeated, _] } && ListBuilders.IsRepeat(node))
+            return element is ("List", { } item) && Lands(repeated, item, typeOf, analysis, depth + 1);
+        if (ListBuilders.AddedTo(node) is var (receiver, added))
+        {
+            return element is ("List", { } item)
+                && Lands(receiver, join, typeOf, analysis, depth + 1)
+                && Lands(added, item, typeOf, analysis, depth + 1);
+        }
+        if (WholeNumberConstants.Fold(node) is { } whole && NumberName(join) is { } numeric)
+        {
+            return numeric switch
+            {
+                "Int32" => whole >= int.MinValue && whole <= int.MaxValue,
+                "Byte" => whole >= byte.MinValue && whole <= byte.MaxValue,
+                _ => true,
+            };
+        }
+        if (node is LiteralExpr { Kind: LiteralKind.Decimal } && NumberName(join) is { } fractional)
+            return fractional == "Decimal";
+        return typeOf(node) is not { } type || StoredLands(type, join, analysis);
+    }
+
+    private static string? NumberName(BoundType type) =>
+        type is { Identity: BoundTypeIdentity.BuiltIn { Name: var name }, TypeArguments.Count: 0 }
+        && (ScalarSlotFit.IsNumeric(name) || name == "Byte")
+            ? name
+            : null;
+
+    /// <summary>
+    /// Whether a stored value of <paramref name="type"/> lands at
+    /// <paramref name="join"/>: the same type; one the host maps to the same
+    /// type (an <c>Integer</c> and an <c>Int64</c>,
+    /// <c>TypeMappingPolicy</c>); a <c>List</c> or an <c>Option</c> on both
+    /// sides, through aliases, whose element lands; and at the innermost
+    /// layer a value that converts (<see cref="ModuleAnalysis.ConversionFrom"/>):
+    /// as a whole value, by widening or through aliases or a trait; inside a
+    /// stored container, only through aliases over one type, since the
+    /// emitter converts a stored container element by element and widens no
+    /// number there. The emitter's ConvertContainerValue is the other side.
+    /// </summary>
+    internal static bool StoredLands(BoundType type, BoundType join, ModuleAnalysis analysis) =>
+        StoredLands(type, join, analysis, 0);
+
+    private static bool StoredLands(BoundType type, BoundType join, ModuleAnalysis analysis, int depth)
+    {
+        if (ModuleAnalysis.SameType(type, join) || HostIdentical(type, join))
+            return true;
+        if (depth > 16
+            || analysis.ResolveBaseType(type)?.Base is not { } typeBase
+            || analysis.ResolveBaseType(join)?.Base is not { } joinBase)
+        {
+            return false;
+        }
+        if (IsContainer(typeBase) || IsContainer(joinBase))
+        {
+            // A stored option of a scalar converts its payload as a whole
+            // value, by `Map`; anything deeper converts only through aliases.
+            var payloadAsWhole = depth == 0 && ContainerName(typeBase) == "Option"
+                && !IsContainerOrAlias(typeBase.TypeArguments[0], analysis);
+            return IsContainer(typeBase) && IsContainer(joinBase)
+                && string.Equals(ContainerName(typeBase), ContainerName(joinBase), System.StringComparison.Ordinal)
+                && StoredLands(typeBase.TypeArguments[0], joinBase.TypeArguments[0], analysis, payloadAsWhole ? 0 : depth + 1);
+        }
+        if (type.Identity is BoundTypeIdentity.TypeParameter || join.Identity is BoundTypeIdentity.TypeParameter)
+            return true;
+        // An alias and a type on its path, an instantiation among them
+        // (`type IB: Box<Integer>`), meet: the value reads through its hops.
+        if (AliasPathsMeet(type, join, analysis))
+            return true;
+        // A value converts as itself, or as its alias's base: a `Count`
+        // widens to a `Decimal` through its `Integer`.
+        if (analysis.ConversionFrom(type, join) is null && analysis.ConversionFrom(typeBase, join) is null)
+            return false;
+        return depth == 0
+            || ExpressionTypes.UnaliasedType(type, analysis) is { } plain
+               && ExpressionTypes.UnaliasedType(join, analysis) is { } plainJoin
+               && ModuleAnalysis.SameType(plain, plainJoin);
+    }
+
+    private static bool IsContainerOrAlias(BoundType type, ModuleAnalysis analysis) =>
+        analysis.ResolveBaseType(type) is not { Base: var resolved } || IsContainer(resolved);
+
+    /// <summary>Whether two types share a type on their alias paths, so a
+    /// value of one reads through its aliases to it and lands back through
+    /// the other's.</summary>
+    internal static bool AliasPathsMeet(BoundType type, BoundType join, ModuleAnalysis analysis) =>
+        analysis.ResolveBaseType(type) is { } source
+        && analysis.ResolveBaseType(join) is { } target
+        && source.AliasPath.Any(step => target.AliasPath.Any(other => ModuleAnalysis.SameType(step, other)));
+
+    /// <summary>Two built-in types the host maps to one type, at every
+    /// layer (<c>TypeMappingPolicy</c>): an <c>Integer</c> and an
+    /// <c>Int64</c> are both a <c>long</c>, so a <c>List&lt;Integer&gt;</c>
+    /// and a <c>List&lt;Int64&gt;</c> are one host list.</summary>
+    private static bool HostIdentical(BoundType left, BoundType right)
+    {
+        if (left.Identity is not BoundTypeIdentity.BuiltIn { Name: var leftName }
+            || right.Identity is not BoundTypeIdentity.BuiltIn { Name: var rightName }
+            || left.TypeArguments.Count != right.TypeArguments.Count)
+        {
+            return false;
+        }
+        if (left.TypeArguments.Count > 0)
+        {
+            return string.Equals(leftName, rightName, System.StringComparison.Ordinal)
+                && left.TypeArguments.Zip(right.TypeArguments, (l, r) => ModuleAnalysis.SameType(l, r) || HostIdentical(l, r)).All(same => same);
+        }
+        return string.Equals(
+            CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(leftName),
+            CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(rightName),
+            System.StringComparison.Ordinal);
+    }
+
+    /// <summary>A node's type in its own scope, for every node below
+    /// <paramref name="value"/>.</summary>
+    private static Func<AstNode, BoundType?> TypesUnder(
+        AstNode value,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis)
+    {
+        var sites = new Dictionary<AstNode, BoundSite>(ByReference.Instance);
+        foreach (var site in BoundSites.CollectUnder(value, scope, types, boundTypes, analysis, _ => true))
+            sites[Unwrap(site.Node)] = site;
+        return node => sites.TryGetValue(Unwrap(node), out var site)
+            ? ExpressionTypes.ResolveBoundType(Unwrap(node), site.Scope, site.Types, site.BoundTypes, analysis, site.Binders)
+            : null;
+    }
 
     private static string? ContainerName(BoundType type) =>
         type.Identity is BoundTypeIdentity.BuiltIn { Name: var name } ? name : null;
@@ -196,10 +430,20 @@ internal static class BranchResultAgreement
             (left, right, nested) = (left.TypeArguments[0], right.TypeArguments[0], true);
         }
         var (leftText, rightText) = (left.Type.Format(), right.Type.Format());
-        return nested && ScalarSlotFit.IsNumeric(left.Type.Name) && ScalarSlotFit.IsNumeric(right.Type.Name)
-            ? $"a container of `{leftText}` converts to no container of `{rightText}`, though the two numbers widen one at a time"
-            : $"`{leftText}` and `{rightText}` are different types, and neither converts to the other";
+        var numbers = ScalarSlotFit.IsNumeric(left.Type.Name) && ScalarSlotFit.IsNumeric(right.Type.Name);
+        if (nested && numbers)
+            return $"a container of `{leftText}` converts to no container of `{rightText}`, though the two numbers widen one at a time";
+        // Two numbers as whole values are refused only where an alias keeps
+        // them apart: it lands at its own base, and widens only at a slot.
+        if (numbers && (Aliased(earlier, analysis) ?? Aliased(other, analysis)) is { } alias)
+            return $"`{alias.Type.Format()}` lands only at its base `{ExpressionTypes.UnaliasedType(alias, analysis)!.Type.Format()}` where no slot widens it";
+        return $"`{leftText}` and `{rightText}` are different types, and neither converts to the other";
     }
+
+    private static BoundType? Aliased(BoundType type, ModuleAnalysis analysis) =>
+        type.Identity is BoundTypeIdentity.Declared && ExpressionTypes.UnaliasedType(type, analysis) is { Identity: BoundTypeIdentity.BuiltIn }
+            ? type
+            : null;
 
     /// <summary>Whether a result of type <paramref name="type"/> lands at
     /// <paramref name="candidate"/>: the declarations agree
@@ -229,8 +473,22 @@ internal static class BranchResultAgreement
             ? argument
             : null;
 
-    private static BoundType Innermost(BoundType type, ModuleAnalysis analysis) =>
-        Element(type, analysis) is { } element ? Innermost(element, analysis) : analysis.ResolveBaseType(type)?.Base ?? type;
+    /// <summary>The type inside every <c>Option</c> and <c>List</c> layer,
+    /// through aliases. An alias that names itself through a container
+    /// (<c>type A: List&lt;A&gt;</c>) has no innermost type, so the walk
+    /// stops at the layer it repeats and gives that layer.</summary>
+    private static BoundType Innermost(BoundType type, ModuleAnalysis analysis)
+    {
+        var seen = new List<BoundType>();
+        while (Element(type, analysis) is { } element)
+        {
+            if (seen.Any(earlier => ModuleAnalysis.SameType(earlier, type)) || seen.Count > 16)
+                return type;
+            seen.Add(type);
+            type = element;
+        }
+        return analysis.ResolveBaseType(type)?.Base ?? type;
+    }
 
     /// <summary>The two declarations inside the containers of two results
     /// that do not fill each other, as a mismatch of declarations; null when

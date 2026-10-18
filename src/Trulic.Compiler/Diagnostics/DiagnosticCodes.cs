@@ -1494,10 +1494,13 @@ public static class DiagnosticCodes
     /// here, since no slot target-types it), or a <c>List</c> or
     /// <c>Option</c> of two such kinds, at the first result that disagrees.
     /// Two numbers join as before, as do a <c>DateTime</c> and an
-    /// <c>Instant</c> as whole values, and so do two containers of numbers when
-    /// the narrower is a builder that converts its parts; two stored
-    /// containers of different numbers do not. An alias over a built-in
-    /// joins its base. The declared pairs are TRULIC2147 and TRULIC2146.
+    /// <c>Instant</c> as whole values; otherwise the results join only at a
+    /// type every result lands at, layer by layer, as the emitter lands it
+    /// (<c>BranchResultAgreement.JoinOf</c>, which both read): a builder lands
+    /// its parts, a stored option of a number widens its payload, and a
+    /// stored list converts only through aliases, so two stored containers of
+    /// different numbers do not join. An alias over a built-in joins its
+    /// base. The declared pairs are TRULIC2147 and TRULIC2146.
     /// </para>
     /// <para>
     /// Hard error, band-2 non-overridable.

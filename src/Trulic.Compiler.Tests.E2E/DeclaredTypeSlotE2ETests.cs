@@ -1380,12 +1380,15 @@ public class DeclaredTypeSlotE2ETests
     }
 
     /// <summary>An alias over a built-in joins its base with no slot, as a
-    /// scalar and inside a list.</summary>
+    /// scalar and inside a list, and widens through it to a wider
+    /// number.</summary>
     [Theory]
     [InlineData("let v = if (p) { m } else { d };")]
     [InlineData("let v = if (p) { c } else { n };")]
     [InlineData("let v = if (p) { k } else { s };")]
     [InlineData("let v = if (p) { ms } else { ds };")]
+    [InlineData("let v = if (p) { c } else { d };")]
+    [InlineData("let v = if (p) { d } else { c };")]
     public void AnAliasOverABuiltInBesideItsBase_Runs(string body) =>
         AssertRowsPass($"{AliasesOverBuiltIns}  {body}\n  return 0;\n}}\n");
 
@@ -1398,4 +1401,95 @@ public class DeclaredTypeSlotE2ETests
         string body, string first, string other, string left, string right, int column) =>
         AssertRefused($"{AliasesOverBuiltIns}  {body}\n  return 0;\n}}\n", DiagnosticCodes.ScalarSlotTypeMismatch,
             BuiltInMessage("`if`", first, other, left, right, numeric: false), (9, column));
+
+    // --------------------------------------------- Copilot round 7 (#1214)
+
+    private const string Joins =
+        "module App\nshape B {\n  Total: Integer\n  example Ex { Total: 6 }\n}\ntype BA: B\nshape Box<T> {\n  Payload: T\n}\n"
+        + "type IB: Box<Integer>\ntype Bs: List<BA>\ntype Bl: List<B>\ntype Ob: Option<BA>\n";
+
+    private static string JoinCell(string parameters, string values, string returns, string expectedTrue, string expectedFalse, string body) =>
+        $"{Joins}pure F(p: Boolean, {parameters}): {returns}\n"
+        + $"  verify \"v\" {{ (true, {values}) == {expectedTrue} }}\n"
+        + $"  verify \"w\" {{ (false, {values}) == {expectedFalse} }}\n"
+        + $"{{\n  {body}\n}}\n";
+
+    /// <summary>Results no slot types that the shared join lands, each row
+    /// asserting the value it gives: an alias over an instantiation beside
+    /// it, alone and inside a list or an option; a stored alias over a list
+    /// or an option, and a list of one, beside its base's container;
+    /// constant payloads that take part in the join, so a fraction is not
+    /// cut and a whole number past <c>Int32</c> widens the join; one host
+    /// list of two spellings; a stored option of a narrower number, which
+    /// widens its payload, alone and in a list literal; and a <c>Byte</c>
+    /// beside another number, in either order.</summary>
+    [Theory]
+    [InlineData("x: IB, y: Box<Integer>", "IB(Box<Integer> { Payload: 1 }), Box<Integer> { Payload: 2 }", "Integer", "1", "2",
+        "let v = if (p) { x } else { y };\n  return v.Payload;")]
+    [InlineData("xs: List<IB>, ys: List<Box<Integer>>", "[IB(Box<Integer> { Payload: 1 })], [Box<Integer> { Payload: 2 }, Box<Integer> { Payload: 3 }]", "Integer", "1", "2",
+        "let v = if (p) { xs } else { ys };\n  return v.length();")]
+    [InlineData("xs: Option<IB>, ys: Option<Box<Integer>>", "Some(IB(Box<Integer> { Payload: 1 })), None", "Integer", "1", "0",
+        "let v = if (p) { xs } else { ys };\n  return match v {\n    Some(x) => x.Payload\n    None => 0\n  };")]
+    [InlineData("xs: Bs, ys: List<B>", "Bs([BA(B.Ex)]), [B.Ex, B.Ex]", "Integer", "1", "2",
+        "let v = if (p) { xs } else { ys };\n  return v.length();")]
+    [InlineData("xs: Bl, ys: List<B>", "Bl([B.Ex]), [B.Ex, B.Ex]", "Integer", "1", "2",
+        "let v = if (p) { xs } else { ys };\n  return v.length();")]
+    [InlineData("xs: List<B>, ys: Bs", "[B.Ex, B.Ex], Bs([BA(B.Ex)])", "Integer", "2", "1",
+        "let v = if (p) { xs } else { ys };\n  return v.length();")]
+    [InlineData("xs: List<Bs>, ys: List<List<B>>", "[Bs([BA(B.Ex)])], [[B.Ex], [B.Ex]]", "Integer", "1", "2",
+        "let v = if (p) { xs } else { ys };\n  return v.length();")]
+    [InlineData("xs: Ob, ys: Option<B>", "Ob(Some(BA(B.Ex))), None", "Integer", "6", "0",
+        "let v = if (p) { xs } else { ys };\n  return match v {\n    Some(x) => x.Total\n    None => 0\n  };")]
+    [InlineData("i32: Int32", "7", "Decimal", "1.5", "7.0",
+        "let v = if (p) { Some(1.5) } else { Some(i32) };\n  return match v {\n    Some(x) => x\n    None => 0.0\n  };")]
+    [InlineData("i32: Int32", "7", "Decimal", "7.0", "1.5",
+        "let v = if (p) { Some(i32) } else { Some(1.5) };\n  return match v {\n    Some(x) => x\n    None => 0.0\n  };")]
+    [InlineData("i32: Int32", "7", "Integer", "2147483648", "7",
+        "let v = if (p) { Some(2147483648) } else { Some(i32) };\n  return match v {\n    Some(x) => x\n    None => 0\n  };")]
+    [InlineData("i32: Int32", "7", "Integer", "1", "1",
+        "let v = if (p) { [Some(1.5)] } else { [Some(i32)] };\n  return v.length();")]
+    [InlineData("small: Option<Int32>, wide: Option<Integer>", "Some(1), Some(2)", "Integer", "1", "2",
+        "let v = if (p) { small } else { wide };\n  return match v {\n    Some(x) => x\n    None => 0\n  };")]
+    [InlineData("small: Option<Int32>, wide: Option<Integer>", "Some(1), Some(2)", "Integer", "0", "0",
+        "let v = if (p) { Some(small) } else { Some(wide) };\n  return 0;")]
+    [InlineData("small: Option<Int32>, wide: Option<Integer>", "Some(1), Some(2)", "Integer", "1", "1",
+        "let v = if (p) { [small] } else { [wide] };\n  return v.length();")]
+    [InlineData("small: Option<Int32>, n: Integer", "Some(1), 2", "Integer", "1", "1",
+        "let v = if (p) { [small] } else { [Some(n)] };\n  return v.length();")]
+    [InlineData("a: List<Integer>, b: List<Int64>", "[1], [2, 3]", "Integer", "1", "2",
+        "let v = if (p) { a } else { b };\n  return v.length();")]
+    [InlineData("a: Option<Integer>, b: Option<Int64>", "Some(1), Some(2)", "Integer", "1", "2",
+        "let v = if (p) { a } else { b };\n  return match v {\n    Some(x) => x\n    None => 0\n  };")]
+    [InlineData("bt: Byte, n: Integer", "7, 300", "Integer", "0", "0", "let v = if (p) { bt } else { n };\n  return 0;")]
+    [InlineData("bt: Byte, n: Integer", "7, 300", "Integer", "0", "0", "let v = if (p) { n } else { bt };\n  return 0;")]
+    [InlineData("bt: Byte, i32: Int32", "7, 300", "Integer", "0", "0", "let v = if (p) { bt } else { i32 };\n  return 0;")]
+    [InlineData("bt: Byte, i32: Int32", "7, 300", "Integer", "0", "0", "let v = if (p) { i32 } else { bt };\n  return 0;")]
+    [InlineData("bt: Byte, d: Decimal", "7, 2.5", "Integer", "0", "0", "let v = if (p) { bt } else { d };\n  return 0;")]
+    [InlineData("bt: Byte, d: Decimal", "7, 2.5", "Integer", "0", "0", "let v = if (p) { d } else { bt };\n  return 0;")]
+    public void AJoinEveryResultLandsAt_RunsWithItsValues(
+        string parameters, string values, string returns, string expectedTrue, string expectedFalse, string body) =>
+        AssertRowsPass(JoinCell(parameters, values, returns, expectedTrue, expectedFalse, body));
+
+    /// <summary>A builder of a stored list of a narrower number beside one
+    /// of a wider number lands at no one type: the builder lands its parts,
+    /// but a stored list inside it widens no element, at any depth of
+    /// <c>Some</c> and list literal.</summary>
+    [Theory]
+    [InlineData("small: List<Int32>, wide: List<Integer>", "[1], [2]", "let v = if (p) { Some(small) } else { Some(wide) };", "Option<List<Int32>>", "Option<List<Integer>>", "Int32", "Integer", 41)]
+    [InlineData("small: List<Int32>, wide: List<Integer>", "[1], [2]", "let v = if (p) { [small] } else { [wide] };", "List<List<Int32>>", "List<List<Integer>>", "Int32", "Integer", 37)]
+    [InlineData("small: List<Int32>, wide: List<Integer>", "[1], [2]", "let v = if (p) { Some([small]) } else { Some([wide]) };", "Option<List<List<Int32>>>", "Option<List<List<Integer>>>", "Int32", "Integer", 43)]
+    public void ABuilderOfAStoredContainerOfANarrowerNumber_IsRefused(
+        string parameters, string values, string body, string first, string other, string left, string right, int column) =>
+        AssertRefused(JoinCell(parameters, values, "Integer", "0", "0", $"{body}\n  return 0;"),
+            DiagnosticCodes.ScalarSlotTypeMismatch,
+            BuiltInMessage("`if`", first, other, left, right, numeric: true), (18, column));
+
+    /// <summary>An alias that names itself through a list judges, and runs,
+    /// as a branching initializer of one type: the walk to its innermost
+    /// type stops at the layer it repeats.</summary>
+    [Fact]
+    public void ABranchOfAnAliasThatNamesItselfThroughAList_Runs() =>
+        AssertRowsPass("module App\ntype A: List<A>\npure F(p: Boolean, a: A, b: A): Integer\n"
+            + "  verify \"v\" { (true, A([]), A([A([])])) == 0 }\n  verify \"w\" { (false, A([]), A([A([])])) == 1 }\n"
+            + "{\n  let v = if (p) { a } else { b };\n  return v.length();\n}\n");
 }
