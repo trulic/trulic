@@ -229,15 +229,25 @@ public static class ScalarEqualityAnalyzer
         if ((left ?? right) is not { } typed)
         {
             // Neither operand types as a whole: each result of the right is
-            // judged against the results of the left at its depth, both read
-            // in their own scopes.
-            var lefts = ResultSites.Of(node.Left, scope, site.Types, site.BoundTypes, analysis);
+            // judged against the results of the left as the value it is,
+            // inside the containers it sits in, both read in their own
+            // scopes. An operand whose own branches give no common type is
+            // the slot owner's refusal (BranchResultAgreement, #1216), so the
+            // pair is not judged again.
+            if (BranchResultAgreement.Disagrees(node.Left, scope, site.Types, site.BoundTypes, analysis)
+                || BranchResultAgreement.Disagrees(node.Right, scope, site.Types, site.BoundTypes, analysis))
+            {
+                return;
+            }
+            var lefts = ResultSites.Of(node.Left, scope, site.Types, site.BoundTypes, analysis)
+                .Select(l => l.Whole(analysis)).ToList();
             foreach (var result in ResultSites.Of(node.Right, scope, site.Types, site.BoundTypes, analysis))
             {
-                if (lefts.FirstOrDefault(l => l.Containers == result.Containers
-                        && DeclaredTypeFit.Judge(l.Type, result.Type, analysis) is { ValueIsATrait: false }) is { } other)
+                var whole = result.Whole(analysis);
+                if (lefts.FirstOrDefault(l =>
+                        DeclaredTypeFit.Judge(l, whole, analysis) is { ValueIsATrait: false }) is { } other)
                 {
-                    ReportIfDeclarationsDiffer(other.Type, result.Type, node.Operator, result.Node.Location, analysis, diagnostics);
+                    ReportIfDeclarationsDiffer(other, whole, node.Operator, result.Node.Location, analysis, diagnostics);
                 }
             }
             return;

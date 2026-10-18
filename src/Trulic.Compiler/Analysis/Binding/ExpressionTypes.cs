@@ -14,6 +14,50 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// </summary>
 internal static class ExpressionTypes
 {
+    /// <summary>
+    /// The type two results of a branch join at when they differ only by
+    /// aliases over a declaration (#1216): an alias and the shape, entity,
+    /// union, enum or error it names, or two aliases of one, at any depth of
+    /// <c>Option</c> and <c>List</c>, join at that declaration with every
+    /// alias read through (<see cref="DeclarationJoin"/>). The emitter lands
+    /// each result there (ExpressionEmitter.UntargetedJoinOf). Aliases over
+    /// a built-in keep their own identity, so they join at nothing, and so
+    /// does any other pair.
+    /// </summary>
+    internal static BoundType? BranchJoin(BoundType first, BoundType other, ModuleAnalysis analysis) =>
+        DeclarationJoin(first, analysis) is { } joined
+        && DeclarationJoin(other, analysis) is { } otherJoined
+        && ModuleAnalysis.SameType(joined, otherJoined)
+            ? joined
+            : null;
+
+    /// <summary>A type with every alias read through, inside each
+    /// <c>Option</c> and <c>List</c> layer, when what it holds there is a
+    /// declaration; null where it is a built-in, or where an alias does not
+    /// resolve or names itself through a container.</summary>
+    internal static BoundType? DeclarationJoin(BoundType type, ModuleAnalysis analysis) =>
+        Unaliased(type, analysis, 0) is { } unaliased && Innermost(unaliased).Identity is BoundTypeIdentity.Declared
+            ? unaliased
+            : null;
+
+    private static BoundType Innermost(BoundType type) =>
+        type is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" or "List" }, TypeArguments: [var argument] }
+            ? Innermost(argument)
+            : type;
+
+    private static BoundType? Unaliased(BoundType type, ModuleAnalysis analysis, int depth)
+    {
+        if (depth > 16 || analysis.ResolveBaseType(type)?.Base is not { } baseType)
+            return null;
+        if (baseType is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" or "List" } container, TypeArguments: [var argument] })
+        {
+            return Unaliased(argument, analysis, depth + 1) is { } inner
+                ? analysis.BuiltInType(container.Name, [inner], baseType.Type.Location)
+                : null;
+        }
+        return baseType;
+    }
+
     internal enum ListCompositionKind
     {
         Unknown,
@@ -98,7 +142,11 @@ internal static class ExpressionTypes
                 if (common is null)
                     common = candidate;
                 else if (!ModuleAnalysis.SameType(common, candidate))
-                    return null;
+                {
+                    if (BranchJoin(common, candidate, analysis) is not { } joined)
+                        return null;
+                    common = joined;
+                }
             }
             return common is null ? null : analysis.Relocate(common, node.Location);
         }
@@ -109,10 +157,12 @@ internal static class ExpressionTypes
                 conditional.ThenBranch, scope, types, boundTypes, analysis, binders);
             var elseType = ResolveBoundType(
                 conditional.ElseBranch, scope, types, boundTypes, analysis, binders);
-            return thenType is not null
-                   && elseType is not null
-                   && ModuleAnalysis.SameType(thenType, elseType)
-                ? analysis.Relocate(thenType, conditional.Location)
+            if (thenType is null || elseType is null)
+                return null;
+            if (ModuleAnalysis.SameType(thenType, elseType))
+                return analysis.Relocate(thenType, conditional.Location);
+            return BranchJoin(thenType, elseType, analysis) is { } join
+                ? analysis.Relocate(join, conditional.Location)
                 : null;
         }
 

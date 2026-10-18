@@ -977,8 +977,9 @@ public class DeclaredTypeSlotE2ETests
             + "and a declared type converts to no other. Compare two values of one type.",
             (15, column));
 
-    /// <summary>Each result of the right that fits no result of the left is
-    /// refused where it stands.</summary>
+    /// <summary>Two operands whose own branches give no common type are
+    /// each refused at the result that disagrees (#1216), and the pair is
+    /// not judged again.</summary>
     [Fact]
     public void EachMismatchedResultOfTwoBranchingOperands_IsRefused()
     {
@@ -986,6 +987,163 @@ public class DeclaredTypeSlotE2ETests
             [TrulicParser.Parse($"{BothBranch}(if (p) {{ a }} else {{ b }}) == (if (q) {{ b }} else {{ a }});\n}}\n")]).Diagnostics;
         var refusals = diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
         Assert.All(refusals, d => Assert.Equal(DiagnosticCodes.DeclaredTypeMismatch, d.Code));
-        Assert.Equal([(15, 49), (15, 60)], refusals.Select(d => (d.Location.Line, d.Location.Column)).Order());
+        Assert.All(refusals, d => Assert.StartsWith("The branches of this `if` give ", d.Message, StringComparison.Ordinal));
+        Assert.Equal([(15, 31), (15, 60)], refusals.Select(d => (d.Location.Line, d.Location.Column)).Order());
     }
+
+
+    // --------------------------------------------- results no slot types (#1216)
+
+    private const string NoSlot =
+        "module App\nshape A {\n  Total: Integer\n  example Ex { Total: 5 }\n}\n"
+        + "shape B {\n  Total: Integer\n  example Ex { Total: 6 }\n}\ntype BA: B\n"
+        + "shape Box<T> {\n  Payload: T\n}\n"
+        + "union U {\n  Has(Item: B)\n  Not\n}\n"
+        + "trait Totalled {\n  Total: Integer\n}\n"
+        + "shape Bill : Totalled {\n  Total: Integer\n  example Ex { Total: 3 }\n}\n"
+        + "shape Card : Totalled {\n  Total: Integer\n  example Ex { Total: 4 }\n}\n"
+        + "pure F(p: Boolean, q: Boolean, n: Integer, a: A, b: B, ba: BA, i32: Int32, i: Box<Integer>, i2: Box<Integer>, "
+        + "s: Box<String>, bill: Bill, card: Card, t: Totalled, ob: Option<B>, xs: List<Integer>): Integer\n"
+        + "  verify \"v\" { (true, false, 0, A.Ex, B.Ex, BA(B.Ex), 1, Box<Integer> { Payload: 1 }, Box<Integer> { Payload: 2 }, "
+        + "Box<String> { Payload: \"s\" }, Bill.Ex, Card.Ex, Bill.Ex, None, [1]) == 0 }\n"
+        + "  verify \"w\" { (false, true, 1, A.Ex, B.Ex, BA(B.Ex), 1, Box<Integer> { Payload: 1 }, Box<Integer> { Payload: 2 }, "
+        + "Box<String> { Payload: \"s\" }, Bill.Ex, Card.Ex, Bill.Ex, None, [1]) == 0 }\n"
+        + "{\n";
+
+    /// <summary>A branch no slot types whose results share a type runs: one
+    /// type, an alias and its base in either order (also inside a list
+    /// literal, a <c>Some</c>, a <c>map</c> callback and a <c>match</c>), the
+    /// variants of one union, <c>None</c> beside <c>Some</c>, an
+    /// <c>Option</c> variable beside a <c>Some</c>, one instantiation, two
+    /// numeric widths, a shape beside a trait it declares, and a builder of
+    /// one type.</summary>
+    [Theory]
+    [InlineData("let v = if (p) { b } else { b };\n  return v.Total - 6;")]
+    [InlineData("let v = if (p) { ba } else { b };\n  return v.Total - 6;")]
+    [InlineData("let v = if (p) { b } else { ba };\n  return v.Total - 6;")]
+    [InlineData("return [if (p) { b } else { ba }].length() - 1;")]
+    [InlineData("let v = Some(if (p) { b } else { ba });\n  return 0;")]
+    [InlineData("let v = xs.map(x => if (p) { b } else { ba });\n  return v.length() - 1;")]
+    [InlineData("let v = match n {\n    0 => b\n    _ => ba\n  };\n  return v.Total - 6;")]
+    [InlineData("let v = if (p) { U.Has(b) } else { U.Not };\n  return 0;")]
+    [InlineData("let v = if (p) { None } else { Some(b) };\n  return 0;")]
+    [InlineData("let v = if (p) { ob } else { Some(b) };\n  return 0;")]
+    [InlineData("let v = if (p) { i } else { i2 };\n  return 0;")]
+    [InlineData("let v = if (p) { i32 } else { n };\n  return 0;")]
+    [InlineData("let v = if (p) { n } else { i32 };\n  return 0;")]
+    [InlineData("let v = if (p) { bill } else { t };\n  return 0;")]
+    [InlineData("let v = if (p) { t } else { bill };\n  return 0;")]
+    [InlineData("let v = List.Repeat(if (p) { b } else { b }, 1);\n  return v.length() - 1;")]
+    [InlineData("let v = [b].add(if (p) { b } else { b });\n  return v.length() - 2;")]
+    [InlineData("return if ((if (p) { b } else { ba }) == (if (q) { ba } else { b })) { 0 } else { 0 };")]
+    [InlineData("let v = if (p) { [b] } else { [ba] };\n  return v.length() - 1;")]
+    [InlineData("let v = if (p) { Some(b) } else { Some(ba) };\n  return 0;")]
+    [InlineData("let v = table (p) {\n    (true) => b\n    (false) => ba\n  };\n  return v.Total - 6;")]
+    [InlineData("let v = match ob {\n    Some(x) => x\n    None => ba\n  };\n  return v.Total - 6;")]
+    [InlineData("let v = if (p) { [] } else { [b] };\n  return v.length() * 0;")]
+    [InlineData("let v = if (p) { [b] } else { [] };\n  return v.length() * 0;")]
+    [InlineData("return (if (p) { [] } else { [b] }).length() * 0;")]
+    [InlineData("let seed = if (xs.length > 0) { [] } else { [0] };\n  return xs.fold(seed, acc => x => acc.add(x)).length - 1;")]
+    [InlineData("return (if (p) { [b] } else { [ba] }).length() - 1;")]
+    public void ABranchNoSlotTypesWhoseResultsAgree_Runs(string body) =>
+        AssertRowsPass($"{NoSlot}  {body}\n}}\n");
+
+    /// <summary>The declaration a type names inside its <c>Option</c> and
+    /// <c>List</c> layers.</summary>
+    private static string Declaration(string type) =>
+        System.Text.RegularExpressions.Regex.Replace(type, "^((Option|List)<)+|>+$", "");
+
+    private static string BranchMessage(string kind, string first, string other, bool generic) =>
+        $"The branches of this {kind} give `{first}` and `{other}`, which have no common type: "
+        + (generic
+            ? "their type arguments differ, and a generic type converts to no other instantiation of itself"
+            : $"`{Declaration(first)}` and `{Declaration(other)}` are different declarations, and a declared type converts to no other")
+        + ". Nothing here states the type the value fills. "
+        + "Make every branch give one type, or state the type, as `let v: T = …` does.";
+
+    /// <summary>A branch no slot types whose results have no common type is
+    /// refused at the first result that disagrees, wherever it stands: an
+    /// unannotated <c>let</c>, a list literal, a <c>Some</c> payload, a
+    /// <c>List.Repeat</c> item, an added item, a <c>map</c> callback, a
+    /// receiver, a nested branch, two instantiations and two shapes of one
+    /// trait. The host found no type for the branch.</summary>
+    [Theory]
+    [InlineData("let v = if (p) { a } else { b };", "`if`", "A", "B", 33, 31)]
+    [InlineData("let v = match n {\n    0 => a\n    _ => b\n  };", "`match`", "A", "B", 35, 10)]
+    [InlineData("let v = table (p) {\n    (true) => a\n    (false) => b\n  };", "`table`", "A", "B", 35, 16)]
+    [InlineData("let v = [if (p) { a } else { b }];", "`if`", "A", "B", 33, 32)]
+    [InlineData("let v = Some(if (p) { a } else { b });", "`if`", "A", "B", 33, 36)]
+    [InlineData("let v = List.Repeat(if (p) { a } else { b }, 1);", "`if`", "A", "B", 33, 43)]
+    [InlineData("let v = xs.map(x => if (p) { a } else { b });", "`if`", "A", "B", 33, 43)]
+    [InlineData("let v = if (p) { [a] } else { [b] };", "`if`", "List<A>", "List<B>", 33, 33)]
+    [InlineData("let v = if (p) { Some(a) } else { Some(b) };", "`if`", "Option<A>", "Option<B>", 33, 37)]
+    [InlineData("let v = if (p) { if (p) { a } else { a } } else { b };", "`if`", "A", "B", 33, 53)]
+    [InlineData("let v = if (p) { bill } else { card };", "`if`", "Bill", "Card", 33, 34)]
+    [InlineData("let v = if (p) { i } else { s };", "`if`", "Box<Integer>", "Box<String>", 33, 31)]
+    [InlineData("let v = (if (p) { [a] } else { [b] }).length();", "`if`", "List<A>", "List<B>", 33, 34)]
+    [InlineData("let v = (if (p) { [a] } else { [b] }).length;", "`if`", "List<A>", "List<B>", 33, 34)]
+    [InlineData("let v = [if (p) { bill } else { card }].length();", "`if`", "Bill", "Card", 33, 35)]
+    public void ABranchNoSlotTypesWhoseResultsDisagree_IsRefused(
+        string body, string kind, string first, string other, int line, int column)
+    {
+        var generic = first.StartsWith("Box", StringComparison.Ordinal);
+        AssertRefused($"{NoSlot}  {body}\n  return 0;\n}}\n",
+            generic ? DiagnosticCodes.GenericTypeArgumentMismatch : DiagnosticCodes.DeclaredTypeMismatch,
+            BranchMessage(kind, first, other, generic), (line, column));
+    }
+
+    /// <summary>Two operands of <c>==</c> that type as nothing, where a
+    /// branch of either gives results of no common type (Copilot round 5):
+    /// each such branch is refused, a <c>Some</c> beside a branch of
+    /// <c>Some</c>s or of an <c>Option</c> variable, and two
+    /// <c>List.Repeat</c>s.</summary>
+    [Theory]
+    [InlineData("Some(if (p) { a } else { b }) == (if (q) { Some(b) } else { Some(a) })", 33, 39)]
+    [InlineData("Some(if (p) { a } else { b }) == (if (q) { ob } else { Some(a) })", 33, 39)]
+    [InlineData("List.Repeat(if (p) { a } else { b }, 1) == List.Repeat(if (q) { b } else { a }, 1)", 33, 46)]
+    public void ABranchOfTwoUntypedEqualityOperandsWithNoCommonType_IsRefused(string comparison, int line, int column)
+    {
+        var diagnostics = SemanticAnalyzer.Analyze(
+            [TrulicParser.Parse($"{NoSlot}  return if ({comparison}) {{ 0 }} else {{ 0 }};\n}}\n")]).Diagnostics;
+        var refusals = diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        Assert.NotEmpty(refusals);
+        Assert.All(refusals, d => Assert.Equal(DiagnosticCodes.DeclaredTypeMismatch, d.Code));
+        Assert.All(refusals, d => Assert.StartsWith("The branches of this `if` give ", d.Message, StringComparison.Ordinal));
+        Assert.Equal((line, column), (refusals[0].Location.Line, refusals[0].Location.Column));
+    }
+
+    /// <summary>A result of an untyped operand is judged as the value it is
+    /// inside its containers, so a <c>Some(Some(b))</c> result meets a
+    /// <c>Some(a)</c> result one <c>Some</c> deeper.</summary>
+    [Fact]
+    public void AResultOfAnUntypedOperandIsJudgedInsideItsContainers() =>
+        AssertRefused($"{NoSlot}  return if ((if (p) {{ Some(Some(b)) }} else {{ None }}) == Some(if (q) {{ Some(a) }} else {{ None }})) {{ 0 }} else {{ 0 }};\n}}\n",
+            DiagnosticCodes.DeclaredTypeMismatch,
+            "`Option<Option<B>> == Option<Option<A>>` is not an equality this language defines: `B` and `A` are different declarations, "
+            + "and a declared type converts to no other. Compare two values of one type.",
+            (33, 72));
+
+    /// <summary>An item added to a list that types is the list's element,
+    /// so each result of a branching item is judged there (<c>TRULIC2132</c>)
+    /// and a declaring shape fills a trait list; two builders of different
+    /// lists compare as their lists (Copilot round 5).</summary>
+    [Fact]
+    public void ABranchingItemAddedToATypedList_IsJudgedAtTheElement()
+    {
+        AssertRefused($"{NoSlot}  let v = [a].add(if (p) {{ a }} else {{ b }});\n  return 0;\n}}\n",
+            DiagnosticCodes.IntrinsicArgumentType,
+            "`add` on a value of type `List` takes an element of type `A`, and the result `b` of its argument has type `B`.",
+            (33, 39));
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(
+            $"{NoSlot}  return if ([b].add(if (p) {{ a }} else {{ b }}) == [a].add(if (q) {{ b }} else {{ a }})) {{ 0 }} else {{ 0 }};\n}}\n")]).Diagnostics;
+        Assert.Equal(
+            [(DiagnosticCodes.DeclaredTypeMismatch, 33, 14),
+             (DiagnosticCodes.IntrinsicArgumentType, 33, 31), (DiagnosticCodes.IntrinsicArgumentType, 33, 67)],
+            diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+                .Select(d => (d.Code, d.Location.Line, d.Location.Column)).OrderByDescending(d => d.Code).ThenBy(d => d.Column));
+    }
+
+    [Fact]
+    public void ABranchingItemOfTwoShapesAddedToATraitList_Runs() =>
+        AssertRowsPass($"{NoSlot}  return [t].add(if (p) {{ bill }} else {{ card }}).length() - 2;\n}}\n");
 }

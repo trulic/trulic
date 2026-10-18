@@ -1830,7 +1830,9 @@ public static class DiagnosticCodes
     /// another (#700): a <c>Box&lt;Integer&gt;</c> where a
     /// <c>Box&lt;String&gt;</c> is required. A generic type is invariant in
     /// the host, so the value reached it as CS1503. Type arguments that lower
-    /// to one host type, such as <c>Integer</c> and <c>Int64</c>, agree.
+    /// to one host type, such as <c>Integer</c> and <c>Int64</c>, agree. Two
+    /// results of one branch no slot types that are two such instantiations
+    /// are the same refusal (#1216).
     /// </summary>
     public const string GenericTypeArgumentMismatch = "TRULIC2146";
 
@@ -1842,7 +1844,13 @@ public static class DiagnosticCodes
     /// both sides at any depth, and <c>==</c> between two such values. A declared type converts to no other, so the value reached the
     /// host as CS1503 or as a failed inference of the equality helper. An
     /// alias over the slot's type, a variant at its own union and a type
-    /// parameter are not judged here.
+    /// parameter are not judged here. Two results of one <c>if</c>,
+    /// <c>match</c> or <c>table</c> that no slot types (an unannotated
+    /// <c>let</c>, an operand of <c>==</c> beside one that types as nothing,
+    /// an intrinsic member's receiver, and inside a <c>Some</c>, a list
+    /// builder or a <c>map</c> callback there) that are different
+    /// declarations are the same refusal (#1216): the host found no type for
+    /// the branch (CS0173).
     /// </summary>
     public const string DeclaredTypeMismatch = "TRULIC2147";
 

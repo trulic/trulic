@@ -389,6 +389,43 @@ public static class IntrinsicCallAnalyzer
                 expected[i], element, mapKey, mapValue, analysis, call.Location);
             var argument = ExpressionTypes.ResolveBoundType(
                 call.Arguments[i], site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+            if (slot is not null && argument is null && ResultFlow.Branches(call.Arguments[i]))
+            {
+                // A branch that types as nothing as a whole is each of its
+                // results at the slot, read in its own scope (#1216): the
+                // host lands the branch at the parameter, so a result that
+                // does not fit it is refused where it stands.
+                foreach (var result in ResultSites.At(
+                             call.Arguments[i], slot, site.Scope, site.Types, site.BoundTypes, analysis))
+                {
+                    // A constant takes the slot, whose range rule judges it.
+                    if (result.Type is not { } resultType
+                        || NumericNarrowingAnalyzer.IsConstant(result.Node)
+                        || analysis.ValueFitsSlot(resultType, result.Slot)
+                        || IntrinsicCallSignatures.ConstantSpellsSlot(result.Node, result.Slot, analysis))
+                    {
+                        continue;
+                    }
+                    var resultNode = result.Node is ExprStatement { Expression: var inner } ? inner : result.Node;
+                    var resultEnd = resultNode.End;
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.IntrinsicArgumentType,
+                        $"`{member.MemberName}` on {ScalarSlotFit.Describe(kind)} takes "
+                            + (expected[i].Kind == IntrinsicArgumentKind.Element
+                                ? $"an element of type `{result.Slot.Type.Format()}`"
+                                : $"a `{result.Slot.Type.Format()}` argument")
+                            + $", and the result `{TrulicExpressionFormatter.Format(resultNode)}` of its argument "
+                            + $"{MapEntry.TypeClause(resultType)}.",
+                        DiagnosticSeverity.Error,
+                        resultNode.Location)
+                    {
+                        Length = resultEnd is not null && resultNode.Location.Line == resultEnd.Line
+                            ? Math.Max(1, resultEnd.Column - resultNode.Location.Column)
+                            : 1,
+                    });
+                }
+                continue;
+            }
             if (slot is null || argument is null || analysis.ValueFitsSlot(argument, slot)) continue;
             if (IntrinsicCallSignatures.ConstantSpellsSlot(call.Arguments[i], slot, analysis)) continue;
 

@@ -64,8 +64,32 @@ internal static class ResultSites
 
     /// <summary>A result of a value no slot types, its type in its own
     /// scope, and the containers it sits in, outermost first
-    /// (<c>Option/List/</c>), so two results compare at one depth.</summary>
-    internal sealed record OwnResult(AstNode Node, BoundType Type, string Containers);
+    /// (<c>Option/List/</c>), so two results compare at one depth. A result
+    /// reached through a branch also names the outermost branch it is one
+    /// of, and the containers it sits in below that branch.</summary>
+    internal sealed record OwnResult(AstNode Node, BoundType Type, string Containers, AstNode? Branch = null, string Within = "")
+    {
+        /// <summary>The result's type inside the containers it sits in, from
+        /// the root (<see cref="Containers"/>), so two results at different
+        /// depths compare as the values they are: <c>a</c> inside a
+        /// <c>Some</c> is an <c>Option&lt;A&gt;</c> beside an
+        /// <c>Option&lt;B&gt;</c> variable.</summary>
+        public BoundType Whole(ModuleAnalysis analysis) => Wrap(Type, Containers, analysis);
+
+        /// <summary>The result's type inside the containers it sits in below
+        /// its branch (<see cref="Within"/>).</summary>
+        public BoundType InBranch(ModuleAnalysis analysis) => Wrap(Type, Within, analysis);
+    }
+
+    private static readonly char[] Separator = ['/'];
+
+    private static BoundType Wrap(BoundType type, string containers, ModuleAnalysis analysis)
+    {
+        var layers = containers.Split(Separator, System.StringSplitOptions.RemoveEmptyEntries);
+        for (var i = layers.Length - 1; i >= 0; i--)
+            type = analysis.BuiltInType(layers[i], [type], type.Type.Location);
+        return type;
+    }
 
     /// <summary>
     /// The results of <paramref name="value"/> as <see cref="At"/> gives them,
@@ -81,8 +105,8 @@ internal static class ResultSites
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis)
     {
-        var paths = new Dictionary<AstNode, string>(ByReference.Instance);
-        GatherOwn(value, "", paths);
+        var paths = new Dictionary<AstNode, (string Containers, AstNode? Branch, string Within)>(ByReference.Instance);
+        GatherOwn(value, "", null, "", paths);
         if (paths.Count == 0) return [];
         var results = new List<OwnResult>();
         foreach (var site in BoundSites.CollectUnder(value, scope, types, boundTypes, analysis, paths.ContainsKey))
@@ -91,18 +115,22 @@ internal static class ResultSites
                     site.Node is ExprStatement { Expression: var inner } ? inner : site.Node,
                     site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is { } type)
             {
-                results.Add(new OwnResult(site.Node, type, paths[site.Node]));
+                var (containers, branch, within) = paths[site.Node];
+                results.Add(new OwnResult(site.Node, type, containers, branch, within));
             }
         }
         return results;
     }
 
-    private static void GatherOwn(AstNode value, string containers, Dictionary<AstNode, string> into)
+    private static void GatherOwn(
+        AstNode value, string containers, AstNode? branch, string within,
+        Dictionary<AstNode, (string, AstNode?, string)> into)
     {
         if (ResultFlow.Branches(value))
         {
+            var outermost = branch ?? (value is ExprStatement { Expression: var branching } ? branching : value);
             foreach (var leaf in ResultFlow.Leaves(value))
-                GatherOwn(leaf, containers, into);
+                GatherOwn(leaf, containers, outermost, branch is null ? "" : within, into);
             return;
         }
         var node = value is ExprStatement { Expression: var expression } ? expression : value;
@@ -110,22 +138,36 @@ internal static class ResultSites
         {
             if (node is SomeExpr some)
             {
-                GatherOwn(some.Value, containers + "Option/", into);
+                GatherOwn(some.Value, containers + "Option/", branch, within + "Option/", into);
                 return;
             }
             if (node is ListExpr literal)
             {
                 foreach (var element in literal.Elements)
-                    GatherOwn(element, containers + "List/", into);
+                    GatherOwn(element, containers + "List/", branch, within + "List/", into);
+                return;
+            }
+            // An added item is the receiver's element, which types it,
+            // unless the receiver itself branches below.
+            if (ListBuilders.AddedTo(node) is var (receiver, added))
+            {
+                GatherOwn(receiver, containers, branch, within, into);
+                if (BranchesBelow(receiver))
+                    GatherOwn(added, containers + "List/", branch, within + "List/", into);
+                return;
+            }
+            if (node is CallExpr { Arguments: [var repeated, _] } && ListBuilders.IsRepeat(node))
+            {
+                GatherOwn(repeated, containers + "List/", branch, within + "List/", into);
                 return;
             }
             if (ElementCallbackBody(node) is { } body)
             {
-                GatherOwn(body, containers + "List/", into);
+                GatherOwn(body, containers + "List/", branch, within + "List/", into);
                 return;
             }
         }
-        into[node] = containers;
+        into[node] = (containers, branch, within);
     }
 
     private static void Gather(AstNode value, BoundType slot, ModuleAnalysis analysis, Dictionary<AstNode, BoundType> into)

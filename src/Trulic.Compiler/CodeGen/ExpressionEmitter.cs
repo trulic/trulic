@@ -4961,6 +4961,52 @@ public static partial class ExpressionEmitter
         return slot;
     }
 
+    /// <summary>
+    /// The type a branch no slot types joins at (#1216), where the host reads
+    /// none from its results alone: results that are an alias and the
+    /// declaration it names, at any depth of <c>Option</c> and <c>List</c>
+    /// (CS0172, CS0173), join at the declaration
+    /// (<see cref="Analysis.Binding.ExpressionTypes.BranchJoin"/>), and an
+    /// empty list literal or a <c>None</c> beside
+    /// typed results joins at their type (CS0411). Each result then lands
+    /// there. Null when a slot types the branch, when another result does not
+    /// type, when the typed results share one type and nothing else needs
+    /// the slot, or when they reach no single base.
+    /// </summary>
+    private static Analysis.BoundType? UntargetedJoinOf(AstNode branching)
+    {
+        if (_typeAnalysis is not { } analysis)
+            return null;
+        Analysis.BoundType? first = null;
+        Analysis.BoundType? joined = null;
+        var differ = false;
+        foreach (var leaf in Analysis.Binding.ResultFlow.Leaves(branching))
+        {
+            var value = leaf is ExprStatement { Expression: var inner } ? inner : leaf;
+            if (SourceTypeOf(value) is not { } type)
+            {
+                if (value is ListExpr { Elements.Count: 0 })
+                {
+                    differ = true;
+                    continue;
+                }
+                if (IsUntypedNone(value))
+                    continue;
+                return null;
+            }
+            var unaliased = Analysis.Binding.ExpressionTypes.DeclarationJoin(type, analysis) ?? type;
+            if (first is null)
+            {
+                (first, joined) = (type, unaliased);
+                continue;
+            }
+            if (!Analysis.ModuleAnalysis.SameType(joined!, unaliased))
+                return null;
+            differ |= !Analysis.ModuleAnalysis.SameType(first, type);
+        }
+        return differ ? joined : null;
+    }
+
     /// <summary>A branch value, at the branch slot when there is one.</summary>
     private static string EmitBranchValue(AstNode body, Analysis.BoundType? slot)
     {
@@ -5021,7 +5067,7 @@ public static partial class ExpressionEmitter
     /// </summary>
     private static string EmitIfExpr(IfExpr ife, Func<AstNode, string>? emitBranch = null)
     {
-        var slot = TakeBranchSlot();
+        var slot = TakeBranchSlot() ?? (emitBranch is null ? UntargetedJoinOf(ife) : null);
         if (emitBranch is null && slot is not null)
             emitBranch = branch => EmitBranchValue(branch, slot);
         emitBranch ??= Emit;
@@ -5044,7 +5090,7 @@ public static partial class ExpressionEmitter
 
     private static string EmitMatch(MatchExpr match, Func<AstNode, string>? emitArm = null)
     {
-        var slot = TakeBranchSlot();
+        var slot = TakeBranchSlot() ?? (emitArm is null ? UntargetedJoinOf(match) : null);
         if (emitArm is null && slot is not null)
             emitArm = body => EmitBranchValue(body, slot);
         // #42 branch instrumentation: one branch ID per match, outcome =
@@ -5343,7 +5389,7 @@ public static partial class ExpressionEmitter
 
     private static string EmitTable(TableExpr table)
     {
-        var slot = TakeBranchSlot();
+        var slot = TakeBranchSlot() ?? UntargetedJoinOf(table);
         Func<AstNode, string>? emitResult = slot is null ? null : body => EmitBranchValue(body, slot);
         // #42 branch instrumentation: one branch ID per table, outcome =
         // row index. Tables emit as switch expressions so we wrap each

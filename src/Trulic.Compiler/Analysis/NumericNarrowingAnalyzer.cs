@@ -377,6 +377,13 @@ public static class NumericNarrowingAnalyzer
         public HashSet<AstNode> TargetedElementCallbacks
         { get; } = new(ByReference.Instance);
 
+        /// <summary>The branches already refused for results with no common
+        /// type (#1216), so a branch reached from two untargeted positions —
+        /// an element of a list literal that is an unannotated <c>let</c>'s
+        /// value — is refused once.</summary>
+        public HashSet<AstNode> DisagreeingBranches
+        { get; } = new(ByReference.Instance);
+
         /// <summary>
         /// The binder's <c>let</c> defining equations at each node — name to
         /// the initializer that defines it — read from the same
@@ -399,10 +406,11 @@ public static class NumericNarrowingAnalyzer
         /// <summary>
         /// The list literals the initializer of an unannotated <c>let</c>
         /// routes a result through (<see cref="ListLeavesOf"/>), by node
-        /// identity: the leaf of an <c>if</c>, <c>match</c>, <c>table</c> or
-        /// block takes the binding's host type as the initializer does.
+        /// identity, each with that initializer: the leaf of an <c>if</c>,
+        /// <c>match</c>, <c>table</c> or block takes the binding's host type
+        /// as the initializer does.
         /// </summary>
-        public HashSet<AstNode> InferredLetLeaves
+        public Dictionary<AstNode, AstNode> InferredLetLeaves
         { get; init; } = new(ByReference.Instance);
 
         /// <summary>Every annotated <c>let</c> whose value a walk has checked
@@ -511,10 +519,10 @@ public static class NumericNarrowingAnalyzer
     /// <c>let n = 1</c> from a <c>let n: Integer = 1</c> that binds the same
     /// initializer text to the same inferred name.
     /// </summary>
-    private static (HashSet<AstNode> Values, HashSet<AstNode> Leaves) UnannotatedLetValues(ModuleDecl module)
+    private static (HashSet<AstNode> Values, Dictionary<AstNode, AstNode> Leaves) UnannotatedLetValues(ModuleDecl module)
     {
         var values = new HashSet<AstNode>(ByReference.Instance);
-        var leaves = new HashSet<AstNode>(ByReference.Instance);
+        var leaves = new Dictionary<AstNode, AstNode>(ByReference.Instance);
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
             Collect(root.Node);
         return (values, leaves);
@@ -524,7 +532,8 @@ public static class NumericNarrowingAnalyzer
             if (node is LetStatement { TypeAnnotation: null } let)
             {
                 values.Add(let.Value);
-                leaves.UnionWith(ListLeavesOf(let.Value));
+                foreach (var leaf in ListLeavesOf(let.Value))
+                    leaves[leaf] = let.Value;
             }
             foreach (var child in AstWalk.Children(node))
                 Collect(child);
@@ -1069,6 +1078,7 @@ public static class NumericNarrowingAnalyzer
         {
             ReportIfUntargetedCallbackConstantOutsideRange(untargetedBody, ctx);
         }
+        ReportIfUntargetedBranchesDisagree(node, ctx);
         switch (node)
         {
             case ListExpr list when !ctx.DirectListTargets.Contains(list):
@@ -1329,7 +1339,15 @@ public static class NumericNarrowingAnalyzer
     {
         if (ctx.Surface != Surface.Executable)
             return;
-        var position = ctx.InferredLetValues.Contains(list) || ctx.InferredLetLeaves.Contains(list)
+        // An empty list beside a result that types as a list joins at that
+        // result's type (ExpressionEmitter.UntargetedJoinOf, #1216).
+        if (ctx.InferredLetLeaves.TryGetValue(list, out var initializer)
+            && !ReferenceEquals(initializer, list)
+            && ASiblingTypesAsAList(initializer, ctx))
+        {
+            return;
+        }
+        var position = ctx.InferredLetValues.Contains(list) || ctx.InferredLetLeaves.ContainsKey(list)
             ? "the value of a `let` that states no type"
             : ctx.FoldSeeds.Contains(list) && !ctx.TargetedFoldSeeds.Contains(list)
                 ? "the seed of a `fold` whose result no declared list type targets"
@@ -1347,6 +1365,72 @@ public static class NumericNarrowingAnalyzer
                 ? System.Math.Max(1, end.Column - list.Location.Column)
                 : 1,
         });
+    }
+
+    /// <summary>
+    /// A branch no slot types whose results have no common type (#1216,
+    /// <see cref="BranchResultAgreement"/>): the value of an unannotated
+    /// <c>let</c>, an operand of <c>==</c> or <c>!=</c> beside one that types
+    /// as nothing and the receiver of an intrinsic member, and a branch
+    /// inside a <c>Some</c>, a list literal, a <c>List.Repeat</c>, an
+    /// <c>add</c> or a <c>map</c> callback in one of them. The host read the
+    /// branch's type from its results alone and found none. A position a
+    /// slot types is <see cref="CheckValue"/>'s, which judges each result
+    /// there.
+    /// </summary>
+    private static void ReportIfUntargetedBranchesDisagree(AstNode node, Context ctx)
+    {
+        if (ctx.Surface != Surface.Executable || ctx.Analysis is not { } analysis)
+            return;
+        IEnumerable<AstNode> roots = node switch
+        {
+            LetStatement { TypeAnnotation: null, Value: var value } => [value],
+            BinaryExpr { Operator: "==" or "!=" } equality
+                when TypesAsNothing(equality.Left, ctx) && TypesAsNothing(equality.Right, ctx) =>
+                [equality.Left, equality.Right],
+            MemberAccessExpr { Object: var receiver, MemberName: var member } when IntrinsicMemberCalls.IsReserved(member) => [receiver],
+            _ => [],
+        };
+        foreach (var root in roots)
+        {
+            foreach (var disagreement in BranchResultAgreement.Of(
+                         root, ctx.ScopeAt(root), ctx.TypesAt(root), ctx.BoundTypesAt(root), analysis))
+            {
+                if (ctx.DisagreeingBranches.Add(disagreement.Branch))
+                    ctx.Diagnostics.Add(BranchResultAgreement.Diagnose(disagreement));
+            }
+        }
+    }
+
+    /// <summary>Whether an operand types as nothing as a whole, so the other
+    /// operand of its <c>==</c> gives it no type.</summary>
+    private static bool TypesAsNothing(AstNode operand, Context ctx) =>
+        ctx.Analysis is { } analysis
+        && Binding.ExpressionTypes.ResolveBoundType(
+            Unwrap(operand), ctx.ScopeAt(operand), ctx.TypesAt(operand), ctx.BoundTypesAt(operand),
+            analysis, ctx.BindersAt(operand)) is null;
+
+    /// <summary>Whether every result of a branching initializer is an
+    /// empty list literal or types as a list, in its own scope, and one
+    /// types: the emitter joins the empty ones at that list.</summary>
+    private static bool ASiblingTypesAsAList(AstNode initializer, Context ctx)
+    {
+        if (ctx.Analysis is not { } analysis)
+            return false;
+        var typed = false;
+        foreach (var leaf in ResultFlow.Leaves(initializer))
+        {
+            if (Unwrap(leaf) is ListExpr { Elements.Count: 0 })
+                continue;
+            if (Binding.ExpressionTypes.ResolveBoundType(
+                    Unwrap(leaf), ctx.ScopeAt(leaf), ctx.TypesAt(leaf), ctx.BoundTypesAt(leaf), analysis, ctx.BindersAt(leaf)) is not { } type
+                || analysis.ResolveBaseType(type)?.Base is not { Identity: BoundTypeIdentity.BuiltIn { Name: "List" } })
+            {
+                return false;
+            }
+            typed = true;
+        }
+        return typed;
     }
 
     private static void ReportUntargetedListConflict(ListExpr list, Context ctx)
