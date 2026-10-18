@@ -1700,6 +1700,15 @@ public static partial class ExpressionEmitter
     private static string EmitCoerced(
         AstNode value, Analysis.BoundType target, bool typeUntypedNone = false)
     {
+        // A branching value takes a trait slot in each result, as at the
+        // written-type overload's trait slot (#698): a `map` callback
+        // `x => if (c) { bill } else { card }` at a `List<Totalled>`.
+        if (_typeAnalysis is { } traitAnalysis
+            && Analysis.TraitConformance.TraitOf(target, traitAnalysis) is not null
+            && Analysis.Binding.ResultFlow.Branches(value))
+        {
+            return EmitResultsAtSlot(value, target);
+        }
         if (AliasValueAtTrait(value, target) is { } unwrapped)
             return unwrapped;
         if (IsListBuilder(value) && EmitListAtSlot(value, target) is { } list)
@@ -4030,8 +4039,16 @@ public static partial class ExpressionEmitter
                 || IsOptionElement(element)))
         {
             var body = callback.Body is ExprStatement { Expression: var inner } ? inner : callback.Body;
-            return $"{CommonEmitter.EscapeCSharpIdentifier(callback.Parameter)} => "
-                + EmitCoerced(body, element, typeUntypedNone: true);
+            var landed = EmitCoerced(body, element, typeUntypedNone: true);
+            // A lambda gives its results no target type, so results of two
+            // shapes of one trait join only under a cast to the trait.
+            if (_typeAnalysis is { } analysis
+                && Analysis.TraitConformance.TraitOf(element, analysis) is not null
+                && Analysis.Binding.ResultFlow.Branches(body))
+            {
+                landed = $"({CommonEmitter.ResolveBoundType(element, BoundTypeNamespace)})({landed})";
+            }
+            return $"{CommonEmitter.EscapeCSharpIdentifier(callback.Parameter)} => " + landed;
         }
         return null;
     }

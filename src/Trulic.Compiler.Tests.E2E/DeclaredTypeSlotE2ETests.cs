@@ -819,4 +819,99 @@ public class DeclaredTypeSlotE2ETests
             + "declarations, and a declared type converts to no other. "
             + "Pass a value of type `Shade`, or declare the slot as `Color`.",
             (9, 10));
+
+
+    // ------------------------------------------- Copilot round 3 (#1214)
+
+    private const string EqualityOperands =
+        "pure F(flag: Boolean, a: A, b: B, o: Option<Box<String>>, i: Box<Integer>, s: Box<String>): Boolean\n"
+        + "  verify \"v\" { (true, A.Ex, B.Ex, None, Box<Integer> { Payload: 1 }, Box<String> { Payload: \"s\" }) == false }\n"
+        + "  verify \"w\" { (false, A.Ex, B.Ex, None, Box<Integer> { Payload: 1 }, Box<String> { Payload: \"s\" }) == false }\n"
+        + "{\n  return ";
+
+    /// <summary>An operand of <c>==</c> or <c>!=</c> that types as nothing
+    /// as a whole is each of its results, through a <c>Some</c>, against the
+    /// operand that types, in either order.</summary>
+    [Theory]
+    [InlineData("a == (if (flag) { a } else { b })", "`A == B`", 39)]
+    [InlineData("(if (flag) { a } else { b }) != b", "`A != B`", 23)]
+    [InlineData("Some(if (flag) { a } else { b }) == Some(b)", "`A == B`", 27)]
+    [InlineData("o == Some(if (flag) { i } else { s })", "`Box<String> == Box<Integer>`", 32)]
+    [InlineData("Some(if (flag) { i } else { s }) != o", "`Box<Integer> != Box<String>`", 27)]
+    [InlineData("s == (if (flag) { s } else { i })", "`Box<String> == Box<Integer>`", 39)]
+    public void ABranchOfAnEqualityOperandOfAnotherType_IsRefused(string comparison, string pair, int column)
+    {
+        var generic = pair.StartsWith("`Box", StringComparison.Ordinal);
+        AssertRefused($"module App\n{TwoShapes}\n{Box}\n{EqualityOperands}{comparison};\n}}\n",
+            generic ? DiagnosticCodes.GenericTypeArgumentMismatch : DiagnosticCodes.DeclaredTypeMismatch,
+            pair + " is not an equality this language defines: "
+            + (generic
+                ? "their type arguments differ, and a generic type converts to no other instantiation of itself. "
+                  + "Compare two values of one instantiation."
+                : "`A` and `B` are different declarations, and a declared type converts to no other. "
+                  + "Compare two values of one type."),
+            (22, column));
+    }
+
+    /// <summary>A fold nested in a targeted fold's step accumulates at the
+    /// slot too: the outer accumulator is the slot's list, not the seed's.</summary>
+    [Fact]
+    public void AFoldNestedInATargetedFoldsStep_Runs() =>
+        AssertRowsPass("""
+            module P.Seed
+            trait Totalled {
+              Total: Integer
+            }
+            shape Bill : Totalled {
+              Total: Integer
+              example Ex { Total: 3 }
+            }
+            pure F(xs: List<Integer>, bill: Bill, totals: List<Totalled>): List<Totalled>
+              verify "f" { ([1], Bill.Ex, [Bill.Ex]) == [Bill.Ex] }
+            {
+              return xs.fold([bill], acc => x => xs.fold(acc, inner => y => totals));
+            }
+            """);
+
+    /// <summary>A <c>map</c> callback that branches lands each result at the
+    /// element, at a return, inside a <c>Some</c> and in a fold step.</summary>
+    [Theory]
+    [InlineData("List<B>", "xs.map(x => if (x > 0) { a } else { b })", "", 19, 35)]
+    [InlineData("List<B>", "xs.map(x => match x {\n    0 => b\n    _ => a\n  })", "", 21, 10)]
+    [InlineData("Option<List<B>>", "Some(xs.map(x => if (x > 0) { a } else { b }))", "", 19, 40)]
+    [InlineData("List<B>", "xs.fold([b], acc => x => acc.map(y => if (x > 0) { y } else { a }))", " by the seed of 'fold'", 19, 72)]
+    public void ABranchOfAMapCallbackOfAnotherDeclaration_IsRefused(
+        string returns, string value, string by, int line, int column) =>
+        AssertRefused(
+            $"module App\n{TwoShapes}\npure F(xs: List<Integer>, a: A, b: B): {returns}\n"
+            + "  verify \"v\" { ([], A.Ex, B.Ex) == " + (returns.StartsWith("Option", StringComparison.Ordinal) ? "None" : "[]") + " }\n"
+            + "  verify \"w\" { ([1], A.Ex, B.Ex) == " + (returns.StartsWith("Option", StringComparison.Ordinal) ? "None" : "[]") + " }\n"
+            + $"{{\n  return {value};\n}}\n",
+            DiagnosticCodes.DeclaredTypeMismatch, SlotMessage(by), (line, column));
+
+    /// <summary>Two shapes of one trait in a branching <c>map</c> callback
+    /// join at a trait list's element.</summary>
+    [Fact]
+    public void ABranchingMapCallbackOfTwoShapesOfATrait_Runs() =>
+        AssertRowsPass("""
+            module App
+            trait Totalled {
+              Total: Integer
+            }
+            shape Bill : Totalled {
+              Total: Integer
+              example Ex { Total: 3 }
+            }
+            shape Card : Totalled {
+              Total: Integer
+              example Ex { Total: 4 }
+            }
+            pure F(xs: List<Integer>, bill: Bill, card: Card): Integer
+              verify "v" { ([0, 1], Bill.Ex, Card.Ex) == 7 }
+              verify "w" { ([], Bill.Ex, Card.Ex) == 0 }
+            {
+              let totals: List<Totalled> = xs.map(x => if (x > 0) { bill } else { card });
+              return totals.fold(0, acc => t => acc + t.Total);
+            }
+            """);
 }

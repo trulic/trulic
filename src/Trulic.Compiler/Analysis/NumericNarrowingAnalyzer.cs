@@ -677,6 +677,7 @@ public static class NumericNarrowingAnalyzer
                 if (ListElementTarget(requiredType, ctx) is not null)
                 {
                     ctx.ListSlotOfFold[fold] = requiredType;
+                    RetypeFoldCallback(fold, ctx);
                     foreach (var leaf in ListLeavesOf(seed))
                         ctx.TargetedFoldSeeds.Add(leaf);
                     CheckValue(seed, requiredType, ctx, source);
@@ -1259,17 +1260,22 @@ public static class NumericNarrowingAnalyzer
     }
 
     /// <summary>
-    /// Whether every result leaf of a callback body takes its type from the
-    /// slot it fills rather than carrying one: a constant, a <c>Some</c>, a
-    /// <c>None</c>, or a list a literal or <c>List.Repeat</c> builds. The
-    /// emitter lands such a body at the list's element
-    /// (<c>ExpressionEmitter.EmitElementCallback</c>), and the host would
-    /// otherwise infer the lambda from the body alone (an <c>int</c>, an
-    /// <c>Option&lt;int&gt;</c>, or nothing at all for a bare <c>None</c>).
-    /// One predicate for both owners.
+    /// Whether a callback body takes its type from the slot it fills rather
+    /// than carrying one: a body that branches, whose results the host joins
+    /// only at a common type (none for two declarations, or for two shapes
+    /// of one trait), or a body whose every result leaf is a constant, a
+    /// <c>Some</c>, a <c>None</c>, or a list a literal or <c>List.Repeat</c>
+    /// builds. The emitter lands such a body at the list's element
+    /// (<c>ExpressionEmitter.EmitElementCallback</c>), each result where it
+    /// stands, and the host would otherwise infer the lambda from the body
+    /// alone (an <c>int</c>, an <c>Option&lt;int&gt;</c>, or nothing at all
+    /// for a bare <c>None</c> or a mixed <c>if</c>). One predicate for both
+    /// owners.
     /// </summary>
     public static bool IsTargetTypedBody(AstNode body)
     {
+        if (ResultFlow.Branches(body))
+            return true;
         var leaves = ResultFlow.Leaves(body).ToList();
         return leaves.Count > 0 && leaves.All(leaf =>
             IsConstant(leaf) || Unwrap(leaf) is SomeExpr || IsNone(leaf) || ListBuilders.Builds(Unwrap(leaf)));
@@ -1957,16 +1963,10 @@ public static class NumericNarrowingAnalyzer
     /// </summary>
     private static void ReportIfFoldStepDiffers(CallExpr fold, Context ctx)
     {
-        // A seed the slot builds accumulates at the slot, as the emitter
-        // lowers it; any other seed accumulates at its own type.
-        var target = ctx.ListSlotOfFold.TryGetValue(fold, out var slot)
-                     && FoldSeedOf(fold) is { } seed
-                     && (ListBuilders.Builds(Unwrap(seed)) || IntrinsicSeed(Unwrap(seed)) || ResultFlow.Branches(seed))
-            ? ctx.Analysis?.BindType(slot)
-            : null;
         if (ctx.Analysis is not { } analysis
             || Binding.ExpressionTypes.FoldStep(
-                fold, target, ctx.ScopeAt(fold), ctx.TypesAt(fold), ctx.BoundTypesAt(fold), analysis, ctx.BindersAt(fold))
+                fold, EffectiveAccumulator(fold, ctx), ctx.ScopeAt(fold), ctx.TypesAt(fold), ctx.BoundTypesAt(fold),
+                analysis, ctx.BindersAt(fold))
                 is not var (accumulator, step))
         {
             return;
@@ -1982,6 +1982,46 @@ public static class NumericNarrowingAnalyzer
                 ReportDeclarationsDiffer(
                     result.Node, resultType.Type.Format(), result.Slot.Type.Format(), mismatch, "the seed of 'fold'", ctx);
             }
+        }
+    }
+
+    /// <summary>The accumulator a <c>fold</c> runs at when a list slot
+    /// targets it and its seed builds a list or is an intrinsic call (the
+    /// fold case of <see cref="CheckValue"/>): the slot, as the emitter lowers
+    /// it. Null for any other fold, which accumulates at its seed's own
+    /// type.</summary>
+    private static BoundType? EffectiveAccumulator(CallExpr fold, Context ctx) =>
+        ctx.ListSlotOfFold.TryGetValue(fold, out var slot) ? ctx.Analysis?.BindType(slot) : null;
+
+    /// <summary>
+    /// Re-reads the binder's maps at every node of a targeted <c>fold</c>'s
+    /// step with its effective accumulator (<see cref="EffectiveAccumulator"/>),
+    /// so every later walk — the step check, a nested <c>fold</c> over the
+    /// accumulator, a value site in the body — sees the accumulator the
+    /// emitter lowers, not the standalone seed's type: <c>[bill]</c> at a
+    /// <c>List&lt;Totalled&gt;</c> return gives <c>acc</c> that type, not
+    /// <c>List&lt;Bill&gt;</c>. The binder retypes each nested callback from
+    /// that entry scope (<see cref="BoundSites.CollectUnder"/>).
+    /// </summary>
+    private static void RetypeFoldCallback(CallExpr fold, Context ctx)
+    {
+        if (ctx.Analysis is not { } analysis
+            || EffectiveAccumulator(fold, ctx) is not { } accumulator
+            || Binding.ExpressionTypes.FoldStep(
+                fold, accumulator, ctx.ScopeAt(fold), ctx.TypesAt(fold), ctx.BoundTypesAt(fold),
+                analysis, ctx.BindersAt(fold))
+                is not var (_, step))
+        {
+            return;
+        }
+        foreach (var site in BoundSites.CollectUnder(
+                     step.Body, step.Scope, step.Types, step.BoundTypes, analysis, static _ => true))
+        {
+            ctx.Scopes[site.Node] = site.Scope;
+            ctx.Types[site.Node] = site.Types;
+            ctx.BoundTypes[site.Node] = site.BoundTypes;
+            ctx.Binders[site.Node] = site.Binders;
+            ctx.LetValues[site.Node] = site.Lets;
         }
     }
 

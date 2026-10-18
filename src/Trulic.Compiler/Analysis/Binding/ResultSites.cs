@@ -8,9 +8,10 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// <summary>
 /// The results a value gives at a slot, each typed in its own scope. A value
 /// that branches gives each of its results (<see cref="ResultFlow.Leaves"/>);
-/// a <c>Some</c> at an <c>Option</c> gives its payload at the payload, and a
+/// a <c>Some</c> at an <c>Option</c> gives its payload at the payload, a
 /// list builder at a <c>List</c> (<see cref="ListBuilders"/>) gives each
-/// element at the element, wherever a branch lies below them. Each result is
+/// element at the element, and a <c>map</c> at a <c>List</c> gives its
+/// callback's results at the element, wherever a branch lies below them. Each result is
 /// read in the scope the binder gives it (<see cref="BoundSites"/>), so a
 /// match-arm payload binder, a table-row binder or a lambda parameter types
 /// as the result sees it and never as the outer name it shadows. A value with
@@ -48,28 +49,13 @@ internal static class ResultSites
         Gather(value, slot, analysis, slots);
         if (slots.Count == 0) return [];
         var results = new List<ResultSite>();
-        foreach (var site in BoundSites.Collect(
-                     value, scope, analysis, Array.Empty<PathGuard>(), slots.ContainsKey, null, types))
+        foreach (var site in BoundSites.CollectUnder(value, scope, types, boundTypes, analysis, slots.ContainsKey))
         {
-            var siteBound = new Dictionary<string, BoundType>(StringComparer.Ordinal);
-            foreach (var pair in site.BoundTypes) siteBound[pair.Key] = pair.Value;
-            if (boundTypes is not null)
-            {
-                foreach (var pair in boundTypes)
-                {
-                    if (site.Types.TryGetValue(pair.Key, out var here)
-                        && types.TryGetValue(pair.Key, out var entry)
-                        && ReferenceEquals(here, entry))
-                    {
-                        siteBound[pair.Key] = pair.Value;
-                    }
-                }
-            }
             results.Add(new ResultSite(
                 site.Node,
                 ExpressionTypes.ResolveBoundType(
                     site.Node is ExprStatement { Expression: var inner } ? inner : site.Node,
-                    site.Scope, site.Types, siteBound, analysis, site.Binders),
+                    site.Scope, site.Types, site.BoundTypes, analysis, site.Binders),
                 slots[site.Node],
                 site.Scope));
         }
@@ -99,6 +85,11 @@ internal static class ResultSites
                     Gather(part, partSlot, analysis, into);
                 return;
             }
+            if (container == "List" && ElementCallbackBody(node) is { } body)
+            {
+                Gather(body, argument, analysis, into);
+                return;
+            }
         }
         into[node] = slot;
     }
@@ -125,8 +116,34 @@ internal static class ResultSites
         ListExpr list => list.Elements.Any(BranchesBelow),
         _ when ListBuilders.AddedTo(node) is var (receiver, item) => BranchesBelow(receiver) || BranchesBelow(item),
         CallExpr { Arguments: [var repeated, _] } when ListBuilders.IsRepeat(node) => BranchesBelow(repeated),
+        _ when ElementCallbackBody(node) is { } body => BranchesBelow(body),
         _ => false,
     };
+
+    /// <summary>The body of the callback that gives every element of the
+    /// list a call returns, as the intrinsic contract states it
+    /// (<see cref="CollectionResultKind.LambdaList"/>: <c>map</c>), so the
+    /// emitter lands each of its results at the element; else null.</summary>
+    private static AstNode? ElementCallbackBody(AstNode node)
+    {
+        var member = node is CallExpr { Target: var target }
+            ? target switch
+            {
+                MemberAccessExpr access => access.MemberName,
+                QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[path.Parts.Count - 1],
+                _ => null,
+            }
+            : null;
+        return member is not null
+            && IntrinsicMemberCalls.IsReserved(member)
+            && IntrinsicCallSignatures.CollectionOperation(member) is
+                { ResultKind: CollectionResultKind.LambdaList, ResultArgumentIndex: var index }
+            && node is CallExpr call
+            && index >= 0 && index < call.Arguments.Count
+            && call.Arguments[index] is LambdaExpr { Body: var body }
+                ? body
+                : null;
+    }
 
     private sealed class ByReference : IEqualityComparer<AstNode>
     {

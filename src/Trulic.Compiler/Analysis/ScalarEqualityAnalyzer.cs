@@ -202,8 +202,11 @@ public static class ScalarEqualityAnalyzer
     /// Two operands of different declared types, or of two instantiations of
     /// one generic type, have no common type for the equality helper to infer
     /// (#1198, #1205); <see cref="DeclaredTypeFit"/> judges the pair as it
-    /// judges a value at a slot. A trait operand is
-    /// <see cref="TraitEqualityAnalyzer"/>'s.
+    /// judges a value at a slot. An operand that types as nothing as a whole
+    /// (<c>a == (if (flag) { a } else { b })</c>, <c>o == Some(if …)</c>) is
+    /// each of its results, read in its own scope
+    /// (<see cref="ResultSites"/>), against the operand that types. A trait
+    /// operand is <see cref="TraitEqualityAnalyzer"/>'s.
     /// </summary>
     private static void CheckDeclaredPair(
         BinaryExpr node,
@@ -212,24 +215,45 @@ public static class ScalarEqualityAnalyzer
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
-        if (ExpressionTypes.ResolveBoundType(
-                node.Left, scope, site.Types, site.BoundTypes, analysis, site.Binders) is not { } left
-            || ExpressionTypes.ResolveBoundType(
-                node.Right, scope, site.Types, site.BoundTypes, analysis, site.Binders) is not { } right
-            || DeclaredTypeFit.Judge(left, right, analysis) is not { ValueIsATrait: false } mismatch)
+        var left = ExpressionTypes.ResolveBoundType(
+            node.Left, scope, site.Types, site.BoundTypes, analysis, site.Binders);
+        var right = ExpressionTypes.ResolveBoundType(
+            node.Right, scope, site.Types, site.BoundTypes, analysis, site.Binders);
+        if (left is not null && right is not null)
         {
+            ReportIfDeclarationsDiffer(left, right, node.Operator, node.Location, analysis, diagnostics);
             return;
         }
+        if ((left ?? right) is not { } typed)
+            return;
+        var operand = left is null ? node.Left : node.Right;
+        foreach (var result in ResultSites.At(operand, typed, scope, site.Types, site.BoundTypes, analysis))
+        {
+            if (result.Type is not { } resultType || ReferenceEquals(result.Node, operand))
+                continue;
+            if (left is null)
+                ReportIfDeclarationsDiffer(resultType, result.Slot, node.Operator, result.Node.Location, analysis, diagnostics);
+            else
+                ReportIfDeclarationsDiffer(result.Slot, resultType, node.Operator, result.Node.Location, analysis, diagnostics);
+        }
+    }
+
+    private static void ReportIfDeclarationsDiffer(
+        BoundType left, BoundType right, string op, SourceLocation location,
+        ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+    {
+        if (DeclaredTypeFit.Judge(left, right, analysis) is not { ValueIsATrait: false } mismatch)
+            return;
         var (leftText, rightText) = (left.Type.Format(), right.Type.Format());
         var (code, remedy) = mismatch.Kind == DeclaredTypeFit.Misfit.TypeArguments
             ? (DiagnosticCodes.GenericTypeArgumentMismatch, "Compare two values of one instantiation.")
             : (DiagnosticCodes.DeclaredTypeMismatch, "Compare two values of one type.");
         diagnostics.Add(new Diagnostic(
             code,
-            $"`{leftText} {node.Operator} {rightText}` is not an equality this language defines: "
+            $"`{leftText} {op} {rightText}` is not an equality this language defines: "
             + DeclaredTypeFit.Reason(mismatch, "their") + ". " + remedy,
             DiagnosticSeverity.Error,
-            node.Location));
+            location));
     }
 
     /// <summary>
