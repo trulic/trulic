@@ -320,6 +320,16 @@ public class OperandTypeGridTests
         return data;
     }
 
+    /// <summary>
+    /// The grid's sample on a pull request (<see cref="GridSample"/>). The core is the
+    /// operand pair, crossed in full: the language's answer is a function of the two types.
+    /// The position and the feed are contexts, each met with every pair.
+    /// </summary>
+    internal static readonly GridSample.Axes Axes = new([2, 3], 0, 1);
+
+    /// <summary>The cells this run measures: <see cref="Cells"/>, sampled on a pull request.</summary>
+    public static IEnumerable<object[]> RunCells() => GridSample.Of(Cells(), Axes);
+
     /// <summary>Whether the position lowers to nothing this classifier compiles.</summary>
     private static bool IsUnmeasured(string position) =>
         string.Equals(position, "where-clause", StringComparison.Ordinal);
@@ -334,7 +344,7 @@ public class OperandTypeGridTests
     }
 
     [Theory]
-    [MemberData(nameof(Cells))]
+    [MemberData(nameof(RunCells))]
     public void Cell_MatchesItsExpectedClassification(
         string position, string feed, string left, string right)
     {

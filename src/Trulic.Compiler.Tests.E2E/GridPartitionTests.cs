@@ -9,12 +9,15 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public class GridPartitionTests
 {
-    /// <summary>Each split theory, keyed as its declaring class and method, against the provider it splits.</summary>
+    /// <summary>Each split theory, keyed as its declaring class and method, against the provider it splits,
+    /// sampled as the run samples it.</summary>
     private static readonly Dictionary<string, Func<IEnumerable<object[]>>> Providers = new(StringComparer.Ordinal)
     {
-        ["IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase"] = IntrinsicReceiverGridTests.AliasLoweringCells,
-        ["IntrinsicReceiverGridTests.AQualifiedPathFromADeclaration_ReadsLikeAValue"] = IntrinsicReceiverGridTests.QualifiedPathCells,
-        ["ListSlotElementGridTests.ACell_PassesAndItsCounterpartFails"] = ListSlotElementGridTests.Cells,
+        ["IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase"] = () =>
+            GridSample.Of(IntrinsicReceiverGridTests.AliasLoweringCells(), IntrinsicReceiverGridTests.AliasLoweringAxes),
+        ["IntrinsicReceiverGridTests.APathFromADeclaration_ReadsLikeAValue"] = IntrinsicReceiverGridTests.PathSpellingCells,
+        ["ListSlotElementGridTests.ACell_PassesAndItsCounterpartFails"] = () =>
+            GridSample.Of(ListSlotElementGridTests.Cells(), ListSlotElementGridTests.Axes),
     };
 
     public static TheoryData<string> SplitTheories() => [.. Providers.Keys];

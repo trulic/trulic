@@ -234,6 +234,13 @@ public sealed class ListSlotElementGridTests
                 """),
         };
 
+    /// <summary>
+    /// The grid's sample on a pull request (<see cref="GridSample"/>). The core is the
+    /// element and the slot, crossed in full; the spelling and the position are contexts,
+    /// each met with every element in every slot.
+    /// </summary>
+    internal static readonly GridSample.Axes Axes = new([2, 3], 0, 1);
+
     public static TheoryData<string, string, string, string> Cells()
     {
         var data = new TheoryData<string, string, string, string>();
@@ -826,7 +833,7 @@ public sealed class ListSlotElementGridTests
     [GridPart]
     public sealed class ACell_PassesAndItsCounterpartFails_Part0
     {
-        public static IEnumerable<object[]> Cells() => GridPartition.Of(ListSlotElementGridTests.Cells(), 0);
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(GridSample.Of(ListSlotElementGridTests.Cells(), ListSlotElementGridTests.Axes), 0);
 
         [Theory]
         [MemberData(nameof(Cells))]
@@ -837,7 +844,7 @@ public sealed class ListSlotElementGridTests
     [GridPart]
     public sealed class ACell_PassesAndItsCounterpartFails_Part1
     {
-        public static IEnumerable<object[]> Cells() => GridPartition.Of(ListSlotElementGridTests.Cells(), 1);
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(GridSample.Of(ListSlotElementGridTests.Cells(), ListSlotElementGridTests.Axes), 1);
 
         [Theory]
         [MemberData(nameof(Cells))]
@@ -848,7 +855,7 @@ public sealed class ListSlotElementGridTests
     [GridPart]
     public sealed class ACell_PassesAndItsCounterpartFails_Part2
     {
-        public static IEnumerable<object[]> Cells() => GridPartition.Of(ListSlotElementGridTests.Cells(), 2);
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(GridSample.Of(ListSlotElementGridTests.Cells(), ListSlotElementGridTests.Axes), 2);
 
         [Theory]
         [MemberData(nameof(Cells))]
@@ -859,7 +866,7 @@ public sealed class ListSlotElementGridTests
     [GridPart]
     public sealed class ACell_PassesAndItsCounterpartFails_Part3
     {
-        public static IEnumerable<object[]> Cells() => GridPartition.Of(ListSlotElementGridTests.Cells(), 3);
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(GridSample.Of(ListSlotElementGridTests.Cells(), ListSlotElementGridTests.Axes), 3);
 
         [Theory]
         [MemberData(nameof(Cells))]
