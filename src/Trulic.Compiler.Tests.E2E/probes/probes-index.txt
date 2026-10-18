@@ -70,6 +70,8 @@
 1200-a-declaring-shape-in-a-trait-list
 1205-a-construction-through-an-alias
 1206-a-member-of-an-instantiated-local
+1208-a-same-named-shape-of-another-module
+1210-an-example-through-an-import-qualifier
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias

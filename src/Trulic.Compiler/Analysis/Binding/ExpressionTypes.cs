@@ -872,6 +872,40 @@ internal static class ExpressionTypes
             : LambdaBoundResult(inner, element, outerScope, outerTypes, outerBound, analysis, outerBinders);
     }
 
+    /// <summary>
+    /// The accumulator a <c>fold</c>'s seed gives, the body of its curried
+    /// callback, and the type that body gives over the accumulator, for a seed
+    /// that is no integer literal. Null where the call is no such fold or a
+    /// part does not type.
+    /// </summary>
+    internal static (BoundType Accumulator, AstNode Body, BoundType Result)? FoldStep(
+        CallExpr call,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders)
+    {
+        if (BytesMembers.AsMemberPath(call.Target, scope) is not { } member
+            || IntrinsicCallSignatures.CollectionOperation(member.MemberName) is not
+                { ResultKind: CollectionResultKind.FoldSeed } contract
+            || !IntrinsicCallSignatures.Accepts(contract, call.Arguments.Count)
+            || contract.SeedArgumentIndex < 0 || contract.SeedArgumentIndex >= call.Arguments.Count
+            || IsIntegerLiteralSeed(call.Arguments[contract.SeedArgumentIndex])
+            || contract.CallbackArgumentIndex < 0 || contract.CallbackArgumentIndex >= call.Arguments.Count
+            || call.Arguments[contract.CallbackArgumentIndex] is not LambdaExpr { Body: LambdaExpr inner }
+            || ResolveBoundType(call.Arguments[contract.SeedArgumentIndex], scope, types, boundTypes, analysis, binders)
+                is not { } accumulator
+            || ResolveBoundType(member.Object, scope, types, boundTypes, analysis, binders) is not { } receiver
+            || IntrinsicCallSignatures.ResolveCollectionReceiver(contract, receiver, analysis)?.Element is not { } element
+            || FoldCallbackResult(call.Arguments, contract, accumulator, element, scope, types, boundTypes, analysis, binders)
+                is not { } result)
+        {
+            return null;
+        }
+        return (accumulator, inner.Body, result);
+    }
+
     /// <summary>An integer literal, seen through numeric negation: the seed
     /// shapes that take their type from a slot.</summary>
     internal static bool IsIntegerLiteralSeed(AstNode node) => node switch

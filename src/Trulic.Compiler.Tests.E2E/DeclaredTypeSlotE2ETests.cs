@@ -7,7 +7,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>
 /// A value of one declared type fills no slot of another (#1198,
 /// <c>TRULIC2147</c>), an instantiation fills no slot of another instantiation
-/// one layer inside an <c>Option</c> or a <c>List</c> either (#1205,
+/// inside an <c>Option</c> or a <c>List</c> at any depth either (#1205,
 /// <c>TRULIC2146</c>), and <c>==</c> between two such values is refused by
 /// the same judgement. A member read through a value of a generic
 /// instantiation is typed at its argument (#1206), a construction through an
@@ -319,6 +319,55 @@ public class DeclaredTypeSlotE2ETests
     public void AnotherDeclarationAtADeclaredSlot_IsRefused(string declarations, string message, int line, int column) =>
         AssertRefused($"module App\n{TwoShapes}\n{declarations}\n", DiagnosticCodes.DeclaredTypeMismatch, message, (line, column));
 
+    /// <summary>A <c>fold</c> step's body is a slot of the seed it
+    /// accumulates from, whether a slot targets the fold or not.</summary>
+    [Theory]
+    [InlineData("pure F(xs: List<Integer>, a: A, b: B): B\n  verify \"v\" { ([], A.Ex, B.Ex) == B.Ex }\n{\n  return xs.fold(b, acc => x => a);\n}", 18, 33)]
+    [InlineData("pure F(xs: List<Integer>, a: A, b: B): Integer\n  verify \"v\" { ([], A.Ex, B.Ex) == 6 }\n{\n  let r = xs.fold(b, acc => x => a);\n  return r.Total;\n}", 18, 34)]
+    public void AFoldStepOfAnotherDeclaration_IsRefused(string declarations, int line, int column) =>
+        AssertRefused($"module App\n{TwoShapes}\n{declarations}\n", DiagnosticCodes.DeclaredTypeMismatch,
+            "A value of type `A` cannot fill the `B` slot required here by the seed of 'fold': `A` and `B` are "
+            + "different declarations, and a declared type converts to no other. "
+            + "Pass a value of type `B`, or declare the slot as `A`.",
+            (line, column));
+
+    /// <summary>A step that gives the seed's own type runs.</summary>
+    [Fact]
+    public void AFoldStepOfTheSeedsDeclaration_Runs() =>
+        AssertRowsPass($$"""
+            module App
+            {{TwoShapes}}
+            pure F(xs: List<Integer>, b: B): Integer
+              verify "v" { ([1, 2], B.Ex) == 6 }
+            {
+              let r = xs.fold(b, acc => x => acc);
+              return r.Total;
+            }
+            """);
+
+    /// <summary>A variant of another union inside <c>Some</c> is the type
+    /// checker's <c>TRULIC2099</c> alone.</summary>
+    [Fact]
+    public void AForeignVariantInsideSome_IsReportedOnce() =>
+        AssertRefused("""
+            module App
+            enum Color {
+              Red
+            }
+            enum Shade {
+              Red
+            }
+            pure F(): Option<Shade>
+              verify "v" { () == None }
+            {
+              return Some(Color.Red);
+            }
+            """,
+            DiagnosticCodes.ForeignUnionVariantValue,
+            "Value 'Red' is a variant of 'Color', not of 'Shade' — the declared union of the element type of the "
+            + "return type of function 'F'. The value can never be a 'Shade'; qualify it with 'Shade'.",
+            (11, 15));
+
     /// <summary>A trait value is no value of a type that declares it.</summary>
     [Fact]
     public void ATraitValueAtASlotOfADeclaringShape_IsRefused() =>
@@ -460,6 +509,28 @@ public class DeclaredTypeSlotE2ETests
             $"`{alias}` is an alias of `{baseType}`, and a construction names the shape or entity it builds. "
             + $"Build the base and convert it: `{alias}({baseType} {{ ... }})`.",
             (9, 10));
+
+    /// <summary>Over an alias chain the remedy builds the shape at its
+    /// end, since a construction through the middle alias is refused too.</summary>
+    [Fact]
+    public void AConstructionThroughAnAliasChain_NamesTheShape() =>
+        AssertRefused("""
+            module P.Alias
+            shape Bill {
+              Total: Integer
+            }
+            type Billed: Bill
+            type Outer: Billed
+            pure P(n: Integer): Outer
+              verify "a" { (1) == Outer(Bill { Total: 1 }) }
+            {
+              return Outer { Total: n };
+            }
+            """,
+            DiagnosticCodes.ConstructionThroughAlias,
+            "`Outer` is an alias of `Billed`, and a construction names the shape or entity it builds. "
+            + "Build the base and convert it: `Outer(Bill { ... })`.",
+            (10, 10));
 
     /// <summary>The remedy the refusal names runs.</summary>
     [Fact]

@@ -1853,7 +1853,9 @@ before it constructs the outer alias. A function that owns the spelling keeps
 ordinary function-call semantics; a lexical value binding shadows a type head.
 A record construction does not build through an alias: over
 `type Billed: Bill`, `Billed { ... }` is `TRULIC2148`, and
-`Billed(Bill { ... })` builds the base and converts it.
+`Billed(Bill { ... })` builds the base and converts it; over a chain the
+remedy names the shape or entity at its end. A member read through such an
+alias is refused today (#1209).
 
 The first failed check throws `Trulic.Runtime.AliasValidationException`, an
 `ArgumentException` subtype. Its `Error` holds the `ValidationError` path, code,
@@ -2143,7 +2145,7 @@ Shapes define invariants via `check` statements that establish domain constraint
 - **Host Mapping (Proposed)**: Map to host-language record/struct types.
 - **Validation**: Tooling is expected to provide deep recursive validation and optional accumulated validation helpers for host UX.
 - **Valid by Construction**: Shapes represent canonical domain states. When multiple lifecycle states are needed, model them explicitly (distinct shapes or a state union field with `transitions`).
-- **Nominal**: A value of a declared type fills only a slot of that declaration. A shape, entity, union, enum, error or trait value at a slot of a different shape, entity, union, enum or error is `TRULIC2147`, even when the fields match: an argument, a verify-row input, a return, a field, and one layer inside an `Option` or a `List` on both sides (`Some(a)` at an `Option<B>`, a `List<A>` at a `List<B>`). An `==` between two such values is the same refusal. An alias over the slot's type fills it in both directions, and a variant fills its own union; a variant of another union written by its qualified name is `TRULIC2099`. A slot declared in another module whose type names a different declaration in the calling module, such as an imported function's `Item` parameter where the caller declares its own `Item`, is not judged yet.
+- **Nominal**: A value of a declared type fills only a slot of that declaration. A shape, entity, union, enum, error or trait value at a slot of a different shape, entity, union, enum or error is `TRULIC2147`, even when the fields match: an argument, a verify-row input, a return, a field, a `fold` step against its seed, and inside an `Option` or a `List` on both sides at any depth (`Some(a)` at an `Option<B>`, a `List<A>` at a `List<B>`, a `List<Option<A>>` at a `List<Option<B>>`). An `==` between two such values is the same refusal. An alias over the slot's type fills it in both directions, and a variant fills its own union; a variant of another union written by its qualified name is `TRULIC2099`. A slot declared in another module whose type names a different declaration in the calling module, such as an imported function's `Item` parameter where the caller declares its own `Item`, is not judged yet (#1208, `probes/1208-a-same-named-shape-of-another-module`).
 
 ```trulic ignore
 // A canonical shape with strict invariants
@@ -3214,7 +3216,8 @@ not by method-style factories:
   `Product`, whether `p` is a parameter, a `let` or an example (#1206).
   A construction names the shape or entity it builds, never an alias over
   one: with `type ProductPage: Page<Product>`, `ProductPage { ... }` is
-  `TRULIC2148`; write the alias call `ProductPage(Page<Product> { ... })`.
+  `TRULIC2148`; write the alias call `ProductPage(Page<Product> { ... })`
+  (a member read through the alias is #1209).
   An example of a generic declaration spells its type the same way (§8).
 
 ## 3.10 Optionality (The "Air Lock")

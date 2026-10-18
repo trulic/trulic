@@ -1837,9 +1837,9 @@ public static class DiagnosticCodes
     /// <summary>
     /// A value of one declared type at a slot of another (#1198): a shape,
     /// entity, union, enum, error or trait value where a different shape,
-    /// entity, union, enum or error is required, directly or one layer inside
-    /// an <c>Option</c> or a <c>List</c>, and <c>==</c> between two such
-    /// values. A declared type converts to no other, so the value reached the
+    /// entity, union, enum or error is required, directly, as a <c>fold</c>
+    /// step against its seed, or inside an <c>Option</c> or a <c>List</c> on
+    /// both sides at any depth, and <c>==</c> between two such values. A declared type converts to no other, so the value reached the
     /// host as CS1503 or as a failed inference of the equality helper. An
     /// alias over the slot's type, a variant at its own union and a type
     /// parameter are not judged here.
@@ -1850,7 +1850,7 @@ public static class DiagnosticCodes
     /// A construction <c>Alias { … }</c> through an alias over a shape or an
     /// entity (#1205). The host built the alias wrapper with the base's
     /// fields and failed. The alias call <c>Alias(Base { … })</c> builds the
-    /// base and converts it.
+    /// base and converts it (a member read through the alias is #1209).
     /// </summary>
     public const string ConstructionThroughAlias = "TRULIC2148";
 

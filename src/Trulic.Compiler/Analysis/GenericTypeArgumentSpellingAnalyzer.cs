@@ -94,12 +94,15 @@ internal static class GenericTypeArgumentSpellingAnalyzer
         if (node is ConstructExpr aliased
             && analysis.ConstructType(aliased.Type) is { } named
             && analysis.DeclarationOf(named)?.Declaration is TypeAliasDecl alias
-            && analysis.ResolvedDeclarationOf(named)?.Declaration is ShapeDecl or EntityDecl)
+            && analysis.ResolvedDeclarationOf(named)?.Declaration is ShapeDecl or EntityDecl
+            && analysis.ResolveBaseType(named)?.Base is { } built)
         {
+            // The remedy builds the shape or entity at the end of the chain,
+            // since a construction through the alias's own base may be one too.
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ConstructionThroughAlias,
                 $"`{alias.Name}` is an alias of `{alias.BaseType.Format()}`, and a construction names the shape or "
-                + $"entity it builds. Build the base and convert it: `{alias.Name}({alias.BaseType.Format()} {{ ... }})`.",
+                + $"entity it builds. Build the base and convert it: `{alias.Name}({built.Type.Format()} {{ ... }})`.",
                 DiagnosticSeverity.Error,
                 aliased.Location));
         }

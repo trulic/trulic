@@ -1,0 +1,17 @@
+module Lib.Items
+
+shape Item {
+  Total: Integer
+
+  example Ex {
+    Total: 4
+  }
+}
+
+pure LibTotal(i: Item): Integer
+  verify "lib" {
+    (Item.Ex) == 4
+  }
+{
+  return i.Total;
+}

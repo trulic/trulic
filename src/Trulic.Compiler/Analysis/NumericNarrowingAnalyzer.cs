@@ -1046,6 +1046,7 @@ public static class NumericNarrowingAnalyzer
         {
             foreach (var leaf in ListLeavesOf(foldSeed))
                 ctx.FoldSeeds.Add(leaf);
+            ReportIfFoldStepDiffers(foldCall, ctx);
         }
         // An annotated `let` in a root WalkReturns does not see — a projection
         // handler's body, a lambda's block — declares the slot its value fills
@@ -1916,27 +1917,48 @@ public static class NumericNarrowingAnalyzer
         {
             return false;
         }
-        var where = source is null ? "here" : $"here by {source}";
-        var (valueName, slotName) = (valueType.Type.Format(), requiredType.Format());
-        if (mismatch.Kind == DeclaredTypeFit.Misfit.TypeArguments)
+        ReportDeclarationsDiffer(value, valueType.Type.Format(), requiredType.Format(), mismatch, source, ctx);
+        return true;
+    }
+
+    /// <summary>
+    /// A <c>fold</c> step whose body gives another declared type than the
+    /// seed it accumulates from: the body is a slot of the accumulator, so
+    /// <c>xs.fold(b, acc => x => a)</c> reached the host as CS0029 whether or
+    /// not a slot targets the fold.
+    /// </summary>
+    private static void ReportIfFoldStepDiffers(CallExpr fold, Context ctx)
+    {
+        if (ctx.Analysis is not { } analysis
+            || Binding.ExpressionTypes.FoldStep(
+                fold, ctx.ScopeAt(fold), ctx.TypesAt(fold), ctx.BoundTypesAt(fold), analysis, ctx.BindersAt(fold))
+                is not var (accumulator, body, result)
+            || DeclaredTypeFit.Judge(result, accumulator, analysis) is not { } mismatch)
         {
-            ctx.Diagnostics.Add(new Diagnostic(
+            return;
+        }
+        ReportDeclarationsDiffer(
+            body, result.Type.Format(), accumulator.Type.Format(), mismatch, "the seed of 'fold'", ctx);
+    }
+
+    private static void ReportDeclarationsDiffer(
+        AstNode value, string valueName, string slotName, DeclaredTypeFit.Mismatch mismatch, string? source, Context ctx)
+    {
+        var where = source is null ? "here" : $"here by {source}";
+        var lead = $"A value of type `{valueName}` cannot fill the `{slotName}` slot required {where}: "
+            + DeclaredTypeFit.Reason(mismatch, "its") + ". ";
+        // Each code is raised by name, so the prose gate reads its severity.
+        ctx.Diagnostics.Add(mismatch.Kind == DeclaredTypeFit.Misfit.TypeArguments
+            ? new Diagnostic(
                 DiagnosticCodes.GenericTypeArgumentMismatch,
-                $"A value of type `{valueName}` cannot fill the `{slotName}` slot required {where}: "
-                + DeclaredTypeFit.Reason(mismatch, "its") + ". "
-                + $"Build the value as a `{slotName}`, or declare the slot as `{valueName}`.",
+                lead + $"Build the value as a `{slotName}`, or declare the slot as `{valueName}`.",
+                DiagnosticSeverity.Error,
+                value.Location)
+            : new Diagnostic(
+                DiagnosticCodes.DeclaredTypeMismatch,
+                lead + $"Pass a value of type `{slotName}`, or declare the slot as `{valueName}`.",
                 DiagnosticSeverity.Error,
                 value.Location));
-            return true;
-        }
-        ctx.Diagnostics.Add(new Diagnostic(
-            DiagnosticCodes.DeclaredTypeMismatch,
-            $"A value of type `{valueName}` cannot fill the `{slotName}` slot required {where}: "
-            + DeclaredTypeFit.Reason(mismatch, "its") + ". "
-            + $"Pass a value of type `{slotName}`, or declare the slot as `{valueName}`.",
-            DiagnosticSeverity.Error,
-            value.Location));
-        return true;
     }
 
     /// <summary>A variant of another union, enum or error written by its
@@ -1947,6 +1969,7 @@ public static class NumericNarrowingAnalyzer
         mismatch.ValueHasVariants
         && value switch
         {
+            SomeExpr some => IsAVariantSpelling(Unwrap(some.Value), mismatch, ctx),
             QualifiedIdentifierExpr path => !ctx.ScopeAt(value).ContainsKey(path.Parts[0]),
             CallExpr { Target: QualifiedIdentifierExpr target } => !ctx.ScopeAt(value).ContainsKey(target.Parts[0]),
             ConstructExpr construct => construct.Type.Name.Contains('.'),
