@@ -96,14 +96,18 @@ internal static class ResultSites
     /// without a slot: through each branch, and through a <c>Some</c>, a list
     /// builder or a <c>map</c> callback by their syntax, wherever a branch
     /// lies below. Only the results that type are given. For two operands of
-    /// <c>==</c> that both branch, where neither types as a whole.
+    /// <c>==</c> that both branch, where neither types as a whole. With
+    /// <paramref name="typeSomeByPayload"/>, a <c>Some</c> that types as
+    /// nothing on its own, as <c>Some(1)</c>, is an option of its payload's
+    /// type when that types.
     /// </summary>
     public static IReadOnlyList<OwnResult> Of(
         AstNode value,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
-        ModuleAnalysis analysis)
+        ModuleAnalysis analysis,
+        bool typeSomeByPayload = false)
     {
         var paths = new Dictionary<AstNode, (string Containers, AstNode? Branch, string Within)>(ByReference.Instance);
         GatherOwn(value, "", null, "", paths);
@@ -111,9 +115,14 @@ internal static class ResultSites
         var results = new List<OwnResult>();
         foreach (var site in BoundSites.CollectUnder(value, scope, types, boundTypes, analysis, paths.ContainsKey))
         {
-            if (ExpressionTypes.ResolveBoundType(
-                    site.Node is ExprStatement { Expression: var inner } ? inner : site.Node,
-                    site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is { } type)
+            var node = site.Node is ExprStatement { Expression: var inner } ? inner : site.Node;
+            var type = ExpressionTypes.ResolveBoundType(node, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+            if (type is null && typeSomeByPayload && node is SomeExpr { Value: var payload }
+                && ExpressionTypes.ResolveBoundType(payload, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is { } held)
+            {
+                type = analysis.BuiltInType("Option", [held], held.Type.Location);
+            }
+            if (type is not null)
             {
                 var (containers, branch, within) = paths[site.Node];
                 results.Add(new OwnResult(site.Node, type, containers, branch, within));

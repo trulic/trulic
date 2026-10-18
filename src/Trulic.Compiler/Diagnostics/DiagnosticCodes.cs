@@ -1488,6 +1488,18 @@ public static class DiagnosticCodes
     /// question, and TRULIC2114 and TRULIC2076 own what its text may say.
     /// </para>
     /// <para>
+    /// The same refusal answers an <c>if</c>, <c>match</c> or <c>table</c>
+    /// that NO slot types (#1216) whose built-in results the host joins to
+    /// no one type: two scalar kinds (<c>1</c> beside <c>"s"</c>, a literal
+    /// here, since no slot target-types it), or a <c>List</c> or
+    /// <c>Option</c> of two such kinds, at the first result that disagrees.
+    /// Two numbers join as before, as do a <c>DateTime</c> and an
+    /// <c>Instant</c> as whole values, and so do two containers of numbers when
+    /// the narrower is a builder that converts its parts; two stored
+    /// containers of different numbers do not. An alias over a built-in
+    /// joins its base. The declared pairs are TRULIC2147 and TRULIC2146.
+    /// </para>
+    /// <para>
     /// Hard error, band-2 non-overridable.
     /// </para>
     /// </summary>

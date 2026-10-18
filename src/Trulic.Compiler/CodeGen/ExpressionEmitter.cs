@@ -3156,8 +3156,8 @@ public static partial class ExpressionEmitter
             || SourceTypeOf(value) is not { } source
             || Analysis.ModuleAnalysis.SameType(source, target)
             || !Analysis.Binding.ExpressionTypes.IsListOrOption(source, analysis)
-            || Analysis.Binding.ExpressionTypes.DeclarationJoin(source, analysis) is not { } joined
-            || Analysis.Binding.ExpressionTypes.DeclarationJoin(target, analysis) is not { } targetJoined
+            || Analysis.Binding.ExpressionTypes.UnaliasedType(source, analysis) is not { } joined
+            || Analysis.Binding.ExpressionTypes.UnaliasedType(target, analysis) is not { } targetJoined
             || !Analysis.ModuleAnalysis.SameType(joined, targetJoined))
         {
             return null;
@@ -5016,6 +5016,7 @@ public static partial class ExpressionEmitter
         if (_typeAnalysis is not { } analysis)
             return null;
         var typed = new List<Analysis.BoundType>();
+        var lands = new List<bool>();
         var needsSlot = false;
         foreach (var leaf in Analysis.Binding.ResultFlow.Leaves(branching))
         {
@@ -5023,9 +5024,12 @@ public static partial class ExpressionEmitter
             if (SourceTypeOf(value) is { } type)
             {
                 typed.Add(type);
+                lands.Add(Analysis.BranchResultAgreement.LandsAtItsSlot(value));
                 continue;
             }
-            if (value is ListExpr { Elements.Count: 0 })
+            // An empty list, or a builder of constants that types as
+            // nothing on its own, lands at the others' type.
+            if (value is ListExpr or SomeExpr)
             {
                 needsSlot = true;
                 continue;
@@ -5033,9 +5037,24 @@ public static partial class ExpressionEmitter
             if (!IsUntypedNone(value))
                 return null;
         }
-        if (Analysis.Binding.ExpressionTypes.CommonType(typed, analysis) is not { } joined)
-            return null;
-        return needsSlot || typed.Any(type => !Analysis.ModuleAnalysis.SameType(type, joined)) ? joined : null;
+        if (Analysis.Binding.ExpressionTypes.CommonType(typed, analysis) is { } joined)
+            return needsSlot || typed.Any(type => !Analysis.ModuleAnalysis.SameType(type, joined)) ? joined : null;
+        // Built-in results join at the one every result lands at, read
+        // through its aliases: an alias over a scalar beside its base, a
+        // builder of narrower numbers beside a list of wider ones. Two plain
+        // numbers keep the host's own join.
+        var builtIn = typed
+            .Where(candidate => Enumerable.Range(0, typed.Count).All(k =>
+                Analysis.BranchResultAgreement.BuiltInFits(typed[k], lands[k], candidate, analysis)))
+            .Select(candidate => Analysis.Binding.ExpressionTypes.UnaliasedType(candidate, analysis))
+            .FirstOrDefault(candidate => candidate is not null);
+        return builtIn is not null
+               && (Analysis.Binding.ExpressionTypes.IsListOrOption(builtIn, analysis)
+                   || typed.Any(type => !Analysis.ModuleAnalysis.SameType(type, builtIn)
+                                        && Analysis.Binding.ExpressionTypes.UnaliasedType(type, analysis) is { } plain
+                                        && Analysis.ModuleAnalysis.SameType(plain, builtIn)))
+            ? builtIn
+            : null;
     }
 
     /// <summary>A branch value, at the branch slot when there is one.</summary>

@@ -30,7 +30,8 @@ internal static class BranchResultAgreement
     /// <summary>A branch whose result <paramref name="Result"/> has no
     /// common type with an earlier result of type <paramref name="Earlier"/>.</summary>
     internal sealed record Disagreement(
-        AstNode Branch, AstNode Result, BoundType Earlier, BoundType Other, DeclaredTypeFit.Mismatch Mismatch);
+        AstNode Branch, AstNode Result, BoundType Earlier, BoundType Other, DeclaredTypeFit.Mismatch? Mismatch,
+        string? BuiltInReason = null);
 
     /// <summary>
     /// Each branch below <paramref name="value"/> (the value itself, or one
@@ -48,7 +49,7 @@ internal static class BranchResultAgreement
         var found = new List<Disagreement>();
         var branches = new List<AstNode>();
         var results = new Dictionary<AstNode, List<ResultSites.OwnResult>>(ByReference.Instance);
-        foreach (var result in ResultSites.Of(value, scope, types, boundTypes, analysis))
+        foreach (var result in ResultSites.Of(value, scope, types, boundTypes, analysis, typeSomeByPayload: true))
         {
             if (result.Branch is not { } branch)
                 continue;
@@ -63,11 +64,16 @@ internal static class BranchResultAgreement
         {
             var group = results[branch];
             var landed = group.Select(result => result.InBranch(analysis)).ToList();
+            var builds = group.Select(result => LandsAtItsSlot(result.Node)).ToList();
             // The whole set is judged: results that clash pairwise still
             // agree when one of them is a type every result fills, as two
             // shapes beside a `t: Totalled` they declare.
-            if (landed.Any(candidate => landed.All(type => Fills(type, candidate, analysis))))
+            if (landed.Any(candidate => Enumerable.Range(0, landed.Count).All(k =>
+                    Fills(landed[k], candidate, analysis) && BuiltInFits(landed[k], builds[k], candidate, analysis))))
+            {
                 continue;
+            }
+            var reported = false;
             for (var i = 1; i < landed.Count; i++)
             {
                 if (Enumerable.Range(0, i)
@@ -75,6 +81,7 @@ internal static class BranchResultAgreement
                         .FirstOrDefault(pair => pair.Mismatch is not null) is { Mismatch: { } mismatch } clash)
                 {
                     found.Add(new Disagreement(branch, group[i].Node, clash.Earlier, landed[i], mismatch));
+                    reported = true;
                     break;
                 }
                 // A list or an option of a shape beside one of a trait it
@@ -86,11 +93,112 @@ internal static class BranchResultAgreement
                         .FirstOrDefault(pair => pair.Mismatch is not null) is { Mismatch: { } element } inside)
                 {
                     found.Add(new Disagreement(branch, group[i].Node, inside.Earlier, landed[i], element));
+                    reported = true;
                     break;
+                }
+            }
+            // Built-in types that neither lands at: two scalar kinds, or two
+            // containers of different elements (#1216). An empty list among
+            // the results is TRULIC2121's, which names what it lacks.
+            reported |= ResultFlow.Leaves(branch).Any(leaf =>
+                (leaf is ExprStatement { Expression: var held } ? held : leaf) is ListExpr { Elements.Count: 0 });
+            for (var i = 1; i < landed.Count && !reported; i++)
+            {
+                for (var j = 0; j < i; j++)
+                {
+                    if (!BuiltInFits(landed[i], builds[i], landed[j], analysis)
+                        && !BuiltInFits(landed[j], builds[j], landed[i], analysis)
+                        && BuiltInReason(landed[j], landed[i], analysis) is { } reason)
+                    {
+                        found.Add(new Disagreement(branch, group[i].Node, landed[j], landed[i], null, reason));
+                        reported = true;
+                        break;
+                    }
                 }
             }
         }
         return found;
+    }
+
+    /// <summary>Whether a result lands its parts at the slot it fills: a
+    /// list builder or a <c>Some</c>, whose elements the emitter converts
+    /// there, where a stored container keeps its own host type.</summary>
+    internal static bool LandsAtItsSlot(AstNode result)
+    {
+        var node = result is ExprStatement { Expression: var inner } ? inner : result;
+        return node is SomeExpr || ListBuilders.Builds(node);
+    }
+
+    /// <summary>
+    /// Whether a result of built-in type <paramref name="type"/> lands at
+    /// <paramref name="candidate"/> with no slot to type it (#1216), each
+    /// read through its aliases: the same type; two numbers as whole values,
+    /// which the host joins; inside a <c>List</c> or an <c>Option</c> on both
+    /// sides, the same element, or a number that widens to the element when
+    /// the result is a builder that lands its parts at the slot
+    /// (<paramref name="lands"/>). Two scalar kinds, a container beside a
+    /// scalar and two container kinds do not. A declaration on either side
+    /// is <see cref="Fills"/>'s.
+    /// </summary>
+    internal static bool BuiltInFits(BoundType type, bool lands, BoundType candidate, ModuleAnalysis analysis) =>
+        ExpressionTypes.UnaliasedType(type, analysis) is not { } value
+        || ExpressionTypes.UnaliasedType(candidate, analysis) is not { } slot
+        || BuiltInFits(value, lands, slot, analysis, 0);
+
+    private static bool BuiltInFits(BoundType value, bool lands, BoundType slot, ModuleAnalysis analysis, int depth)
+    {
+        if (IsContainer(value) || IsContainer(slot))
+        {
+            return IsContainer(value) && IsContainer(slot)
+                && string.Equals(ContainerName(value), ContainerName(slot), System.StringComparison.Ordinal)
+                && BuiltInFits(value.TypeArguments[0], lands, slot.TypeArguments[0], analysis, depth + 1);
+        }
+        if (value.Identity is BoundTypeIdentity.TypeParameter || slot.Identity is BoundTypeIdentity.TypeParameter)
+            return true;
+        var (valueBuiltIn, slotBuiltIn) = (value.Identity is BoundTypeIdentity.BuiltIn, slot.Identity is BoundTypeIdentity.BuiltIn);
+        if (!valueBuiltIn && !slotBuiltIn)
+            return true;
+        if (valueBuiltIn != slotBuiltIn)
+            return false;
+        if (ModuleAnalysis.SameType(value, slot))
+            return true;
+        // The host joins a `DateTime` and an `Instant` as whole values, through
+        // the conversion #835 pins as inventing a zone; that stays as it ran.
+        if (depth == 0 && IsDateTimeAndInstant(value.Type.Name, slot.Type.Name))
+            return true;
+        if (!ScalarSlotFit.IsNumeric(value.Type.Name) || !ScalarSlotFit.IsNumeric(slot.Type.Name))
+            return false;
+        return depth == 0 || lands && analysis.ValueFitsSlot(value, slot);
+    }
+
+    private static bool IsDateTimeAndInstant(string value, string slot) =>
+        (value, slot) is ("DateTime", "Instant") or ("Instant", "DateTime");
+
+    private static string? ContainerName(BoundType type) =>
+        type.Identity is BoundTypeIdentity.BuiltIn { Name: var name } ? name : null;
+
+    private static bool IsContainer(BoundType type) =>
+        type is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Option" }, TypeArguments.Count: 1 };
+
+    /// <summary>Why two built-in results have no common type, naming the
+    /// layer where they part; null where either holds a declaration there.</summary>
+    private static string? BuiltInReason(BoundType earlier, BoundType other, ModuleAnalysis analysis)
+    {
+        if (ExpressionTypes.UnaliasedType(earlier, analysis) is not { } left
+            || ExpressionTypes.UnaliasedType(other, analysis) is not { } right)
+        {
+            return null;
+        }
+        var nested = false;
+        while (IsContainer(left) && IsContainer(right)
+               && string.Equals(ContainerName(left), ContainerName(right), System.StringComparison.Ordinal))
+        {
+            (left, right, nested) = (left.TypeArguments[0], right.TypeArguments[0], true);
+        }
+        var (leftText, rightText) = (left.Type.Format(), right.Type.Format());
+        return nested && ScalarSlotFit.IsNumeric(left.Type.Name) && ScalarSlotFit.IsNumeric(right.Type.Name)
+            ? $"a container of `{leftText}` converts to no container of `{rightText}`, though the two numbers widen one at a time"
+            : $"`{leftText}` and `{rightText}` are different types, and neither converts to the other";
     }
 
     /// <summary>Whether a result of type <paramref name="type"/> lands at
@@ -158,23 +266,27 @@ internal static class BranchResultAgreement
     public static Diagnostic Diagnose(Disagreement disagreement)
     {
         var (earlier, other) = (disagreement.Earlier.Type.Format(), disagreement.Other.Type.Format());
-        var lead = $"The branches of this {KindOf(disagreement.Branch)} give `{earlier}` and `{other}`, which have no common type: "
-            + (disagreement.Mismatch.Kind == DeclaredTypeFit.Misfit.TypeArguments
-                ? "their type arguments differ, and a generic type converts to no other instantiation of itself"
-                : DeclaredTypeFit.Reason(disagreement.Mismatch, "their"))
-            + ". Nothing here states the type the value fills. ";
-        const string remedy = "Make every branch give one type, or state the type, as `let v: T = …` does.";
-        return disagreement.Mismatch.Kind == DeclaredTypeFit.Misfit.TypeArguments
-            ? new Diagnostic(
-                DiagnosticCodes.GenericTypeArgumentMismatch,
-                lead + remedy,
-                DiagnosticSeverity.Error,
-                disagreement.Result.Location)
-            : new Diagnostic(
-                DiagnosticCodes.DeclaredTypeMismatch,
-                lead + remedy,
-                DiagnosticSeverity.Error,
-                disagreement.Result.Location);
+        var reason = disagreement.Mismatch switch
+        {
+            null => disagreement.BuiltInReason ?? "neither converts to the other",
+            { Kind: DeclaredTypeFit.Misfit.TypeArguments } =>
+                "their type arguments differ, and a generic type converts to no other instantiation of itself",
+            var mismatch => DeclaredTypeFit.Reason(mismatch, "their"),
+        };
+        var message = $"The branches of this {KindOf(disagreement.Branch)} give `{earlier}` and `{other}`, which have no common type: "
+            + reason + ". Nothing here states the type the value fills. "
+            + "Make every branch give one type, or state the type, as `let v: T = …` does.";
+        // Built-in types are the scalar slot rule's; declarations are the
+        // declared slot rule's.
+        return disagreement.Mismatch switch
+        {
+            null => new Diagnostic(
+                DiagnosticCodes.ScalarSlotTypeMismatch, message, DiagnosticSeverity.Error, disagreement.Result.Location),
+            { Kind: DeclaredTypeFit.Misfit.TypeArguments } => new Diagnostic(
+                DiagnosticCodes.GenericTypeArgumentMismatch, message, DiagnosticSeverity.Error, disagreement.Result.Location),
+            _ => new Diagnostic(
+                DiagnosticCodes.DeclaredTypeMismatch, message, DiagnosticSeverity.Error, disagreement.Result.Location),
+        };
     }
 
     private static string KindOf(AstNode branch) => branch switch

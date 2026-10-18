@@ -469,6 +469,19 @@ public sealed class IntrinsicCallAnalyzerTests
                     argument.Message);
                 Assert.Equal(new Ast.SourceLocation(12, 29), argument.Location);
                 Assert.Equal(26, argument.Length);
+            },
+            branches =>
+            {
+                // A receiver no slot types whose branches give two built-in
+                // kinds has no type at all; the host refused it (#1216).
+                Assert.Equal("TRULIC2115", branches.Code);
+                Assert.Equal(
+                    "The branches of this `if` give `String` and `Integer`, which have no common type: "
+                    + "`String` and `Integer` are different types, and neither converts to the other. "
+                    + "Nothing here states the type the value fills. "
+                    + "Make every branch give one type, or state the type, as `let v: T = …` does.",
+                    branches.Message);
+                Assert.Equal(new Ast.SourceLocation(25, 47), branches.Location);
             });
     }
 

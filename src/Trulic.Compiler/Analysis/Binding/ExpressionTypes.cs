@@ -87,6 +87,12 @@ internal static class ExpressionTypes
             ? unaliased
             : null;
 
+    /// <summary>A type with every alias read through, inside each
+    /// <c>Option</c> and <c>List</c> layer, built-ins included; null where an
+    /// alias does not resolve or names itself through a container.</summary>
+    internal static BoundType? UnaliasedType(BoundType type, ModuleAnalysis analysis) =>
+        Unaliased(type, analysis, 0);
+
     /// <summary>Whether a type is a <c>List</c> or an <c>Option</c> through
     /// its aliases.</summary>
     internal static bool IsListOrOption(BoundType type, ModuleAnalysis analysis) =>

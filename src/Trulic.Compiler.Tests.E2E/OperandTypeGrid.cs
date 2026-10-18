@@ -27,7 +27,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// The other THREE are each their own question, and each carries its own
 /// branch in <c>OperandTypeGridTests.Predict</c>. A <c>branch-merge</c> is
-/// typed by the host's common-type rule rather than by a declared slot; a
+/// typed by the host's common-type rule rather than by a declared slot, and
+/// the language refuses a pair that rule joins to no type (TRULIC2115,
+/// #1216); a
 /// <c>row-operator</c> is analysis-owned TRULIC2116 for mismatched governed
 /// scalars (#789); same-base pairs stay clean. A <c>where-clause</c> reaches
 /// the documentation emitters
