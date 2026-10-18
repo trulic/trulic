@@ -873,13 +873,16 @@ internal static class ExpressionTypes
     }
 
     /// <summary>
-    /// The accumulator a <c>fold</c>'s seed gives, the body of its curried
-    /// callback, and the type that body gives over the accumulator, for a seed
-    /// that is no integer literal. Null where the call is no such fold or a
-    /// part does not type.
+    /// The accumulator of a <c>fold</c> whose seed is no integer literal, and
+    /// the body of its curried callback with the scope it is read in: the
+    /// accumulator and the element bound. The accumulator is
+    /// <paramref name="target"/> when a slot gives the seed its type, as the
+    /// emitter lowers a list seed at a list slot, else the seed's own type.
+    /// Null where the call is no such fold or a part does not type.
     /// </summary>
-    internal static (BoundType Accumulator, AstNode Body, BoundType Result)? FoldStep(
+    internal static (BoundType Accumulator, FoldCallbackBody Step)? FoldStep(
         CallExpr call,
+        BoundType? target,
         IReadOnlyDictionary<string, string> scope,
         IReadOnlyDictionary<string, TypeRef> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
@@ -893,17 +896,42 @@ internal static class ExpressionTypes
             || contract.SeedArgumentIndex < 0 || contract.SeedArgumentIndex >= call.Arguments.Count
             || IsIntegerLiteralSeed(call.Arguments[contract.SeedArgumentIndex])
             || contract.CallbackArgumentIndex < 0 || contract.CallbackArgumentIndex >= call.Arguments.Count
-            || call.Arguments[contract.CallbackArgumentIndex] is not LambdaExpr { Body: LambdaExpr inner }
-            || ResolveBoundType(call.Arguments[contract.SeedArgumentIndex], scope, types, boundTypes, analysis, binders)
+            || call.Arguments[contract.CallbackArgumentIndex] is not LambdaExpr { Body: LambdaExpr inner } outer
+            || (target ?? ResolveBoundType(
+                    call.Arguments[contract.SeedArgumentIndex], scope, types, boundTypes, analysis, binders))
                 is not { } accumulator
             || ResolveBoundType(member.Object, scope, types, boundTypes, analysis, binders) is not { } receiver
-            || IntrinsicCallSignatures.ResolveCollectionReceiver(contract, receiver, analysis)?.Element is not { } element
-            || FoldCallbackResult(call.Arguments, contract, accumulator, element, scope, types, boundTypes, analysis, binders)
-                is not { } result)
+            || IntrinsicCallSignatures.ResolveCollectionReceiver(contract, receiver, analysis)?.Element is not { } element)
         {
             return null;
         }
-        return (accumulator, inner.Body, result);
+        return (accumulator, FoldCallbackIn(outer, inner, accumulator, element, scope, types, boundTypes, binders));
+    }
+
+    private static FoldCallbackBody FoldCallbackIn(
+        LambdaExpr outer,
+        LambdaExpr inner,
+        BoundType accumulator,
+        BoundType element,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ISet<string>? binders)
+    {
+        var callbackScope = scope.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        var callbackTypes = types.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        var callbackBound = boundTypes?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
+            ?? new Dictionary<string, BoundType>(StringComparer.Ordinal);
+        foreach (var (name, type) in new[] { (outer.Parameter, accumulator), (inner.Parameter, element) })
+        {
+            callbackScope[name] = ScopeName(type);
+            callbackTypes[name] = type.Type;
+            callbackBound[name] = type;
+        }
+        var callbackBinders = binders is null
+            ? null
+            : new HashSet<string>(binders, StringComparer.Ordinal) { outer.Parameter, inner.Parameter };
+        return new FoldCallbackBody(inner.Body, callbackScope, callbackTypes, callbackBound, callbackBinders);
     }
 
     /// <summary>An integer literal, seen through numeric negation: the seed
@@ -954,21 +982,8 @@ internal static class ExpressionTypes
                 : IntrinsicCallSignatures.ResolveCollectionReceiver(contract, receiver, analysis))?.Element
             is not { } element)
             return null;
-        var accumulator = analysis.BuiltInType(slotTypeName, call.Location);
-        var callbackScope = scope.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        var callbackTypes = types.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        var callbackBound = boundTypes?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
-            ?? new Dictionary<string, BoundType>(StringComparer.Ordinal);
-        foreach (var (name, type) in new[] { (outer.Parameter, accumulator), (inner.Parameter, element) })
-        {
-            callbackScope[name] = ScopeName(type);
-            callbackTypes[name] = type.Type;
-            callbackBound[name] = type;
-        }
-        var callbackBinders = binders is null
-            ? null
-            : new HashSet<string>(binders, StringComparer.Ordinal) { outer.Parameter, inner.Parameter };
-        return new FoldCallbackBody(inner.Body, callbackScope, callbackTypes, callbackBound, callbackBinders);
+        return FoldCallbackIn(
+            outer, inner, analysis.BuiltInType(slotTypeName, call.Location), element, scope, types, boundTypes, binders);
     }
 
     public static IReadOnlyList<TypeRef?> CollectionLambdaParameterTypes(

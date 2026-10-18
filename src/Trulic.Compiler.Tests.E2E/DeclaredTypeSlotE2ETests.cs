@@ -605,4 +605,130 @@ public class DeclaredTypeSlotE2ETests
             DiagnosticCodes.IntrinsicArgumentType,
             "`add` on a value of type `List` takes an element of type `Totalled`, and `b` has type `Bill`.",
             (16, 18));
+
+
+    // ------------------------------------------- Copilot round 1 (#1214)
+
+    private static string SlotMessage(string by) =>
+        $"A value of type `A` cannot fill the `B` slot required here{by}: `A` and `B` are different declarations, "
+        + "and a declared type converts to no other. Pass a value of type `B`, or declare the slot as `A`.";
+
+    /// <summary>An alias that names itself through a list, directly or
+    /// through another alias, is judged once per pair and ends.</summary>
+    [Fact]
+    public void ASelfReferentialAliasAtItsOwnSlot_Runs() =>
+        AssertRowsPass("""
+            module P.Cyc
+            type A: List<A>
+            pure Echo(a: A): A
+              verify "a" { ([]) == [] }
+            {
+              return a;
+            }
+            """);
+
+    [Fact]
+    public void TwoMutuallyReferentialAliasesAtTheirOwnSlots_AreQuiet()
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module P.Cyc
+            type C: List<D>
+            type D: List<C>
+            pure Echo(c: C, d: D): C
+              verify "c" { ([], []) == [] }
+            {
+              return c;
+            }
+            """)]).Diagnostics;
+        Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    /// <summary>A literal seed takes the targeted slot's element type, so a
+    /// step that gives a list of the trait fits a trait list return.</summary>
+    [Fact]
+    public void AListSeedOfADeclaringShapeAtATraitListReturn_Runs() =>
+        AssertRowsPass("""
+            module P.Seed
+            trait Totalled {
+              Total: Integer
+            }
+            shape Bill : Totalled {
+              Total: Integer
+              example Ex { Total: 3 }
+            }
+            pure F(xs: List<Integer>, bill: Bill, totals: List<Totalled>): List<Totalled>
+              verify "f" { ([1], Bill.Ex, [Bill.Ex]) == [Bill.Ex] }
+            {
+              return xs.fold([bill], acc => x => totals);
+            }
+            """);
+
+    /// <summary>Every leaf of a branching step is judged at the seed.</summary>
+    [Theory]
+    [InlineData("pure F(xs: List<Integer>, a: A, b: B): B\n  verify \"v\" { ([], A.Ex, B.Ex) == B.Ex }\n{\n  return xs.fold(b, acc => x => if (x > 0) { a } else { acc });\n}", 18, 46)]
+    [InlineData("pure F(xs: List<Integer>, a: A, b: B): B\n  verify \"v\" { ([], A.Ex, B.Ex) == B.Ex }\n{\n  return xs.fold(b, acc => x => match x {\n    0 => acc\n    _ => a\n  });\n}", 20, 10)]
+    [InlineData("pure F(xs: List<Boolean>, a: A, b: B): B\n  verify \"v\" { ([], A.Ex, B.Ex) == B.Ex }\n  verify \"w\" { ([true, false], A.Ex, B.Ex) == B.Ex }\n{\n  return xs.fold(b, acc => x => table (x) {\n    (true) => a\n    (false) => acc\n  });\n}", 20, 15)]
+    public void ABranchOfAFoldStepOfAnotherDeclaration_IsRefused(string declarations, int line, int column) =>
+        AssertRefused($"module App\n{TwoShapes}\n{declarations}\n", DiagnosticCodes.DeclaredTypeMismatch,
+            SlotMessage(" by the seed of 'fold'"), (line, column));
+
+    /// <summary>Every leaf of a payload is judged at the payload slot,
+    /// through each <c>Option</c> layer.</summary>
+    [Theory]
+    [InlineData("pure F(flag: Boolean, a: A, b: B): Option<B>\n  verify \"v\" { (true, A.Ex, B.Ex) == None }\n{\n  return Some(if (flag) { a } else { b });\n}", 18, 27)]
+    [InlineData("pure F(flag: Boolean, a: A, b: B): Option<Option<B>>\n  verify \"v\" { (true, A.Ex, B.Ex) == None }\n{\n  return Some(Some(if (flag) { a } else { b }));\n}", 18, 32)]
+    public void ABranchOfAPayloadOfAnotherDeclaration_IsRefused(string declarations, int line, int column) =>
+        AssertRefused($"module App\n{TwoShapes}\n{declarations}\n", DiagnosticCodes.DeclaredTypeMismatch,
+            SlotMessage(""), (line, column));
+
+    /// <summary>A qualified spelling is the foreign-variant rule's only when
+    /// the slot has variants: an enum member at a shape slot, and a call
+    /// through an import qualifier, take this judgement.</summary>
+    [Fact]
+    public void AnEnumMemberAtAShapeSlot_IsRefused() =>
+        AssertRefused($$"""
+            module App
+            {{TwoShapes}}
+            enum Color {
+              Red
+            }
+            pure G(): Integer
+              verify "g" { () == 6 }
+            {
+              return Echo(Color.Red);
+            }
+            """,
+            DiagnosticCodes.DeclaredTypeMismatch,
+            "A value of type `Color` cannot fill the `B` slot required here by parameter 'b' of function 'Echo': "
+            + "`Color` and `B` are different declarations, and a declared type converts to no other. "
+            + "Pass a value of type `B`, or declare the slot as `Color`.",
+            (21, 15));
+
+    [Fact]
+    public void AnImportedEnumCallAtAShapeSlot_IsRefused() =>
+        AssertRefused(["""
+            module Lib.Colors
+            enum Color {
+              Red
+            }
+            pure Pick(): Color
+              verify "p" { () == Color.Red }
+            {
+              return Color.Red;
+            }
+            """, $$"""
+            module App
+            import Lib.Colors as L
+            {{TwoShapes}}
+            pure G(): Integer
+              verify "g" { () == 6 }
+            {
+              return Echo(L.Pick());
+            }
+            """],
+            DiagnosticCodes.DeclaredTypeMismatch,
+            "A value of type `Color` cannot fill the `B` slot required here by parameter 'b' of function 'Echo': "
+            + "`Color` and `B` are different declarations, and a declared type converts to no other. "
+            + "Pass a value of type `B`, or declare the slot as `Color`.",
+            (19, 15));
 }

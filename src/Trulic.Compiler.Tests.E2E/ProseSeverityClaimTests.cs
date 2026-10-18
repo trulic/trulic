@@ -298,7 +298,9 @@ public class ProseSeverityClaimTests
         // 113 is TRULIC2143's error severity for an out-of-range `Some` payload (§3.1).
         // 114 is TRULIC2146's error severity for another instantiation's slot (#700).
         // 115 is TRULIC2147's error severity for another declaration's slot (#1198).
-        Assert.Equal(115, harvest.Claims.Count());
+        // 116 is TRULIC2099's error severity for a qualified variant at a
+        // union, enum or error slot, stated beside it in §3.6.
+        Assert.Equal(116, harvest.Claims.Count());
         Assert.Equal(11, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 

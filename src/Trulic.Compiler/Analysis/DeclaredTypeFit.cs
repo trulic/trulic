@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis;
@@ -32,6 +34,10 @@ internal static class DeclaredTypeFit
         /// error, whose variants are written by a qualified name.</summary>
         public bool ValueHasVariants => Value.Declaration is UnionDecl or EnumDecl or ErrorDecl;
 
+        /// <summary>Whether the slot's declaration is a union, an enum or an
+        /// error.</summary>
+        public bool SlotHasVariants => Slot.Declaration is UnionDecl or EnumDecl or ErrorDecl;
+
         /// <summary>The two declaration names, each qualified by its module
         /// when both share one name.</summary>
         public (string Value, string Slot) Names()
@@ -52,10 +58,16 @@ internal static class DeclaredTypeFit
     /// <see cref="TraitConformance"/>'s, so only a trait VALUE is judged here:
     /// it converts to no type that declares it.
     /// </summary>
-    public static Mismatch? Judge(BoundType value, BoundType slot, ModuleAnalysis analysis)
+    public static Mismatch? Judge(BoundType value, BoundType slot, ModuleAnalysis analysis) =>
+        Judge(value, slot, analysis, new HashSet<string>(System.StringComparer.Ordinal));
+
+    // A recursive alias such as `type A: List<A>` reaches the same pair again
+    // one layer down; a pair seen before has nothing new to disagree about.
+    private static Mismatch? Judge(BoundType value, BoundType slot, ModuleAnalysis analysis, HashSet<string> seen)
     {
         if (analysis.ResolveBaseType(value)?.Base is not { } valueBase
-            || analysis.ResolveBaseType(slot)?.Base is not { } slotBase)
+            || analysis.ResolveBaseType(slot)?.Base is not { } slotBase
+            || !seen.Add(Key(valueBase) + " at " + Key(slotBase)))
         {
             return null;
         }
@@ -63,7 +75,7 @@ internal static class DeclaredTypeFit
             && slotBase is { Identity: BoundTypeIdentity.BuiltIn { Name: var slotContainer }, TypeArguments: [var slotArgument] }
             && string.Equals(container.Name, slotContainer, System.StringComparison.Ordinal))
         {
-            return Judge(valueArgument, slotArgument, analysis);
+            return Judge(valueArgument, slotArgument, analysis, seen);
         }
         if (analysis.DeclarationOf(valueBase) is not { Declaration: ShapeDecl or EntityDecl or UnionDecl or EnumDecl or ErrorDecl or TraitDecl } valueDeclaration
             || analysis.DeclarationOf(slotBase) is not { Declaration: ShapeDecl or EntityDecl or UnionDecl or EnumDecl or ErrorDecl } slotDeclaration)
@@ -76,6 +88,13 @@ internal static class DeclaredTypeFit
             ? new Mismatch(Misfit.TypeArguments, valueDeclaration, slotDeclaration)
             : null;
     }
+
+    /// <summary>A type's identity with its arguments, the whole bound type
+    /// without its source location.</summary>
+    private static string Key(BoundType type) =>
+        type.TypeArguments.Count == 0
+            ? type.Identity.ToString()
+            : $"{type.Identity}<{string.Join(", ", type.TypeArguments.Select(Key))}>";
 
     /// <summary>Why the two declarations disagree, as one clause;
     /// <paramref name="owner"/> names whose type arguments differ.</summary>

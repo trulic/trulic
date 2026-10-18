@@ -425,6 +425,11 @@ public static class NumericNarrowingAnalyzer
         /// empty-seed rule refuses on (#784).</summary>
         public HashSet<AstNode> TargetedFoldSeeds { get; } = new(ByReference.Instance);
 
+        /// <summary>The list slot each targeted <c>fold</c> fills, by call
+        /// identity: a seed the slot builds accumulates at that slot, as the
+        /// emitter lowers it.</summary>
+        public Dictionary<AstNode, TypeRef> ListSlotOfFold { get; } = new(ByReference.Instance);
+
         /// <summary>The binder's scope at <paramref name="node"/>, or the
         /// root's when the walk did not reach it — declining upward rather
         /// than answering with a scope that is not this node's.</summary>
@@ -671,6 +676,7 @@ public static class NumericNarrowingAnalyzer
                 // `fold`, takes the slot as that call does at a return.
                 if (ListElementTarget(requiredType, ctx) is not null)
                 {
+                    ctx.ListSlotOfFold[fold] = requiredType;
                     foreach (var leaf in ListLeavesOf(seed))
                         ctx.TargetedFoldSeeds.Add(leaf);
                     CheckValue(seed, requiredType, ctx, source);
@@ -1912,11 +1918,23 @@ public static class NumericNarrowingAnalyzer
             || Binding.ExpressionTypes.ResolveBoundType(
                 Unwrap(value), ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value),
                 analysis, ctx.BindersAt(value)) is not { } valueType
-            || DeclaredTypeFit.Judge(valueType, slotType, analysis) is not { } mismatch
-            || IsAVariantSpelling(Unwrap(value), mismatch, ctx))
+            || DeclaredTypeFit.Judge(valueType, slotType, analysis) is not { } mismatch)
         {
+            // A `Some` of a branching payload types as nothing as a whole, so
+            // each payload result is judged at the payload slot, one `Option`
+            // layer at a time.
+            if (Unwrap(value) is SomeExpr some && (ResultFlow.Branches(some.Value) || Unwrap(some.Value) is SomeExpr)
+                && OptionPayloadOf(requiredType, ctx) is { } payloadSlot)
+            {
+                var refused = false;
+                foreach (var leaf in ResultFlow.Leaves(some.Value))
+                    refused |= ReportIfDeclarationsDiffer(leaf, payloadSlot, ctx, source);
+                return refused;
+            }
             return false;
         }
+        if (IsAForeignVariant(Unwrap(value), valueType, mismatch, ctx))
+            return false;
         ReportDeclarationsDiffer(value, valueType.Type.Format(), requiredType.Format(), mismatch, source, ctx);
         return true;
     }
@@ -1929,16 +1947,32 @@ public static class NumericNarrowingAnalyzer
     /// </summary>
     private static void ReportIfFoldStepDiffers(CallExpr fold, Context ctx)
     {
+        // A seed the slot builds accumulates at the slot, as the emitter
+        // lowers it; any other seed accumulates at its own type.
+        var target = ctx.ListSlotOfFold.TryGetValue(fold, out var slot)
+                     && FoldSeedOf(fold) is { } seed
+                     && (ListBuilders.Builds(Unwrap(seed)) || IntrinsicSeed(Unwrap(seed)) || ResultFlow.Branches(seed))
+            ? ctx.Analysis?.BindType(slot)
+            : null;
         if (ctx.Analysis is not { } analysis
             || Binding.ExpressionTypes.FoldStep(
-                fold, ctx.ScopeAt(fold), ctx.TypesAt(fold), ctx.BoundTypesAt(fold), analysis, ctx.BindersAt(fold))
-                is not var (accumulator, body, result)
-            || DeclaredTypeFit.Judge(result, accumulator, analysis) is not { } mismatch)
+                fold, target, ctx.ScopeAt(fold), ctx.TypesAt(fold), ctx.BoundTypesAt(fold), analysis, ctx.BindersAt(fold))
+                is not var (accumulator, step))
         {
             return;
         }
-        ReportDeclarationsDiffer(
-            body, result.Type.Format(), accumulator.Type.Format(), mismatch, "the seed of 'fold'", ctx);
+        // Each result of a branching step is judged on its own: a mixed
+        // `if` types as nothing as a whole.
+        foreach (var leaf in ResultFlow.Leaves(step.Body))
+        {
+            if (Binding.ExpressionTypes.ResolveBoundType(
+                    Unwrap(leaf), step.Scope, step.Types, step.BoundTypes, analysis, step.Binders) is { } result
+                && DeclaredTypeFit.Judge(result, accumulator, analysis) is { } mismatch)
+            {
+                ReportDeclarationsDiffer(
+                    leaf, result.Type.Format(), accumulator.Type.Format(), mismatch, "the seed of 'fold'", ctx);
+            }
+        }
     }
 
     private static void ReportDeclarationsDiffer(
@@ -1963,18 +1997,25 @@ public static class NumericNarrowingAnalyzer
 
     /// <summary>A variant of another union, enum or error written by its
     /// qualified name (<c>Other.Nix</c>, <c>Other.Nix(1)</c>,
-    /// <c>Other.Nix { … }</c>): the type checker names the union it belongs
-    /// to (<c>TRULIC2099</c>), so this rule does not report it again.</summary>
-    private static bool IsAVariantSpelling(AstNode value, DeclaredTypeFit.Mismatch mismatch, Context ctx) =>
-        mismatch.ValueHasVariants
-        && value switch
+    /// <c>Other.Nix { … }</c>, or one inside <c>Some</c>) at a slot of a
+    /// union, enum or error: the type checker names the union it belongs to
+    /// (<c>TRULIC2099</c>, <see cref="TypeChecker.QualifiedVariantSpelling"/>),
+    /// so this rule does not report it again. At any other slot, or for a
+    /// call of a function that returns a variant value, it reports.</summary>
+    private static bool IsAForeignVariant(
+        AstNode value, BoundType valueType, DeclaredTypeFit.Mismatch mismatch, Context ctx)
+    {
+        if (value is SomeExpr { Value: var payload }
+            && valueType is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var payloadType] })
         {
-            SomeExpr some => IsAVariantSpelling(Unwrap(some.Value), mismatch, ctx),
-            QualifiedIdentifierExpr path => !ctx.ScopeAt(value).ContainsKey(path.Parts[0]),
-            CallExpr { Target: QualifiedIdentifierExpr target } => !ctx.ScopeAt(value).ContainsKey(target.Parts[0]),
-            ConstructExpr construct => construct.Type.Name.Contains('.'),
-            _ => false,
-        };
+            return IsAForeignVariant(Unwrap(payload), payloadType, mismatch, ctx);
+        }
+        return mismatch.ValueHasVariants
+            && mismatch.SlotHasVariants
+            && TypeChecker.QualifiedVariantSpelling(value) is var (owner, variant)
+            && !ctx.ScopeAt(value).ContainsKey(owner.Split('.')[0])
+            && ctx.Analysis!.VariantDomainOf(valueType, ctx.Analysis.VariantInjectionScope())?.Declares(variant) == true;
+    }
 
     private static void ReportSlotMismatch(
         AstNode value, string declared, string slotName, string? source, Context ctx)
