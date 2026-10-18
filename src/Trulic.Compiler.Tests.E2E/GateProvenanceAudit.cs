@@ -1178,6 +1178,11 @@ internal static class GateProvenanceAudit
                 + "so beside the grid. Only the kinds each subject names are read from the error "
                 + "union's declaration and crossed against VariantDomains. Nothing enumerates the "
                 + "rejecting call spellings or the arm shapes the handling form accepts"),
+            ["HiddenUnionMatchE2ETests"] = new(
+                StatedUnowned, "EveryCell_IsCleanCompilesAndAnswers",
+                "the import, subject and arm-spelling axes are hand-kept, and the class says so "
+                + "beside the grid. Nothing enumerates the qualifiers an import binds or the "
+                + "spellings a variant arm accepts"),
             ["RemainingSlotRegressionTests"] = new(
                 StatedUnowned, "AListLiteralInsideSome_TakesEveryNestedListSlot",
                 "the slot-position axes are hand-kept, and the class states that another route "

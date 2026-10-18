@@ -9,10 +9,11 @@ module App
 // value and the row runs. The fallback arm stays, because a kind no arm names
 // still reaches it.
 //
-// What remains is analysis. `it(args)` is not lowered when the analyzers run, so
-// they do not judge the kinds the arms leave uncovered (TRULIC2077 does not
-// fire). An emitting subject still fails through `DomainOutcome<bool>`;
-// `SubjectApplicationEmissionPhaseE2ETests` holds that whole grid.
+// Analysis reads `it(args)` as a call to the function under test too, so it
+// judges the same handling form: the arms leave the kind `Bad` uncovered, which
+// is the warning TRULIC2077. An emitting subject still fails through
+// `DomainOutcome<bool>`; `SubjectApplicationEmissionPhaseE2ETests` holds that
+// whole grid.
 
 error Err {
   Bad
