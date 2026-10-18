@@ -154,6 +154,26 @@ public static class ScalarEqualityAnalyzer
         // a body site carries its own, and a lowered row carries its subject.
         var (left, right) = ExpressionTypes.OperandBaseTypes(
             node, scope, site.Types, site.BoundTypes, analysis, site.Binders);
+        // A payload the element's host type cannot hold is refused before
+        // any other reading (#1160): the payload is converted to the element,
+        // where a bare `b == 300` compares two values.
+        if (OptionPayloadOutsideElementRange(node, scope, site, analysis) is { } outside)
+        {
+            // The element's base is a built-in the article table knows; a
+            // declared element is named without one (`ScalarSlotFit.Describe`).
+            var article = ScalarSlotFit.ArticleFor(outside.ElementBase) ?? "a";
+            var holds = string.Equals(outside.Element, outside.ElementBase, System.StringComparison.Ordinal)
+                ? $"{article} `{outside.ElementBase}` holds {outside.Range}"
+                : $"`{outside.Element}` is {article} `{outside.ElementBase}`, which holds {outside.Range}";
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.OptionPayloadOutsideElementRange,
+                $"`{Spelling(outside.Payload, outside.Depth)}` is compared with "
+                + $"`{outside.Compared}`; {holds}, so the payload cannot fill it. "
+                + "Write a payload in that range.",
+                DiagnosticSeverity.Error,
+                node.Location));
+            return;
+        }
         var leftDeclared = ExpressionTypes.TypeNameOf(node.Left, scope, analysis);
         var rightDeclared = ExpressionTypes.TypeNameOf(node.Right, scope, analysis);
         if (AliasMixingAnalyzer.OwnsDistinctAliasComparison(
@@ -174,6 +194,41 @@ public static class ScalarEqualityAnalyzer
             leftDeclared, rightDeclared, analysis, diagnostics);
         if (diagnostics.Count == before)
             CheckContainerPair(node, scope, site, analysis, diagnostics);
+    }
+
+    /// <summary>
+    /// The <c>Some(&lt;constant&gt;)</c> payload of <paramref name="node"/>
+    /// that the compared element's host type cannot hold, with the element,
+    /// its base and the range it holds (#1160); <c>null</c> where there is no
+    /// such payload or it fits. The alias rule declines a payload this names,
+    /// so a site reports the one refusal: the payload cannot be built at all.
+    /// </summary>
+    internal static (AstNode Payload, int Depth, string Compared, string Element, string ElementBase, string Range)?
+        OptionPayloadOutsideElementRange(
+            BinaryExpr node,
+            IReadOnlyDictionary<string, string> scope,
+            ExpressionTypes.SiteTypes site,
+            ModuleAnalysis analysis) =>
+        ExpressionTypes.OptionPayloadConstant(node, scope, site, analysis) is { } payload
+        && TransitionAnalyzer.LiteralOutsideHostRange(
+            payload.ElementBase, payload.Payload, out var range)
+            ? (payload.Payload, payload.Depth, payload.Compared, payload.Element, payload.ElementBase, range)
+            : null;
+
+    /// <summary>The operand as written: the payload, sign included, in its
+    /// <c>Some</c> layers. The range reader admits a literal or a signed
+    /// literal only.</summary>
+    private static string Spelling(AstNode payload, int depth)
+    {
+        var inner = payload switch
+        {
+            UnaryExpr { Operand: LiteralExpr lit } u => u.Operator + lit.RawValue,
+            LiteralExpr lit => lit.RawValue,
+            _ => "…",
+        };
+        for (var layer = 0; layer < depth; layer++)
+            inner = $"Some({inner})";
+        return inner;
     }
 
     private static void CheckContainerPair(

@@ -45,6 +45,14 @@ public class NestedCalleeKindGridTests
         /// <summary>`Caller`'s declared return type.</summary>
         public string Ret { get; init; } = "Boolean";
 
+        /// <summary>The two rows' inputs, which must fill `Caller`'s
+        /// parameter: a whole number for `n: Integer`, a list for the lambda
+        /// cell's `xs: List&lt;Integer&gt;` (a scalar at a list parameter is
+        /// TRULIC2115, #1035).</summary>
+        public string In1 { get; init; } = "1";
+
+        public string In0 { get; init; } = "0";
+
         /// <summary>
         /// The error codes analysis reports for the cell. Empty for a program
         /// the pipeline emits; <c>TRULIC2139</c> where the emitting call sits
@@ -88,7 +96,7 @@ public class NestedCalleeKindGridTests
         // reason is a claim, and this one was refuted by asking the parser.
         ["LambdaExpr — lambda body"] =
             new("return xs.map(x => LogB(x));", "[true]", "[false]", WrappedList)
-            { Param = "xs: List<Integer>", Ret = "List<Boolean>", Errors = Conditional },
+            { Param = "xs: List<Integer>", Ret = "List<Boolean>", In1 = "[1]", In0 = "[0]", Errors = Conditional },
         ["ConstructExpr — shape field value"] =
             new("let b = Box { Size: LogI(n) };\n  return b.Size > 0;", "true", "false", Wrapped),
         ["WithExpr — with-update value"] =
@@ -180,8 +188,8 @@ public class NestedCalleeKindGridTests
 
         pure Caller({{cell.Param}}): {{cell.Ret}}
           verify "c" {
-            (1) == {{cell.V1}}
-            (0) == {{cell.V0}}
+            ({{cell.In1}}) == {{cell.V1}}
+            ({{cell.In0}}) == {{cell.V0}}
           }
         {
           {{cell.Body}}

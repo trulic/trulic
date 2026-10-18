@@ -2,7 +2,9 @@ module Probe.App
 
 rationale {
   A whole-number constant at an `Int32` slot must fit the slot's range.
-  `3000000000` reports TRULIC2054 at the literal.
+  `3000000000` reports TRULIC2054 at the literal; a
+  constant that is not a plain literal (`2147483647 + 1`, a `Byte` slot) is
+  TRULIC2142.
 }
 
 pure Bare(n: Integer): Int32

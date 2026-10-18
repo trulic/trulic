@@ -349,6 +349,24 @@ public class DocumentationMarkdownEmitterTests
     }
 
     [Fact]
+    public void ExampleBlock_HeadingShowsAWrittenType()
+    {
+        // #700: the heading reads like the source line `example One: Box<Integer>`.
+        var md = EmitMarkdown("""
+            module Test.Examples
+
+            shape Box<T> {
+              Payload: T
+
+              example One: Box<Integer> {
+                Payload: 1
+              }
+            }
+            """);
+        Assert.Contains("**Example `One: Box<Integer>`**\n\n```trulic\nPayload: 1\n```\n", md);
+    }
+
+    [Fact]
     public void NestedBlockDocs_RenderAtTheirNamedOwners()
     {
         var md = EmitMarkdown("""

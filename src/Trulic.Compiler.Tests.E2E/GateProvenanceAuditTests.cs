@@ -82,7 +82,7 @@ public class GateProvenanceAuditTests
     /// newlines. One value, and it duplicates no key.
     /// </summary>
     private const string CensusDigest =
-        "95a385d15e474143e16070842374987f5298241469fc35805fa9b6daf00f157e";
+        "2381fc624411583c7b6cdbcf7ed132012b1a8c4594d97085ae9c0b07485e79ea";
 
     /// <summary>
     /// Every test class has a row, and every row names a test class.
@@ -96,8 +96,7 @@ public class GateProvenanceAuditTests
     [Fact]
     public void EveryTestClass_HasARowAndEveryRowNamesATestClass()
     {
-        var declared = GateProvenanceAudit.TestClasses()
-            .Select(GateProvenanceAudit.KeyOf)
+        var declared = GateProvenanceAudit.TestClassKeys()
             .OrderBy(key => key, StringComparer.Ordinal)
             .ToList();
 
@@ -212,7 +211,9 @@ public class GateProvenanceAuditTests
     [Fact]
     public void EveryJudgedRow_NamesAClaimThatExists()
     {
+        // A grid part shares its declaring class's key; the declaring class holds the claim.
         var byKey = GateProvenanceAudit.TestClasses()
+            .Where(type => !type.IsDefined(typeof(GridPartAttribute), inherit: false))
             .ToDictionary(GateProvenanceAudit.KeyOf, type => type, StringComparer.Ordinal);
 
         var broken = new List<string>();
@@ -328,9 +329,9 @@ public class GateProvenanceAuditTests
 
         var expected = new SortedDictionary<GateProvenance, int>
         {
-            [GateProvenance.NoClaim] = 76,
-            [GateProvenance.Derived] = 38,
-            [GateProvenance.Closed] = 21,
+            [GateProvenance.NoClaim] = 78,
+            [GateProvenance.Derived] = 39,
+            [GateProvenance.Closed] = 22,
             [GateProvenance.StatedUnowned] = 31,
             [GateProvenance.Unowned] = 27,
         };
@@ -339,7 +340,7 @@ public class GateProvenanceAuditTests
         foreach (var state in expected.Keys) actual[state] = census.GetValueOrDefault(state);
 
         Assert.Equal(expected, actual);
-        Assert.Equal(193, GateProvenanceAudit.Rows.Count);
+        Assert.Equal(197, GateProvenanceAudit.Rows.Count);
         Assert.Equal(GateProvenanceAudit.Rows.Count, census.Values.Sum());
     }
 
@@ -518,7 +519,7 @@ public class GateProvenanceAuditTests
             .GroupBy(row => row.Owner!.Reach)
             .ToDictionary(group => group.Key, group => group.Count());
 
-        Assert.Equal(30, unread.GetValueOrDefault(OwnerReach.Resolved));
+        Assert.Equal(32, unread.GetValueOrDefault(OwnerReach.Resolved));
         Assert.Equal(26, unread.GetValueOrDefault(OwnerReach.Filled));
     }
 
@@ -646,6 +647,7 @@ public class GateProvenanceAuditTests
                 "Reach",                    // TheOwnersThisGateDoesNotRead_AreExactlyThisMany
                 "Resolving",                // EveryRowClaimingAnOwner_NamesOneThatResolves
                 "Rows",                     // EveryTestClass_HasARowAndEveryRowNamesATestClass
+                "TestClassKeys",            // EveryMemberOfACrossedOwner_IsCoveredOrDeclined
                 "TestClasses",              // TheDerivation_AsksXunitRatherThanMatchingAName
                 "Where",                    // EveryRowClaimingAnOwner_NamesOneThatResolves
                 "_testClasses",             // the cache, answered by nothing on its own

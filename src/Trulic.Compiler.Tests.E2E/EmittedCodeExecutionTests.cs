@@ -818,9 +818,9 @@ public class EmittedCodeExecutionTests
 
               transitions on Status {
                 verify "close" {
-                  Close(Crate { Id: "c1", Key: 7, Val: "v", Status: DoorState.Open }, 1)
+                  Close(Crate<Integer, String> { Id: "c1", Key: 7, Val: "v", Status: DoorState.Open }, 1)
                     is { Status: DoorState.Shut }
-                  Close(Crate { Id: "c1", Key: 7, Val: "v", Status: DoorState.Open }, -1)
+                  Close(Crate<Integer, String> { Id: "c1", Key: 7, Val: "v", Status: DoorState.Open }, -1)
                     rejects DoorError.Blocked
                 }
 
@@ -911,9 +911,9 @@ public class EmittedCodeExecutionTests
 
               transitions on Status {
                 verify "close" {
-                  Close(Crate { Id: "c1", Key: 7, Val: "v", Status: DoorState.Open }, 1, 9, "w")
+                  Close(Crate<Integer, String> { Id: "c1", Key: 7, Val: "v", Status: DoorState.Open }, 1, 9, "w")
                     is { Status: DoorState.Shut }
-                  Close(Crate { Id: "c1", Key: 7, Val: "v", Status: DoorState.Open }, -1, 9, "w")
+                  Close(Crate<Integer, String> { Id: "c1", Key: 7, Val: "v", Status: DoorState.Open }, -1, 9, "w")
                     rejects DoorError.Blocked
                 }
 

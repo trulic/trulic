@@ -72,19 +72,13 @@ internal static class ExpressionTypes
             && !scope.ContainsKey(examplePath.Parts[0])
             && binders?.Contains(examplePath.Parts[0]) != true
             && analysis.ExampleRoot(examplePath.Parts) is { } exampleRoot
-            && analysis.BindType(exampleRoot.Type) is { } exampleBound)
+            && analysis.BindType(exampleRoot.Type) is not null)
         {
-            var current = exampleBound;
-            for (var i = exampleRoot.Length; i < examplePath.Parts.Count; i++)
-            {
-                var memberType = analysis.MemberTypeOf(current, examplePath.Parts[i]);
-                if (memberType is null)
-                    return LastSegmentAsMember(examplePath) is { } chained
-                        ? ResolveBoundType(chained, scope, types, boundTypes, analysis, binders)
-                        : null;
-                current = memberType;
-            }
-            return analysis.Relocate(current, node.Location);
+            if (analysis.ExamplePathType(examplePath.Parts) is { } examplePathType)
+                return analysis.Relocate(examplePathType, node.Location);
+            return LastSegmentAsMember(examplePath) is { } chained
+                ? ResolveBoundType(chained, scope, types, boundTypes, analysis, binders)
+                : null;
         }
 
         if (node is ExprStatement wrapped)
@@ -203,11 +197,8 @@ internal static class ExpressionTypes
         // List.Repeat(value, count) is the typed empty-list seed used by folds.
         // Its element type is the value's owned type; the constructor analyzer
         // owns the arity and count-slot diagnostics.
-        if (node is CallExpr
-            {
-                Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] },
-                Arguments.Count: 2,
-            } repeat
+        if (node is CallExpr repeat
+            && ListBuilders.IsRepeat(repeat)
             && ResolveBoundType(
                 repeat.Arguments[0], scope, types, boundTypes, analysis, binders) is { } repeated)
         {
@@ -1121,6 +1112,12 @@ internal static class ExpressionTypes
                 {
                     if (analysis.ExampleRoot(q.Parts) is { } exampleRoot)
                     {
+                        // A spelled generic example reads its members through
+                        // the instantiation, never the bare declaration's `T`.
+                        if (exampleRoot.Type.TypeArgs.Count > 0)
+                            return analysis.ExamplePathType(q.Parts) is { } spelled
+                                ? NameHere(spelled, q, analysis)
+                                : null;
                         var current = exampleRoot.Type.Name;
                         for (var i = exampleRoot.Length; i < q.Parts.Count; i++)
                         {
@@ -1656,6 +1653,9 @@ internal static class ExpressionTypes
     /// side hosts it.</summary>
     private readonly record struct OptionPayload(
         LiteralExpr Literal,
+        AstNode Payload,
+        int Depth,
+        BoundType Compared,
         BoundType Element,
         string ElementBase,
         bool Spells,
@@ -1681,6 +1681,27 @@ internal static class ExpressionTypes
             ? (payload.Element, payload.ElementBase)
             : null;
 
+    /// <summary>
+    /// The numeric payload of a <c>Some(&lt;constant&gt;)</c> comparison
+    /// operand, with its sign and its <c>Some</c> layers, the compared
+    /// operand's type, and the element it is read against with that
+    /// element's host-mapped base (#1160): what a range rule reads, where
+    /// <see cref="SpelledOptionPayloadElement"/> answers the alias rule. A
+    /// text payload has no range and is declined.
+    /// </summary>
+    internal static (AstNode Payload, int Depth, string Compared, string Element, string ElementBase)?
+        OptionPayloadConstant(
+            BinaryExpr node,
+            IReadOnlyDictionary<string, string> scope,
+            SiteTypes site,
+            ModuleAnalysis analysis) =>
+        OptionPayloadLiteral(node, scope, site.Types, site.BoundTypes, analysis, site.Binders)
+            is { } payload
+        && payload.Literal.Kind != LiteralKind.String
+            ? (payload.Payload, payload.Depth, payload.Compared.Type.Format(),
+               payload.Element.Type.Name, payload.ElementBase)
+            : null;
+
     private static OptionPayload? OptionPayloadLiteral(
         BinaryExpr node,
         IReadOnlyDictionary<string, string> scope,
@@ -1690,38 +1711,62 @@ internal static class ExpressionTypes
         ISet<string>? binders)
     {
         if (!ScalarLiteralOperands.IsTargetTypingOperator(node.Operator)) return null;
-        if (AsSomePayloadLiteral(node.Left) is { } left && AsSomePayloadLiteral(node.Right) is null)
+        if (SomePayload(node.Left) is { } left && SomePayload(node.Right) is null)
             return Against(left, node.Right, onLeft: true);
-        if (AsSomePayloadLiteral(node.Right) is { } right && AsSomePayloadLiteral(node.Left) is null)
+        if (SomePayload(node.Right) is { } right && SomePayload(node.Left) is null)
             return Against(right, node.Left, onLeft: false);
         return null;
 
-        OptionPayload? Against(LiteralExpr literal, AstNode other, bool onLeft)
+        OptionPayload? Against((LiteralExpr Literal, AstNode Payload, int Depth) some, AstNode other, bool onLeft)
         {
-            if (ResolveBoundType(other, scope, types, boundTypes, analysis, binders) is not { } bound
-                || analysis.ResolveBaseType(bound)?.Base is not
+            if (ResolveBoundType(other, scope, types, boundTypes, analysis, binders) is not { } bound)
+                return null;
+            // One `Option` layer per `Some`, so `Some(Some(0))` reads the
+            // element of an `Option<Option<Byte>>`.
+            var element = bound;
+            for (var layer = 0; layer < some.Depth; layer++)
+            {
+                if (analysis.ResolveBaseType(element)?.Base is not
                     {
                         Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
                         TypeArguments.Count: 1,
-                    } option
-                || analysis.ResolveBaseType(option.TypeArguments[0])?.Base.Type.Name is not { } elementBase)
-            {
-                return null;
+                    } option)
+                {
+                    return null;
+                }
+                element = option.TypeArguments[0];
             }
+            if (analysis.ResolveBaseType(element)?.Base.Type.Name is not { } elementBase)
+                return null;
             return new OptionPayload(
-                literal, option.TypeArguments[0], elementBase,
-                LiteralSpellsBase(literal, elementBase), onLeft);
+                some.Literal, some.Payload, some.Depth, bound, element, elementBase,
+                LiteralSpellsBase(some.Literal, elementBase), onLeft);
         }
     }
 
-    // A hexadecimal payload is read here and not in `AsNumericLiteral`: a bare
-    // hexadecimal operand keeps its own spelling at emission.
-    private static LiteralExpr? AsSomePayloadLiteral(AstNode node) =>
-        node is SomeExpr some
-            ? AsNumericLiteral(some.Value)
-                ?? AsStringLiteral(some.Value)
-                ?? (some.Value is LiteralExpr { Kind: LiteralKind.HexByte } hex ? hex : null)
-            : null;
+    /// <summary>
+    /// The literal a <c>Some</c> holds, through any number of <c>Some</c>
+    /// layers, with the signed payload node and the layer count. A
+    /// hexadecimal payload is read here and not in <see cref="AsNumericLiteral"/>:
+    /// a bare hexadecimal operand keeps its own spelling at emission.
+    /// </summary>
+    private static (LiteralExpr Literal, AstNode Payload, int Depth)? SomePayload(AstNode node)
+    {
+        if (node is not SomeExpr some) return null;
+        if (some.Value is SomeExpr)
+            return SomePayload(some.Value) is { } inner
+                ? (inner.Literal, inner.Payload, inner.Depth + 1)
+                : null;
+        var literal = AsNumericLiteral(some.Value)
+            ?? AsStringLiteral(some.Value)
+            ?? (some.Value switch
+            {
+                LiteralExpr { Kind: LiteralKind.HexByte } hex => hex,
+                UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.HexByte } hex } => hex,
+                _ => null,
+            });
+        return literal is null ? null : (literal, some.Value, 1);
+    }
 
     /// <summary>The base a literal denotes on its own, where it spells no slot.</summary>
     private static string OwnBase(LiteralExpr literal) => literal.Kind switch

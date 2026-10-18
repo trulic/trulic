@@ -307,7 +307,12 @@ public class OptionPayloadLiteralE2ETests
     /// element is the element against the literal's own base, exactly as
     /// <c>count == 1.5</c> over an <c>Integer</c> is. One analyzer, both
     /// spellings, in a body comparison and in a row expectation; the pair
-    /// that is accepted stays silent.
+    /// that is accepted stays silent. A whole number the element's host
+    /// type cannot hold, <c>Some(300)</c> over an <c>Option&lt;Byte&gt;</c>,
+    /// is refused too: the payload is converted to the element, where the
+    /// bare <c>b == 300</c> compares two values. The exact bounds are
+    /// accepted (#1160). A fractional payload past <c>Decimal</c> is the
+    /// same crossing.
     /// </summary>
     [Theory]
     [InlineData("body", "Integer", "1.5", DiagnosticCodes.MismatchedScalarEquality)]
@@ -316,6 +321,17 @@ public class OptionPayloadLiteralE2ETests
     [InlineData("body", "Duration", "\"180.00:00:00\"", null)]
     [InlineData("row", "Integer", "1.5", DiagnosticCodes.MismatchedScalarEquality)]
     [InlineData("row", "Decimal", "1.5", null)]
+    [InlineData("body", "Byte", "300", DiagnosticCodes.OptionPayloadOutsideElementRange)]
+    [InlineData("body", "Byte", "-1", DiagnosticCodes.OptionPayloadOutsideElementRange)]
+    [InlineData("body", "Byte", "0x100", DiagnosticCodes.OptionPayloadOutsideElementRange)]
+    [InlineData("body", "Byte", "-0x01", DiagnosticCodes.OptionPayloadOutsideElementRange)]
+    [InlineData("body", "Byte", "255", null)]
+    [InlineData("body", "Int32", "3000000000", DiagnosticCodes.OptionPayloadOutsideElementRange)]
+    [InlineData("body", "Int32", "-2147483648", null)]
+    [InlineData("body", "Integer", "9223372036854775808", DiagnosticCodes.OptionPayloadOutsideElementRange)]
+    [InlineData("body", "Decimal", "79228162514264337593543950336.0", DiagnosticCodes.OptionPayloadOutsideElementRange)]
+    [InlineData("row", "Byte", "300", DiagnosticCodes.OptionPayloadOutsideElementRange)]
+    [InlineData("row", "Int32", "3000000000", DiagnosticCodes.OptionPayloadOutsideElementRange)]
     public void APayloadThatDoesNotSpellTheElement_IsRefusedLikeABareLiteral(
         string position, string element, string payload, string? code)
     {
@@ -380,6 +396,157 @@ public class OptionPayloadLiteralE2ETests
             .ToList();
 
         Assert.Equal([], errors);
+    }
+
+    /// <summary>
+    /// The refusal names the operand as written, the compared type, the
+    /// element's range and the comparison's position, so a reader can find
+    /// and repair it.
+    /// </summary>
+    [Fact]
+    public void ARefusedPayload_NamesTheOperandTheTypeAndTheRange()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.OptionPayloadRangeMessage
+
+            type Flag: Byte
+              check value <= 1 rejects NotAFlag
+
+            pure Wide(o: Option<Byte>, f: Option<Flag>, n: Option<Int32>): Boolean
+              verify "none" { (None, None, None) == false }
+            {
+              return o == Some(300) || Some(-0x01) == f || n != Some(3000000000);
+            }
+            """);
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .OrderBy(d => d.Location.Column)
+            .ToList();
+
+        Assert.Equal(3, errors.Count);
+        Assert.All(errors, d => Assert.Equal(DiagnosticCodes.OptionPayloadOutsideElementRange, d.Code));
+        Assert.Equal(
+            "`Some(300)` is compared with `Option<Byte>`; a `Byte` holds 0 to 255, so the "
+            + "payload cannot fill it. Write a payload in that range.",
+            errors[0].Message);
+        Assert.Equal((9, 10), (errors[0].Location.Line, errors[0].Location.Column));
+        Assert.Equal(
+            "`Some(-0x01)` is compared with `Option<Flag>`; `Flag` is a `Byte`, which holds "
+            + "0 to 255, so the payload cannot fill it. Write a payload in that range.",
+            errors[1].Message);
+        Assert.Equal(
+            "`Some(3000000000)` is compared with `Option<Int32>`; an `Int32` holds "
+            + "-2147483648 to 2147483647, so the payload cannot fill it. Write a payload in that range.",
+            errors[2].Message);
+    }
+
+    /// <summary>
+    /// A payload at the element's exact bound is accepted, emitted and run:
+    /// the refusal reads the host range and not a narrower one (#1160). A
+    /// whole number past <c>ulong</c> over a <c>Decimal</c> element is a
+    /// decimal constant in the comparison and in the row input, not a cast of
+    /// an integral token the host cannot read.
+    /// </summary>
+    [Theory]
+    [InlineData("Byte", "255", "Some(255)", "Some(0)")]
+    [InlineData("Int32", "2147483647", "Some(2147483647)", "Some(0)")]
+    [InlineData("Int32", "-2147483648", "Some(-2147483648)", "Some(0)")]
+    [InlineData("Decimal", "20000000000000000000", "Some(20000000000000000000)", "Some(0)")]
+    [InlineData("Decimal", "-20000000000000000000", "Some(-20000000000000000000)", "Some(0)")]
+    public void APayloadAtTheElementsBound_Runs(string element, string payload, string equal, string unequal)
+    {
+        var entries = CompileManifest($$"""
+            module Test.OptionPayloadBound
+
+            pure AtBound(o: Option<{{element}}>): Boolean
+              verify "equal" { ({{equal}}) == true }
+              verify "unequal" { ({{unequal}}) == false }
+              verify "none" { (None) == false }
+            {
+              return o == Some({{payload}});
+            }
+            """);
+
+        Assert.Equal(3, entries.Count);
+        Assert.All(entries, entry => Assert.Equal(VerifyOutcome.Pass, Run(entry).Outcome));
+    }
+
+    /// <summary>
+    /// A nested payload reads one <c>Option</c> layer per <c>Some</c>, so
+    /// <c>Some(Some(300))</c> over an <c>Option&lt;Option&lt;Byte&gt;&gt;</c>
+    /// is refused as <c>Some(300)</c> over an <c>Option&lt;Byte&gt;</c> is,
+    /// and <c>Some(Some(1.5))</c> over an <c>Option&lt;Option&lt;Integer&gt;&gt;</c>
+    /// is <c>TRULIC2116</c>; a nested payload that fits runs.
+    /// </summary>
+    [Theory]
+    [InlineData("Byte", "Some(Some(300))", DiagnosticCodes.OptionPayloadOutsideElementRange)]
+    [InlineData("Integer", "Some(Some(1.5))", DiagnosticCodes.MismatchedScalarEquality)]
+    public void ANestedPayload_ReadsTheInnermostElement(string element, string operand, string code)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Test.OptionPayloadNested
+
+            pure Same(o: Option<Option<{{element}}>>): Boolean
+              verify "none" { (None) == false }
+            {
+              return o == {{operand}};
+            }
+            """);
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => d.Code)
+            .ToList();
+
+        Assert.Equal([code], errors);
+    }
+
+    [Fact]
+    public void ANestedPayloadThatFits_Runs()
+    {
+        var entries = CompileManifest("""
+            module Test.OptionPayloadNestedRun
+
+            pure IsZero(o: Option<Option<Byte>>): Boolean
+              verify "zero" { (Some(Some(0))) == true }
+              verify "one" { (Some(Some(1))) == false }
+              verify "inner none" { (Some(None)) == false }
+              verify "none" { (None) == false }
+            {
+              return o == Some(Some(0));
+            }
+            """);
+
+        Assert.Equal(4, entries.Count);
+        Assert.All(entries, entry => Assert.Equal(VerifyOutcome.Pass, Run(entry).Outcome));
+    }
+
+    /// <summary>A payload a constrained alias element cannot hold is refused
+    /// for its range alone, in a body and in a row: it cannot be built, so
+    /// the alias rule has nothing to judge (#1160).</summary>
+    [Theory]
+    [InlineData("return o == Some(300);", "")]
+    [InlineData("return o;", "verify \"wide\" { (None) == Some(300) }")]
+    public void APayloadAConstrainedAliasElementCannotHold_IsRefusedOnce(string body, string row)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Test.OptionAliasRange
+
+            type Flag: Byte
+              check value <= 1 rejects NotAFlag
+
+            pure Wide(o: Option<Flag>): Option<Flag>
+              verify "none" { (None) == None }
+              {{row}}
+            {
+              {{body}}
+            }
+            """);
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => d.Code)
+            .ToList();
+
+        Assert.Equal([DiagnosticCodes.OptionPayloadOutsideElementRange], errors);
     }
 
     /// <summary>A payload that does not spell an alias element is the

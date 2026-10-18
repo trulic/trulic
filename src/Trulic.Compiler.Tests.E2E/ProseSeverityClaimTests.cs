@@ -273,7 +273,7 @@ public class ProseSeverityClaimTests
             "TRULIC2085", "TRULIC2086", "TRULIC2087", "TRULIC2089", "TRULIC2090", "TRULIC2092",
             "TRULIC2093", "TRULIC2094", "TRULIC2095", "TRULIC2097", "TRULIC2098", "TRULIC2099", "TRULIC2100",
             "TRULIC2101", "TRULIC2102", "TRULIC2103", "TRULIC2105", "TRULIC2106", "TRULIC2118",
-            "TRULIC2119", "TRULIC2120", "TRULIC2122", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC2130", "TRULIC2131", "TRULIC2132", "TRULIC2133", "TRULIC2139", "TRULIC2140", "TRULIC2141", "TRULIC3001", "TRULIC3002", "TRULIC3004", "TRULIC3014",
+            "TRULIC2119", "TRULIC2120", "TRULIC2122", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC2130", "TRULIC2131", "TRULIC2132", "TRULIC2133", "TRULIC2139", "TRULIC2140", "TRULIC2141", "TRULIC2143", "TRULIC2146", "TRULIC3001", "TRULIC3002", "TRULIC3004", "TRULIC3014",
             "TRULIC3017",
         ];
 
@@ -295,7 +295,9 @@ public class ProseSeverityClaimTests
         // 111 is TRULIC2027's error severity for a match over a callee that
         // both rejects and emits, which is not the handling form (§4.2).
         // 112 is the branch-result and list-builder TRULIC2116 claim in §6.1.
-        Assert.Equal(112, harvest.Claims.Count());
+        // 113 is TRULIC2143's error severity for an out-of-range `Some` payload (§3.1).
+        // 114 is TRULIC2146's error severity for another instantiation's slot (#700).
+        Assert.Equal(114, harvest.Claims.Count());
         Assert.Equal(11, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 

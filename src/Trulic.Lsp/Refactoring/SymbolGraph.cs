@@ -333,6 +333,8 @@ internal sealed class DocumentSymbolWalker
         foreach (var example in examples)
         {
             AddDefinition(SymbolKind.Example, name, example.Name, example, example.Location);
+            if (example.Type is { } exampleType)
+                WalkTypeRef(exampleType);
             WalkFieldAssignments(example.Assignments, name, example.Location, UsageKind.ValuePosition);
         }
 

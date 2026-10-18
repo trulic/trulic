@@ -578,7 +578,7 @@ internal sealed class ModuleAnalysis
         {
             var exampleType = TypeRef.Simple(name, location);
             foreach (var example in examples)
-                exampleTypes[$"{name}.{example.Name}"] = exampleType;
+                exampleTypes[$"{name}.{example.Name}"] = example.Type ?? exampleType;
             foreach (var f in fields)
             {
                 var key = (name, f.Name);
@@ -2169,6 +2169,24 @@ internal sealed class ModuleAnalysis
         ExampleRootReadings(parts) is [var only] ? (only.Type, only.Length) : null;
 
     /// <summary>
+    /// The bound type of a path rooted at an example (<c>Box.Text.Payload</c>),
+    /// each member read through the instantiation the example's annotation
+    /// spells (#700): a field typed <c>T</c> of <c>example Text: Box&lt;String&gt;</c>
+    /// is a <c>String</c>. Null when no single example roots the path, the
+    /// root does not bind, or a segment is no member of the type before it.
+    /// Every reading of an example path asks here, so none reduces the root
+    /// to its bare declaration and answers a type parameter.
+    /// </summary>
+    public BoundType? ExamplePathType(IReadOnlyList<string> parts)
+    {
+        if (ExampleRoot(parts) is not { } root || BindType(root.Type) is not { } current)
+            return null;
+        for (var i = root.Length; i < parts.Count && current is not null; i++)
+            current = MemberTypeOf(current, parts[i]);
+        return current;
+    }
+
+    /// <summary>
     /// Every reading of the root of <paramref name="parts"/> as an example:
     /// the bare <c>Wrap.Holder</c>, then each import spelling followed by a
     /// type and its example, such as <c>Wrap.Holder.Sample</c> under
@@ -2547,6 +2565,14 @@ internal sealed class ModuleAnalysis
             foreach (var field in fields)
                 Add(field.Type, scope, declarationName, parameters);
         }
+        // An example's type is a static member outside the generic record,
+        // so its arguments name no type parameter.
+        void AddExampleTypes(IEnumerable<ExampleBlock> examples, ModuleDecl scope, string declarationName)
+        {
+            foreach (var example in examples)
+                if (example.Type is { } type)
+                    Add(type, scope, declarationName);
+        }
         foreach (var scope in modules)
             foreach (var declaration in scope.Declarations)
                 switch (declaration)
@@ -2561,9 +2587,17 @@ internal sealed class ModuleAnalysis
                         break;
                     case ShapeDecl shape:
                         AddFields(shape.Fields, scope, shape.Name, shape.TypeParams);
+                        AddExampleTypes(shape.Examples, scope, shape.Name);
+                        // A conformance entry names a trait in the module
+                        // that writes it (TraitConformance, #698).
+                        foreach (var trait in shape.TraitImpls)
+                            Add(trait, scope, shape.Name, shape.TypeParams);
                         break;
                     case EntityDecl entity:
                         AddFields(entity.Fields, scope, entity.Name, entity.TypeParams);
+                        AddExampleTypes(entity.Examples, scope, entity.Name);
+                        foreach (var trait in entity.TraitImpls)
+                            Add(trait, scope, entity.Name, entity.TypeParams);
                         break;
                     case TraitDecl trait:
                         AddFields(trait.Fields, scope, trait.Name);

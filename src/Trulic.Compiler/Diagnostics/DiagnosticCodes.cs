@@ -1580,7 +1580,11 @@ public static class DiagnosticCodes
     /// argument type is <see cref="IntrinsicArgumentType"/>.</summary>
     public const string IntrinsicCallTypeMismatch = "TRULIC2120";
 
-    /// <summary>An untargeted list literal has known elements with incompatible owned types.</summary>
+    /// <summary>An untargeted list literal has no element type: its known
+    /// elements have incompatible owned types, or it is empty in a position
+    /// nothing types — the value of an unannotated <c>let</c>, the seed of a
+    /// <c>fold</c> no declared type reaches (#784). The remedy for the empty
+    /// literal is the typed spelling <c>List&lt;T&gt; { }</c>.</summary>
     public const string ListLiteralNeedsElementType = "TRULIC2121";
 
     /// <summary>
@@ -1784,6 +1788,51 @@ public static class DiagnosticCodes
     /// its wrapper.
     /// </summary>
     public const string EffectfulCallInCheckClause = "TRULIC2141";
+
+    /// <summary>
+    /// A whole-number constant, folded exactly, whose value the width of the
+    /// slot it fills cannot hold (#1035), except a plain integer literal at an
+    /// <c>Int32</c>, <c>Int64</c> or <c>Integer</c> slot, which is TRULIC2054's.
+    /// The refusal names the width that holds the value.
+    /// </summary>
+    public const string WholeNumberConstantOutsideSlotRange = "TRULIC2142";
+
+    /// <summary>
+    /// A <c>Some(&lt;constant&gt;)</c> compared with an <c>Option</c> whose
+    /// element's host type cannot hold the constant (#1160, after #970):
+    /// <c>o == Some(300)</c> over an <c>Option&lt;Byte&gt;</c>, in a body
+    /// comparison or a claim-row expectation. The payload is converted to
+    /// the element, which the host refuses (CS1503); the bare
+    /// <c>b == 300</c> converts nothing and compares two values.
+    /// </summary>
+    public const string OptionPayloadOutsideElementRange = "TRULIC2143";
+
+    /// <summary>
+    /// A value of a declared type at a trait-typed slot whose type does not
+    /// name the trait in its conformance list (#698). Conformance is declared
+    /// with <c>:</c>, never inferred from matching members, and the emitter
+    /// lowers a trait to an interface only a declaring type implements.
+    /// </summary>
+    public const string TraitConformanceNotDeclared = "TRULIC2144";
+
+    /// <summary>
+    /// A value of a generic shape or entity built without its type arguments
+    /// (#700): an <c>example</c> with no <c>: Box&lt;Integer&gt;</c> after its
+    /// name, or a construction <c>Box { … }</c> in any lowered position. An
+    /// example's annotation that names another type or another arity is the
+    /// same refusal. Nothing infers type arguments, so the host saw the bare
+    /// generic name (CS0305).
+    /// </summary>
+    public const string GenericTypeArgumentsNotSpelled = "TRULIC2145";
+
+    /// <summary>
+    /// A value of one instantiation of a generic shape or entity at a slot of
+    /// another (#700): a <c>Box&lt;Integer&gt;</c> where a
+    /// <c>Box&lt;String&gt;</c> is required. A generic type is invariant in
+    /// the host, so the value reached it as CS1503. Type arguments that lower
+    /// to one host type, such as <c>Integer</c> and <c>Int64</c>, agree.
+    /// </summary>
+    public const string GenericTypeArgumentMismatch = "TRULIC2146";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

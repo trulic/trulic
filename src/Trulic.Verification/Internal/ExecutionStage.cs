@@ -103,8 +103,27 @@ internal sealed class ExecutionStage : IDisposable
         MetadataReference[] references,
         CancellationToken cancellationToken)
     {
-        var diagnostics = new List<CompilerDiagnostic>();
         var sources = VerificationPipeline.EmitAll(modules, modulePaths, config, out var branchTables);
+        return LoadEmitted(sources, branchTables, modules, modulePaths, references, cancellationToken);
+    }
+
+    /// <summary>
+    /// <see cref="Load"/> from already emitted <paramref name="sources"/>: bind
+    /// the extern impls of <paramref name="modules"/>, compile, and load. The
+    /// mutation batch (<see cref="Trulic.Verification.Mutation.MutationSchemaStage"/>)
+    /// rewrites the emitted sources before it compiles them.
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "Ownership of the stage transfers to the caller via the returned LoadResult; the caller unloads the ALC by disposing it.")]
+    public static LoadResult LoadEmitted(
+        List<(string HintName, string SourceText)> sources,
+        IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables,
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths,
+        MetadataReference[] references,
+        CancellationToken cancellationToken)
+    {
+        var diagnostics = new List<CompilerDiagnostic>();
         var implSources = VerificationPipeline.CollectExternImplSources(
             modules, modulePaths, out var implDiagnostics, out var implHintNames);
         sources.AddRange(implSources);

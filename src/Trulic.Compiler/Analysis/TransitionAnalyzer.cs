@@ -2355,8 +2355,18 @@ public static class TransitionAnalyzer
     /// integer, not handed to <c>decimal.TryParse</c>, which cannot read
     /// <c>0x</c>.
     /// </para>
+    /// <para>
+    /// An integer literal that decimal can hold but <c>ulong</c> cannot
+    /// (<c>20000000000000000000</c>) is left alone here: it is a representable
+    /// value, and the emitter writes it as a decimal constant.
+    /// </para>
+    /// <para>
+    /// Also the range reader of a <c>Some(&lt;constant&gt;)</c> comparison
+    /// payload (<see cref="ScalarEqualityAnalyzer"/>, #1160), so a pattern and
+    /// a payload bound the same literal the same way.
+    /// </para>
     /// </summary>
-    private static bool LiteralOutsideHostRange(string terminal, AstNode pattern, out string range)
+    internal static bool LiteralOutsideHostRange(string terminal, AstNode pattern, out string range)
     {
         range = string.Empty;
         var described = string.Empty;

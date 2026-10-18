@@ -322,6 +322,12 @@ public sealed partial class TypeChecker
         // Clean up type params
         foreach (var tp in typeParams)
             _typeParamsInScope.Remove(tp);
+
+        // An example's type arguments name no type parameter: the example is
+        // a static value of one instantiation. Its head is TRULIC2145's.
+        foreach (var example in examples)
+            foreach (var argument in example.Type?.TypeArgs ?? [])
+                CheckTypeRef(argument);
     }
 
     /// <summary>

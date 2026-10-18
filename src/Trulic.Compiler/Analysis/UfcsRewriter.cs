@@ -2532,6 +2532,43 @@ internal static class UfcsRewriter
     }
 
     /// <summary>
+    /// The fields of <paramref name="instantiation"/>, each typed at the type
+    /// arguments it writes: <c>Payload: T</c> of <c>Box&lt;Flag&gt;</c> is a
+    /// <c>Flag</c>, and the <c>Flag</c> is the written argument occurrence, not
+    /// a copy. A declaration that is not generic, or an arity that does not
+    /// match (TRULIC2019's), keeps its declared fields. Each composite type
+    /// built here is added to <paramref name="synthesized"/>.
+    /// </summary>
+    private static IReadOnlyList<FieldDecl> InstantiatedFields(
+        IReadOnlyList<FieldDecl> fields,
+        IReadOnlyList<string> typeParams,
+        TypeRef instantiation,
+        HashSet<TypeRef> synthesized)
+    {
+        if (typeParams.Count == 0 || instantiation.TypeArgs.Count != typeParams.Count)
+            return fields;
+        var arguments = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+        for (var i = 0; i < typeParams.Count; i++)
+            arguments[typeParams[i]] = instantiation.TypeArgs[i];
+        TypeRef Substitute(TypeRef type)
+        {
+            if (type.TypeArgs.Count == 0)
+                return arguments.TryGetValue(type.Name, out var argument) ? argument : type;
+            var substituted = type.TypeArgs.Select(Substitute).ToList();
+            if (!substituted.Where((argument, i) => !ReferenceEquals(argument, type.TypeArgs[i])).Any())
+                return type;
+            var built = type with { TypeArgs = substituted };
+            synthesized.Add(built);
+            return built;
+        }
+        return fields
+            .Select(field => Substitute(field.Type) is var type && !ReferenceEquals(type, field.Type)
+                ? field with { Type = type }
+                : field)
+            .ToList();
+    }
+
+    /// <summary>
     /// One field hop, identity first — exactly as the alias half does: when the
     /// receiver's type IS a declared occurrence it unfolds in the module that
     /// wrote it, so a hop through a type the consumer cannot name still types
@@ -3697,23 +3734,23 @@ internal static class UfcsRewriter
         // Aggregates each module can see, by name — the scope a type written IN
         // that module unfolds in. Built on demand; a hop never consults the
         // consumer's scope, which is the whole point of the rule.
-        var aggregates = new Dictionary<string, Dictionary<string, (IReadOnlyList<FieldDecl> Fields, ModuleDecl Owner)>>(StringComparer.Ordinal);
-        Dictionary<string, (IReadOnlyList<FieldDecl> Fields, ModuleDecl Owner)> AggregatesOf(ModuleDecl m)
+        var aggregates = new Dictionary<string, Dictionary<string, (IReadOnlyList<FieldDecl> Fields, IReadOnlyList<string> TypeParams, ModuleDecl Owner)>>(StringComparer.Ordinal);
+        Dictionary<string, (IReadOnlyList<FieldDecl> Fields, IReadOnlyList<string> TypeParams, ModuleDecl Owner)> AggregatesOf(ModuleDecl m)
         {
             if (aggregates.TryGetValue(m.Name, out var cached))
                 return cached;
-            var built = new Dictionary<string, (IReadOnlyList<FieldDecl>, ModuleDecl)>(StringComparer.Ordinal);
+            var built = new Dictionary<string, (IReadOnlyList<FieldDecl>, IReadOnlyList<string>, ModuleDecl)>(StringComparer.Ordinal);
             foreach (var (d, o) in VisibleDeclarations(m, allModules, moduleLookup))
             {
-                var (name, fields) = d switch
+                var (name, fields, typeParams) = d switch
                 {
-                    ShapeDecl sd => (sd.Name, (IReadOnlyList<FieldDecl>?)sd.Fields),
-                    EntityDecl ed => (ed.Name, ed.Fields),
-                    TraitDecl td => (td.Name, td.Fields),
-                    _ => (null, null),
+                    ShapeDecl sd => (sd.Name, (IReadOnlyList<FieldDecl>?)sd.Fields, sd.TypeParams),
+                    EntityDecl ed => (ed.Name, ed.Fields, ed.TypeParams),
+                    TraitDecl td => (td.Name, td.Fields, (IReadOnlyList<string>)Array.Empty<string>()),
+                    _ => (null, null, null),
                 };
-                if (name is not null && fields is not null && !built.ContainsKey(name))
-                    built[name] = (fields, o);
+                if (name is not null && fields is not null && typeParams is not null && !built.ContainsKey(name))
+                    built[name] = (fields, typeParams, o);
             }
             aggregates[m.Name] = built;
             return built;
@@ -3726,6 +3763,7 @@ internal static class UfcsRewriter
         // half; `fieldsByTypeRef` for the aggregate half, which is what bounds
         // the walk on a recursive shape.
         var pending = new Queue<(TypeRef Type, ModuleDecl Owner)>();
+        var synthesized = new HashSet<TypeRef>(TypeRefIdentity.Instance);
         void SeedType(TypeRef? type, ModuleDecl owner)
         {
             if (type is null || string.IsNullOrEmpty(type.Name))
@@ -3762,8 +3800,10 @@ internal static class UfcsRewriter
             foreach (var example in examples)
             {
                 var key = $"{name}.{example.Name}";
+                if (example.Type is { } spelled)
+                    SeedType(spelled, owner);
                 if (!exampleTypes.ContainsKey(key))
-                    exampleTypes[key] = self;
+                    exampleTypes[key] = example.Type ?? self;
             }
         }
 
@@ -3814,6 +3854,10 @@ internal static class UfcsRewriter
                     // A call result carries the callee's OWN return-type
                     // occurrence, so it resolves where the callee was written.
                     SeedType(fd.ReturnType, owner);
+                    // A parameter's own occurrence, so a hop off `b: Box<Flag>`
+                    // reads the instantiated field as an example's does.
+                    foreach (var parameter in fd.Params)
+                        SeedType(parameter.Type, owner);
                     break;
             }
         }
@@ -3825,10 +3869,20 @@ internal static class UfcsRewriter
                 continue;
             if (!AggregatesOf(owner).TryGetValue(type.Name, out var hit))
                 continue;
-            fieldsByTypeRef[type] = hit.Fields;
+            // An instantiation (`Box<Flag>`, an example's spelled type) reads its
+            // fields at the arguments it writes (#700). The argument occurrence
+            // itself takes the parameter's place, so it keeps the provenance it
+            // was seeded with: the module that wrote `Box<Flag>`.
+            // Only a WRITTEN instantiation is substituted. A type the substitution
+            // itself built keeps its declared fields, which bounds the walk on a
+            // recursive generic (`Next: Node<Node<T>>` builds a new type per hop).
+            var fields = synthesized.Contains(type)
+                ? hit.Fields
+                : InstantiatedFields(hit.Fields, hit.TypeParams, type, synthesized);
+            fieldsByTypeRef[type] = fields;
             // Continue from the module that DECLARED the aggregate, so the next
             // hop unfolds where IT was written rather than where we arrived from.
-            foreach (var f in hit.Fields)
+            foreach (var f in fields)
                 SeedType(f.Type, hit.Owner);
         }
 

@@ -14,7 +14,14 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.19 — 2026-10 (current)
+## 0.20 — 2026-10 (current)
+
+An `example` object gains an optional `type` string: the type written after
+the example's name, such as `Box<Integer>`. A generic shape's or entity's
+example must spell its type arguments (#700), so the artifact shows which
+instantiation the example builds.
+
+## 0.19 — 2026-10
 
 A projection's `verifications` objects gain an optional `fulfills` array, as
 the function and `transitionGraph` ones already carried, because a verify
