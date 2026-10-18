@@ -152,6 +152,8 @@ TRULIC2143	OptionPayloadOutsideElementRange
 TRULIC2144	TraitConformanceNotDeclared
 TRULIC2145	GenericTypeArgumentsNotSpelled
 TRULIC2146	GenericTypeArgumentMismatch
+TRULIC2147	DeclaredTypeMismatch
+TRULIC2148	ConstructionThroughAlias
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

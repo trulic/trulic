@@ -2120,7 +2120,10 @@ internal static class ExpressionTypes
     public static string? ResolveMember(string objType, string member, ModuleAnalysis analysis)
     {
         var declared = ResolveMemberTypeRef(TypeRef.Simple(objType), member, analysis);
-        if (declared is not null) return declared.Name;
+        // A member typed by its owner's type parameter names no type in a
+        // name-keyed scope, which drops the type arguments; only the bound
+        // reading types it at the instantiation (#1206).
+        if (declared is not null) return analysis.IsTypeParameter(declared) ? null : declared.Name;
         // A retained declaration wins downstream, so the time-component table
         // is asked last: a `shape Date { Year: Integer }` rejected by TRULIC2003
         // still owns its field for stable analysis (#795, ADR-0029).

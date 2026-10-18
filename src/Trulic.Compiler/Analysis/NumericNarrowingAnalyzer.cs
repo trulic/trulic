@@ -1772,7 +1772,7 @@ public static class NumericNarrowingAnalyzer
         }
         if (ReportIfTraitNotDeclared(value, requiredType, ctx, source))
             return;
-        if (ReportIfTypeArgumentsDiffer(value, requiredType, ctx, source))
+        if (ReportIfDeclarationsDiffer(value, requiredType, ctx, source))
             return;
 
         // The DECLARED names, never their resolved bases. Unfolding an alias
@@ -1897,12 +1897,13 @@ public static class NumericNarrowingAnalyzer
     }
 
     /// <summary>
-    /// A value of one instantiation of a generic shape or entity at a slot of
-    /// another (#700, <c>TRULIC2146</c>): the host type is invariant in its
-    /// arguments, so <c>Box&lt;Integer&gt;</c> reached a <c>Box&lt;String&gt;</c>
-    /// slot as CS1503. True when the value was refused.
+    /// A value of one declared type at a slot of another (#1198,
+    /// <c>TRULIC2147</c>), or of one instantiation of a generic shape or
+    /// entity at a slot of another (#700, <c>TRULIC2146</c>), judged by
+    /// <see cref="DeclaredTypeFit"/>: the host converts neither, so the value
+    /// reached it as CS1503. True when the value was refused.
     /// </summary>
-    private static bool ReportIfTypeArgumentsDiffer(
+    private static bool ReportIfDeclarationsDiffer(
         AstNode value, TypeRef requiredType, Context ctx, string? source)
     {
         var analysis = ctx.Analysis!;
@@ -1910,20 +1911,47 @@ public static class NumericNarrowingAnalyzer
             || Binding.ExpressionTypes.ResolveBoundType(
                 Unwrap(value), ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value),
                 analysis, ctx.BindersAt(value)) is not { } valueType
-            || !GenericTypeArgumentSpellingAnalyzer.InstantiationsDisagree(valueType, slotType, analysis))
+            || DeclaredTypeFit.Judge(valueType, slotType, analysis) is not { } mismatch
+            || IsAVariantSpelling(Unwrap(value), mismatch, ctx))
         {
             return false;
         }
         var where = source is null ? "here" : $"here by {source}";
+        var (valueName, slotName) = (valueType.Type.Format(), requiredType.Format());
+        if (mismatch.Kind == DeclaredTypeFit.Misfit.TypeArguments)
+        {
+            ctx.Diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.GenericTypeArgumentMismatch,
+                $"A value of type `{valueName}` cannot fill the `{slotName}` slot required {where}: "
+                + DeclaredTypeFit.Reason(mismatch, "its") + ". "
+                + $"Build the value as a `{slotName}`, or declare the slot as `{valueName}`.",
+                DiagnosticSeverity.Error,
+                value.Location));
+            return true;
+        }
         ctx.Diagnostics.Add(new Diagnostic(
-            DiagnosticCodes.GenericTypeArgumentMismatch,
-            $"A value of type `{valueType.Type.Format()}` cannot fill the `{requiredType.Format()}` slot required {where}: "
-            + "its type arguments differ, and a generic type converts to no other instantiation of itself. "
-            + $"Build the value as a `{requiredType.Format()}`, or declare the slot as `{valueType.Type.Format()}`.",
+            DiagnosticCodes.DeclaredTypeMismatch,
+            $"A value of type `{valueName}` cannot fill the `{slotName}` slot required {where}: "
+            + DeclaredTypeFit.Reason(mismatch, "its") + ". "
+            + $"Pass a value of type `{slotName}`, or declare the slot as `{valueName}`.",
             DiagnosticSeverity.Error,
             value.Location));
         return true;
     }
+
+    /// <summary>A variant of another union, enum or error written by its
+    /// qualified name (<c>Other.Nix</c>, <c>Other.Nix(1)</c>,
+    /// <c>Other.Nix { … }</c>): the type checker names the union it belongs
+    /// to (<c>TRULIC2099</c>), so this rule does not report it again.</summary>
+    private static bool IsAVariantSpelling(AstNode value, DeclaredTypeFit.Mismatch mismatch, Context ctx) =>
+        mismatch.ValueHasVariants
+        && value switch
+        {
+            QualifiedIdentifierExpr path => !ctx.ScopeAt(value).ContainsKey(path.Parts[0]),
+            CallExpr { Target: QualifiedIdentifierExpr target } => !ctx.ScopeAt(value).ContainsKey(target.Parts[0]),
+            ConstructExpr construct => construct.Type.Name.Contains('.'),
+            _ => false,
+        };
 
     private static void ReportSlotMismatch(
         AstNode value, string declared, string slotName, string? source, Context ctx)

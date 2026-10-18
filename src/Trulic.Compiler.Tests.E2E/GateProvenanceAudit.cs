@@ -921,6 +921,13 @@ internal static class GateProvenanceAudit
                 + "a verify row and an example value, a wrong annotation refused, a spelled "
                 + "example's fields and its instantiation at a slot judged, and spelled shape, "
                 + "entity and cross-module examples asserted quiet and running"),
+            ["DeclaredTypeSlotE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1198, #1200, #1205 and #1206: a value of another declaration at a "
+                + "slot and at `==`, another instantiation inside an `Option` and at `==`, a construction "
+                + "through an alias and a member of an instantiated value refused, and the legal "
+                + "declared values, a declaring shape in a trait list and the alias call asserted "
+                + "quiet and running"),
             ["GeneratedIngressNormalizationTests"] = new(
                 Unowned, "TheCorpus_ProducesEveryIngressShape",
                 "the completeness half is genuinely derived from the shipped corpus, and this "

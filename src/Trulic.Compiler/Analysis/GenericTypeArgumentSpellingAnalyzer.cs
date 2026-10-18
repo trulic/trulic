@@ -12,7 +12,8 @@ namespace Trulic.Compiler.Analysis;
 /// (<c>example One: Box&lt;Integer&gt;</c>) and a construction after its type
 /// (<c>Box&lt;Integer&gt; { … }</c>). Nothing infers them, so the bare name
 /// reached the host as CS0305. An example's annotation must name its own
-/// declaration with that declaration's arity.
+/// declaration with that declaration's arity. A construction names the
+/// shape or entity it builds, never an alias over one (TRULIC2148).
 /// </summary>
 internal static class GenericTypeArgumentSpellingAnalyzer
 {
@@ -85,6 +86,22 @@ internal static class GenericTypeArgumentSpellingAnalyzer
                 + $"Write `{construct.Type.Name}<...> {{ ... }}`, with one type argument for each type parameter.",
                 DiagnosticSeverity.Error,
                 construct.Location));
+        }
+
+        // A construction through an alias reached the host as the alias
+        // wrapper called with its base's fields (#1205); the alias call
+        // builds the base first.
+        if (node is ConstructExpr aliased
+            && analysis.ConstructType(aliased.Type) is { } named
+            && analysis.DeclarationOf(named)?.Declaration is TypeAliasDecl alias
+            && analysis.ResolvedDeclarationOf(named)?.Declaration is ShapeDecl or EntityDecl)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ConstructionThroughAlias,
+                $"`{alias.Name}` is an alias of `{alias.BaseType.Format()}`, and a construction names the shape or "
+                + $"entity it builds. Build the base and convert it: `{alias.Name}({alias.BaseType.Format()} {{ ... }})`.",
+                DiagnosticSeverity.Error,
+                aliased.Location));
         }
 
         foreach (var child in AstWalk.EvaluatedChildren(node))

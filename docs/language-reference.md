@@ -1851,6 +1851,9 @@ Local, imported, import-qualified, and full module spellings use the same
 binder resolution. An alias chain constructs and validates each direct base
 before it constructs the outer alias. A function that owns the spelling keeps
 ordinary function-call semantics; a lexical value binding shadows a type head.
+A record construction does not build through an alias: over
+`type Billed: Bill`, `Billed { ... }` is `TRULIC2148`, and
+`Billed(Bill { ... })` builds the base and converts it.
 
 The first failed check throws `Trulic.Runtime.AliasValidationException`, an
 `ArgumentException` subtype. Its `Error` holds the `ValidationError` path, code,
@@ -2140,6 +2143,7 @@ Shapes define invariants via `check` statements that establish domain constraint
 - **Host Mapping (Proposed)**: Map to host-language record/struct types.
 - **Validation**: Tooling is expected to provide deep recursive validation and optional accumulated validation helpers for host UX.
 - **Valid by Construction**: Shapes represent canonical domain states. When multiple lifecycle states are needed, model them explicitly (distinct shapes or a state union field with `transitions`).
+- **Nominal**: A value of a declared type fills only a slot of that declaration. A shape, entity, union, enum, error or trait value at a slot of a different shape, entity, union, enum or error is `TRULIC2147`, even when the fields match: an argument, a verify-row input, a return, a field, and one layer inside an `Option` or a `List` on both sides (`Some(a)` at an `Option<B>`, a `List<A>` at a `List<B>`). An `==` between two such values is the same refusal. An alias over the slot's type fills it in both directions, and a variant fills its own union; a variant of another union written by its qualified name is `TRULIC2099`. A slot declared in another module whose type names a different declaration in the calling module, such as an imported function's `Item` parameter where the caller declares its own `Item`, is not judged yet.
 
 ```trulic ignore
 // A canonical shape with strict invariants
@@ -2734,7 +2738,7 @@ A `trait` defines a read-only data contract — a subset of fields that a shape 
 
 Shapes must **explicitly** declare conformance using the `:` syntax. This rejects implicit structural typing ("Duck Typing") to ensure refactoring safety, semantic intent, and predictable host code generation.
 
-The rule is checked wherever a trait fills a slot: a function argument, in a body or a verify row, a return, a field, and the payload of a `Some` at an `Option` of the trait or of a list of it. A value whose type carries the trait's fields but does not name the trait after `:` is `TRULIC2144`, which names the declaration to extend; a union, enum or error declares no traits, so there it asks for a conforming value instead. A value typed by an alias fills the trait when the alias's base declares it (#698).
+The rule is checked wherever a trait fills a slot: a function argument, in a body or a verify row, a return, a field, and the payload of a `Some` at an `Option` of the trait or of a list of it. A value whose type carries the trait's fields but does not name the trait after `:` is `TRULIC2144`, which names the declaration to extend; a union, enum or error declares no traits, so there it asks for a conforming value instead. A value typed by an alias fills the trait when the alias's base declares it (#698). A declaring shape or entity is also an element of a list of the trait, so `[t].add(bill)` and `[t].contains(bill)` take a `Bill : Totalled` (#1200). The other direction does not hold: a trait value at a slot of a type that declares the trait is `TRULIC2147` (§3.6).
 
 ### 3.8.1 Defining a Trait
 
@@ -3202,8 +3206,15 @@ not by method-style factories:
   `TRULIC2145` in every position the host compiles: a body, a verify row, an
   example value, and inside another construction. A value of one instantiation
   fills no slot of another: a `Page<Product>` at a `Page<Order>` slot is
-  `TRULIC2146` (a `Some` payload and an `==` operand are not judged yet). An
-  alias argument is its own type, so a `Page<Qty>` fills no `Page<Integer>` slot.
+  `TRULIC2146`, and so is a `Some(Page<Product> { ... })` at an
+  `Option<Page<Order>>` slot and an `==` between a `Page<Product>` and a
+  `Page<Order>`. An alias argument is its own type, so a `Page<Qty>` fills no
+  `Page<Integer>` slot. A member read through a value of an instantiation has
+  the type its argument gives it: `p.Item` over `p: Page<Product>` is a
+  `Product`, whether `p` is a parameter, a `let` or an example (#1206).
+  A construction names the shape or entity it builds, never an alias over
+  one: with `type ProductPage: Page<Product>`, `ProductPage { ... }` is
+  `TRULIC2148`; write the alias call `ProductPage(Page<Product> { ... })`.
   An example of a generic declaration spells its type the same way (§8).
 
 ## 3.10 Optionality (The "Air Lock")

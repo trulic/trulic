@@ -194,6 +194,42 @@ public static class ScalarEqualityAnalyzer
             leftDeclared, rightDeclared, analysis, diagnostics);
         if (diagnostics.Count == before)
             CheckContainerPair(node, scope, site, analysis, diagnostics);
+        if (diagnostics.Count == before)
+            CheckDeclaredPair(node, scope, site, analysis, diagnostics);
+    }
+
+    /// <summary>
+    /// Two operands of different declared types, or of two instantiations of
+    /// one generic type, have no common type for the equality helper to infer
+    /// (#1198, #1205); <see cref="DeclaredTypeFit"/> judges the pair as it
+    /// judges a value at a slot. A trait operand is
+    /// <see cref="TraitEqualityAnalyzer"/>'s.
+    /// </summary>
+    private static void CheckDeclaredPair(
+        BinaryExpr node,
+        IReadOnlyDictionary<string, string> scope,
+        ExpressionTypes.SiteTypes site,
+        ModuleAnalysis analysis,
+        List<Diagnostic> diagnostics)
+    {
+        if (ExpressionTypes.ResolveBoundType(
+                node.Left, scope, site.Types, site.BoundTypes, analysis, site.Binders) is not { } left
+            || ExpressionTypes.ResolveBoundType(
+                node.Right, scope, site.Types, site.BoundTypes, analysis, site.Binders) is not { } right
+            || DeclaredTypeFit.Judge(left, right, analysis) is not { ValueIsATrait: false } mismatch)
+        {
+            return;
+        }
+        var (leftText, rightText) = (left.Type.Format(), right.Type.Format());
+        var (code, remedy) = mismatch.Kind == DeclaredTypeFit.Misfit.TypeArguments
+            ? (DiagnosticCodes.GenericTypeArgumentMismatch, "Compare two values of one instantiation.")
+            : (DiagnosticCodes.DeclaredTypeMismatch, "Compare two values of one type.");
+        diagnostics.Add(new Diagnostic(
+            code,
+            $"`{leftText} {node.Operator} {rightText}` is not an equality this language defines: "
+            + DeclaredTypeFit.Reason(mismatch, "their") + ". " + remedy,
+            DiagnosticSeverity.Error,
+            node.Location));
     }
 
     /// <summary>
