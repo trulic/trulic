@@ -274,6 +274,12 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name, checker.Check(module));
         }
 
+        // Phase 3.1: a value of a generic shape or entity spells its type
+        // arguments where it is built (#700, TRULIC2145).
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name,
+                GenericTypeArgumentSpellingAnalyzer.Analyze(module, analyses.For(module)));
+
         // Phase 3.5: undefined function/value references (#391, TRULIC2002).
         // Runs on the original AST — the user's surface syntax — because UFCS
         // lowering rewrites member calls into static calls and would shift

@@ -83,6 +83,38 @@ public class FormatterTests
     }
 
     [Fact]
+    public void ExampleType_RoundTrips()
+    {
+        // #700: a spelled example type is kept, and a bare example stays bare.
+        const string src = """
+            module M
+
+            shape Box<T> {
+              Payload: T
+
+              example One: Box<Map<String, Integer>> {
+                Payload: Map<String, Integer> { "a": 1 }
+              }
+            }
+
+            shape Point {
+              X: Integer
+
+              example Origin: Point {
+                X: 0
+              }
+
+              example Unit {
+                X: 1
+              }
+            }
+
+            """;
+        Assert.Equal(src, Fmt(src));
+        Assert.Equal(src, Fmt(src.Replace("example One: Box<Map<String, Integer>>", "example One :Box< Map<String,Integer> >", StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public void Imports_AreSortedByModulePath_AndTypeListsAlphabetized()
     {
         var src = "module M\nimport B.Two { Zeta, Alpha }\nimport A.One\n";

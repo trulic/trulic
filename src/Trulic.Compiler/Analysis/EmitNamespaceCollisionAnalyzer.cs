@@ -22,13 +22,27 @@ public static class EmitNamespaceCollisionAnalyzer
     /// share an emit namespace, so the mapping can't be exercised purely
     /// through cross-module collisions).
     /// </summary>
-    internal readonly record struct EmittedType(string Name, ModuleDecl Module, SourceLocation Location);
+    /// <param name="Origin">What emits the type, as the within-module message names it.</param>
+    /// <param name="Declared">The type carries a declaration's own name, so a second
+    /// declaration of that name in the same module is already TRULIC2003 from the symbol table.</param>
+    /// <param name="Arity">The emitted C# type's generic arity: <c>Box&lt;T&gt;</c> and the
+    /// non-generic <c>Box</c> that holds its examples are two types.</param>
+    internal readonly record struct EmittedType(
+        string Name,
+        ModuleDecl Module,
+        SourceLocation Location,
+        string Origin = "",
+        bool Declared = false,
+        int Arity = 0);
 
     public static IReadOnlyList<ModuleDiagnostic> Analyze(
         IReadOnlyList<ModuleDecl> modules,
         TrulicProjectConfig? config)
     {
         var diagnostics = new List<ModuleDiagnostic>();
+
+        foreach (var module in modules)
+            ReportWithinModule(module, EmitNamespaceResolver.Resolve(module, config), diagnostics);
 
         foreach (var namespaceGroup in modules
             .GroupBy(m => EmitNamespaceResolver.Resolve(m, config), StringComparer.Ordinal))
@@ -55,7 +69,10 @@ public static class EmitNamespaceCollisionAnalyzer
                 // One diagnostic per colliding declaration: every involved
                 // source location gets pointed at, and each message names the
                 // type, the shared namespace, and all colliding modules.
-                foreach (var entry in entries)
+                // A generic declaration's example companion shares the name of
+                // the declaration itself, which already points at the module.
+                foreach (var entry in entries.Where(e => e.Declared || !entries.Any(o =>
+                             o.Declared && ReferenceEquals(o.Module, e.Module))))
                 {
                     diagnostics.Add(new ModuleDiagnostic(entry.Module.Name, new Diagnostic(
                         DiagnosticCodes.CrossModuleTypeCollision,
@@ -72,6 +89,37 @@ public static class EmitNamespaceCollisionAnalyzer
     }
 
     /// <summary>
+    /// Two types one module emits under one name and arity collide in C# as
+    /// CS0101 or CS0260 — a generic <c>shape BoxFunctions&lt;T&gt;</c>'s example
+    /// companion against module <c>R.Box</c>'s functions class, or a shape named
+    /// for another declaration's transitions class. Refused as TRULIC2003, at
+    /// each declaration involved. Two declarations of one name are the symbol
+    /// table's TRULIC2003 already and are left to it.
+    /// </summary>
+    private static void ReportWithinModule(ModuleDecl module, string emitNamespace, List<ModuleDiagnostic> diagnostics)
+    {
+        var emitted = new List<EmittedType>();
+        CollectEmittedTypeNames(module, emitted);
+        foreach (var group in emitted.GroupBy(e => (e.Name, e.Arity)))
+        {
+            var entries = group.ToList();
+            if (entries.Count < 2
+                || emitted.Count(e => e.Declared && e.Name == group.Key.Name) > 1)
+                continue;
+            var origins = string.Join(" and by ", entries.Select(e => e.Origin));
+            foreach (var entry in entries)
+            {
+                diagnostics.Add(new ModuleDiagnostic(module.Name, new Diagnostic(
+                    DiagnosticCodes.DuplicateDeclaration,
+                    $"Type '{group.Key.Name}' is emitted twice into namespace '{emitNamespace}' " +
+                    $"by module '{module.Name}': by {origins}. Rename one of them.",
+                    DiagnosticSeverity.Error,
+                    entry.Location)));
+            }
+        }
+    }
+
+    /// <summary>
     /// Collects what each declaration actually lands in C# as, using the same
     /// <see cref="EmittedTypeNames"/> helpers the emitters themselves use —
     /// detection and emission share one set of naming rules by construction.
@@ -83,39 +131,46 @@ public static class EmitNamespaceCollisionAnalyzer
             switch (decl)
             {
                 case TypeAliasDecl alias:
-                    emitted.Add(new EmittedType(alias.Name, module, alias.Location));
+                    emitted.Add(new EmittedType(alias.Name, module, alias.Location, $"the type '{alias.Name}'", true));
                     break;
                 case ShapeDecl shape:
-                    emitted.Add(new EmittedType(shape.Name, module, shape.Location));
+                    AddRecord(emitted, module, "shape", shape.Name, shape.TypeParams, shape.Examples, shape.Location);
                     // The transitions block is the declaration responsible for
                     // the {Name}Transitions class, so the diagnostic points at
                     // it rather than at the shape/entity header.
                     if (shape.Transitions is not null)
-                        emitted.Add(new EmittedType(EmittedTypeNames.ForTransitions(shape.Name), module, shape.Transitions.Location));
+                        emitted.Add(new EmittedType(EmittedTypeNames.ForTransitions(shape.Name), module,
+                            shape.Transitions.Location, $"the transitions of '{shape.Name}'"));
                     break;
                 case EntityDecl entity:
-                    emitted.Add(new EmittedType(entity.Name, module, entity.Location));
+                    AddRecord(emitted, module, "entity", entity.Name, entity.TypeParams, entity.Examples, entity.Location);
                     if (entity.Transitions is not null)
-                        emitted.Add(new EmittedType(EmittedTypeNames.ForTransitions(entity.Name), module, entity.Transitions.Location));
+                        emitted.Add(new EmittedType(EmittedTypeNames.ForTransitions(entity.Name), module,
+                            entity.Transitions.Location, $"the transitions of '{entity.Name}'"));
                     break;
                 case UnionDecl union:
-                    emitted.Add(new EmittedType(union.Name, module, union.Location));
+                    emitted.Add(new EmittedType(union.Name, module, union.Location, $"the union '{union.Name}'",
+                        true, union.TypeParams.Count));
                     break;
                 case EnumDecl en:
-                    emitted.Add(new EmittedType(en.Name, module, en.Location));
-                    emitted.Add(new EmittedType(EmittedTypeNames.ForEnumBoundary(en.Name), module, en.Location));
+                    emitted.Add(new EmittedType(en.Name, module, en.Location, $"the enum '{en.Name}'", true));
+                    emitted.Add(new EmittedType(EmittedTypeNames.ForEnumBoundary(en.Name), module, en.Location,
+                        $"the boundary class of the enum '{en.Name}'"));
                     break;
                 case ErrorDecl error:
-                    emitted.Add(new EmittedType(error.Name, module, error.Location));
+                    emitted.Add(new EmittedType(error.Name, module, error.Location, $"the error '{error.Name}'", true));
                     break;
                 case TraitDecl trait:
-                    emitted.Add(new EmittedType(EmittedTypeNames.ForTrait(trait.Name), module, trait.Location));
+                    emitted.Add(new EmittedType(EmittedTypeNames.ForTrait(trait.Name), module, trait.Location,
+                        $"the trait '{trait.Name}'"));
                     break;
                 case ProjectionDecl projection:
-                    emitted.Add(new EmittedType(EmittedTypeNames.ForProjection(projection.Name), module, projection.Location));
+                    emitted.Add(new EmittedType(EmittedTypeNames.ForProjection(projection.Name), module,
+                        projection.Location, $"the projection '{projection.Name}'"));
                     break;
                 case TagDecl tag:
-                    emitted.Add(new EmittedType(EmittedTypeNames.ForTag(tag.Name), module, tag.Location));
+                    emitted.Add(new EmittedType(EmittedTypeNames.ForTag(tag.Name), module, tag.Location,
+                        $"the tag '{tag.Name}'"));
                     break;
             }
         }
@@ -123,7 +178,7 @@ public static class EmitNamespaceCollisionAnalyzer
         if (module.Declarations.OfType<FunctionDecl>().Any())
         {
             var functionsClass = EmittedTypeNames.FunctionsClass(module.Name);
-            emitted.Add(new EmittedType(functionsClass, module, module.Location));
+            emitted.Add(new EmittedType(functionsClass, module, module.Location, "the module's functions class"));
 
             // CSharpEmitter additionally emits a {ShortName}FunctionsFacade
             // class when the module would produce an input-binding facade.
@@ -133,7 +188,8 @@ public static class EmitNamespaceCollisionAnalyzer
             if (EmitsFunctionsFacade(module))
             {
                 emitted.Add(new EmittedType(
-                    EmittedTypeNames.FacadeClass(functionsClass), module, module.Location));
+                    EmittedTypeNames.FacadeClass(functionsClass), module, module.Location,
+                    "the module's functions facade"));
             }
         }
 
@@ -146,8 +202,23 @@ public static class EmitNamespaceCollisionAnalyzer
         {
             emitted.Add(new EmittedType(
                 EmittedTypeNames.ManifestSubNamespace + "." + EmittedTypeNames.ManifestClass,
-                module, module.Location));
+                module, module.Location, "the module's verification manifest"));
         }
+    }
+
+    /// <summary>
+    /// A shape or entity record, and — when it is generic and has examples —
+    /// the non-generic <c>public static partial class {Name}</c> that
+    /// <see cref="ShapeEmitter"/> emits them into (#700), at the first example.
+    /// </summary>
+    private static void AddRecord(
+        List<EmittedType> emitted, ModuleDecl module, string kind, string name,
+        IReadOnlyList<string> typeParams, IReadOnlyList<ExampleBlock> examples, SourceLocation location)
+    {
+        emitted.Add(new EmittedType(name, module, location, $"the {kind} '{name}'", true, typeParams.Count));
+        if (typeParams.Count > 0 && examples.Count > 0)
+            emitted.Add(new EmittedType(name, module, examples[0].Location,
+                $"the examples of the generic {kind} '{name}'"));
     }
 
     /// <summary>

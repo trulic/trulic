@@ -194,6 +194,8 @@
 694-an-effectful-call-in-a-check-clause
 694-an-effectful-call-in-a-conditional-position
 698-trait-argument-conformance
+700-a-spelled-generic-example
+700-an-unspelled-generic-example
 704-bare-call-foreign-rejecting-namesake
 705-a-list-of-bytes-in-an-untargeted-let
 706-value-named-bytes-calls-a-member

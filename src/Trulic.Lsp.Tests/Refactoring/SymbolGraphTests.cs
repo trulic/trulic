@@ -441,6 +441,35 @@ public class SymbolGraphTests
     }
 
     [Fact]
+    public void References_ExampleType_CountsItsHeadAndArguments()
+    {
+        // #700: `example One: Box<Money>` names the shape and the alias in type
+        // position, so a rename of either reaches the annotation.
+        var graph = BuildGraph(("file:///box.trulic", """
+            module Refs.Box
+
+            type Money: Decimal
+
+            shape Box<T> {
+              Payload: T
+
+              example One: Box<Money> {
+                Payload: 1.0
+              }
+            }
+            """));
+
+        var box = graph.GetReferences(new SymbolKey(SymbolKind.Type, "Refs.Box", "", "Box"));
+        var money = graph.GetReferences(new SymbolKey(SymbolKind.Type, "Refs.Box", "", "Money"));
+
+        var head = Assert.Single(box, r => r.Usage == UsageKind.TypePosition);
+        Assert.Equal((8, 16, 3), (head.Span.Line, head.Span.Column, head.Span.Length));
+        var argument = Assert.Single(money);
+        Assert.Equal(UsageKind.TypePosition, argument.Usage);
+        Assert.Equal((8, 20, 5), (argument.Span.Line, argument.Span.Column, argument.Span.Length));
+    }
+
+    [Fact]
     public void References_UnionType_QualifierInConstructorCounts()
     {
         var graph = BuildGraph(("file:///states.trulic", StatesModule));

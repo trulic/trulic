@@ -50,6 +50,7 @@ public partial class ValueSlotTypingE2ETests
         ["ErrorDecl.Variants"] = Members,
         ["ExampleBlock.Assignments"] = Rows,
         ["ExampleBlock.Doc"] = Doc,
+        ["ExampleBlock.Type"] = TypeSpelling,
         ["FieldDecl.Doc"] = Doc,
         ["FieldDecl.Tags"] = Members,
         ["FieldDecl.Type"] = TypeSpelling,

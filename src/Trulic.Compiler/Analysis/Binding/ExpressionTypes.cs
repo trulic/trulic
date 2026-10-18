@@ -72,19 +72,13 @@ internal static class ExpressionTypes
             && !scope.ContainsKey(examplePath.Parts[0])
             && binders?.Contains(examplePath.Parts[0]) != true
             && analysis.ExampleRoot(examplePath.Parts) is { } exampleRoot
-            && analysis.BindType(exampleRoot.Type) is { } exampleBound)
+            && analysis.BindType(exampleRoot.Type) is not null)
         {
-            var current = exampleBound;
-            for (var i = exampleRoot.Length; i < examplePath.Parts.Count; i++)
-            {
-                var memberType = analysis.MemberTypeOf(current, examplePath.Parts[i]);
-                if (memberType is null)
-                    return LastSegmentAsMember(examplePath) is { } chained
-                        ? ResolveBoundType(chained, scope, types, boundTypes, analysis, binders)
-                        : null;
-                current = memberType;
-            }
-            return analysis.Relocate(current, node.Location);
+            if (analysis.ExamplePathType(examplePath.Parts) is { } examplePathType)
+                return analysis.Relocate(examplePathType, node.Location);
+            return LastSegmentAsMember(examplePath) is { } chained
+                ? ResolveBoundType(chained, scope, types, boundTypes, analysis, binders)
+                : null;
         }
 
         if (node is ExprStatement wrapped)
@@ -1098,6 +1092,12 @@ internal static class ExpressionTypes
                 {
                     if (analysis.ExampleRoot(q.Parts) is { } exampleRoot)
                     {
+                        // A spelled generic example reads its members through
+                        // the instantiation, never the bare declaration's `T`.
+                        if (exampleRoot.Type.TypeArgs.Count > 0)
+                            return analysis.ExamplePathType(q.Parts) is { } spelled
+                                ? NameHere(spelled, q, analysis)
+                                : null;
                         var current = exampleRoot.Type.Name;
                         for (var i = exampleRoot.Length; i < q.Parts.Count; i++)
                         {

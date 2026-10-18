@@ -71,12 +71,13 @@ public static class EntityEmitter
             EmitValidateMethod(sb, decl);
         }
 
-        // Example static properties. Emit with the full parameterized name
-        // (e.g. Page<T>, not Page) so examples on generic entities compile.
-        var exampleTypeName = $"{name}{typeParamStr}";
-        foreach (var example in decl.Examples)
+        // Example static properties
+        if (decl.TypeParams.Count == 0)
         {
-            EmitExample(sb, exampleTypeName, example, decl.Fields);
+            foreach (var example in decl.Examples)
+            {
+                ShapeEmitter.EmitExample(sb, name, example, decl.Fields);
+            }
         }
 
         // Accumulating boundary parsers (#269/#270)
@@ -87,6 +88,7 @@ public static class EntityEmitter
         }
 
         sb.AppendLine("}");
+        ShapeEmitter.EmitExampleCompanion(sb, name, decl.TypeParams, decl.Examples, decl.Fields, context);
         return sb.ToString();
     }
 
@@ -221,28 +223,6 @@ public static class EntityEmitter
         }
         sb.AppendLine("        return errors;");
         sb.AppendLine("    }");
-        sb.AppendLine();
-    }
-
-    private static void EmitExample(StringBuilder sb, string entityName, ExampleBlock example,
-        IReadOnlyList<FieldDecl> fields)
-    {
-        var exampleDoc = example.Doc is null ? "" : DocCommentNormalizer.Normalize(example.Doc.Text);
-        var prefix = $"<summary>Example: {CommonEmitter.EscapeXmlText(example.Name)}"
-            + (exampleDoc.Length == 0 ? "" : " - ");
-        CommonEmitter.AppendXmlDocText(sb, "    ", prefix, exampleDoc, "</summary>");
-        sb.AppendLine($"    public static readonly {entityName} {example.Name} = new(");
-
-        var assignments = example.Assignments.Select(a =>
-        {
-            var path = string.Join(".", a.Path);
-            var fieldType = a.Path.Count == 1
-                ? fields.FirstOrDefault(f => f.Name == a.Path[0])?.Type
-                : null;
-            return $"        {path}: {ExpressionEmitter.EmitCoerced(a.Value, fieldType)}";
-        });
-        sb.AppendLine(string.Join(",\n", assignments));
-        sb.AppendLine("    );");
         sb.AppendLine();
     }
 

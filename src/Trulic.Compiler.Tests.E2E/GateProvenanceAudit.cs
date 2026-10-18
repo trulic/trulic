@@ -915,6 +915,12 @@ internal static class GateProvenanceAudit
                 "the host axis comes from SweepAxes, while the scenario axis is hand-kept. "
                 + "The class states that a new declaration scope or type-position consumer "
                 + "needs a scenario or an explicit omission"),
+            ["GenericTypeArgumentSpellingE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #700: an unspelled example or construction refused in a body, "
+                + "a verify row and an example value, a wrong annotation refused, a spelled "
+                + "example's fields and its instantiation at a slot judged, and spelled shape, "
+                + "entity and cross-module examples asserted quiet and running"),
             ["GeneratedIngressNormalizationTests"] = new(
                 Unowned, "TheCorpus_ProducesEveryIngressShape",
                 "the completeness half is genuinely derived from the shipped corpus, and this "

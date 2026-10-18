@@ -170,7 +170,7 @@ internal sealed partial class DocBuilder
 
     private Doc BuildExample(ExampleBlock ex)
     {
-        var header = T("example " + ex.Name);
+        var header = T("example " + ex.Name + (ex.Type is { } type ? ": " + TypeRefText(type) : ""));
         var fields = ex.Assignments
             .Select(f => new MemberItem(f.Location.Line, f.Location.Line, () => BuildFieldAssignment(f)))
             .ToList();

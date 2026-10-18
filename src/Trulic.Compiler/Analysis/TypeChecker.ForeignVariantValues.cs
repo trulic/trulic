@@ -186,7 +186,7 @@ public sealed partial class TypeChecker
                         CheckTransitionVerifyInputs(
                             shape.Name, shape.Transitions, analysis, moduleFunctions);
                     }
-                    CheckExampleBlocks(shape.Name, shape.Examples, analysis, moduleFunctions);
+                    CheckExampleBlocks(shape, shape.Name, shape.Examples, analysis, moduleFunctions);
                     break;
                 case EntityDecl entity:
                     if (entity.Transitions is not null)
@@ -195,7 +195,7 @@ public sealed partial class TypeChecker
                         CheckTransitionVerifyInputs(
                             entity.Name, entity.Transitions, analysis, moduleFunctions);
                     }
-                    CheckExampleBlocks(entity.Name, entity.Examples, analysis, moduleFunctions);
+                    CheckExampleBlocks(entity, entity.Name, entity.Examples, analysis, moduleFunctions);
                     break;
                 case FunctionDecl fn:
                     CheckVerifyRowInputs(fn, analysis, moduleFunctions);
@@ -219,9 +219,13 @@ public sealed partial class TypeChecker
     /// foreign variant here is a raw CS1503 over the generated constructor
     /// call. Example values are closed expressions
     /// (empty scope); each value is also walked so a construction / call /
-    /// payload nested inside answers to the same rules.
+    /// payload nested inside answers to the same rules. An example of a
+    /// generic declaration fills the instantiation its annotation spells
+    /// (#700): <c>example One: Box&lt;Uuid&gt;</c> assigns a <c>Uuid</c>, not
+    /// a <c>T</c>, by the substitution a spelled construction uses.
     /// </summary>
     private void CheckExampleBlocks(
+        AstNode declaration,
         string declName,
         IReadOnlyList<ExampleBlock> examples,
         ModuleAnalysis analysis,
@@ -233,15 +237,23 @@ public sealed partial class TypeChecker
         var emptyScope = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var example in examples)
         {
+            var substitution = example.Type is { } spelled && spelled.Name == declName
+                ? BuildTypeSubstitution(declaration, spelled)
+                : null;
             foreach (var assignment in example.Assignments)
             {
                 var fieldType = ResolveAssignmentPathType(
                     declName, assignment.Path, analysis, out var fieldOrigin);
                 if (fieldType is not null)
                 {
+                    var substituted = Substitute(fieldType, substitution);
+                    // The type argument is the one the annotation wrote, so it
+                    // resolves in this module, as a spelled construction's does.
+                    if (!ReferenceEquals(substituted, fieldType))
+                        fieldOrigin = _currentModule;
                     CheckValueAgainst(
                         assignment.Value,
-                        fieldType,
+                        substituted,
                         $"field '{assignment.Path[assignment.Path.Count - 1]}' of '{declName}'",
                         emptyScope,
                         fieldOrigin);
