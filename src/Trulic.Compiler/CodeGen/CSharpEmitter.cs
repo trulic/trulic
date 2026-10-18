@@ -204,7 +204,8 @@ public static class CSharpEmitter
         // what each spelling brings into scope so a qualified reference lowers
         // to exactly what the unqualified spelling lowers to.
         ExpressionEmitter.SetImportedTypesByQualifier(
-            ExpressionEmitter.BuildImportedTypesByQualifier(module, lookupForNamespaces));
+            ExpressionEmitter.BuildImportedTypesByQualifier(module, lookupForNamespaces),
+            ExpressionEmitter.BuildHiddenTypesByQualifier(module, lookupForNamespaces));
         // Declared parameter types of every callable in view, so a body call's
         // arguments are coerced to the callee's declared types through the
         // same EmitCoerced path verify inputs use — an all-integer-literal

@@ -173,8 +173,16 @@ internal static class ExpressionTypes
                 return analysis.BuiltInType("List", [element], list.Location);
         }
 
+        // A named payload construction through a module qualifier,
+        // `L.Fig.Circle { R: n }`, is a value of the union its owner binds in
+        // that module, as its positional spelling is.
         if (node is ConstructExpr construct)
-            return analysis.ConstructType(construct.Type);
+            return analysis.ConstructType(construct.Type)
+                   ?? (construct.Type.Name.Split('.') is { Length: >= 3 } constructParts
+                       && !scope.ContainsKey(constructParts[0])
+                       && binders?.Contains(constructParts[0]) != true
+                           ? VariantValueBoundType(constructParts, analysis, node.Location)
+                           : null);
 
         // `Some(e)` is an `Option` of the type of `e` (#1131). A constant
         // payload gives none: it takes its type from where it is read, as
@@ -353,6 +361,18 @@ internal static class ExpressionTypes
             && VariantValueBoundType(variantValue.Parts, analysis, node.Location) is { } variantType)
         {
             return variantType;
+        }
+
+        // A module-qualified payload construction, `L.Fig.Circle(n)`, is a
+        // value of the union its owner binds in that module, which an import
+        // list may leave out here. A function call never has three segments
+        // ending in a variant of a type the prefix binds.
+        if (node is CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 3 } construction }
+            && !scope.ContainsKey(construction.Parts[0])
+            && binders?.Contains(construction.Parts[0]) != true
+            && VariantValueBoundType(construction.Parts, analysis, node.Location) is { } constructedType)
+        {
+            return constructedType;
         }
 
         if (ResolveDeclaredType(node, scope, analysis) is { } declared)
@@ -1376,6 +1396,18 @@ internal static class ExpressionTypes
         ModuleAnalysis analysis,
         SourceLocation location)
     {
+        // A module-qualified owner, `L.Fig.Circle`: the owner is bound in the
+        // module its prefix binds, which an import list may leave it out of
+        // (a module qualifier reaches every type its module declares, #694).
+        if (parts.Count >= 3)
+        {
+            return analysis.ConstructType(
+                       TypeRef.Simple(string.Join(".", parts.Take(parts.Count - 1)), location)) is { } qualified
+                   && analysis.VariantDomainOf(qualified, analysis.VariantInjectionScope()) is { } qualifiedDomain
+                   && qualifiedDomain.EffectiveVariants.Any(variant => variant.Name == parts[^1])
+                ? analysis.Relocate(qualified, location)
+                : null;
+        }
         if (parts.Count != 2) return null;
         var head = parts[0];
         if (analysis.AggregateEqualityFor(head) is not null

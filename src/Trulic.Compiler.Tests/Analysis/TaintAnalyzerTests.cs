@@ -506,7 +506,7 @@ public class TaintAnalyzerTests
     }
 
     [Fact]
-    public void UnannotatedLet_FieldAccess_StaysConservative()
+    public void UnannotatedLet_UntaggedFieldAccess_IsClean()
     {
         var diags = AnalyzeModule("""
             module Test.Taint
@@ -527,9 +527,9 @@ public class TaintAnalyzerTests
               return u.Id;
             }
             """);
-        // Without a type annotation the local's type is unknown — member access
-        // falls back to the full containment taint (over-taints, never under-taints).
-        Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+        // A let without an annotation takes its value's type, so it gets the
+        // precise lookup an annotated let gets: the untagged Id stays clean.
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
     }
 
     [Fact]
@@ -3438,4 +3438,179 @@ public class TaintAnalyzerTests
             """);
         Assert.Single(diags);
     }
+
+    // A local typed from a module this one does not import resolves its fields
+    // where its type was declared, never through a same-named type of this
+    // module, whose @Secret field would otherwise answer for it.
+    private const string CardsModule = """
+        module Test.Cards
+
+        tag PII propagates
+
+        error Miss {
+          Absent
+        }
+
+        /// A card.
+        shape Card {
+          @PII
+          Number: String
+          Label: String
+        }
+
+        /// A figure.
+        union Fig {
+          Circle(R: String)
+        }
+
+        tag Public
+
+        /// A mark whose payload is tagged.
+        union Mark {
+          Spot(@PII Where: String)
+        }
+
+        /// Finds one.
+        pure Find(n: Integer): Card
+          rejects Miss
+          check n > 0 rejects Miss.Absent
+        {
+          return Card { Number: "4242", Label: "visa" };
+        }
+
+        /// Draws one.
+        pure Draw(n: Integer): Fig
+        {
+          return Fig.Circle("r");
+        }
+
+        /// Places one; the value is declared public, its payload field is not.
+        pure Place(n: Integer): @Public Mark
+        {
+          return Mark.Spot("here");
+        }
+
+        /// A sleeve that holds a card; its own field is untagged.
+        shape Sleeve {
+          Inner: Card
+        }
+
+        /// Lends one; the value is declared public, its card field is not.
+        pure Lend(n: Integer): @Public Card
+        {
+          return Card { Number: "4242", Label: "visa" };
+        }
+
+        /// Holds one; the value is declared public, the nested card field is not.
+        pure Hold(n: Integer): @Public Sleeve
+        {
+          return Sleeve { Inner: Card { Number: "4242", Label: "visa" } };
+        }
+
+        /// A card under another name.
+        type Wallet: Card
+
+        /// Picks one, typed by the alias.
+        pure Pick(n: Integer): Wallet
+          rejects Miss
+          check n > 0 rejects Miss.Absent
+        {
+          return Card { Number: "4242", Label: "visa" };
+        }
+        """;
+
+    private static List<Diagnostic> SecretLeaks(string body) => Leaks(body, "@Secret");
+
+    private static List<Diagnostic> Leaks(string body, string tag)
+    {
+        var wallet = $$"""
+            module Test.Wallet
+
+            import Test.Cards as C { Find, Draw, Place, Pick, Lend, Hold }
+
+            tag Secret propagates
+            tag Public
+
+            /// A card of this module.
+            shape Card {
+              Number: String
+              @Secret
+              Label: String
+            }
+
+            /// A figure of this module.
+            union Fig {
+              Circle(@Secret R: String)
+            }
+
+            /// Shows one.
+            pure Shown(n: Integer): @Public String
+            {
+              {{body}}
+            }
+            """;
+        return SemanticAnalyzer.Analyze([TrulicParser.Parse(CardsModule), TrulicParser.Parse(wallet)]).Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.TagDeclassificationViolation
+                        && d.Message.Contains(tag) && d.Message.Contains("'Shown'"))
+            .ToList();
+    }
+
+    [Theory]
+    [InlineData("return match Find(n) {\n    Absent => \"none\"\n    c => c.Label\n  };")]
+    [InlineData("return match Draw(n) {\n    Circle(r) => r\n  };")]
+    [InlineData("return match Draw(n) {\n    Circle { R: r } => r\n  };")]
+    public void ALocalTypedFromAnUnimportedModule_ResolvesItsFieldsWhereTheTypeIsDeclared(string body) =>
+        Assert.Empty(SecretLeaks(body));
+
+    // The same reads through this module's own types do take its @Secret
+    // fields, so the cells above are not clean by default.
+    [Theory]
+    [InlineData("let c: Card = Card { Number: \"1\", Label: \"x\" };\n  return c.Label;")]
+    [InlineData("let f: Fig = Fig.Circle(\"r\");\n  return match f {\n    Circle(r) => r\n  };")]
+    public void ALocalTypedFromThisModule_TakesItsOwnFieldTags(string body) =>
+        Assert.Single(SecretLeaks(body));
+
+    // A payload of the foreign union takes its declared field tag in every
+    // spelling of the arm, an alias whose list leaves the union out included.
+    [Theory]
+    [InlineData("Spot(w) => w")]
+    [InlineData("Spot { Where: w } => w")]
+    [InlineData("C.Mark.Spot(w) => w")]
+    [InlineData("Test.Cards.Mark.Spot(w) => w")]
+    public void APayloadOfAnUnimportedUnion_TakesItsDeclaredFieldTag(string arm) =>
+        Assert.Single(Leaks($"return match Place(n) {{\n    {arm}\n  }};", "@PII"));
+
+    // A field of a shape the import list leaves out takes its declared tag:
+    // `Card.Number` is @PII in Test.Cards, untagged in this module's Card.
+    [Theory]
+    [InlineData("return match Find(n) {\n    Absent => \"none\"\n    c => c.Number\n  };")]
+    [InlineData("return match C.Find(n) {\n    Absent => \"none\"\n    c => c.Number\n  };")]
+    public void AFieldOfAnUnimportedShape_TakesItsDeclaredFieldTag(string body) =>
+        Assert.Single(Leaks(body, "@PII"));
+
+    // A field of a value typed by an alias of an unimported shape takes the
+    // tag the shape declares: the alias reaches the shape in its own module.
+    [Fact]
+    public void AFieldThroughAnAliasOfAnUnimportedShape_TakesItsDeclaredFieldTag() =>
+        Assert.Single(Leaks("return match Pick(n) {\n    Absent => \"none\"\n    w => w.Number\n  };", "@PII"));
+
+    // A local bound to a call's result without an annotation takes the
+    // callee's result type, so a field of it, also a nested one, keeps the
+    // tag its declaring module puts on the field. The callee's value is
+    // declared @Public, so the field tag is the only source of @PII here.
+    [Theory]
+    [InlineData("let c = Lend(n);\n  return c.Number;")]
+    [InlineData("let s = Hold(n);\n  return s.Inner.Number;")]
+    [InlineData("return Hold(n).Inner.Number;")]
+    public void AFieldOfAnUnannotatedLocal_TakesItsDeclaredFieldTag(string body) =>
+        Assert.Single(Leaks(body, "@PII"));
+
+    // A local bound to a payload construction of an unimported union, in
+    // either spelling, takes the union, so an arm over it binds the payload
+    // with the tag the declaring module puts on the field.
+    [Theory]
+    [InlineData("let m = C.Mark.Spot(\"x\");\n  return match m {\n    Spot(w) => w\n  };")]
+    [InlineData("let m = C.Mark.Spot { Where: \"x\" };\n  return match m {\n    Spot(w) => w\n  };")]
+    public void APayloadOfAConstructedUnimportedUnion_TakesItsDeclaredFieldTag(string body) =>
+        Assert.Single(Leaks(body, "@PII"));
 }

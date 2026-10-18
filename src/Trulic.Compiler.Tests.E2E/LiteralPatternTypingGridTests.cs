@@ -817,7 +817,7 @@ public class LiteralPatternTypingGridTests
     /// <para>
     /// Two fixtures, same four spellings. When the subject's union is LOCAL and
     /// a same-named foreign one exists, a prefixed head names the foreign
-    /// declaration and the rule must decline — measured, Roslyn's errors there
+    /// declaration (TRULIC2098 refuses the arm) and the rule must decline — measured, Roslyn's errors there
     /// are about the HEAD (CS0426, CS0246, CS8121), never about the literal, and
     /// firing meant a non-overridable error blaming a correctly-typed literal.
     /// When the subject's union is the IMPORTED one, the same prefixes name its
@@ -864,9 +864,19 @@ public class LiteralPatternTypingGridTests
         var diagnostics = SemanticAnalyzer.Analyze(modules).Diagnostics;
         var refused = diagnostics.Any(d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch);
 
+        // A prefix reaches the foreign union even though the import list
+        // leaves it out (#694), so over a local subject the head names a
+        // different declaration and the foreign-variant rule refuses the arm.
+        var namesForeignUnion = local && head.Contains('.', StringComparison.Ordinal)
+            && !head.StartsWith("Ev.", StringComparison.Ordinal);
+        Assert.Equal(
+            namesForeignUnion,
+            diagnostics.Any(d => d.Code == DiagnosticCodes.ForeignUnionVariantPattern));
+
         var otherErrors = diagnostics
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
             .Where(d => d.Code != DiagnosticCodes.LiteralPatternTypeMismatch)
+            .Where(d => !(namesForeignUnion && d.Code == DiagnosticCodes.ForeignUnionVariantPattern))
             .ToList();
         Assert.True(otherErrors.Count == 0,
             $"{subjectOwner}/{head}/{literal}: unrelated error(s) "

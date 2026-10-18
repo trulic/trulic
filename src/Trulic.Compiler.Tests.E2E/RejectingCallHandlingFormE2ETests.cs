@@ -1315,15 +1315,18 @@ public class RejectingCallHandlingFormE2ETests
     }
 
     /// <summary>
-    /// A binding that shares a visible union's name binds the success value in
-    /// a block arm as in an expression arm, so a member read through it is
-    /// judged as a read of the value (TRULIC2123), not as a variant of that
-    /// union (TRULIC2099), in both forms.
+    /// A binding that shares a visible union's name reads as a type pattern,
+    /// and a member read through it as a variant of that union, so it is
+    /// refused at the pattern (TRULIC2100) in a block arm as in an expression
+    /// arm. The binding still binds the value, so a member read through it is
+    /// never judged as a variant of that union (TRULIC2099).
     /// </summary>
     [Theory]
     [InlineData("return match Find(n) {\n    DivideByZero => Pick.Dot\n    Other => Other.Active\n  };")]
     [InlineData("match Find(n) {\n    DivideByZero => {\n      Pick.Dot;\n    }\n    Other => {\n      Other.Active;\n    }\n  };")]
-    public void ABindingNamedAsAUnion_IsReadAsTheValue_InEveryArmForm(string body)
+    [InlineData("return match Find(n) {\n    DivideByZero => Pick.Dot\n    Pick => Pick.Wide\n  };")]
+    [InlineData("return match Find(n) {\n    DivideByZero => Pick.Dot\n    MathError => Pick.Wide\n  };")]
+    public void ABindingNamedAsAUnion_IsRefusedAtThePattern_InEveryArmForm(string body)
     {
         var app = $$"""
             module Hf.Named
@@ -1366,11 +1369,137 @@ public class RejectingCallHandlingFormE2ETests
               {{body}}
             }
             """;
-        var codes = SemanticAnalyzer.Analyze([TrulicParser.Parse(app)]).Diagnostics
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(app)]).Diagnostics
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        // A member read through the binding still reads the value: TRULIC2123
+        // may follow, and TRULIC2099 (a variant of that union) never does.
+        Assert.DoesNotContain(errors, d => d.Code == "TRULIC2099");
+        Assert.All(errors, d => Assert.Contains(d.Code, (string[])["TRULIC2100", "TRULIC2123"]));
+        var error = Assert.Single(errors, d => d.Code == "TRULIC2100");
+        var binding = body.Split('\n')
+            .Select(l => l.Trim())
+            .First(l => l.Contains("=>") && !l.StartsWith("DivideByZero", StringComparison.Ordinal))
+            .Split(' ')[0];
+        Assert.Contains($"Pattern '{binding}' names a type", error.Message);
+        var hostLine = app.Split('\n').ToList().FindIndex(l => l.Contains("pure Host"));
+        var armLine = app.Split('\n').Select((l, i) => (l, i))
+            .First(x => x.i > hostLine && x.l.TrimStart().StartsWith(binding + " =>", StringComparison.Ordinal)).i;
+        Assert.Equal(armLine + 1, error.Location.Line);
+    }
+
+    /// <summary>
+    /// A binding that spells the success type is refused when that type is no
+    /// union, too: <c>Integer =&gt; Integer + 1</c> reads as a type pattern.
+    /// </summary>
+    [Fact]
+    public void ABindingNamedAsTheSuccessType_IsRefusedAtThePattern()
+    {
+        var app = """
+            module Hf.Named
+
+            /// A failure.
+            error MathError {
+              DivideByZero
+            }
+
+            /// Doubles one.
+            pure Half(n: Integer): Integer
+              rejects MathError
+              check n != 0 rejects MathError.DivideByZero
+              verify "doubles" {
+                (2) == 4
+                (0) rejects MathError.DivideByZero
+              }
+            {
+              return n * 2;
+            }
+
+            /// The host.
+            pure Host(n: Integer): Integer
+              verify "answers" {
+                (2) == 2
+              }
+            {
+              return match Half(n) {
+                DivideByZero => 0
+                Integer => Integer + 1
+              };
+            }
+            """;
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(app)]).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        var error = Assert.Single(errors);
+        Assert.Equal("TRULIC2100", error.Code);
+        Assert.Contains("Pattern 'Integer' names a type", error.Message);
+        Assert.Equal(28, error.Location.Line);
+    }
+
+    /// <summary>
+    /// The subject keyword applied in a verify row (<c>it(args)</c>, or a bare
+    /// <c>it</c> for a subject that takes no arguments) calls the function under
+    /// test, so a <c>match</c> over it is the handling form when that function
+    /// rejects. Analysis judges it as the emitter lowers it, in an input and in
+    /// an expectation: a binding arm binds, the uncovered kinds are TRULIC2077,
+    /// and a misspelled kind is TRULIC2100.
+    /// </summary>
+    [Theory]
+    [InlineData("(match it(false) { true => false\n      false => true }) == true", "", "TRULIC2077")]
+    [InlineData("(false) == match it(false) { Bad => false\n      v => v }", "", "")]
+    [InlineData("(false) == match it(false) { Bad => false\n      Bda => false\n      v => v }", "TRULIC2100", "")]
+    [InlineData("(false) == match Pick() { Bad => false\n      v => v > 0 }", "", "")]
+    [InlineData("() == match it { Bad => 1\n      v => v }", "", "", "Pick")]
+    [InlineData("() == match it { v => v }", "", "TRULIC2077", "Pick")]
+    public void ASubjectApplicationInARow_IsTheHandlingForm(
+        string row, string error, string warning, string host = "Flip")
+    {
+        var app = $$"""
+            module App
+
+            error Err {
+              Bad
+            }
+
+            /// Flips one.
+            pure Flip(b: Boolean): Boolean
+              rejects Err
+              check !b rejects Err.Bad
+              verify "flips false" {
+                (false) == true
+              }
+              verify "refuses true" {
+                (true) rejects Err.Bad
+              }
+            {{(host == "Flip" ? "  verify \"applies it\" {\n    " + row + "\n  }" : "")}}
+            {
+              return !b;
+            }
+
+            /// Picks one.
+            contextual Pick(): Integer
+              rejects Err
+              verify "refuses" {
+                () rejects Err.Bad
+              }
+            {{(host == "Pick" ? "  verify \"applies it\" {\n    " + row + "\n  }" : "")}}
+            {
+              reject Err.Bad;
+            }
+            """;
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(app)]).Diagnostics;
+        // `Pick` only rejects, so it has no happy-path row (TRULIC3001).
+        var errors = diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Where(d => d.Code != "TRULIC3001")
             .Select(d => d.Code)
             .ToList();
-        Assert.Equal(["TRULIC2123"], codes);
+        Assert.Equal(error.Length == 0 ? [] : [error], errors);
+        var coverage = diagnostics.Where(d => d.Code == "TRULIC2077").ToList();
+        if (warning.Length == 0)
+            Assert.Empty(coverage);
+        else
+            Assert.Contains(coverage, d => d.Message.Contains("does not cover variant 'Bad'"));
     }
 
     /// <summary>

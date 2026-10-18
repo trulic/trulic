@@ -34,8 +34,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <c>artifacts/ship-plan-689/deferred.md</c>. The <c>rejects</c> cell is clean:
 /// its lowered call is a match over a rejecting call, which the emitter lowers
 /// as the handling form (language reference §4.2), so a literal arm reads the
-/// success value. Analysis does not see the lowered call, so it does not judge
-/// the uncovered kinds (<c>probes/651-nested-it-on-a-wrapped-subject</c>).
+/// success value. Analysis reads <c>it(args)</c> as the same call, so it judges
+/// the kinds the arms leave uncovered (TRULIC2077,
+/// <c>probes/651-nested-it-on-a-wrapped-subject</c>).
 /// </para>
 /// <para>
 /// <b>The axis is derived from the emitter.</b>

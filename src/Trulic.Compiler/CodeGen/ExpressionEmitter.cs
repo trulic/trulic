@@ -700,6 +700,7 @@ public static partial class ExpressionEmitter
         _variantCalls = null;
         _ambiguousBareVariantNames = null;
         _importedTypesByQualifier = null;
+        _hiddenTypesByQualifier = null;
         _calleeCapabilities = null;
         _enclosingCapabilities = null;
         _calleeParams = null;
@@ -736,6 +737,7 @@ public static partial class ExpressionEmitter
         && _variantCalls is null
         && _ambiguousBareVariantNames is null
         && _importedTypesByQualifier is null
+        && _hiddenTypesByQualifier is null
         && _calleeCapabilities is null
         && _enclosingCapabilities is null
         && _calleeParams is null
@@ -1382,10 +1384,73 @@ public static partial class ExpressionEmitter
     private static IReadOnlyDictionary<string, IReadOnlyCollection<string>>? _importedTypesByQualifier;
 
     /// <summary>Sets (or clears) the import-qualifier registry used to strip a
-    /// Trulic-level import qualifier off a qualified reference (#593).</summary>
+    /// Trulic-level import qualifier off a qualified reference (#593), and the
+    /// registry of the types an import list leaves out
+    /// (<see cref="BuildHiddenTypesByQualifier"/>).</summary>
     public static void SetImportedTypesByQualifier(
-        IReadOnlyDictionary<string, IReadOnlyCollection<string>>? typesByQualifier) =>
+        IReadOnlyDictionary<string, IReadOnlyCollection<string>>? typesByQualifier,
+        IReadOnlyDictionary<(string Qualifier, string Type), string>? hiddenTypesByQualifier = null)
+    {
         _importedTypesByQualifier = typesByQualifier;
+        _hiddenTypesByQualifier = hiddenTypesByQualifier;
+    }
+
+    /// <summary>The declaring module of each type an import list leaves out,
+    /// under each qualifier of that import. Null disables the rewrite.</summary>
+    [System.ThreadStatic]
+    private static IReadOnlyDictionary<(string Qualifier, string Type), string>? _hiddenTypesByQualifier;
+
+    /// <summary>
+    /// The types an import list leaves out, by each qualifier of the import
+    /// and the type's name, mapped to the module that declares them. A module
+    /// qualifier reaches every type its module declares (#694), but the C#
+    /// scope holds only the listed ones, so a qualified reference to a hidden
+    /// type lowers to the type's global name rather than to the bare name
+    /// <see cref="StripImportQualifier(IReadOnlyList{string})"/> leaves. The
+    /// shadowing rule of <see cref="BuildImportedTypesByQualifier"/> applies.
+    /// </summary>
+    public static IReadOnlyDictionary<(string Qualifier, string Type), string> BuildHiddenTypesByQualifier(
+        Ast.ModuleDecl module,
+        IReadOnlyDictionary<string, Ast.ModuleDecl>? moduleLookup)
+    {
+        var map = new Dictionary<(string, string), string>();
+        if (moduleLookup is null) return map;
+        var shadowed = Analysis.Binding.BoundNames.OfModule(module);
+        // As the binder has it (ImportBindings.For): a type an import lists
+        // wins its spelling, and two imports under one qualifier that both
+        // leave a type out make that spelling name nothing.
+        var listedSpellings = new HashSet<(string, string)>();
+        var ambiguous = new HashSet<(string, string)>();
+        foreach (var import in module.Imports)
+        {
+            if (!moduleLookup.TryGetValue(import.ModulePath, out var source))
+                continue;
+            var selected = import.TypeList.Count > 0
+                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                : null;
+            foreach (var qualifier in Analysis.ImportBindings.QualifiersOf(import))
+            {
+                if (shadowed.Contains(qualifier.Split('.')[0]))
+                    continue;
+                foreach (var name in EmittedTypeNames.DeclaredIn(source))
+                {
+                    var key = (qualifier, name);
+                    if (selected is null || selected.Contains(name))
+                        listedSpellings.Add(key);
+                    else if (map.TryGetValue(key, out var existing))
+                    {
+                        if (!string.Equals(existing, source.Name, StringComparison.Ordinal))
+                            ambiguous.Add(key);
+                    }
+                    else
+                        map[key] = source.Name;
+                }
+            }
+        }
+        foreach (var key in listedSpellings.Concat(ambiguous))
+            map.Remove(key);
+        return map;
+    }
 
     /// <summary>
     /// Builds the import-qualifier registry for <paramref name="module"/> from
@@ -1489,6 +1554,13 @@ public static partial class ExpressionEmitter
                 && types.Contains(parts[take]))
             {
                 return parts.Skip(take).ToList();
+            }
+            // A type the import list leaves out is not in the C# scope: its
+            // global name replaces the qualifier and the type segment.
+            if (_hiddenTypesByQualifier is not null
+                && _hiddenTypesByQualifier.TryGetValue((qualifier, parts[take]), out var declaring))
+            {
+                return [CommonEmitter.ResolveDeclaredTypeName(declaring, parts[take]), .. parts.Skip(take + 1)];
             }
         }
 
