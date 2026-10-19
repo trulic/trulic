@@ -99,18 +99,19 @@ internal static partial class IlProbe
     public static IReadOnlyList<MethodBase> ReachableMethods(
         IEnumerable<MethodBase> entries, IEnumerable<Type> owners)
     {
-        var inOwner = new Dictionary<int, MethodBase>();
+        // A metadata token is unique within its module only.
+        var inOwner = new Dictionary<(Module, int), MethodBase>();
         foreach (var owner in owners)
             foreach (var method in DeclaredMethodsDeep(owner))
-                inOwner[method.MetadataToken] = method;
+                inOwner[MethodKey(method)] = method;
 
-        var seen = new HashSet<int>();
+        var seen = new HashSet<(Module, int)>();
         var frontier = new Queue<MethodBase>();
         var reached = new List<MethodBase>();
 
         void Reach(MethodBase method)
         {
-            if (!seen.Add(method.MetadataToken)) return;
+            if (!seen.Add(MethodKey(method))) return;
             frontier.Enqueue(method);
             // The one body no edge out of the owner reaches: an iterator's
             // switch is MOVED into a state machine the stub constructs rather
@@ -118,7 +119,7 @@ internal static partial class IlProbe
             // from its constructor admits that method and nobody else.
             if (method is not ConstructorInfo || !IsStateMachine(method.DeclaringType)) return;
             foreach (var moved in DeclaredMethodsDeep(method.DeclaringType!))
-                if (seen.Add(moved.MetadataToken)) frontier.Enqueue(moved);
+                if (seen.Add(MethodKey(moved))) frontier.Enqueue(moved);
         }
 
         foreach (var entry in entries) Reach(entry);
@@ -127,10 +128,13 @@ internal static partial class IlProbe
             var current = frontier.Dequeue();
             reached.Add(current);
             foreach (var callee in Callees(current))
-                if (inOwner.TryGetValue(callee.MetadataToken, out var target)) Reach(target);
+                if (inOwner.TryGetValue(MethodKey(callee), out var target)) Reach(target);
         }
         return reached;
     }
+
+    /// <summary>The identity of a method across modules.</summary>
+    private static (Module, int) MethodKey(MethodBase method) => (method.Module, method.MetadataToken);
 
     /// <summary>
     /// The type one iterator's or async method's body was moved into. Unlike a

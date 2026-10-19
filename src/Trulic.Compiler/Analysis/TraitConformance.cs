@@ -17,6 +17,14 @@ internal static class TraitConformance
     public static TraitDecl? TraitOf(BoundType slot, ModuleAnalysis analysis) =>
         analysis.ResolvedDeclarationOf(slot)?.Declaration as TraitDecl;
 
+    /// <summary>Whether <paramref name="value"/> is a shape or an entity that
+    /// declares the trait <paramref name="slot"/> resolves to: the host
+    /// converts it to the trait's interface implicitly.</summary>
+    public static bool Declares(BoundType value, BoundType slot, ModuleAnalysis analysis) =>
+        TraitOf(slot, analysis) is { } trait
+        && analysis.ResolvedDeclarationOf(value)?.Declaration is ShapeDecl or EntityDecl
+        && UndeclaredBy(value, trait, analysis) is null;
+
     /// <summary>A declaration that does not conform to a trait: its name,
     /// and its kind when that kind has no <c>:</c> list to name a trait in
     /// (a union, an enum or an error), else null.</summary>

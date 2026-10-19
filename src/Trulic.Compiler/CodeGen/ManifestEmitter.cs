@@ -1370,6 +1370,9 @@ public static class ManifestEmitter
         {
             LiteralKind.Decimal => "decimal",
             LiteralKind.Integer => "decimal",
+            // A hex literal is a whole number too: boxed, `0xFF` is an `int`
+            // and never equals the `byte` a Byte result boxes as.
+            LiteralKind.HexByte => "decimal",
             LiteralKind.Boolean => "bool",
             // A string literal spells a handful of scalars beside String. The
             // set and each host type come from CommonEmitter, the same table

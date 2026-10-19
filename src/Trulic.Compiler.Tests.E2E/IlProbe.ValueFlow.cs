@@ -62,12 +62,12 @@ internal static partial class IlProbe
 
     private sealed class ValueFlow
     {
-        private readonly Dictionary<int, MethodBase> _owned = [];
+        private readonly Dictionary<(Module, int), MethodBase> _owned = [];
         private readonly Dictionary<string, HashSet<string>> _keys = new(StringComparer.Ordinal);
 
         public ValueFlow(IEnumerable<MethodBase> methods)
         {
-            foreach (var method in methods) _owned[method.MetadataToken] = method;
+            foreach (var method in methods) _owned[MethodKey(method)] = method;
         }
 
         public void Solve()
@@ -293,7 +293,7 @@ internal static partial class IlProbe
                     if (op == OpCodes.Ldvirtftn) Pop();
                     var target = module.ResolveMethod(ins.Token, typeArgs, methodArgs)!;
                     var pointer = Fresh();
-                    if (_owned.TryGetValue(target.MetadataToken, out var owned))
+                    if (_owned.TryGetValue(MethodKey(target), out var owned))
                     {
                         pointer.UnionWith(Return(owned));
                         pointer.Add(FnMarker + Id(owned));
@@ -340,7 +340,7 @@ internal static partial class IlProbe
                 return;
             }
 
-            if (_owned.TryGetValue(callee.MetadataToken, out var owned))
+            if (_owned.TryGetValue(MethodKey(callee), out var owned))
             {
                 var offset = construct ? 1 : 0;
                 for (var i = 0; i < args.Count; i++) Arg(owned, i + offset).UnionWith(args[i]);
