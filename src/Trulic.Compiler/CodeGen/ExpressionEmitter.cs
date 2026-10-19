@@ -3165,12 +3165,14 @@ public static partial class ExpressionEmitter
     /// The host types are distinct, so each element converts
     /// (<see cref="ConvertContainerValue"/>). Null for a builder, a
     /// <c>Some</c> or a branch, which land their parts at the slot
-    /// themselves, and for any other pair.
+    /// themselves, for a <c>fold</c>, whose seed takes the slot, and for any
+    /// other pair.
     /// </summary>
     private static string? EmitAliasedContainer(AstNode value, Analysis.BoundType target)
     {
         if (_typeAnalysis is not { } analysis
             || IsListBuilder(value)
+            || IsFoldCall(value)
             || value is SomeExpr
             || Analysis.Binding.ResultFlow.Branches(value)
             || SourceTypeOf(value) is not { } source
@@ -4394,6 +4396,11 @@ public static partial class ExpressionEmitter
     /// null where it gives none. A targeted fold takes its slot's width in
     /// <see cref="EmitCoerced"/> instead (#1083).
     /// </summary>
+    private static bool IsFoldCall(AstNode node) =>
+        node is CallExpr { Target: MemberAccessExpr member }
+        && Analysis.IntrinsicCallSignatures.CollectionOperation(member.MemberName) is
+            { ResultKind: Analysis.CollectionResultKind.FoldSeed };
+
     private static string? BoundFoldWidth(CallExpr call) =>
         call.Target is MemberAccessExpr or QualifiedIdentifierExpr
         && call.Arguments.Count == 2
@@ -4567,7 +4574,10 @@ public static partial class ExpressionEmitter
     /// way, and a <c>table</c> seed takes the slot through the branch slot a
     /// <c>match</c> at an <c>Option</c> slot takes (EmitBranchesAtSlot). An
     /// intrinsic call seed, a <c>map</c> or a nested <c>fold</c>, takes a
-    /// direct list slot as it does at a return. Null for any other seed.
+    /// direct list slot as it does at a return. A stored list converts its
+    /// elements to the slot's where they land (<see cref="EmitAliasedContainer"/>),
+    /// as a <c>List&lt;C&gt;</c> seed at a <c>List&lt;T&gt;</c> of a trait
+    /// <c>C</c> declares. Null for any other seed.
     /// </summary>
     private static string? EmitSeedAtListSlot(AstNode seed, Analysis.BoundType slot) =>
         seed is TableExpr table
@@ -4578,7 +4588,7 @@ public static partial class ExpressionEmitter
                   && _typeAnalysis?.ResolveBaseType(slot) is
                       { AliasHops: 0, Base.Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "List" } }
                     ? EmitCall(call, new IntrinsicCallSlots(null, slot))
-                    : null;
+                    : EmitAliasedContainer(seed, slot);
 
     private static string EmitUncurriedBinaryLambda(LambdaExpr lambda)
     {

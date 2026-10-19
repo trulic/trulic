@@ -2181,6 +2181,11 @@ public partial class ValueSlotTypingE2ETests
               let ts = xs.map(x => c);
               return Totals(ts);
             }
+            pure Seeded(xs: List<Integer>, cs: List<C>): List<T>
+              verify "a stored seed" { ([1], [C.Ex]) == [C.Ex] }
+            {
+              return xs.fold(cs, acc => x => acc);
+            }
             pure Payload(o: Option<C>): Option<T>
               verify "none" { (None) == None }
             {
@@ -2192,8 +2197,9 @@ public partial class ValueSlotTypingE2ETests
     // ---------------------------------------------------------------- Byte
 
     /// <summary>A <c>Byte</c> converts in no list, and a wider value never
-    /// narrows into a <c>Byte</c> slot: check refuses what the host cannot
-    /// compile.</summary>
+    /// narrows into a <c>Byte</c> slot, arithmetic over a <c>Byte</c> among
+    /// them, which the host computes as an <c>Int32</c>: check refuses what
+    /// the host cannot compile.</summary>
     [Theory]
     [InlineData("xs: List<Byte>", "List<Int32>", "([]) == []", "xs",
         "A value of type `List<Byte>` cannot fill the `List<Int32>` slot required here: a list converts none of its elements, "
@@ -2204,6 +2210,9 @@ public partial class ValueSlotTypingE2ETests
         + "and an `Int32` element is not a `Byte` one. Declare the value as a `List<Byte>` (a `let` takes an annotation), "
         + "or declare the slot as a `List<Int32>`.")]
     [InlineData("o: Option<List<Byte>>", "Option<List<Int32>>", "(None) == None", "o", null)]
+    [InlineData("b: Byte", "Byte", "(1) == 2", "b + 1", null)]
+    [InlineData("b: Byte", "Byte", "(1) == 2", "-b", null)]
+    [InlineData("xs: List<Byte>", "List<Byte>", "([1]) == [2]", "xs.map(x => x + 1)", null)]
     [InlineData("k: Int32", "Byte", "(1) == 1", "k",
         "an `Int32` cannot fill the `Byte` slot required here: an `Int32` holds values a `Byte` cannot. "
         + "Narrowing is never implicit here — declare the value as a `Byte` (a `let` takes an annotation), or widen the slot.")]
@@ -2234,6 +2243,22 @@ public partial class ValueSlotTypingE2ETests
               verify "v" { (1) == 1 }
             {
               return k;
+            }
+            pure Sum(b: Byte, c: Byte): Int32
+              verify "v" { (200, 100) == 300 }
+            {
+              let n = b + c;
+              return n;
+            }
+            pure Long(b: Byte, k: Int64): Int64
+              verify "v" { (1, 2) == 3 }
+            {
+              return b + k;
+            }
+            pure Compared(b: Byte, c: Byte): Boolean
+              verify "v" { (1, 2) == true }
+            {
+              return b + 1 == c;
             }
             pure Same(k: Byte): Byte
               verify "v" { (1) == 1 }

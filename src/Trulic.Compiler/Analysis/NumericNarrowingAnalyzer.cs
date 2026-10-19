@@ -2518,6 +2518,9 @@ public static class NumericNarrowingAnalyzer
                     var declared = Binding.ExpressionTypes.TypeNameOf(
                             operand, scopes.Scope, ctx.Analysis!)
                         ?? IntrinsicResultType(operand, scopes, ctx);
+                    // The host promotes a `byte` operand to an `int`.
+                    if (declared is not null && IsTheByte(declared, ctx))
+                        return "Int32";
                     if (declared is null || !ScalarSlotFit.IsNumeric(declared)
                         || !IsTheBuiltInItself(declared, ctx))
                         return null;

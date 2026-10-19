@@ -239,6 +239,8 @@ internal static class ExpressionTypes
                     binary.Right, scope, types, boundTypes, analysis, binders);
                 var leftBase = BuiltInBaseName(left, analysis);
                 var rightBase = BuiltInBaseName(right, analysis);
+                if (ByteArithmetic(binary, leftBase, rightBase) is { } promoted)
+                    return analysis.BuiltInType(promoted, binary.Location);
                 var temporal = ClassifyTemporalArithmetic(binary.Operator, leftBase, rightBase);
                 var operationResult = temporal.IsTemporal
                     ? temporal.Result
@@ -260,6 +262,8 @@ internal static class ExpressionTypes
                 var operand = ResolveBoundType(
                     unary.Operand, scope, types, boundTypes, analysis, binders);
                 var operandBase = BuiltInBaseName(operand, analysis);
+                if (operandBase == "Byte")
+                    return analysis.BuiltInType("Int32", unary.Location);
                 return operandBase is not null
                        && ScalarSlotFit.IsNumeric(operandBase)
                     ? analysis.BuiltInType(operandBase, unary.Location)
@@ -1329,6 +1333,8 @@ internal static class ExpressionTypes
             case BinaryExpr { Operator: "+" or "-" or "*" } b:
             {
                 var (leftBase, rightBase) = OperandBaseTypes(b, scope, analysis);
+                if (ByteArithmetic(b, leftBase, rightBase) is { } promoted)
+                    return Synthesised(promoted, analysis);
                 var temporal = ClassifyTemporalArithmetic(b.Operator, leftBase, rightBase);
                 if (temporal.IsTemporal)
                     return Synthesised(temporal.Result, analysis);
@@ -1353,6 +1359,8 @@ internal static class ExpressionTypes
             case UnaryExpr { Operator: "-" } neg:
             {
                 var operandBase = BaseTypeOf(neg.Operand, scope, analysis);
+                if (operandBase == "Byte")
+                    return Synthesised("Int32", analysis);
                 // A negated instant or window is refused (TRULIC2107), and so
                 // is a negated governed non-number (TRULIC2117), so the binder
                 // must not type either: `-d` denotes nothing this language
@@ -1716,6 +1724,28 @@ internal static class ExpressionTypes
     private static bool LongConstantBesideInt32(BinaryExpr node, string? leftBase, string? rightBase) =>
         (leftBase == "Int32" || rightBase == "Int32")
         && WholeNumberConstants.HasALongConstantOperand(node);
+
+    /// <summary>
+    /// The type of <c>+ - *</c> over a <c>Byte</c>, as the host computes it, or
+    /// null when no operand is a <c>Byte</c>. The host promotes a <c>byte</c>
+    /// to an <c>int</c> in every arithmetic operator, so <c>b + 1</c>,
+    /// <c>b + c</c> and <c>-b</c> are <c>Int32</c>s; a constant takes that
+    /// <c>Int32</c> unless the emitter spells it as a <c>long</c>, and a wider
+    /// number widens the result as it does beside an <c>Int32</c>.
+    /// </summary>
+    private static string? ByteArithmetic(BinaryExpr node, string? leftBase, string? rightBase)
+    {
+        if (leftBase != "Byte" && rightBase != "Byte")
+            return null;
+        var (otherBase, other) = leftBase == "Byte" ? (rightBase, node.Right) : (leftBase, node.Left);
+        if (otherBase == "Byte")
+            return "Int32";
+        if (WholeNumberConstants.Fold(other) is not null)
+            return WholeNumberConstants.SpelledAsLong(other) ? "Integer" : "Int32";
+        if (otherBase is null || !ScalarSlotFit.IsNumeric(otherBase))
+            return null;
+        return ScalarSlotFit.Accepts("Int32", otherBase) ? otherBase : "Int32";
+    }
 
     private static bool IsRealBase(string? baseType) =>
         baseType == "Decimal";
