@@ -1673,6 +1673,12 @@ public static partial class ExpressionEmitter
             return payloadConverted;
         }
         if (targetType is not null
+            && _typeAnalysis?.BindType(targetType) is { } containerSlot
+            && EmitAliasedContainer(value, containerSlot) is { } container)
+        {
+            return container;
+        }
+        if (targetType is not null
             && _typeAnalysis is { } analysis
             && analysis.BindType(targetType) is { } target
             && SourceTypeOf(value) is { } source
@@ -1772,6 +1778,15 @@ public static partial class ExpressionEmitter
     private static string EmitCoerced(
         AstNode value, Analysis.BoundType target, bool typeUntypedNone = false)
     {
+        // A branching value takes a trait slot in each result, as at the
+        // written-type overload's trait slot (#698): a `map` callback
+        // `x => if (c) { bill } else { card }` at a `List<Totalled>`.
+        if (_typeAnalysis is { } traitAnalysis
+            && Analysis.TraitConformance.TraitOf(target, traitAnalysis) is not null
+            && Analysis.Binding.ResultFlow.Branches(value))
+        {
+            return EmitResultsAtSlot(value, target);
+        }
         if (AliasValueAtTrait(value, target) is { } unwrapped)
             return unwrapped;
         if (IsListBuilder(value) && EmitListAtSlot(value, target) is { } list)
@@ -1783,6 +1798,8 @@ public static partial class ExpressionEmitter
         {
             return payloadConverted;
         }
+        if (EmitAliasedContainer(value, target) is { } container)
+            return container;
         if (_typeAnalysis is { } analysis
             && SourceTypeOf(value) is { } source
             && analysis.ConversionFrom(source, target) is { } conversion
@@ -3121,6 +3138,101 @@ public static partial class ExpressionEmitter
         _ => IsListBuilder(value) && IsConstantBuilder(value),
     };
 
+    /// <summary>
+    /// A stored list or option at a slot whose element or payload differs
+    /// from its own only by aliases over one declaration (#1216): a
+    /// <c>List&lt;BA&gt;</c> variable at a <c>List&lt;B&gt;</c>, at any depth.
+    /// The host types are distinct, so each element converts
+    /// (<see cref="ConvertContainerValue"/>). Null for a builder, a
+    /// <c>Some</c> or a branch, which land their parts at the slot
+    /// themselves, and for any other pair.
+    /// </summary>
+    private static string? EmitAliasedContainer(AstNode value, Analysis.BoundType target)
+    {
+        if (_typeAnalysis is not { } analysis
+            || IsListBuilder(value)
+            || value is SomeExpr
+            || Analysis.Binding.ResultFlow.Branches(value)
+            || SourceTypeOf(value) is not { } source
+            || Analysis.ModuleAnalysis.SameType(source, target)
+            || !Analysis.Binding.ExpressionTypes.IsListOrOption(source, analysis)
+            || !Analysis.BranchResultAgreement.StoredLands(source, target, analysis))
+        {
+            return null;
+        }
+        return ConvertContainerValue(Emit(value), source, target, analysis, depth: 0);
+    }
+
+    /// <summary>A stored value that is not a container, read through its
+    /// aliases to a branch slot on its alias path, as an alias over an
+    /// instantiation (<c>type IB: Box&lt;Integer&gt;</c>) beside the
+    /// instantiation; null for any other value.</summary>
+    private static string? EmitThroughAliases(AstNode value, Analysis.BoundType slot)
+    {
+        if (_typeAnalysis is not { } analysis
+            || Analysis.Binding.ResultFlow.Branches(value)
+            || SourceTypeOf(value) is not { } source
+            || Analysis.ModuleAnalysis.SameType(source, slot)
+            || analysis.ResolveBaseType(source) is not { } sourceResolution
+            || analysis.ResolveBaseType(slot) is not { } slotResolution
+            || IsContainerType(sourceResolution.Base)
+            || IsContainerType(slotResolution.Base))
+        {
+            return null;
+        }
+        return ThroughAliases(Emit(value), sourceResolution, slotResolution);
+    }
+
+    /// <summary>A value read through its aliases to the first type it
+    /// shares with the target's alias path, then landed back through the
+    /// target's aliases above it; null where the paths do not meet. The
+    /// analysis's <c>AliasPathsMeet</c> is the other side.</summary>
+    private static string? ThroughAliases(
+        string value, Analysis.ResolvedBoundType source, Analysis.ResolvedBoundType target)
+    {
+        for (var hops = 0; hops < source.AliasPath.Count; hops++)
+        {
+            for (var landing = 0; landing < target.AliasPath.Count; landing++)
+            {
+                if (!Analysis.ModuleAnalysis.SameType(source.AliasPath[hops], target.AliasPath[landing]))
+                    continue;
+                var converted = UnwrapAlias(value, hops);
+                for (var i = landing - 1; i >= 0; i--)
+                    converted = $"({CommonEmitter.ResolveBoundType(target.AliasPath[i], BoundTypeNamespace)})({converted})";
+                return converted;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>A whole value converted to a wider built-in number, cast to
+    /// the target's host type, so a converted option or list holds that
+    /// type and not the narrower one; any other value as it is.</summary>
+    private static string WidenedNumber(
+        string value, Analysis.BoundType? source, Analysis.BoundType? target, int landings) =>
+        landings == 0
+        && source is { Identity: Analysis.BoundTypeIdentity.BuiltIn, TypeArguments.Count: 0 }
+        && target is { Identity: Analysis.BoundTypeIdentity.BuiltIn, TypeArguments.Count: 0 }
+        && !SameHostType(source, target)
+            ? $"(({CommonEmitter.ResolveBoundType(target, BoundTypeNamespace)})({value}))"
+            : value;
+
+    /// <summary>A built-in type that holds others, as a list, an option or
+    /// a map: converted layer by layer, never as one value.</summary>
+    private static bool IsContainerType(Analysis.BoundType? type) =>
+        type is { Identity: Analysis.BoundTypeIdentity.BuiltIn, TypeArguments.Count: > 0 };
+
+    /// <summary>Two built-in types the host spells as one type, as
+    /// <c>List&lt;Integer&gt;</c> and <c>List&lt;Int64&gt;</c>: the value
+    /// needs no conversion.</summary>
+    private static bool SameHostType(Analysis.BoundType source, Analysis.BoundType target) =>
+        source.Identity is Analysis.BoundTypeIdentity.BuiltIn
+        && target.Identity is Analysis.BoundTypeIdentity.BuiltIn
+        && string.Equals(
+            CommonEmitter.ResolveBoundType(source, BoundTypeNamespace),
+            CommonEmitter.ResolveBoundType(target, BoundTypeNamespace),
+            StringComparison.Ordinal);
+
     private static string? EmitContainerAt(AstNode value, Analysis.BoundType target)
     {
         if (_typeAnalysis is not { } analysis || SourceTypeOf(value) is not { } source)
@@ -3135,24 +3247,54 @@ public static partial class ExpressionEmitter
         Analysis.ModuleAnalysis analysis,
         int depth)
     {
-        if (Analysis.ModuleAnalysis.SameType(source, target))
+        if (Analysis.ModuleAnalysis.SameType(source, target) || SameHostType(source, target))
             return value;
-        if (source.TypeArguments.Count == 0 && target.TypeArguments.Count == 0
+        var sourceResolution = analysis.ResolveBaseType(source);
+        var targetResolution = analysis.ResolveBaseType(target);
+        var sourceBase = sourceResolution?.Base;
+        var targetBase = targetResolution?.Base;
+        if (!IsContainerType(sourceBase) && !IsContainerType(targetBase)
+            && sourceResolution is not null && targetResolution is not null
+            && ThroughAliases(value, sourceResolution, targetResolution) is { } aliased)
+        {
+            return aliased;
+        }
+        if (!IsContainerType(sourceBase) && !IsContainerType(targetBase)
             && analysis.ConversionFrom(source, target) is { } conversion)
         {
             var converted = UnwrapAlias(value, conversion.SourceUnwrapHops);
             foreach (var landing in conversion.TargetLandings)
                 converted = $"({CommonEmitter.ResolveBoundType(landing, BoundTypeNamespace)})({converted})";
-            return converted;
+            return WidenedNumber(converted, sourceBase, targetBase, conversion.TargetLandings.Count);
         }
-        var sourceBase = analysis.ResolveBaseType(source)?.Base;
-        var targetBase = analysis.ResolveBaseType(target)?.Base;
+        // An alias over a number widens through its base, read through
+        // every hop first (a `Count` at a `Decimal`).
+        if (!IsContainerType(sourceBase) && !IsContainerType(targetBase)
+            && sourceResolution is { AliasHops: > 0 } && sourceBase is not null
+            && analysis.ConversionFrom(sourceBase, target) is { TargetLandings.Count: 0 })
+        {
+            return WidenedNumber(UnwrapAlias(value, sourceResolution.AliasHops), sourceBase, targetBase, 0);
+        }
         if (sourceBase?.Identity is not Analysis.BoundTypeIdentity.BuiltIn { Name: var sourceName }
             || targetBase?.Identity is not Analysis.BoundTypeIdentity.BuiltIn { Name: var targetName }
             || sourceName != targetName
             || sourceBase.TypeArguments.Count != targetBase.TypeArguments.Count)
         {
             return null;
+        }
+        // An alias over the container is a wrapper around it: the source
+        // reads through each of its hops, and the result lands back through
+        // each of the target's.
+        if (sourceResolution!.AliasHops > 0 || targetResolution!.AliasHops > 0)
+        {
+            if (ConvertContainerValue(UnwrapAlias(value, sourceResolution.AliasHops), sourceBase, targetBase, analysis, depth)
+                is not { } inner)
+            {
+                return null;
+            }
+            for (var i = targetResolution!.AliasHops - 1; i >= 0; i--)
+                inner = $"({CommonEmitter.ResolveBoundType(targetResolution.AliasPath[i], BoundTypeNamespace)})({inner})";
+            return inner;
         }
         var item = $"__compare{depth}";
         if (sourceName == "List" && sourceBase.TypeArguments is [var sourceElement]
@@ -4050,7 +4192,10 @@ public static partial class ExpressionEmitter
     /// <summary>
     /// The arguments of a member call. A list literal or <c>List.Repeat</c> at
     /// an argument whose type the receiver gives (<see cref="ElementArgumentSlot"/>)
-    /// takes that type through the list owner; every other argument emits as
+    /// takes that type through the list owner, and any argument at a trait
+    /// element lands there as at any trait slot, so an alias over a declaring
+    /// shape unwraps to the shape (<c>xs.add(b)</c> with <c>b: Billed</c> and
+    /// <c>xs: List&lt;Totalled&gt;</c>, #1200); every other argument emits as
     /// written.
     /// </summary>
     private static string EmitMemberArguments(
@@ -4062,7 +4207,18 @@ public static partial class ExpressionEmitter
                 ? list
                 : GivesEveryElement(member, index) && EmitElementCallback(argument, slots.ResultSlot) is { } callback
                     ? callback
-                    : Emit(argument)));
+                    : TraitElementArgumentSlot(receiver, member, index) is { } trait
+                        ? EmitCoerced(argument, trait)
+                        : Emit(argument)));
+
+    /// <summary>The argument slot of <see cref="ElementArgumentSlot"/> when it
+    /// is a trait, else null.</summary>
+    private static Analysis.BoundType? TraitElementArgumentSlot(AstNode receiver, string member, int index) =>
+        _typeAnalysis is { } analysis
+        && ElementArgumentSlot(receiver, member, index) is { } slot
+        && Analysis.TraitConformance.TraitOf(slot, analysis) is not null
+            ? slot
+            : null;
 
     /// <summary>
     /// The callback that gives every element of the list a call fills, at the
@@ -4088,8 +4244,15 @@ public static partial class ExpressionEmitter
                 || IsOptionElement(element)))
         {
             var body = callback.Body is ExprStatement { Expression: var inner } ? inner : callback.Body;
-            return $"{CommonEmitter.EscapeCSharpIdentifier(callback.Parameter)} => "
-                + EmitCoerced(body, element, typeUntypedNone: true);
+            var landed = EmitCoerced(body, element, typeUntypedNone: true);
+            // A lambda gives its results no target type, so the results of a
+            // branching body join only under a cast to the element: two
+            // shapes of one trait, or `Int32` results at an `Integer` element.
+            if (Analysis.Binding.ResultFlow.Branches(body))
+            {
+                landed = $"({CommonEmitter.ResolveBoundType(element, BoundTypeNamespace)})({landed})";
+            }
+            return $"{CommonEmitter.EscapeCSharpIdentifier(callback.Parameter)} => " + landed;
         }
         return null;
     }
@@ -4931,13 +5094,48 @@ public static partial class ExpressionEmitter
         return slot;
     }
 
+    /// <summary>
+    /// The type a branch no slot types joins at (#1216), where the host reads
+    /// none from its results alone: results that are an alias and the
+    /// declaration it names, at any depth of <c>Option</c> and <c>List</c>
+    /// (CS0172, CS0173), join at the declaration
+    /// (<see cref="Analysis.Binding.ExpressionTypes.BranchJoin"/>), and an
+    /// empty list literal or a <c>None</c> beside typed results joins at
+    /// their type (CS0411), and shapes beside a trait result they declare
+    /// join at the trait, over the whole set of results
+    /// (<see cref="Analysis.Binding.ExpressionTypes.CommonType"/>). Each
+    /// result then lands there, a stored container through its elements.
+    /// Null when a slot types the branch, when another result does not type,
+    /// when the typed results share one type and nothing else needs the
+    /// slot, or when they have no common type.
+    /// </summary>
+    private static Analysis.BoundType? UntargetedJoinOf(AstNode branching)
+    {
+        // Only a branch joins its results; the analysis reads the same
+        // answer, so a join it accepts is one every result lands at here
+        // (#1216).
+        if (_typeAnalysis is not { } analysis || branching is not (IfExpr or MatchExpr or TableExpr))
+            return null;
+        var join = Analysis.BranchResultAgreement.JoinOf(branching, SourceTypeOf, analysis);
+        return join is { Agrees: true, Unknown: false } ? join.Type : null;
+    }
+
     /// <summary>A branch value, at the branch slot when there is one.</summary>
     private static string EmitBranchValue(AstNode body, Analysis.BoundType? slot)
     {
         if (slot is null)
             return Emit(body);
         var value = body is ExprStatement { Expression: var inner } ? inner : body;
-        var emitted = EmitCoerced(value, slot);
+        var emitted = EmitThroughAliases(value, slot) ?? EmitCoerced(value, slot);
+        // A nested branch of shapes at a trait slot has no host type of its
+        // own, so the branch recorder could not infer one; the cast gives it
+        // the trait (#1216).
+        if (_typeAnalysis is { } traitAnalysis
+            && Analysis.Binding.ResultFlow.Branches(value)
+            && Analysis.TraitConformance.TraitOf(slot, traitAnalysis) is not null)
+        {
+            emitted = $"(({CommonEmitter.ResolveBoundType(slot, BoundTypeNamespace)})({emitted}))";
+        }
         // A whole-number constant at a `Byte` slot is an `int` to the generic
         // branch recorder, so it is cast to the slot it fills.
         return _typeAnalysis?.ResolveBaseType(slot)?.Base.Identity
@@ -4991,7 +5189,7 @@ public static partial class ExpressionEmitter
     /// </summary>
     private static string EmitIfExpr(IfExpr ife, Func<AstNode, string>? emitBranch = null)
     {
-        var slot = TakeBranchSlot();
+        var slot = TakeBranchSlot() ?? (emitBranch is null ? UntargetedJoinOf(ife) : null);
         if (emitBranch is null && slot is not null)
             emitBranch = branch => EmitBranchValue(branch, slot);
         emitBranch ??= Emit;
@@ -5014,7 +5212,7 @@ public static partial class ExpressionEmitter
 
     private static string EmitMatch(MatchExpr match, Func<AstNode, string>? emitArm = null)
     {
-        var slot = TakeBranchSlot();
+        var slot = TakeBranchSlot() ?? (emitArm is null ? UntargetedJoinOf(match) : null);
         if (emitArm is null && slot is not null)
             emitArm = body => EmitBranchValue(body, slot);
         // #42 branch instrumentation: one branch ID per match, outcome =
@@ -5313,7 +5511,7 @@ public static partial class ExpressionEmitter
 
     private static string EmitTable(TableExpr table)
     {
-        var slot = TakeBranchSlot();
+        var slot = TakeBranchSlot() ?? UntargetedJoinOf(table);
         Func<AstNode, string>? emitResult = slot is null ? null : body => EmitBranchValue(body, slot);
         // #42 branch instrumentation: one branch ID per table, outcome =
         // row index. Tables emit as switch expressions so we wrap each

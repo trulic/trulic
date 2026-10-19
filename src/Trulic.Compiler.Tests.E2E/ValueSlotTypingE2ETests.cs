@@ -1318,13 +1318,13 @@ public partial class ValueSlotTypingE2ETests
 
     /// <summary>The two positions no slot types are refused in Trulic words,
     /// each naming its position and the typed spelling: the value of an
-    /// unannotated <c>let</c>, direct or a result of its <c>if</c>, and the
-    /// seed of an untargeted <c>fold</c>. The refusal points at the empty
+    /// unannotated <c>let</c> (a result of its <c>if</c> beside one that
+    /// types as a list joins at that list, #1216), and the seed of an
+    /// untargeted <c>fold</c>, direct or a result of its <c>if</c>. The refusal points at the empty
     /// list itself (<paramref name="column"/> on the body's first line), not
     /// at the <c>let</c>, the <c>if</c> or the call around it.</summary>
     [Theory]
     [InlineData("let seed = [];\n  return xs.fold(seed, acc => x => acc.add(x)).length;", "the value of a `let` that states no type", 14)]
-    [InlineData("let seed = if (xs.length > 0) { [] } else { [0] };\n  return seed.length;", "the value of a `let` that states no type", 35)]
     [InlineData("let n = xs.fold([], acc => x => acc.add(x));\n  return n.length;", "the seed of a `fold` whose result no declared list type targets", 19)]
     [InlineData("let n = xs.fold(if (xs.length > 0) { [] } else { [0] }, acc => x => acc.add(x));\n  return n.length;", "the seed of a `fold` whose result no declared list type targets", 40)]
     [InlineData("return xs.fold([], acc => x => acc.add(x)).length;", "the seed of a `fold` whose result no declared list type targets", 18)]

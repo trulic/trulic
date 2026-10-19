@@ -66,6 +66,12 @@
 1168-an-option-equality-with-a-constant-that-does-not-fit
 1172-an-out-of-range-integer-literal-reaches-the-host
 1179-decimal-pattern-over-ulong
+1198-a-shape-at-another-shapes-slot
+1200-a-declaring-shape-in-a-trait-list
+1205-a-construction-through-an-alias
+1206-a-member-of-an-instantiated-local
+1208-a-same-named-shape-of-another-module
+1210-an-example-through-an-import-qualifier
 592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias

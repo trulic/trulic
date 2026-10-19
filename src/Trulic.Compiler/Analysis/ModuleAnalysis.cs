@@ -1946,6 +1946,13 @@ internal sealed class ModuleAnalysis
     public bool ValueFitsSlot(BoundType value, BoundType slot)
     {
         if (SameIdentity(value, slot)) return true;
+        // A shape or an entity that declares a trait is a value of it (#1200).
+        if (TraitConformance.TraitOf(slot, this) is { } trait
+            && ResolvedDeclarationOf(value)?.Declaration is ShapeDecl or EntityDecl
+            && TraitConformance.UndeclaredBy(value, trait, this) is null)
+        {
+            return true;
+        }
         if (value.TypeArguments.Count > 0 || slot.TypeArguments.Count > 0) return false;
         var valueResolution = ResolveBaseType(value);
         var slotResolution = ResolveBaseType(slot);
@@ -2148,6 +2155,11 @@ internal sealed class ModuleAnalysis
         _fieldTypes.TryGetValue((typeName, memberName), out var fieldType)
             && !_ambiguousFieldAliases.Contains(fieldType.Name) // :476 — refuse ambiguous cross-module alias
                 ? fieldType.Name : null;
+
+    /// <summary>Whether <paramref name="type"/> is a declaration's own
+    /// type parameter as written in that declaration, such as the <c>T</c>
+    /// of <c>Payload: T</c> in <c>shape Box&lt;T&gt;</c>.</summary>
+    public bool IsTypeParameter(TypeRef type) => _typeParameters.ContainsKey(type);
 
     public TypeRef? MemberDeclaredTypeRef(string typeName, string memberName) =>
         _fieldTypes.TryGetValue((typeName, memberName), out var fieldType)

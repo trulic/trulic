@@ -49,11 +49,11 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <see cref="OperandTypeGrid.SlotAcceptsByTheLanguage"/> names what they
 /// accept. What remains host-typed is the <c>branch-merge</c> position, whose
 /// common-type rule <see cref="HostSlotAccepts"/> and
-/// <see cref="MergeAlsoAccepts"/> describe. Verify-row equality
-/// (<c>row-operator</c>) is analysis-owned TRULIC2116 for mismatched governed
-/// scalars (#789). The <c>invariant-violation</c> families of
-/// <see cref="TheGrid_HasExactlyThesePerFamilyCounts"/> are what is left of
-/// the 8,511 cells that reached the host before the slot rule existed.
+/// <see cref="MergeAlsoAccepts"/> describe; a pair the host joins to no type
+/// there is the language's TRULIC2115 now (#1216), so none of the 8,511
+/// cells that reached the host before the slot rule existed still does.
+/// Verify-row equality (<c>row-operator</c>) is analysis-owned TRULIC2116 for
+/// mismatched governed scalars (#789).
 /// </para>
 /// </summary>
 public class OperandTypeGridTests
@@ -91,9 +91,9 @@ public class OperandTypeGridTests
         public override string Id => $"§{Section}";
     }
 
-    private static readonly Reason MissingSlotRule = new Defect(
-        835,
-        "a scalar slot asks no compatibility question, so an unaccepted pair reaches the host");
+    private static readonly Reason MergeRefusal = new Spec(
+        "3.6",
+        "a branch no slot types must give one type, and the language refuses two built-ins the host joins to none");
 
     private static readonly Reason SlotRuleRefusal = new Spec(
         "3.1",
@@ -425,7 +425,10 @@ public class OperandTypeGridTests
         {
             if (HostSlotAccepts.Contains(pair) || MergeAlsoAccepts.Contains(pair))
                 return AcceptedAt(pair);
-            return Breaks("invariant-violation CS0173", "merge-common-type", MissingSlotRule);
+            // No slot types the merge, so the language asks whether the
+            // results share a type, and refuses the pairs the host joined to
+            // none (CS0173) before it saw them (#1216).
+            return Breaks("rejected " + DiagnosticCodes.ScalarSlotTypeMismatch, "merge-no-common-type", MergeRefusal);
         }
 
         // The LANGUAGE answers a declared slot now (#835), so `clean` is the
@@ -676,7 +679,7 @@ public class OperandTypeGridTests
             ["literal-target-typed"] = 29,
             ["not-classified-here"] = 1280,
             ["slot-type-mismatch"] = 8332,
-            ["merge-common-type"] = 1356,
+            ["merge-no-common-type"] = 1356,
             // row-operator mismatched governed scalars (#789 P4).
             ["mismatched-scalar-equality"] = 945,
             ["literal-text-" + DiagnosticCodes.InstantLiteralWithoutOffset] = 8,

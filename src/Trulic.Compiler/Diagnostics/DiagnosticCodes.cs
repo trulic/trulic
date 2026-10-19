@@ -1488,6 +1488,21 @@ public static class DiagnosticCodes
     /// question, and TRULIC2114 and TRULIC2076 own what its text may say.
     /// </para>
     /// <para>
+    /// The same refusal answers an <c>if</c>, <c>match</c> or <c>table</c>
+    /// that NO slot types (#1216) whose built-in results the host joins to
+    /// no one type: two scalar kinds (<c>1</c> beside <c>"s"</c>, a literal
+    /// here, since no slot target-types it), or a <c>List</c> or
+    /// <c>Option</c> of two such kinds, at the first result that disagrees.
+    /// Two numbers join as before, as do a <c>DateTime</c> and an
+    /// <c>Instant</c> as whole values; otherwise the results join only at a
+    /// type every result lands at, layer by layer, as the emitter lands it
+    /// (<c>BranchResultAgreement.JoinOf</c>, which both read): a builder lands
+    /// its parts, a stored option of a number widens its payload, and a
+    /// stored list converts only through aliases, so two stored containers of
+    /// different numbers do not join. An alias over a built-in joins its
+    /// base. The declared pairs are TRULIC2147 and TRULIC2146.
+    /// </para>
+    /// <para>
     /// Hard error, band-2 non-overridable.
     /// </para>
     /// </summary>
@@ -1830,9 +1845,37 @@ public static class DiagnosticCodes
     /// another (#700): a <c>Box&lt;Integer&gt;</c> where a
     /// <c>Box&lt;String&gt;</c> is required. A generic type is invariant in
     /// the host, so the value reached it as CS1503. Type arguments that lower
-    /// to one host type, such as <c>Integer</c> and <c>Int64</c>, agree.
+    /// to one host type, such as <c>Integer</c> and <c>Int64</c>, agree. Two
+    /// results of one branch no slot types that are two such instantiations
+    /// are the same refusal (#1216).
     /// </summary>
     public const string GenericTypeArgumentMismatch = "TRULIC2146";
+
+    /// <summary>
+    /// A value of one declared type at a slot of another (#1198): a shape,
+    /// entity, union, enum, error or trait value where a different shape,
+    /// entity, union, enum or error is required, directly, as a <c>fold</c>
+    /// step against its seed, or inside an <c>Option</c> or a <c>List</c> on
+    /// both sides at any depth, and <c>==</c> between two such values. A declared type converts to no other, so the value reached the
+    /// host as CS1503 or as a failed inference of the equality helper. An
+    /// alias over the slot's type, a variant at its own union and a type
+    /// parameter are not judged here. Two results of one <c>if</c>,
+    /// <c>match</c> or <c>table</c> that no slot types (an unannotated
+    /// <c>let</c>, an operand of <c>==</c> beside one that types as nothing,
+    /// an intrinsic member's receiver, and inside a <c>Some</c>, a list
+    /// builder or a <c>map</c> callback there) that are different
+    /// declarations are the same refusal (#1216): the host found no type for
+    /// the branch (CS0173).
+    /// </summary>
+    public const string DeclaredTypeMismatch = "TRULIC2147";
+
+    /// <summary>
+    /// A construction <c>Alias { … }</c> through an alias over a shape or an
+    /// entity (#1205). The host built the alias wrapper with the base's
+    /// fields and failed. The alias call <c>Alias(Base { … })</c> builds the
+    /// base and converts it (a member read through the alias is #1209).
+    /// </summary>
+    public const string ConstructionThroughAlias = "TRULIC2148";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

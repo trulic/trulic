@@ -14,6 +14,108 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// </summary>
 internal static class ExpressionTypes
 {
+    /// <summary>
+    /// The type two results of a branch join at when they differ only by
+    /// aliases over a declaration (#1216): an alias and the shape, entity,
+    /// union, enum or error it names, or two aliases of one, at any depth of
+    /// <c>Option</c> and <c>List</c>, join at that declaration with every
+    /// alias read through (<see cref="DeclarationJoin"/>). The emitter lands
+    /// each result there (ExpressionEmitter.UntargetedJoinOf). Aliases over
+    /// a built-in keep their own identity, so they join at nothing, and so
+    /// does any other pair.
+    /// </summary>
+    internal static BoundType? BranchJoin(BoundType first, BoundType other, ModuleAnalysis analysis) =>
+        DeclarationJoin(first, analysis) is { } joined
+        && DeclarationJoin(other, analysis) is { } otherJoined
+        && ModuleAnalysis.SameType(joined, otherJoined)
+            ? joined
+            : null;
+
+    /// <summary>
+    /// The one type every result of a branch that no slot types lands at
+    /// (#1216), judged over the whole set: their shared type; else the
+    /// declaration they reach through aliases (<see cref="BranchJoin"/>);
+    /// else a result's trait that every other result is a value of, so
+    /// <c>bill</c>, <c>card</c> and a <c>t: Totalled</c> join at
+    /// <c>Totalled</c> wherever they stand among the results. The binder,
+    /// the emitter (ExpressionEmitter.UntargetedJoinOf) and the slot owner
+    /// read this one answer. Null when there is none.
+    /// </summary>
+    internal static BoundType? CommonType(IReadOnlyList<BoundType> results, ModuleAnalysis analysis)
+    {
+        if (results.Count == 0)
+            return null;
+        if (results.All(result => ModuleAnalysis.SameType(result, results[0])))
+            return results[0];
+        if (DeclarationJoin(results[0], analysis) is { } joined
+            && results.All(result => DeclarationJoin(result, analysis) is { } other && ModuleAnalysis.SameType(other, joined)))
+        {
+            return joined;
+        }
+        return results.FirstOrDefault(candidate =>
+            TraitConformance.TraitOf(candidate, analysis) is not null
+            && results.All(result => analysis.ValueFitsSlot(result, candidate)));
+    }
+
+    private static bool IfResultTypes(
+        AstNode node,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders,
+        List<BoundType> into)
+    {
+        var value = node is ExprStatement { Expression: var inner } ? inner : node;
+        if (value is IfExpr conditional)
+        {
+            return IfResultTypes(conditional.ThenBranch, scope, types, boundTypes, analysis, binders, into)
+                && IfResultTypes(conditional.ElseBranch, scope, types, boundTypes, analysis, binders, into);
+        }
+        if (ResolveBoundType(value, scope, types, boundTypes, analysis, binders) is not { } type)
+            return false;
+        into.Add(type);
+        return true;
+    }
+
+    /// <summary>A type with every alias read through, inside each
+    /// <c>Option</c> and <c>List</c> layer, when what it holds there is a
+    /// declaration; null where it is a built-in, or where an alias does not
+    /// resolve or names itself through a container.</summary>
+    internal static BoundType? DeclarationJoin(BoundType type, ModuleAnalysis analysis) =>
+        Unaliased(type, analysis, 0) is { } unaliased && Innermost(unaliased).Identity is BoundTypeIdentity.Declared
+            ? unaliased
+            : null;
+
+    /// <summary>A type with every alias read through, inside each
+    /// <c>Option</c> and <c>List</c> layer, built-ins included; null where an
+    /// alias does not resolve or names itself through a container.</summary>
+    internal static BoundType? UnaliasedType(BoundType type, ModuleAnalysis analysis) =>
+        Unaliased(type, analysis, 0);
+
+    /// <summary>Whether a type is a <c>List</c> or an <c>Option</c> through
+    /// its aliases.</summary>
+    internal static bool IsListOrOption(BoundType type, ModuleAnalysis analysis) =>
+        analysis.ResolveBaseType(type)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Option" } };
+
+    private static BoundType Innermost(BoundType type) =>
+        type is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" or "List" }, TypeArguments: [var argument] }
+            ? Innermost(argument)
+            : type;
+
+    private static BoundType? Unaliased(BoundType type, ModuleAnalysis analysis, int depth)
+    {
+        if (depth > 16 || analysis.ResolveBaseType(type)?.Base is not { } baseType)
+            return null;
+        if (baseType is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" or "List" } container, TypeArguments: [var argument] })
+        {
+            return Unaliased(argument, analysis, depth + 1) is { } inner
+                ? analysis.BuiltInType(container.Name, [inner], baseType.Type.Location)
+                : null;
+        }
+        return baseType;
+    }
+
     internal enum ListCompositionKind
     {
         Unknown,
@@ -89,30 +191,28 @@ internal static class ExpressionTypes
             var branchSites = BoundSites.BranchResults(node, scope, types, analysis);
             var expected = node is MatchExpr match ? match.Arms.Count : ((TableExpr)node).Rows.Count;
             if (branchSites.Count != expected) return null;
-            BoundType? common = null;
+            var candidates = new List<BoundType>(branchSites.Count);
             foreach (var site in branchSites)
             {
-                var candidate = ResolveBoundType(
-                    site.Node, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
-                if (candidate is null) return null;
-                if (common is null)
-                    common = candidate;
-                else if (!ModuleAnalysis.SameType(common, candidate))
+                if (ResolveBoundType(
+                        site.Node, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is not { } candidate)
+                {
                     return null;
+                }
+                candidates.Add(candidate);
             }
-            return common is null ? null : analysis.Relocate(common, node.Location);
+            return CommonType(candidates, analysis) is { } common ? analysis.Relocate(common, node.Location) : null;
         }
 
         if (node is IfExpr conditional)
         {
-            var thenType = ResolveBoundType(
-                conditional.ThenBranch, scope, types, boundTypes, analysis, binders);
-            var elseType = ResolveBoundType(
-                conditional.ElseBranch, scope, types, boundTypes, analysis, binders);
-            return thenType is not null
-                   && elseType is not null
-                   && ModuleAnalysis.SameType(thenType, elseType)
-                ? analysis.Relocate(thenType, conditional.Location)
+            // A nested `if` is read through to its results, so the whole set
+            // is joined (#1216): `t` beside an inner `card` / `bill` joins at
+            // the trait, though the inner pair alone has no common type.
+            var results = new List<BoundType>();
+            return IfResultTypes(conditional, scope, types, boundTypes, analysis, binders, results)
+                   && CommonType(results, analysis) is { } join
+                ? analysis.Relocate(join, conditional.Location)
                 : null;
         }
 
@@ -892,6 +992,68 @@ internal static class ExpressionTypes
             : LambdaBoundResult(inner, element, outerScope, outerTypes, outerBound, analysis, outerBinders);
     }
 
+    /// <summary>
+    /// The accumulator of a <c>fold</c> whose seed is no integer literal, and
+    /// the body of its curried callback with the scope it is read in: the
+    /// accumulator and the element bound. The accumulator is
+    /// <paramref name="target"/> when a slot gives the seed its type, as the
+    /// emitter lowers a list seed at a list slot, else the seed's own type.
+    /// Null where the call is no such fold or a part does not type.
+    /// </summary>
+    internal static (BoundType Accumulator, FoldCallbackBody Step)? FoldStep(
+        CallExpr call,
+        BoundType? target,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders)
+    {
+        if (BytesMembers.AsMemberPath(call.Target, scope) is not { } member
+            || IntrinsicCallSignatures.CollectionOperation(member.MemberName) is not
+                { ResultKind: CollectionResultKind.FoldSeed } contract
+            || !IntrinsicCallSignatures.Accepts(contract, call.Arguments.Count)
+            || contract.SeedArgumentIndex < 0 || contract.SeedArgumentIndex >= call.Arguments.Count
+            || IsIntegerLiteralSeed(call.Arguments[contract.SeedArgumentIndex])
+            || contract.CallbackArgumentIndex < 0 || contract.CallbackArgumentIndex >= call.Arguments.Count
+            || call.Arguments[contract.CallbackArgumentIndex] is not LambdaExpr { Body: LambdaExpr inner } outer
+            || (target ?? ResolveBoundType(
+                    call.Arguments[contract.SeedArgumentIndex], scope, types, boundTypes, analysis, binders))
+                is not { } accumulator
+            || ResolveBoundType(member.Object, scope, types, boundTypes, analysis, binders) is not { } receiver
+            || IntrinsicCallSignatures.ResolveCollectionReceiver(contract, receiver, analysis)?.Element is not { } element)
+        {
+            return null;
+        }
+        return (accumulator, FoldCallbackIn(outer, inner, accumulator, element, scope, types, boundTypes, binders));
+    }
+
+    private static FoldCallbackBody FoldCallbackIn(
+        LambdaExpr outer,
+        LambdaExpr inner,
+        BoundType accumulator,
+        BoundType element,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ISet<string>? binders)
+    {
+        var callbackScope = scope.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        var callbackTypes = types.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        var callbackBound = boundTypes?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
+            ?? new Dictionary<string, BoundType>(StringComparer.Ordinal);
+        foreach (var (name, type) in new[] { (outer.Parameter, accumulator), (inner.Parameter, element) })
+        {
+            callbackScope[name] = ScopeName(type);
+            callbackTypes[name] = type.Type;
+            callbackBound[name] = type;
+        }
+        var callbackBinders = binders is null
+            ? null
+            : new HashSet<string>(binders, StringComparer.Ordinal) { outer.Parameter, inner.Parameter };
+        return new FoldCallbackBody(inner.Body, callbackScope, callbackTypes, callbackBound, callbackBinders);
+    }
+
     /// <summary>An integer literal, seen through numeric negation: the seed
     /// shapes that take their type from a slot.</summary>
     internal static bool IsIntegerLiteralSeed(AstNode node) => node switch
@@ -940,21 +1102,8 @@ internal static class ExpressionTypes
                 : IntrinsicCallSignatures.ResolveCollectionReceiver(contract, receiver, analysis))?.Element
             is not { } element)
             return null;
-        var accumulator = analysis.BuiltInType(slotTypeName, call.Location);
-        var callbackScope = scope.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        var callbackTypes = types.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        var callbackBound = boundTypes?.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
-            ?? new Dictionary<string, BoundType>(StringComparer.Ordinal);
-        foreach (var (name, type) in new[] { (outer.Parameter, accumulator), (inner.Parameter, element) })
-        {
-            callbackScope[name] = ScopeName(type);
-            callbackTypes[name] = type.Type;
-            callbackBound[name] = type;
-        }
-        var callbackBinders = binders is null
-            ? null
-            : new HashSet<string>(binders, StringComparer.Ordinal) { outer.Parameter, inner.Parameter };
-        return new FoldCallbackBody(inner.Body, callbackScope, callbackTypes, callbackBound, callbackBinders);
+        return FoldCallbackIn(
+            outer, inner, analysis.BuiltInType(slotTypeName, call.Location), element, scope, types, boundTypes, binders);
     }
 
     public static IReadOnlyList<TypeRef?> CollectionLambdaParameterTypes(
@@ -1389,6 +1538,37 @@ internal static class ExpressionTypes
     private static string? VariantValueUnion(IReadOnlyList<string> parts, ModuleAnalysis analysis)
     {
         return VariantValueBoundType(parts, analysis, new SourceLocation(0, 0))?.Type.Name;
+    }
+
+    /// <summary>
+    /// The union, enum or error a value denotes when it is a variant written
+    /// by its qualified name — <c>Status.Draft</c>, <c>Status.Ready(1)</c>,
+    /// <c>Status.Ready { … }</c> — read as <see cref="ResolveBoundType"/>
+    /// reads it, so a consumer that declines a variant declines exactly the
+    /// values typed as one. Null for a path rooted at a value in
+    /// <paramref name="scope"/>, and for a qualified call a function claims
+    /// (<c>L.Pick()</c> under an import qualifier <c>L</c>, even where an
+    /// enum declares <c>Pick</c>).
+    /// </summary>
+    internal static BoundType? VariantReferenceOf(
+        AstNode value, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+    {
+        var head = value switch
+        {
+            QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[0],
+            CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 2 } target } => target.Parts[0],
+            ConstructExpr construct when construct.Type.Name.Contains('.') => construct.Type.Name.Split('.')[0],
+            _ => null,
+        };
+        if (head is null
+            || scope.ContainsKey(head)
+            || MatchArmSubsumption.VariantName(value) is not { } variant
+            || PatternUnionOwner(value) is not { } owner
+            || value is CallExpr { Target: QualifiedIdentifierExpr callee } && analysis.CallReturnTypeName(callee) is not null)
+        {
+            return null;
+        }
+        return VariantValueBoundType([owner, variant], analysis, value.Location);
     }
 
     private static BoundType? VariantValueBoundType(
@@ -2152,7 +2332,10 @@ internal static class ExpressionTypes
     public static string? ResolveMember(string objType, string member, ModuleAnalysis analysis)
     {
         var declared = ResolveMemberTypeRef(TypeRef.Simple(objType), member, analysis);
-        if (declared is not null) return declared.Name;
+        // A member typed by its owner's type parameter names no type in a
+        // name-keyed scope, which drops the type arguments; only the bound
+        // reading types it at the instantiation (#1206).
+        if (declared is not null) return analysis.IsTypeParameter(declared) ? null : declared.Name;
         // A retained declaration wins downstream, so the time-component table
         // is asked last: a `shape Date { Year: Integer }` rejected by TRULIC2003
         // still owns its field for stable analysis (#795, ADR-0029).
