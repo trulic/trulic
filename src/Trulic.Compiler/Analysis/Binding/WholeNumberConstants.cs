@@ -44,6 +44,14 @@ internal static class WholeNumberConstants
         Fold(node) is not null
         && Unwrapped(node) is BinaryExpr or UnaryExpr { Operand: not LiteralExpr };
 
+    /// <summary>Whether the emitter spells <paramref name="node"/>, a
+    /// whole-number constant, as a C# <c>long</c> where nothing targets it:
+    /// past <c>int</c>, or at the <c>int</c> minimum, which the literal
+    /// <c>-2147483648</c> spells as a <c>long</c> too
+    /// (<c>ExpressionEmitter.UntargetedConstantArithmetic</c>).</summary>
+    public static bool SpelledAsLong(AstNode node) =>
+        Fold(node) is { } value && (value > int.MaxValue || value <= int.MinValue);
+
     private static AstNode Unwrapped(AstNode node) =>
         node is ExprStatement statement ? Unwrapped(statement.Expression) : node;
 }

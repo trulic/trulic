@@ -591,4 +591,32 @@ pure Small(a: Decimal): Boolean
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
     }
+
+    /// <summary>Constant arithmetic runs as its folded value, so an
+    /// intermediate past <c>Int64</c> is no defect site, and nor is a value
+    /// past it at a <c>Decimal</c> slot; arithmetic over an input beside the
+    /// folded value keeps its own obligation.</summary>
+    [Theory]
+    [InlineData("Integer", "(9223372036854775807 + 1) - 1", "(n) == 9223372036854775807", ProofDischargeEngine.Outcome.Verified)]
+    [InlineData("Integer", "-(0 - 9223372036854775807 - 1) - 1", "(n) == 9223372036854775807", ProofDischargeEngine.Outcome.Verified)]
+    [InlineData("Decimal", "9223372036854775807 + 1", "(n) == 9223372036854775808", ProofDischargeEngine.Outcome.Verified)]
+    [InlineData("Integer", "n + ((9223372036854775807 + 1) - 1)", "(n) >= n", ProofDischargeEngine.Outcome.Refused)]
+    public void ConstantArithmetic_IsItsFoldedValue(
+        string result, string body, string claim, ProofDischargeEngine.Outcome outcome)
+    {
+        var r = Discharge($@"
+module T
+
+pure Folded(n: Integer): {result}
+  proof ""folded"" forall (n) {{
+    {claim}
+  }}
+{{
+  return {body};
+}}
+");
+        Assert.Equal(outcome, r.Outcome);
+        if (outcome == ProofDischargeEngine.Outcome.Refused)
+            Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
+    }
 }

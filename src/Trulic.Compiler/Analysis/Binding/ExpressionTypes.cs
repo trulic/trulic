@@ -243,6 +243,8 @@ internal static class ExpressionTypes
                 var operationResult = temporal.IsTemporal
                     ? temporal.Result
                     : ClassifyScalarArithmetic(binary.Operator, leftBase, rightBase).Result;
+                if (operationResult is not null && LongConstantBesideInt32(binary, leftBase, rightBase))
+                    operationResult = "Integer";
                 return operationResult is null
                     ? null
                     : analysis.BuiltInType(operationResult, binary.Location);
@@ -1338,6 +1340,12 @@ internal static class ExpressionTypes
                 {
                     return null;
                 }
+                // A constant the emitter spells as a `long` makes the host's
+                // arithmetic beside an `Int32` a `long`: `k + 3000000000` and
+                // `k + (0 - 2147483648)` are Integers, whatever the literal
+                // target-types to.
+                if (LongConstantBesideInt32(b, leftBase, rightBase))
+                    return Synthesised("Integer", analysis);
                 if (IsRealBase(leftBase)) return Synthesised(leftBase, analysis);
                 if (IsRealBase(rightBase)) return Synthesised(rightBase, analysis);
                 return Synthesised(leftBase ?? rightBase, analysis);
@@ -1698,6 +1706,18 @@ internal static class ExpressionTypes
     // Whether a base primitive is Real-sorted, so arithmetic widening picks it
     // over an Integer operand. A declared Decimal-backed alias reaches this as
     // Decimal regardless of its own domain name.
+    /// <summary>
+    /// Whether <paramref name="node"/> is arithmetic between an <c>Int32</c>
+    /// and a whole-number constant the emitter spells as a <c>long</c>
+    /// (<see cref="WholeNumberConstants.SpelledAsLong"/>): the host's result is
+    /// a <c>long</c>, so <c>k + 3000000000</c> and <c>k + (0 - 2147483648)</c>
+    /// are Integers, whatever the literal target-types to.
+    /// </summary>
+    private static bool LongConstantBesideInt32(BinaryExpr node, string? leftBase, string? rightBase) =>
+        (leftBase == "Int32" || rightBase == "Int32")
+        && (WholeNumberConstants.Fold(node.Left) is null) != (WholeNumberConstants.Fold(node.Right) is null)
+        && (WholeNumberConstants.SpelledAsLong(node.Left) || WholeNumberConstants.SpelledAsLong(node.Right));
+
     private static bool IsRealBase(string? baseType) =>
         baseType == "Decimal";
 

@@ -2168,6 +2168,9 @@ public static partial class ExpressionEmitter
     {
         // A call the statement's prelude hoisted reads as its temp (#694).
         { } hoisted when HoistedTextOf(hoisted) is { } hoistedText => hoistedText,
+        // Constant arithmetic, a negation of it among them, is folded whole, so
+        // no intermediate is one the host overflows on.
+        { } constant when UntargetedConstantArithmetic(constant) is { } folded => folded,
         LiteralExpr { Kind: LiteralKind.String } lit
             when _literalOperandTypes is { } typed
                  && typed.TryGetValue(lit.Location, out var scalarType)
@@ -2938,10 +2941,8 @@ public static partial class ExpressionEmitter
         }
         if (EmitOptionOrdering(bin) is { } optionOrdering)
             return optionOrdering;
-        if (UntargetedConstantArithmetic(bin) is { } constant)
-            return constant;
-        var left = EmitOperand(bin.Left);
-        var right = EmitOperand(bin.Right);
+        var left = EmitOperandBeside(bin.Left, bin.Right);
+        var right = EmitOperandBeside(bin.Right, bin.Left);
         var op = CommonEmitter.MapOperator(bin.Operator);
         // Trulic `/` is real division (Integer / Integer yields a Decimal);
         // cast the left operand so C# does not perform integer division.
@@ -3075,6 +3076,25 @@ public static partial class ExpressionEmitter
               && EmitListAtSlot(side, listType) is { } list
                 ? list
                 : EmitOperand(side);
+
+    /// <summary>
+    /// An operand beside <paramref name="other"/>. Constant arithmetic past
+    /// <c>long</c> beside a <c>Decimal</c> operand runs as <c>decimal</c>, so
+    /// it is spelled as its folded decimal constant: the host has no integral
+    /// type for it and refuses its own folding (CS0220). An alias operand the
+    /// rewriter reached through <c>.Value</c> is read at its base.
+    /// </summary>
+    private static string EmitOperandBeside(AstNode operand, AstNode other) =>
+        Analysis.Binding.WholeNumberConstants.IsArithmetic(operand)
+        && Analysis.Binding.WholeNumberConstants.Fold(operand) is { } folded
+        && (folded < long.MinValue || folded > long.MaxValue)
+        && _typeAnalysis is { } analysis
+        && (SourceTypeOf(other) ?? UnwrappedAliasType(other, analysis)) is { } otherType
+        && analysis.ResolveBaseType(otherType)?.Base is
+            { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "Decimal" } }
+        && FoldedConstantAt(folded, "decimal") is { } wide
+            ? wide
+            : EmitOperand(operand);
 
     private static Analysis.BoundType? ComparisonContainerType(AstNode side, AstNode other)
     {
@@ -3406,15 +3426,16 @@ public static partial class ExpressionEmitter
         {
             return null;
         }
-        // A payload of another number converts as an `Option` payload does at a
-        // slot (#1147): `Some(n)` over an `Integer` in a `List<Option<Int32>>`.
-        // A whole number past `ulong` at a `Decimal` element is a decimal
-        // constant (#1160): a cast of the integral token is CS1021.
+        // A whole-number constant takes the element as it takes any slot, so a
+        // literal past `ulong`, a signed minimum and constant arithmetic are
+        // spelled at the element's width (#1160, #1197): a cast of the
+        // integral token is CS1021, and of the host's own arithmetic CS0220.
+        // A payload of another number converts as an `Option` payload does at
+        // a slot (#1147): `Some(n)` over an `Integer` in a `List<Option<Int32>>`.
         var payload = some.Value is SomeExpr inner && EmitSomeAt(inner, element, analysis) is { } nested
             ? nested
-            : element is { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: var elementName } }
-              && WideDecimalConstant(some.Value, elementName) is { } wideDecimal
-                ? wideDecimal
+            : Analysis.Binding.WholeNumberConstants.Fold(some.Value) is not null
+                ? EmitCoerced(some.Value, element, typeUntypedNone: true)
             : SourceTypeOf(some.Value) is { } payloadType
               && NumericPayloadConversion("", payloadType, element) is not null
                 ? NumericPayloadConversion(Emit(some.Value), payloadType, element)!
@@ -3528,16 +3549,19 @@ public static partial class ExpressionEmitter
     /// <c>int</c>. A value within <c>int</c> is spelled bare and stays the
     /// host's <c>int</c>, as a single literal within <c>int</c> is; a value
     /// past <c>int</c> takes the <c>L</c> suffix, as a single literal past
-    /// <c>int</c> does (<see cref="EmitIntegerLiteral"/>). The slot owner
+    /// <c>int</c> does (<see cref="EmitIntegerLiteral"/>), and so does the
+    /// <c>int</c> minimum, as the untargeted literal <c>-2147483648</c> does
+    /// (<see cref="EmitUnary"/>). The slot owner
     /// draws the same line for an unannotated <c>let</c> over such a value
     /// (<c>NumericNarrowingAnalyzer.BoundToAWholeNumberConstant</c>). Null for
-    /// a value past <c>long</c>, which the slot owner refuses.
+    /// a value past <c>long</c>: the slot owner refuses it, or it is the
+    /// operand of <c>Decimal</c> arithmetic (<see cref="EmitOperandBeside"/>).
     /// </summary>
-    private static string? UntargetedConstantArithmetic(BinaryExpr bin) =>
-        Analysis.Binding.WholeNumberConstants.IsArithmetic(bin)
-        && Analysis.Binding.WholeNumberConstants.Fold(bin) is { } folded
+    private static string? UntargetedConstantArithmetic(AstNode value) =>
+        Analysis.Binding.WholeNumberConstants.IsArithmetic(value)
+        && Analysis.Binding.WholeNumberConstants.Fold(value) is { } folded
         && folded >= long.MinValue && folded <= long.MaxValue
-            ? FoldedConstantAt(folded, folded >= int.MinValue && folded <= int.MaxValue ? "int" : "long")
+            ? FoldedConstantAt(folded, folded > int.MinValue && folded <= int.MaxValue ? "int" : "long")
             : null;
 
     /// <summary>An integer literal whose negation is past <c>long</c>: a

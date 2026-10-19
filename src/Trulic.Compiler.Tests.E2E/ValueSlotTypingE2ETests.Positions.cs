@@ -300,6 +300,38 @@ public partial class ValueSlotTypingE2ETests
         Assert.Equal(["ExprStatement.Expression", "IfExpr.ElseBranch", "IfExpr.ThenBranch", "TableRow.Result"], lost);
     }
 
+    /// <summary>
+    /// The IL walk tells two modules' methods apart. A metadata token is
+    /// unique within one module only, so a compiler method that shares the
+    /// relay's token must not stand in for the relay: keyed by the token alone,
+    /// the walk dropped the relay and the position it passes to the sink.
+    /// </summary>
+    [Fact]
+    public void TheCoverageWalk_KeepsMethodsOfTwoModulesThatShareAToken()
+    {
+        const BindingFlags Statics = BindingFlags.NonPublic | BindingFlags.Static;
+        var fixture = typeof(TokenCollisionFixture);
+        var relay = fixture.GetMethod(nameof(TokenCollisionFixture.Relay), Statics)!;
+        var twin = Compiler.ManifestModule.ResolveMethod(relay.MetadataToken)!;
+        Assert.NotEqual(relay.Module, twin.Module);
+
+        var reaching = IlProbe.AstPositionsReaching(
+            [twin, fixture.GetMethod(nameof(TokenCollisionFixture.Entry), Statics)!],
+            [twin.DeclaringType!, fixture],
+            m => m.DeclaringType == fixture && m.Name == nameof(TokenCollisionFixture.Sink));
+
+        Assert.Equal(["BinaryExpr.Left"], reaching);
+    }
+
+    private static class TokenCollisionFixture
+    {
+        internal static void Entry(Trulic.Compiler.Ast.BinaryExpr binary) => Relay(binary.Left);
+
+        internal static void Relay(AstNode node) => Sink(node);
+
+        internal static void Sink(AstNode node) => GC.KeepAlive(node);
+    }
+
     private static readonly Assembly Compiler = typeof(SemanticAnalyzer).Assembly;
 
     private static Type CompilerType(string fullName) =>

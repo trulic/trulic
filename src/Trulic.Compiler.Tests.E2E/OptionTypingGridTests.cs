@@ -851,13 +851,15 @@ public sealed class OptionTypingGridTests
 
     /// <summary>
     /// A <c>Some</c> of a constant that does not spell its payload slot is
-    /// <c>TRULIC2115</c>, one layer down or two.
+    /// <c>TRULIC2115</c>, one layer down or two; a nested <c>Some</c> is
+    /// judged at the inner payload, as the emitter writes it.
     /// </summary>
     [Theory]
-    [InlineData("Option<Int32>", "Some(1.5)", "a `Decimal` payload would lose its fraction in an `Int32` payload, and only a whole-number payload narrows with a check. Declare the payload as an `Int32`, or widen the slot")]
-    [InlineData("Option<Option<Int32>>", "Some(Some(1.5))", "a `Decimal` payload would lose its fraction in an `Int32` payload, and only a whole-number payload narrows with a check. Declare the payload as an `Int32`, or widen the slot")]
-    [InlineData("Option<Int32>", "Some(\"x\")", "a `String` is not an `Int32`, and this language defines no conversion between them")]
-    public void AConstantPayloadThatDoesNotSpellItsSlot_IsRefused(string slot, string value, string remedy)
+    [InlineData("Option<Int32>", "Some(1.5)", "Some(1.5)", "Option<Int32>", "a `Decimal` payload would lose its fraction in an `Int32` payload, and only a whole-number payload narrows with a check. Declare the payload as an `Int32`, or widen the slot")]
+    [InlineData("Option<Option<Int32>>", "Some(Some(1.5))", "Some(1.5)", "Option<Int32>", "a `Decimal` payload would lose its fraction in an `Int32` payload, and only a whole-number payload narrows with a check. Declare the payload as an `Int32`, or widen the slot")]
+    [InlineData("Option<Int32>", "Some(\"x\")", "Some(\"x\")", "Option<Int32>", "a `String` is not an `Int32`, and this language defines no conversion between them")]
+    public void AConstantPayloadThatDoesNotSpellItsSlot_IsRefused(
+        string slot, string value, string judged, string judgedSlot, string remedy)
     {
         var module = $$"""
             module Probe.OptionSlot
@@ -869,7 +871,7 @@ public sealed class OptionTypingGridTests
             """;
         var diagnostic = Assert.Single(AnalysisErrors([module]));
         Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, diagnostic.Code);
-        Assert.Equal($"`{value}` cannot fill the `{slot}` slot required here: {remedy}.", diagnostic.Message);
+        Assert.Equal($"`{judged}` cannot fill the `{judgedSlot}` slot required here: {remedy}.", diagnostic.Message);
     }
 
     /// <summary>A <c>Some</c> of a constant that spells its payload slot still

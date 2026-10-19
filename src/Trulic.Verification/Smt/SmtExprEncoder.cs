@@ -508,6 +508,20 @@ internal sealed class SmtExprEncoder
                     throw new EncoderUnknownException($"identifier `{id.Name}` is not bound");
                 }
                 return bound;
+            // Constant arithmetic runs as its exactly folded value, spelled at
+            // its slot's width (Binding.WholeNumberConstants), so no intermediate
+            // overflows. A value past `Int64` is a decimal constant at a
+            // `Decimal` slot; elsewhere it keeps the operation-by-operation
+            // encoding and its obligations.
+            case BinaryExpr or UnaryExpr
+                when Trulic.Compiler.Analysis.Binding.WholeNumberConstants.IsArithmetic(node)
+                     && Trulic.Compiler.Analysis.Binding.WholeNumberConstants.Fold(node) is { } folded
+                     && (folded >= long.MinValue && folded <= long.MaxValue
+                         || expectedBaseType == "Decimal"
+                         && folded >= new System.Numerics.BigInteger(decimal.MinValue)
+                         && folded <= new System.Numerics.BigInteger(decimal.MaxValue)):
+                return _ctx.MkNumeral(
+                    folded.ToString(System.Globalization.CultureInfo.InvariantCulture), _ctx.IntSort);
             case BinaryExpr b:
                 return EncodeBinary(b, env, expectedBaseType);
             case UnaryExpr u:

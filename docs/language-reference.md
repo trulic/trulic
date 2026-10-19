@@ -931,7 +931,10 @@ Nothing else fits, and two cases are worth naming. `Integer` does **not** fit an
 `s.length`, `xs.length()`, `xs.count(p)` and `s.length + 1` at an `Int32` slot
 are `TRULIC2115`; declare the slot `Integer`. Arithmetic is judged where every
 operand is a number: an integer literal takes the other operand's type, and the
-result is the wider operand. A `fold` accumulates at its seed's type, and an
+result is the wider operand. A constant past `int`, or one that is
+`-2147483648`, is an `Integer` beside an `Int32`, so `k + 3000000000` and
+`k + (0 - 2147483648)` over an `Int32` `k` are `TRULIC2115` at an `Int32` slot,
+and so is a `let` that states no type over either. A `fold` accumulates at its seed's type, and an
 integer-literal seed takes the slot the fold fills, as the literal would. With
 no slot it is an `Integer`, or a `Decimal` when the callback gives one. A
 decision-table row's result fills the table's slot as a `match` arm's body
@@ -958,7 +961,8 @@ arithmetic (`+`, `-`, `*` and negation over whole numbers) is folded exactly
 and judged as one value, and the emitter spells that value at the slot's width,
 so `2147483647 + 1` at an `Integer` return gives 2147483648 where the host
 folded it at 32 bits before, and `(9223372036854775807 + 1) - 1` gives
-9223372036854775807 where the host overflowed on the way. The value of a `let` that states no type is an `Integer`,
+9223372036854775807 where the host overflowed on the way; a `proof` reads the
+folded value too, so that intermediate is no overflow site (§3.11). The value of a `let` that states no type is an `Integer`,
 so constant arithmetic past 32 bits binds as one, and a constant past that
 width needs the annotation that holds it, `Decimal`. An alias over a width is
 judged at that width: `2147483647 + 1` at a `Count` declared `Int32` is refused,
@@ -977,6 +981,10 @@ list literal), or whose element is an `Option`, lands at the element the same
 way: `xs.map(x => None)` at a `List<Option<Integer>>` runs, and
 `xs.map(x => Some(300))` at a `List<Option<Byte>>` is `TRULIC2142`. An alias
 over a `List` or an `Option` takes the same rules as the list or `Option` it is.
+A `Some` at an `Option` of a list or of an `Option` gives its payload the
+payload type as its slot, so `Some(xs.fold([], acc => x => acc.add(x)))` at an
+`Option<List<Integer>>` runs and `Some([300])` at an `Option<List<Byte>>` is
+`TRULIC2142`.
 
 **An `Option` slot judges its payload one layer down (#1147).** An `Option` of
 a number fills an `Option` slot of another number at each position above. The
@@ -3199,7 +3207,9 @@ not by method-style factories:
   So `[None]` is a `List<Option<Integer>>` in such a slot, and
   `List.Repeat(0, 4)` is a `List<Integer>`. The seed of a `fold` fills the
   slot the fold fills, so `xs.fold([], acc => x => acc.add(x))` at a
-  `List<Integer>` return seeds a `List<Integer>`. The empty literal `[]` in a
+  `List<Integer>` return seeds a `List<Integer>`, and an item the step adds
+  takes the slot's element, so over a `List<Integer>` the same fold at a
+  `List<Int32>` return is `TRULIC2115`. The empty literal `[]` in a
   position no slot types — the value of a `let` that states no type, or the
   seed of a `fold` whose result nothing declares — is `TRULIC2121` in code
   the host compiles; write the typed empty list `List<T> { }` there, as
