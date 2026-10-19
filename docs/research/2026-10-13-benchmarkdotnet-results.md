@@ -399,3 +399,20 @@ Two validator corrections preserve every sample: a fresh assessment can own SMT 
 The earlier [warmed comparison](../../artifacts/perf-goal-20261013/native-refinement-validation/runs/real-default-clock-indexed-v1/root-real-default-audit.json) retains all forty samples. LSP improves by 16.1–36.3%, while CLI changes direction. Those routes share a modified executor image and exclude startup/baseline construction; they do not measure pristine production against the complete candidate.
 
 These one-off Windows measurements use SDK/runtime 10.0.400/10.0.13. The adapter excludes Spectre parsing/rendering and does not flush OS caches. Managed bytes exclude startup, image/output allocation, native allocation, and SMT children. No larger-population or Linux CI gain is established; CI does not assert these timings.
+
+## October 19: emission binding fusion rejected
+
+The private candidate shares one bound-site snapshot across four emission projections. Reject fusion: latency gains do not repeat, and the independent body edit regresses in both pairs. The 7.01% direct-emission allocation reduction does not justify the added snapshot and owner complexity.
+
+| Workload | Original / candidate, forward (ms) | Original / candidate, reverse (ms) | Paired time reductions | Paired allocation reductions |
+| --- | ---: | ---: | ---: | ---: |
+| Direct emission: Shared | 3.01985 / 2.79757 | 2.49114 / 2.68928 | 7.36% / -7.95% | 7.01% / 7.01% |
+| Generator: cold, 50 dependency modules | 45.59591 / 45.76143 | 46.44491 / 48.32464 | -0.36% / -4.05% | 0.42% / 0.49% |
+| Generator: upstream body edit | 43.97319 / 46.38625 | 45.74098 / 43.22214 | -5.49% / 5.51% | 0.74% / 0.46% |
+| Generator: independent body edit | 44.67392 / 46.90185 | 42.81499 / 45.36310 | -4.99% / -5.95% | 1.02% / 0.70% |
+
+Negative reductions denote regressions. Four ABBA arms use twelve warmups and five raw iterations of eight invocations. All sixteen benchmark children exit zero on .NET 10.0.13; all eighty raw samples remain included. Frozen inputs remain fixed, and owned jobs drain without timeout or forced cleanup. The [complete comparison](../../artifacts/perf-goal-20261013/emission-binding-fusion-overlay/bdn-runs/fusion-abba-v1-abba.json) preserves raw samples, reports, receipts, runtime identities, and generated child closures.
+
+All 308 named generated sources match byte for byte across the four cases. The [controls](../../artifacts/perf-goal-20261013/emission-binding-fusion-overlay/control-runs/fusion-controls-v3-summary.json) preserve 181 existing rows and add eleven; both complete candidate populations pass before and after seven poisons produce eight intended assertion failures. Earlier test-analyzer, fixture, and capture-expectation failures remain preserved and excluded.
+
+The candidate remains outside main; all private sources and patches remain preserved. These one-off Windows measurements establish no full-suite, mutation, or Linux CI gain. The accompanying JSON records exact paired allocations, all raw observations, source hashes, and evidence paths; CI does not assert these timings.

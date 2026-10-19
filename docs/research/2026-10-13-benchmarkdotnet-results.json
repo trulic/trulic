@@ -10048,5 +10048,442 @@
       "Descendant worker cause is source-based; command/runtime markers were not captured.",
       "No CI timing assertions."
     ]
+  },
+  "emission_binding_fusion_2026_10_19": {
+    "status": "Rejected; no production, test, or benchmark integration",
+    "decision": "Reject fusion: no repeatable latency improvement, and the unrelated edit regresses by 4.99% and 5.95%. The direct-emission allocation reduction does not justify the added snapshot and owner complexity.",
+    "base_commit": "290db7e5d4e573f380b0313c5a29f500c7385d11",
+    "mechanism": "Private per-emission snapshot shares one bound-site walk across intrinsic, numeric-list, expression-type, and alias-call projections.",
+    "summary": {
+      "path": "artifacts/perf-goal-20261013/emission-binding-fusion-overlay/bdn-runs/fusion-abba-v1-abba.json",
+      "sha256": "19a02b402f19f2aec14810bfff70711732a28dbe35f78bfb9ee545c0e13dda9d"
+    },
+    "preparation": {
+      "path": "artifacts/perf-goal-20261013/emission-binding-fusion-overlay/bdn-runs/fusion-prep-v2-prepared.json",
+      "sha256": "6d42c410878fcb22959d19ab66f5a5d8e6e24341e136f68a1f66df1a0f725dde"
+    },
+    "controls": {
+      "summary": {
+        "path": "artifacts/perf-goal-20261013/emission-binding-fusion-overlay/control-runs/fusion-controls-v3-summary.json",
+        "sha256": "884c9140e8ff038ea6a2553aa48fde0e5fdd6208a21036a8793a6c513dc322a7"
+      },
+      "existing_rows": 181,
+      "new_rows": 11,
+      "candidate_green_before_and_after": true,
+      "existing_population_equal_to_baseline": true,
+      "poisons": 7,
+      "intended_red_rows": 8,
+      "whole_trx_population_outcome_definition_execution_entry_checks": true
+    },
+    "job": {
+      "order": [
+        "baseline",
+        "candidate",
+        "candidate",
+        "baseline"
+      ],
+      "warmups": 12,
+      "actual_iterations": 5,
+      "invocations": 8,
+      "unroll": 1,
+      "launches": 1,
+      "cases_per_arm": 4,
+      "per_arm_cap_seconds": 900
+    },
+    "paired_results": [
+      {
+        "case": "Trulic.Benchmarks.CodeGenBenchmarks.Emit_Shared",
+        "means_ms_abba": [
+          3.0198475,
+          2.7975675,
+          2.68928,
+          2.491135
+        ],
+        "managed_bytes_abba": [
+          1710116,
+          1590286,
+          1590286,
+          1710116
+        ],
+        "paired_time_reduction_percent": [
+          7.360636588436997,
+          -7.954004901380296
+        ],
+        "paired_allocation_reduction_percent": [
+          7.007127001910984,
+          7.007127001910984
+        ]
+      },
+      {
+        "case": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.Cold_50DependencyModules",
+        "means_ms_abba": [
+          45.5959125,
+          45.761425,
+          48.324635,
+          46.44491
+        ],
+        "managed_bytes_abba": [
+          104920284,
+          104481306,
+          104403306,
+          104920284
+        ],
+        "paired_time_reduction_percent": [
+          -0.3629985472930253,
+          -4.047214215723538
+        ],
+        "paired_allocation_reduction_percent": [
+          0.4183919288666793,
+          0.49273408371636185
+        ]
+      },
+      {
+        "case": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.UnrelatedLeafBodyEdit_50DependencyModules",
+        "means_ms_abba": [
+          44.6739175,
+          46.90185,
+          45.363095,
+          42.8149925
+        ],
+        "managed_bytes_abba": [
+          104728264,
+          103655816,
+          103992576,
+          104726184
+        ],
+        "paired_time_reduction_percent": [
+          -4.987099015885499,
+          -5.951425776846753
+        ],
+        "paired_allocation_reduction_percent": [
+          1.024029196168097,
+          0.700501032291978
+        ]
+      },
+      {
+        "case": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.UpstreamBodyEdit_50DependencyModules",
+        "means_ms_abba": [
+          43.9731925,
+          46.38625,
+          43.22214,
+          45.7409825
+        ],
+        "managed_bytes_abba": [
+          104728280,
+          103950636,
+          103950592,
+          104431520
+        ],
+        "paired_time_reduction_percent": [
+          -5.487564952214918,
+          5.506752068563459
+        ],
+        "paired_allocation_reduction_percent": [
+          0.742534872147238,
+          0.46051996561957687
+        ]
+      }
+    ],
+    "raw_arms": [
+      {
+        "arm": "baseline",
+        "folder": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\emission-binding-fusion-overlay\\bdn-runs\\fusion-abba-v1-1-baseline",
+        "timing_validation": {
+          "path": "C:/Dev/trulic/artifacts/perf-goal-20261013/emission-binding-fusion-overlay/bdn-runs/fusion-abba-v1-1-baseline/timing-validation.json",
+          "sha256": "6223fa89274c768656467c13da9129343c5b51803395632df4bc455c952ecee4"
+        },
+        "cases": [
+          {
+            "case": "Trulic.Benchmarks.CodeGenBenchmarks.Emit_Shared",
+            "workload_actual_ns_per_op": [
+              3134862.5,
+              3011850.0,
+              2971675.0,
+              3009362.5,
+              2971487.5
+            ],
+            "raw_mean_ns": 3019847.5,
+            "raw_stdev_ns": 67196.77226716325,
+            "allocated_managed_bytes": 1710116
+          },
+          {
+            "case": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.Cold_50DependencyModules",
+            "workload_actual_ns_per_op": [
+              47031962.5,
+              46199950.0,
+              45329637.5,
+              45128625.0,
+              44289387.5
+            ],
+            "raw_mean_ns": 45595912.5,
+            "raw_stdev_ns": 1051590.2793879015,
+            "allocated_managed_bytes": 104920284
+          },
+          {
+            "case": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.UpstreamBodyEdit_50DependencyModules",
+            "workload_actual_ns_per_op": [
+              45951387.5,
+              44683887.5,
+              44336237.5,
+              43211700.0,
+              41682750.0
+            ],
+            "raw_mean_ns": 43973192.5,
+            "raw_stdev_ns": 1610600.989261268,
+            "allocated_managed_bytes": 104728280
+          },
+          {
+            "case": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.UnrelatedLeafBodyEdit_50DependencyModules",
+            "workload_actual_ns_per_op": [
+              45717212.5,
+              44823537.5,
+              45173587.5,
+              44943937.5,
+              42711312.5
+            ],
+            "raw_mean_ns": 44673917.5,
+            "raw_stdev_ns": 1149483.568472164,
+            "allocated_managed_bytes": 104728264
+          }
+        ]
+      },
+      {
+        "arm": "candidate",
+        "folder": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\emission-binding-fusion-overlay\\bdn-runs\\fusion-abba-v1-2-candidate",
+        "timing_validation": {
+          "path": "C:/Dev/trulic/artifacts/perf-goal-20261013/emission-binding-fusion-overlay/bdn-runs/fusion-abba-v1-2-candidate/timing-validation.json",
+          "sha256": "f201e85ec3520deaf301bc7dbbb8adcac28b2834af6008389cc70b47e4f898ba"
+        },
+        "cases": [
+          {
+            "case": "Trulic.Benchmarks.CodeGenBenchmarks.Emit_Shared",
+            "workload_actual_ns_per_op": [
+              2992637.5,
+              2655487.5,
+              2663037.5,
+              2855300.0,
+              2821375.0
+            ],
+            "raw_mean_ns": 2797567.5,
+            "raw_stdev_ns": 141630.85011086037,
+            "allocated_managed_bytes": 1590286
+          },
+          {
+            "case": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.Cold_50DependencyModules",
+            "workload_actual_ns_per_op": [
+              45631062.5,
+              47355050.0,
+              45190162.5,
+              45382837.5,
+              45248012.5
+            ],
+            "raw_mean_ns": 45761425.0,
+            "raw_stdev_ns": 906903.627218736,
+            "allocated_managed_bytes": 104481306
+          },
+          {
+            "case": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.UpstreamBodyEdit_50DependencyModules",
+            "workload_actual_ns_per_op": [
+              47399850.0,
+              45152437.5,
+              46588025.0,
+              46444900.0,
+              46346037.5
+            ],
+            "raw_mean_ns": 46386250.0,
+            "raw_stdev_ns": 805519.7488946966,
+            "allocated_managed_bytes": 103950636
+          },
+          {
+            "case": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.UnrelatedLeafBodyEdit_50DependencyModules",
+            "workload_actual_ns_per_op": [
+              48125037.5,
+              48628312.5,
+              47723200.0,
+              46217000.0,
+              43815700.0
+            ],
+            "raw_mean_ns": 46901850.0,
+            "raw_stdev_ns": 1945817.154280079,
+            "allocated_managed_bytes": 103655816
+          }
+        ]
+      },
+      {
+        "arm": "candidate",
+        "folder": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\emission-binding-fusion-overlay\\bdn-runs\\fusion-abba-v1-3-candidate",
+        "timing_validation": {
+          "path": "C:/Dev/trulic/artifacts/perf-goal-20261013/emission-binding-fusion-overlay/bdn-runs/fusion-abba-v1-3-candidate/timing-validation.json",
+          "sha256": "2dab23fd029fc61f79270af8d216ee5a4c83ffef7c19a1338552471aa6c2404c"
+        },
+        "cases": [
+          {
+            "case": "Trulic.Benchmarks.CodeGenBenchmarks.Emit_Shared",
+            "workload_actual_ns_per_op": [
+              2964537.5,
+              2569137.5,
+              2575200.0,
+              2628075.0,
+              2709450.0
+            ],
+            "raw_mean_ns": 2689280.0,
+            "raw_stdev_ns": 163835.31284303454,
+            "allocated_managed_bytes": 1590286
+          },
+          {
+            "case": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.Cold_50DependencyModules",
+            "workload_actual_ns_per_op": [
+              49793900.0,
+              49505912.5,
+              51154812.5,
+              45966712.5,
+              45201837.5
+            ],
+            "raw_mean_ns": 48324635.0,
+            "raw_stdev_ns": 2592090.0638167458,
+            "allocated_managed_bytes": 104403306
+          },
+          {
+            "case": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.UpstreamBodyEdit_50DependencyModules",
+            "workload_actual_ns_per_op": [
+              44678887.5,
+              43716750.0,
+              42385012.5,
+              42826175.0,
+              42503875.0
+            ],
+            "raw_mean_ns": 43222140.0,
+            "raw_stdev_ns": 966983.4116419087,
+            "allocated_managed_bytes": 103950592
+          },
+          {
+            "case": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.UnrelatedLeafBodyEdit_50DependencyModules",
+            "workload_actual_ns_per_op": [
+              45381987.5,
+              44406275.0,
+              44796375.0,
+              45400462.5,
+              46830375.0
+            ],
+            "raw_mean_ns": 45363095.0,
+            "raw_stdev_ns": 920779.5509529548,
+            "allocated_managed_bytes": 103992576
+          }
+        ]
+      },
+      {
+        "arm": "baseline",
+        "folder": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\emission-binding-fusion-overlay\\bdn-runs\\fusion-abba-v1-4-baseline",
+        "timing_validation": {
+          "path": "C:/Dev/trulic/artifacts/perf-goal-20261013/emission-binding-fusion-overlay/bdn-runs/fusion-abba-v1-4-baseline/timing-validation.json",
+          "sha256": "6b27fcd98f686b9bc42882baf4393214bf907012d215ba1f5fa25d66e0794c44"
+        },
+        "cases": [
+          {
+            "case": "Trulic.Benchmarks.CodeGenBenchmarks.Emit_Shared",
+            "workload_actual_ns_per_op": [
+              2644100.0,
+              2330512.5,
+              2543125.0,
+              2514100.0,
+              2423837.5
+            ],
+            "raw_mean_ns": 2491135.0,
+            "raw_stdev_ns": 119328.52085995619,
+            "allocated_managed_bytes": 1710116
+          },
+          {
+            "case": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.Cold_50DependencyModules",
+            "workload_actual_ns_per_op": [
+              46208762.5,
+              45870512.5,
+              45828125.0,
+              47974475.0,
+              46342675.0
+            ],
+            "raw_mean_ns": 46444910.0,
+            "raw_stdev_ns": 882630.0117316287,
+            "allocated_managed_bytes": 104920284
+          },
+          {
+            "case": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.UpstreamBodyEdit_50DependencyModules",
+            "workload_actual_ns_per_op": [
+              47099100.0,
+              45783237.5,
+              44092937.5,
+              45933137.5,
+              45796500.0
+            ],
+            "raw_mean_ns": 45740982.5,
+            "raw_stdev_ns": 1072651.7011229112,
+            "allocated_managed_bytes": 104431520
+          },
+          {
+            "case": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.UnrelatedLeafBodyEdit_50DependencyModules",
+            "workload_actual_ns_per_op": [
+              42320800.0,
+              45777012.5,
+              41874137.5,
+              42936837.5,
+              41166175.0
+            ],
+            "raw_mean_ns": 42814992.5,
+            "raw_stdev_ns": 1777388.6878516823,
+            "allocated_managed_bytes": 104726184
+          }
+        ]
+      }
+    ],
+    "validation": {
+      "actual_children": 16,
+      "raw_actual_samples": 80,
+      "complete_named_source_files": 308,
+      "all_four_complete_source_maps_byte_equal": true,
+      "actual_runtime": ".NET 10.0.13 (10.0.1326.50504)",
+      "sdk": "10.0.400",
+      "os_build": "26300.9711",
+      "all_timing_exits": 0,
+      "all_owned_jobs_drained": true,
+      "no_timeout_or_forced_cleanup": true,
+      "frozen_source_package_parent_image_host_sdk_runtime_inputs_unchanged": true,
+      "actual_generated_child_closures_retained": true,
+      "image_scope": "On-disk executed child closures with managed identities, generated project/source/deps/runtimeconfig and actual runtime headers; not in-process managed loaded-image observation."
+    },
+    "production_patch": {
+      "path": "artifacts/perf-goal-20261013/emission-binding-fusion-overlay/production-fusion.patch",
+      "sha256": "576c0afc1c652f11d0b2f3bb963f6125fe18833e8f4691b47edb8b417407a500"
+    },
+    "integration_patch": {
+      "path": "artifacts/perf-goal-20261013/emission-binding-fusion-overlay/candidate.patch",
+      "sha256": "1770ca3efd330caefad98b6fab54b21b681a359ec5d86007d800eab78aafe846"
+    },
+    "candidate_source_sha256": {
+      "src/Trulic.Compiler/Analysis/Binding/BoundSites.cs": "4381913e6e06b3754d03fb30756f15cbd532508d0a218b0cfce5408e6c064496",
+      "src/Trulic.Compiler/Analysis/Binding/ExpressionTypes.cs": "929bdb9ca3a00ee3141abf1feffca3e53afc0d2aef7b567d389ca28b1804217b",
+      "src/Trulic.Compiler/Analysis/IntrinsicOperations.cs": "67e4770df8fa8a56fc8b09a5402c57767e16f4b73246767721e1524f68f3220e",
+      "src/Trulic.Compiler/CodeGen/CSharpEmitter.cs": "7753b338b2476eb55a56782a99f944cc839bcbfab2812e0f138a6545ddd0dc2d",
+      "src/Trulic.Compiler/Analysis/Binding/EmissionBindingSnapshot.cs": "a58ae708fc0a5f588c768a886ffde9bc1da4610de966ca5cb338bceecb41529f",
+      "src/Trulic.Compiler.Tests/Analysis/EmissionBindingSnapshotTests.cs": "72b68c375749a2dd993e07ff097e7ab9ceb554bcc4de2b756bb1aa492bb9801c"
+    },
+    "excluded_attempts": [
+      {
+        "path": "artifacts/perf-goal-20261013/emission-binding-fusion-overlay/control-runs/fusion-controls-v1-candidate-build-unit",
+        "reason": "The new test fails xUnit2031 before execution; the predicate overload corrects the test syntax."
+      },
+      {
+        "path": "artifacts/perf-goal-20261013/emission-binding-fusion-overlay/control-runs/fusion-controls-v2-green-new-test",
+        "reason": "Seven fixture assertions fail before poison checks. Corrected fixtures use collected intrinsic operations and visited table patterns; no mechanism RED is counted."
+      },
+      {
+        "path": "artifacts/perf-goal-20261013/emission-binding-fusion-overlay/bdn-runs/fusion-prep-v1-baseline-capture",
+        "reason": "A stale seven-file Shared expectation omits parser support. Both exact captures include all eight Shared files after correction."
+      }
+    ],
+    "limitations": [
+      "One-off Windows measurements; no full-suite, mutation, larger-population, or Linux CI gain.",
+      "No other agent managed jobs overlap accepted timing; existing user IDE processes remain untouched.",
+      "All 80 raw measurements remain included. CI does not assert these timings.",
+      "Original baseline, private candidate, failed attempts, patches, frozen inputs and receipts remain preserved; no fusion source is retained on main."
+    ]
   }
 }
