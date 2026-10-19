@@ -8653,8 +8653,14 @@
     },
     "source_sha256": {
       "src/Trulic.Compiler/Analysis/ModuleAnalysis.cs": "9f4a7946352f83b779b35121992aef852789ad33483a9000366c0d5ea975088d",
-      "src/Trulic.Compiler.Tests/Analysis/PrimitiveTypeReuseTests.cs": "031f6b17ad57834046e6c6bae9cb867ea28a666e52eaef12c38e6ddaec2ee0c6",
       "src/Trulic.Benchmarks/PrimitiveTypeReuseBenchmarks.cs": "3e3f82179d9415e0a282ef2cc2ef1d784c80bf7b49cd15f6fb88a277701249ad"
+    },
+    "private_rejected_test_source": {
+      "scope": "Private rejected experiment; no retained CI test.",
+      "source_manifest": "artifacts/perf-goal-20261013/primitive-type-reuse-next/artifacts/primitive-type-reuse-validation/source-v1/source-preservation.json",
+      "source_manifest_field": "test_sha256",
+      "source_manifest_sha256": "5e162539e38d12d9f4bd5ff0a08ef6bd523728d71f861e2828c26e781bb7b903",
+      "source_sha256": "031f6b17ad57834046e6c6bae9cb867ea28a666e52eaef12c38e6ddaec2ee0c6"
     },
     "baseline_owner_sha256": "c66814826e5dd9f0402418985b06cb4f145cf4b814f9dd57b3682591228e2fff",
     "excluded_attempts": [
@@ -10462,8 +10468,14 @@
       "src/Trulic.Compiler/Analysis/Binding/ExpressionTypes.cs": "929bdb9ca3a00ee3141abf1feffca3e53afc0d2aef7b567d389ca28b1804217b",
       "src/Trulic.Compiler/Analysis/IntrinsicOperations.cs": "67e4770df8fa8a56fc8b09a5402c57767e16f4b73246767721e1524f68f3220e",
       "src/Trulic.Compiler/CodeGen/CSharpEmitter.cs": "7753b338b2476eb55a56782a99f944cc839bcbfab2812e0f138a6545ddd0dc2d",
-      "src/Trulic.Compiler/Analysis/Binding/EmissionBindingSnapshot.cs": "a58ae708fc0a5f588c768a886ffde9bc1da4610de966ca5cb338bceecb41529f",
-      "src/Trulic.Compiler.Tests/Analysis/EmissionBindingSnapshotTests.cs": "72b68c375749a2dd993e07ff097e7ab9ceb554bcc4de2b756bb1aa492bb9801c"
+      "src/Trulic.Compiler/Analysis/Binding/EmissionBindingSnapshot.cs": "a58ae708fc0a5f588c768a886ffde9bc1da4610de966ca5cb338bceecb41529f"
+    },
+    "private_rejected_test_source": {
+      "scope": "Private rejected experiment; no retained CI test.",
+      "source_manifest": "artifacts/perf-goal-20261013/emission-binding-fusion-overlay/materialized.json",
+      "source_manifest_field": "source_sha256.candidate",
+      "source_manifest_sha256": "d0089ed997d6fa5a9c70325473ae68bfc2c3c4b38952f62649b8c11c7ef28c31",
+      "source_sha256": "72b68c375749a2dd993e07ff097e7ab9ceb554bcc4de2b756bb1aa492bb9801c"
     },
     "excluded_attempts": [
       {

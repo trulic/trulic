@@ -2,7 +2,7 @@
 
 Date: 2026-10-13. Base: `34b41a82b4f6e3012274482aae6d2886a9302a6a`. Branch: `spike/test-mutation-performance`.
 
-The final local Stryker candidate reduces mean command time from 596.69 to 235.54 seconds (2.53x) across two opposite-order pairs. It selects 40 mutants and uses all 10,745 independently discovered compiler-unit test IDs. Complete mutant outcomes and coverage match. The earlier 63-test prototype below measures a narrower scope.
+The final combined comparison reduces mean focused Stryker command time from 554.89 to 206.53 seconds, with paired speedups of 2.78x and 2.59x. Each arm uses its own full compiler-unit suite: 10,743 historical IDs and 10,804 final IDs. All 40 mutant outcomes and 522 coverage edges match. The earlier measurements below use different source populations.
 
 This establishes an improvement for focused mutation runs. It does not establish an order-of-magnitude improvement for the complete compiler sweep. The Stryker changes remain in isolated local branches. The Trulic branch retains the source-index cache and alias partitions described below.
 
@@ -47,6 +47,24 @@ Mean wall time falls 60.53%, sampled CPU 42.06%, peak process RSS 48.04%, and sa
 The [local validation summary](../../artifacts/perf-goal-20261013/root-validation/full-unit-final-summary.json) links the raw measurements and comparisons. This is a combined-change result on one target file. Process sampling can miss short-lived children. A preceding wrapper failure lost its measurements and is excluded. The JSON records these one-off measurements; CI does not assert their timings.
 
 A second bounded correctness check selects 26 parser mutations, including two existing suppression directives, against the same independent 10,745-test inventory. The first baseline reports three timeouts where the candidate reports survivors. Increasing only the unchanged baseline's additional timeout to 180 seconds removes all three differences. The selected identities, outcomes, static flags, coverage, full source/test metadata, and directive reasons then match exactly. The [local parser summary](../../artifacts/perf-goal-20261013/root-validation/parser-selection-generous-summary.json) preserves the discrepancy and follow-up. Debug logs confirm all-test selection and successful session completion, but do not expose every completed test ID. These shared-window runs establish no timing result or whole-project guarantee.
+
+## Final combined focused comparison
+
+The October 19 comparison pins historical Trulic `34b41a82b4f6e3012274482aae6d2886a9302a6a` and final candidate `b57a0ece12aa60658dccf5fd077e370e6d4910c5`, each with its own clean compiler and test images. The candidate also uses the frozen Stryker fork `0ab06d11756464236f82346a993ecd3c4c19fd90`. Debug, four workers, `perTest`, and the same `HostInstantFormats.cs` target remain fixed. This measures the combined changes against the historical source, rather than attributing the result to one optimization.
+
+| Command seconds | Historical baseline | Final candidate |
+| --- | ---: | ---: |
+| Baseline-first pair | 582.586 | 209.484 |
+| Candidate-first pair | 527.191 | 203.586 |
+| Mean | 554.888 | 206.535 |
+
+Mean wall time falls **62.78%**, with paired speedups of **2.78x and 2.59x**. Mean job CPU falls 49.49%. Both repeated arms and both reviewed cross-arm comparisons pass. Every report preserves the exact 40 mutant identities, 29 killed/eight compile-error/two ignored/one survived outcomes, 31 static mutants, and 522 coverage edges.
+
+Independent discovery and complete passing censuses reconcile 10,743 IDs/10,880 runtime rows on the baseline and 10,804 IDs/10,941 rows on the candidate. The 61 additions cover 39 methods; no IDs disappear. Six deferred theories retain their 137 extra runtime rows. Each arm rejects eight malformed TRX controls. The reviewed raw metadata keeps all checkout paths and 106 source-location shifts explicit; all common IDs, names, and other metadata match. Full tracked-source pins cover 235 compiler files. Stryker reports 194 paths: 193 exact ignored-source placeholders and the full target source.
+
+The [comparison index](../../artifacts/perf-goal-20261013/final-focused-stryker-validation/runs/final-focused-v2/final-focused-comparison-v2-comparison-index.json) and [measured manifest](../../artifacts/perf-goal-20261013/final-focused-stryker-validation/runs/final-focused-v2/final-focused-abba-v3-measured.json) link the raw reports and owned-process receipts. All four processes exit zero and drain without cleanup or timeout. Parallel fail-fast changes valid killing lists; outcomes and coverage remain exact.
+
+Pauses between arms correct controller-only path, backup-population, and report-placeholder checks. The first two completed measurements remain retained after exact revalidation; they are not rerun or discarded. Earlier preparation and deferred-definition failures remain preserved separately. Every observed target runtime matches frozen .NET 10.0.13 on Windows 26300.9711, but sampling misses short-lived descendants; the receipts expose those gaps. Two pairs on one target establish an observed combined improvement, not a complete mutation-sweep or CI speedup. CI does not assert these timings.
 
 ## Source indexing
 

@@ -1497,5 +1497,327 @@
     "url": "https://github.com/trulic/trulic/tree/spike/custom-e2e-executor",
     "scope": "Specialized generated-grid executor; repository tests retain current xUnit.",
     "included_in_performance_spike": false
+  },
+  "final_combined_focused_own_payload_comparison": {
+    "status": "Passed_AfterExactPopulationAndLocationDifferenceReview",
+    "date": "2026-10-19",
+    "baseline_sha": "34b41a82b4f6e3012274482aae6d2886a9302a6a",
+    "candidate_sha": "b57a0ece12aa60658dccf5fd077e370e6d4910c5",
+    "stryker_candidate_source": "0ab06d11756464236f82346a993ecd3c4c19fd90",
+    "configuration": {
+      "target": "Analysis/HostInstantFormats.cs",
+      "build": "Debug",
+      "workers": 4,
+      "coverage": "perTest",
+      "sdk": "10.0.400",
+      "observed_runtime": "10.0.13",
+      "os_build": "26300.9711",
+      "order": [
+        "baseline",
+        "candidate",
+        "candidate",
+        "baseline"
+      ],
+      "owned_process_limit_seconds": 1770,
+      "outer_limit_seconds": 1800
+    },
+    "scope": "Combined historical baseline and final candidate, each with its own clean compiler/test payload and full own compiler-unit suite; not an isolated attribution or a complete mutation sweep.",
+    "population": {
+      "baseline_discovery_ids": 10743,
+      "baseline_runtime_rows": 10880,
+      "candidate_discovery_ids": 10804,
+      "candidate_runtime_rows": 10941,
+      "added_ids": 61,
+      "removed_ids": 0,
+      "new_methods": 39,
+      "unchanged_deferred_extra_rows": 137,
+      "deferred_theories": 6,
+      "malformed_trx_controls_rejected_per_arm": 8,
+      "tracked_compiler_cs_per_arm": 235,
+      "reported_sources_per_arm": 194,
+      "reported_ignored_placeholders_per_arm": 193,
+      "actual_target_source_per_arm": 1,
+      "source_population_differences": 0
+    },
+    "correctness": {
+      "mutants": 40,
+      "outcomes": {
+        "Killed": 29,
+        "CompileError": 8,
+        "Ignored": 2,
+        "Survived": 1
+      },
+      "static_mutants": 31,
+      "coverage_edges": 522,
+      "outcome_static_and_coverage_differences": 0,
+      "mutant_identity_differences": 0,
+      "repeat_baseline_comparison": "Passed",
+      "repeat_candidate_comparison": "Passed"
+    },
+    "review": {
+      "exact_difference": {
+        "path": "artifacts/perf-goal-20261013/final-focused-stryker-validation/runs/final-focused-v2/final-focused-comparison-v1-comparison-ab-differences.json",
+        "sha256": "3df52fee9b746b4e4d3752723ac24ddcb2dfafc1b854fa6c96c56eb29a0009da"
+      },
+      "approval": "Root independently approved the exact difference SHA before the successful comparison.",
+      "shared_raw_metadata_records": 10743,
+      "own_checkout_path_only": 10637,
+      "own_checkout_path_and_source_location": 106,
+      "location_shifts_by_file": {
+        "TrulicListTests.cs": 38,
+        "RuntimeAbiTests.cs": 31,
+        "MemberSurfaceAnalyzerTests.cs": 31,
+        "OrderingSeamConvergenceTests.cs": 6
+      },
+      "common_ids_fqns_and_other_metadata_unchanged": true,
+      "added_classes": {
+        "BoundSitesEmptyMetadataSnapshotTests": 6,
+        "BoundSitesEmptySnapshotTests": 5,
+        "BoundSitesSelectionTests": 4,
+        "IntentInferenceWorkTests": 6,
+        "LazyAnalysisBuildTests": 8,
+        "MemberSurfaceAnalyzerTests": 8,
+        "SemanticAnalysisOwnershipTests": 13,
+        "OrderingSeamConvergenceTests": 1,
+        "RuntimeAbiTests": 1,
+        "TrulicListTests": 9
+      },
+      "killing_list_differences": {
+        "ab": 25,
+        "ba": 24,
+        "repeat_baseline": 25,
+        "repeat_candidate": 24
+      },
+      "killing_list_rule": "Parallel fail-fast may change valid killing lists; every killing ID belongs to its own full population. Outcomes and coveredBy edges remain exact."
+    },
+    "metrics": {
+      "wall_seconds": {
+        "baseline": [
+          582.5858600999927,
+          527.1905788999866
+        ],
+        "candidate": [
+          209.48374300001888,
+          203.58594670001185
+        ],
+        "baseline_mean": 554.8882194999896,
+        "candidate_mean": 206.53484485001536,
+        "paired_speedups": [
+          2.781055234915963,
+          2.5895234295165417
+        ],
+        "candidate_change_percent": -62.779017900916315
+      },
+      "cpu_seconds": {
+        "baseline": [
+          1389.03125,
+          1152.921875
+        ],
+        "candidate": [
+          639.15625,
+          644.765625
+        ],
+        "baseline_mean": 1270.9765625,
+        "candidate_mean": 641.9609375,
+        "paired_speedups": [
+          2.1732264215518504,
+          1.788125530110263
+        ],
+        "candidate_change_percent": -49.490733626333096
+      },
+      "peak_process_rss_bytes": {
+        "baseline": [
+          2236624896,
+          2104741888
+        ],
+        "candidate": [
+          1048436736,
+          1054625792
+        ],
+        "baseline_mean": 2170683392,
+        "candidate_mean": 1051531264,
+        "paired_speedups": [
+          2.1332950469984295,
+          1.9957238899008456
+        ],
+        "candidate_change_percent": -51.55759389529617
+      },
+      "sampled_peak_tree_rss_bytes": {
+        "baseline": [
+          3481067520,
+          3458113536
+        ],
+        "candidate": [
+          2603778048,
+          2586439680
+        ],
+        "baseline_mean": 3469590528,
+        "candidate_mean": 2595108864,
+        "paired_speedups": [
+          1.3369294370823424,
+          1.337016889564577
+        ],
+        "candidate_change_percent": -25.204174871438887
+      }
+    },
+    "runs": [
+      {
+        "ordinal": 1,
+        "arm": "baseline",
+        "receipt": {
+          "path": "artifacts/perf-goal-20261013/final-focused-stryker-validation/runs/final-focused-abba-v1-1-baseline/full-focused/final-own-e2e-full-focused-final-focused-abba-v1-1-baseline-measurement.json",
+          "sha256": "583dac20596fc9f516ee0ac7b3a67047ff76b8f056d1b8963403373847a3a14b"
+        },
+        "report": {
+          "path": "artifacts/perf-goal-20261013/final-focused-stryker-validation/runs/final-focused-v2/tree-baseline/artifacts/focused-mutation-runs/final-focused-abba-v1-1-baseline/reports/mutation-report.json",
+          "sha256": "5607b7c858d90490bd5e95ae43ff35653cd0d94a40e8f4c801b1bc57955b5736"
+        },
+        "own_validation": {
+          "path": "artifacts/perf-goal-20261013/final-focused-stryker-validation/runs/final-focused-v2/tree-baseline/artifacts/focused-mutation-runs/final-focused-abba-v1-1-baseline/own-report-validation.json",
+          "sha256": "a022ad5b54d782dd9ed435c2ea877ab7b9c758ea603e54fcc66133e171eed4f0"
+        },
+        "frozen_input_files": 15131,
+        "wall_seconds": 582.5858600999927,
+        "cpu_seconds": 1389.03125,
+        "peak_process_rss_bytes": 2236624896,
+        "sampled_peak_tree_rss_bytes": 3481067520,
+        "exit_code": 0,
+        "hard_timeout": false,
+        "owned_processes_before_cleanup": 0,
+        "owned_processes_after_cleanup": 0,
+        "runtime_observed_processes": 125,
+        "runtime_observed_testhosts": 58,
+        "observed_managed_without_runtime": 1,
+        "unknown_path_without_runtime": 2,
+        "unsampled_job_process_count": 43
+      },
+      {
+        "ordinal": 2,
+        "arm": "candidate",
+        "receipt": {
+          "path": "artifacts/perf-goal-20261013/final-focused-stryker-validation/runs/final-focused-abba-v2-2-candidate/full-focused/final-own-e2e-full-focused-final-focused-abba-v2-2-candidate-measurement.json",
+          "sha256": "7da33e2cdfc7ef1cd4e1282ebbecac80cb0c8fdee21d3e6fc5ea9fbdca73e809"
+        },
+        "report": {
+          "path": "artifacts/perf-goal-20261013/final-focused-stryker-validation/runs/final-focused-v2/tree-candidate/artifacts/focused-mutation-runs/final-focused-abba-v2-2-candidate/reports/mutation-report.json",
+          "sha256": "c1394b33c8c8af917d8fa2d6118d32e8e706d4743593f1879fe862893721533d"
+        },
+        "own_validation": {
+          "path": "artifacts/perf-goal-20261013/final-focused-stryker-validation/runs/final-focused-v2/tree-candidate/artifacts/focused-mutation-runs/final-focused-abba-v2-2-candidate/own-report-validation.json",
+          "sha256": "bbf7482038523711ca9524b1b799affe303ed4a7a2ce1a428a89debe46db6e53"
+        },
+        "frozen_input_files": 15166,
+        "wall_seconds": 209.48374300001888,
+        "cpu_seconds": 639.15625,
+        "peak_process_rss_bytes": 1048436736,
+        "sampled_peak_tree_rss_bytes": 2603778048,
+        "exit_code": 0,
+        "hard_timeout": false,
+        "owned_processes_before_cleanup": 0,
+        "owned_processes_after_cleanup": 0,
+        "runtime_observed_processes": 121,
+        "runtime_observed_testhosts": 56,
+        "observed_managed_without_runtime": 0,
+        "unknown_path_without_runtime": 0,
+        "unsampled_job_process_count": 52
+      },
+      {
+        "ordinal": 3,
+        "arm": "candidate",
+        "receipt": {
+          "path": "artifacts/perf-goal-20261013/final-focused-stryker-validation/runs/final-focused-abba-v3-3-candidate/full-focused/final-own-e2e-full-focused-final-focused-abba-v3-3-candidate-measurement.json",
+          "sha256": "045b6cff77d026ef00a9dd8cdb52bc908d91385af16d9c32f07186d9af85ffdf"
+        },
+        "report": {
+          "path": "artifacts/perf-goal-20261013/final-focused-stryker-validation/runs/final-focused-v2/tree-candidate/artifacts/focused-mutation-runs/final-focused-abba-v3-3-candidate/reports/mutation-report.json",
+          "sha256": "72f9953cdc2a227830ffff9c06792851c6e06d64317f4af64d3e61cfd8aa59d4"
+        },
+        "own_validation": {
+          "path": "artifacts/perf-goal-20261013/final-focused-stryker-validation/runs/final-focused-v2/tree-candidate/artifacts/focused-mutation-runs/final-focused-abba-v3-3-candidate/own-report-validation.json",
+          "sha256": "96af372c1fb241fda2f4aa7988c5fae9aec9df59c3f4a7e349baecd07aa7fc91"
+        },
+        "frozen_input_files": 15167,
+        "wall_seconds": 203.58594670001185,
+        "cpu_seconds": 644.765625,
+        "peak_process_rss_bytes": 1054625792,
+        "sampled_peak_tree_rss_bytes": 2586439680,
+        "exit_code": 0,
+        "hard_timeout": false,
+        "owned_processes_before_cleanup": 0,
+        "owned_processes_after_cleanup": 0,
+        "runtime_observed_processes": 115,
+        "runtime_observed_testhosts": 54,
+        "observed_managed_without_runtime": 0,
+        "unknown_path_without_runtime": 0,
+        "unsampled_job_process_count": 60
+      },
+      {
+        "ordinal": 4,
+        "arm": "baseline",
+        "receipt": {
+          "path": "artifacts/perf-goal-20261013/final-focused-stryker-validation/runs/final-focused-abba-v3-4-baseline/full-focused/final-own-e2e-full-focused-final-focused-abba-v3-4-baseline-measurement.json",
+          "sha256": "31ae5b8a6384a4eda1d0c97dd69cf0e0a1761a372c309821713ce0b71469caac"
+        },
+        "report": {
+          "path": "artifacts/perf-goal-20261013/final-focused-stryker-validation/runs/final-focused-v2/tree-baseline/artifacts/focused-mutation-runs/final-focused-abba-v3-4-baseline/reports/mutation-report.json",
+          "sha256": "29e9c4e012cd122f113c7b2ecc04e1c6f8853b90ef9a94ffa6bcc42841d8170e"
+        },
+        "own_validation": {
+          "path": "artifacts/perf-goal-20261013/final-focused-stryker-validation/runs/final-focused-v2/tree-baseline/artifacts/focused-mutation-runs/final-focused-abba-v3-4-baseline/own-report-validation.json",
+          "sha256": "59aa35edd49100c08ec721ea7f211d0ba5dac461bf7f1da85ab67391104b3ab6"
+        },
+        "frozen_input_files": 15132,
+        "wall_seconds": 527.1905788999866,
+        "cpu_seconds": 1152.921875,
+        "peak_process_rss_bytes": 2104741888,
+        "sampled_peak_tree_rss_bytes": 3458113536,
+        "exit_code": 0,
+        "hard_timeout": false,
+        "owned_processes_before_cleanup": 0,
+        "owned_processes_after_cleanup": 0,
+        "runtime_observed_processes": 103,
+        "runtime_observed_testhosts": 51,
+        "observed_managed_without_runtime": 1,
+        "unknown_path_without_runtime": 0,
+        "unsampled_job_process_count": 51
+      }
+    ],
+    "artifacts": {
+      "prepared": {
+        "path": "artifacts/perf-goal-20261013/final-focused-stryker-validation/runs/final-focused-v2/prepared.json",
+        "sha256": "a921fd68d1cf2cc0c0c97006a83b539befbc9248e68ac28264b22584af2b2397"
+      },
+      "measured": {
+        "path": "artifacts/perf-goal-20261013/final-focused-stryker-validation/runs/final-focused-v2/final-focused-abba-v3-measured.json",
+        "sha256": "163232e8b6ad8ed2f3fad2df09052de228a225a0024ecdefdd0277c503b12563"
+      },
+      "comparison": {
+        "path": "artifacts/perf-goal-20261013/final-focused-stryker-validation/runs/final-focused-v2/final-focused-comparison-v2-comparison-index.json",
+        "sha256": "af8242d63a1b5990589c4e400cbf6be5fc99ca59d1c35ed891c1961dbc8aef6b"
+      },
+      "controller_freeze": {
+        "path": "artifacts/perf-goal-20261013/final-focused-stryker-validation/controller-freeze.json",
+        "sha256": "9608480db05153abbc7cf93569532f9621755fad5d2de7a57e7db1e9278cb939"
+      },
+      "retained_first_two": {
+        "path": "artifacts/perf-goal-20261013/final-focused-stryker-validation/runs/final-focused-v2/retained-two-arms-v1.json",
+        "sha256": "96b00fc3e50f760a8cf8953bd00de2d35504b905d825427040782fbce89c83dc"
+      }
+    },
+    "preserved_controller_corrections": [
+      "CLI manifest separator and Git safe.directory corrections before successful preparation.",
+      "Deferred MemberData definition names reconciled against live discovery, with all row/ID/execution links and eight malformed TRX controls retained.",
+      "Exact reference-derived ignored-source placeholders and the single byte-identical Trulic.Compiler.dll.stryker-unchanged backup closed set.",
+      "Postvalidation str/Path comparison corrected; first two successful measurements revalidated and retained, then only the remaining arms executed."
+    ],
+    "limitations": [
+      "Four measured commands include pauses between arms for controller-only corrections; this is not an uninterrupted ABBA session.",
+      "Each arm uses its own historical/current full suite; the candidate adds 61 IDs/rows and retains all common IDs.",
+      "All observed target runtimes match the pinned .NET 10.0.13 coreclr bytes; sampling does not verify every short-lived descendant. Raw receipts preserve missing observations.",
+      "The first and fourth arms each have one observed managed process without a runtime sample; the first also has two exiting processes without a readable path.",
+      "IDE and operating-system work remain outside the exclusive agent timing lease.",
+      "Two pairs on one focused target establish an observed combined improvement, not per-change attribution, a full compiler mutation sweep, or CI timings."
+    ],
+    "ci_assertion": false
   }
 }
