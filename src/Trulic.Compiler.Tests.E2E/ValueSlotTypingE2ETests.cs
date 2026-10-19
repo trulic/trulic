@@ -2158,7 +2158,8 @@ public partial class ValueSlotTypingE2ETests
             }
             shape C : T {
               Total: Integer
-              example Ex { Total: 7 }
+              Tag: String
+              example Ex { Total: 7, Tag: "c" }
             }
             pure Stored(xs: List<C>): Integer
               verify "a stored list" { ([C.Ex]) == 7 }
@@ -2185,6 +2186,21 @@ public partial class ValueSlotTypingE2ETests
               verify "a stored seed" { ([1], [C.Ex]) == [C.Ex] }
             {
               return xs.fold(cs, acc => x => acc);
+            }
+            pure Filtered(xs: List<Integer>, cs: List<C>): List<T>
+              verify "a step over the seed's element" { ([1], [C.Ex]) == [C.Ex] }
+            {
+              return xs.fold(cs, acc => x => acc.filter(c => c.Tag != ""));
+            }
+            pure SeededInSome(xs: List<Integer>, cs: List<C>): Option<List<T>>
+              verify "a stored seed in a Some" { ([1], [C.Ex]) == Some([C.Ex]) }
+            {
+              return Some(xs.fold(cs, acc => x => acc));
+            }
+            pure NestedSeed(xs: List<Integer>, cs: List<C>): List<T>
+              verify "a fold seeded by a fold" { ([1], [C.Ex]) == [C.Ex] }
+            {
+              return xs.fold(xs.fold(cs, a => y => a), acc => x => acc);
             }
             pure Payload(o: Option<C>): Option<T>
               verify "none" { (None) == None }
@@ -2259,6 +2275,11 @@ public partial class ValueSlotTypingE2ETests
               verify "v" { (1, 2) == true }
             {
               return b + 1 == c;
+            }
+            pure Hex(): Byte
+              verify "a hex sum" { () == 17 }
+            {
+              return 0x10 + 0x01;
             }
             pure Same(k: Byte): Byte
               verify "v" { (1) == 1 }

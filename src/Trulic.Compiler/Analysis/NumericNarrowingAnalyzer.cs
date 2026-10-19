@@ -2492,7 +2492,7 @@ public static class NumericNarrowingAnalyzer
         {
             switch (Unwrap(operand))
             {
-                case LiteralExpr { Kind: LiteralKind.Integer }:
+                case LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.HexByte }:
                     return Literal;
                 case LiteralExpr { Kind: LiteralKind.Decimal }:
                     return "Decimal";
