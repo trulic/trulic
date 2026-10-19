@@ -1819,5 +1819,149 @@
       "Two pairs on one focused target establish an observed combined improvement, not per-change attribution, a full compiler mutation sweep, or CI timings."
     ],
     "ci_assertion": false
+  },
+  "final_combined_e2e_own_payload_comparison": {
+    "status": "Passed",
+    "date": "2026-10-19",
+    "baseline_sha": "34b41a82b4f6e3012274482aae6d2886a9302a6a",
+    "candidate_sha": "20b35e26b3bb46bfa3e10da374bb84e18e388bdc",
+    "configuration": "Release; VSTest; two xUnit workers; no coverage collector",
+    "scope": "Complete historical and final own source checkouts, test suites and transitive production payloads; no shared-image DLL replacement.",
+    "timed_scope": "Fresh VSTest command wall and complete private-job CPU; build, catalogue, input hashing and TRX validation are excluded.",
+    "order": [
+      "baseline-first-retained",
+      "candidate-first",
+      "candidate-second",
+      "baseline-second"
+    ],
+    "runtime": ".NET 10.0.13",
+    "sdk": "10.0.400",
+    "os_build": "26300.9711",
+    "timeouts_seconds": {
+      "test_session": 1740,
+      "owned_job": 1770,
+      "outer": 1800
+    },
+    "population": {
+      "baseline_discovered_ids": 70802,
+      "baseline_runtime_rows": 70808,
+      "candidate_discovered_ids": 70906,
+      "candidate_runtime_rows": 70912,
+      "common_logical_typed_rows": 70807,
+      "baseline_only_rows": 1,
+      "candidate_only_rows": 105,
+      "net_added_rows": 104,
+      "registry_argument_change": {
+        "method": "IndexRegistryConvergenceTests.TheIndexAcquisitionCount_MatchesTheRegistry",
+        "removed_typed_arguments": [
+          "InferEmits",
+          6
+        ],
+        "added_typed_arguments": [
+          "InferEmits",
+          7
+        ],
+        "normalized": false
+      }
+    },
+    "correctness": {
+      "passed_rows": 283440,
+      "exact_own_arm_population_and_trx_checks": true,
+      "frozen_input_and_population_guards": true,
+      "all_root_exit_codes_zero_and_jobs_drained_without_cleanup_or_timeout": true,
+      "malformed_trx_controls_rejected": 7
+    },
+    "metrics": {
+      "mean_baseline_wall_seconds": 691.9147880999953,
+      "mean_baseline_cpu_seconds": 1066.2578125,
+      "mean_candidate_wall_seconds": 630.0781337500375,
+      "mean_candidate_cpu_seconds": 1056.1484375,
+      "wall_speedup": 1.0981412479463848,
+      "mean_wall_reduction_percent": 8.937033203143685,
+      "mean_job_cpu_reduction_percent": 0.9481173203596094,
+      "paired_wall_reduction_percent": [
+        11.152261504329775,
+        6.594255932436111
+      ],
+      "paired_wall_speedups": [
+        1.1255210508804707,
+        1.0705979701598034
+      ],
+      "paired_job_cpu_reduction_percent": [
+        -1.8566822977725606,
+        3.7528758371067283
+      ]
+    },
+    "runs": [
+      {
+        "sample": "baseline-first",
+        "wall_seconds": 711.276988699974,
+        "job_cpu_seconds": 1066.25,
+        "passed_rows": 70808,
+        "receipt": "artifacts/perf-goal-20261013/final-e2e-own-payload-validation/runs/final-all-keepers-v3-baseline-first/full-baseline/final-own-e2e-full-baseline-final-all-keepers-v3-baseline-first-measurement.json",
+        "receipt_sha256": "988d9c3f39d80486526b002aa630acd271a0c8dac9f0332c0d661a390b78ea38"
+      },
+      {
+        "sample": "candidate-first",
+        "wall_seconds": 631.9535189000308,
+        "job_cpu_seconds": 1086.046875,
+        "passed_rows": 70912,
+        "receipt": "artifacts/perf-goal-20261013/final-e2e-own-payload-validation/runs/final-all-keepers-fixed-v1-candidate-first/full-candidate/final-own-e2e-full-candidate-final-all-keepers-fixed-v1-candidate-first-measurement.json",
+        "receipt_sha256": "60bf83c7c094dea8dbdf53dbb2e20f72d8709ece71856cb71140f933c81bc659"
+      },
+      {
+        "sample": "candidate-second",
+        "wall_seconds": 628.2027486000443,
+        "job_cpu_seconds": 1026.25,
+        "passed_rows": 70912,
+        "receipt": "artifacts/perf-goal-20261013/final-e2e-own-payload-validation/runs/final-all-keepers-fixed-v1-candidate-second/full-candidate/final-own-e2e-full-candidate-final-all-keepers-fixed-v1-candidate-second-measurement.json",
+        "receipt_sha256": "29f965e09d3a11338e503a1e5b9cf5a9afd39360f47091b978a5b971ce16d0b0"
+      },
+      {
+        "sample": "baseline-second",
+        "wall_seconds": 672.5525875000167,
+        "job_cpu_seconds": 1066.265625,
+        "passed_rows": 70808,
+        "receipt": "artifacts/perf-goal-20261013/final-e2e-own-payload-validation/runs/final-all-keepers-fixed-v1-baseline-second/full-baseline/final-own-e2e-full-baseline-final-all-keepers-fixed-v1-baseline-second-measurement.json",
+        "receipt_sha256": "af2ce1f0d6cdf2057346c776e627140631d70b434aa080b661c7429b5a029e6e"
+      }
+    ],
+    "artifacts": {
+      "summary": {
+        "path": "artifacts/perf-goal-20261013/final-e2e-own-payload-validation/runs/final-all-keepers-fixed-v1-summary.json",
+        "sha256": "beff02501dc0c002d60f9bed13ef3d52f03069d228d7135095077833d671640c"
+      },
+      "typed_delta_review": {
+        "path": "artifacts/perf-goal-20261013/final-e2e-own-payload-validation/runs/final-all-keepers-fixed-v1-review.json",
+        "sha256": "0a894e40b10e787fdd78948f2a12c43dce141f43401bd07c8e48b7ae2f59c5fe"
+      },
+      "independent_validation": {
+        "path": "artifacts/perf-goal-20261013/root-validation/final-e2e-independent-validation.json",
+        "sha256": "13b1ab6c4f51e24bf865dd7eeaaf8164a7c7b9994c941d869e1d0ac0f62b66ed"
+      }
+    },
+    "excluded_candidate": {
+      "sha": "b57a0ece12aa60658dccf5fd077e370e6d4910c5",
+      "executed_rows": 70912,
+      "passed_rows": 70909,
+      "failed_rows": 3,
+      "performance_accepted": false,
+      "diagnosis": {
+        "path": "artifacts/perf-goal-20261013/final-e2e-own-payload-validation/runs/final-all-keepers-v3-candidate-first/full-candidate/failure-diagnosis.json",
+        "sha256": "3d8f869f92377ead0544cf0142e33680aff8963bc06406c15263bcae9371c605"
+      },
+      "focused_repairs_validation": {
+        "path": "artifacts/perf-goal-20261013/root-validation/e2e-final-fixes-v1/validation.json",
+        "sha256": "7f9c0a8465c435f113b76d35406223b0c67dda92f95f5595052a0679d8221e39"
+      }
+    },
+    "retained_baseline": "Original 711.277-second baseline receipt/spec/log, archived controller, own source/image, full 70,808-row TRX and all seven negative controls revalidated before C,C,B continuation.",
+    "limitations": [
+      "First baseline is retained across the failed candidate, docs/test-only corrections and preparation; this is not an uninterrupted ABBA session. The corrected pin changes no production code relative to the failed candidate.",
+      "Own suites differ by 104 net rows and source-reviewed common assertion/audit changes; these are complete historical/current suite timings, not identical-workload causal isolation.",
+      "Both baseline-first and candidate-first pairs improve wall time, but baseline samples vary and two pairs on one Windows machine do not establish a stable speedup factor.",
+      "Local exclusive-agent timing leaves IDE/OS background activity active; no coverage collection, Linux CI prediction, per-change attribution or complete compiler mutation sweep is inferred. Runtime identity uses metadata/adapter banners and frozen toolchain bytes, not every short-lived descendant."
+    ],
+    "ci_assertion": false
   }
 }

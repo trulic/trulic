@@ -4,6 +4,8 @@ Date: 2026-10-13. Base: `34b41a82b4f6e3012274482aae6d2886a9302a6a`. Branch: `spi
 
 The final combined comparison reduces mean focused Stryker command time from 554.89 to 206.53 seconds, with paired speedups of 2.78x and 2.59x. Each arm uses its own full compiler-unit suite: 10,743 historical IDs and 10,804 final IDs. All 40 mutant outcomes and 522 coverage edges match. The earlier measurements below use different source populations.
 
+The final complete E2E comparison reduces mean command time from 691.915 to 630.078 seconds (8.94%, 1.098x). Each arm passes its own complete suite; the candidate has 104 net additional rows, and the first baseline is retained across a correction gap.
+
 This establishes an improvement for focused mutation runs. It does not establish an order-of-magnitude improvement for the complete compiler sweep. The Stryker changes remain in isolated local branches. The Trulic branch retains the source-index cache and alias partitions described below.
 
 ## Method
@@ -129,7 +131,24 @@ An untimed full-row census finds 4,248 whole source/reference/options fingerprin
 
 Use `FullyQualifiedName~AnAliasIntrinsic_RunsLikeItsBase` for the partitioned alias rows. The JSON preserves the former class-qualified selector for the historical alias samples.
 
-## Full E2E comparison
+## Final complete E2E comparison
+
+The October 19 comparison pins historical `34b41a82b4f6e3012274482aae6d2886a9302a6a` and final candidate `20b35e26b3bb46bfa3e10da374bb84e18e388bdc`. Each fresh VSTest process uses its own complete Release source checkout and production payload, two xUnit workers, .NET 10.0.13, and Windows 26300.9711.
+
+| Seconds | Historical baseline | Final candidate |
+| --- | ---: | ---: |
+| Baseline-first pair, command wall | 711.277 | 631.954 |
+| Candidate-first pair, command wall | 672.553 | 628.203 |
+| Mean command wall | 691.915 | 630.078 |
+| Mean job CPU | 1,066.258 | 1,056.148 |
+
+Mean wall time falls **8.94%** (1.098x); the paired reductions are 11.15% and 6.59%. All 283,440 executed rows pass: 70,808 per baseline and 70,912 per candidate. The complete typed ledger has 70,807 common rows, one baseline-only row, and 105 candidate-only rows. The registry argument `InferEmits, 6` is removed and `InferEmits, 7` is added explicitly. Every complete ID/label population and TRX outcome/counter/link check passes; all seven malformed controls are rejected.
+
+The first baseline remains valid across an excluded candidate with three audit failures. Two false artifact citations and the acquisition-site count are corrected without a production-code change. Its full source/image closure, result population, and seven negative controls are revalidated before the remaining candidate/candidate/baseline commands. This is not an uninterrupted ABBA session.
+
+All accepted processes exit zero and drain without cleanup or timeout. Each retains the 29-minute test, 29m30s job, and 30-minute outer limits. The [accepted summary](../../artifacts/perf-goal-20261013/final-e2e-own-payload-validation/runs/final-all-keepers-fixed-v1-summary.json) links every receipt and TRX; the [independent validation](../../artifacts/perf-goal-20261013/root-validation/final-e2e-independent-validation.json) checks the four complete results. Different own suites, the retained-baseline gap, and two pairs on one Windows machine limit attribution. These local runs use no coverage collector and do not predict Linux CI; CI does not assert their timings.
+
+## Earlier full E2E harness comparison
 
 Four complete runs use baseline/candidate/candidate/baseline order, two xUnit workers, .NET 10.0.13, and Windows 26300.9711. Every run exits zero and passes all 70,882 cases from 70,876 independently discovered identities across 200 classes. Exact identities, serialized labels, multiplicities, and TRX counters match. All 3,559 frozen inputs and the supplemental file populations remain unchanged.
 
