@@ -1,5 +1,6 @@
 using System.Diagnostics;
-using System.Xml.Linq;
+using System.Security.Cryptography;
+using System.Text.Json;
 using Trulic.Runtime;
 
 namespace Trulic.Compiler.Tests.Runtime;
@@ -9,93 +10,81 @@ public sealed class CollationTests
     [Fact]
     public async Task For_FailsLoudlyInEveryInvariantGlobalizationMode()
     {
-        var mode = Environment.GetEnvironmentVariable("TRULIC_COLLATION_INVARIANT_CHILD");
-        if (mode is not null)
+        var runtime = typeof(Collation).Assembly;
+        var runtimeSha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(runtime.Location)));
+        var completed = 0;
+        foreach (var mode in new[] { "environment-one", "environment-true", "runtime-switch" })
         {
-            if (mode == "runtime-switch")
-                AppContext.SetSwitch("System.Globalization.Invariant", true);
-            var error = Assert.Throws<PlatformNotSupportedException>(() => Collation.For("sv-SE"));
-            Assert.Equal("Collation is unavailable in invariant globalization mode.", error.Message);
-            return;
+            var child = await RunInvariantChildAsync(mode);
+            Assert.True(child.ExitCode == 0, $"{mode}: {child.Output}{child.Error}");
+            Assert.Equal(string.Empty, child.Error);
+            Assert.NotEqual(Environment.ProcessId, child.ProcessId);
+            Assert.Equal(JsonSerializer.Serialize(new
+            {
+                Mode = mode,
+                child.ProcessId,
+                InvariantEnvironment = mode switch { "environment-one" => "1", "environment-true" => "true", _ => (string?)null },
+                ExceptionType = typeof(PlatformNotSupportedException).FullName,
+                Message = "Collation is unavailable in invariant globalization mode.",
+                RuntimePath = runtime.Location,
+                RuntimeMvid = runtime.ManifestModule.ModuleVersionId,
+                RuntimeSha256 = runtimeSha256,
+            }) + Environment.NewLine, child.Output);
+            completed++;
         }
-
-        foreach (var invariantMode in new[] { "environment-one", "environment-true", "runtime-switch" })
-        {
-            var results = Directory.CreateTempSubdirectory("trulic-collation-child-");
-            var start = new ProcessStartInfo("dotnet")
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-            };
-            start.ArgumentList.Add("vstest");
-            start.ArgumentList.Add(GetType().Assembly.Location);
-            start.ArgumentList.Add($"/TestCaseFilter:FullyQualifiedName={GetType().FullName}.{nameof(For_FailsLoudlyInEveryInvariantGlobalizationMode)}");
-            start.ArgumentList.Add("/Logger:trx;LogFileName=child.trx");
-            start.ArgumentList.Add("/ResultsDirectory:" + results.FullName);
-            var settings = Path.Combine(results.FullName, "child.runsettings");
-            File.WriteAllText(settings,
-                "<RunSettings><RunConfiguration><TreatNoTestsAsError>true</TreatNoTestsAsError></RunConfiguration>" +
-                "<xUnit><PreEnumerateTheories>false</PreEnumerateTheories></xUnit></RunSettings>");
-            start.ArgumentList.Add("/Settings:" + settings);
-            start.Environment.Remove("DOTNET_SYSTEM_GLOBALIZATION_INVARIANT");
-            if (invariantMode == "environment-one")
-                start.Environment["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "1";
-            else if (invariantMode == "environment-true")
-                start.Environment["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "true";
-            start.Environment["TRULIC_COLLATION_INVARIANT_CHILD"] = invariantMode;
-            using var child = Process.Start(start)!;
-            var output = child.StandardOutput.ReadToEndAsync();
-            var errors = child.StandardError.ReadToEndAsync();
-            try
-            {
-                await child.WaitForExitAsync().WaitAsync(TimeSpan.FromMinutes(1));
-                Assert.True(child.ExitCode == 0, $"{invariantMode}: {await output}{await errors}");
-                AssertInvariantChildResult(XDocument.Load(Path.Combine(results.FullName, "child.trx")));
-            }
-            finally
-            {
-                if (!child.HasExited) child.Kill(entireProcessTree: true);
-                await child.WaitForExitAsync();
-                await Task.WhenAll(output, errors);
-                results.Delete(recursive: true);
-            }
-        }
+        Assert.Equal(3, completed);
     }
 
-    private static void AssertInvariantChildResult(XDocument document)
+    [Theory]
+    [InlineData(null)]
+    [InlineData("unknown")]
+    public async Task InvariantChild_RejectsMissingOrUnknownMode(string? mode)
     {
-        XNamespace ns = "http://microsoft.com/schemas/VisualStudio/TeamTest/2010";
-        var root = Assert.IsType<XElement>(document.Root);
-        var result = Assert.Single(root.Element(ns + "Results")!.Elements());
-        Assert.Equal(ns + "UnitTestResult", result.Name);
-        var name = typeof(CollationTests).FullName + "." + nameof(For_FailsLoudlyInEveryInvariantGlobalizationMode);
-        Assert.Equal(name, result.Attribute("testName")?.Value);
-        Assert.Equal("Passed", result.Attribute("outcome")?.Value);
-        var definition = Assert.Single(root.Element(ns + "TestDefinitions")!.Elements());
-        Assert.Equal(ns + "UnitTest", definition.Name);
-        Assert.Equal(name, definition.Attribute("name")?.Value);
-        Assert.Equal(result.Attribute("testId")?.Value, definition.Attribute("id")?.Value);
-        Assert.Equal(result.Attribute("executionId")?.Value, definition.Element(ns + "Execution")?.Attribute("id")?.Value);
-        Assert.Equal(typeof(CollationTests).FullName, definition.Element(ns + "TestMethod")?.Attribute("className")?.Value);
-        Assert.Equal(nameof(For_FailsLoudlyInEveryInvariantGlobalizationMode), definition.Element(ns + "TestMethod")?.Attribute("name")?.Value);
-        var entry = Assert.Single(root.Element(ns + "TestEntries")!.Elements());
-        Assert.Equal(ns + "TestEntry", entry.Name);
-        Assert.Equal(result.Attribute("testId")?.Value, entry.Attribute("testId")?.Value);
-        Assert.Equal(result.Attribute("executionId")?.Value, entry.Attribute("executionId")?.Value);
-        var summary = root.Element(ns + "ResultSummary")!;
-        Assert.Equal("Completed", summary.Attribute("outcome")?.Value);
-        var counters = summary.Element(ns + "Counters")!;
-        var expected = new Dictionary<string, string>
+        var child = await RunInvariantChildAsync(mode);
+        Assert.Equal(2, child.ExitCode);
+        Assert.Equal(string.Empty, child.Output);
+        Assert.Equal("Expected one invariant globalization mode." + Environment.NewLine, child.Error);
+    }
+
+    [Fact]
+    public async Task InvariantChild_RejectsAnUnexpectedSuccessfulCollation()
+    {
+        var child = await RunInvariantChildAsync("environment-one", invariantEnvironment: false);
+        Assert.Equal(1, child.ExitCode);
+        Assert.Equal(string.Empty, child.Output);
+        Assert.Equal("Collation.For unexpectedly returned in invariant globalization mode." + Environment.NewLine, child.Error);
+    }
+
+    private static async Task<(int ExitCode, string Output, string Error, int ProcessId)> RunInvariantChildAsync(
+        string? mode, bool invariantEnvironment = true)
+    {
+        var start = new ProcessStartInfo("dotnet")
         {
-            ["total"] = "1", ["executed"] = "1", ["passed"] = "1", ["failed"] = "0", ["error"] = "0",
-            ["timeout"] = "0", ["aborted"] = "0", ["inconclusive"] = "0", ["passedButRunAborted"] = "0",
-            ["notRunnable"] = "0", ["notExecuted"] = "0", ["disconnected"] = "0", ["warning"] = "0",
-            ["completed"] = "0", ["inProgress"] = "0", ["pending"] = "0",
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
         };
-        Assert.Equal(expected.OrderBy(pair => pair.Key), counters.Attributes()
-            .Select(attribute => new KeyValuePair<string, string>(attribute.Name.LocalName, attribute.Value))
-            .OrderBy(pair => pair.Key));
+        start.ArgumentList.Add(Path.Combine(Path.GetDirectoryName(typeof(CollationTests).Assembly.Location)!, "Trulic.CollationChild.dll"));
+        if (mode is not null) start.ArgumentList.Add(mode);
+        start.Environment.Remove("DOTNET_SYSTEM_GLOBALIZATION_INVARIANT");
+        if (invariantEnvironment && mode == "environment-one")
+            start.Environment["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "1";
+        else if (invariantEnvironment && mode == "environment-true")
+            start.Environment["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "true";
+        using var child = Process.Start(start)!;
+        var output = child.StandardOutput.ReadToEndAsync();
+        var errors = child.StandardError.ReadToEndAsync();
+        try
+        {
+            await child.WaitForExitAsync().WaitAsync(TimeSpan.FromMinutes(1));
+            return (child.ExitCode, await output, await errors, child.Id);
+        }
+        finally
+        {
+            if (!child.HasExited) child.Kill(entireProcessTree: true);
+            await child.WaitForExitAsync();
+            await Task.WhenAll(output, errors);
+        }
     }
 
     [Fact]
