@@ -10485,5 +10485,669 @@
       "All 80 raw measurements remain included. CI does not assert these timings.",
       "Original baseline, private candidate, failed attempts, patches, frozen inputs and receipts remain preserved; no fusion source is retained on main."
     ]
+  },
+  "bound_sites_copy_map_capacity_2026_10_19": {
+    "status": "Retained allocation-only change; main compiler suite and normal benchmark smoke validated",
+    "decision": "Retain only the one-line CopyMap capacity argument and two normal full-pipeline benchmarks. Sensitive-fixture timing directions disagree across pairs; no repeatable pipeline latency gain is established.",
+    "base_commit": "290db7e5d4e573f380b0313c5a29f500c7385d11",
+    "mechanism": "BoundSites.CopyMap constructs its private ordinal Dictionary with source.Count capacity. Copies, iteration order, scope and typing behavior stay unchanged; no cache is added.",
+    "summary": {
+      "path": "artifacts/perf-goal-20261013/bound-sites-environment-stage/pipeline/bdn-runs/capacity-pipeline-abba-v1-abba.json",
+      "sha256": "f5cab9733d411154771a06a12ba320ffadc5999b3b83566bc1c64a6eda80c255"
+    },
+    "comparison": {
+      "path": "artifacts/perf-goal-20261013/bound-sites-environment-stage/pipeline/bdn-runs/capacity-pipeline-abba-v1-comparison.json",
+      "sha256": "3e9e7204bb1062d201ef341162e828fa3fc2a40f1ebfde760147e8e9284b88ab"
+    },
+    "preparation": {
+      "path": "artifacts/perf-goal-20261013/bound-sites-environment-stage/pipeline/bdn-runs/capacity-pipeline-prep-v2-prepared.json",
+      "sha256": "f14542b4a4aa1f80c76adb27304f9fc37360f105fb205598903f84fe23021952"
+    },
+    "source_pins": {
+      "baseline_owner": {
+        "path": "artifacts/perf-goal-20261013/bound-sites-environment-next/artifacts/bound-sites-environment-validation/source-v1/baseline.BoundSites.cs",
+        "sha256": "c1774bd6ea64a6a1f8866505588ef71b9a4d13f3ec45d6c81f1f9dc6e2a5a4bb"
+      },
+      "candidate_owner": {
+        "path": "artifacts/perf-goal-20261013/bound-sites-environment-next/artifacts/bound-sites-environment-validation/source-v1/baseline-copy-map-capacity.BoundSites.cs",
+        "sha256": "3e9bef1b9214f45ce3c78f00d636579af42f6d42702db8216696ba54ab1a4953"
+      },
+      "scope_freeze": {
+        "path": "artifacts/perf-goal-20261013/bound-sites-environment-stage/source-freeze-v8.json",
+        "sha256": "47c2c0bb7af66a80c702f9a8c9a8794ed62a91693cdd1cf6e8708bd93f5992a9"
+      },
+      "controller_freeze": {
+        "path": "artifacts/perf-goal-20261013/bound-sites-environment-stage/pipeline/controller-freeze.json",
+        "sha256": "36fb540d011bae752fdf5b042b22c928e127613c029717b5c8db2396ae0218fb"
+      },
+      "scope_proof": {
+        "path": "artifacts/perf-goal-20261013/bound-sites-environment-next/artifacts/bound-sites-environment-validation/source-v1/source-preservation.json",
+        "sha256": "f90ed04d5de2883bf14c6428b086ebeb9da06884dcbf4a85732288a89eb96b7d"
+      },
+      "benchmark_overlay": {
+        "src/Trulic.Benchmarks/BoundSitesPipelineBenchmarks.cs": {
+          "sha256": "5878be7c39967104bba20207edb05c28940dff925e8008e72d443d4b02223224",
+          "tracked": false
+        },
+        "src/Trulic.Benchmarks/Trulic.Benchmarks.csproj": {
+          "sha256": "0fd3eaa583c923e63a8975d2f7e81ab49f28f7e3b02822c1b9bffc3eb2461fef",
+          "tracked": true
+        }
+      },
+      "fixtures": [
+        {
+          "path": "src/Trulic.Compiler.Tests/CodeGen/Snapshots/parser.trulic",
+          "sha256": "07e3ec63752a304fb16e003b79731c2d324d49e84534ad9ef584aa3f3a3312cd"
+        },
+        {
+          "path": "examples/Orders.trulic",
+          "sha256": "487c314bc17e472272edd93dd673569bf6257d53a8fa96c686439460f6a60756"
+        }
+      ]
+    },
+    "workload_selection": {
+      "parser": "Existing parser snapshot: checked Basket shape with eight fields and four executable roots of width eight.",
+      "orders": "Existing Orders example: four entity fields plus Pay amount; five executable roots of width four or five.",
+      "guard": "Existing independent leaf body edit with 50 dependency modules.",
+      "benchmark_sources_identical_between_arms": true,
+      "normal_benchmark_smoke_surface": true
+    },
+    "controls": {
+      "summary": {
+        "path": "artifacts/perf-goal-20261013/bound-sites-environment-next/artifacts/bound-sites-environment-validation/runs/capacity-functional-v1.json",
+        "sha256": "6dcd16ecf8b1e13a652621cab80cf9e96f69490d8ead74d6709acaf0dc3fd405"
+      },
+      "status": "CapacityOnly26FactsAndExactFourFixtureParityPassed",
+      "baseline_fact_population": 26,
+      "baseline_fact_names": [
+        "Trulic.Compiler.Tests.Analysis.BoundSitesSelectionTests.LetSnapshots_FilterUntypedNamesAndPreserveSequentialBindings",
+        "Trulic.Compiler.Tests.Analysis.BoundSitesSelectionTests.LetSnapshots_EmptyMapsStayStableAcrossWalks",
+        "Trulic.Compiler.Tests.Analysis.BoundSitesSelectionTests.Selection_UsesTheNormalizedRoot",
+        "Trulic.Compiler.Tests.Analysis.BoundSitesSelectionTests.EmptySelection_DoesNotAllocateBindingState",
+        "Trulic.Compiler.Tests.Analysis.BoundSitesEmptySnapshotTests.EmptyLetSnapshots_ShareOneImmutableMapAcrossSitesAndWalks",
+        "Trulic.Compiler.Tests.Analysis.BoundSitesEmptySnapshotTests.EmptyLetSnapshots_RejectGenericAndNonGenericMutation",
+        "Trulic.Compiler.Tests.Analysis.BoundSitesEmptySnapshotTests.NonEmptyLetSnapshots_PreserveEachSequentialInitializer",
+        "Trulic.Compiler.Tests.Analysis.BoundSitesEmptySnapshotTests.ShadowedLetSnapshots_DropInvalidEquationsAndRetainCapturedValues",
+        "Trulic.Compiler.Tests.Analysis.BoundSitesEmptySnapshotTests.UntypedLetFiltering_PreservesOnlyCapturedInitializer",
+        "Trulic.Compiler.Tests.Analysis.ExpressionTypesBoundResultTests.UfcsResult_RequiresAVisibleFunctionExactArityAndOwnedReceiver",
+        "Trulic.Compiler.Tests.Analysis.ExpressionTypesBoundResultTests.BindingInitializers_FollowSequentialAndPatternShadowing",
+        "Trulic.Compiler.Tests.Analysis.ExpressionTypesBoundResultTests.BindingInitializers_PreserveCapturedValuesAcrossLaterShadowing",
+        "Trulic.Compiler.Tests.Analysis.ExpressionTypesBoundResultTests.EstablishedOperatorsAndWithPreserveOwnedResults",
+        "Trulic.Compiler.Tests.Analysis.ExpressionTypesBoundResultTests.ListComposition_PreservesIdentityWidensBuiltInsAndDeclinesNominalMixtures",
+        "Trulic.Compiler.Tests.Analysis.ExpressionTypesBoundResultTests.ListComposition_DoesNotJoinSameSpelledForeignElements",
+        "Trulic.Compiler.Tests.Analysis.ExpressionTypesBoundResultTests.MatchJoin_UsesStrictOwnedIdentityAndNestedArguments",
+        "Trulic.Compiler.Tests.Analysis.ExpressionTypesBoundResultTests.MatchAndTable_JoinResultsInTheirBinderOwnedEnvironments",
+        "Trulic.Compiler.Tests.Analysis.ExpressionTypesBoundResultTests.IfExpression_JoinsOnlyTheSameOwnedNestedType",
+        "Trulic.Compiler.Tests.Analysis.ExpressionTypesBoundResultTests.KeyedResults_RequireTheirReceiverKindAndArgumentCount",
+        "Trulic.Compiler.Tests.Analysis.ExpressionTypesBoundResultTests.MatchPayloadBinding_RetainsItsDeclaringUnionAcrossALocalNameCollision",
+        "Trulic.Compiler.Tests.Analysis.BoundSitesEmptyMetadataSnapshotTests.EmptyBindingInitializerSnapshots_ShareAcrossSitesAndWalks",
+        "Trulic.Compiler.Tests.Analysis.BoundSitesEmptyMetadataSnapshotTests.EmptyBindingInitializerSnapshots_RejectMutation",
+        "Trulic.Compiler.Tests.Analysis.BoundSitesEmptyMetadataSnapshotTests.EmptyUntypedCallbackSnapshots_ShareAcrossSitesAndWalks",
+        "Trulic.Compiler.Tests.Analysis.BoundSitesEmptyMetadataSnapshotTests.EmptyUntypedCallbackSnapshots_RejectAllMutationRoutes",
+        "Trulic.Compiler.Tests.Analysis.BoundSitesEmptyMetadataSnapshotTests.BindingInitializerSnapshots_PreserveOrdinalCapturedValuesAndIsolation",
+        "Trulic.Compiler.Tests.Analysis.BoundSitesEmptyMetadataSnapshotTests.UntypedCallbackSnapshots_PreserveOrdinalAndShadowedScope"
+      ],
+      "runtime_identity_population": 26,
+      "failed_methods": [],
+      "whole_trx_population_outcome_definition_execution_entry_checks": true,
+      "prototype_nine_cache_contract_facts_excluded": true,
+      "complete_bound_site_capture": {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\bound-sites-environment-next\\artifacts\\bound-sites-environment-validation\\runs\\capacity-parity-v1-capture\\capture.json",
+        "sha256": "77684cc06180ff4afea4f42b7876f7f1d9cc04a13b263119bfcedc9e19a50633"
+      },
+      "four_fixture_pipeline_parity": {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\bound-sites-environment-next\\artifacts\\bound-sites-environment-validation\\runs\\capacity-parity-v1-pipeline-capture\\pipeline.json",
+        "sha256": "6bd32db787d93a32de076d4260e159b3b6f1348c6f3b8038aef70d0bae073724",
+        "fixtures": [
+          "src/Trulic.Compiler.Tests/CodeGen/Snapshots/match-guard.trulic",
+          "src/Trulic.Compiler.Tests/CodeGen/Snapshots/match-destructure.trulic",
+          "src/Trulic.Compiler.Tests/CodeGen/Snapshots/branch-instrumentation.trulic",
+          "environment-parity/live-match.trulic"
+        ],
+        "executed_rows": 37
+      },
+      "parity_surfaces": [
+        "Complete generated source maps",
+        "Full diagnostic sequences including undefined-name errors",
+        "BoundSite values",
+        "Branch tables",
+        "Mutation and module hashes",
+        "Target logic hashes",
+        "Evidence location fingerprints",
+        "Verification-condition descriptors",
+        "Cache-free ExecutionStage results and trace hashes"
+      ],
+      "smt_discharge_claim": false
+    },
+    "allocation_control": {
+      "summary": {
+        "path": "artifacts/perf-goal-20261013/bound-sites-environment-next/artifacts/bound-sites-environment-validation/runs/environment-refinement-alloc-v9.json",
+        "sha256": "4d40c68af3cf4424859566a10c514a373d25d6e82cfbefc601c4101141d0ec39"
+      },
+      "cases": [
+        {
+          "case": "Collect_EmptyLets64Sites",
+          "operations_per_arm": 256,
+          "baseline_total_bytes": 24023040,
+          "candidate_total_bytes": 24023040,
+          "baseline_bytes_per_operation": 93840.0,
+          "candidate_bytes_per_operation": 93840.0
+        },
+        {
+          "case": "Collect_TypedLets33Sites",
+          "operations_per_arm": 256,
+          "baseline_total_bytes": 128946176,
+          "candidate_total_bytes": 123203584,
+          "baseline_bytes_per_operation": 503696.0,
+          "candidate_bytes_per_operation": 481264.0
+        },
+        {
+          "case": "Collect_BindersOnlyEmpty",
+          "operations_per_arm": 256,
+          "baseline_total_bytes": 3760128,
+          "candidate_total_bytes": 3760128,
+          "baseline_bytes_per_operation": 14688.0,
+          "candidate_bytes_per_operation": 14688.0
+        },
+        {
+          "case": "Collect_BindersOnlyTyped",
+          "operations_per_arm": 256,
+          "baseline_total_bytes": 74682368,
+          "candidate_total_bytes": 74682368,
+          "baseline_bytes_per_operation": 291728.0,
+          "candidate_bytes_per_operation": 291728.0
+        },
+        {
+          "case": "Collect_NoSelectedTyped",
+          "operations_per_arm": 256,
+          "baseline_total_bytes": 11767808,
+          "candidate_total_bytes": 11767808,
+          "baseline_bytes_per_operation": 45968.0,
+          "candidate_bytes_per_operation": 45968.0
+        }
+      ],
+      "timing_claim": false
+    },
+    "job": {
+      "order": [
+        "baseline",
+        "candidate",
+        "candidate",
+        "baseline"
+      ],
+      "warmups": 12,
+      "actual_iterations": 5,
+      "invocations": 32,
+      "unroll": 1,
+      "launches": 1,
+      "cases_per_arm": 3,
+      "per_timing_arm_cap_seconds": 900
+    },
+    "paired_results": [
+      {
+        "case": "Trulic.Benchmarks.BoundSitesPipelineBenchmarks.ParseAnalyzeEmit_OrderTransitions",
+        "means_ms_abba": [
+          5.552588125,
+          5.19781875,
+          5.437220625,
+          4.930909375
+        ],
+        "managed_bytes_abba": [
+          8894651,
+          8879847,
+          8878736,
+          8899879
+        ],
+        "paired_time_reduction_percent": [
+          6.389261494161335,
+          -10.268111041890737
+        ],
+        "paired_allocation_reduction_bytes": [
+          14804,
+          21143
+        ],
+        "paired_allocation_reduction_percent": [
+          0.16643710922440436,
+          0.23756502756947517
+        ],
+        "pooled_time_reduction_percent": -1.4455278403032956
+      },
+      {
+        "case": "Trulic.Benchmarks.BoundSitesPipelineBenchmarks.ParseAnalyzeEmit_ParserSnapshot",
+        "means_ms_abba": [
+          2.683329375,
+          2.073344375,
+          2.2456575,
+          2.21720625
+        ],
+        "managed_bytes_abba": [
+          3216877,
+          3168259,
+          3168308,
+          3215596
+        ],
+        "paired_time_reduction_percent": [
+          22.73239378225791,
+          -1.283202679047113
+        ],
+        "paired_allocation_reduction_bytes": [
+          48618,
+          47288
+        ],
+        "paired_allocation_reduction_percent": [
+          1.5113415899955185,
+          1.4705827473351807
+        ],
+        "pooled_time_reduction_percent": 11.866738546564493
+      },
+      {
+        "case": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.UnrelatedLeafBodyEdit_50DependencyModules",
+        "means_ms_abba": [
+          48.525903125,
+          47.207316875,
+          44.77442,
+          45.617275
+        ],
+        "managed_bytes_abba": [
+          104726076,
+          104725923,
+          104431104,
+          104725942
+        ],
+        "paired_time_reduction_percent": [
+          2.7172832757041077,
+          1.8476662623973072
+        ],
+        "paired_allocation_reduction_bytes": [
+          153,
+          294838
+        ],
+        "paired_allocation_reduction_percent": [
+          0.00014609541943988447,
+          0.2815329176031667
+        ],
+        "pooled_time_reduction_percent": 2.295908522580481
+      }
+    ],
+    "raw_arms": [
+      {
+        "arm": "baseline",
+        "timing_validation": {
+          "path": "artifacts/perf-goal-20261013/bound-sites-environment-stage/pipeline/bdn-runs/capacity-pipeline-abba-v1-1-baseline/timing-validation.json",
+          "sha256": "b2a11ccea9e1687aeb1978c1c067b117929dc8bf1b975035c060ec56c69d2b71"
+        },
+        "receipt": {
+          "path": "artifacts/perf-goal-20261013/bound-sites-environment-stage/pipeline/bdn-runs/capacity-pipeline-abba-v1-1-baseline/capacity-pipeline-bdn-timing-capacity-pipeline-abba-v1-1-baseline-measurement.json",
+          "sha256": "7d3c037503012e18d8c8d2b707f6e9921d07980fe8dcdfadff4b8b231441c597"
+        },
+        "reports": [
+          {
+            "path": "artifacts/perf-goal-20261013/bound-sites-environment-stage/pipeline/bdn-runs/capacity-pipeline-abba-v1-1-baseline/bdn/results/Trulic.Benchmarks.BoundSitesPipelineBenchmarks-report-full-compressed.json",
+            "sha256": "33a021f43a8da602df1715e4119eac4006c040e9dfccb0370b850cae8b2ccf7a"
+          },
+          {
+            "path": "artifacts/perf-goal-20261013/bound-sites-environment-stage/pipeline/bdn-runs/capacity-pipeline-abba-v1-1-baseline/bdn/results/Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks-report-full-compressed.json",
+            "sha256": "c844e8be082fcb712821edbd7a0d0057e14a977e0b3d150d4b45f536a8842c68"
+          }
+        ],
+        "complete_source_capture": {
+          "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\bound-sites-environment-stage\\pipeline\\bdn-runs\\capacity-pipeline-abba-v1-1-baseline-capture\\capture.json",
+          "sha256": "df44387d876a23d28d379bf2ffe90db7c7e6601c72cd585f7e2fd2f6b12fb937"
+        },
+        "cases": [
+          {
+            "case": "Trulic.Benchmarks.BoundSitesPipelineBenchmarks.ParseAnalyzeEmit_ParserSnapshot",
+            "workload_actual_ns_per_op": [
+              2773496.875,
+              3067412.5,
+              2884109.375,
+              2431796.875,
+              2259831.25
+            ],
+            "raw_mean_ns": 2683329.375,
+            "raw_stdev_ns": 331127.57881245005,
+            "allocated_managed_bytes": 3216877
+          },
+          {
+            "case": "Trulic.Benchmarks.BoundSitesPipelineBenchmarks.ParseAnalyzeEmit_OrderTransitions",
+            "workload_actual_ns_per_op": [
+              5067368.75,
+              5367346.875,
+              5460987.5,
+              5642534.375,
+              6224703.125
+            ],
+            "raw_mean_ns": 5552588.125,
+            "raw_stdev_ns": 429526.4072764928,
+            "allocated_managed_bytes": 8894651
+          },
+          {
+            "case": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.UnrelatedLeafBodyEdit_50DependencyModules",
+            "workload_actual_ns_per_op": [
+              47704128.125,
+              47173468.75,
+              48002962.5,
+              49420365.625,
+              50328590.625
+            ],
+            "raw_mean_ns": 48525903.125,
+            "raw_stdev_ns": 1306484.3256947757,
+            "allocated_managed_bytes": 104726076
+          }
+        ]
+      },
+      {
+        "arm": "candidate",
+        "timing_validation": {
+          "path": "artifacts/perf-goal-20261013/bound-sites-environment-stage/pipeline/bdn-runs/capacity-pipeline-abba-v1-2-candidate/timing-validation.json",
+          "sha256": "7693aaa11ede507be92bcb59c32ac34f892b93846e3d0f57b7bd3941df48a841"
+        },
+        "receipt": {
+          "path": "artifacts/perf-goal-20261013/bound-sites-environment-stage/pipeline/bdn-runs/capacity-pipeline-abba-v1-2-candidate/capacity-pipeline-bdn-timing-capacity-pipeline-abba-v1-2-candidate-measurement.json",
+          "sha256": "36bce9cfdd4e526f57fa37bb02950dafd49170424eb6e7746b7d74c63c2c5733"
+        },
+        "reports": [
+          {
+            "path": "artifacts/perf-goal-20261013/bound-sites-environment-stage/pipeline/bdn-runs/capacity-pipeline-abba-v1-2-candidate/bdn/results/Trulic.Benchmarks.BoundSitesPipelineBenchmarks-report-full-compressed.json",
+            "sha256": "f5f9c3269c75eda5fb51fc50c1630f205c1d8a7c74bb56f0a22a09120a7a879e"
+          },
+          {
+            "path": "artifacts/perf-goal-20261013/bound-sites-environment-stage/pipeline/bdn-runs/capacity-pipeline-abba-v1-2-candidate/bdn/results/Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks-report-full-compressed.json",
+            "sha256": "0352852d84b0fc468b44ca93b152f1a0d21776a55b0092c4e4b9f445a2b96ca1"
+          }
+        ],
+        "complete_source_capture": {
+          "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\bound-sites-environment-stage\\pipeline\\bdn-runs\\capacity-pipeline-abba-v1-2-candidate-capture\\capture.json",
+          "sha256": "df44387d876a23d28d379bf2ffe90db7c7e6601c72cd585f7e2fd2f6b12fb937"
+        },
+        "cases": [
+          {
+            "case": "Trulic.Benchmarks.BoundSitesPipelineBenchmarks.ParseAnalyzeEmit_ParserSnapshot",
+            "workload_actual_ns_per_op": [
+              2092728.125,
+              2067578.125,
+              2160518.75,
+              2143984.375,
+              1901912.5
+            ],
+            "raw_mean_ns": 2073344.375,
+            "raw_stdev_ns": 102940.8184659774,
+            "allocated_managed_bytes": 3168259
+          },
+          {
+            "case": "Trulic.Benchmarks.BoundSitesPipelineBenchmarks.ParseAnalyzeEmit_OrderTransitions",
+            "workload_actual_ns_per_op": [
+              5045706.25,
+              5269737.5,
+              5509475.0,
+              5225643.75,
+              4938531.25
+            ],
+            "raw_mean_ns": 5197818.75,
+            "raw_stdev_ns": 219911.5593273379,
+            "allocated_managed_bytes": 8879847
+          },
+          {
+            "case": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.UnrelatedLeafBodyEdit_50DependencyModules",
+            "workload_actual_ns_per_op": [
+              48343856.25,
+              46948175.0,
+              50720593.75,
+              44697959.375,
+              45326000.0
+            ],
+            "raw_mean_ns": 47207316.875,
+            "raw_stdev_ns": 2425810.1177585856,
+            "allocated_managed_bytes": 104725923
+          }
+        ]
+      },
+      {
+        "arm": "candidate",
+        "timing_validation": {
+          "path": "artifacts/perf-goal-20261013/bound-sites-environment-stage/pipeline/bdn-runs/capacity-pipeline-abba-v1-3-candidate/timing-validation.json",
+          "sha256": "e81649c03b4f01dbcb7dc1f7ee3878bac76e21deb5e28d1624d63708e42f7b3c"
+        },
+        "receipt": {
+          "path": "artifacts/perf-goal-20261013/bound-sites-environment-stage/pipeline/bdn-runs/capacity-pipeline-abba-v1-3-candidate/capacity-pipeline-bdn-timing-capacity-pipeline-abba-v1-3-candidate-measurement.json",
+          "sha256": "30f7b5c5a04a0e715bb12178229d243591c0198661b53d4ab04593958525e135"
+        },
+        "reports": [
+          {
+            "path": "artifacts/perf-goal-20261013/bound-sites-environment-stage/pipeline/bdn-runs/capacity-pipeline-abba-v1-3-candidate/bdn/results/Trulic.Benchmarks.BoundSitesPipelineBenchmarks-report-full-compressed.json",
+            "sha256": "21154e643372acb53962f0d818d4bc3a8227a2b6e44852c19236d620e86f941c"
+          },
+          {
+            "path": "artifacts/perf-goal-20261013/bound-sites-environment-stage/pipeline/bdn-runs/capacity-pipeline-abba-v1-3-candidate/bdn/results/Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks-report-full-compressed.json",
+            "sha256": "b93d689554443cbb6cdeaa1195f1f859c5655439fa23c9d54d0e6f711d4f6721"
+          }
+        ],
+        "complete_source_capture": {
+          "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\bound-sites-environment-stage\\pipeline\\bdn-runs\\capacity-pipeline-abba-v1-3-candidate-capture\\capture.json",
+          "sha256": "df44387d876a23d28d379bf2ffe90db7c7e6601c72cd585f7e2fd2f6b12fb937"
+        },
+        "cases": [
+          {
+            "case": "Trulic.Benchmarks.BoundSitesPipelineBenchmarks.ParseAnalyzeEmit_ParserSnapshot",
+            "workload_actual_ns_per_op": [
+              2309015.625,
+              2272328.125,
+              2245400.0,
+              2245609.375,
+              2155934.375
+            ],
+            "raw_mean_ns": 2245657.5,
+            "raw_stdev_ns": 56515.22366459656,
+            "allocated_managed_bytes": 3168308
+          },
+          {
+            "case": "Trulic.Benchmarks.BoundSitesPipelineBenchmarks.ParseAnalyzeEmit_OrderTransitions",
+            "workload_actual_ns_per_op": [
+              5407293.75,
+              5480990.625,
+              5771475.0,
+              5328165.625,
+              5198178.125
+            ],
+            "raw_mean_ns": 5437220.625,
+            "raw_stdev_ns": 214226.35679647137,
+            "allocated_managed_bytes": 8878736
+          },
+          {
+            "case": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.UnrelatedLeafBodyEdit_50DependencyModules",
+            "workload_actual_ns_per_op": [
+              47194387.5,
+              45102081.25,
+              44411037.5,
+              42857184.375,
+              44307409.375
+            ],
+            "raw_mean_ns": 44774420.0,
+            "raw_stdev_ns": 1580311.8998117186,
+            "allocated_managed_bytes": 104431104
+          }
+        ]
+      },
+      {
+        "arm": "baseline",
+        "timing_validation": {
+          "path": "artifacts/perf-goal-20261013/bound-sites-environment-stage/pipeline/bdn-runs/capacity-pipeline-abba-v1-4-baseline/timing-validation.json",
+          "sha256": "92a73acb6516a3b041fb4a752684c00233a8784b872b3491100a6fcd4764baf6"
+        },
+        "receipt": {
+          "path": "artifacts/perf-goal-20261013/bound-sites-environment-stage/pipeline/bdn-runs/capacity-pipeline-abba-v1-4-baseline/capacity-pipeline-bdn-timing-capacity-pipeline-abba-v1-4-baseline-measurement.json",
+          "sha256": "f3ab0aebecd6490924ebcbae9fd72da3f46a982ccba597d831c83d2f741e9ee6"
+        },
+        "reports": [
+          {
+            "path": "artifacts/perf-goal-20261013/bound-sites-environment-stage/pipeline/bdn-runs/capacity-pipeline-abba-v1-4-baseline/bdn/results/Trulic.Benchmarks.BoundSitesPipelineBenchmarks-report-full-compressed.json",
+            "sha256": "a2f82982543240414cc1cd9a734344a3772b041af27d0cc7f19803e45cc846f6"
+          },
+          {
+            "path": "artifacts/perf-goal-20261013/bound-sites-environment-stage/pipeline/bdn-runs/capacity-pipeline-abba-v1-4-baseline/bdn/results/Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks-report-full-compressed.json",
+            "sha256": "d57460c0dff209a6fc230e4225024282b56b726a06a9cf7ee67f7103b7ca302b"
+          }
+        ],
+        "complete_source_capture": {
+          "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\bound-sites-environment-stage\\pipeline\\bdn-runs\\capacity-pipeline-abba-v1-4-baseline-capture\\capture.json",
+          "sha256": "df44387d876a23d28d379bf2ffe90db7c7e6601c72cd585f7e2fd2f6b12fb937"
+        },
+        "cases": [
+          {
+            "case": "Trulic.Benchmarks.BoundSitesPipelineBenchmarks.ParseAnalyzeEmit_ParserSnapshot",
+            "workload_actual_ns_per_op": [
+              2318940.625,
+              2242081.25,
+              2243862.5,
+              2243096.875,
+              2038050.0
+            ],
+            "raw_mean_ns": 2217206.25,
+            "raw_stdev_ns": 105411.68189846922,
+            "allocated_managed_bytes": 3215596
+          },
+          {
+            "case": "Trulic.Benchmarks.BoundSitesPipelineBenchmarks.ParseAnalyzeEmit_OrderTransitions",
+            "workload_actual_ns_per_op": [
+              4906203.125,
+              4851956.25,
+              4811103.125,
+              4974784.375,
+              5110500.0
+            ],
+            "raw_mean_ns": 4930909.375,
+            "raw_stdev_ns": 117659.82798759444,
+            "allocated_managed_bytes": 8899879
+          },
+          {
+            "case": "Trulic.Benchmarks.SourceGeneratorDependencyBenchmarks.UnrelatedLeafBodyEdit_50DependencyModules",
+            "workload_actual_ns_per_op": [
+              46606921.875,
+              45956650.0,
+              46407556.25,
+              43875775.0,
+              45239471.875
+            ],
+            "raw_mean_ns": 45617275.0,
+            "raw_stdev_ns": 1106195.9854817311,
+            "allocated_managed_bytes": 104725942
+          }
+        ]
+      }
+    ],
+    "validation": {
+      "actual_children": 12,
+      "raw_actual_samples": 60,
+      "complete_named_source_files": 113,
+      "expected_source_populations": {
+        "ParserSnapshot": 6,
+        "OrderTransitions": 7,
+        "UnrelatedLeafBodyEdit50": 100
+      },
+      "both_prepared_and_all_four_fresh_complete_source_maps_byte_equal": true,
+      "complete_source_map_sha256": "df44387d876a23d28d379bf2ffe90db7c7e6601c72cd585f7e2fd2f6b12fb937",
+      "actual_runtime": ".NET 10.0.13 (10.0.1326.50504)",
+      "sdk": "10.0.400",
+      "os_build": "26300.9711",
+      "all_timing_exits": 0,
+      "all_owned_jobs_drained": true,
+      "no_timeout_or_forced_cleanup": true,
+      "frozen_source_package_parent_image_host_sdk_runtime_inputs_unchanged": true,
+      "actual_generated_child_closures_retained": true,
+      "image_scope": "On-disk executed child closure and managed identities, generated project/source/deps/runtimeconfig, and actual runtime headers; not in-process managed loaded-image observation."
+    },
+    "complex_cache_variants": {
+      "status": "Not integrated; source and allocation evidence preserved separately",
+      "allocation_summary": {
+        "path": "artifacts/perf-goal-20261013/bound-sites-environment-next/artifacts/bound-sites-environment-validation/runs/environment-refinement-alloc-v9.json",
+        "sha256": "4d40c68af3cf4424859566a10c514a373d25d6e82cfbefc601c4101141d0ec39"
+      },
+      "typed_33_site_bytes_per_operation": {
+        "baseline": 503696.0,
+        "previous-immutable-set": 574440.0,
+        "candidate-readonly-set": 559136.0,
+        "previous-last-slot": 558896.0,
+        "candidate": 508752.0,
+        "baseline-copy-map-capacity": 481264.0
+      },
+      "decisions": {
+        "v6_immutable_set": "Rejected allocation trade-off: typed-heavy workload allocates more.",
+        "v7_readonly_set_dictionary": "Rejected allocation trade-off: typed-heavy workload still allocates more.",
+        "v8_last_slot": "Rejected by source review: recovered outer environments lose reference sharing required by two unchanged prototype facts. No value error is claimed.",
+        "v9_direct_copy_dictionary": "Parked after allocation-only check: typed-heavy workload allocates 508752 versus 503696 bytes/op. No v9 focused/parity or latency result is claimed."
+      }
+    },
+    "excluded_attempts": [
+      {
+        "path": "artifacts/perf-goal-20261013/bound-sites-environment-stage/pipeline/bdn-runs/capacity-pipeline-prep-v1-baseline-build-controller",
+        "reason": "Controller compile fails CS0246 because BenchmarkDotNet.Annotations is not directly referenced. Both child and wrapper drain with exit1; no benchmark timing runs. The successor adds the missing assembly reference.",
+        "successor_proof": {
+          "path": "artifacts/perf-goal-20261013/bound-sites-environment-stage/pipeline/revisions/prep-v1-missing-annotations-reference/successor.json",
+          "sha256": "4a00dbf27ed220af9024448cf1d9b1be2bfe6ab68092af5e885b5a1a08036c4b"
+        }
+      }
+    ],
+    "limitations": [
+      "One-off Windows measurements; no full-suite, mutation, larger-population, or Linux CI gain.",
+      "Five raw Workload/Actual observations per case per child at fixed32 invocations; all60 remain included. CI does not assert these timings.",
+      "Sensitive-fixture paired latency directions disagree; pooled parser timing must not be called a repeatable speedup.",
+      "Pre-existing idle IDE build workers remain present. Root observed zero CPU delta and no new PIDs over five seconds; this is not a quiescent-machine claim.",
+      "Guard allocations are nearly equal in three arms and lower in one candidate arm; no guard allocation improvement is attributed to capacity.",
+      "The private 26-fact population excludes nine prototype cache-contract facts; those do not establish the capacity-only result.",
+      "Separate main integration passes all 10,941 compiler-unit rows and the normal benchmark smoke with 38 classes and 180 methods; these are functional checks, not timing comparisons."
+    ],
+    "environment_note": {
+      "path": "artifacts/perf-goal-20261013/bound-sites-environment-stage/pipeline/bdn-runs/capacity-pipeline-abba-v1-environment.json",
+      "sha256": "3fecba450f23a0101efc420af07fc3687138e3af270186728d70cb419d41759d"
+    },
+    "main_integration": {
+      "unit_validation": {
+        "path": "artifacts/perf-goal-20261013/empty-snapshot-main-validation/capacity-main-unit-v1/validation.json",
+        "sha256": "68de51cc1ccace7fb6fc86877b2fe8fa9d438e6e224e5e99b92378f71c2da167"
+      },
+      "unit_receipt": {
+        "path": "artifacts/perf-goal-20261013/empty-snapshot-main-validation/capacity-main-unit-v1/empty-snapshot-main-full-unit-capacity-main-unit-v1-measurement.json",
+        "sha256": "29f0a381baa7c695457636ca2b21c97059b05d1e00f46aa83f2de07928afaf1d"
+      },
+      "baseline_unit_rows": 10930,
+      "passed_unit_rows": 10941,
+      "exact_new_empty_snapshot_facts": [
+        "Trulic.Compiler.Tests.Analysis.BoundSitesEmptyMetadataSnapshotTests.BindingInitializerSnapshots_PreserveOrdinalCapturedValuesAndIsolation",
+        "Trulic.Compiler.Tests.Analysis.BoundSitesEmptyMetadataSnapshotTests.EmptyBindingInitializerSnapshots_RejectMutation",
+        "Trulic.Compiler.Tests.Analysis.BoundSitesEmptyMetadataSnapshotTests.EmptyBindingInitializerSnapshots_ShareAcrossSitesAndWalks",
+        "Trulic.Compiler.Tests.Analysis.BoundSitesEmptyMetadataSnapshotTests.EmptyUntypedCallbackSnapshots_RejectAllMutationRoutes",
+        "Trulic.Compiler.Tests.Analysis.BoundSitesEmptyMetadataSnapshotTests.EmptyUntypedCallbackSnapshots_ShareAcrossSitesAndWalks",
+        "Trulic.Compiler.Tests.Analysis.BoundSitesEmptyMetadataSnapshotTests.UntypedCallbackSnapshots_PreserveOrdinalAndShadowedScope",
+        "Trulic.Compiler.Tests.Analysis.BoundSitesEmptySnapshotTests.EmptyLetSnapshots_RejectGenericAndNonGenericMutation",
+        "Trulic.Compiler.Tests.Analysis.BoundSitesEmptySnapshotTests.EmptyLetSnapshots_ShareOneImmutableMapAcrossSitesAndWalks",
+        "Trulic.Compiler.Tests.Analysis.BoundSitesEmptySnapshotTests.NonEmptyLetSnapshots_PreserveEachSequentialInitializer",
+        "Trulic.Compiler.Tests.Analysis.BoundSitesEmptySnapshotTests.ShadowedLetSnapshots_DropInvalidEquationsAndRetainCapturedValues",
+        "Trulic.Compiler.Tests.Analysis.BoundSitesEmptySnapshotTests.UntypedLetFiltering_PreservesOnlyCapturedInitializer"
+      ],
+      "smoke_validation": {
+        "path": "artifacts/perf-goal-20261013/empty-snapshot-main-validation/capacity-main-smoke-v2/validation.json",
+        "sha256": "2cde0917a43ff9fca702ce81a70b737a72446abe2b550729fa46ae52aac141e9"
+      },
+      "smoke_receipt": {
+        "path": "artifacts/perf-goal-20261013/empty-snapshot-main-validation/capacity-main-smoke-v2/empty-snapshot-main-smoke-smoke-capacity-main-smoke-v2-measurement.json",
+        "sha256": "5c0d3629818f03f7619ae870ec0fc9728606f6b8d2f49fd45a115c68b1349f2d"
+      },
+      "smoke_classes": 38,
+      "smoke_methods": 180,
+      "new_normal_pipeline_methods": 2,
+      "both_exit_zero_and_drain_without_timeout_or_cleanup": true,
+      "compiler_source_sha256": "3e9bef1b9214f45ce3c78f00d636579af42f6d42702db8216696ba54ab1a4953",
+      "compiler_source_sha256_utf8sig_decoded_lf_utf8": "67ba97f8c13cef49ab6d08e772288cd3f1c290932ed975a973bc9a964d9c95f3",
+      "new_benchmark_byte_equal_to_measured_overlay": true,
+      "new_benchmark": {
+        "path": "src/Trulic.Benchmarks/BoundSitesPipelineBenchmarks.cs",
+        "sha256": "5878be7c39967104bba20207edb05c28940dff925e8008e72d443d4b02223224"
+      },
+      "excluded_smoke_attempt": {
+        "path": "artifacts/perf-goal-20261013/empty-snapshot-main-validation/capacity-main-smoke-v1",
+        "reason": "Input hashing raises PermissionError before any managed launch; the empty attempt directory remains preserved."
+      },
+      "timing_claim": false
+    }
   }
 }

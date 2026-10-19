@@ -416,3 +416,27 @@ Negative reductions denote regressions. Four ABBA arms use twelve warmups and fi
 All 308 named generated sources match byte for byte across the four cases. The [controls](../../artifacts/perf-goal-20261013/emission-binding-fusion-overlay/control-runs/fusion-controls-v3-summary.json) preserve 181 existing rows and add eleven; both complete candidate populations pass before and after seven poisons produce eight intended assertion failures. Earlier test-analyzer, fixture, and capture-expectation failures remain preserved and excluded.
 
 The candidate remains outside main; all private sources and patches remain preserved. These one-off Windows measurements establish no full-suite, mutation, or Linux CI gain. The accompanying JSON records exact paired allocations, all raw observations, source hashes, and evidence paths; CI does not assert these timings.
+
+## October 19: bound-site map capacity
+
+Retain the one-line `BoundSites.CopyMap` capacity argument for its allocation improvement. It initializes the private ordinal dictionary with `source.Count`. Copies retain their existing behavior. Main integration validation also passes.
+
+Two new normal benchmarks parse, analyze, and emit existing fixtures. The parser snapshot has an eight-field checked shape; Orders has four entity fields plus a transition parameter. The existing independent leaf edit remains a regression guard.
+
+| Workload | Original / candidate, forward (ms) | Original / candidate, reverse (ms) | Paired time reductions | Paired allocation reductions |
+| --- | ---: | ---: | ---: | ---: |
+| Parser snapshot | 2.68333 / 2.07334 | 2.21721 / 2.24566 | 22.73% / -1.28% | 48,618 / 47,288 bytes (1.51% / 1.47%) |
+| Orders transitions | 5.55259 / 5.19782 | 4.93091 / 5.43722 | 6.39% / -10.27% | 14,804 / 21,143 bytes (0.17% / 0.24%) |
+| Generator: independent body edit | 48.52590 / 47.20732 | 45.61728 / 44.77442 | 2.72% / 1.85% | 153 / 294,838 bytes |
+
+Negative reductions denote regressions. Sensitive-fixture timing changes direction; no repeatable pipeline latency gain is established. The guard has nearly equal allocations in three arms and one lower candidate result; no guard allocation gain is attributed to capacity. Independent 256-operation checks reduce the typed-let workload from 503,696 to 481,264 bytes/op; the empty, binder-only, and unselected controls stay unchanged.
+
+The [functional summary](../../artifacts/perf-goal-20261013/bound-sites-environment-next/artifacts/bound-sites-environment-validation/runs/capacity-functional-v1.json) confirms all 26 independently derived baseline facts and complete snapshot parity. Four fixtures preserve complete outputs, diagnostic sequences, logic hashes, verification-condition descriptors, and cache-free execution traces across 37 rows. This is not an SMT discharge claim. The nine private cache-contract facts are excluded from the capacity-only population.
+
+All 113 named generated sources match byte for byte: six parser files, seven Orders files, and 100 guard files. Four ABBA arms use twelve warmups and five raw iterations of 32 invocations. All twelve children exit zero on .NET 10.0.13; all sixty raw samples remain included. Frozen inputs stay fixed, and private jobs drain without timeout or forced cleanup. The [complete comparison](../../artifacts/perf-goal-20261013/bound-sites-environment-stage/pipeline/bdn-runs/capacity-pipeline-abba-v1-abba.json) and accompanying JSON retain exact pairs, raw observations, source hashes, reports, receipts, and generated child closures.
+
+The complex environment caches remain outside main. Immutable-set and readonly-set variants increase typed-workload allocation. Source review rejects the last-slot variant's recovered-environment sharing contract. The dictionary-cache refinement remains parked after its allocation check; no functional or latency result is claimed for that refinement.
+
+The initial controller compile failure remains preserved and excluded; adding its missing annotations reference precedes accepted preparation. Existing idle IDE build workers remain present. Child-image checks cover on-disk closures and runtime headers, not in-process loaded-image observation. These one-off Windows results establish no full-suite, mutation, larger-population, or Linux CI gain; CI does not assert these timings.
+
+The [main unit validation](../../artifacts/perf-goal-20261013/empty-snapshot-main-validation/capacity-main-unit-v1/validation.json) passes all 10,941 rows: the complete 10,930-row baseline plus eleven empty-snapshot facts. The [normal benchmark smoke](../../artifacts/perf-goal-20261013/empty-snapshot-main-validation/capacity-main-smoke-v2/validation.json) passes all 38 classes and 180 methods, including both new pipeline methods. Both jobs exit zero and drain without timeout or cleanup. Main compiler source matches the measured candidate after UTF-8 BOM removal and LF normalization; the new benchmark bytes match the overlay. The initial smoke input hash raises `PermissionError` before any managed launch; its empty attempt directory remains preserved. These integration checks establish no timing gain.

@@ -340,7 +340,7 @@ internal static class BoundSites
     // netstandard2.0 — Dictionary has no (IReadOnlyDictionary, comparer) ctor.
     private static Dictionary<string, TValue> CopyMap<TValue>(IReadOnlyDictionary<string, TValue> source)
     {
-        var copy = new Dictionary<string, TValue>(StringComparer.Ordinal);
+        var copy = new Dictionary<string, TValue>(source.Count, StringComparer.Ordinal);
         foreach (var kv in source) copy[kv.Key] = kv.Value;
         return copy;
     }
