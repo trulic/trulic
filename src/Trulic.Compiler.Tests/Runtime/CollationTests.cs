@@ -33,6 +33,11 @@ public sealed class CollationTests
             start.ArgumentList.Add($"/TestCaseFilter:FullyQualifiedName={GetType().FullName}.{nameof(For_FailsLoudlyInEveryInvariantGlobalizationMode)}");
             start.ArgumentList.Add("/Logger:trx;LogFileName=child.trx");
             start.ArgumentList.Add("/ResultsDirectory:" + results.FullName);
+            var settings = Path.Combine(results.FullName, "child.runsettings");
+            File.WriteAllText(settings,
+                "<RunSettings><RunConfiguration><TreatNoTestsAsError>true</TreatNoTestsAsError></RunConfiguration>" +
+                "<xUnit><PreEnumerateTheories>false</PreEnumerateTheories></xUnit></RunSettings>");
+            start.ArgumentList.Add("/Settings:" + settings);
             start.Environment.Remove("DOTNET_SYSTEM_GLOBALIZATION_INVARIANT");
             if (invariantMode == "environment-one")
                 start.Environment["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "1";
@@ -46,11 +51,7 @@ public sealed class CollationTests
             {
                 await child.WaitForExitAsync().WaitAsync(TimeSpan.FromMinutes(1));
                 Assert.True(child.ExitCode == 0, $"{invariantMode}: {await output}{await errors}");
-                var counters = Assert.Single(XDocument.Load(Path.Combine(results.FullName, "child.trx"))
-                    .Descendants(), element => element.Name.LocalName == "Counters");
-                Assert.Equal("1", counters.Attribute("total")?.Value);
-                Assert.Equal("1", counters.Attribute("passed")?.Value);
-                Assert.Equal("0", counters.Attribute("failed")?.Value);
+                AssertInvariantChildResult(XDocument.Load(Path.Combine(results.FullName, "child.trx")));
             }
             finally
             {
@@ -60,6 +61,41 @@ public sealed class CollationTests
                 results.Delete(recursive: true);
             }
         }
+    }
+
+    private static void AssertInvariantChildResult(XDocument document)
+    {
+        XNamespace ns = "http://microsoft.com/schemas/VisualStudio/TeamTest/2010";
+        var root = Assert.IsType<XElement>(document.Root);
+        var result = Assert.Single(root.Element(ns + "Results")!.Elements());
+        Assert.Equal(ns + "UnitTestResult", result.Name);
+        var name = typeof(CollationTests).FullName + "." + nameof(For_FailsLoudlyInEveryInvariantGlobalizationMode);
+        Assert.Equal(name, result.Attribute("testName")?.Value);
+        Assert.Equal("Passed", result.Attribute("outcome")?.Value);
+        var definition = Assert.Single(root.Element(ns + "TestDefinitions")!.Elements());
+        Assert.Equal(ns + "UnitTest", definition.Name);
+        Assert.Equal(name, definition.Attribute("name")?.Value);
+        Assert.Equal(result.Attribute("testId")?.Value, definition.Attribute("id")?.Value);
+        Assert.Equal(result.Attribute("executionId")?.Value, definition.Element(ns + "Execution")?.Attribute("id")?.Value);
+        Assert.Equal(typeof(CollationTests).FullName, definition.Element(ns + "TestMethod")?.Attribute("className")?.Value);
+        Assert.Equal(nameof(For_FailsLoudlyInEveryInvariantGlobalizationMode), definition.Element(ns + "TestMethod")?.Attribute("name")?.Value);
+        var entry = Assert.Single(root.Element(ns + "TestEntries")!.Elements());
+        Assert.Equal(ns + "TestEntry", entry.Name);
+        Assert.Equal(result.Attribute("testId")?.Value, entry.Attribute("testId")?.Value);
+        Assert.Equal(result.Attribute("executionId")?.Value, entry.Attribute("executionId")?.Value);
+        var summary = root.Element(ns + "ResultSummary")!;
+        Assert.Equal("Completed", summary.Attribute("outcome")?.Value);
+        var counters = summary.Element(ns + "Counters")!;
+        var expected = new Dictionary<string, string>
+        {
+            ["total"] = "1", ["executed"] = "1", ["passed"] = "1", ["failed"] = "0", ["error"] = "0",
+            ["timeout"] = "0", ["aborted"] = "0", ["inconclusive"] = "0", ["passedButRunAborted"] = "0",
+            ["notRunnable"] = "0", ["notExecuted"] = "0", ["disconnected"] = "0", ["warning"] = "0",
+            ["completed"] = "0", ["inProgress"] = "0", ["pending"] = "0",
+        };
+        Assert.Equal(expected.OrderBy(pair => pair.Key), counters.Attributes()
+            .Select(attribute => new KeyValuePair<string, string>(attribute.Name.LocalName, attribute.Value))
+            .OrderBy(pair => pair.Key));
     }
 
     [Fact]
