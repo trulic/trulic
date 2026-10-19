@@ -4397,16 +4397,15 @@ public static partial class ExpressionEmitter
     /// <see cref="EmitCoerced"/> instead (#1083).
     /// </summary>
     /// <summary>A <c>fold</c> whose seed takes the slot the fold fills
-    /// (<see cref="EmitSeedAtListSlot"/>): a builder, a branch or an intrinsic
-    /// call, as the analyzer's accumulator reads it. A fold over a stored seed
+    /// (<see cref="EmitSeedAtListSlot"/>), as the analyzer's accumulator reads
+    /// it (<see cref="Analysis.NumericNarrowingAnalyzer.SeedTakesTheSlot"/>). A fold over a stored seed
     /// accumulates at the seed's own type, and its result converts as a
     /// stored container does.</summary>
     private static bool IsFoldSeededAtItsSlot(AstNode node) =>
         node is CallExpr { Target: MemberAccessExpr member, Arguments: [var seed, _] }
         && Analysis.IntrinsicCallSignatures.CollectionOperation(member.MemberName) is
             { ResultKind: Analysis.CollectionResultKind.FoldSeed }
-        && (IsListBuilder(seed) || seed is IfExpr or MatchExpr or TableExpr
-            || seed is CallExpr call && IntrinsicReceiverOf(call.Target) is not null);
+        && Analysis.NumericNarrowingAnalyzer.SeedTakesTheSlot(seed);
 
     private static string? BoundFoldWidth(CallExpr call) =>
         call.Target is MemberAccessExpr or QualifiedIdentifierExpr
@@ -4586,15 +4585,17 @@ public static partial class ExpressionEmitter
     /// (<see cref="EmitAliasedContainer"/>). Null for any other seed.
     /// </summary>
     private static string? EmitSeedAtListSlot(AstNode seed, Analysis.BoundType slot) =>
-        seed is TableExpr table
-            ? EmitTableAtSlot(table, slot)
-            : IsListBuilder(seed) || seed is IfExpr or MatchExpr
-                ? EmitListAtSlot(seed, slot)
-                : seed is CallExpr call && IntrinsicReceiverOf(call.Target) is not null
-                  && _typeAnalysis?.ResolveBaseType(slot) is
-                      { AliasHops: 0, Base.Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "List" } }
-                    ? EmitAliasedContainer(call, slot) ?? EmitCall(call, new IntrinsicCallSlots(null, slot))
-                    : null;
+        !Analysis.NumericNarrowingAnalyzer.SeedTakesTheSlot(seed)
+            ? null
+            : seed is TableExpr table
+                ? EmitTableAtSlot(table, slot)
+                : IsListBuilder(seed) || seed is IfExpr or MatchExpr
+                    ? EmitListAtSlot(seed, slot)
+                    : seed is CallExpr call && IntrinsicReceiverOf(call.Target) is not null
+                      && _typeAnalysis?.ResolveBaseType(slot) is
+                          { AliasHops: 0, Base.Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "List" } }
+                        ? EmitAliasedContainer(call, slot) ?? EmitCall(call, new IntrinsicCallSlots(null, slot))
+                        : null;
 
     private static string EmitUncurriedBinaryLambda(LambdaExpr lambda)
     {

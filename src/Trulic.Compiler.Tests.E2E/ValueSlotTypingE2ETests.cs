@@ -2192,6 +2192,11 @@ public partial class ValueSlotTypingE2ETests
             {
               return xs.fold(cs, acc => x => acc.filter(c => c.Tag != ""));
             }
+            pure FilteredSeed(xs: List<Integer>, cs: List<C>): List<T>
+              verify "a filtered stored seed" { ([1], [C.Ex]) == [C.Ex] }
+            {
+              return xs.fold(cs.filter(c => c.Total > 0), acc => x => acc.filter(c => c.Tag != ""));
+            }
             pure SeededInSome(xs: List<Integer>, cs: List<C>): Option<List<T>>
               verify "a stored seed in a Some" { ([1], [C.Ex]) == Some([C.Ex]) }
             {

@@ -691,8 +691,7 @@ public static class NumericNarrowingAnalyzer
                 CheckValue(receiver, requiredType, ctx, source);
                 CheckValue(item, addedElement, ctx, source);
                 return;
-            case CallExpr fold when FoldSeedOf(fold) is { } seed
-                                    && (ListBuilders.Leaves(seed).Any() || IntrinsicSeed(seed)):
+            case CallExpr fold when FoldSeedOf(fold) is { } seed && SeedTakesTheSlot(seed):
                 // A fold's seed is its accumulator, and the accumulator is the
                 // value the fold leaves in this slot (#784). The seed literal
                 // therefore takes the slot the way a bare literal does, and the
@@ -1244,6 +1243,14 @@ public static class NumericNarrowingAnalyzer
         foreach (var child in AstWalk.EvaluatedChildren(node))
             WalkValueSites(child, ctx);
     }
+
+    /// <summary>Whether a <c>fold</c> seed takes the list slot the fold
+    /// fills, so the fold accumulates at that slot: a seed that builds a list
+    /// or has an intrinsic collection call among its leaves. Any other seed
+    /// accumulates at its own type. The emitter asks this too, so the
+    /// accumulator it writes is the one this rule reads.</summary>
+    internal static bool SeedTakesTheSlot(AstNode seed) =>
+        ListBuilders.Leaves(seed).Any() || IntrinsicSeed(seed);
 
     /// <summary>A fold seed with an intrinsic collection call among its
     /// result leaves (<see cref="ResultFlow.Leaves"/>), which takes a list
