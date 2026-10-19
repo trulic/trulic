@@ -4389,6 +4389,17 @@ public static partial class ExpressionEmitter
             receiver.Location);
     }
 
+    /// <summary>A <c>fold</c> whose seed takes the slot the fold fills
+    /// (<see cref="EmitSeedAtListSlot"/>), as the analyzer's accumulator reads
+    /// it (<see cref="Analysis.NumericNarrowingAnalyzer.SeedTakesTheSlot"/>).
+    /// A fold over a stored seed accumulates at the seed's own type, and its
+    /// result converts as a stored container does.</summary>
+    private static bool IsFoldSeededAtItsSlot(AstNode node) =>
+        node is CallExpr { Target: MemberAccessExpr member, Arguments: [var seed, _] }
+        && Analysis.IntrinsicCallSignatures.CollectionOperation(member.MemberName) is
+            { ResultKind: Analysis.CollectionResultKind.FoldSeed }
+        && Analysis.NumericNarrowingAnalyzer.SeedTakesTheSlot(seed);
+
     /// <summary>
     /// The C# width of an untargeted fold's integer-literal seed: the
     /// accumulator the binder gives the call
@@ -4396,17 +4407,6 @@ public static partial class ExpressionEmitter
     /// null where it gives none. A targeted fold takes its slot's width in
     /// <see cref="EmitCoerced"/> instead (#1083).
     /// </summary>
-    /// <summary>A <c>fold</c> whose seed takes the slot the fold fills
-    /// (<see cref="EmitSeedAtListSlot"/>), as the analyzer's accumulator reads
-    /// it (<see cref="Analysis.NumericNarrowingAnalyzer.SeedTakesTheSlot"/>). A fold over a stored seed
-    /// accumulates at the seed's own type, and its result converts as a
-    /// stored container does.</summary>
-    private static bool IsFoldSeededAtItsSlot(AstNode node) =>
-        node is CallExpr { Target: MemberAccessExpr member, Arguments: [var seed, _] }
-        && Analysis.IntrinsicCallSignatures.CollectionOperation(member.MemberName) is
-            { ResultKind: Analysis.CollectionResultKind.FoldSeed }
-        && Analysis.NumericNarrowingAnalyzer.SeedTakesTheSlot(seed);
-
     private static string? BoundFoldWidth(CallExpr call) =>
         call.Target is MemberAccessExpr or QualifiedIdentifierExpr
         && call.Arguments.Count == 2
