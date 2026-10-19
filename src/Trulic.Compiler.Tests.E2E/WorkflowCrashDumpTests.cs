@@ -580,7 +580,6 @@ public class WorkflowCrashDumpTests
         string[] expected =
         [
             "analyzer.yml job 'analyzer'",
-            "docs-snippets.yml job 'docs-snippets'",
             "dotnet-tests.yml job 'suites'",
             "dotnet-tests.yml job 'windows-collation'",
             "dotnet-tests.yml job 'timezone'",
