@@ -405,6 +405,15 @@ public static class LogicHasher
         return TransitiveHashes(ownHash, refs);
     }
 
+    internal static (IReadOnlyDictionary<string, ulong> Target, IReadOnlyDictionary<string, ulong> Specified)
+        ComputeTargetAndSpecifiedHashes(IReadOnlyList<ModuleDecl> modules)
+    {
+        var rewritten = RewriteForHashing(modules);
+        var (ownHash, refs) = BuildRewrittenReferenceGraph(rewritten, PropertiesOf);
+        var (specifiedOwnHash, specifiedRefs) = BuildRewrittenReferenceGraph(rewritten, SpecifiedPropertiesOf);
+        return (TransitiveHashes(ownHash, refs), TransitiveHashes(specifiedOwnHash, specifiedRefs));
+    }
+
     /// <summary>
     /// The two halves of <see cref="ComputeTargetHashes"/>: each declaration's
     /// own (non-transitive) content hash, and the name-reference edges between
@@ -418,6 +427,9 @@ public static class LogicHasher
 
     private static (Dictionary<string, ulong> OwnHash, Dictionary<string, HashSet<string>> Refs)
         BuildReferenceGraph(IReadOnlyList<ModuleDecl> modules, Func<Type, PropertyInfo[]> propertiesOf)
+        => BuildRewrittenReferenceGraph(RewriteForHashing(modules), propertiesOf);
+
+    private static List<ModuleDecl> RewriteForHashing(IReadOnlyList<ModuleDecl> modules)
     {
         if (modules is null) throw new ArgumentNullException(nameof(modules));
 
@@ -439,10 +451,14 @@ public static class LogicHasher
         // which is a pin on the current answer and not a statement that it is
         // right. Do not read the narrowing here as a completeness claim.
         var logicCalleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
-        var rewritten = modules
+        return modules
             .Select(m => UfcsRewriter.RewriteModule(m, calleeEmits: logicCalleeEmits))
             .ToList();
+    }
 
+    private static (Dictionary<string, ulong> OwnHash, Dictionary<string, HashSet<string>> Refs)
+        BuildRewrittenReferenceGraph(IReadOnlyList<ModuleDecl> rewritten, Func<Type, PropertyInfo[]> propertiesOf)
+    {
         // Own (non-transitive) content hash per top-level declaration, plus an
         // index from simple name to the qualified declarations that bear it.
         var ownHash = new Dictionary<string, ulong>(StringComparer.Ordinal);

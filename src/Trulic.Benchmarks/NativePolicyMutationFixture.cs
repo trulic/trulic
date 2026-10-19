@@ -95,18 +95,18 @@ internal sealed class NativePolicyMutationFixture
         return fixture;
     }
 
-    public int RunValidated(int degree)
+    public int RunValidated(int degree, string? cacheRoot = null)
     {
         if (_expected is null)
             throw new InvalidOperationException("The native outcome oracle requires a reviewed one-time capture.");
-        var ledger = LedgerOf(RunReport(degree));
+        var ledger = LedgerOf(RunReport(degree, cacheRoot));
         AssertLedger(ledger);
         return ledger.Variants.Length;
     }
 
-    private MutationRunReport RunReport(int degree)
+    private MutationRunReport RunReport(int degree, string? cacheRoot)
     {
-        if (degree is not (1 or 2 or 4) || (_scope == "worstof" && degree != 1))
+        if (degree < 1 || (_scope == "worstof" && degree != 1))
             throw new InvalidOperationException("Unsupported native benchmark degree.");
         using var runner = new MutationRunner();
         return runner.Run(_baseline, new MutationRunOptions
@@ -116,6 +116,7 @@ internal sealed class NativePolicyMutationFixture
             CheckEquivalence = true,
             VariantWallClock = TimeSpan.FromSeconds(60),
             TargetFqn = _target,
+            CacheRoot = cacheRoot,
         });
     }
 

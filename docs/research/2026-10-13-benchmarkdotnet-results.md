@@ -440,3 +440,20 @@ The complex environment caches remain outside main. Immutable-set and readonly-s
 The initial controller compile failure remains preserved and excluded; adding its missing annotations reference precedes accepted preparation. Existing idle IDE build workers remain present. Child-image checks cover on-disk closures and runtime headers, not in-process loaded-image observation. These one-off Windows results establish no full-suite, mutation, larger-population, or Linux CI gain; CI does not assert these timings.
 
 The [main unit validation](../../artifacts/perf-goal-20261013/empty-snapshot-main-validation/capacity-main-unit-v1/validation.json) passes all 10,941 rows: the complete 10,930-row baseline plus eleven empty-snapshot facts. The [normal benchmark smoke](../../artifacts/perf-goal-20261013/empty-snapshot-main-validation/capacity-main-smoke-v2/validation.json) passes all 38 classes and 180 methods, including both new pipeline methods. Both jobs exit zero and drain without timeout or cleanup. Main compiler source matches the measured candidate after UTF-8 BOM removal and LF normalization; the new benchmark bytes match the overlay. The initial smoke input hash raises `PermissionError` before any managed launch; its empty attempt directory remains preserved. These integration checks establish no timing gain.
+
+## October 19: mutation cache hash rewrite reuse
+
+The outcome cache needs both executable and specification hashes. The candidate shares their identical UFCS rewrite, then builds and folds both complete graphs. It retains variant analysis, execution selection, schema refusals, proof work, and cache identity.
+
+Sixteen serial Windows processes compare `91509e5ac6e23f5c98019dcec44733490c140162` with the candidate in opposite orders, under SDK 10.0.400 and .NET 10.0.13 at degree 20. Warm measurements reuse a prepared baseline and populated disk cache in one process, with two warmups and five measurements. These workloads assess the CLI and LSP policy corpora; they do not measure the complete CLI command or a live LSP session. Every assessment matches the original complete native policy ledger and independently derived variant catalog: CLI has ten variants; LSP has nineteen. The 112 assessments retain all 1,624 variant results.
+
+| Warm outcome cache | Original means (ms) | Candidate means (ms) | Paired reductions | Managed allocation reduction |
+| --- | --- | --- | --- | --- |
+| CLI policy | 127.146 / 120.814 | 114.952 / 110.682 | 9.59% / 8.39% | 4.02% / 4.01% |
+| LSP policy | 115.897 / 100.145 | 86.823 / 82.866 | 25.09% / 17.25% | 4.26% / 4.27% |
+
+Fresh-process cold-cache times include baseline construction, assessment, ledger validation, and image hashes. CLI changes from 3.305 / 3.479 seconds to 3.367 / 3.213 seconds; LSP changes from 2.808 / 2.661 to 2.696 / 2.631 seconds. Cold CLI and repeated uncached assessment have mixed directions. These measurements establish no general cold, uncached, full-suite, or Linux CI gain, and do not meet the tenfold goal.
+
+All sixteen comparison jobs exit zero and drain without timeout or cleanup. The [complete comparison](../../artifacts/perf-next-20261019/native-mutation/comparison-v1/comparison.json) retains every raw sample, full ledger, loaded-image hash, input manifest, and process receipt. An initial helper omitted the SMT worker's host configuration; its unchanged baseline guard rejects that attempt before mutation. Complete copied build outputs correct the helper; no ledger changes.
+
+All 166 hash-owner and rewrite-agreement rows pass before and after a paired-selector fault produces exactly three intended failures. All 167 mutation, cache, schema, lifecycle, hash-canonicalization, compilation-isolation, and allocator controls pass. The normal smoke runs 39 classes and 182 methods, including both new policy-cache benchmarks. The [final audit](../../artifacts/perf-next-20261019/native-mutation/final-validation.json) verifies unchanged comparison inputs, exact test populations, and byte-identical measured and final compiler/verification images. It preserves the stale-binary restoration and zero-workload smoke attempts as excluded evidence.
