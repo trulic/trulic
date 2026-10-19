@@ -148,7 +148,7 @@ public static class ScalarSlotFit
             $"{Describe(valueBase)} and {Describe(slotBase)} denote different "
             + "things, and this language "
             + "defines no conversion between them",
-        _ when WidthRank(valueBase) is not null && WidthRank(slotBase) is not null =>
+        _ when WidthRank(valueBase) is not null && (WidthRank(slotBase) is not null || slotBase == "Byte") =>
             $"{Describe(valueBase)} holds values {Describe(slotBase)} cannot. "
             + "Narrowing is never implicit "
             + $"here — declare the value as {Describe(slotBase)} (a `let` takes an annotation), or widen "

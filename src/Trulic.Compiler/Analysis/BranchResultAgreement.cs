@@ -314,9 +314,9 @@ internal static class BranchResultAgreement
     /// sides, through aliases, whose element lands; and at the innermost
     /// layer a value that converts (<see cref="ModuleAnalysis.ConversionFrom"/>):
     /// as a whole value, by widening or through aliases or a trait; inside a
-    /// stored container, only through aliases over one type, since the
-    /// emitter converts a stored container element by element and widens no
-    /// number there. The emitter's ConvertContainerValue is the other side.
+    /// stored container, only through aliases over one type or to a trait
+    /// the element declares, since the emitter converts a stored container
+    /// element by element and widens no number there. The emitter's ConvertContainerValue is the other side.
     /// </summary>
     internal static bool StoredLands(BoundType type, BoundType join, ModuleAnalysis analysis) =>
         StoredLands(type, join, analysis, 0);
@@ -351,7 +351,10 @@ internal static class BranchResultAgreement
         // widens to a `Decimal` through its `Integer`.
         if (analysis.ConversionFrom(type, join) is null && analysis.ConversionFrom(typeBase, join) is null)
             return false;
+        // A shape that declares a trait converts to it element by element
+        // too: the emitter casts each one to the trait's interface (#1220).
         return depth == 0
+            || TraitConformance.Declares(type, join, analysis)
             || ExpressionTypes.UnaliasedType(type, analysis) is { } plain
                && ExpressionTypes.UnaliasedType(join, analysis) is { } plainJoin
                && ModuleAnalysis.SameType(plain, plainJoin);

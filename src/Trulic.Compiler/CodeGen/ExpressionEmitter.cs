@@ -3285,6 +3285,10 @@ public static partial class ExpressionEmitter
             var converted = UnwrapAlias(value, conversion.SourceUnwrapHops);
             foreach (var landing in conversion.TargetLandings)
                 converted = $"({CommonEmitter.ResolveBoundType(landing, BoundTypeNamespace)})({converted})";
+            // A shape lands at a trait it declares as the trait's interface,
+            // so a converted list or option holds the interface (#1220).
+            if (depth > 0 && Analysis.TraitConformance.Declares(source, target, analysis))
+                return $"(({CommonEmitter.ResolveBoundType(target, BoundTypeNamespace)})({converted}))";
             return WidenedNumber(converted, sourceBase, targetBase, conversion.TargetLandings.Count);
         }
         // An alias over a number widens through its base, read through

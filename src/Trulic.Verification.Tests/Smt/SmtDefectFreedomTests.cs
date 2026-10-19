@@ -144,6 +144,26 @@ pure Double(n: Int32): Int32
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, bounded.Outcome);
     }
 
+    [Fact]
+    public void AnInt32BesideALongConstant_IsJudgedAtInt64()
+    {
+        // The binder types `k + 3000000000` as an Integer (the constant is
+        // spelled as a long), and the host computes it in `long`; judging it
+        // at Int32 width refused a sum that never overflows.
+        var r = Discharge(@"
+module T
+
+pure Lift(k: Int32): Integer
+  proof ""the sum is exact"" forall (k) {
+    (k) == k + 3000000000
+  }
+{
+  return k + 3000000000;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
     // ----------------------------------------------------------------------
     // No false refusals: a claim whose only "arithmetic" reads a parameter back
     // cannot overflow relative to it — the input-width assumption keeps it

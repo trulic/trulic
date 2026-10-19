@@ -1720,6 +1720,12 @@ public static class NumericNarrowingAnalyzer
     private static bool IsTheBuiltInItself(string typeName, Context ctx) =>
         IsTheBuiltInItself(typeName, ctx.VisibleAliases);
 
+    /// <summary>Whether the name is the built-in <c>Byte</c>, which the
+    /// scalar rule does not govern (it is outside the width ranks), and no
+    /// visible alias shadows it.</summary>
+    private static bool IsTheByte(string typeName, Context ctx) =>
+        typeName == "Byte" && !ctx.VisibleAliases.Shadows(typeName);
+
     /// <summary>
     /// The same question, for a consumer that holds the visible-alias set but
     /// not this analyzer's walk context — <see cref="RejectionRowAnalyzer"/>,
@@ -1920,7 +1926,7 @@ public static class NumericNarrowingAnalyzer
             ReportIfListElementMismatch(value, requiredType, ctx, source);
             return;
         }
-        if (!IsTheBuiltInItself(slotName, ctx))
+        if (!IsTheBuiltInItself(slotName, ctx) && !IsTheByte(slotName, ctx))
             return;
         if (TargetTypesToItsSlot(value, slotName))
             return;
@@ -1967,6 +1973,16 @@ public static class NumericNarrowingAnalyzer
             && BoundToAWholeNumberConstant(value, ctx))
             declared = "Int32";
 
+        // A number at a `Byte` slot narrows, which the host refuses as the
+        // rule does (a `Byte` is outside the width ranks: a constant takes
+        // it by its value, TRULIC2142).
+        if (IsTheByte(slotName, ctx) && ScalarSlotFit.IsNumeric(declared)
+            && WholeNumberConstants.Fold(Unwrap(value)) is null
+            && Unwrap(value) is not LiteralExpr)
+        {
+            ReportSlotMismatch(value, declared, slotName, source, ctx);
+            return;
+        }
         if (!ScalarSlotFit.Governs(declared, slotName))
             return;
         if (ScalarSlotFit.Accepts(declared, slotName))
@@ -1974,6 +1990,14 @@ public static class NumericNarrowingAnalyzer
 
         ReportSlotMismatch(value, declared, slotName, source, ctx);
     }
+
+    /// <summary>Two element bases a stored list cannot convert between, one a
+    /// <c>Byte</c> and the other a <c>Byte</c> or a number: the host lowers
+    /// each to its own element type, and a <c>Byte</c> is outside the width
+    /// ranks <see cref="ScalarSlotFit.Governs"/> reads.</summary>
+    private static bool ByteBesideANumber(string left, string right) =>
+        (left == "Byte" && (right == "Byte" || ScalarSlotFit.IsNumeric(right)))
+        || (right == "Byte" && ScalarSlotFit.IsNumeric(left));
 
     /// <summary>
     /// Conformance is declared, not inferred (§3.8.2, #698): a value of a
@@ -2283,9 +2307,9 @@ public static class NumericNarrowingAnalyzer
         }
         if (ScalarListElementOf(valueType, ctx) is not { } valueBase
             || ScalarListElementOf(slotType, ctx) is not { } slotBase
-            || !IsTheBuiltInItself(valueBase, ctx)
-            || !IsTheBuiltInItself(slotBase, ctx)
-            || !ScalarSlotFit.Governs(valueBase, slotBase)
+            || !(IsTheBuiltInItself(valueBase, ctx) || IsTheByte(valueBase, ctx))
+            || !(IsTheBuiltInItself(slotBase, ctx) || IsTheByte(slotBase, ctx))
+            || !(ScalarSlotFit.Governs(valueBase, slotBase) || ByteBesideANumber(valueBase, slotBase))
             || string.Equals(valueBase, slotBase, System.StringComparison.Ordinal))
         {
             return;
@@ -2360,9 +2384,9 @@ public static class NumericNarrowingAnalyzer
         if (ScalarListElementOf(valuePayload, ctx) is { } listValueBase
             && ScalarListElementOf(slotPayload, ctx) is { } listSlotBase)
         {
-            if (IsTheBuiltInItself(listValueBase, ctx)
-                && IsTheBuiltInItself(listSlotBase, ctx)
-                && ScalarSlotFit.Governs(listValueBase, listSlotBase)
+            if ((IsTheBuiltInItself(listValueBase, ctx) || IsTheByte(listValueBase, ctx))
+                && (IsTheBuiltInItself(listSlotBase, ctx) || IsTheByte(listSlotBase, ctx))
+                && (ScalarSlotFit.Governs(listValueBase, listSlotBase) || ByteBesideANumber(listValueBase, listSlotBase))
                 && !string.Equals(listValueBase, listSlotBase, System.StringComparison.Ordinal))
             {
                 ctx.Diagnostics.Add(new Diagnostic(

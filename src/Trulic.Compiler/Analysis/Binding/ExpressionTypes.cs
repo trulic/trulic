@@ -1715,8 +1715,7 @@ internal static class ExpressionTypes
     /// </summary>
     private static bool LongConstantBesideInt32(BinaryExpr node, string? leftBase, string? rightBase) =>
         (leftBase == "Int32" || rightBase == "Int32")
-        && (WholeNumberConstants.Fold(node.Left) is null) != (WholeNumberConstants.Fold(node.Right) is null)
-        && (WholeNumberConstants.SpelledAsLong(node.Left) || WholeNumberConstants.SpelledAsLong(node.Right));
+        && WholeNumberConstants.HasALongConstantOperand(node);
 
     private static bool IsRealBase(string? baseType) =>
         baseType == "Decimal";

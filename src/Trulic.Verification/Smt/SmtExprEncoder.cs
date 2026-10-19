@@ -724,6 +724,13 @@ internal sealed class SmtExprEncoder
         // Runtime width the result is checked at (ADR-0009). Only meaningful
         // for integer operands; Real arithmetic passes it through unused.
         var width = CombineWidth(WidthOf(left), WidthOf(right));
+        // A constant the emitter spells as a `long` makes the host's sum
+        // beside an `Int32` a `long`, as the binder types it.
+        if (width == IntWidth.Bits32 && b.Operator is "+" or "-" or "*"
+            && Trulic.Compiler.Analysis.Binding.WholeNumberConstants.HasALongConstantOperand(b))
+        {
+            width = IntWidth.Bits64;
+        }
 
         // The timeline the result lives on, from the one table that owns the
         // question (#796). `Instant + Duration` is an `Instant`, and an

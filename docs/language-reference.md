@@ -1070,7 +1070,9 @@ is. The element is the one the operand declares, through an alias over the
 other operand's type (§3.3), unless the alias carries a `check`: then the
 payload is refused as `a == 0` over an `Adult` is (`TRULIC2094`), because it
 has not passed that check. A payload the element's host type cannot hold,
-`o == Some(300)` over an `Option<Byte>`, is refused (`TRULIC2143`) and
+`o == Some(300)` over an `Option<Byte>`, is refused (`TRULIC2143`), and so is
+constant arithmetic that folds past it, `o == Some(2147483647 + 1)` over an
+`Option<Int32>`, and
 nothing else is said of it, because the payload is converted to the element,
 where the bare `b == 300` converts nothing and compares two values. A `Some(0)` in a
 slot, a row input or a row expectation, takes the alias the slot declares.
@@ -2756,7 +2758,7 @@ A `trait` defines a read-only data contract — a subset of fields that a shape 
 
 Shapes must **explicitly** declare conformance using the `:` syntax. This rejects implicit structural typing ("Duck Typing") to ensure refactoring safety, semantic intent, and predictable host code generation.
 
-The rule is checked wherever a trait fills a slot: a function argument, in a body or a verify row, a return, a field, and the payload of a `Some` at an `Option` of the trait or of a list of it. A value whose type carries the trait's fields but does not name the trait after `:` is `TRULIC2144`, which names the declaration to extend; a union, enum or error declares no traits, so there it asks for a conforming value instead. A value typed by an alias fills the trait when the alias's base declares it (#698). A declaring shape or entity is also an element of a list of the trait, so `[t].add(bill)` and `[t].contains(bill)` take a `Bill : Totalled`, or a value of an alias over `Bill` (#1200). The other direction does not hold: a trait value at a slot of a type that declares the trait is `TRULIC2147` (§3.6).
+The rule is checked wherever a trait fills a slot: a function argument, in a body or a verify row, a return, a field, and the payload of a `Some` at an `Option` of the trait or of a list of it. A value whose type carries the trait's fields but does not name the trait after `:` is `TRULIC2144`, which names the declaration to extend; a union, enum or error declares no traits, so there it asks for a conforming value instead. A value typed by an alias fills the trait when the alias's base declares it (#698). A declaring shape or entity is also an element of a list of the trait, so `[t].add(bill)` and `[t].contains(bill)` take a `Bill : Totalled`, or a value of an alias over `Bill` (#1200). A stored `List<Bill>` or `Option<Bill>` fills a `List<Totalled>` or `Option<Totalled>` slot, bare or inside a `Some`, and converts element by element (#1220). The other direction does not hold: a trait value at a slot of a type that declares the trait is `TRULIC2147` (§3.6).
 
 ### 3.8.1 Defining a Trait
 

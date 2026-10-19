@@ -2081,4 +2081,167 @@ public partial class ValueSlotTypingE2ETests
             + "Write a value in that range, or widen the slot to an `Int32`, which holds it.",
             at: (5, 39));
     }
+
+    // ---------------------------------------------------------------- #1219
+
+    /// <summary>A folded payload compared with an Option is judged at the
+    /// Option's element as a literal payload is: past its range the host
+    /// cannot build it, so check refuses it in a body, a nested Option and a
+    /// verify row.</summary>
+    [Theory]
+    [InlineData("Option<Int32>", "o == Some(2147483647 + 1)", "Some(2147483647 + 1)", "an `Int32` holds -2147483648 to 2147483647")]
+    [InlineData("Option<Option<Byte>>", "o == Some(Some(200 + 100))", "Some(Some(200 + 100))", "a `Byte` holds 0 to 255")]
+    public void AFoldedPayloadOutsideTheElement_IsRefused(string type, string compare, string spelled, string range)
+    {
+        AssertRefused($$"""
+            module Test.FoldedPayload
+            pure F(o: {{type}}): Boolean
+              verify "v" { (None) == false }
+            {
+              return {{compare}};
+            }
+            """,
+            DiagnosticCodes.OptionPayloadOutsideElementRange,
+            $"`{spelled}` is compared with `{type}`; {range}, so the payload cannot fill it. Write a payload in that range.",
+            at: (5, 10));
+    }
+
+    /// <summary>A verify row's expected payload is folded and judged too.</summary>
+    [Fact]
+    public void AFoldedExpectedPayloadOutsideTheElement_IsRefused()
+    {
+        AssertRefused("""
+            module Test.FoldedPayload
+            pure F(k: Int32): Option<Int32>
+              verify "v" { (1) == Some(2147483647 + 1) }
+            {
+              return Some(k);
+            }
+            """,
+            DiagnosticCodes.OptionPayloadOutsideElementRange,
+            "`Some(2147483647 + 1)` is compared with `Option<Int32>`; an `Int32` holds -2147483648 to 2147483647, "
+            + "so the payload cannot fill it. Write a payload in that range.",
+            at: (3, 16));
+    }
+
+    /// <summary>A folded payload in range runs, on either side of the comparison.</summary>
+    [Fact]
+    public void AFoldedPayloadInsideTheElement_Runs()
+    {
+        AssertRowsPass("""
+            module Test.FoldedPayload
+            pure Right(o: Option<Int32>): Boolean
+              verify "equal" { (Some(2)) == true }
+              verify "none" { (None) == false }
+            {
+              return o == Some(1 + 1);
+            }
+            pure Left(o: Option<Byte>): Boolean
+              verify "equal" { (Some(255)) == true }
+            {
+              return Some(200 + 55) == o;
+            }
+            """);
+    }
+
+    // ---------------------------------------------------------------- #1220
+
+    /// <summary>A stored list or Option of a shape fills a slot of the trait
+    /// the shape declares: the host converts its elements to the trait.</summary>
+    [Fact]
+    public void AStoredContainerOfAShapeAtItsTraitSlot_Runs()
+    {
+        AssertRowsPass("""
+            module Test.StoredTrait
+            trait T {
+              Total: Integer
+            }
+            shape C : T {
+              Total: Integer
+              example Ex { Total: 7 }
+            }
+            pure Stored(xs: List<C>): Integer
+              verify "a stored list" { ([C.Ex]) == 7 }
+            {
+              return Totals(xs);
+            }
+            pure Totals(ts: List<T>): Integer
+              verify "a trait list" { ([C.Ex]) == 7 }
+            {
+              return ts.fold(0, acc => t => acc + t.Total);
+            }
+            pure InSome(xs: List<C>): Option<List<T>>
+              verify "an empty list" { ([]) == Some([]) }
+            {
+              return Some(xs);
+            }
+            pure Mapped(xs: List<Integer>, c: C): Integer
+              verify "a mapped list" { ([1, 2], C.Ex) == 14 }
+            {
+              let ts = xs.map(x => c);
+              return Totals(ts);
+            }
+            pure Payload(o: Option<C>): Option<T>
+              verify "none" { (None) == None }
+            {
+              return o;
+            }
+            """);
+    }
+
+    // ---------------------------------------------------------------- Byte
+
+    /// <summary>A <c>Byte</c> converts in no list, and a wider value never
+    /// narrows into a <c>Byte</c> slot: check refuses what the host cannot
+    /// compile.</summary>
+    [Theory]
+    [InlineData("xs: List<Byte>", "List<Int32>", "([]) == []", "xs",
+        "A value of type `List<Byte>` cannot fill the `List<Int32>` slot required here: a list converts none of its elements, "
+        + "and a `Byte` element is not an `Int32` one. Declare the value as a `List<Int32>` (a `let` takes an annotation), "
+        + "or declare the slot as a `List<Byte>`.")]
+    [InlineData("xs: List<Int32>", "List<Byte>", "([]) == []", "xs",
+        "A value of type `List<Int32>` cannot fill the `List<Byte>` slot required here: a list converts none of its elements, "
+        + "and an `Int32` element is not a `Byte` one. Declare the value as a `List<Byte>` (a `let` takes an annotation), "
+        + "or declare the slot as a `List<Int32>`.")]
+    [InlineData("o: Option<List<Byte>>", "Option<List<Int32>>", "(None) == None", "o", null)]
+    [InlineData("k: Int32", "Byte", "(1) == 1", "k",
+        "an `Int32` cannot fill the `Byte` slot required here: an `Int32` holds values a `Byte` cannot. "
+        + "Narrowing is never implicit here — declare the value as a `Byte` (a `let` takes an annotation), or widen the slot.")]
+    public void AByteMismatch_IsRefused(string parameter, string result, string row, string value, string? message)
+    {
+        AssertRefused($$"""
+            module Test.ByteSlot
+            pure F({{parameter}}): {{result}}
+              verify "v" { {{row}} }
+            {
+              return {{value}};
+            }
+            """,
+            DiagnosticCodes.ScalarSlotTypeMismatch,
+            message,
+            at: (5, 10));
+    }
+
+    /// <summary>A <c>Byte</c> widens into a wider scalar slot, and a literal
+    /// in range fills a <c>Byte</c> slot. A hex expected value equals the
+    /// <c>Byte</c> result it spells.</summary>
+    [Fact]
+    public void AByteAtAWiderSlot_Runs()
+    {
+        AssertRowsPass("""
+            module Test.ByteSlot
+            pure Wide(k: Byte): Int32
+              verify "v" { (1) == 1 }
+            {
+              return k;
+            }
+            pure Same(k: Byte): Byte
+              verify "v" { (1) == 1 }
+              verify "hex" { (0xFF) == 0xFF }
+              verify "hex expected" { (255) == 0xFF }
+            {
+              return k;
+            }
+            """);
+    }
 }

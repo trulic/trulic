@@ -296,21 +296,87 @@ public static class ScalarEqualityAnalyzer
             ExpressionTypes.SiteTypes site,
             ModuleAnalysis analysis) =>
         ExpressionTypes.OptionPayloadConstant(node, scope, site, analysis) is { } payload
-        && TransitionAnalyzer.LiteralOutsideHostRange(
-            payload.ElementBase, payload.Payload, out var range)
-            ? (payload.Payload, payload.Depth, payload.Compared, payload.Element, payload.ElementBase, range)
+            ? TransitionAnalyzer.LiteralOutsideHostRange(payload.ElementBase, payload.Payload, out var range)
+                ? (payload.Payload, payload.Depth, payload.Compared, payload.Element, payload.ElementBase, range)
+                : null
+            : FoldedPayloadOutsideElementRange(node, scope, site, analysis);
+
+    /// <summary>
+    /// <see cref="OptionPayloadOutsideElementRange"/> for a payload of
+    /// constant arithmetic (#1219): <c>o == Some(2147483647 + 1)</c> with
+    /// <c>o: Option&lt;Int32&gt;</c> is judged by its folded value
+    /// (<see cref="WholeNumberConstants.Fold"/>), as the literal
+    /// <c>Some(2147483648)</c> is.
+    /// </summary>
+    private static (AstNode Payload, int Depth, string Compared, string Element, string ElementBase, string Range)?
+        FoldedPayloadOutsideElementRange(
+            BinaryExpr node,
+            IReadOnlyDictionary<string, string> scope,
+            ExpressionTypes.SiteTypes site,
+            ModuleAnalysis analysis)
+    {
+        if (!ScalarLiteralOperands.IsTargetTypingOperator(node.Operator))
+            return null;
+        var (some, other) = ArithmeticPayload(node.Left) is not null && node.Right is not SomeExpr
+            ? (node.Left, node.Right)
+            : ArithmeticPayload(node.Right) is not null && node.Left is not SomeExpr
+                ? (node.Right, node.Left)
+                : (null, null);
+        if (some is null || other is null
+            || ArithmeticPayload(some) is not var (payload, depth)
+            || WholeNumberConstants.Fold(payload) is not { } value
+            || ExpressionTypes.ResolveBoundType(
+                other, scope, site.Types, site.BoundTypes, analysis, site.Binders) is not { } compared)
+        {
+            return null;
+        }
+        var element = compared;
+        for (var layer = 0; layer < depth; layer++)
+        {
+            if (analysis.ResolveBaseType(element)?.Base is not
+                {
+                    Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
+                    TypeArguments: [var inner],
+                })
+            {
+                return null;
+            }
+            element = inner;
+        }
+        if (analysis.ResolveBaseType(element)?.Base.Type.Name is not { } elementBase)
+            return null;
+        (System.Numerics.BigInteger Lo, System.Numerics.BigInteger Hi)? bounds =
+            CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(elementBase) switch
+            {
+                "Byte" => (byte.MinValue, byte.MaxValue),
+                "int" => (int.MinValue, int.MaxValue),
+                "long" => (long.MinValue, long.MaxValue),
+                "decimal" => (new System.Numerics.BigInteger(decimal.MinValue),
+                    new System.Numerics.BigInteger(decimal.MaxValue)),
+                _ => null,
+            };
+        return bounds is var (lo, hi) && (value < lo || value > hi)
+            ? (payload, depth, compared.Type.Format(), element.Type.Name, elementBase, $"{lo} to {hi}")
             : null;
 
+        static (AstNode Payload, int Depth)? ArithmeticPayload(AstNode operand) =>
+            operand is SomeExpr { Value: var value }
+                ? value is SomeExpr
+                    ? ArithmeticPayload(value) is var (inner, depth) ? (inner, depth + 1) : null
+                    : WholeNumberConstants.IsArithmetic(value) ? (value, 1) : null
+                : null;
+    }
+
     /// <summary>The operand as written: the payload, sign included, in its
-    /// <c>Some</c> layers. The range reader admits a literal or a signed
-    /// literal only.</summary>
+    /// <c>Some</c> layers: a literal, a signed literal, or constant
+    /// arithmetic.</summary>
     private static string Spelling(AstNode payload, int depth)
     {
         var inner = payload switch
         {
             UnaryExpr { Operand: LiteralExpr lit } u => u.Operator + lit.RawValue,
             LiteralExpr lit => lit.RawValue,
-            _ => "…",
+            _ => CodeGen.TrulicExpressionFormatter.Format(payload),
         };
         for (var layer = 0; layer < depth; layer++)
             inner = $"Some({inner})";
