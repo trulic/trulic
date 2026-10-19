@@ -484,4 +484,120 @@ public class EmitNamespaceCollisionAnalyzerTests
         var result = SemanticAnalyzer.Analyze([module]);
         Assert.Empty(Collisions(result.Diagnostics));
     }
+
+    // -----------------------------------------------------------------------
+    // Within one module: two emitted types of one name and arity are CS0101
+    // or CS0260 in C#, refused as TRULIC2003 at each declaration involved.
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void AGenericDeclarationWithExamples_AlsoEmitsItsBareCompanion()
+    {
+        var module = Parse("""
+            module Acme.Domain
+
+            shape Box<T> {
+              Payload: T
+
+              example One: Box<Integer> {
+                Payload: 1
+              }
+            }
+
+            entity Page<T> {
+              Id: String
+              Item: T
+
+              example First: Page<String> {
+                Id: "p"
+                Item: "x"
+              }
+            }
+
+            shape Wrap<T> {
+              Payload: T
+            }
+            """);
+
+        var emitted = new List<EmitNamespaceCollisionAnalyzer.EmittedType>();
+        EmitNamespaceCollisionAnalyzer.CollectEmittedTypeNames(module, emitted);
+
+        Assert.Equal(
+            ["Box/0", "Box/1", "Page/0", "Page/1", "Wrap/1"],
+            emitted.Select(e => $"{e.Name}/{e.Arity}").OrderBy(n => n, StringComparer.Ordinal));
+    }
+
+    private static List<Diagnostic> WithinModuleClashes(string source) =>
+        SemanticAnalyzer.Analyze([Parse(source)]).Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.DuplicateDeclaration)
+            .ToList();
+
+    [Fact]
+    public void AGenericExampleCompanion_NamedForTheFunctionsClass_IsRefusedAtBoth()
+    {
+        var clashes = WithinModuleClashes("""
+            module R.Box
+
+            shape BoxFunctions<T> {
+              Payload: T
+
+              example One: BoxFunctions<Integer> {
+                Payload: 1
+              }
+            }
+
+            pure Twice(x: Integer): Integer {
+              return x * 2;
+            }
+            """);
+
+        Assert.Equal([(6, 3), (1, 1)], clashes.Select(d => (d.Location.Line, d.Location.Column)));
+        Assert.All(clashes, d => Assert.Equal(
+            "Type 'BoxFunctions' is emitted twice into namespace 'R.Box' by module 'R.Box': by the examples "
+            + "of the generic shape 'BoxFunctions' and by the module's functions class. Rename one of them.",
+            d.Message));
+    }
+
+    [Theory]
+    [InlineData("shape BoxFunctions {\n  Payload: Integer\n}\npure Twice(x: Integer): Integer {\n  return x * 2;\n}",
+        "BoxFunctions", "the shape 'BoxFunctions' and by the module's functions class")]
+    [InlineData("entity Page<T> {\n  Id: String\n  Item: T\n\n  example First: Page<String> {\n    Id: \"p\"\n    Item: \"x\"\n  }\n}\nerror Page {\n  Gone\n}",
+        null, null)]
+    [InlineData("trait Billable {\n  Total: Integer\n}\nshape IBillable {\n  Total: Integer\n}",
+        "IBillable", "the trait 'Billable' and by the shape 'IBillable'")]
+    [InlineData("enum Color {\n  Red\n}\nshape ColorBoundary {\n  Hue: Integer\n}",
+        "ColorBoundary", "the boundary class of the enum 'Color' and by the shape 'ColorBoundary'")]
+    public void AnEmittedNameClashWithinOneModule_IsRefusedOnce(string declarations, string? name, string? origins)
+    {
+        var clashes = WithinModuleClashes("module R.Box\n" + declarations);
+        if (name is null)
+        {
+            // Two declarations of one name: the symbol table's TRULIC2003
+            // alone, not a second report from the emitted-name check.
+            Assert.DoesNotContain(clashes, d => d.Message.Contains("is emitted twice", StringComparison.Ordinal));
+            return;
+        }
+        Assert.Equal(2, clashes.Count);
+        Assert.All(clashes, d => Assert.Equal(
+            $"Type '{name}' is emitted twice into namespace 'R.Box' by module 'R.Box': by {origins}. "
+            + "Rename one of them.",
+            d.Message));
+    }
+
+    [Fact]
+    public void AGenericShapeNamedForTheFunctionsClass_WithoutExamples_IsNotAClash()
+    {
+        // `BoxFunctions<T>` and the non-generic `BoxFunctions` are two C# types.
+        Assert.Empty(WithinModuleClashes("""
+            module R.Box
+
+            shape BoxFunctions<T> {
+              Payload: T
+            }
+
+            pure Twice(x: Integer): Integer {
+              return x * 2;
+            }
+            """));
+    }
 }

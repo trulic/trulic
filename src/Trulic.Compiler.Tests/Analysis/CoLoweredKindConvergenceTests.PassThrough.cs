@@ -159,6 +159,17 @@ public partial class CoLoweredKindConvergenceTests
             [("GuardCapabilityAnalyzer", "BinaryExpr")] = (
                 DiagnosticCodes.GuardCapabilityAccess,
                 "contextual F(c: Color, z: Zone): Integer\n  using [Moment]\n{\n  return match c {\n    Color.Red when Moment.in(z) == Moment.in(z) => 1\n    _ => 2\n  };\n}"),
+            // An unspelled construction holds its operands, and one sits
+            // under a member read; the walk reaches the construction in both.
+            [("GenericTypeArgumentSpellingAnalyzer", "BinaryExpr")] = (
+                DiagnosticCodes.GenericTypeArgumentsNotSpelled,
+                "shape Wrap<T> {\n  Item: T\n}\n\npure F(n: Integer): Wrap<Integer> {\n  return Wrap { Item: n + 1 };\n}"),
+            [("GenericTypeArgumentSpellingAnalyzer", "MemberAccessExpr")] = (
+                DiagnosticCodes.GenericTypeArgumentsNotSpelled,
+                "shape Wrap<T> {\n  Item: T\n}\n\npure F(n: Integer): Integer {\n  return Wrap { Item: n }.Item;\n}"),
+            [("GenericTypeArgumentSpellingAnalyzer", "IdentifierExpr")] = (
+                DiagnosticCodes.GenericTypeArgumentsNotSpelled,
+                "shape Wrap<T> {\n  Item: T\n}\n\npure F(n: Integer): Wrap<Integer> {\n  return Wrap { Item: n };\n}"),
             // Not a diagnostic: the binder names LSP rename refuses over. A
             // pattern binder under a comparison is still one of them.
             [("EntityIdentityAnalyzer", "BinaryExpr")] = (

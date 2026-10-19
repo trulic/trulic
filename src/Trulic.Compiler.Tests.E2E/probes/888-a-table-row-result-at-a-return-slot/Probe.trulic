@@ -1,0 +1,24 @@
+module Probe.TableRowResultAtAReturnSlot
+
+// #888. A decision-table row's result is the value the table gives its slot,
+// as a match arm's body is. An `Int64` row result at an `Int32` return slot
+// is TRULIC2115, as the match spelling of the same program is.
+
+union Signal {
+  Idle
+  Ready(Amount: Int64)
+}
+
+pure Rate(s: Signal): Int32
+  verify "ready" {
+    (Signal.Ready(2)) == 2
+  }
+  verify "idle" {
+    (Signal.Idle) == 0
+  }
+{
+  return table (s) {
+    (Ready(b)) => b
+    (_) => 0
+  };
+}

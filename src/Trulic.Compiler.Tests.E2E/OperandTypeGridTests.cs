@@ -49,11 +49,11 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <see cref="OperandTypeGrid.SlotAcceptsByTheLanguage"/> names what they
 /// accept. What remains host-typed is the <c>branch-merge</c> position, whose
 /// common-type rule <see cref="HostSlotAccepts"/> and
-/// <see cref="MergeAlsoAccepts"/> describe. Verify-row equality
-/// (<c>row-operator</c>) is analysis-owned TRULIC2116 for mismatched governed
-/// scalars (#789). The <c>invariant-violation</c> families of
-/// <see cref="TheGrid_HasExactlyThesePerFamilyCounts"/> are what is left of
-/// the 8,511 cells that reached the host before the slot rule existed.
+/// <see cref="MergeAlsoAccepts"/> describe; a pair the host joins to no type
+/// there is the language's TRULIC2115 now (#1216), so none of the 8,511
+/// cells that reached the host before the slot rule existed still does.
+/// Verify-row equality (<c>row-operator</c>) is analysis-owned TRULIC2116 for
+/// mismatched governed scalars (#789).
 /// </para>
 /// </summary>
 public class OperandTypeGridTests
@@ -91,9 +91,9 @@ public class OperandTypeGridTests
         public override string Id => $"§{Section}";
     }
 
-    private static readonly Reason MissingSlotRule = new Defect(
-        835,
-        "a scalar slot asks no compatibility question, so an unaccepted pair reaches the host");
+    private static readonly Reason MergeRefusal = new Spec(
+        "3.6",
+        "a branch no slot types must give one type, and the language refuses two built-ins the host joins to none");
 
     private static readonly Reason SlotRuleRefusal = new Spec(
         "3.1",
@@ -320,6 +320,16 @@ public class OperandTypeGridTests
         return data;
     }
 
+    /// <summary>
+    /// The grid's sample on a pull request (<see cref="GridSample"/>). The core is the
+    /// operand pair, crossed in full: the language's answer is a function of the two types.
+    /// The position and the feed are contexts, each met with every pair.
+    /// </summary>
+    internal static readonly GridSample.Axes Axes = new([2, 3], 0, 1);
+
+    /// <summary>The cells this run measures: <see cref="Cells"/>, sampled on a pull request.</summary>
+    public static IEnumerable<object[]> RunCells() => GridSample.Of(Cells(), Axes);
+
     /// <summary>Whether the position lowers to nothing this classifier compiles.</summary>
     private static bool IsUnmeasured(string position) =>
         string.Equals(position, "where-clause", StringComparison.Ordinal);
@@ -334,7 +344,7 @@ public class OperandTypeGridTests
     }
 
     [Theory]
-    [MemberData(nameof(Cells))]
+    [MemberData(nameof(RunCells))]
     public void Cell_MatchesItsExpectedClassification(
         string position, string feed, string left, string right)
     {
@@ -415,7 +425,10 @@ public class OperandTypeGridTests
         {
             if (HostSlotAccepts.Contains(pair) || MergeAlsoAccepts.Contains(pair))
                 return AcceptedAt(pair);
-            return Breaks("invariant-violation CS0173", "merge-common-type", MissingSlotRule);
+            // No slot types the merge, so the language asks whether the
+            // results share a type, and refuses the pairs the host joined to
+            // none (CS0173) before it saw them (#1216).
+            return Breaks("rejected " + DiagnosticCodes.ScalarSlotTypeMismatch, "merge-no-common-type", MergeRefusal);
         }
 
         // The LANGUAGE answers a declared slot now (#835), so `clean` is the
@@ -666,7 +679,7 @@ public class OperandTypeGridTests
             ["literal-target-typed"] = 29,
             ["not-classified-here"] = 1280,
             ["slot-type-mismatch"] = 8332,
-            ["merge-common-type"] = 1356,
+            ["merge-no-common-type"] = 1356,
             // row-operator mismatched governed scalars (#789 P4).
             ["mismatched-scalar-equality"] = 945,
             ["literal-text-" + DiagnosticCodes.InstantLiteralWithoutOffset] = 8,
@@ -1187,6 +1200,17 @@ public class OperandTypeGridTests
             nameof(OptionTypingGridTests)),
         ["WithExpr"] = new("a `with` update of an aggregate's field", nameof(OptionTypingGridTests)),
 
+        // A constant `map` callback (#1075): the callback's body takes the
+        // element of the list the call fills, a slot one layer down from
+        // the scalar positions this grid crosses.
+        ["LambdaExpr"] = new("the callback of a constant `map` call, judged by its body at the list's element",
+            nameof(ValueSlotTypingE2ETests)),
+        // A bare `None` is a result a callback gives: it names the body as one
+        // the slot types (IsTargetTypedBody) so the body lands at the list's
+        // `Option` element; the `None` itself carries no scalar to cross.
+        ["NoneExpr"] = new("a `None` result of a `map` callback, which routes the body to the list's `Option` element",
+            nameof(ValueSlotTypingE2ETests)),
+
         ["FunctionDecl"] = new("a declaration, not a slot", CoveredBy: null),
         ["IdentifierExpr"] = new("a name, not a slot", CoveredBy: null),
         ["QualifiedIdentifierExpr"] = new("a name, not a slot", CoveredBy: null),
@@ -1260,6 +1284,16 @@ public class OperandTypeGridTests
             ?? throw new InvalidOperationException("NumericNarrowingAnalyzer.Analyze not found.");
 
         var dispatched = IlProbe.DispatchedAstTypeNamesFrom(analyze, analyzer);
+        // The slot owner routes a value that branches through the binder's
+        // result-flow walk (`Binding/ResultFlow`), so the kinds that walk
+        // dispatches on are the owner's sites too: an `if` branch is a slot
+        // position because the walk hands each branch to the owner.
+        var resultFlow = typeof(SemanticAnalyzer).Assembly
+            .GetType("Trulic.Compiler.Analysis.Binding.ResultFlow")
+            ?? throw new InvalidOperationException("ResultFlow not found.");
+        var leaves = resultFlow.GetMethod("Leaves", BindingFlags.Public | BindingFlags.Static)
+            ?? throw new InvalidOperationException("ResultFlow.Leaves not found.");
+        dispatched.UnionWith(IlProbe.DispatchedAstTypeNamesFrom(leaves, resultFlow));
 
         var uncovered = dispatched
             .Where(n => !PositionsCovering.ContainsKey(n) && !PositionDeclines.ContainsKey(n))

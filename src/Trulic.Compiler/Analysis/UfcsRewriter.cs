@@ -306,6 +306,15 @@ internal static class UfcsRewriter
     private static HashSet<string>? _transitionFieldRefs;
 
     /// <summary>
+    /// The function whose verify, proof and conjecture rows are being
+    /// rewritten, which the subject keyword <c>it</c> applies (ADR-0012). Read
+    /// only to find the handling form of a <c>match it(args)</c> subject, so
+    /// analysis judges the same match the emitter lowers. Null elsewhere.
+    /// </summary>
+    [ThreadStatic]
+    private static FunctionDecl? _subjectFunction;
+
+    /// <summary>
     /// Build a reusable module-name lookup with first-wins semantics so duplicate
     /// module names don't throw. Orchestrators that emit per-module should call
     /// this once and pass the result to <see cref="RewriteModule"/> via
@@ -792,17 +801,29 @@ internal static class UfcsRewriter
         // type (the manifest binds `__value = __result.Value`), so seed the
         // predicate scope from that type rather than the `Result` wrapper.
         var verifySubjectScope = BuildSubjectScope(ExternContracts.GetSuccessType(func), typeFieldsByName);
-        var verifyBlocks = func.VerifyBlocks
-            .Select(vb => RewriteVerifyBlock(vb, verifySubjectScope, functionsByName, typeFieldsByName))
-            .ToList();
+        List<VerifyBlock> verifyBlocks;
+        List<ProofBlock> proofBlocks;
+        List<ConjectureBlock> conjectureBlocks;
+        var outerSubject = _subjectFunction;
+        _subjectFunction = func;
+        try
+        {
+            verifyBlocks = func.VerifyBlocks
+                .Select(vb => RewriteVerifyBlock(vb, verifySubjectScope, functionsByName, typeFieldsByName))
+                .ToList();
 
-        var proofBlocks = func.ProofBlocks
-            .Select(pb => RewriteProofBlock(pb, func, functionsByName, typeFieldsByName))
-            .ToList();
+            proofBlocks = func.ProofBlocks
+                .Select(pb => RewriteProofBlock(pb, func, functionsByName, typeFieldsByName))
+                .ToList();
 
-        var conjectureBlocks = func.ConjectureBlocks
-            .Select(cb => RewriteConjectureBlock(cb, func, functionsByName, typeFieldsByName))
-            .ToList();
+            conjectureBlocks = func.ConjectureBlocks
+                .Select(cb => RewriteConjectureBlock(cb, func, functionsByName, typeFieldsByName))
+                .ToList();
+        }
+        finally
+        {
+            _subjectFunction = outerSubject;
+        }
 
         return func with
         {
@@ -1360,7 +1381,9 @@ internal static class UfcsRewriter
             {
                 var value = RewriteExpr(let.Value, scope, functionsByName, typeFieldsByName);
                 var rewritten = let with { Value = value };
-                var inferredType = let.TypeAnnotation ?? TryResolveExprType(value, scope, functionsByName, typeFieldsByName);
+                var inferredType = let.TypeAnnotation
+                    ?? TryResolveExprType(value, scope, functionsByName, typeFieldsByName)
+                    ?? ModuleQualifiedVariantType(value, scope);
                 if (inferredType is not null)
                     scope[let.Name] = inferredType;
                 return rewritten;
@@ -1633,6 +1656,14 @@ internal static class UfcsRewriter
                     : legacySubject
                         ? ResolveVariantDomain(subjectType, subjectAlias)
                         : null;
+                // A call into another module returns a union that module
+                // declares, and a selective import may hide it here: read it
+                // where the callee was written, as a `let` of the call is.
+                // Only for C#, which emits the owner with its namespace: other
+                // consumers read a bare owner, which a same-named union of
+                // this module would answer.
+                if (_codeGenPath)
+                    domain ??= CalleeResultDomain(subject, scope, functionsByName);
                 // A rejecting call is the handling form: its arms name the
                 // kinds of the error union and a binding arm takes the value.
                 var handling = HandlingFormOfSubject(subject, scope, functionsByName, out var handledErrors);
@@ -1809,6 +1840,9 @@ internal static class UfcsRewriter
             }
             case ListExpr list:
                 return list with { Elements = list.Elements.Select(e => RewriteExpr(e, scope, functionsByName, typeFieldsByName)).ToList() };
+            case ConstructExpr construct
+                when HiddenVariantConstruction(construct) is { } positional:
+                return RewriteExpr(positional, scope, functionsByName, typeFieldsByName);
             case ConstructExpr construct:
                 var typeParts = construct.Type.Name.Split('.');
                 var aliasVariantDomain = AliasVariantValue(typeParts, scope);
@@ -2086,6 +2120,58 @@ internal static class UfcsRewriter
         return ResolveOwnedType(expr, scope) with { IsAuthoritative = true };
     }
 
+    /// <summary>
+    /// A named-record construction of a variant of a union the import list
+    /// leaves out, <c>L.Fig.Circle { R: n }</c>, as the positional call
+    /// <c>L.Fig.Circle(n)</c> in declaration order, or null. A module
+    /// qualifier reaches every type its module declares (#694), but the C#
+    /// emitter's variant factories hold only the visible unions; the call form
+    /// lowers through the module-qualified path. Only on an emission path
+    /// (the C# source and the verification manifest), with every declared
+    /// field written once and nothing else.
+    /// </summary>
+    private static CallExpr? HiddenVariantConstruction(ConstructExpr construct)
+    {
+        var parts = construct.Type.Name.Split('.');
+        if (!_codeGenPath
+            || parts.Length < 3
+            || construct.Type.TypeArgs.Count > 0
+            || _importBindings is null
+            || _moduleLookup is null)
+            return null;
+        var owner = parts[^2];
+        var prefix = string.Join(".", parts.Take(parts.Length - 2));
+        if (_importBindings.Bind(prefix, owner) is not { } declaring
+            || _variantDomains?.DomainOf(owner) is { DeclaringModule: var visible }
+               && string.Equals(visible, declaring, StringComparison.Ordinal)
+            || !_moduleLookup.TryGetValue(declaring, out var declaringModule)
+            || LookupDomain(declaringModule, owner)?.Owner?.PayloadOf(parts[^1]) is not { } fields
+            || construct.Assignments.Count != fields.Count
+            || construct.Assignments.Any(a => a.Path.Count != 1 || a.IsMapEntry))
+            return null;
+        var byName = construct.Assignments.ToDictionary(a => a.Path[0], a => a.Value, StringComparer.Ordinal);
+        if (fields.Any(f => !byName.ContainsKey(f.Name)))
+            return null;
+        return new CallExpr(
+            new QualifiedIdentifierExpr(parts, construct.Location),
+            fields.Select(f => byName[f.Name]).ToList(),
+            construct.Location);
+    }
+
+    /// <summary>
+    /// The union a module-qualified variant value or construction denotes
+    /// (<c>L.Fig.Circle(n)</c>, <c>L.Fig.Empty</c>), as the binder types it in
+    /// the module its prefix binds, or null. An import list may leave the
+    /// union out of this module's own index (#694), so a <c>let</c> of one
+    /// takes the binder's type and a <c>match</c> over the name finds its
+    /// variants.
+    /// </summary>
+    private static TypeRef? ModuleQualifiedVariantType(AstNode value, IReadOnlyDictionary<string, TypeRef> scope) =>
+        value is CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: >= 3 } }
+            or QualifiedIdentifierExpr { Parts.Count: >= 3 }
+            ? ResolveOwnedType(value, scope).Type?.Type
+            : null;
+
     private static OwnedTypeResolution ResolveOwnedType(
         AstNode expr,
         IReadOnlyDictionary<string, TypeRef> scope)
@@ -2360,9 +2446,15 @@ internal static class UfcsRewriter
         out VariantSubjectDomain? errors)
     {
         errors = null;
-        if (subject is not CallExpr call)
+        // The subject keyword applies the function under test: `it(args)`, or a
+        // bare `it` for one that takes no arguments (ADR-0012).
+        var subjectApplication = _subjectFunction is { } underTest
+            && (subject is CallExpr { Target: ItExpr } || subject is ItExpr && underTest.Params.Count == 0)
+                ? underTest
+                : null;
+        if (subjectApplication is null && subject is not CallExpr)
             return null;
-        if (CalledFunction(call, scope, functionsByName) is { } callee)
+        if ((subjectApplication ?? CalledFunction((CallExpr)subject, scope, functionsByName)) is { } callee)
         {
             if (ExternContracts.GetEffectiveRejects(callee) is not { } rejects
                 || _calleeOwners is null || !_calleeOwners.TryGetValue(callee, out var owner)
@@ -2373,7 +2465,7 @@ internal static class UfcsRewriter
             errors = SubjectDomainOf(declared) is { } calleeErrors ? calleeErrors with { Handling = true } : null;
             return RejectionSites.HandlingFormOf(callee, emits, declared);
         }
-        if (_moduleAnalysis is null)
+        if (_moduleAnalysis is null || subject is not CallExpr call)
             return null;
         var namedScope = scope.ToDictionary(
             pair => pair.Key, pair => ExpressionTypes.ScopeName(pair.Value, _moduleAnalysis), StringComparer.Ordinal);
@@ -2383,6 +2475,28 @@ internal static class UfcsRewriter
         errors = SubjectDomainOf(VariantDomains.BuiltInErrorDomains.FirstOrDefault(d =>
             string.Equals(d.Name, conversion.Errors.Name, StringComparison.Ordinal)));
         return conversion;
+    }
+
+    /// <summary>
+    /// The union a call into another module returns, read in the module that
+    /// declares the callee, or null. A selective import that names only the
+    /// callee hides the union from this module's own index, so the subject's
+    /// arms would stay unqualified and reach the host compiler as names it
+    /// cannot resolve.
+    /// </summary>
+    private static VariantSubjectDomain? CalleeResultDomain(
+        AstNode subject,
+        IReadOnlyDictionary<string, TypeRef> scope,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName)
+    {
+        if (subject is not CallExpr call
+            || CalledFunction(call, scope, functionsByName) is not { } callee
+            || callee.ReturnType is not { TypeArgs.Count: 0 } returned
+            || _calleeOwners is null || !_calleeOwners.TryGetValue(callee, out var owner)
+            || string.Equals(owner, _rewrittenModuleName, StringComparison.Ordinal)
+            || _moduleLookup is null || !_moduleLookup.TryGetValue(owner, out var ownerModule))
+            return null;
+        return LookupDomain(ownerModule, returned.Name);
     }
 
     private static VariantSubjectDomain? SubjectDomainOf(VariantDomain? domain) =>
@@ -2415,6 +2529,43 @@ internal static class UfcsRewriter
             default:
                 return null;
         }
+    }
+
+    /// <summary>
+    /// The fields of <paramref name="instantiation"/>, each typed at the type
+    /// arguments it writes: <c>Payload: T</c> of <c>Box&lt;Flag&gt;</c> is a
+    /// <c>Flag</c>, and the <c>Flag</c> is the written argument occurrence, not
+    /// a copy. A declaration that is not generic, or an arity that does not
+    /// match (TRULIC2019's), keeps its declared fields. Each composite type
+    /// built here is added to <paramref name="synthesized"/>.
+    /// </summary>
+    private static IReadOnlyList<FieldDecl> InstantiatedFields(
+        IReadOnlyList<FieldDecl> fields,
+        IReadOnlyList<string> typeParams,
+        TypeRef instantiation,
+        HashSet<TypeRef> synthesized)
+    {
+        if (typeParams.Count == 0 || instantiation.TypeArgs.Count != typeParams.Count)
+            return fields;
+        var arguments = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+        for (var i = 0; i < typeParams.Count; i++)
+            arguments[typeParams[i]] = instantiation.TypeArgs[i];
+        TypeRef Substitute(TypeRef type)
+        {
+            if (type.TypeArgs.Count == 0)
+                return arguments.TryGetValue(type.Name, out var argument) ? argument : type;
+            var substituted = type.TypeArgs.Select(Substitute).ToList();
+            if (!substituted.Where((argument, i) => !ReferenceEquals(argument, type.TypeArgs[i])).Any())
+                return type;
+            var built = type with { TypeArgs = substituted };
+            synthesized.Add(built);
+            return built;
+        }
+        return fields
+            .Select(field => Substitute(field.Type) is var type && !ReferenceEquals(type, field.Type)
+                ? field with { Type = type }
+                : field)
+            .ToList();
     }
 
     /// <summary>
@@ -3034,11 +3185,25 @@ internal static class UfcsRewriter
         return qualified;
     }
 
+    /// <summary>
+    /// Whether, on an emission path, the union <paramref name="unionName"/> of
+    /// <paramref name="declaringModule"/> is one this module's import list
+    /// leaves out (#694). The verification manifest then emits it by its
+    /// global name too, as the C# source emits every foreign union: no bare
+    /// name reaches it there.
+    /// </summary>
+    private static bool HiddenOnEmission(string unionName, string? declaringModule) =>
+        _codeGenPath
+        && declaringModule is not null
+        && !string.Equals(declaringModule, _rewrittenModuleName, StringComparison.Ordinal)
+        && !string.Equals(
+            _variantDomains?.DomainOf(unionName)?.DeclaringModule, declaringModule, StringComparison.Ordinal);
+
     private static string EmittedUnionName(
         string unionName, string? declaringModule)
     {
         var shadowed = _patternValueNames?.ContainsKey(unionName) == true;
-        if (!_csharpEmissionPath
+        if (!_csharpEmissionPath && !HiddenOnEmission(unionName, declaringModule)
             || declaringModule is null
             || string.Equals(declaringModule, _rewrittenModuleName, StringComparison.Ordinal) && !shadowed
             || _declaringNamespaces is null
@@ -3569,23 +3734,23 @@ internal static class UfcsRewriter
         // Aggregates each module can see, by name — the scope a type written IN
         // that module unfolds in. Built on demand; a hop never consults the
         // consumer's scope, which is the whole point of the rule.
-        var aggregates = new Dictionary<string, Dictionary<string, (IReadOnlyList<FieldDecl> Fields, ModuleDecl Owner)>>(StringComparer.Ordinal);
-        Dictionary<string, (IReadOnlyList<FieldDecl> Fields, ModuleDecl Owner)> AggregatesOf(ModuleDecl m)
+        var aggregates = new Dictionary<string, Dictionary<string, (IReadOnlyList<FieldDecl> Fields, IReadOnlyList<string> TypeParams, ModuleDecl Owner)>>(StringComparer.Ordinal);
+        Dictionary<string, (IReadOnlyList<FieldDecl> Fields, IReadOnlyList<string> TypeParams, ModuleDecl Owner)> AggregatesOf(ModuleDecl m)
         {
             if (aggregates.TryGetValue(m.Name, out var cached))
                 return cached;
-            var built = new Dictionary<string, (IReadOnlyList<FieldDecl>, ModuleDecl)>(StringComparer.Ordinal);
+            var built = new Dictionary<string, (IReadOnlyList<FieldDecl>, IReadOnlyList<string>, ModuleDecl)>(StringComparer.Ordinal);
             foreach (var (d, o) in VisibleDeclarations(m, allModules, moduleLookup))
             {
-                var (name, fields) = d switch
+                var (name, fields, typeParams) = d switch
                 {
-                    ShapeDecl sd => (sd.Name, (IReadOnlyList<FieldDecl>?)sd.Fields),
-                    EntityDecl ed => (ed.Name, ed.Fields),
-                    TraitDecl td => (td.Name, td.Fields),
-                    _ => (null, null),
+                    ShapeDecl sd => (sd.Name, (IReadOnlyList<FieldDecl>?)sd.Fields, sd.TypeParams),
+                    EntityDecl ed => (ed.Name, ed.Fields, ed.TypeParams),
+                    TraitDecl td => (td.Name, td.Fields, (IReadOnlyList<string>)Array.Empty<string>()),
+                    _ => (null, null, null),
                 };
-                if (name is not null && fields is not null && !built.ContainsKey(name))
-                    built[name] = (fields, o);
+                if (name is not null && fields is not null && typeParams is not null && !built.ContainsKey(name))
+                    built[name] = (fields, typeParams, o);
             }
             aggregates[m.Name] = built;
             return built;
@@ -3598,6 +3763,7 @@ internal static class UfcsRewriter
         // half; `fieldsByTypeRef` for the aggregate half, which is what bounds
         // the walk on a recursive shape.
         var pending = new Queue<(TypeRef Type, ModuleDecl Owner)>();
+        var synthesized = new HashSet<TypeRef>(TypeRefIdentity.Instance);
         void SeedType(TypeRef? type, ModuleDecl owner)
         {
             if (type is null || string.IsNullOrEmpty(type.Name))
@@ -3634,8 +3800,10 @@ internal static class UfcsRewriter
             foreach (var example in examples)
             {
                 var key = $"{name}.{example.Name}";
+                if (example.Type is { } spelled)
+                    SeedType(spelled, owner);
                 if (!exampleTypes.ContainsKey(key))
-                    exampleTypes[key] = self;
+                    exampleTypes[key] = example.Type ?? self;
             }
         }
 
@@ -3686,6 +3854,10 @@ internal static class UfcsRewriter
                     // A call result carries the callee's OWN return-type
                     // occurrence, so it resolves where the callee was written.
                     SeedType(fd.ReturnType, owner);
+                    // A parameter's own occurrence, so a hop off `b: Box<Flag>`
+                    // reads the instantiated field as an example's does.
+                    foreach (var parameter in fd.Params)
+                        SeedType(parameter.Type, owner);
                     break;
             }
         }
@@ -3697,10 +3869,20 @@ internal static class UfcsRewriter
                 continue;
             if (!AggregatesOf(owner).TryGetValue(type.Name, out var hit))
                 continue;
-            fieldsByTypeRef[type] = hit.Fields;
+            // An instantiation (`Box<Flag>`, an example's spelled type) reads its
+            // fields at the arguments it writes (#700). The argument occurrence
+            // itself takes the parameter's place, so it keeps the provenance it
+            // was seeded with: the module that wrote `Box<Flag>`.
+            // Only a WRITTEN instantiation is substituted. A type the substitution
+            // itself built keeps its declared fields, which bounds the walk on a
+            // recursive generic (`Next: Node<Node<T>>` builds a new type per hop).
+            var fields = synthesized.Contains(type)
+                ? hit.Fields
+                : InstantiatedFields(hit.Fields, hit.TypeParams, type, synthesized);
+            fieldsByTypeRef[type] = fields;
             // Continue from the module that DECLARED the aggregate, so the next
             // hop unfolds where IT was written rather than where we arrived from.
-            foreach (var f in hit.Fields)
+            foreach (var f in fields)
                 SeedType(f.Type, hit.Owner);
         }
 
@@ -4213,20 +4395,33 @@ internal static class UfcsRewriter
     /// C# is the refusal where the subject does not type.
     /// </para>
     /// <para>
-    /// Over the handling form the qualifier only has to reach the module that
-    /// declares the callee's error union, through any import of it
-    /// (<see cref="ModuleAnalysis.HandlingQualifierNames"/>): analysis judges
-    /// the arm against that union, so the emitted pattern names it too. Only on
+    /// On the C# emission path the qualifier only has to reach the module that
+    /// declares the subject's union, through any import of it
+    /// (<see cref="ModuleAnalysis.HandlingQualifierNames"/>): over the handling
+    /// form, and over a call whose result union a selective import leaves out,
+    /// analysis judges the arm against that union, so the emitted pattern names
+    /// it too. Only on
     /// the C# emission path, where the owner is emitted with its namespace: the
     /// analysis pass keeps the spelling, because a bare re-rooted owner would
     /// bind to a same-named union of this module.
     /// </para>
+    /// <para>
+    /// For the same reason the analysis pass keeps a qualified spelling whose
+    /// bare owner names another declaration here. A module qualifier reaches a
+    /// type the import list leaves out (#694), so <c>L.MathError.Bad</c> can
+    /// name the callee's union while a bare <c>MathError</c> names this
+    /// module's own.
+    /// </para>
     /// </summary>
     private static bool QualifierNamesOwner(AstNode pattern, VariantSubjectDomain domain) =>
         _moduleAnalysis is not null
-        && (domain.Handling && _csharpEmissionPath
+        && (_csharpEmissionPath || HiddenOnEmission(domain.UnionName, domain.DeclaringModule)
             ? _moduleAnalysis.HandlingQualifierNames(pattern, domain.UnionName, domain.DeclaringModule)
-            : _moduleAnalysis.PatternQualifierNames(pattern, domain.UnionName, domain.DeclaringModule));
+            : _moduleAnalysis.PatternQualifierNames(pattern, domain.UnionName, domain.DeclaringModule)
+              && _moduleAnalysis.PatternQualifierNames(
+                  new QualifiedIdentifierExpr([domain.UnionName, "_"], pattern.Location),
+                  domain.UnionName,
+                  domain.DeclaringModule));
 
     /// <summary>
     /// The value names a <c>match</c> arm or <c>table</c> row pattern binds:

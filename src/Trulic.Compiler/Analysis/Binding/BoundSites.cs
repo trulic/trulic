@@ -256,6 +256,47 @@ internal static class BoundSites
         return binders;
     }
 
+    /// <summary>
+    /// The sites <paramref name="select"/> picks under <paramref name="node"/>,
+    /// entered with a scope a caller typed — a <c>fold</c> callback whose
+    /// accumulator is the slot the fold fills, not its seed's own type. A
+    /// name no binder under the node rebinds keeps its entry bound type at
+    /// every site, so the caller's typing reaches each nested callback.
+    /// </summary>
+    public static IReadOnlyList<BoundSite> CollectUnder(
+        AstNode node,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        Func<AstNode, bool> select)
+    {
+        var sites = Collect(node, scope, analysis, Array.Empty<PathGuard>(), select, null, types);
+        if (boundTypes is null || boundTypes.Count == 0) return sites;
+        var kept = new List<BoundSite>(sites.Count);
+        foreach (var site in sites)
+        {
+            var bound = new Dictionary<string, BoundType>(StringComparer.Ordinal);
+            foreach (var pair in site.BoundTypes) bound[pair.Key] = pair.Value;
+            foreach (var pair in boundTypes)
+            {
+                if (site.Types.TryGetValue(pair.Key, out var here)
+                    && types.TryGetValue(pair.Key, out var entry)
+                    && ReferenceEquals(here, entry))
+                {
+                    bound[pair.Key] = pair.Value;
+                }
+            }
+            var names = site.Scope is TypedScope typed ? typed.Names : site.Scope;
+            kept.Add(site with
+            {
+                Scope = new TypedScope(names, site.Types, bound, site.Binders),
+                BoundTypes = bound,
+            });
+        }
+        return kept;
+    }
+
     public static IReadOnlyList<BoundSite> Collect(
         AstNode root, IReadOnlyDictionary<string, string> baseScope, ModuleAnalysis analysis,
         IReadOnlyList<PathGuard> initialGuards, Func<AstNode, bool> select,

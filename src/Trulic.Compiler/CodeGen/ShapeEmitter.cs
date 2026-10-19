@@ -69,9 +69,12 @@ public static class ShapeEmitter
         }
 
         // Example static properties
-        foreach (var example in decl.Examples)
+        if (decl.TypeParams.Count == 0)
         {
-            EmitExample(sb, name, example, decl.Fields);
+            foreach (var example in decl.Examples)
+            {
+                EmitExample(sb, name, example, decl.Fields);
+            }
         }
 
         // Accumulating boundary parsers (#269/#270)
@@ -82,8 +85,51 @@ public static class ShapeEmitter
         }
 
         sb.AppendLine("}");
+        EmitExampleCompanion(sb, name, decl.TypeParams, decl.Examples, decl.Fields, context);
         return sb.ToString();
     }
+
+    /// <summary>
+    /// A generic declaration's examples are values of one instantiation each
+    /// (<c>example One: Box&lt;Integer&gt;</c>), so they live in a non-generic
+    /// <c>static partial class</c> of the same name, where <c>Box.One</c>
+    /// resolves. Each field takes the type the spelled arguments give it.
+    /// </summary>
+    internal static void EmitExampleCompanion(
+        StringBuilder sb,
+        string name,
+        IReadOnlyList<string> typeParams,
+        IReadOnlyList<ExampleBlock> examples,
+        IReadOnlyList<FieldDecl> fields,
+        EmitContext context)
+    {
+        if (typeParams.Count == 0 || examples.Count == 0)
+            return;
+
+        sb.AppendLine();
+        sb.AppendLine($"/// <summary>The examples of the generic <c>{name}</c>.</summary>");
+        sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
+        sb.AppendLine($"public static partial class {name}");
+        sb.AppendLine("{");
+        foreach (var example in examples)
+        {
+            if (example.Type is not { } spelled || spelled.TypeArgs.Count != typeParams.Count)
+                continue;
+            var arguments = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+            for (var i = 0; i < typeParams.Count; i++)
+                arguments[typeParams[i]] = spelled.TypeArgs[i];
+            var substituted = fields
+                .Select(f => f with { Type = Substitute(f.Type, arguments) })
+                .ToList();
+            EmitExample(sb, CommonEmitter.ResolveType(spelled, context), example, substituted);
+        }
+        sb.AppendLine("}");
+    }
+
+    private static TypeRef Substitute(TypeRef type, IReadOnlyDictionary<string, TypeRef> arguments) =>
+        type.TypeArgs.Count == 0 && arguments.TryGetValue(type.Name, out var argument)
+            ? argument
+            : type with { TypeArgs = type.TypeArgs.Select(a => Substitute(a, arguments)).ToList() };
 
     private static void EmitComparison(
         StringBuilder sb, string typeName, IReadOnlyList<FieldDecl> fields)
@@ -170,7 +216,7 @@ public static class ShapeEmitter
         sb.AppendLine();
     }
 
-    private static void EmitExample(StringBuilder sb, string shapeName, ExampleBlock example,
+    internal static void EmitExample(StringBuilder sb, string shapeName, ExampleBlock example,
         IReadOnlyList<FieldDecl> fields)
     {
         var exampleDoc = example.Doc is null ? "" : DocCommentNormalizer.Normalize(example.Doc.Text);

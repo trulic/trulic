@@ -358,15 +358,38 @@ internal static class GateProvenanceAudit
     private static IReadOnlyList<Type>? _testClasses;
 
     /// <summary>
+    /// The row keys of <see cref="TestClasses"/>, once each. Grid parts share
+    /// their declaring class's key, so this list can be shorter than the classes.
+    /// </summary>
+    public static IReadOnlyList<string> TestClassKeys() =>
+        TestClasses().Select(KeyOf).Distinct(StringComparer.Ordinal).ToList();
+
+    /// <summary>
     /// A class's row key: its full name with this project's root namespace
     /// removed, so a class in a sub-namespace keeps it.
     /// </summary>
     /// <remarks>
     /// A class outside the root namespace throws rather than being keyed by a
-    /// name that reads like a class in it.
+    /// name that reads like a class in it. A <see cref="GridPartAttribute"/>
+    /// class runs one partition of a theory its declaring class owns, so it is
+    /// keyed by that class and judged by that class's row. A part with no
+    /// declaring test class throws, because no row would judge its rows.
     /// </remarks>
     public static string KeyOf(Type type)
     {
+        if (type.IsDefined(typeof(GridPartAttribute), inherit: false))
+        {
+            const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic
+                | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+
+            return type.DeclaringType is { } owner && owner.GetMethods(Declared)
+                    .Any(method => method.GetCustomAttributes(typeof(FactAttribute), inherit: true).Length > 0)
+                ? KeyOf(owner)
+                : throw new InvalidOperationException(
+                    type.FullName + " is a grid part, and no test class declares it. Its rows "
+                    + "would run with no row in this audit judging them.");
+        }
+
         const string Root = "Trulic.Compiler.Tests.E2E.";
         var name = type.FullName ?? type.Name;
 
@@ -626,10 +649,21 @@ internal static class GateProvenanceAudit
                 + "byte string carries and the refusals derived from the remainder, and the "
                 + "closure test asserts the three sets sum to the vocabulary",
                 Owner.Resolving("Trulic.Compiler.Analysis.IntrinsicMemberCalls", "All")),
+            ["GridPartitionTests"] = new(
+                Closed, "TheSplitTheories_AreExactlyThese",
+                "the split theories and their providers are a table the class keeps, and this "
+                + "test crosses its keys in both directions against the theories the grid "
+                + "part classes declare, found by reflection over the built assembly",
+                Owner.Resolving("Trulic.Compiler.Tests.E2E.GridPartition", "Parts")),
+            ["GridSampleTests"] = new(
+                Closed, "TheSampledGrids_AreExactlyThese",
+                "the sampled grids are a table the class keeps, and this test crosses it against "
+                + "every GridSample.Axes the built assembly declares, found by reflection",
+                Owner.Resolving("Trulic.Compiler.Tests.E2E.GridSample", "Cover")),
             ["IntegerRangeE2ETests"] = new(
                 NoClaim, "",
                 "selected representable integer boundaries and a large Decimal comparison "
-                + "compile and execute; exact negative-minimum literal emission remains #676"),
+                + "compile and execute; exact negative-minimum literals are ValueSlotTypingE2ETests' cells"),
             ["IntrinsicReceiverGridTests"] = new(
                 Derived, "TheGrid_CoversEveryJudgedReceiverKind",
                 "both axes come from their owners — the member axis is IntrinsicMemberCalls.All "
@@ -645,72 +679,12 @@ internal static class GateProvenanceAudit
                         ["Entry"] = "a map's entry is a type no declaration can write (§3.12); "
                             + "CallbackElementGridTests crosses members on one",
                     })),
-            ["IntrinsicReceiverGridTests+LocalBody"] = new(
-                Closed, "IntrinsicReceiverGridTests.TheAliasLoweringCube_HasEveryCell",
-                "a route/context partition of the shared alias cube; the owner crosses all "
-                + "six partitions against every original full-argument row",
-                Owner.Resolving(
-                    "Trulic.Compiler.Tests.E2E.IntrinsicReceiverGridTests", "AliasLoweringCells")),
-            ["IntrinsicReceiverGridTests+LocalResultField"] = new(
-                Closed, "IntrinsicReceiverGridTests.TheAliasLoweringCube_HasEveryCell",
-                "a route/context partition of the shared alias cube; the owner crosses all "
-                + "six partitions against every original full-argument row",
-                Owner.Resolving(
-                    "Trulic.Compiler.Tests.E2E.IntrinsicReceiverGridTests", "AliasLoweringCells")),
-            ["IntrinsicReceiverGridTests+LocalGenericResultField"] = new(
-                Closed, "IntrinsicReceiverGridTests.TheAliasLoweringCube_HasEveryCell",
-                "a route/context partition of the shared alias cube; the owner crosses all "
-                + "six partitions against every original full-argument row",
-                Owner.Resolving(
-                    "Trulic.Compiler.Tests.E2E.IntrinsicReceiverGridTests", "AliasLoweringCells")),
-            ["IntrinsicReceiverGridTests+ImportedBody"] = new(
-                Closed, "IntrinsicReceiverGridTests.TheAliasLoweringCube_HasEveryCell",
-                "a route/context partition of the shared alias cube; the owner crosses all "
-                + "six partitions against every original full-argument row",
-                Owner.Resolving(
-                    "Trulic.Compiler.Tests.E2E.IntrinsicReceiverGridTests", "AliasLoweringCells")),
-            ["IntrinsicReceiverGridTests+ImportedResultField"] = new(
-                Closed, "IntrinsicReceiverGridTests.TheAliasLoweringCube_HasEveryCell",
-                "a route/context partition of the shared alias cube; the owner crosses all "
-                + "six partitions against every original full-argument row",
-                Owner.Resolving(
-                    "Trulic.Compiler.Tests.E2E.IntrinsicReceiverGridTests", "AliasLoweringCells")),
-            ["IntrinsicReceiverGridTests+ImportedGenericResultField"] = new(
-                Closed, "IntrinsicReceiverGridTests.TheAliasLoweringCube_HasEveryCell",
-                "a route/context partition of the shared alias cube; the owner crosses all "
-                + "six partitions against every original full-argument row",
-                Owner.Resolving(
-                    "Trulic.Compiler.Tests.E2E.IntrinsicReceiverGridTests", "AliasLoweringCells")),
             ["ExampleRootAmbiguityTests"] = new(
                 StatedUnowned, "TheCells_AreEverySpellingNamesakeAndPosition",
                 "the spelling axis is ImportBindings.QualifiersOf of one import; the namesake, "
                 + "position and binder axes are hand-kept, and the class states that a new way to "
                 + "declare a reading, a new position or a new binder kind is not crossed until an "
                 + "axis names it"),
-            ["ListSlotElementGridTests+Position0"] = new(
-                Closed, "ListSlotElementGridTests.TheGrid_CrossesEveryAxis",
-                "a position partition of the shared list-slot cube; the closure compares every "
-                + "runner-selected full-argument row against the original cube",
-                Owner.Resolving(
-                    "Trulic.Compiler.Tests.E2E.ListSlotElementGridTests", "Cells")),
-            ["ListSlotElementGridTests+Position1"] = new(
-                Closed, "ListSlotElementGridTests.TheGrid_CrossesEveryAxis",
-                "a position partition of the shared list-slot cube; the closure compares every "
-                + "runner-selected full-argument row against the original cube",
-                Owner.Resolving(
-                    "Trulic.Compiler.Tests.E2E.ListSlotElementGridTests", "Cells")),
-            ["ListSlotElementGridTests+Position2"] = new(
-                Closed, "ListSlotElementGridTests.TheGrid_CrossesEveryAxis",
-                "a position partition of the shared list-slot cube; the closure compares every "
-                + "runner-selected full-argument row against the original cube",
-                Owner.Resolving(
-                    "Trulic.Compiler.Tests.E2E.ListSlotElementGridTests", "Cells")),
-            ["ListSlotElementGridTests+Position3"] = new(
-                Closed, "ListSlotElementGridTests.TheGrid_CrossesEveryAxis",
-                "a position partition of the shared list-slot cube; the closure compares every "
-                + "runner-selected full-argument row against the original cube",
-                Owner.Resolving(
-                    "Trulic.Compiler.Tests.E2E.ListSlotElementGridTests", "Cells")),
             ["ListSlotElementGridTests"] = new(
                 StatedUnowned, "TheGrid_CrossesEveryAxis",
                 "the numeric element types come from HostMappedScalarNames filtered by "
@@ -934,13 +908,26 @@ internal static class GateProvenanceAudit
                 + "over. This test crosses it against the test classes the built assembly "
                 + "declares, and that reading is itself crossed against xunit's own discovery",
                 Owner.Crossing(
-                    "Trulic.Compiler.Tests.E2E.GateProvenanceAudit", "TestClasses",
+                    "Trulic.Compiler.Tests.E2E.GateProvenanceAudit", "TestClassKeys",
                     typeof(GateProvenanceAudit), "Rows")),
             ["GenericParameterFieldCollisionE2ETests"] = new(
                 StatedUnowned, "Axes_BoundTheCoveredSourceExpressibleSubcube",
                 "the host axis comes from SweepAxes, while the scenario axis is hand-kept. "
                 + "The class states that a new declaration scope or type-position consumer "
                 + "needs a scenario or an explicit omission"),
+            ["GenericTypeArgumentSpellingE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #700: an unspelled example or construction refused in a body, "
+                + "a verify row and an example value, a wrong annotation refused, a spelled "
+                + "example's fields and its instantiation at a slot judged, and spelled shape, "
+                + "entity and cross-module examples asserted quiet and running"),
+            ["DeclaredTypeSlotE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1198, #1200, #1205 and #1206: a value of another declaration at a "
+                + "slot and at `==`, another instantiation inside an `Option` and at `==`, a construction "
+                + "through an alias and a member of an instantiated value refused, and the legal "
+                + "declared values, a declaring shape in a trait list and the alias call asserted "
+                + "quiet and running"),
             ["GeneratedIngressNormalizationTests"] = new(
                 Unowned, "TheCorpus_ProducesEveryIngressShape",
                 "the completeness half is genuinely derived from the shipped corpus, and this "
@@ -1194,6 +1181,11 @@ internal static class GateProvenanceAudit
                 + "so beside the grid. Only the kinds each subject names are read from the error "
                 + "union's declaration and crossed against VariantDomains. Nothing enumerates the "
                 + "rejecting call spellings or the arm shapes the handling form accepts"),
+            ["HiddenUnionMatchE2ETests"] = new(
+                StatedUnowned, "EveryCell_IsCleanCompilesAndAnswers",
+                "the import, subject and arm-spelling axes are hand-kept, and the class says so "
+                + "beside the grid. Nothing enumerates the qualifiers an import binds or the "
+                + "spellings a variant arm accepts"),
             ["RemainingSlotRegressionTests"] = new(
                 StatedUnowned, "AListLiteralInsideSome_TakesEveryNestedListSlot",
                 "the slot-position axes are hand-kept, and the class states that another route "
@@ -1301,6 +1293,19 @@ internal static class GateProvenanceAudit
                 "the corpus modules are read from their directories, so the claim that no "
                 + "shipped match needs a guard to close it covers whatever is committed",
                 Owner.Filling("examples/ and stdlib/")),
+            ["TraitArgumentConformanceE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #698: an undeclared shape refused at a body call and a verify "
+                + "row, and a silence corpus (declared shape and entity, trait to trait, a "
+                + "cross-module trait, an alias over a declaring shape) asserted quiet and running"),
+            ["ValueSlotTypingE2ETests"] = new(
+                Derived, "EveryValuePosition_IsTypedByItsSlotOwnerOrDeclined",
+                "the positions are every node-carrying property the AST declares, read by "
+                + "reflection, and the typed ones are read from the IL of CheckValue's and "
+                + "EmitCoerced's callers; a position neither owner types is declined by name with "
+                + "a reason, and a decline an owner now types, or that the AST no longer declares, "
+                + "fails. The per-fix cells sample positions by hand and claim no set",
+                Owner.Resolving("Trulic.Compiler.Analysis.NumericNarrowingAnalyzer", "CheckValue")),
             ["TableCellTypingGridTests"] = new(
                 StatedUnowned, "TheClassVerdict_IsTheSameInBothConstructs_AndAgreesWithRoslyn",
                 "the RANGE half is derived from two owners — the names from "

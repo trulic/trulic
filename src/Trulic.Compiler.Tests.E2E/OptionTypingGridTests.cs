@@ -248,10 +248,17 @@ public sealed class OptionTypingGridTests
         if (RefusedNarrowings.Contains(pair))
         {
             // A verify row is a slot of its own, so each of the four rows is
-            // refused, and so is each of the three examples.
+            // refused, and so is each of the three examples. The "big" row
+            // compares `Some(3000000000)` with an `Option<Int32>` subject, a
+            // payload the element cannot hold, which the comparison owner
+            // refuses beside the slot's refusal (TRULIC2143, #1160); inside a
+            // list literal the payload is no comparison operand.
             var slots = position switch { "verify-row" => 4, "example" => 3, _ => 1 };
+            string[] outsideRange = slot == "Int32" && position != "list"
+                ? [DiagnosticCodes.OptionPayloadOutsideElementRange]
+                : [];
             Assert.Equal(
-                Enumerable.Repeat(DiagnosticCodes.ScalarSlotTypeMismatch, slots),
+                [.. Enumerable.Repeat(DiagnosticCodes.ScalarSlotTypeMismatch, slots), .. outsideRange],
                 AnalysisErrors([module]).Select(d => d.Code));
             return;
         }
@@ -844,13 +851,15 @@ public sealed class OptionTypingGridTests
 
     /// <summary>
     /// A <c>Some</c> of a constant that does not spell its payload slot is
-    /// <c>TRULIC2115</c>, one layer down or two.
+    /// <c>TRULIC2115</c>, one layer down or two; a nested <c>Some</c> is
+    /// judged at the inner payload, as the emitter writes it.
     /// </summary>
     [Theory]
-    [InlineData("Option<Int32>", "Some(1.5)", "a `Decimal` payload would lose its fraction in an `Int32` payload, and only a whole-number payload narrows with a check. Declare the payload as an `Int32`, or widen the slot")]
-    [InlineData("Option<Option<Int32>>", "Some(Some(1.5))", "a `Decimal` payload would lose its fraction in an `Int32` payload, and only a whole-number payload narrows with a check. Declare the payload as an `Int32`, or widen the slot")]
-    [InlineData("Option<Int32>", "Some(\"x\")", "a `String` is not an `Int32`, and this language defines no conversion between them")]
-    public void AConstantPayloadThatDoesNotSpellItsSlot_IsRefused(string slot, string value, string remedy)
+    [InlineData("Option<Int32>", "Some(1.5)", "Some(1.5)", "Option<Int32>", "a `Decimal` payload would lose its fraction in an `Int32` payload, and only a whole-number payload narrows with a check. Declare the payload as an `Int32`, or widen the slot")]
+    [InlineData("Option<Option<Int32>>", "Some(Some(1.5))", "Some(1.5)", "Option<Int32>", "a `Decimal` payload would lose its fraction in an `Int32` payload, and only a whole-number payload narrows with a check. Declare the payload as an `Int32`, or widen the slot")]
+    [InlineData("Option<Int32>", "Some(\"x\")", "Some(\"x\")", "Option<Int32>", "a `String` is not an `Int32`, and this language defines no conversion between them")]
+    public void AConstantPayloadThatDoesNotSpellItsSlot_IsRefused(
+        string slot, string value, string judged, string judgedSlot, string remedy)
     {
         var module = $$"""
             module Probe.OptionSlot
@@ -862,7 +871,7 @@ public sealed class OptionTypingGridTests
             """;
         var diagnostic = Assert.Single(AnalysisErrors([module]));
         Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, diagnostic.Code);
-        Assert.Equal($"`{value}` cannot fill the `{slot}` slot required here: {remedy}.", diagnostic.Message);
+        Assert.Equal($"`{judged}` cannot fill the `{judgedSlot}` slot required here: {remedy}.", diagnostic.Message);
     }
 
     /// <summary>A <c>Some</c> of a constant that spells its payload slot still

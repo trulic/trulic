@@ -154,6 +154,13 @@ public static class ManifestEmitter
             moduleLookup: importLookup,
             importedFunctionClasses: importedFunctionClasses,
             aliasQualifiedFunctionClasses: aliasQualifiedFunctionClasses,
+            // The global name of a union the import list leaves out (#694).
+            declaringNamespaces: (rewriteScope ?? [module])
+                .GroupBy(scoped => scoped.Name, StringComparer.Ordinal)
+                .ToDictionary(
+                    group => group.Key,
+                    group => EmitNamespaceResolver.Resolve(group.First(), config),
+                    StringComparer.Ordinal),
             // Precomputed by the whole-project orchestrator; the fallback runs
             // an InferEmits per module over the set, which is project-wide work
             // in a per-module method (ProjectWideWorkPlacementTests).
@@ -311,7 +318,8 @@ public static class ManifestEmitter
         // block's `rejects L.OrderError.NotFound` reaches the emitted type test
         // through this entry point, not CSharpEmitter's.
         ExpressionEmitter.SetImportedTypesByQualifier(
-            ExpressionEmitter.BuildImportedTypesByQualifier(module, importLookup));
+            ExpressionEmitter.BuildImportedTypesByQualifier(module, importLookup),
+            ExpressionEmitter.BuildHiddenTypesByQualifier(module, importLookup));
 
         // Which functions return DomainOutcome<T> (they emit, directly or
         // transitively). The verify Run body must unwrap that wrapper before
@@ -1362,6 +1370,9 @@ public static class ManifestEmitter
         {
             LiteralKind.Decimal => "decimal",
             LiteralKind.Integer => "decimal",
+            // A hex literal is a whole number too: boxed, `0xFF` is an `int`
+            // and never equals the `byte` a Byte result boxes as.
+            LiteralKind.HexByte => "decimal",
             LiteralKind.Boolean => "bool",
             // A string literal spells a handful of scalars beside String. The
             // set and each host type come from CommonEmitter, the same table

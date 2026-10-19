@@ -164,6 +164,13 @@
 | TRULIC2139 | EffectfulCallInConditionalPosition |
 | TRULIC2140 | EmittingCallInProjectionHandler |
 | TRULIC2141 | EffectfulCallInCheckClause |
+| TRULIC2142 | WholeNumberConstantOutsideSlotRange |
+| TRULIC2143 | OptionPayloadOutsideElementRange |
+| TRULIC2144 | TraitConformanceNotDeclared |
+| TRULIC2145 | GenericTypeArgumentsNotSpelled |
+| TRULIC2146 | GenericTypeArgumentMismatch |
+| TRULIC2147 | DeclaredTypeMismatch |
+| TRULIC2148 | ConstructionThroughAlias |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

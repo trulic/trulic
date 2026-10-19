@@ -234,6 +234,13 @@ public sealed class ListSlotElementGridTests
                 """),
         };
 
+    /// <summary>
+    /// The grid's sample on a pull request (<see cref="GridSample"/>). The core is the
+    /// element and the slot, crossed in full; the spelling and the position are contexts,
+    /// each met with every element in every slot.
+    /// </summary>
+    internal static readonly GridSample.Axes Axes = new([2, 3], 0, 1);
+
     public static TheoryData<string, string, string, string> Cells()
     {
         var data = new TheoryData<string, string, string, string>();
@@ -253,60 +260,9 @@ public sealed class ListSlotElementGridTests
         Assert.Equal(14, Positions.Count);
         Assert.Equal(2 * (Numerics.Length + 4), Elements.Count);
         Assert.Equal(5 * 14 * 16 * 2, Cells().Count);
-        var expected = Cells().Select(CellKey).Order(StringComparer.Ordinal);
-        var actual = PartitionMethods()
-            .SelectMany(method => CellData(method).GetData(method)
-                ?? throw new InvalidOperationException("The cell provider returned no population."))
-            .Select(CellKey).Order(StringComparer.Ordinal);
-        Assert.Equal(expected, actual);
     }
 
-    private static IEnumerable<MethodInfo> PartitionMethods()
-    {
-        // The other parent tests retain their own populations outside the partitioned cube.
-        var original = typeof(ListSlotElementGridTests).GetMethod(nameof(ACell_PassesAndItsCounterpartFails),
-            BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
-        if (original is not null)
-        {
-            CellData(original);
-            yield return original;
-        }
-        foreach (var wrapper in GateProvenanceAudit.TestClasses()
-            .Where(type => type.DeclaringType == typeof(ListSlotElementGridTests)))
-        {
-            var attributed = wrapper.GetMethods(BindingFlags.Public | BindingFlags.NonPublic
-                    | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
-                .Where(method => method.GetCustomAttributes<FactAttribute>().Any()).ToArray();
-            if (attributed.Length == 0) continue;
-            Assert.True(wrapper.IsNestedPublic);
-            var method = Assert.Single(attributed);
-            CellData(method);
-            yield return method;
-        }
-    }
-
-    private static MemberDataAttribute CellData(MethodInfo method)
-    {
-        Assert.Equal(nameof(ACell_PassesAndItsCounterpartFails), method.Name);
-        Assert.True(method.IsPublic && !method.IsStatic);
-        var theory = Assert.IsType<TheoryAttribute>(Assert.Single(method.GetCustomAttributes<FactAttribute>()));
-        Assert.Null(theory.Skip);
-        Assert.Equal([typeof(string), typeof(string), typeof(string), typeof(string)],
-            method.GetParameters().Select(parameter => parameter.ParameterType));
-        var data = Assert.IsType<MemberDataAttribute>(Assert.Single(method.GetCustomAttributes<Xunit.Sdk.DataAttribute>()));
-        Assert.False(data.DisableDiscoveryEnumeration);
-        return data;
-    }
-
-    private static string CellKey(object[] row) => string.Join('\0', row.Cast<string>());
-
-    private static IEnumerable<object[]> PositionCells(int partition)
-    {
-        var positions = Positions.Keys.Order(StringComparer.Ordinal).ToArray();
-        return Cells().Where(row => Array.IndexOf(positions, (string)row[1]) % 4 == partition);
-    }
-
-    private static void ACell_PassesAndItsCounterpartFails(string spelling, string position, string element, string slot)
+    internal static void ACell_PassesAndItsCounterpartFails(string spelling, string position, string element, string slot)
     {
         var (v, w, code) = Elements[element];
         var spell = Spellings[spelling];
@@ -874,9 +830,10 @@ public sealed class ListSlotElementGridTests
             .ToList();
     }
 
-    public sealed class Position0
+    [GridPart]
+    public sealed class ACell_PassesAndItsCounterpartFails_Part0
     {
-        public static IEnumerable<object[]> Cells() => PositionCells(0);
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(GridSample.Of(ListSlotElementGridTests.Cells(), ListSlotElementGridTests.Axes), 0);
 
         [Theory]
         [MemberData(nameof(Cells))]
@@ -884,9 +841,10 @@ public sealed class ListSlotElementGridTests
             ListSlotElementGridTests.ACell_PassesAndItsCounterpartFails(spelling, position, element, slot);
     }
 
-    public sealed class Position1
+    [GridPart]
+    public sealed class ACell_PassesAndItsCounterpartFails_Part1
     {
-        public static IEnumerable<object[]> Cells() => PositionCells(1);
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(GridSample.Of(ListSlotElementGridTests.Cells(), ListSlotElementGridTests.Axes), 1);
 
         [Theory]
         [MemberData(nameof(Cells))]
@@ -894,9 +852,10 @@ public sealed class ListSlotElementGridTests
             ListSlotElementGridTests.ACell_PassesAndItsCounterpartFails(spelling, position, element, slot);
     }
 
-    public sealed class Position2
+    [GridPart]
+    public sealed class ACell_PassesAndItsCounterpartFails_Part2
     {
-        public static IEnumerable<object[]> Cells() => PositionCells(2);
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(GridSample.Of(ListSlotElementGridTests.Cells(), ListSlotElementGridTests.Axes), 2);
 
         [Theory]
         [MemberData(nameof(Cells))]
@@ -904,9 +863,10 @@ public sealed class ListSlotElementGridTests
             ListSlotElementGridTests.ACell_PassesAndItsCounterpartFails(spelling, position, element, slot);
     }
 
-    public sealed class Position3
+    [GridPart]
+    public sealed class ACell_PassesAndItsCounterpartFails_Part3
     {
-        public static IEnumerable<object[]> Cells() => PositionCells(3);
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(GridSample.Of(ListSlotElementGridTests.Cells(), ListSlotElementGridTests.Axes), 3);
 
         [Theory]
         [MemberData(nameof(Cells))]

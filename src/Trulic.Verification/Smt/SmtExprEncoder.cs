@@ -508,6 +508,20 @@ internal sealed class SmtExprEncoder
                     throw new EncoderUnknownException($"identifier `{id.Name}` is not bound");
                 }
                 return bound;
+            // Constant arithmetic runs as its exactly folded value, spelled at
+            // its slot's width (Binding.WholeNumberConstants), so no intermediate
+            // overflows. A value past `Int64` is a decimal constant at a
+            // `Decimal` slot; elsewhere it keeps the operation-by-operation
+            // encoding and its obligations.
+            case BinaryExpr or UnaryExpr
+                when Trulic.Compiler.Analysis.Binding.WholeNumberConstants.IsArithmetic(node)
+                     && Trulic.Compiler.Analysis.Binding.WholeNumberConstants.Fold(node) is { } folded
+                     && (folded >= long.MinValue && folded <= long.MaxValue
+                         || expectedBaseType == "Decimal"
+                         && folded >= new System.Numerics.BigInteger(decimal.MinValue)
+                         && folded <= new System.Numerics.BigInteger(decimal.MaxValue)):
+                return _ctx.MkNumeral(
+                    folded.ToString(System.Globalization.CultureInfo.InvariantCulture), _ctx.IntSort);
             case BinaryExpr b:
                 return EncodeBinary(b, env, expectedBaseType);
             case UnaryExpr u:
@@ -710,6 +724,13 @@ internal sealed class SmtExprEncoder
         // Runtime width the result is checked at (ADR-0009). Only meaningful
         // for integer operands; Real arithmetic passes it through unused.
         var width = CombineWidth(WidthOf(left), WidthOf(right));
+        // A constant the emitter spells as a `long` makes the host's sum
+        // beside an `Int32` a `long`, as the binder types it.
+        if (width == IntWidth.Bits32 && b.Operator is "+" or "-" or "*"
+            && Trulic.Compiler.Analysis.Binding.WholeNumberConstants.HasALongConstantOperand(b))
+        {
+            width = IntWidth.Bits64;
+        }
 
         // The timeline the result lives on, from the one table that owns the
         // question (#796). `Instant + Duration` is an `Instant`, and an

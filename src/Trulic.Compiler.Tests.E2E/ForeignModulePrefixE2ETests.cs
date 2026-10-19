@@ -23,7 +23,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <c>Gamma.Other.Ev.Started</c> onto it. Measured under that resolution:
 /// analysis clean, emitted arm <c>Ev.Variants.Started</c>, Roslyn compiles it,
 /// and <c>Pick(Beta.Main.Ev.Started)</c> returns <c>1</c> — the arm spelled
-/// for a foreign variant fires on a local value.
+/// for a foreign variant fires on a local value. Since #694 a module qualifier
+/// reaches every type its module declares, so the prefix binds Gamma.Other's
+/// <c>Ev</c> and analysis refuses the arm (TRULIC2098).
 /// </para>
 /// <para>
 /// The legal twin is the load-bearing half of this file: the same
@@ -88,32 +90,21 @@ public class ForeignModulePrefixE2ETests
     }
 
     [Fact]
-    public void PrefixThatDoesNotBindTheOwner_IsNotReRooted_AndTheHostRefusesIt()
+    public void PrefixThatReachesAnotherModulesOwner_IsRefused_NotReRooted()
     {
+        // A module qualifier reaches every type its module declares, also one
+        // the import list leaves out (#694). `Gamma.Other.Ev` is therefore
+        // Gamma.Other's union, not the subject's, and analysis refuses the arm
+        // rather than re-rooting it onto Beta.Main's `Ev`.
         var modules = new[] { TrulicParser.Parse(GammaOther), TrulicParser.Parse(BetaMain) };
-        var emitted = EmitClean(modules, ["Gamma.trulic", "Beta.trulic"]);
-
-        // The pattern must be left EXACTLY as written. Asserting only that the
-        // build fails would pass for a re-rooted pattern that broke for some
-        // other reason, so the emitted text is checked directly.
-        var functions = emitted.Single(e => e.HintName.Contains("MainFunctions", StringComparison.Ordinal));
-        Assert.Contains("Gamma.Other.Ev.Started", functions.SourceText, StringComparison.Ordinal);
-        Assert.DoesNotContain("Ev.Variants.Started", functions.SourceText, StringComparison.Ordinal);
-
-        // …and the host compiler is what refuses it, exactly as it already did
-        // for a prefix naming a module that was never imported at all.
-        var compilation = CSharpCompilation.Create(
-            "ForeignPrefix_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-        var ids = compilation.GetDiagnostics()
-            .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
-            .Select(d => d.Id)
-            .Distinct()
-            .OrderBy(id => id, StringComparer.Ordinal)
+        var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
             .ToList();
-        Assert.Equal(["CS0029"], ids);
+
+        var refusal = Assert.Single(errors);
+        Assert.Equal(Trulic.Compiler.Diagnostics.DiagnosticCodes.ForeignUnionVariantPattern, refusal.Code);
+        Assert.Contains("'Gamma.Other.Ev'", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("'Beta.Main.Ev'", refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]

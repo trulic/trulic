@@ -270,7 +270,7 @@ public class DocumentationJsonEmitterTests
     {
         var json = EmitJson("module Test.Empty");
         var doc = ParseJson(json);
-        Assert.Equal("0.19", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.20", doc.RootElement.GetProperty("version").GetString());
         Assert.True(doc.RootElement.TryGetProperty("modules", out var modules));
         Assert.Equal(1, modules.GetArrayLength());
         Assert.Equal("Test.Empty", modules[0].GetProperty("name").GetString());
@@ -796,7 +796,7 @@ public class DocumentationJsonEmitterTests
 
         var doc = ParseJson(json);
         Assert.False(doc.RootElement.TryGetProperty("generatedAt", out _));
-        Assert.Equal("0.19", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.20", doc.RootElement.GetProperty("version").GetString());
     }
 
     [Fact]
@@ -885,6 +885,38 @@ public class DocumentationJsonEmitterTests
         Assert.Equal("\"WIDGET-001\"", assignments[0].GetProperty("value").GetString());
         Assert.Equal("Quantity", assignments[1].GetProperty("path").GetString());
         Assert.Equal("2", assignments[1].GetProperty("value").GetString());
+    }
+
+    /// <summary>#700: a written example type is carried as written; an example
+    /// without one carries no <c>type</c>.</summary>
+    [Fact]
+    public void ExampleBlock_EmitsItsWrittenTypeOnlyWhenWritten()
+    {
+        var json = EmitJson("""
+            module Test.Examples
+
+            shape Box<T> {
+              Payload: T
+
+              example One: Box<Integer> {
+                Payload: 1
+              }
+            }
+
+            shape Point {
+              X: Integer
+
+              example Origin {
+                X: 0
+              }
+            }
+            """);
+        var shapes = ParseJson(json).RootElement.GetProperty("modules")[0].GetProperty("shapes");
+        var spelled = shapes[0].GetProperty("examples")[0];
+        var bare = shapes[1].GetProperty("examples")[0];
+        Assert.Equal(["name", "type", "assignments"], spelled.EnumerateObject().Select(p => p.Name));
+        Assert.Equal("Box<Integer>", spelled.GetProperty("type").GetString());
+        Assert.Equal(["name", "assignments"], bare.EnumerateObject().Select(p => p.Name));
     }
 
     // =========================================================================

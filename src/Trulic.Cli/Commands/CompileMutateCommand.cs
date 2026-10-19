@@ -71,6 +71,10 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
         [Description("Upper bound on concurrently-executing variants (default: processor count). Result ordering does not change.")]
         public int? MaxParallel { get; init; }
 
+        [CommandOption("--no-cache")]
+        [Description("Execute every variant fresh, ignoring the .trulic/mutation-cache")]
+        public bool NoCache { get; init; }
+
         [CommandOption("--allow-empty")]
         [Description("Exit 0 and end the run when the input directory holds no .trulic file; --format json then writes an empty artifact with Loss 'NothingDerived' (without it, an empty tree fails the run)")]
         public bool AllowEmpty { get; init; }
@@ -275,6 +279,7 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
                     CheckEquivalence = !settings.NoProveEquivalence,
                     TargetFqn = settings.Target,
                     MaxDegreeOfParallelism = settings.MaxParallel ?? Environment.ProcessorCount,
+                    CacheRoot = settings.NoCache ? null : settings.InputDir,
                 },
                 cancellationToken);
         }

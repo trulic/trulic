@@ -441,6 +441,35 @@ public class SymbolGraphTests
     }
 
     [Fact]
+    public void References_ExampleType_CountsItsHeadAndArguments()
+    {
+        // #700: `example One: Box<Money>` names the shape and the alias in type
+        // position, so a rename of either reaches the annotation.
+        var graph = BuildGraph(("file:///box.trulic", """
+            module Refs.Box
+
+            type Money: Decimal
+
+            shape Box<T> {
+              Payload: T
+
+              example One: Box<Money> {
+                Payload: 1.0
+              }
+            }
+            """));
+
+        var box = graph.GetReferences(new SymbolKey(SymbolKind.Type, "Refs.Box", "", "Box"));
+        var money = graph.GetReferences(new SymbolKey(SymbolKind.Type, "Refs.Box", "", "Money"));
+
+        var head = Assert.Single(box, r => r.Usage == UsageKind.TypePosition);
+        Assert.Equal((8, 16, 3), (head.Span.Line, head.Span.Column, head.Span.Length));
+        var argument = Assert.Single(money);
+        Assert.Equal(UsageKind.TypePosition, argument.Usage);
+        Assert.Equal((8, 20, 5), (argument.Span.Line, argument.Span.Column, argument.Span.Length));
+    }
+
+    [Fact]
     public void References_UnionType_QualifierInConstructorCounts()
     {
         var graph = BuildGraph(("file:///states.trulic", StatesModule));
@@ -1053,6 +1082,105 @@ public class SymbolGraphTests
             var localBad = graph.GetReferences(new SymbolKey(SymbolKind.Variant, "Refs.HfApp", "Fault", "Bad"));
             Assert.DoesNotContain(localBad, r => r.Span.Uri == "file:///hfapp.trulic" && r.Span.Line == armLine);
         }
+    }
+
+    private const string CardsLibraryModule = """
+        module Refs.Cards
+
+        error Miss {
+          Absent
+        }
+
+        shape Holder {
+          Name: String
+        }
+
+        shape Card {
+          Label: String
+          Owner: Holder
+        }
+
+        union Fig {
+          Circle(Of: Holder)
+        }
+
+        pure Find(n: Integer): Card
+          rejects Miss
+          check n > 0 rejects Miss.Absent
+        {
+          return Card { Label: "visa", Owner: Holder { Name: "a" } };
+        }
+
+        pure Make(n: Integer): Card
+        {
+          return Card { Label: "visa", Owner: Holder { Name: "a" } };
+        }
+
+        pure Draw(n: Integer): Fig
+        {
+          return Fig.Circle(Holder { Name: "a" });
+        }
+
+        type Purse: Card
+
+        pure Pick(n: Integer): Purse
+        {
+          return Card { Label: "visa", Owner: Holder { Name: "a" } };
+        }
+        """;
+
+    /// <summary>
+    /// A local typed from a module this one does not import (a handling form's
+    /// success binding, a <c>let</c> of a call, a payload of the call's union,
+    /// and a field read through one of them) resolves its fields where its type
+    /// is declared, also beside same-named types of this module, which it does
+    /// not reference.
+    /// </summary>
+    [Theory]
+    [InlineData("return match Find(n) {\n    Absent => \"none\"\n    c => c.Label\n  };", "Card", "Label")]
+    [InlineData("let d = Make(n);\n  return d.Label;", "Card", "Label")]
+    [InlineData("let d = Cards.Make(n);\n  return d.Label;", "Card", "Label")]
+    [InlineData("return match n.Find() {\n    Absent => \"none\"\n    c => c.Label\n  };", "Card", "Label")]
+    [InlineData("let d = Make(n);\n  return d.Owner.Name;", "Holder", "Name")]
+    [InlineData("return match Draw(n) {\n    Circle(h) => h.Name\n  };", "Holder", "Name")]
+    [InlineData("return match Draw(n) {\n    Cards.Fig.Circle(h) => h.Name\n  };", "Holder", "Name")]
+    [InlineData("return match Draw(n) {\n    Circle { Of: h } => h.Name\n  };", "Holder", "Name")]
+    [InlineData("return match Find(n) {\n    Absent => \"none\"\n    c => c.Owner.Name\n  };", "Holder", "Name")]
+    [InlineData("let d = Pick(n);\n  return d.Label;", "Card", "Label")]
+    [InlineData("let d = Pick(n);\n  return d.Owner.Name;", "Holder", "Name")]
+    [InlineData("let f = Cards.Fig.Circle(Make(n).Owner);\n  return match f {\n    Circle(h) => h.Name\n  };", "Holder", "Name")]
+    [InlineData("let f = Cards.Fig.Circle { Of: Make(n).Owner };\n  return match f {\n    Circle(h) => h.Name\n  };", "Holder", "Name")]
+    public void References_ALocalTypedFromAnUnimportedModule_ReachTheDeclaringModulesField(
+        string body, string type, string field)
+    {
+        var app = $$"""
+            module Refs.Wallet
+
+            import Refs.Cards { Find, Make, Draw, Pick }
+
+            shape Holder {
+              Name: String
+            }
+
+            shape Card {
+              Label: String
+              Owner: Holder
+            }
+
+            pure Shown(n: Integer): String
+            {
+              {{body}}
+            }
+            """;
+        var graph = BuildGraph(("file:///cards.trulic", CardsLibraryModule), ("file:///wallet.trulic", app));
+        var lines = app.Split('\n');
+        var line = Array.FindLastIndex(lines, l => l.Contains("." + field, StringComparison.Ordinal)) + 1;
+        var column = lines[line - 1].LastIndexOf("." + field, StringComparison.Ordinal) + 2;
+
+        var foreign = graph.GetReferences(new SymbolKey(SymbolKind.Field, "Refs.Cards", type, field));
+        Assert.Contains(foreign, r => r.Span.Uri == "file:///wallet.trulic" && r.Span.Line == line && r.Span.Column == column);
+        var local = graph.GetReferences(new SymbolKey(SymbolKind.Field, "Refs.Wallet", type, field));
+        Assert.DoesNotContain(local, r => r.Span.Uri == "file:///wallet.trulic" && r.Span.Line == line);
     }
 
     // -------------------------------------------------------------------------

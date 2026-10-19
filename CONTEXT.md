@@ -247,6 +247,10 @@ _Avoid_: check command, CI command.
 What a `compile mutate` run lost, as one value every output reads — the console line, the JSON artifact's `Loss` field, the `--write-baseline` decision and the exit code. Four shapes: `VariantsLost` (the harness dropped a variant before anything judged it), `NothingAssessed` (the assessed denominator is empty and a no-independent-oracle variant is part of why), `NothingDerived` (the catalog derived no variant, so the run measured its own reach) and `NoLoss`. A variant the type system rejected or the SMT tier proved equivalent leaves the denominator carrying evidence, so a denominator only they empty is `NoLoss`. A selected gate turns the first two into exit 4; `--write-baseline` declines on any of them, whichever gate the run selected. See [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md).
 _Avoid_: lost tier, missed variant, skipped variant, lost measurement.
 
+**Variant outcome cache**:
+The executed rows of each mutation variant, stored in `.trulic/mutation-cache/` under the `compile mutate` input directory and keyed by the toolchain, the process globalization (ICU version and invariant mode), the mutated declaration's Logic Hash, the selected rows, and each row subject's logic with its spec blocks. A project with extern host C# is not cached, because host state can make an outcome depend on the order of the rows. It replaces only the execution of the rows; the classification runs every time. Distinct from the proof cache, which stays out of variant runs. See [ADR-0037](docs/adr/0037-mutation-variants-share-one-load-and-a-cache.md).
+_Avoid_: mutation cache (ambiguous with the baseline file of `--fail-on-new`).
+
 **`trulic compile docs`**:
 The CLI command that emits the JSON + Markdown documentation artifacts. The JSON shape is pinned to `docs/spec/doc-artifact.schema.json` for stable downstream consumption.
 

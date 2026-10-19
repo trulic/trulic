@@ -48,6 +48,11 @@ env:
   DOTNET_DbgEnableMiniDump: '1'
   DOTNET_DbgMiniDumpType: '2'
   DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
+  # The E2E suite samples its largest grids on a pull request and runs every
+  # cell on main (GridSample). A sample keeps each grid's core crossed in full
+  # and its contexts pairwise; measured against the full grids, it lost no
+  # covered line and 3 branch arms. GridSampleTests holds this line.
+  TRULIC_GRIDS: ${{ github.event_name == 'pull_request' && 'sampled' || 'full' }}
 
 jobs:
   # Fast suites (unit, LSP, E2E, dogfooded Trulic source coverage, CLI) plus the

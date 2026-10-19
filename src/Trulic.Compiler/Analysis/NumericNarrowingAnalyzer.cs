@@ -19,7 +19,10 @@ namespace Trulic.Compiler.Analysis;
 /// whole-number result is usable where an integer is required.
 /// The same target walk reports
 /// <see cref="DiagnosticCodes.ListLiteralNeedsElementType"/> when a list literal
-/// has known conflicting element types and no direct <c>List&lt;T&gt;</c> target.
+/// has known conflicting element types and no direct <c>List&lt;T&gt;</c> target,
+/// and when an empty list literal sits where nothing types it — the value of
+/// an unannotated <c>let</c>, the seed of a <c>fold</c> no declared type
+/// reaches (#784).
 ///
 /// <para>
 /// <b>Soundness goal.</b> No plain <c>/</c> whose <c>Decimal</c> result lands in
@@ -103,7 +106,8 @@ public static class NumericNarrowingAnalyzer
             if (!lookup.ContainsKey(m.Name))
                 lookup[m.Name] = m;
 
-        var (scopes, types, boundTypes, binders, letValues) = BinderMaps(module, analysis);
+        var unannotatedLets = UnannotatedLetValues(module);
+        var (scopes, types, boundTypes, binders, letValues, initializers) = BinderMaps(module, analysis);
         var ctx = new Context(
             symbols,
             analysis,
@@ -118,7 +122,9 @@ public static class NumericNarrowingAnalyzer
             BoundTypes = boundTypes,
             Binders = binders,
             LetValues = letValues,
-            InferredLetValues = UnannotatedLetValues(module),
+            Initializers = initializers,
+            InferredLetValues = unannotatedLets.Values,
+            InferredLetLeaves = unannotatedLets.Leaves,
             VisibleAliases = VisibleAliases.For(module, modules),
         };
 
@@ -186,11 +192,11 @@ public static class NumericNarrowingAnalyzer
                     break;
 
                 case ShapeDecl s:
-                    WalkStructureMembers(s.Fields, s.Examples, s.Transitions, ctx);
+                    WalkStructureMembers(s.Name, s.Fields, s.Examples, s.Transitions, ctx);
                     break;
 
                 case EntityDecl e:
-                    WalkStructureMembers(e.Fields, e.Examples, e.Transitions, ctx);
+                    WalkStructureMembers(e.Name, e.Fields, e.Examples, e.Transitions, ctx);
                     break;
             }
         }
@@ -366,6 +372,26 @@ public static class NumericNarrowingAnalyzer
         public HashSet<AstNode> DirectListTargets
         { get; } = new(ByReference.Instance);
 
+        /// <summary>The <c>map</c> callbacks a declared list slot reached,
+        /// whose body took that slot's element; a constant callback no slot
+        /// reached is the binder's <c>Integer</c> (#1075).</summary>
+        public HashSet<AstNode> TargetedElementCallbacks
+        { get; } = new(ByReference.Instance);
+
+        /// <summary>The branches already refused for results with no common
+        /// type (#1216), so a branch reached from two untargeted positions —
+        /// an element of a list literal that is an unannotated <c>let</c>'s
+        /// value — is refused once.</summary>
+        public HashSet<AstNode> DisagreeingBranches
+        { get; } = new(ByReference.Instance);
+
+        /// <summary>Every value <see cref="CheckValue"/> judged at a slot,
+        /// unwrapped, so a value a slot types is not read as one nothing
+        /// types: the receiver of an <c>add</c> a declared list targets
+        /// (#1216).</summary>
+        public HashSet<AstNode> SlottedValues
+        { get; } = new(ByReference.Instance);
+
         /// <summary>
         /// The binder's <c>let</c> defining equations at each node — name to
         /// the initializer that defines it — read from the same
@@ -377,6 +403,14 @@ public static class NumericNarrowingAnalyzer
         { get; init; } = new(0, ByReference.Instance);
 
         /// <summary>
+        /// The initializer each binding in scope at a node captures
+        /// (<see cref="Binding.BoundSite.BindingInitializers"/>), an untyped
+        /// one included, which <see cref="LetValues"/> leaves out.
+        /// </summary>
+        public Dictionary<AstNode, IReadOnlyDictionary<string, AstNode>> Initializers
+        { get; init; } = new(0, ByReference.Instance);
+
+        /// <summary>
         /// The initializer of every <c>let</c> that states no type, by node
         /// identity. An annotated <c>let</c> is a declaration the emitter
         /// honours; an unannotated one lowers to <c>var</c>, so the binding
@@ -384,6 +418,41 @@ public static class NumericNarrowingAnalyzer
         /// </summary>
         public HashSet<AstNode> InferredLetValues
         { get; init; } = new(ByReference.Instance);
+
+        /// <summary>
+        /// The list literals the initializer of an unannotated <c>let</c>
+        /// routes a result through (<see cref="ListLeavesOf"/>), by node
+        /// identity, each with that initializer: the leaf of an <c>if</c>,
+        /// <c>match</c>, <c>table</c> or block takes the binding's host type
+        /// as the initializer does.
+        /// </summary>
+        public Dictionary<AstNode, AstNode> InferredLetLeaves
+        { get; init; } = new(ByReference.Instance);
+
+        /// <summary>Every annotated <c>let</c> whose value a walk has checked
+        /// against the annotation, by node identity, so the function-body walk
+        /// and the module-wide walk check each one once.</summary>
+        public HashSet<AstNode> CheckedLets { get; } = new(ByReference.Instance);
+
+        /// <summary>Every list literal that seeds a <c>fold</c>, by node
+        /// identity, recorded as the value walk passes the call.</summary>
+        public HashSet<AstNode> FoldSeeds { get; } = new(ByReference.Instance);
+
+        /// <summary>The fold seeds a declared list slot reached, by node
+        /// identity: recorded by <see cref="CheckValue"/> for every slot that
+        /// targets the fold and resolves to a list — a direct <c>List&lt;T&gt;</c>,
+        /// an alias over one, a variant payload of one — and by the annotated
+        /// <c>let</c> walk. A slot of another type gives the seed no element
+        /// (the emitter's scalar path writes the bare literal), so it does not
+        /// count. A seed in <see cref="FoldSeeds"/> and not here is one no
+        /// declared list type reaches, which is the only evidence the
+        /// empty-seed rule refuses on (#784).</summary>
+        public HashSet<AstNode> TargetedFoldSeeds { get; } = new(ByReference.Instance);
+
+        /// <summary>The list slot each targeted <c>fold</c> fills, by call
+        /// identity: a seed the slot builds accumulates at that slot, as the
+        /// emitter lowers it.</summary>
+        public Dictionary<AstNode, TypeRef> ListSlotOfFold { get; } = new(ByReference.Instance);
 
         /// <summary>The binder's scope at <paramref name="node"/>, or the
         /// root's when the walk did not reach it — declining upward rather
@@ -434,7 +503,8 @@ public static class NumericNarrowingAnalyzer
                     Dictionary<AstNode, IReadOnlyDictionary<string, TypeRef>> Types,
                     Dictionary<AstNode, IReadOnlyDictionary<string, BoundType>> BoundTypes,
                     Dictionary<AstNode, ISet<string>> Binders,
-                    Dictionary<AstNode, IReadOnlyDictionary<string, AstNode>> Lets)
+                    Dictionary<AstNode, IReadOnlyDictionary<string, AstNode>> Lets,
+                    Dictionary<AstNode, IReadOnlyDictionary<string, AstNode>> Initializers)
         BinderMaps(ModuleDecl module, ModuleAnalysis analysis)
     {
         var scopes = new Dictionary<AstNode, IReadOnlyDictionary<string, string>>(
@@ -446,6 +516,8 @@ public static class NumericNarrowingAnalyzer
         var binders = new Dictionary<AstNode, ISet<string>>(ByReference.Instance);
         var lets = new Dictionary<AstNode, IReadOnlyDictionary<string, AstNode>>(
             ByReference.Instance);
+        var initializers = new Dictionary<AstNode, IReadOnlyDictionary<string, AstNode>>(
+            ByReference.Instance);
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
         {
             foreach (var site in BoundSites.Collect(root, analysis, _ => true))
@@ -455,9 +527,10 @@ public static class NumericNarrowingAnalyzer
                 boundTypes[site.Node] = site.BoundTypes;
                 binders[site.Node] = site.Binders;
                 lets[site.Node] = site.Lets;
+                initializers[site.Node] = site.BindingInitializers;
             }
         }
-        return (scopes, types, boundTypes, binders, lets);
+        return (scopes, types, boundTypes, binders, lets, initializers);
     }
 
     /// <summary>
@@ -466,17 +539,22 @@ public static class NumericNarrowingAnalyzer
     /// <c>let n = 1</c> from a <c>let n: Integer = 1</c> that binds the same
     /// initializer text to the same inferred name.
     /// </summary>
-    private static HashSet<AstNode> UnannotatedLetValues(ModuleDecl module)
+    private static (HashSet<AstNode> Values, Dictionary<AstNode, AstNode> Leaves) UnannotatedLetValues(ModuleDecl module)
     {
         var values = new HashSet<AstNode>(ByReference.Instance);
+        var leaves = new Dictionary<AstNode, AstNode>(ByReference.Instance);
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
             Collect(root.Node);
-        return values;
+        return (values, leaves);
 
         void Collect(AstNode node)
         {
             if (node is LetStatement { TypeAnnotation: null } let)
+            {
                 values.Add(let.Value);
+                foreach (var leaf in ListLeavesOf(let.Value))
+                    leaves[leaf] = let.Value;
+            }
             foreach (var child in AstWalk.Children(node))
                 Collect(child);
         }
@@ -493,6 +571,7 @@ public static class NumericNarrowingAnalyzer
                     break;
 
                 case LetStatement { TypeAnnotation: { } annotation } let:
+                    ctx.CheckedLets.Add(let);
                     CheckValue(let.Value, annotation, ctx);
                     break;
 
@@ -558,38 +637,340 @@ public static class NumericNarrowingAnalyzer
     /// </summary>
     private static void CheckValue(AstNode value, TypeRef requiredType, Context ctx, string? source = null)
     {
+        ctx.SlottedValues.Add(Unwrap(value));
+        // A value that branches is each of its results: a row's result is the
+        // table's value as an arm's body is a match's (#888), and the
+        // decision-table spelling of a program the match spelling refuses is
+        // refused the same way. The binder owns which values branch.
+        if (ResultFlow.Branches(value))
+        {
+            foreach (var leaf in ResultFlow.Leaves(value))
+                CheckValue(leaf, requiredType, ctx, source);
+            return;
+        }
         switch (Unwrap(value))
         {
-            case ListExpr list when DirectListElementTarget(requiredType, ctx) is { } elementType:
+            case ListExpr list when ListElementTarget(requiredType, ctx) is { } elementType:
                 ctx.DirectListTargets.Add(list);
                 foreach (var element in list.Elements)
                     CheckValue(element, elementType, ctx, source);
                 return;
-            case IfExpr ife:
-                CheckValue(ife.ThenBranch, requiredType, ctx, source);
-                CheckValue(ife.ElseBranch, requiredType, ctx, source);
+            case CallExpr map when ElementCallbackBodyOf(map) is { } body
+                                   && ListElementTarget(requiredType, ctx) is { } mappedElement
+                                   && (IsTargetTypedBody(body)
+                                       || ListElementTarget(mappedElement, ctx) is not null
+                                       || IsOptionSlot(mappedElement, ctx)):
+                // A `map` callback that gives a constant gives the element of
+                // the list the call fills (#1075): the emitter writes the
+                // callback at the slot's element, so a constant the element
+                // cannot hold is refused as it is at the element itself. A
+                // callback at a list element, `xss.map(xs => [1])` at a
+                // `List<List<Integer>>`, lands its body at that element too
+                // (ExpressionEmitter.EmitElementCallback), so the body is
+                // judged there: a literal takes the inner element, a scalar
+                // fills no list, a declared list is judged at its element. A
+                // body that builds a list or an `Option` is judged at the
+                // element whatever the element is, because a list fills no
+                // scalar element and a `Some` takes its payload from the slot.
+                ctx.TargetedElementCallbacks.Add(map);
+                CheckValue(body, mappedElement, ctx, source);
                 return;
-            case MatchExpr match:
-                foreach (var arm in match.Arms)
-                    CheckValue(arm.Body, requiredType, ctx, source);
+            case CallExpr repeat when ListBuilders.IsRepeat(repeat)
+                                      && ListElementTarget(requiredType, ctx) is { } repeatedElement:
+                // `List.Repeat(item, count)` builds the list of its slot as a
+                // literal does (#1132): the emitter writes the item at the
+                // slot's element, so the item takes the element here as a
+                // literal's elements do, at a return or as a fold's seed.
+                CheckValue(repeat.Arguments[0], repeatedElement, ctx, source);
                 return;
-            case Block block when block.TrailingExpr is not null:
-                CheckValue(block.TrailingExpr, requiredType, ctx, source);
+            case CallExpr added when ListBuilders.AddedTo(added) is var (receiver, item)
+                                     && ListElementTarget(requiredType, ctx) is { } addedElement:
+                // `builder.add(item)` builds the list of its slot as the
+                // builder does: the receiver takes the slot, and the added
+                // item takes the slot's element as the receiver's do.
+                CheckValue(receiver, requiredType, ctx, source);
+                CheckValue(item, addedElement, ctx, source);
+                return;
+            case CallExpr fold when FoldSeedOf(fold) is { } seed && SeedTakesTheSlot(seed):
+                // A fold's seed is its accumulator, and the accumulator is the
+                // value the fold leaves in this slot (#784). The seed literal
+                // therefore takes the slot the way a bare literal does, and the
+                // emitter threads the same slot into it; a seed that is an
+                // `if`, `match` or `table` of literals routes each result the
+                // same way. At a slot that is a list through any alias the
+                // literal leaves are recorded, so the empty-seed rule never
+                // refuses a seed a declared list type reaches, and the seed
+                // takes the slot as a bare literal or a `List.Repeat` does.
+                // A seed that is itself an intrinsic call, a `map` or a nested
+                // `fold`, takes the slot as that call does at a return.
+                if (ListElementTarget(requiredType, ctx) is not null)
+                {
+                    ctx.ListSlotOfFold[fold] = requiredType;
+                    var step = RetypeFoldCallback(fold, ctx);
+                    foreach (var leaf in ListLeavesOf(seed))
+                        ctx.TargetedFoldSeeds.Add(leaf);
+                    CheckValue(seed, requiredType, ctx, source);
+                    // The step's result is the next accumulator, so an item
+                    // it adds takes the slot's element, as an item added at
+                    // the slot does: `acc.add(x)` over a `List<Integer>` at a
+                    // `List<Int32>` is refused, not the host's CS1503.
+                    if (step is not null && ListElementTarget(requiredType, ctx) is { } stepElement)
+                    {
+                        foreach (var result in ResultFlow.Leaves(step))
+                        {
+                            for (var added = Unwrap(result);
+                                 added is CallExpr
+                                 {
+                                     Target: MemberAccessExpr { Object: var receiver, MemberName: "add" },
+                                     Arguments: [var item],
+                                 };
+                                 added = Unwrap(receiver))
+                            {
+                                CheckValue(item, stepElement, ctx, source);
+                            }
+                        }
+                    }
+                    return;
+                }
+                ReportIfNarrowing(fold, requiredType, ctx, source);
+                ReportIfSlotMismatch(fold, requiredType, ctx, source);
+                return;
+            case SomeExpr some when OptionPayloadOf(requiredType, ctx) is { } containerPayload
+                                    && (ListElementTarget(containerPayload, ctx) is not null
+                                        || IsOptionSlot(containerPayload, ctx)):
+                // A `Some` at an `Option` of a list or of an `Option` lowers
+                // its payload at the payload type (EmitSomeAt), so the payload
+                // takes that type as a bare value does: a fold's seed, a
+                // callback's body, a list builder's elements and each result of
+                // a branching payload are judged there, and an inner `Some` a
+                // layer down.
+                CheckValue(some.Value, containerPayload, ctx, source);
                 return;
             case var unwrapped:
-                if (ctx.Analysis is { } analysis)
-                    ctx.Diagnostics.AddRange(
-                        IntegerRangeAnalyzer.CheckSlotLiterals(
-                            unwrapped, requiredType, analysis, ctx.ScopeAt(unwrapped)));
-                ReportIfNarrowing(unwrapped, requiredType, ctx, source);
-                ReportIfSlotMismatch(unwrapped, requiredType, ctx, source);
+                CheckSlotValue(unwrapped, requiredType, ctx, source);
                 return;
         }
     }
 
-    private static TypeRef? DirectListElementTarget(TypeRef requiredType, Context ctx)
+    /// <summary>The rules a value that routes nowhere further is judged by at
+    /// its slot.</summary>
+    private static void CheckSlotValue(AstNode unwrapped, TypeRef requiredType, Context ctx, string? source)
     {
-        var target = ctx.Analysis?.BindType(requiredType);
+        // A plain integer literal at an `Integer`, `Int64` or `Int32` slot is
+        // TRULIC2054's (IntegerRangeAnalyzer); every other whole-number
+        // constant past its slot's range is TRULIC2142's.
+        var literalRange = ctx.Analysis is { } analysis
+            ? IntegerRangeAnalyzer.CheckSlotLiterals(
+                unwrapped, requiredType, analysis, ctx.ScopeAt(unwrapped))
+            : [];
+        ctx.Diagnostics.AddRange(literalRange);
+        if (literalRange.Count == 0)
+            ReportIfConstantOutsideRange(unwrapped, requiredType, ctx, source);
+        ReportIfNarrowing(unwrapped, requiredType, ctx, source);
+        ReportIfSlotMismatch(unwrapped, requiredType, ctx, source);
+    }
+
+    /// <summary>
+    /// A whole-number constant at a slot of a built-in numeric width is judged
+    /// by its VALUE (#1035, <c>TRULIC2142</c>): the slot target-types the
+    /// constant, so the host saw a constant its type cannot hold (CS0031,
+    /// CS0266, CS0220) or no literal at all (CS1021). The constant is folded
+    /// exactly (<see cref="WholeNumberConstants"/>) and read against the range
+    /// the emitter's type mapping gives the width. A <c>Some</c> of a constant
+    /// at an <c>Option</c> slot is judged at the payload, as the bare constant
+    /// is, through each written <c>Option</c> layer. An alias slot declines as every rule here does
+    /// (<see cref="IsTheBuiltInItself"/>); a width with no host range declines.
+    /// </summary>
+    private static void ReportIfConstantOutsideRange(
+        AstNode value, TypeRef requiredType, Context ctx, string? source)
+    {
+        var where = source is null ? "here" : $"here by {source}";
+        if (Unwrap(value) is SomeExpr some)
+        {
+            // A `Some` inside a `Some` is judged a layer down, at the slot's
+            // payload, written or through an alias, as the emitter writes it
+            // (EmitSomeAt).
+            if (Unwrap(some.Value) is SomeExpr && OptionPayloadOf(requiredType, ctx) is { } inner)
+            {
+                ReportIfConstantOutsideRange(some.Value, inner, ctx, source);
+                return;
+            }
+            if (OptionPayloadWidthOf(requiredType, ctx) is not var (payloadWidth, lead))
+                return;
+            // A payload that branches is each of its results, as a bare slot's
+            // value is in CheckValue.
+            if (ResultFlow.Branches(some.Value))
+            {
+                foreach (var leaf in ResultFlow.Leaves(some.Value))
+                    ReportConstantOutsideRange(leaf, payloadWidth, lead, leaf, requiredType.Format(), where, ctx);
+                return;
+            }
+            ReportConstantOutsideRange(some.Value, payloadWidth, lead, some, requiredType.Format(), where, ctx);
+            return;
+        }
+        if (WidthOf(requiredType, ctx) is { } width)
+            ReportConstantOutsideRange(value, width, HoldsLead(requiredType.Name, width), value, requiredType.Format(), where, ctx);
+    }
+
+    /// <summary>The subject of "… holds lo to hi": the width itself, or the
+    /// alias the author wrote and the width it is.</summary>
+    private static string HoldsLead(string spelled, string width) =>
+        string.Equals(spelled, width, System.StringComparison.Ordinal)
+            ? ScalarSlotFit.Describe(width)
+            : $"`{spelled}` is {ScalarSlotFit.Describe(width)}, which";
+
+    /// <summary>The payload of an <c>Option</c> slot, spelled directly or
+    /// through an alias over the <c>Option</c>; null for any other slot.</summary>
+    private static TypeRef? OptionPayloadOf(TypeRef slot, Context ctx)
+    {
+        if (slot is { Name: "Option", TypeArgs: [var payload] } && !ctx.VisibleAliases.Shadows("Option"))
+            return payload;
+        return ctx.Analysis is { } analysis
+               && ctx.VisibleAliases.Shadows(slot.Name)
+               && analysis.BindType(slot) is { } bound
+               && analysis.ResolveBaseType(bound)?.Base is
+                   { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [{ } payloadType] }
+            ? payloadType.Type
+            : null;
+    }
+
+    /// <summary>The width of an <c>Option</c> slot's payload, spelled
+    /// directly or through an alias over the <c>Option</c> (the slot is bound
+    /// by its own declaration), with the lead of its message; null where the
+    /// slot is no <c>Option</c> of a built-in width.</summary>
+    private static (string Width, string Lead)? OptionPayloadWidthOf(TypeRef slot, Context ctx)
+    {
+        if (slot is { Name: "Option", TypeArgs: [{ TypeArgs.Count: 0 } payload] } && !ctx.VisibleAliases.Shadows("Option"))
+            return WidthOf(payload, ctx) is { } direct ? (direct, HoldsLead(payload.Name, direct)) : null;
+        if (ctx.Analysis is not { } analysis
+            || !ctx.VisibleAliases.Shadows(slot.Name)
+            || analysis.BindType(slot) is not { } bound
+            || analysis.ResolveBaseType(bound)?.Base is not
+                { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [{ } payloadType] } option
+            || analysis.ResolveBaseType(payloadType)?.Base is not
+                { Identity: BoundTypeIdentity.BuiltIn { Name: var width }, TypeArguments.Count: 0 })
+        {
+            return null;
+        }
+        return (width, $"`{slot.Name}` is an `{option.Type.Format()}`, and {ScalarSlotFit.Describe(width)}");
+    }
+
+    /// <summary>The untargeted sibling: the value of a <c>let</c> that states
+    /// no type is the binder's <c>Integer</c>, so a constant past that width
+    /// is refused where the host refused the literal (CS1021) or folded the
+    /// arithmetic at <c>int</c> (CS0220).</summary>
+    private static void ReportIfInferredLetConstantOutsideRange(LetStatement let, Context ctx)
+    {
+        // The width is the host's, so only the executable surface is
+        // refused: a `proof` or `conjecture` row is not lowered, and its
+        // whole numbers are unbounded (as ReportUntypedEmptyList declines).
+        if (ctx.Surface != Surface.Executable)
+            return;
+        // A value that branches is each of its results, as CheckValue reads
+        // it: the host spells the literal of the branch taken.
+        foreach (var leaf in ResultFlow.Leaves(let.Value))
+        {
+            ReportConstantOutsideRange(
+                leaf, "Integer", ScalarSlotFit.Describe("Integer"), leaf, "Integer",
+                "here by a `let` that states no type, which binds a whole number as an `Integer`", ctx,
+                widen: "annotate the `let` as");
+        }
+    }
+
+    /// <summary>The other untargeted sibling: a constant <c>map</c> callback
+    /// no declared list reaches gives the binder's <c>Integer</c> element
+    /// (#1075), and the emitter writes it at that width, so a constant past
+    /// it is refused where the host refused the constant (CS0031, CS1021).
+    /// Every leaf must be a whole number, the condition under which the
+    /// emitter gives the element (<c>ExpressionEmitter.BinderElementOf</c>).</summary>
+    private static void ReportIfUntargetedCallbackConstantOutsideRange(AstNode body, Context ctx)
+    {
+        if (ctx.Surface != Surface.Executable)
+            return;
+        var leaves = ResultFlow.Leaves(body).ToList();
+        if (!leaves.All(leaf => WholeNumberConstants.Fold(leaf) is not null))
+            return;
+        foreach (var leaf in leaves)
+        {
+            ReportConstantOutsideRange(
+                leaf, "Integer", ScalarSlotFit.Describe("Integer"), leaf, "Integer",
+                "here by a `map` callback that no declared list reaches, which gives a whole number as an `Integer`",
+                ctx, widen: "fill a declared `List` whose element is");
+        }
+    }
+
+    private static void ReportConstantOutsideRange(
+        AstNode constant, string width, string holdsLead, AstNode at, string slotSpelling, string where, Context ctx,
+        string widen = "widen the slot to")
+    {
+        // `Byte` lowers to the host's own `Byte` and is not a scalar the ABI
+        // maps, so the range table, not `IsTheBuiltInItself`, says which
+        // names are bounded numbers.
+        if (WholeNumberConstants.Fold(constant) is not { } value || HostRangeOf(width) is not var (lo, hi))
+            return;
+        if (value >= lo && value <= hi)
+            return;
+        var spelled = CodeGen.TrulicExpressionFormatter.Format(at);
+        var folded = WholeNumberConstants.IsArithmetic(constant) ? $" (its value is {value})" : string.Empty;
+        var remedy = NarrowestHolderOf(value) is { } holder
+            ? $"Write a value in that range, or {widen} {ScalarSlotFit.Describe(holder)}, which holds it"
+            : "Write a value in that range; no built-in number holds this one";
+        ctx.Diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
+            $"`{spelled}`{folded} cannot fill the `{slotSpelling}` slot required {where}: {holdsLead} holds {lo} to {hi}. {remedy}.",
+            DiagnosticSeverity.Error,
+            at.Location));
+    }
+
+    /// <summary>The built-in width a slot's type is, by name where no alias
+    /// shadows it and through the bound alias chain otherwise; null where the
+    /// slot resolves to no built-in scalar.</summary>
+    private static string? WidthOf(TypeRef width, Context ctx)
+    {
+        // A user alias over a width is judged at the width: the slot is bound
+        // by its own declaration, so it resolves to its base without the
+        // name-keyed hazard that makes the scalar rule decline an alias
+        // (ReportIfSlotMismatch), and the host converts an in-range `int`
+        // into the alias where it refused the constant itself.
+        if (width.TypeArgs.Count != 0)
+            return null;
+        if (!ctx.VisibleAliases.Shadows(width.Name))
+            return width.Name;
+        return ctx.Analysis is { } analysis
+            && analysis.BindType(width) is { } bound
+            && analysis.ResolveBaseType(bound)?.Base is
+                { Identity: BoundTypeIdentity.BuiltIn { Name: var baseName }, TypeArguments.Count: 0 }
+                ? baseName
+                : null;
+    }
+
+    /// <summary>The values a built-in width holds, read off the host type the
+    /// emitter maps it to, so the table is the host's; null for a name that
+    /// maps to no bounded number.</summary>
+    private static (System.Numerics.BigInteger Lo, System.Numerics.BigInteger Hi)? HostRangeOf(string width) =>
+        CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(width) switch
+        {
+            "Byte" or "byte" => (byte.MinValue, byte.MaxValue),
+            "int" => (int.MinValue, int.MaxValue),
+            "long" => (long.MinValue, long.MaxValue),
+            "decimal" => (new System.Numerics.BigInteger(decimal.MinValue), new System.Numerics.BigInteger(decimal.MaxValue)),
+            _ => null,
+        };
+
+    /// <summary>The narrowest built-in width whose range holds
+    /// <paramref name="value"/>, for the remedy; null past <c>Decimal</c>.</summary>
+    private static string? NarrowestHolderOf(System.Numerics.BigInteger value) =>
+        WidthsNarrowestFirst
+            .FirstOrDefault(width => HostRangeOf(width) is var (lo, hi) && value >= lo && value <= hi);
+
+    private static readonly string[] WidthsNarrowestFirst = ["Int32", "Integer", "Decimal"];
+
+    /// <summary>The element type of a slot that binds to a list through any
+    /// alias — the type the emitter writes into a list built there — or null
+    /// where the slot is no list or spells no element.</summary>
+    private static TypeRef? ListElementTarget(TypeRef requiredType, Context ctx)
+    {
+        var target = ListSlotOf(requiredType, ctx);
         return target is
         {
             Identity: BoundTypeIdentity.BuiltIn { Name: "List" },
@@ -598,6 +979,13 @@ public static class NumericNarrowingAnalyzer
             ? target.TypeArguments[0].Type
             : null;
     }
+
+    /// <summary>The base the slot's type resolves to through any alias, or
+    /// the bound type itself; null where the type does not bind.</summary>
+    private static BoundType? ListSlotOf(TypeRef requiredType, Context ctx) =>
+        ctx.Analysis is { } analysis && analysis.BindType(requiredType) is { } bound
+            ? analysis.ResolveBaseType(bound)?.Base ?? bound
+            : null;
 
     /// <summary>Unwraps the <c>ExprStatement</c> a plain match-arm body is stored
     /// in, so its inner expression is classified rather than the wrapper.</summary>
@@ -610,6 +998,7 @@ public static class NumericNarrowingAnalyzer
     // -------------------------------------------------------------------------
 
     private static void WalkStructureMembers(
+        string name,
         IReadOnlyList<FieldDecl> fields,
         IReadOnlyList<ExampleBlock> examples,
         TransitionsBlock? transitions,
@@ -627,9 +1016,16 @@ public static class NumericNarrowingAnalyzer
             WalkValueSites(def, ctx);
         }
 
+        // A spelled example is the construction it names, so its fields take
+        // the substituted types the construction's do.
         foreach (var example in examples)
+        {
+            var exampleFields = example.Type is { } spelled && spelled.Name == name
+                ? ctx.Analysis?.ConstructFields(spelled) ?? fields
+                : fields;
             foreach (var assignment in example.Assignments)
-                CheckFieldAssignment(assignment, fields, ctx);
+                CheckFieldAssignment(assignment, exampleFields, ctx);
+        }
 
         if (transitions is not null)
         {
@@ -682,10 +1078,34 @@ public static class NumericNarrowingAnalyzer
     /// </summary>
     private static void WalkValueSites(AstNode node, Context ctx)
     {
+        if (node is CallExpr foldCall && FoldSeedOf(foldCall) is { } foldSeed)
+        {
+            foreach (var leaf in ListLeavesOf(foldSeed))
+                ctx.FoldSeeds.Add(leaf);
+            ReportIfFoldStepDiffers(foldCall, ctx);
+        }
+        // An annotated `let` in a root WalkReturns does not see — a projection
+        // handler's body, a lambda's block — declares the slot its value fills
+        // (#784). The emitter coerces the value to the annotation there as it
+        // does in a function body, so the value takes the same check; a `let`
+        // WalkReturns already checked is not checked twice.
+        if (node is LetStatement { TypeAnnotation: { } letType } annotatedLet && ctx.CheckedLets.Add(annotatedLet))
+            CheckValue(annotatedLet.Value, letType, ctx);
+        if (node is LetStatement { TypeAnnotation: null } inferredLet)
+            ReportIfInferredLetConstantOutsideRange(inferredLet, ctx);
+        if (node is CallExpr untargetedMap && !ctx.TargetedElementCallbacks.Contains(untargetedMap)
+            && ConstantCallbackOf(untargetedMap) is { } untargetedBody)
+        {
+            ReportIfUntargetedCallbackConstantOutsideRange(untargetedBody, ctx);
+        }
+        ReportIfUntargetedBranchesDisagree(node, ctx);
         switch (node)
         {
             case ListExpr list when !ctx.DirectListTargets.Contains(list):
-                ReportUntargetedListConflict(list, ctx);
+                if (list.Elements.Count == 0)
+                    ReportUntypedEmptyList(list, ctx);
+                else
+                    ReportUntargetedListConflict(list, ctx);
                 break;
             case WithExpr with
                 when ctx.Analysis is { } withAnalysis
@@ -812,7 +1232,7 @@ public static class NumericNarrowingAnalyzer
                 {
                     if (payloads[i] is not { } declared)
                         continue;
-                    CheckValue(ctorCall.Arguments[i], TypeRef.Simple(declared), ctx,
+                    CheckValue(ctorCall.Arguments[i], declared, ctx,
                         $"payload {i + 1} of {DescribeCallee(ctorCall.Target, "variant")}");
                 }
                 break;
@@ -822,6 +1242,230 @@ public static class NumericNarrowingAnalyzer
 
         foreach (var child in AstWalk.EvaluatedChildren(node))
             WalkValueSites(child, ctx);
+    }
+
+    /// <summary>Whether a <c>fold</c> seed takes the list slot the fold
+    /// fills, so the fold accumulates at that slot: a seed that builds a list
+    /// or has an intrinsic collection call among its leaves. Any other seed
+    /// accumulates at its own type. The emitter asks this too, so the
+    /// accumulator it writes is the one this rule reads.</summary>
+    internal static bool SeedTakesTheSlot(AstNode seed) =>
+        ListBuilders.Leaves(seed).Any() || IntrinsicSeed(seed);
+
+    /// <summary>A fold seed with an intrinsic collection call among its
+    /// result leaves (<see cref="ResultFlow.Leaves"/>), which takes a list
+    /// slot as it does at a return.</summary>
+    private static bool IntrinsicSeed(AstNode seed) =>
+        ResultFlow.Leaves(seed).Any(leaf =>
+            Unwrap(leaf) is CallExpr call && (ElementCallbackBodyOf(call) is not null || FoldSeedOf(call) is not null));
+
+    /// <summary>The list literal a <c>fold</c> call seeds with, or null for
+    /// any other call. The member is read off the call's spelling (a member
+    /// access or a dotted path); which members are fold-shaped, and which
+    /// argument is the seed, come from the intrinsic contract
+    /// (<see cref="IntrinsicCallSignatures.CollectionOperation"/>, result kind
+    /// <see cref="CollectionResultKind.FoldSeed"/>), as the type checker reads
+    /// them, so a policy change cannot desynchronize this rule.</summary>
+    private static AstNode? FoldSeedOf(CallExpr call)
+    {
+        var member = call.Target switch
+        {
+            MemberAccessExpr access => access.MemberName,
+            QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[path.Parts.Count - 1],
+            _ => null,
+        };
+        return member is not null
+            && IntrinsicMemberCalls.IsReserved(member)
+            && IntrinsicCallSignatures.CollectionOperation(member) is
+                { ResultKind: CollectionResultKind.FoldSeed, ResultArgumentIndex: var index }
+            && index >= 0 && index < call.Arguments.Count
+                ? call.Arguments[index]
+                : null;
+    }
+
+    /// <summary>The body of a callback that gives every element of the list
+    /// the call fills — the operation the intrinsic contract marks
+    /// <see cref="CollectionResultKind.LambdaList"/> — where that body is a
+    /// constant in every leaf (<see cref="IsConstant"/>): the value the emitter
+    /// writes at the slot's element (#1075). Null for any other call.</summary>
+    private static AstNode? ConstantCallbackOf(CallExpr call) =>
+        ElementCallbackBodyOf(call) is { } body && IsConstantBody(body) ? body : null;
+
+    /// <summary>Whether every result leaf of a callback body is a constant
+    /// the slot owner target-types (<see cref="IsConstant"/>).</summary>
+    private static bool IsConstantBody(AstNode body)
+    {
+        var leaves = ResultFlow.Leaves(body).ToList();
+        return leaves.Count > 0 && leaves.All(IsConstant);
+    }
+
+    /// <summary>
+    /// Whether a callback body takes its type from the slot it fills rather
+    /// than carrying one: a body that branches, whose results the host joins
+    /// only at a common type (none for two declarations, or for two shapes
+    /// of one trait), or a body whose every result leaf is a constant, a
+    /// <c>Some</c>, a <c>None</c>, or a list a literal or <c>List.Repeat</c>
+    /// builds. The emitter lands such a body at the list's element
+    /// (<c>ExpressionEmitter.EmitElementCallback</c>), each result where it
+    /// stands, and the host would otherwise infer the lambda from the body
+    /// alone (an <c>int</c>, an <c>Option&lt;int&gt;</c>, or nothing at all
+    /// for a bare <c>None</c> or a mixed <c>if</c>). One predicate for both
+    /// owners.
+    /// </summary>
+    public static bool IsTargetTypedBody(AstNode body)
+    {
+        if (ResultFlow.Branches(body))
+            return true;
+        var leaves = ResultFlow.Leaves(body).ToList();
+        return leaves.Count > 0 && leaves.All(leaf =>
+            IsConstant(leaf) || Unwrap(leaf) is SomeExpr || IsNone(leaf) || ListBuilders.Builds(Unwrap(leaf)));
+    }
+
+    /// <summary>A bare <c>None</c>, in each spelling the parser gives it.</summary>
+    private static bool IsNone(AstNode node) =>
+        Unwrap(node) is NoneExpr or IdentifierExpr { Name: "None" } or LiteralExpr { Kind: LiteralKind.None };
+
+    /// <summary>Whether a slot is an <c>Option</c> through any alias.</summary>
+    private static bool IsOptionSlot(TypeRef slot, Context ctx) =>
+        ListSlotOf(slot, ctx) is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments.Count: 1 };
+
+    /// <summary>The body of the callback that gives every element of the list
+    /// the call fills (the contract's <see cref="CollectionResultKind.LambdaList"/>
+    /// operation), whatever its shape; null for any other call.</summary>
+    private static AstNode? ElementCallbackBodyOf(CallExpr call)
+    {
+        var member = call.Target switch
+        {
+            MemberAccessExpr access => access.MemberName,
+            QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[path.Parts.Count - 1],
+            _ => null,
+        };
+        if (member is null
+            || !IntrinsicMemberCalls.IsReserved(member)
+            || IntrinsicCallSignatures.CollectionOperation(member) is not
+                { ResultKind: CollectionResultKind.LambdaList, ResultArgumentIndex: var index }
+            || index < 0 || index >= call.Arguments.Count
+            || call.Arguments[index] is not LambdaExpr { Body: var body })
+        {
+            return null;
+        }
+        return body;
+    }
+
+    /// <summary>The list literals a seed is made of: the literal itself, or
+    /// each result of an <c>if</c>, <c>match</c>, <c>table</c> or block the
+    /// seed routes through (<see cref="ResultFlow.Leaves"/>), which is the
+    /// routing <see cref="CheckValue"/> gives a slot. Empty for any other seed.</summary>
+    private static IEnumerable<ListExpr> ListLeavesOf(AstNode seed) =>
+        ResultFlow.Leaves(seed).OfType<ListExpr>();
+
+    /// <summary>
+    /// Refuses an empty list literal on the executable surface where nothing
+    /// types it: an unannotated <c>let</c> value or an untargeted <c>fold</c>
+    /// seed (#784). Other untargeted positions decline, because the emitter
+    /// may still infer them from a sibling.
+    /// </summary>
+    private static void ReportUntypedEmptyList(ListExpr list, Context ctx)
+    {
+        if (ctx.Surface != Surface.Executable)
+            return;
+        // An empty list beside a result that types as a list joins at that
+        // result's type (ExpressionEmitter.UntargetedJoinOf, #1216).
+        if (ctx.InferredLetLeaves.TryGetValue(list, out var initializer)
+            && !ReferenceEquals(initializer, list)
+            && ASiblingTypesAsAList(initializer, ctx))
+        {
+            return;
+        }
+        var position = ctx.InferredLetValues.Contains(list) || ctx.InferredLetLeaves.ContainsKey(list)
+            ? "the value of a `let` that states no type"
+            : ctx.FoldSeeds.Contains(list) && !ctx.TargetedFoldSeeds.Contains(list)
+                ? "the seed of a `fold` whose result no declared list type targets"
+                : null;
+        if (position is null)
+            return;
+        ctx.Diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.ListLiteralNeedsElementType,
+            $"An empty list literal here is {position}, so it has no element type. "
+            + "Write the typed empty list `List<T> { }`, or declare the type the value fills.",
+            DiagnosticSeverity.Error,
+            list.Location)
+        {
+            Length = list.End is { } end && end.Line == list.Location.Line
+                ? System.Math.Max(1, end.Column - list.Location.Column)
+                : 1,
+        });
+    }
+
+    /// <summary>
+    /// A branch no slot types whose results have no common type (#1216,
+    /// <see cref="BranchResultAgreement"/>): the value of an unannotated
+    /// <c>let</c>, an operand of <c>==</c> or <c>!=</c> beside one that types
+    /// as nothing and the receiver of an intrinsic member, and a branch
+    /// inside a <c>Some</c>, a list literal, a <c>List.Repeat</c>, an
+    /// <c>add</c> or a <c>map</c> callback in one of them. The host read the
+    /// branch's type from its results alone and found none. A position a
+    /// slot types is <see cref="CheckValue"/>'s, which judges each result
+    /// there.
+    /// </summary>
+    private static void ReportIfUntargetedBranchesDisagree(AstNode node, Context ctx)
+    {
+        if (ctx.Surface != Surface.Executable || ctx.Analysis is not { } analysis)
+            return;
+        IEnumerable<AstNode> roots = node switch
+        {
+            LetStatement { TypeAnnotation: null, Value: var value } => [value],
+            BinaryExpr { Operator: "==" or "!=" } equality
+                when TypesAsNothing(equality.Left, ctx) && TypesAsNothing(equality.Right, ctx) =>
+                [equality.Left, equality.Right],
+            MemberAccessExpr { Object: var receiver, MemberName: var member }
+                when IntrinsicMemberCalls.IsReserved(member) && !ctx.SlottedValues.Contains(Unwrap(receiver)) => [receiver],
+            _ => [],
+        };
+        foreach (var root in roots)
+        {
+            foreach (var disagreement in BranchResultAgreement.Of(
+                         root, ctx.ScopeAt(root), ctx.TypesAt(root), ctx.BoundTypesAt(root), analysis))
+            {
+                if (ctx.DisagreeingBranches.Add(disagreement.Branch))
+                    ctx.Diagnostics.Add(BranchResultAgreement.Diagnose(disagreement));
+            }
+        }
+    }
+
+    /// <summary>Whether an operand types as nothing as a whole, so the other
+    /// operand of its <c>==</c> gives it no type.</summary>
+    private static bool TypesAsNothing(AstNode operand, Context ctx) =>
+        ctx.Analysis is { } analysis
+        && Binding.ExpressionTypes.ResolveBoundType(
+            Unwrap(operand), ctx.ScopeAt(operand), ctx.TypesAt(operand), ctx.BoundTypesAt(operand),
+            analysis, ctx.BindersAt(operand)) is null;
+
+    /// <summary>Whether every result of a branching initializer is an
+    /// empty list literal or types as a list, in its own scope, and the
+    /// typed ones have a common list type
+    /// (<see cref="Binding.ExpressionTypes.CommonType"/>): the emitter joins
+    /// the empty ones at that list. A <c>List&lt;Integer&gt;</c> beside a
+    /// <c>List&lt;String&gt;</c> has none, so the empty list stays
+    /// refused.</summary>
+    private static bool ASiblingTypesAsAList(AstNode initializer, Context ctx)
+    {
+        if (ctx.Analysis is not { } analysis)
+            return false;
+        var typed = new List<BoundType>();
+        foreach (var leaf in ResultFlow.Leaves(initializer))
+        {
+            if (Unwrap(leaf) is ListExpr { Elements.Count: 0 })
+                continue;
+            if (Binding.ExpressionTypes.ResolveBoundType(
+                    Unwrap(leaf), ctx.ScopeAt(leaf), ctx.TypesAt(leaf), ctx.BoundTypesAt(leaf), analysis, ctx.BindersAt(leaf)) is not { } type)
+            {
+                return false;
+            }
+            typed.Add(type);
+        }
+        return Binding.ExpressionTypes.CommonType(typed, analysis) is { } common
+            && analysis.ResolveBaseType(common)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" } };
     }
 
     private static void ReportUntargetedListConflict(ListExpr list, Context ctx)
@@ -1018,7 +1662,7 @@ public static class NumericNarrowingAnalyzer
     /// bare key — the same key the pattern door uses, so a value and a pattern
     /// over one variant cannot be typed differently.
     /// </summary>
-    private static List<string?>? VariantPayloadSlots(CallExpr call, Context ctx)
+    private static List<TypeRef?>? VariantPayloadSlots(CallExpr call, Context ctx)
     {
         if (ctx.Analysis is not { } analysis)
             return null;
@@ -1037,12 +1681,14 @@ public static class NumericNarrowingAnalyzer
         var scope = ctx.TypeScope;
 
         var variant = qualified.Parts[^1];
-        var payloads = new List<string?>(call.Arguments.Count);
+        // The whole declared type, so a payload's element (`List<Integer>`)
+        // reaches the value as a return's does.
+        var payloads = new List<TypeRef?>(call.Arguments.Count);
         var any = false;
         for (var i = 0; i < call.Arguments.Count; i++)
         {
-            var declared = analysis.VariantPayloadTypeName(owner, variant, i);
-            if (declared is not null && !scope.MemberTypeMeansTheSame(owner, declared))
+            var declared = analysis.VariantPayloadTypeRef(owner, variant, i);
+            if (declared is not null && !scope.MemberTypeMeansTheSame(owner, declared.Name))
                 declared = null;
             any |= declared is not null;
             payloads.Add(declared);
@@ -1080,6 +1726,12 @@ public static class NumericNarrowingAnalyzer
     /// </summary>
     private static bool IsTheBuiltInItself(string typeName, Context ctx) =>
         IsTheBuiltInItself(typeName, ctx.VisibleAliases);
+
+    /// <summary>Whether the name is the built-in <c>Byte</c>, which the
+    /// scalar rule does not govern (it is outside the width ranks), and no
+    /// visible alias shadows it.</summary>
+    private static bool IsTheByte(string typeName, Context ctx) =>
+        typeName == "Byte" && !ctx.VisibleAliases.Shadows(typeName);
 
     /// <summary>
     /// The same question, for a consumer that holds the visible-alias set but
@@ -1256,6 +1908,10 @@ public static class NumericNarrowingAnalyzer
             ReportSlotMismatch(value, aggregate, requiredType.Name, source, ctx);
             return;
         }
+        if (ReportIfTraitNotDeclared(value, requiredType, ctx, source))
+            return;
+        if (ReportIfDeclarationsDiffer(value, requiredType, ctx, source))
+            return;
 
         // The DECLARED names, never their resolved bases. Unfolding an alias
         // here reads `ModuleAnalysis.ResolveBaseTypeName`, which answers in the
@@ -1264,13 +1920,20 @@ public static class NumericNarrowingAnalyzer
         // the wrong primitive (`probes/602-alias-chain-intermediate-collision`,
         // #630). A wrong answer there would be a false non-overridable error on
         // a legal program, so an alias-typed slot declines instead.
+        // The `Option` and `List` rules bind the slot by its own declaration
+        // and read its base, so an alias over either takes the same rule.
         var slotName = requiredType.Name;
-        if (requiredType is { Name: "Option", TypeArgs.Count: 1 } && !ctx.VisibleAliases.Shadows(slotName))
+        if (ListSlotOf(requiredType, ctx) is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments.Count: 1 })
         {
             ReportIfOptionPayloadMismatch(value, requiredType, ctx, source);
             return;
         }
-        if (!IsTheBuiltInItself(slotName, ctx))
+        if (ListElementTarget(requiredType, ctx) is not null)
+        {
+            ReportIfListElementMismatch(value, requiredType, ctx, source);
+            return;
+        }
+        if (!IsTheBuiltInItself(slotName, ctx) && !IsTheByte(slotName, ctx))
             return;
         if (TargetTypesToItsSlot(value, slotName))
             return;
@@ -1302,6 +1965,7 @@ public static class NumericNarrowingAnalyzer
         {
             declared = ValueType(value, Scopes.At(value, ctx), ctx);
         }
+        declared ??= HostJoinedLetType(value, ctx);
         if (declared is null || !IsTheBuiltInItself(declared, ctx))
             return;
 
@@ -1316,12 +1980,240 @@ public static class NumericNarrowingAnalyzer
             && BoundToAWholeNumberConstant(value, ctx))
             declared = "Int32";
 
+        // A number at a `Byte` slot narrows, which the host refuses as the
+        // rule does (a `Byte` is outside the width ranks: a constant takes
+        // it by its value, TRULIC2142).
+        if (IsTheByte(slotName, ctx) && ScalarSlotFit.IsNumeric(declared)
+            && WholeNumberConstants.Fold(Unwrap(value)) is null
+            && Unwrap(value) is not LiteralExpr)
+        {
+            ReportSlotMismatch(value, declared, slotName, source, ctx);
+            return;
+        }
         if (!ScalarSlotFit.Governs(declared, slotName))
             return;
         if (ScalarSlotFit.Accepts(declared, slotName))
             return;
 
         ReportSlotMismatch(value, declared, slotName, source, ctx);
+    }
+
+    /// <summary>Two element bases a stored list cannot convert between, one a
+    /// <c>Byte</c> and the other a <c>Byte</c> or a number: the host lowers
+    /// each to its own element type, and a <c>Byte</c> is outside the width
+    /// ranks <see cref="ScalarSlotFit.Governs"/> reads.</summary>
+    private static bool ByteBesideANumber(string left, string right) =>
+        (left == "Byte" && (right == "Byte" || ScalarSlotFit.IsNumeric(right)))
+        || (right == "Byte" && ScalarSlotFit.IsNumeric(left));
+
+    /// <summary>
+    /// Conformance is declared, not inferred (§3.8.2, #698): a value of a
+    /// declared type fills a trait slot only when that type, or the base its
+    /// aliases resolve to, names the trait in its <c>:</c> list. The emitter
+    /// lowers a trait to a nominal interface a type implements only by that
+    /// declaration, so a type that merely carries the trait's members reached
+    /// the host as CS1503. A value typed by the trait itself, a type parameter,
+    /// a built-in or a value nothing types is not judged here. True when the
+    /// value was refused.
+    /// </summary>
+    private static bool ReportIfTraitNotDeclared(
+        AstNode value, TypeRef requiredType, Context ctx, string? source)
+    {
+        var analysis = ctx.Analysis!;
+        // A `Some` at an `Option` of a trait is judged at its payload, each
+        // result of a branching payload alike. A payload that builds a list
+        // of a trait is CheckValue's, which walks every list builder.
+        if (Unwrap(value) is SomeExpr some && OptionPayloadOf(requiredType, ctx) is { } payload)
+        {
+            var refused = false;
+            foreach (var leaf in ResultFlow.Leaves(some.Value))
+                refused |= ReportIfTraitNotDeclared(leaf, payload, ctx, source);
+            return refused;
+        }
+        if (analysis.BindType(requiredType) is not { } slotType
+            || TraitConformance.TraitOf(slotType, analysis) is not { } trait
+            || Binding.ExpressionTypes.ResolveBoundType(
+                Unwrap(value), ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value),
+                analysis, ctx.BindersAt(value)) is not { } valueType
+            || TraitConformance.UndeclaredBy(valueType, trait, analysis) is not { } declaration)
+        {
+            return false;
+        }
+        var where = source is null ? "here" : $"here by {source}";
+        var remedy = declaration.KindWithoutTraits is { } kind
+            ? $"An {kind} declares no traits, so pass a value of a type that declares `{trait.Name}`."
+            : $"Add `: {trait.Name}` to the declaration of `{declaration.Name}`, or pass a value of a type that declares it.";
+        ctx.Diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.TraitConformanceNotDeclared,
+            $"A value of type `{valueType.Type.Format()}` cannot fill the `{requiredType.Format()}` slot required {where}: "
+            + $"`{declaration.Name}` does not declare `{trait.Name}`, and matching members do not make it conform. "
+            + remedy,
+            DiagnosticSeverity.Error,
+            value.Location));
+        return true;
+    }
+
+    /// <summary>
+    /// A value of one declared type at a slot of another (#1198,
+    /// <c>TRULIC2147</c>), or of one instantiation of a generic shape or
+    /// entity at a slot of another (#700, <c>TRULIC2146</c>), judged by
+    /// <see cref="DeclaredTypeFit"/>: the host converts neither, so the value
+    /// reached it as CS1503. True when the value was refused.
+    /// </summary>
+    private static bool ReportIfDeclarationsDiffer(
+        AstNode value, TypeRef requiredType, Context ctx, string? source)
+    {
+        var analysis = ctx.Analysis!;
+        if (analysis.BindType(requiredType) is not { } slotType)
+            return false;
+        if (Binding.ExpressionTypes.ResolveBoundType(
+                Unwrap(value), ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value),
+                analysis, ctx.BindersAt(value)) is not { } valueType
+            || DeclaredTypeFit.Judge(valueType, slotType, analysis) is not { } mismatch)
+        {
+            // A `Some` whose payload branches, directly, inside another `Some`
+            // or inside a list builder, types as nothing as a whole, so each
+            // result is judged at the slot it fills, in its own scope.
+            if (Unwrap(value) is SomeExpr)
+            {
+                var refused = false;
+                foreach (var result in ResultSites.At(
+                             Unwrap(value), slotType, ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value), analysis))
+                {
+                    if (result.Type is { } resultType
+                        && DeclaredTypeFit.Judge(resultType, result.Slot, analysis) is { } resultMismatch
+                        && !IsAForeignVariant(result.Node, resultType, resultMismatch, result.Scope, ctx))
+                    {
+                        ReportDeclarationsDiffer(
+                            result.Node, resultType.Type.Format(), result.Slot.Type.Format(), resultMismatch, source, ctx);
+                        refused = true;
+                    }
+                }
+                return refused;
+            }
+            return false;
+        }
+        if (IsAForeignVariant(Unwrap(value), valueType, mismatch, ctx.ScopeAt(value), ctx))
+            return false;
+        ReportDeclarationsDiffer(value, valueType.Type.Format(), requiredType.Format(), mismatch, source, ctx);
+        return true;
+    }
+
+    /// <summary>
+    /// A <c>fold</c> step whose body gives another declared type than the
+    /// seed it accumulates from: the body is a slot of the accumulator, so
+    /// <c>xs.fold(b, acc => x => a)</c> reached the host as CS0029 whether or
+    /// not a slot targets the fold.
+    /// </summary>
+    private static void ReportIfFoldStepDiffers(CallExpr fold, Context ctx)
+    {
+        if (ctx.Analysis is not { } analysis
+            || Binding.ExpressionTypes.FoldStep(
+                fold, EffectiveAccumulator(fold, ctx), ctx.ScopeAt(fold), ctx.TypesAt(fold), ctx.BoundTypesAt(fold),
+                analysis, ctx.BindersAt(fold))
+                is not var (accumulator, step))
+        {
+            return;
+        }
+        // Each result of the step is judged on its own, in its own scope: a
+        // mixed `if` types as nothing as a whole, and a match-arm binder
+        // types as the arm binds it, not as an outer name it shadows.
+        foreach (var result in ResultSites.At(step.Body, accumulator, step.Scope, step.Types, step.BoundTypes, analysis))
+        {
+            if (result.Type is { } resultType
+                && DeclaredTypeFit.Judge(resultType, result.Slot, analysis) is { } mismatch)
+            {
+                ReportDeclarationsDiffer(
+                    result.Node, resultType.Type.Format(), result.Slot.Type.Format(), mismatch, "the seed of 'fold'", ctx);
+            }
+        }
+    }
+
+    /// <summary>The accumulator a <c>fold</c> runs at when a list slot
+    /// targets it and its seed builds a list or is an intrinsic call (the
+    /// fold case of <see cref="CheckValue"/>): the slot, as the emitter lowers
+    /// it. Null for any other fold, which accumulates at its seed's own
+    /// type.</summary>
+    private static BoundType? EffectiveAccumulator(CallExpr fold, Context ctx) =>
+        ctx.ListSlotOfFold.TryGetValue(fold, out var slot) ? ctx.Analysis?.BindType(slot) : null;
+
+    /// <summary>
+    /// Re-reads the binder's maps at every node of a targeted <c>fold</c>'s
+    /// step with its effective accumulator (<see cref="EffectiveAccumulator"/>),
+    /// so every later walk — the step check, a nested <c>fold</c> over the
+    /// accumulator, a value site in the body — sees the accumulator the
+    /// emitter lowers, not the standalone seed's type: <c>[bill]</c> at a
+    /// <c>List&lt;Totalled&gt;</c> return gives <c>acc</c> that type, not
+    /// <c>List&lt;Bill&gt;</c>. The binder retypes each nested callback from
+    /// that entry scope (<see cref="BoundSites.CollectUnder"/>). The
+    /// <c>let</c> equations stay the root walk's, which this entry scope does
+    /// not carry: a <c>let n = 1</c> above the fold still reads as its
+    /// initializer inside the step.
+    /// </summary>
+    private static AstNode? RetypeFoldCallback(CallExpr fold, Context ctx)
+    {
+        if (ctx.Analysis is not { } analysis
+            || EffectiveAccumulator(fold, ctx) is not { } accumulator
+            || Binding.ExpressionTypes.FoldStep(
+                fold, accumulator, ctx.ScopeAt(fold), ctx.TypesAt(fold), ctx.BoundTypesAt(fold),
+                analysis, ctx.BindersAt(fold))
+                is not var (_, step))
+        {
+            return null;
+        }
+        foreach (var site in BoundSites.CollectUnder(
+                     step.Body, step.Scope, step.Types, step.BoundTypes, analysis, static _ => true))
+        {
+            ctx.Scopes[site.Node] = site.Scope;
+            ctx.Types[site.Node] = site.Types;
+            ctx.BoundTypes[site.Node] = site.BoundTypes;
+            ctx.Binders[site.Node] = site.Binders;
+        }
+        return step.Body;
+    }
+
+    private static void ReportDeclarationsDiffer(
+        AstNode value, string valueName, string slotName, DeclaredTypeFit.Mismatch mismatch, string? source, Context ctx)
+    {
+        var where = source is null ? "here" : $"here by {source}";
+        var lead = $"A value of type `{valueName}` cannot fill the `{slotName}` slot required {where}: "
+            + DeclaredTypeFit.Reason(mismatch, "its") + ". ";
+        // Each code is raised by name, so the prose gate reads its severity.
+        ctx.Diagnostics.Add(mismatch.Kind == DeclaredTypeFit.Misfit.TypeArguments
+            ? new Diagnostic(
+                DiagnosticCodes.GenericTypeArgumentMismatch,
+                lead + $"Build the value as a `{slotName}`, or declare the slot as `{valueName}`.",
+                DiagnosticSeverity.Error,
+                value.Location)
+            : new Diagnostic(
+                DiagnosticCodes.DeclaredTypeMismatch,
+                lead + $"Pass a value of type `{slotName}`, or declare the slot as `{valueName}`.",
+                DiagnosticSeverity.Error,
+                value.Location));
+    }
+
+    /// <summary>A variant of another union, enum or error written by its
+    /// qualified name (<c>Other.Nix</c>, <c>Other.Nix(1)</c>,
+    /// <c>Other.Nix { … }</c>, or one inside <c>Some</c>) at a slot of a
+    /// union, enum or error: the type checker names the union it belongs to
+    /// (<c>TRULIC2099</c>), so this rule does not report it again. Whether the
+    /// value is such a variant is the binder's reading
+    /// (<see cref="Binding.ExpressionTypes.VariantReferenceOf"/>), the one that
+    /// types it, so a qualified call of a function that shares a variant's
+    /// name (<c>L.Pick()</c> beside <c>enum Color { Pick }</c>) is a call and
+    /// reports here.</summary>
+    private static bool IsAForeignVariant(
+        AstNode value, BoundType valueType, DeclaredTypeFit.Mismatch mismatch,
+        IReadOnlyDictionary<string, string> scope, Context ctx)
+    {
+        if (value is SomeExpr { Value: var payload }
+            && valueType is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var payloadType] })
+        {
+            return IsAForeignVariant(Unwrap(payload), payloadType, mismatch, scope, ctx);
+        }
+        return mismatch.ValueHasVariants
+            && mismatch.SlotHasVariants
+            && Binding.ExpressionTypes.VariantReferenceOf(value, scope, ctx.Analysis!) is not null;
     }
 
     private static void ReportSlotMismatch(
@@ -1354,11 +2246,16 @@ public static class NumericNarrowingAnalyzer
         // Only a list literal takes a scalar slot's type: a byte list literal
         // is a `Bytes` (`probes/722-byte-list-literal-argument`).
         && !(Unwrap(value) is ListExpr && slotBase == "Bytes")
-        && Binding.ExpressionTypes.ResolveBoundType(
-            value, ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value), ctx.Analysis,
-            ctx.BindersAt(value)) is { } bound
-        && Binding.ExpressionTypes.AggregateName(bound, ctx.Analysis) is { } aggregate
-            ? AliasNameOf(bound, value, ctx) ?? aggregate
+            ? Binding.ExpressionTypes.ResolveBoundType(
+                  value, ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value), ctx.Analysis,
+                  ctx.BindersAt(value)) is { } bound
+                ? Binding.ExpressionTypes.AggregateName(bound, ctx.Analysis) is { } aggregate
+                    ? AliasNameOf(bound, value, ctx) ?? aggregate
+                    : null
+                // A list the value builds whose element the binder cannot
+                // name yet, `[1]` or `List.Repeat(1, 2)`, is a `List` all the
+                // same; it fills no scalar.
+                : ListBuilders.Builds(Unwrap(value)) ? "List" : null
             : null;
 
     /// <summary>The alias a value is declared as, such as <c>Tags</c> over a
@@ -1369,6 +2266,82 @@ public static class NumericNarrowingAnalyzer
         && Binding.ExpressionTypes.NameHere(bound, value, ctx.Analysis!) is { } name
         && ctx.Analysis!.IsAliasName(name)
             ? name
+            : null;
+
+    /// <summary>
+    /// A declared list at a <c>List</c> slot is judged at its element (#1035):
+    /// the emitter converts no element of a value it did not build, so
+    /// <c>TrulicList&lt;long&gt;</c> at a <c>TrulicList&lt;int&gt;</c> slot
+    /// was the host's CS0029 in both directions, where a bare <c>Integer</c>
+    /// at an <c>Int32</c> slot was already <c>TRULIC2115</c>. A list the slot
+    /// builds — a literal, a <c>List.Repeat</c>, a constant <c>map</c>
+    /// callback, a targeted <c>fold</c> seed — never reaches here: those take
+    /// the slot's element above. Both elements must positively be a governed
+    /// built-in scalar; a nested container, a shape and a type parameter
+    /// decline, and the slot resolves through its own alias as the
+    /// <c>Option</c> rule's does.
+    /// </summary>
+    private static void ReportIfListElementMismatch(
+        AstNode value, TypeRef requiredType, Context ctx, string? source)
+    {
+        var scopes = Scopes.At(value, ctx);
+        if (ctx.Analysis!.BindType(requiredType) is not { } slotType
+            || Binding.ExpressionTypes.ResolveBoundType(
+                Unwrap(value), scopes.Scope, scopes.Types, scopes.BoundTypes, ctx.Analysis!, scopes.Binders)
+            is not { } valueType)
+        {
+            return;
+        }
+        var where = source is null ? "here" : $"here by {source}";
+        // A scalar fills no list: `true` or `1` at the `List<Integer>` element
+        // of a `List<List<Integer>>` was the host's cast of a `bool` or an
+        // `int` to a `TrulicList<long>`. The slot is any list through its
+        // alias; the value is any governed built-in scalar through its own.
+        if (ctx.Analysis!.ResolveBaseType(slotType)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "List" }
+            && ctx.Analysis!.ResolveBaseType(valueType)?.Base is
+                { Identity: BoundTypeIdentity.BuiltIn { Name: var scalar }, TypeArguments.Count: 0 }
+            && ScalarSlotFit.Governs(scalar, scalar))
+        {
+            ctx.Diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ScalarSlotTypeMismatch,
+                $"{ScalarSlotFit.DescribeCapitalised(valueType.Type.Format())} cannot fill the "
+                + $"`{slotType.Type.Format()}` slot required {where}: {ScalarSlotFit.Describe(scalar)} is not a list, "
+                + "and this language defines no conversion between them. Write a list, or declare the slot as "
+                + $"{ScalarSlotFit.Describe(valueType.Type.Format())}.",
+                DiagnosticSeverity.Error,
+                value.Location));
+            return;
+        }
+        if (ScalarListElementOf(valueType, ctx) is not { } valueBase
+            || ScalarListElementOf(slotType, ctx) is not { } slotBase
+            || !(IsTheBuiltInItself(valueBase, ctx) || IsTheByte(valueBase, ctx))
+            || !(IsTheBuiltInItself(slotBase, ctx) || IsTheByte(slotBase, ctx))
+            || !(ScalarSlotFit.Governs(valueBase, slotBase) || ByteBesideANumber(valueBase, slotBase))
+            || string.Equals(valueBase, slotBase, System.StringComparison.Ordinal))
+        {
+            return;
+        }
+        var slotList = ctx.Analysis!.ResolveBaseType(slotType)?.Base.Type.Format() ?? slotType.Type.Format();
+        ctx.Diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.ScalarSlotTypeMismatch,
+            $"{ScalarSlotFit.DescribeCapitalised(valueType.Type.Format())} cannot fill the "
+            + $"`{slotType.Type.Format()}` slot required {where}: a list converts none of its "
+            + $"elements, and {ScalarSlotFit.Describe(valueBase)} element is not {ScalarSlotFit.Describe(slotBase)} one. "
+            + $"Declare the value as a `{slotList}` (a `let` takes an annotation), "
+            + $"or declare the slot as a `{valueType.Type.Format()}`.",
+            DiagnosticSeverity.Error,
+            value.Location));
+    }
+
+    /// <summary>The built-in scalar element of a <c>List</c>, through the
+    /// alias chain of the list itself; null for any other type.</summary>
+    private static string? ScalarListElementOf(BoundType type, Context ctx) =>
+        ctx.Analysis!.ResolveBaseType(type)?.Base is
+        {
+            Identity: BoundTypeIdentity.BuiltIn { Name: "List" },
+            TypeArguments: [{ Identity: BoundTypeIdentity.BuiltIn { Name: var element }, TypeArguments.Count: 0 }],
+        }
+            ? element
             : null;
 
     /// <summary>
@@ -1410,6 +2383,31 @@ public static class NumericNarrowingAnalyzer
         {
             valuePayload = innerValue;
             slotPayload = innerSlot;
+        }
+        // A stored list inside the layers converts none of its elements, as a
+        // bare one does (ReportIfListElementMismatch): an
+        // `Option<List<Integer>>` at an `Option<List<Int32>>` was the host's
+        // CS0029 in both directions.
+        if (ScalarListElementOf(valuePayload, ctx) is { } listValueBase
+            && ScalarListElementOf(slotPayload, ctx) is { } listSlotBase)
+        {
+            if ((IsTheBuiltInItself(listValueBase, ctx) || IsTheByte(listValueBase, ctx))
+                && (IsTheBuiltInItself(listSlotBase, ctx) || IsTheByte(listSlotBase, ctx))
+                && (ScalarSlotFit.Governs(listValueBase, listSlotBase) || ByteBesideANumber(listValueBase, listSlotBase))
+                && !string.Equals(listValueBase, listSlotBase, System.StringComparison.Ordinal))
+            {
+                ctx.Diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.ScalarSlotTypeMismatch,
+                    $"{ScalarSlotFit.DescribeCapitalised(valueType.Type.Format())} cannot fill the "
+                    + $"`{slotType.Type.Format()}` slot required {where}: a list converts none of its "
+                    + $"elements, and {ScalarSlotFit.Describe(listValueBase)} element is not "
+                    + $"{ScalarSlotFit.Describe(listSlotBase)} one. Declare the value as "
+                    + $"`{slotType.Type.Format()}` (a `let` takes an annotation), "
+                    + $"or declare the slot as `{valueType.Type.Format()}`.",
+                    DiagnosticSeverity.Error,
+                    value.Location));
+            }
+            return;
         }
         if (valuePayload is not { Identity: BoundTypeIdentity.BuiltIn { Name: var valueBase }, TypeArguments.Count: 0 }
             || slotPayload is not { Identity: BoundTypeIdentity.BuiltIn { Name: var slotBase }, TypeArguments.Count: 0 }
@@ -1484,7 +2482,8 @@ public static class NumericNarrowingAnalyzer
     /// <summary>
     /// The numeric type of <c>+ - *</c> or unary <c>-</c> where every operand
     /// is positively a number, or null. An integer literal takes the other
-    /// operand's type, as the host gives it; two literals are a constant, which
+    /// operand's type, as the host gives it, except that a constant spelled as a
+    /// <c>long</c> beside an <c>Int32</c> is an <c>Integer</c>; two literals are a constant, which
     /// target-types. The result is the wider operand. The declared reading
     /// answers the LEFT operand for two whole numbers, and the host widens.
     /// A <c>+</c> of string literals is a <c>String</c>: only a bare literal
@@ -1500,7 +2499,7 @@ public static class NumericNarrowingAnalyzer
         {
             switch (Unwrap(operand))
             {
-                case LiteralExpr { Kind: LiteralKind.Integer }:
+                case LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.HexByte }:
                     return Literal;
                 case LiteralExpr { Kind: LiteralKind.Decimal }:
                     return "Decimal";
@@ -1515,8 +2514,8 @@ public static class NumericNarrowingAnalyzer
                     if (left is null || right is null) return null;
                     if (left == "String" || right == "String")
                         return left == "String" && right == "String" && binary.Operator == "+" ? "String" : null;
-                    if (left == Literal) return right;
-                    if (right == Literal) return left;
+                    if (left == Literal) return Beside(binary.Left, right);
+                    if (right == Literal) return Beside(binary.Right, left);
                     return ScalarSlotFit.Accepts(left, right) ? right
                         : ScalarSlotFit.Accepts(right, left) ? left
                         : null;
@@ -1526,6 +2525,9 @@ public static class NumericNarrowingAnalyzer
                     var declared = Binding.ExpressionTypes.TypeNameOf(
                             operand, scopes.Scope, ctx.Analysis!)
                         ?? IntrinsicResultType(operand, scopes, ctx);
+                    // The host promotes a `byte` operand to an `int`.
+                    if (declared is not null && IsTheByte(declared, ctx))
+                        return "Int32";
                     if (declared is null || !ScalarSlotFit.IsNumeric(declared)
                         || !IsTheBuiltInItself(declared, ctx))
                         return null;
@@ -1536,6 +2538,11 @@ public static class NumericNarrowingAnalyzer
                 }
             }
         }
+
+        // A constant the emitter spells as a `long` makes the host's sum
+        // beside an `Int32` a `long`, as the binder types it.
+        string Beside(AstNode constant, string other) =>
+            other == "Int32" && WholeNumberConstants.SpelledAsLong(constant) ? "Integer" : other;
     }
 
     /// <summary>
@@ -1578,14 +2585,26 @@ public static class NumericNarrowingAnalyzer
     /// boundary <c>ExpressionEmitter.EmitIntegerLiteral</c> draws, because it is
     /// the same question.
     /// </summary>
-    private static bool BoundToAWholeNumberConstant(AstNode value, Context ctx)
-    {
-        if (Unwrap(value) is not IdentifierExpr) return false;
+    private static bool BoundToAWholeNumberConstant(AstNode value, Context ctx) =>
+        Unwrap(value) is IdentifierExpr && SpelledAsInt(value, ctx);
 
+    /// <summary>Whether the emitter spells a whole-number constant, or a name
+    /// an unannotated <c>let</c> binds to one, as a C# <c>int</c>.</summary>
+    private static bool SpelledAsInt(AstNode value, Context ctx)
+    {
         var lets = ctx.LetsAt(value);
         return Follows(value);
 
-        bool Follows(AstNode node) => Unwrap(node) switch
+        // Constant arithmetic, a negation of it among them, is spelled as its
+        // folded value by the emitter (ExpressionEmitter.UntargetedConstantArithmetic):
+        // bare within `int`, `long` past it and at the `int` minimum, the
+        // boundary a single literal draws, so the binding follows the final value, whatever its
+        // intermediates. Arithmetic over a bound name is not folded and is the
+        // host's arithmetic over the operands' widths.
+        bool Follows(AstNode node) => WholeNumberConstants.IsArithmetic(node)
+            && WholeNumberConstants.Fold(node) is { } folded
+                ? folded <= int.MaxValue && folded > int.MinValue
+                : Unwrap(node) switch
         {
             LiteralExpr { Kind: LiteralKind.Integer } lit => TheEmitterSpellsItBare(lit.RawValue),
             UnaryExpr { Operator: "-" } neg => Follows(neg.Operand),
@@ -1594,6 +2613,46 @@ public static class NumericNarrowingAnalyzer
                 && ctx.InferredLetValues.Contains(bound) => Follows(bound),
             _ => false,
         };
+    }
+
+    /// <summary>
+    /// The type the emitter's <c>var</c> gives an unannotated <c>let</c> over
+    /// a branch of plain numbers the binder leaves untyped: the host joins
+    /// the results as whole values (<see cref="BranchResultAgreement.JoinOf"/>),
+    /// at the widest, and a whole-number constant is the <c>int</c> or the
+    /// <c>long</c> the emitter spells (<see cref="SpelledAsInt"/>). So
+    /// <c>let v = if (p) { -2147483648 } else { i32 }; return v;</c> at an
+    /// <c>Int32</c> is judged as the <c>Integer</c> the host gives it. Null
+    /// for any other value, and where a result is not one of those numbers.
+    /// </summary>
+    private static string? HostJoinedLetType(AstNode value, Context ctx)
+    {
+        if (Unwrap(value) is not IdentifierExpr id
+            || !ctx.Initializers.TryGetValue(value, out var initializers)
+            || !initializers.TryGetValue(id.Name, out var bound)
+            || !ctx.InferredLetValues.Contains(bound)
+            || !ResultFlow.Branches(Unwrap(bound)))
+        {
+            return null;
+        }
+        string? widest = null;
+        foreach (var leaf in ResultFlow.Leaves(bound))
+        {
+            var type = LeafType(leaf);
+            if (type is not ("Int32" or "Int64" or "Integer" or "Decimal"))
+                return null;
+            if (widest is null || !ScalarSlotFit.Accepts(type, widest))
+                widest = type;
+        }
+        return widest;
+
+        string? LeafType(AstNode leaf)
+        {
+            if (WholeNumberConstants.Fold(leaf) is not null)
+                return SpelledAsInt(leaf, ctx) ? "Int32" : "Integer";
+            var read = ValueType(leaf, Scopes.At(leaf, ctx), ctx);
+            return read == "Integer" && BoundToAWholeNumberConstant(leaf, ctx) ? "Int32" : read;
+        }
     }
 
     private static bool TheEmitterSpellsItBare(string raw) =>

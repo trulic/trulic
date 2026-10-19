@@ -578,7 +578,7 @@ internal sealed class ModuleAnalysis
         {
             var exampleType = TypeRef.Simple(name, location);
             foreach (var example in examples)
-                exampleTypes[$"{name}.{example.Name}"] = exampleType;
+                exampleTypes[$"{name}.{example.Name}"] = example.Type ?? exampleType;
             foreach (var f in fields)
             {
                 var key = (name, f.Name);
@@ -1943,6 +1943,13 @@ internal sealed class ModuleAnalysis
     public bool ValueFitsSlot(BoundType value, BoundType slot)
     {
         if (SameIdentity(value, slot)) return true;
+        // A shape or an entity that declares a trait is a value of it (#1200).
+        if (TraitConformance.TraitOf(slot, this) is { } trait
+            && ResolvedDeclarationOf(value)?.Declaration is ShapeDecl or EntityDecl
+            && TraitConformance.UndeclaredBy(value, trait, this) is null)
+        {
+            return true;
+        }
         if (value.TypeArguments.Count > 0 || slot.TypeArguments.Count > 0) return false;
         var valueResolution = ResolveBaseType(value);
         var slotResolution = ResolveBaseType(slot);
@@ -2146,6 +2153,11 @@ internal sealed class ModuleAnalysis
             && !_ambiguousFieldAliases.Contains(fieldType.Name) // :476 — refuse ambiguous cross-module alias
                 ? fieldType.Name : null;
 
+    /// <summary>Whether <paramref name="type"/> is a declaration's own
+    /// type parameter as written in that declaration, such as the <c>T</c>
+    /// of <c>Payload: T</c> in <c>shape Box&lt;T&gt;</c>.</summary>
+    public bool IsTypeParameter(TypeRef type) => _typeParameters.ContainsKey(type);
+
     public TypeRef? MemberDeclaredTypeRef(string typeName, string memberName) =>
         _fieldTypes.TryGetValue((typeName, memberName), out var fieldType)
             && !_ambiguousFieldAliases.Contains(fieldType.Name)
@@ -2164,6 +2176,24 @@ internal sealed class ModuleAnalysis
     /// </summary>
     public (TypeRef Type, int Length)? ExampleRoot(IReadOnlyList<string> parts) =>
         ExampleRootReadings(parts) is [var only] ? (only.Type, only.Length) : null;
+
+    /// <summary>
+    /// The bound type of a path rooted at an example (<c>Box.Text.Payload</c>),
+    /// each member read through the instantiation the example's annotation
+    /// spells (#700): a field typed <c>T</c> of <c>example Text: Box&lt;String&gt;</c>
+    /// is a <c>String</c>. Null when no single example roots the path, the
+    /// root does not bind, or a segment is no member of the type before it.
+    /// Every reading of an example path asks here, so none reduces the root
+    /// to its bare declaration and answers a type parameter.
+    /// </summary>
+    public BoundType? ExamplePathType(IReadOnlyList<string> parts)
+    {
+        if (ExampleRoot(parts) is not { } root || BindType(root.Type) is not { } current)
+            return null;
+        for (var i = root.Length; i < parts.Count && current is not null; i++)
+            current = MemberTypeOf(current, parts[i]);
+        return current;
+    }
 
     /// <summary>
     /// Every reading of the root of <paramref name="parts"/> as an example:
@@ -2544,6 +2574,14 @@ internal sealed class ModuleAnalysis
             foreach (var field in fields)
                 Add(field.Type, scope, declarationName, parameters);
         }
+        // An example's type is a static member outside the generic record,
+        // so its arguments name no type parameter.
+        void AddExampleTypes(IEnumerable<ExampleBlock> examples, ModuleDecl scope, string declarationName)
+        {
+            foreach (var example in examples)
+                if (example.Type is { } type)
+                    Add(type, scope, declarationName);
+        }
         foreach (var scope in modules)
             foreach (var declaration in scope.Declarations)
                 switch (declaration)
@@ -2558,9 +2596,17 @@ internal sealed class ModuleAnalysis
                         break;
                     case ShapeDecl shape:
                         AddFields(shape.Fields, scope, shape.Name, shape.TypeParams);
+                        AddExampleTypes(shape.Examples, scope, shape.Name);
+                        // A conformance entry names a trait in the module
+                        // that writes it (TraitConformance, #698).
+                        foreach (var trait in shape.TraitImpls)
+                            Add(trait, scope, shape.Name, shape.TypeParams);
                         break;
                     case EntityDecl entity:
                         AddFields(entity.Fields, scope, entity.Name, entity.TypeParams);
+                        AddExampleTypes(entity.Examples, scope, entity.Name);
+                        foreach (var trait in entity.TraitImpls)
+                            Add(trait, scope, entity.Name, entity.TypeParams);
                         break;
                     case TraitDecl trait:
                         AddFields(trait.Fields, scope, trait.Name);

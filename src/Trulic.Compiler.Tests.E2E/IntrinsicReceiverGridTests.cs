@@ -1086,10 +1086,15 @@ public sealed class IntrinsicReceiverGridTests
     /// throws fails the cell, and a host error fails it unless
     /// <see cref="KnownRed"/> names it, with its issue and the exact host
     /// errors, which the cell asserts are still there.
+    /// <para>
+    /// The same cell then reads the path through each of
+    /// <see cref="QualifiedRoots"/> (#1138), against the path it already
+    /// analysed and compiled. One row per cell, not one per qualifier: the
+    /// qualified rows used to repeat the path's analysis and compile once per
+    /// qualifier.
+    /// </para>
     /// </summary>
-    [Theory]
-    [MemberData(nameof(PathSpellingCells))]
-    public void APathFromADeclaration_ReadsLikeAValue(string kind, string member, string spelling)
+    internal static void APathFromADeclaration_ReadsLikeAValue(string kind, string member, string spelling)
     {
         var declared = PathDeclared(kind, member);
         var example = PathExample(kind, member);
@@ -1098,8 +1103,15 @@ public sealed class IntrinsicReceiverGridTests
         var asValue = PathProgram(declared, example, $"r.{written}");
         var asPath = PathProgram(declared, example, $"Holder.Sample.Value.{written}");
 
-        AgreesAndCompiles(("path", kind, member, spelling), asValue, asPath,
+        var pathRefusals = AgreesAndCompiles(("path", kind, member, spelling), asValue, asPath,
             $"`{written}` over a `{kind}`");
+
+        var pathMessages = Messages(asPath);
+        var failures = QualifiedRoots()
+            .Select(qualifier => AQualifiedPathFailure(kind, member, spelling, qualifier, pathMessages, pathRefusals))
+            .OfType<string>()
+            .ToList();
+        Assert.True(failures.Count == 0, string.Join("\n", failures));
     }
 
     /// <summary>
@@ -1121,6 +1133,9 @@ public sealed class IntrinsicReceiverGridTests
     public void TheQualifiedRoots_AreTheAliasTheLastSegmentAndTheModulePath() =>
         Assert.Equal(["L", "PathLib", "Probe.PathLib"], QualifiedRoots());
 
+    /// <summary>The qualified half of a path cell: one cell per path cell
+    /// and qualifier, which <see cref="APathFromADeclaration_ReadsLikeAValue"/>
+    /// runs inside the path cell.</summary>
     public static TheoryData<string, string, string, string> QualifiedPathCells()
     {
         var data = new TheoryData<string, string, string, string>();
@@ -1140,44 +1155,40 @@ public sealed class IntrinsicReceiverGridTests
     /// whole message and all, with the root spelled as the unqualified path
     /// spells it. Where analysis is clean both spellings compile, unless
     /// <see cref="KnownRed"/> names the cell on the <c>qualified:</c> axis.
+    /// Returns why the cell fails, or null when it holds.
     /// </summary>
-    [Theory]
-    [MemberData(nameof(QualifiedPathCells))]
-    public void AQualifiedPathFromADeclaration_ReadsLikeAValue(
-        string kind, string member, string spelling, string qualifier)
+    private static string? AQualifiedPathFailure(
+        string kind, string member, string spelling, string qualifier,
+        IReadOnlyList<string> pathMessages, string? pathRefusals)
     {
         var declared = PathDeclared(kind, member);
         var example = PathExample(kind, member);
         var written = Spelling(member, spelling);
         var described = $"`{qualifier}.Holder.Sample.Value.{written}` over a `{kind}`";
 
-        var asPath = PathProgram(declared, example, $"Holder.Sample.Value.{written}");
         var qualified = QualifiedProgram(declared, example, $"{qualifier}.Holder.Sample.Value.{written}");
-        var pathMessages = Messages(asPath);
         var qualifiedMessages = QualifiedMessages(qualified)
             .Select(m => m.Replace($"{qualifier}.Holder.", "Holder.", StringComparison.Ordinal))
             .OrderBy(m => m, StringComparer.Ordinal)
             .ToList();
-        Assert.True(pathMessages.SequenceEqual(qualifiedMessages),
-            $"{described}: the path gives\n  {string.Join("\n  ", pathMessages)}\n"
-            + $"and the qualified path gives\n  {string.Join("\n  ", qualifiedMessages)}");
+        if (!pathMessages.SequenceEqual(qualifiedMessages))
+            return $"{described}: the path gives\n  {string.Join("\n  ", pathMessages)}\n"
+                + $"and the qualified path gives\n  {string.Join("\n  ", qualifiedMessages)}";
         var cell = ("qualified:" + qualifier, kind, member, spelling);
         if (qualifiedMessages.Count > 0)
-        {
-            Assert.False(KnownRed.ContainsKey(cell), $"{described} is refused in analysis; remove it from KnownRed.");
-            return;
-        }
-        var path = string.Join(" ", HostRefusals(TrulicParser.Parse(asPath)));
+            return KnownRed.ContainsKey(cell) ? $"{described} is refused in analysis; remove it from KnownRed." : null;
+        // The path's messages equal these, so analysis passed it too and
+        // the path cell compiled it.
+        var path = pathRefusals!;
         var refusals = string.Join(" ", HostRefusals(qualified));
         if (KnownRed.TryGetValue(cell, out var known))
-        {
-            Assert.True(known.Value == path && known.Path == refusals,
-                $"{described} is known red ({known.Issue}) with path [{known.Value}] and qualified path "
-                + $"[{known.Path}], and now gives [{path}] and [{refusals}]. Move the entry.");
-            return;
-        }
-        Assert.True(path.Length == 0 && refusals.Length == 0,
-            $"{described} passes analysis, and the host refuses it: path [{path}], qualified [{refusals}].");
+            return known.Value == path && known.Path == refusals
+                ? null
+                : $"{described} is known red ({known.Issue}) with path [{known.Value}] and qualified path "
+                    + $"[{known.Path}], and now gives [{path}] and [{refusals}]. Move the entry.";
+        return path.Length == 0 && refusals.Length == 0
+            ? null
+            : $"{described} passes analysis, and the host refuses it: path [{path}], qualified [{refusals}].";
     }
 
     /// <summary>
@@ -1505,7 +1516,10 @@ public sealed class IntrinsicReceiverGridTests
         });
     }
 
-    private static void AgreesAndCompiles(
+    /// <summary>The value and path spellings agree in analysis and, where it
+    /// is clean, compile. Returns the path's host errors, or null when
+    /// analysis refuses it.</summary>
+    private static string? AgreesAndCompiles(
         (string Axis, string Kind, string Member, string Spelling) cell,
         string asValue, string asPath, string described)
     {
@@ -1517,7 +1531,7 @@ public sealed class IntrinsicReceiverGridTests
         if (pathCodes.Count > 0)
         {
             Assert.False(KnownRed.ContainsKey(cell), $"{described} is refused in analysis; remove it from KnownRed.");
-            return;
+            return null;
         }
         // Analysis is clean, so the emitter must lower both spellings. An
         // `UnlowerableMemberException` here is a compiler crash, and it fails
@@ -1529,10 +1543,11 @@ public sealed class IntrinsicReceiverGridTests
             Assert.True(known.Value == value && known.Path == path,
                 $"{described} is known red ({known.Issue}) with value [{known.Value}] and path "
                 + $"[{known.Path}], and now gives value [{value}] and path [{path}]. Move the entry.");
-            return;
+            return path;
         }
         Assert.True(value.Length == 0 && path.Length == 0,
             $"{described} passes analysis, and the host refuses it: value [{value}], path [{path}].");
+        return path;
     }
 
     private static string PathProgram(string declared, string example, string expression) => $$"""
@@ -1945,6 +1960,14 @@ public sealed class IntrinsicReceiverGridTests
                     ? $"r.{member.Name}"
                     : $"r.{member.Name}(other)")));
 
+    /// <summary>
+    /// The alias-lowering cube's sample on a pull request (<see cref="GridSample"/>). The
+    /// core is the kind, the member and the application, crossed in full: what a member
+    /// lowers to is a function of those. Alias depth, receiver root, argument alias depth,
+    /// route and emission context are contexts, each met with every application.
+    /// </summary>
+    internal static readonly GridSample.Axes AliasLoweringAxes = new([0, 1, 2], 3, 4, 5, 6, 7);
+
     /// <summary>Carried applications and non-rejecting time members × alias depth × receiver root × call form × temporal argument alias depth × declaration route × emission context.
     /// Rejecting time calls use the rejection harness; this cube does not cover invalid arguments.</summary>
     public static TheoryData<string, string, string, int, string, int, string, string> AliasLoweringCells()
@@ -1982,17 +2005,6 @@ public sealed class IntrinsicReceiverGridTests
         foreach (var context in new[] { "body", "result-field-predicate", "generic-result-field-predicate" })
             Assert.Equal(756, cells.Count(cell => (string)cell[6] == route && (string)cell[7] == context));
         Assert.Equal(cells.Count, cells.Select(cell => string.Join("/", cell)).Distinct(StringComparer.Ordinal).Count());
-
-        var partitions = typeof(IntrinsicReceiverGridTests).GetNestedTypes();
-        Assert.Equal(6, partitions.Length);
-        var partitioned = partitions.SelectMany(type =>
-        {
-            var provider = type.GetMethod("Cells");
-            Assert.NotNull(provider);
-            return Assert.IsAssignableFrom<IEnumerable<object[]>>(provider.Invoke(null, null));
-        }).ToList();
-        Assert.Equal(cells.Select(cell => string.Join("/", cell)).Order(StringComparer.Ordinal),
-            partitioned.Select(cell => string.Join("/", cell)).Order(StringComparer.Ordinal));
     }
 
     internal static void AnAliasIntrinsic_RunsLikeItsBase(
@@ -2252,81 +2264,95 @@ public sealed class IntrinsicReceiverGridTests
         RoslynCompilationAssert.EmitOrFail(compilation, peStream, emitted, because);
     }
 
-    public sealed class LocalBody
+    [GridPart]
+    public sealed class AnAliasIntrinsic_RunsLikeItsBase_Part0
     {
-        public static IEnumerable<object[]> Cells() => AliasLoweringCells()
-            .Where(cell => (string)cell[6] == "local" && (string)cell[7] == "body");
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(GridSample.Of(IntrinsicReceiverGridTests.AliasLoweringCells(), IntrinsicReceiverGridTests.AliasLoweringAxes), 0);
 
         [Theory]
         [MemberData(nameof(Cells))]
-        public void AnAliasIntrinsic_RunsLikeItsBase(
-            string kind, string member, string application, int depth, string root, int argumentDepth, string route,
-            string emissionContext) => IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase(
-                kind, member, application, depth, root, argumentDepth, route, emissionContext);
+        public void AnAliasIntrinsic_RunsLikeItsBase(string kind, string member, string application, int depth, string root, int argumentDepth, string route,
+        string emissionContext) =>
+            IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase(kind, member, application, depth, root, argumentDepth, route, emissionContext);
     }
 
-    public sealed class LocalResultField
+    [GridPart]
+    public sealed class AnAliasIntrinsic_RunsLikeItsBase_Part1
     {
-        public static IEnumerable<object[]> Cells() => AliasLoweringCells()
-            .Where(cell => (string)cell[6] == "local" && (string)cell[7] == "result-field-predicate");
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(GridSample.Of(IntrinsicReceiverGridTests.AliasLoweringCells(), IntrinsicReceiverGridTests.AliasLoweringAxes), 1);
 
         [Theory]
         [MemberData(nameof(Cells))]
-        public void AnAliasIntrinsic_RunsLikeItsBase(
-            string kind, string member, string application, int depth, string root, int argumentDepth, string route,
-            string emissionContext) => IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase(
-                kind, member, application, depth, root, argumentDepth, route, emissionContext);
+        public void AnAliasIntrinsic_RunsLikeItsBase(string kind, string member, string application, int depth, string root, int argumentDepth, string route,
+        string emissionContext) =>
+            IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase(kind, member, application, depth, root, argumentDepth, route, emissionContext);
     }
 
-    public sealed class LocalGenericResultField
+    [GridPart]
+    public sealed class AnAliasIntrinsic_RunsLikeItsBase_Part2
     {
-        public static IEnumerable<object[]> Cells() => AliasLoweringCells()
-            .Where(cell => (string)cell[6] == "local" && (string)cell[7] == "generic-result-field-predicate");
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(GridSample.Of(IntrinsicReceiverGridTests.AliasLoweringCells(), IntrinsicReceiverGridTests.AliasLoweringAxes), 2);
 
         [Theory]
         [MemberData(nameof(Cells))]
-        public void AnAliasIntrinsic_RunsLikeItsBase(
-            string kind, string member, string application, int depth, string root, int argumentDepth, string route,
-            string emissionContext) => IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase(
-                kind, member, application, depth, root, argumentDepth, route, emissionContext);
+        public void AnAliasIntrinsic_RunsLikeItsBase(string kind, string member, string application, int depth, string root, int argumentDepth, string route,
+        string emissionContext) =>
+            IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase(kind, member, application, depth, root, argumentDepth, route, emissionContext);
     }
 
-    public sealed class ImportedBody
+    [GridPart]
+    public sealed class AnAliasIntrinsic_RunsLikeItsBase_Part3
     {
-        public static IEnumerable<object[]> Cells() => AliasLoweringCells()
-            .Where(cell => (string)cell[6] == "imported" && (string)cell[7] == "body");
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(GridSample.Of(IntrinsicReceiverGridTests.AliasLoweringCells(), IntrinsicReceiverGridTests.AliasLoweringAxes), 3);
 
         [Theory]
         [MemberData(nameof(Cells))]
-        public void AnAliasIntrinsic_RunsLikeItsBase(
-            string kind, string member, string application, int depth, string root, int argumentDepth, string route,
-            string emissionContext) => IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase(
-                kind, member, application, depth, root, argumentDepth, route, emissionContext);
+        public void AnAliasIntrinsic_RunsLikeItsBase(string kind, string member, string application, int depth, string root, int argumentDepth, string route,
+        string emissionContext) =>
+            IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase(kind, member, application, depth, root, argumentDepth, route, emissionContext);
     }
 
-    public sealed class ImportedResultField
+    [GridPart]
+    public sealed class APathFromADeclaration_ReadsLikeAValue_Part0
     {
-        public static IEnumerable<object[]> Cells() => AliasLoweringCells()
-            .Where(cell => (string)cell[6] == "imported" && (string)cell[7] == "result-field-predicate");
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(IntrinsicReceiverGridTests.PathSpellingCells(), 0);
 
         [Theory]
         [MemberData(nameof(Cells))]
-        public void AnAliasIntrinsic_RunsLikeItsBase(
-            string kind, string member, string application, int depth, string root, int argumentDepth, string route,
-            string emissionContext) => IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase(
-                kind, member, application, depth, root, argumentDepth, route, emissionContext);
+        public void APathFromADeclaration_ReadsLikeAValue(string kind, string member, string spelling) =>
+            IntrinsicReceiverGridTests.APathFromADeclaration_ReadsLikeAValue(kind, member, spelling);
     }
 
-    public sealed class ImportedGenericResultField
+    [GridPart]
+    public sealed class APathFromADeclaration_ReadsLikeAValue_Part1
     {
-        public static IEnumerable<object[]> Cells() => AliasLoweringCells()
-            .Where(cell => (string)cell[6] == "imported" && (string)cell[7] == "generic-result-field-predicate");
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(IntrinsicReceiverGridTests.PathSpellingCells(), 1);
 
         [Theory]
         [MemberData(nameof(Cells))]
-        public void AnAliasIntrinsic_RunsLikeItsBase(
-            string kind, string member, string application, int depth, string root, int argumentDepth, string route,
-            string emissionContext) => IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase(
-                kind, member, application, depth, root, argumentDepth, route, emissionContext);
+        public void APathFromADeclaration_ReadsLikeAValue(string kind, string member, string spelling) =>
+            IntrinsicReceiverGridTests.APathFromADeclaration_ReadsLikeAValue(kind, member, spelling);
+    }
+
+    [GridPart]
+    public sealed class APathFromADeclaration_ReadsLikeAValue_Part2
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(IntrinsicReceiverGridTests.PathSpellingCells(), 2);
+
+        [Theory]
+        [MemberData(nameof(Cells))]
+        public void APathFromADeclaration_ReadsLikeAValue(string kind, string member, string spelling) =>
+            IntrinsicReceiverGridTests.APathFromADeclaration_ReadsLikeAValue(kind, member, spelling);
+    }
+
+    [GridPart]
+    public sealed class APathFromADeclaration_ReadsLikeAValue_Part3
+    {
+        public static IEnumerable<object[]> Cells() => GridPartition.Of(IntrinsicReceiverGridTests.PathSpellingCells(), 3);
+
+        [Theory]
+        [MemberData(nameof(Cells))]
+        public void APathFromADeclaration_ReadsLikeAValue(string kind, string member, string spelling) =>
+            IntrinsicReceiverGridTests.APathFromADeclaration_ReadsLikeAValue(kind, member, spelling);
     }
 }

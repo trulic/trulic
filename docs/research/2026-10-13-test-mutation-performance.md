@@ -6,7 +6,7 @@ The final combined comparison reduces mean focused Stryker command time from 554
 
 The final complete E2E comparison reduces mean command time from 691.915 to 630.078 seconds (8.94%, 1.098x). Each arm passes its own complete suite; the candidate has 104 net additional rows, and the first baseline is retained across a correction gap.
 
-This establishes an improvement for focused mutation runs. It does not establish an order-of-magnitude improvement for the complete compiler sweep. The Stryker changes remain in isolated local branches. The Trulic branch retains the source-index cache and alias partitions described below.
+This establishes an improvement for focused mutation runs. It does not establish an order-of-magnitude improvement for the complete compiler sweep. The Stryker changes remain in isolated local branches. The Trulic branch retains the source-index cache. The partition measurements below describe the historical layouts; current grids use `GridPartition` and `GridSample`.
 
 ## Method
 
@@ -168,9 +168,9 @@ Each run has a 29-minute test timeout, a 29m30s owned-process limit, and a 30-mi
 
 Two coverage comparisons use complete classes, each in uncollected/collected/collected/uncollected order. The 91-row compilation-diagnostics class averages 10.067/14.066 seconds without/with collection. The 33-row fresh-load class averages 9.079/12.067 seconds. All 496 executed rows pass, and repeated coverage denominators match. Startup and two-second completion polling materially affect these short commands; their percentages do not predict the full E2E or GitHub job. No coverage configuration or exclusion changes are retained. The [local coverage receipt](../../artifacts/perf-goal-20261013/coverage-strata-v3/timing-both/abba-analysis.json) records the complete scope and limitations. These are one-off measurements, not CI timing assertions.
 
-## List-slot collection split
+## Historical list-slot collection split
 
-The retained split moves 2,240 list-slot grid rows into four collections of 640/640/480/480 rows. The other 712 parent rows stay intact. Each executable cell keeps its analysis, emission, compilation, fresh assembly, and execution. `ListSlotElementGridTests.TheGrid_CrossesEveryAxis` compares every runner-selected full-argument row with the original cube. Counterfactual checks demonstrate failures for missing or duplicate partitions and invalid test declarations; CI runs the closure itself.
+The measured split moves 2,240 list-slot grid rows into four collections of 640/640/480/480 rows. The other 712 parent rows stay intact. Each executable cell keeps its analysis, emission, compilation, fresh assembly, and execution. The measured `ListSlotElementGridTests.TheGrid_CrossesEveryAxis` compares every runner-selected full-argument row with the original cube. Counterfactual checks demonstrate failures for missing or duplicate partitions and invalid test declarations. Current grids use the shared partition and sample policies; `GridPartitionTests.TheParts_RunEachRowOfTheProviderOnce` checks the selected rows.
 
 Four runs use baseline/candidate/candidate/baseline order, two xUnit workers, Release, .NET 10.0.13, and Windows 26300.9711. Each exits zero and passes exactly 2,952 cases; identities, serialized labels, definitions, counters, and all 6,545 frozen inputs match the accepted comparison. Mean wall time falls **243.191 to 159.160 seconds (34.55%)**, with paired reductions of 39.63% and 30.29%. CPU rises 23.08%, peak process RSS rises 1.73%, and sampled tree RSS rises 1.33%. This measures the affected group separately from the full-suite result above; it establishes no additional whole-suite or GitHub speedup.
 
@@ -213,7 +213,7 @@ These are one-off diagnostic samples, not CI timing assertions or a retained opt
 
 1. Extend early filtering checks beyond the measured target and bounded parser span. The parser check preserves two existing directives; broader region coverage remains unmeasured.
 2. Investigate compiler unit-test coverage concentration. The saved September 18 Stryker report, at source `5701355a27d3618099af0bfed8e0db34489bbaa2`, links 39.5% of coverage edges to the 694-row extern-taint claimant grid. Its rows call full semantic analysis and then taint analysis. Preserve its axes and refusal checks when separating focused owner tests from pipeline checks; removing rows would change coverage.
-3. Profile native Trulic mutation compilation before adding concurrency. `MutationRunner` analyzes each variant and its execution stage compiles emitted source again. Incremental compilation or compiling variant dispatch once could avoid repeated work; batching alone is not evidence that either works.
+3. Measure reference-compilation reuse together with the shared mutation schemas and outcome cache now on main; see [ADR-0037](../adr/0037-mutation-variants-share-one-load-and-a-cache.md). The original suggestion to compile variant dispatch once predates that implementation.
 4. Investigate extracted citation facts while preserving corpus enumeration and the existing untracked-document and citation-limit counterexamples. The separate reader member-map cache was rejected: opposite-order pairs across the same 300 tests reduced reported test duration only 0.7%, while sampled tree RSS rose about 7%. The [local member-cache summary](../../artifacts/perf-goal-20261013/reader-members/artifacts/test-helper-results/reader-members-abba-summary.json) preserves those measurements. Neither cache is retained.
 5. Measure memory before raising mutation worker counts. The historical four-to-eight-worker comparison improved wall time by about 1.47x while both runs approached system memory exhaustion. It is a different source revision and is not a before/after result for this branch.
 

@@ -330,9 +330,9 @@ public class CheckHostScopeTests
 
               transitions on Status {
                 verify "close" {
-                  Close(Door { Payload: 1, Level: Tier.Basic, Status: DoorState.Open }, 1)
+                  Close(Door{{Spelled(typeParams)}} { Payload: 1, Level: Tier.Basic, Status: DoorState.Open }, 1)
                     is { Status: DoorState.Shut }
-                  Close(Door { Payload: 1, Level: Tier.Gold(-1), Status: DoorState.Open }, 1)
+                  Close(Door{{Spelled(typeParams)}} { Payload: 1, Level: Tier.Gold(-1), Status: DoorState.Open }, 1)
                     rejects DoorError.Blocked
                 }
 
@@ -395,12 +395,13 @@ public class CheckHostScopeTests
         };
         var idField = host == "entity" ? "\n              Id: String" : "";
         var idArg = host == "entity" ? "Id: \"c1\", " : "";
+        var spelled = Spelled(typeParams);
         // The guard-bearing cells owe the declared rejection a row that
         // produces it (#859): the same call with the guarded parameter
         // negative. The `typed` cell declares no guard and owes nothing.
         var rejectRow = touch == "typed"
             ? ""
-            : $"\n                  Close(Door {{ {idArg}Payload: 1, Bag: [], Status: DoorState.Open }}, "
+            : $"\n                  Close(Door{spelled} {{ {idArg}Payload: 1, Bag: [], Status: DoorState.Open }}, "
                 + $"{"-1" + args[1..]})\n                    rejects DoorError.Blocked";
 
         return $$"""
@@ -419,7 +420,7 @@ public class CheckHostScopeTests
 
               transitions on Status {
                 verify "close" {
-                  Close(Door { {{idArg}}Payload: 1, Bag: [], Status: DoorState.Open }, {{args}})
+                  Close(Door{{spelled}} { {{idArg}}Payload: 1, Bag: [], Status: DoorState.Open }, {{args}})
                     is { Status: DoorState.Shut }{{rejectRow}}
                 }
 
@@ -459,12 +460,9 @@ public class CheckHostScopeTests
         //
         // SCOPE: this fixture carries no `verify` row, so the project emits no
         // manifest and the compiled output holds no call to the entry method.
-        // The cell therefore pins the DOMAIN CODE half only. The claim that a
-        // call site infers the entry method's type parameters is not pinned
-        // anywhere, and cannot be until #700 lands: every `verify` row over a
-        // generic host is CS0305 through the two cells below. The design was
-        // checked by hand against a patched #700 spelling, which emitted
-        // `DoorTransitions.Close(new Door<long>(…), 1)`.
+        // The cell therefore pins the DOMAIN CODE half only. That a call site
+        // infers the entry method's type parameters is
+        // `GenericDeclarationValue_SpelledWithTypeArguments_CompilesAndRuns`'s.
         var outcome = InvariantClassifier.ClassifySources(
             [("Cell.trulic", """
                 module Test.GenericTransitionPipeline
@@ -713,9 +711,8 @@ public class CheckHostScopeTests
     [Fact]
     public void EntryParamNamedLikeTheDomainErrorChannel_IsRefused()
     {
-        // The grid above reaches the channel through the runtime fallback,
-        // because a guard-bearing entry on a generic host cannot reach a
-        // clean emit while #700 stands. This cell carries the DOMAIN channel
+        // The grid above reaches the channel through the runtime fallback on
+        // a generic host. This cell carries the DOMAIN channel
         // on a non-generic host: the
         // parameter shadows `OrderError`, so `OrderError.BadPay` and
         // `OrderError.InvalidState` both resolve against `long` (CS1061).
@@ -996,99 +993,103 @@ public class CheckHostScopeTests
         Assert.Empty(outcome.DiagnosticCodes);
     }
 
+    /// <summary>A guard-bearing transition on a generic host, whose happy-path
+    /// verify rows (TRULIC3001) are spelled through <paramref name="opened"/>
+    /// and whose example block is <paramref name="example"/>.</summary>
+    private static string GenericDoor(string example, string opened) => $$"""
+        module Test.HostGenericTransition
+        union DoorState {
+          Open
+          Shut
+        }
+        error DoorError {
+          Blocked
+        }
+        shape Door<T> {
+          Payload: T
+          Status: DoorState
+        {{example}}
+          transitions on Status {
+            verify "close" {
+              Close({{opened}}, 1) is { Status: DoorState.Shut }
+              Close({{opened}}, -1) rejects DoorError.Blocked
+            }
+
+            Close(limit: Integer) {
+              Open => Shut
+                check limit >= 0 rejects DoorError.Blocked
+            }
+          }
+        }
+        """;
+
+    private const string UnspelledExample = """
+
+          example Opened {
+            Payload: 1
+            Status: DoorState.Open
+          }
+
+        """;
+
+    private const string SpelledExample = """
+
+          example Opened: Door<Integer> {
+            Payload: 1
+            Status: DoorState.Open
+          }
+
+        """;
+
     [Fact]
-    public void GenericDeclarationExample_IsBaselinedOn700()
+    public void GenericDeclarationExample_WithoutTypeArguments_IsRefused()
     {
-        // BASELINED, both directions (#700). An `example` on a generic
-        // declaration emits its static field as the BARE type name
-        // (`public static readonly Door Opened`). That is the same CS0305 from
-        // a different emitter. A guard-bearing transition also needs a
-        // happy-path verify (TRULIC3001), and its only two spellings are an
-        // example or a constructor. The cell below is the constructor half.
-        // Kept as a cell so it flips visibly when #700 lands.
+        // An `example` on a generic declaration names no instantiation, and
+        // nothing infers one, so the bare `Door` would reach the host (CS0305, #700).
         var outcome = InvariantClassifier.ClassifySources(
-            [("Cell.trulic", """
-                module Test.HostGenericTransition
-                union DoorState {
-                  Open
-                  Shut
-                }
-                error DoorError {
-                  Blocked
-                }
-                shape Door<T> {
-                  Payload: T
-                  Status: DoorState
+            [("Cell.trulic", GenericDoor(UnspelledExample, "Door.Opened"))]);
 
-                  example Opened {
-                    Payload: 1
-                    Status: DoorState.Open
-                  }
-
-                  transitions on Status {
-                    verify "close" {
-                      Close(Door.Opened, 1) is { Status: DoorState.Shut }
-                      Close(Door.Opened, -1) rejects DoorError.Blocked
-                    }
-
-                    Close(limit: Integer) {
-                      Open => Shut
-                        check limit >= 0 rejects DoorError.Blocked
-                    }
-                  }
-                }
-                """)]);
-
-        Assert.Equal("invariant-violation", outcome.Status);
-        Assert.Equal(["CS0305"], outcome.DiagnosticCodes);
+        Assert.Equal("rejected", outcome.Status);
+        Assert.Equal([Trulic.Compiler.Diagnostics.DiagnosticCodes.GenericTypeArgumentsNotSpelled], outcome.DiagnosticCodes);
     }
 
     [Fact]
-    public void GenericDeclarationConstructor_IsBaselinedOn700()
+    public void GenericDeclarationConstructor_WithoutTypeArguments_IsRefused()
     {
-        // BASELINED, both directions (#700): the second spelling of the same
-        // defect. A constructor expression over a generic declaration emits
-        // `new Door(…)`, the bare type name again. The verify row the guard
-        // requires therefore stays uncompilable with no `example` in the
-        // module. The manifest is the only emitted surface that lowers a
-        // verify row. That is why the `AssertClean` cells above reach only
-        // `CSharpEmitter` and stay green on the very same source.
+        // The second spelling of the same value: a construction over a generic
+        // declaration without type arguments, here in a transition verify row.
         var outcome = InvariantClassifier.ClassifySources(
-            [("Cell.trulic", """
-                module Test.GenericTransitionCtor
-                union DoorState {
-                  Open
-                  Shut
-                }
-                error DoorError {
-                  Blocked
-                }
-                shape Door<T> {
-                  Payload: T
-                  Status: DoorState
+            [("Cell.trulic", GenericDoor("", "Door { Payload: 1, Status: DoorState.Open }"))]);
 
-                  transitions on Status {
-                    verify "close" {
-                      Close(Door { Payload: 1, Status: DoorState.Open }, 1)
-                        is { Status: DoorState.Shut }
-                      Close(Door { Payload: 1, Status: DoorState.Open }, -1)
-                        rejects DoorError.Blocked
-                    }
+        Assert.Equal("rejected", outcome.Status);
+        Assert.Equal([Trulic.Compiler.Diagnostics.DiagnosticCodes.GenericTypeArgumentsNotSpelled], outcome.DiagnosticCodes);
+    }
 
-                    Close(limit: Integer) {
-                      Open => Shut
-                        check limit >= 0 rejects DoorError.Blocked
-                    }
-                  }
-                }
-                """)]);
+    /// <summary>The spelled example and the spelled construction compile, and
+    /// the call to the generic entry method infers its type argument: both
+    /// rows run and pass.</summary>
+    [Theory]
+    [InlineData("example")]
+    [InlineData("construction")]
+    public void GenericDeclarationValue_SpelledWithTypeArguments_CompilesAndRuns(string spelling)
+    {
+        var source = spelling == "example"
+            ? GenericDoor(SpelledExample, "Door.Opened")
+            : GenericDoor("", "Door<Integer> { Payload: 1, Status: DoorState.Open }");
 
-        Assert.Equal("invariant-violation", outcome.Status);
-        Assert.Equal(["CS0305"], outcome.DiagnosticCodes);
+        var rows = ListSlotElementGridTests.RunRows([source], withActual: true);
+
+        Assert.Equal(2, rows.Count);
+        Assert.All(rows, row => Assert.EndsWith(": Pass", row, StringComparison.Ordinal));
     }
 
     private static string FirstParam(string typeParams) =>
         typeParams.Trim('<', '>').Split(',')[0].Trim();
+
+    /// <summary>The type arguments a construction of the generic host spells:
+    /// <c>Integer</c> for each type parameter.</summary>
+    private static string Spelled(string typeParams) =>
+        "<" + string.Join(", ", typeParams.Trim('<', '>').Split(',').Select(_ => "Integer")) + ">";
 
     private static void AssertClean(string source)
     {
