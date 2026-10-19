@@ -9676,5 +9676,377 @@
       "benchmark_classes": 37,
       "benchmark_methods": 178
     }
+  },
+  "native_mutation_cold_2026_10_19": {
+    "decision": "Reject default latency promotion for CLI10/LSP19; no production change retained.",
+    "baseline_commit": "f3a906a12031293a23bd0436982ce5ddae808ee5",
+    "runtime": "10.0.13",
+    "sdk": "10.0.400",
+    "os_build": "26300.9711",
+    "comparison": "Pristine f3a906a1 original production runner/compiler/executor versus source-built native clock-indexed candidate with shared compilation. Separate complete images; no DLL swaps.",
+    "clock": "Owned dotnet process lifetime: runtime startup, config, configured baseline, shared preparation, assessment, validation, image identity hashes and output.",
+    "adapter": "Configured native entry adapter; excludes Spectre CLI parsing/rendering.",
+    "order": [
+      "cli:original:default",
+      "cli:prepared:default",
+      "cli:prepared:default",
+      "cli:original:default",
+      "lsp:original:default",
+      "lsp:prepared:default",
+      "lsp:prepared:default",
+      "lsp:original:default"
+    ],
+    "raw_samples": [
+      {
+        "index": 0,
+        "case": "cli:original:default",
+        "wall_seconds": 3.5873932000249624,
+        "cpu_seconds": 9.421875,
+        "peak_process_rss_bytes": 301441024,
+        "sampled_peak_tree_rss_bytes": 293650432,
+        "baseline_and_fixture_seconds": 2.3319463,
+        "assessment_seconds": 0.9627276,
+        "main_through_assessment_managed_bytes": 599003568,
+        "receipt_sha256": "6ef38c1e4baa2b12cb8cdc7498fc6a480ff422e65f33a30c29d4e9069336f0fb",
+        "evidence_sha256": "47ee9719889333cd5db61b1a758a79c892391991d423e1b814ebfc579e56a174"
+      },
+      {
+        "index": 1,
+        "case": "cli:prepared:default",
+        "wall_seconds": 4.32135169999674,
+        "cpu_seconds": 6.828125,
+        "peak_process_rss_bytes": 277151744,
+        "sampled_peak_tree_rss_bytes": 312885248,
+        "baseline_and_fixture_seconds": 2.3208713,
+        "assessment_seconds": 1.6999535,
+        "main_through_assessment_managed_bytes": 549267888,
+        "receipt_sha256": "21871c2bbd902f082ee600d20d01aadde24eb191d41590449a5852847fe28d97",
+        "evidence_sha256": "fb46289dbac4385cb3d23b3fefe272d40f21c84d993ccb60d5122ef072d6a646"
+      },
+      {
+        "index": 2,
+        "case": "cli:prepared:default",
+        "wall_seconds": 4.331572800001595,
+        "cpu_seconds": 6.234375,
+        "peak_process_rss_bytes": 279101440,
+        "sampled_peak_tree_rss_bytes": 318513152,
+        "baseline_and_fixture_seconds": 2.3315113,
+        "assessment_seconds": 1.7174033,
+        "main_through_assessment_managed_bytes": 549993888,
+        "receipt_sha256": "17941dedf09efeb4ac2da11f10a4c7790ed6bacc37ce8eddca3004b0a329962c",
+        "evidence_sha256": "39bcd11ee002512a3ba740efe317674517ebff681217122228ac8b01202d43bc"
+      },
+      {
+        "index": 3,
+        "case": "cli:original:default",
+        "wall_seconds": 3.5785961999790743,
+        "cpu_seconds": 9.40625,
+        "peak_process_rss_bytes": 308379648,
+        "sampled_peak_tree_rss_bytes": 289480704,
+        "baseline_and_fixture_seconds": 2.3414516,
+        "assessment_seconds": 0.9509127,
+        "main_through_assessment_managed_bytes": 600347424,
+        "receipt_sha256": "274c648c20c4c669c87eceeeab30841109fafc175e274a7772e2693de3c61160",
+        "evidence_sha256": "9cf263321c64f6a09940ba5f13380ac3b58d5ae9e7b65f0c9776eb32478eed5d"
+      },
+      {
+        "index": 4,
+        "case": "lsp:original:default",
+        "wall_seconds": 3.634115499968175,
+        "cpu_seconds": 9.265625,
+        "peak_process_rss_bytes": 290025472,
+        "sampled_peak_tree_rss_bytes": 232792064,
+        "baseline_and_fixture_seconds": 1.898089,
+        "assessment_seconds": 1.4544147,
+        "main_through_assessment_managed_bytes": 598009496,
+        "receipt_sha256": "2807c4ec7d03f402d674799c89125db561a128611564246adf154422fdafc56b",
+        "evidence_sha256": "94e33fa65cd924c425af0eb58019105d3944ef4db9c60678528b000eec5cb9f3"
+      },
+      {
+        "index": 5,
+        "case": "lsp:prepared:default",
+        "wall_seconds": 4.26636830001371,
+        "cpu_seconds": 6.21875,
+        "peak_process_rss_bytes": 268451840,
+        "sampled_peak_tree_rss_bytes": 260849664,
+        "baseline_and_fixture_seconds": 2.0952694,
+        "assessment_seconds": 1.845693,
+        "main_through_assessment_managed_bytes": 479344160,
+        "receipt_sha256": "7a0dbbb33de397d860036c404d15f048d5177e812c8a3cf8b3672d4154a8c47f",
+        "evidence_sha256": "ad758a2e1b5b4b4b2f5d086771deb3d51d5922d75d62c92f9e319d32d23722d9"
+      },
+      {
+        "index": 6,
+        "case": "lsp:prepared:default",
+        "wall_seconds": 3.7073495000367984,
+        "cpu_seconds": 5.703125,
+        "peak_process_rss_bytes": 264388608,
+        "sampled_peak_tree_rss_bytes": 232636416,
+        "baseline_and_fixture_seconds": 1.862578,
+        "assessment_seconds": 1.5787017,
+        "main_through_assessment_managed_bytes": 478204592,
+        "receipt_sha256": "a09823b70b915ef5a3f21bedd5e4456cc08df6b64f04001a0296cf04140b56a0",
+        "evidence_sha256": "ff83bfd2ce1bf6898e9ab4969d7a416e4ff9ed4e3bd214a6ec08203b634894e1"
+      },
+      {
+        "index": 7,
+        "case": "lsp:original:default",
+        "wall_seconds": 3.5704962000017986,
+        "cpu_seconds": 10.09375,
+        "peak_process_rss_bytes": 285499392,
+        "sampled_peak_tree_rss_bytes": 232411136,
+        "baseline_and_fixture_seconds": 1.8604492,
+        "assessment_seconds": 1.4518812,
+        "main_through_assessment_managed_bytes": 598030208,
+        "receipt_sha256": "834986fbde9c11c85b22c08ddb6c145912cdbcd8e7ac9d21f0e54cde971c75c5",
+        "evidence_sha256": "2d337096ab7b19a49d38d2099cf8996cfa96228ed35985ca32fce78550ce6e55"
+      }
+    ],
+    "summaries": [
+      {
+        "scope": "cli",
+        "raw_wall_seconds": {
+          "original": [
+            3.5873932000249624,
+            3.5785961999790743
+          ],
+          "prepared": [
+            4.32135169999674,
+            4.331572800001595
+          ]
+        },
+        "original_mean_seconds": 3.5829947000020184,
+        "prepared_mean_seconds": 4.326462249999167
+      },
+      {
+        "scope": "lsp",
+        "raw_wall_seconds": {
+          "original": [
+            3.634115499968175,
+            3.5704962000017986
+          ],
+          "prepared": [
+            4.26636830001371,
+            3.7073495000367984
+          ]
+        },
+        "original_mean_seconds": 3.6023058499849867,
+        "prepared_mean_seconds": 3.986858900025254
+      }
+    ],
+    "paired_comparison": [
+      {
+        "scope": "cli",
+        "order": "forward",
+        "original_wall_seconds": 3.5873932000249624,
+        "prepared_wall_seconds": 4.32135169999674,
+        "wall_regression_percent": 20.459382594767426,
+        "original_cpu_seconds": 9.421875,
+        "prepared_cpu_seconds": 6.828125,
+        "original_main_managed_bytes": 599003568,
+        "prepared_main_managed_bytes": 549267888,
+        "original_sample": 0,
+        "prepared_sample": 1
+      },
+      {
+        "scope": "cli",
+        "order": "reverse",
+        "original_wall_seconds": 3.5785961999790743,
+        "prepared_wall_seconds": 4.331572800001595,
+        "wall_regression_percent": 21.041116626316313,
+        "original_cpu_seconds": 9.40625,
+        "prepared_cpu_seconds": 6.234375,
+        "original_main_managed_bytes": 600347424,
+        "prepared_main_managed_bytes": 549993888,
+        "original_sample": 3,
+        "prepared_sample": 2
+      },
+      {
+        "scope": "lsp",
+        "order": "forward",
+        "original_wall_seconds": 3.634115499968175,
+        "prepared_wall_seconds": 4.26636830001371,
+        "wall_regression_percent": 17.39770791685271,
+        "original_cpu_seconds": 9.265625,
+        "prepared_cpu_seconds": 6.21875,
+        "original_main_managed_bytes": 598009496,
+        "prepared_main_managed_bytes": 479344160,
+        "original_sample": 4,
+        "prepared_sample": 5
+      },
+      {
+        "scope": "lsp",
+        "order": "reverse",
+        "original_wall_seconds": 3.5704962000017986,
+        "prepared_wall_seconds": 3.7073495000367984,
+        "wall_regression_percent": 3.832893031364404,
+        "original_cpu_seconds": 10.09375,
+        "prepared_cpu_seconds": 5.703125,
+        "original_main_managed_bytes": 598030208,
+        "prepared_main_managed_bytes": 478204592,
+        "original_sample": 7,
+        "prepared_sample": 6
+      }
+    ],
+    "validation": {
+      "path": "artifacts/perf-goal-20261013/native-refinement-validation/runs/cold-default-clock-indexed-v1/cold-default/cold-validation.json",
+      "sha256": "33c1ea91d23ee7bdffbccabdcfb29e9518616e7b4cf46d8bbb5057aa6d36437f",
+      "exact_ledgers_equal": true,
+      "physical_image_closure_equal_within_case": true,
+      "corrected_validator": {
+        "path": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-refinement-validation\\cold-default\\validate_cold_v2.py",
+        "sha256": "ab516482219b0592415d22b354a6506f1ea6f2a8c455043c9437cdf3c088b814",
+        "original_failure": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-refinement-validation\\runs\\cold-default-clock-indexed-v1\\cold-default\\validator-v1-failure.json",
+        "additional_failure": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-refinement-validation\\runs\\cold-default-clock-indexed-v1\\cold-default\\validator-v2-failure.json",
+        "correction": "Require one assessment root plus exactly two CLI SMT workers or zero LSP descendants. Compare loaded closures within each identical case; every image remains independently pinned."
+      },
+      "descendant_cause": {
+        "scope": "Source-based attribution; descendant command lines and runtime markers were not captured.",
+        "cli_baseline_rows": {
+          "verify": 49,
+          "module_vc": 9
+        },
+        "lsp_baseline_rows": {
+          "verify": 19,
+          "module_vc": 0
+        },
+        "path": "MutationBaseline.Run -> VerifyRunner phase 9 ModuleVcGenerator -> SMT worker pool -> SmtWorkerProtocol.Start",
+        "worker_command": "dotnet <own Trulic.Verification assembly path> --trulic-internal-smt-worker",
+        "image_contract": "Each full own payload and runtime image is frozen in every sample manifest; worker assembly comes from typeof(SmtWorkerProtocol).Assembly.Location."
+      },
+      "source_restoration": "C:\\Dev\\trulic\\artifacts\\perf-goal-20261013\\native-refinement-validation\\runs\\cold-default-clock-indexed-v1\\restoration.json"
+    },
+    "totals": {
+      "assessment_process_wall_seconds": 30.997243400022853,
+      "assessment_job_cpu_seconds": 63.171875,
+      "assessment_roots": 8,
+      "owned_processes": 16,
+      "timeouts": 0,
+      "forced_cleanups": 0,
+      "residual_processes": 0
+    },
+    "allocation_scope": "Process-wide managed allocations from Main timer through baseline+assessment and ledger construction; excludes CLR startup, image identity hashing/output, native allocation, and SMT child allocation.",
+    "warmed_comparison": {
+      "path": "artifacts/perf-goal-20261013/native-refinement-validation/runs/real-default-clock-indexed-v1/root-real-default-audit.json",
+      "sha256": "afe37d2d13b20c50b0141cfef9ac9843f291c66bdd77756ae3822cbc99579aca",
+      "raw_cases": {
+        "real-forward-v1": [
+          {
+            "case": "cli:original:default",
+            "raw_actual_ms": [
+              768.9297,
+              785.61975,
+              717.578,
+              705.95075,
+              716.354525
+            ],
+            "raw_mean_ms": 738.886545,
+            "raw_stdev_ms": 35.82281472576346,
+            "managed_bytes": 443681422
+          },
+          {
+            "case": "cli:prepared:default",
+            "raw_actual_ms": [
+              704.930925,
+              719.700175,
+              686.0131,
+              669.713375,
+              667.782725
+            ],
+            "raw_mean_ms": 689.62806,
+            "raw_stdev_ms": 22.502172414538634,
+            "managed_bytes": 397332220
+          },
+          {
+            "case": "lsp:original:default",
+            "raw_actual_ms": [
+              1102.5031,
+              1205.13255,
+              992.180125,
+              972.31475,
+              993.67655
+            ],
+            "raw_mean_ms": 1053.161415,
+            "raw_stdev_ms": 99.15036294384151,
+            "managed_bytes": 479105712
+          },
+          {
+            "case": "lsp:prepared:default",
+            "raw_actual_ms": [
+              672.917425,
+              677.47815,
+              657.941675,
+              682.223775,
+              663.27355
+            ],
+            "raw_mean_ms": 670.766915,
+            "raw_stdev_ms": 10.01950983863171,
+            "managed_bytes": 362964342
+          }
+        ],
+        "real-reverse-v1": [
+          {
+            "case": "cli:original:default",
+            "raw_actual_ms": [
+              724.9104,
+              747.21065,
+              730.0683,
+              711.7319,
+              706.31035
+            ],
+            "raw_mean_ms": 724.04632,
+            "raw_stdev_ms": 16.12301641670225,
+            "managed_bytes": 443668780
+          },
+          {
+            "case": "cli:prepared:default",
+            "raw_actual_ms": [
+              874.9342,
+              762.0854,
+              801.936175,
+              840.938025,
+              872.018525
+            ],
+            "raw_mean_ms": 830.382465,
+            "raw_stdev_ms": 48.22737535136486,
+            "managed_bytes": 397274602
+          },
+          {
+            "case": "lsp:original:default",
+            "raw_actual_ms": [
+              1095.4246,
+              1077.336025,
+              1169.645625,
+              1230.84795,
+              1072.092025
+            ],
+            "raw_mean_ms": 1129.0692450000001,
+            "raw_stdev_ms": 69.02905039375501,
+            "managed_bytes": 479130666
+          },
+          {
+            "case": "lsp:prepared:default",
+            "raw_actual_ms": [
+              899.364625,
+              949.55075,
+              934.578325,
+              1017.3007,
+              935.451
+            ],
+            "raw_mean_ms": 947.24908,
+            "raw_stdev_ms": 43.3162524464454,
+            "managed_bytes": 363209256
+          }
+        ]
+      },
+      "scope": "Both routes share the modified executor image; baseline construction and startup are excluded. Not pristine production before/after."
+    },
+    "limitations": [
+      "One-off Windows measurement, no Linux CI or larger-population claim.",
+      "No OS file-cache flush.",
+      "No Spectre CLI parsing/rendering.",
+      "Descendant worker cause is source-based; command/runtime markers were not captured.",
+      "No CI timing assertions."
+    ]
   }
 }

@@ -382,3 +382,20 @@ The [control audit](../../artifacts/perf-goal-20261013/bound-sites-empty-metadat
 Four opposite-order arms use 8,192 invocations, ten warmups, and five raw iterations per case. All 40 raw samples remain included in the accompanying JSON. The [timing audit](../../artifacts/perf-goal-20261013/bound-sites-empty-metadata-next/artifacts/bound-sites-empty-metadata-validation/root-timing-audit-v2.json) and [raw summary](../../artifacts/perf-goal-20261013/bound-sites-empty-metadata-next/artifacts/bound-sites-empty-metadata-validation/runs/metadata-abba-v2-abba.json) preserve eight actual .NET 10.0.13 children, exact reports, closures, source/input pins, and clean receipts. All 16 commands exit zero and their owned jobs drain without timeout or cleanup. No full-suite, mutation, or Linux CI speedup is inferred.
 
 The [main integration proof](../../artifacts/perf-goal-20261013/empty-snapshot-main-validation/integration-proof.json) confirms the exact measured sources, all 10,930 existing compiler-unit rows plus eleven new facts, and the normal 37-class/178-method benchmark smoke. Both owned jobs exit zero and drain without cleanup. These are functional checks, not timing comparisons.
+
+## October 19: cold native mutation refinement rejected
+
+The clock/indexed candidate regresses against pristine production `f3a906a12031293a23bd0436982ce5ddae808ee5`. Eight fresh assessments use separate complete builds, default degree 20, and original/candidate/candidate/original order per workload. Each clock includes startup, configuration, baseline construction, preparation, assessment, complete validation, image hashes, and output.
+
+| Workload | Pristine mean, seconds | Candidate mean, seconds | Paired wall regressions |
+| --- | ---: | ---: | ---: |
+| CLI, 10 variants | 3.5830 | 4.3265 | 20.46% / 21.04% |
+| LSP, 19 variants | 3.6023 | 3.9869 | 17.40% / 3.83% |
+
+Reject default latency promotion. CPU and managed allocations decrease, but both opposite-order pairs take longer. The [complete validation](../../artifacts/perf-goal-20261013/native-refinement-validation/runs/cold-default-clock-indexed-v1/cold-default/cold-validation.json) preserves all eight raw samples, exact catalogs, baselines, outcomes, manifests, execution fragments, loaded image hashes, and clean receipts. CLI retains 49 oracle rows, 58 baseline results, and 490 manifest entries; LSP retains 19/19/361. All sixteen owned processes drain without timeout or forced cleanup; candidate sources are restored.
+
+Two validator corrections preserve every sample: a fresh assessment can own SMT workers, and CLI/LSP load different support assemblies. Complete loaded closures match within each identical case. The CLI worker attribution follows source; descendant command/runtime markers were not captured.
+
+The earlier [warmed comparison](../../artifacts/perf-goal-20261013/native-refinement-validation/runs/real-default-clock-indexed-v1/root-real-default-audit.json) retains all forty samples. LSP improves by 16.1–36.3%, while CLI changes direction. Those routes share a modified executor image and exclude startup/baseline construction; they do not measure pristine production against the complete candidate.
+
+These one-off Windows measurements use SDK/runtime 10.0.400/10.0.13. The adapter excludes Spectre parsing/rendering and does not flush OS caches. Managed bytes exclude startup, image/output allocation, native allocation, and SMT children. No larger-population or Linux CI gain is established; CI does not assert these timings.
