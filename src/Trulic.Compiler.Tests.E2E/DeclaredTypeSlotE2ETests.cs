@@ -1645,6 +1645,49 @@ public class DeclaredTypeSlotE2ETests
             + $"Pass a value of type `{slot}`, or declare the slot as `{value}`.",
             (15, 19));
 
+    /// <summary>A constant at a parameter of an alias declared in another
+    /// module is judged at the width that alias is, where the caller sees
+    /// no name for it and where the caller declares another alias of that
+    /// name; an in-range constant runs.</summary>
+    [Theory]
+    [InlineData("", "300", true)]
+    [InlineData("type Count: Integer", "300", true)]
+    [InlineData("", "3", false)]
+    [InlineData("type Count: Integer", "3", false)]
+    public void AConstantAtAnAliasOfAnotherModule_IsJudgedAtItsWidth(string own, string argument, bool refused)
+    {
+        var app = $$"""
+            module App.Use
+            import Lib.Counts as L { Take }
+            {{own}}
+            pure Use(): Integer
+              verify "u" { () == 1 }
+            {
+              return L.Take({{argument}});
+            }
+            """;
+        if (!refused)
+        {
+            AssertRowsPass(LibCounts, app);
+            return;
+        }
+        AssertRefused([LibCounts, app],
+            DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
+            "`300` cannot fill the `Count` slot required here by parameter 'c' of function 'L.Take': "
+            + "`Count` is a `Byte`, which holds 0 to 255. Write a value in that range, or widen the slot to an `Int32`, which holds it.",
+            (7, 17));
+    }
+
+    private const string LibCounts = """
+        module Lib.Counts
+        type Count: Byte
+        pure Take(c: Count): Integer
+          verify "t" { (Count(1)) == 1 }
+        {
+          return 1;
+        }
+        """;
+
     private const string LibContainers = """
         module Lib.Containers
         shape Item {

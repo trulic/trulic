@@ -953,7 +953,11 @@ part the value does not carry and the machine must not supply it.
 **A whole-number constant is judged by its value (`TRULIC2142`).** A constant
 takes the type of the slot it fills, so its value must fit that width: `256` at
 a `Byte`, `2147483647 + 1` at an `Int32`, and `Some(300)` at an `Option<Byte>`
-are refused, and the refusal names the width that holds the value. A plain
+are refused, and the refusal names the width that holds the value. A slot of
+an alias over a width is judged at that width, also where another module
+declares the alias: with `type Count: Byte` and `Take(c: Count)` in an imported
+module, `L.Take(300)` is refused, whether or not the caller declares a `Count`
+of its own. A plain
 integer literal at an `Int32`, `Int64` or `Integer` slot, `2147483648` at an
 `Int32`, is `TRULIC2054` instead, which names the slot's range; the literal
 draws one refusal, not both. Constant

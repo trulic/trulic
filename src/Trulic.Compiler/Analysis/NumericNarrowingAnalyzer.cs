@@ -1015,9 +1015,11 @@ public static class NumericNarrowingAnalyzer
         // name-keyed hazard that makes the scalar rule decline an alias
         // (ReportIfSlotMismatch), and the host converts an in-range `int`
         // into the alias where it refused the constant itself.
+        // An alias declared in another module, which no name here spells, is
+        // bound by its own declaration too.
         if (width.TypeArgs.Count != 0)
             return null;
-        if (!ctx.VisibleAliases.Shadows(width.Name))
+        if (!ctx.VisibleAliases.Shadows(width.Name) && HostRangeOf(width.Name) is not null)
             return width.Name;
         return ctx.Analysis is { } analysis
             && analysis.BindType(width) is { } bound
@@ -1326,12 +1328,18 @@ public static class NumericNarrowingAnalyzer
                             $"parameter '{slot.Name}' of {DescribeCallee(call.Target)}");
                     }
                     // A slot whose type name means another declaration here is
-                    // judged only by its bound identity (#1208).
+                    // judged by its bound identity (#1208), and a constant at
+                    // it by the width that declaration is, as the emitter
+                    // target-types it there.
                     else if (declared is { } parameters && parameters.Count == slots.Count
                              && parameters[i] is { } foreign)
                     {
-                        ReportIfDeclarationsDiffer(call.Arguments[i], foreign.Type, ctx,
-                            $"parameter '{foreign.Name}' of {DescribeCallee(call.Target)}");
+                        var source = $"parameter '{foreign.Name}' of {DescribeCallee(call.Target)}";
+                        if (!ReportIfDeclarationsDiffer(call.Arguments[i], foreign.Type, ctx, source))
+                        {
+                            foreach (var leaf in ResultFlow.Leaves(call.Arguments[i]))
+                                ReportIfConstantOutsideRange(Unwrap(leaf), foreign.Type, ctx, source);
+                        }
                     }
                 }
                 break;
