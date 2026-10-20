@@ -172,6 +172,11 @@
 | TRULIC2147 | DeclaredTypeMismatch |
 | TRULIC2148 | ConstructionThroughAlias |
 | TRULIC2149 | NoneNeedsOptionType |
+| TRULIC2150 | TagInTypePosition |
+| TRULIC2151 | ImplementsNonTrait |
+| TRULIC2152 | ConstructionOfNonRecord |
+| TRULIC2153 | ConstructionMissingField |
+| TRULIC2154 | AliasOverTrait |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

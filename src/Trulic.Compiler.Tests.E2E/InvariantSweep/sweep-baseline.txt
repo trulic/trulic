@@ -5,7 +5,6 @@
 #
 # What a fix for each issue retires. Counts are derived from the rows below,
 # so this legend cannot claim a coverage the rows do not have.
-#   #822    5 cells  a tag names no C# type and stands in a type position
 #
 # The legend's own `#N cells` lines are the counts; they are derived from the
 # rows and no sentence here restates them.
@@ -15,8 +14,3 @@
 # argument, and every segment of a qualified path lowers or is judged like a
 # member access on a value, whatever the path's root.
 # TheBaseline_CarriesNoMemberRow holds that.
-position/tag/container-element | invariant-violation [CS0246] | #822
-position/tag/field | invariant-violation [CS0246] | #822
-position/tag/parameter | invariant-violation [CS0246, CS1503] | #822
-position/tag/return | invariant-violation [CS0246, CS1503] | #822
-position/tag/variant-payload | invariant-violation [CS0246] | #822

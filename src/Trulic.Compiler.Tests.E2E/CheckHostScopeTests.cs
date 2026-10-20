@@ -932,17 +932,11 @@ public class CheckHostScopeTests
     }
 
     [Fact]
-    public void RejectionTargetNamingNothing_IsAnUnreportedHole()
+    public void RejectionTargetNamingNothing_IsRefused()
     {
-        // BASELINED. TRULIC2103 declines an UNRESOLVED target, because its
-        // message is a claim the analyzer cannot support without a positive
-        // resolution — a module analysed without its imports would draw it on
-        // a correctly declared `error` next door. Nothing else reports this,
-        // so a target naming nothing reaches Roslyn.
-        //
-        // The cell holds the cost of that decline where CI re-checks it. It
-        // flips when an unresolved-reference rule covers the position, which
-        // is the shape the gap actually needs.
+        // TRULIC2103 declines an UNRESOLVED target, because its message claims
+        // the target is another kind. The undefined-type rule reports it
+        // instead (#713), so the target never reaches Roslyn.
         var outcome = InvariantClassifier.ClassifySources(
             [("Cell.trulic", """
                 module Test.AbsentRejectionTarget
@@ -973,9 +967,92 @@ public class CheckHostScopeTests
                 }
                 """)]);
 
-        Assert.Equal("invariant-violation", outcome.Status);
-        Assert.Equal(["CS0103", "CS0246"], outcome.DiagnosticCodes);
+        Assert.Equal("rejected", outcome.Status);
+        Assert.Equal(["TRULIC2001"], outcome.DiagnosticCodes);
     }
+
+    /// <summary>
+    /// The six cross-module spellings of a rejection target that #713 measured
+    /// in a whole-project compile. The undefined-type rule must stay silent on
+    /// every one of them, and each must still compile.
+    /// </summary>
+    [Theory]
+    [InlineData("import Probe.Shared", "OrderError.BadPay")]
+    [InlineData("import Probe.Shared", "Shared.OrderError.BadPay")]
+    [InlineData("import Probe.Shared { OrderError }", "OrderError.BadPay")]
+    [InlineData("import Probe.Shared as S", "S.OrderError.BadPay")]
+    [InlineData("import Probe.Shared as S { OrderError }", "S.OrderError.BadPay")]
+    [InlineData("import Probe.Shared as S", "OrderError.BadPay")]
+    public void RejectionTargetThroughAnImport_Compiles(string import, string target)
+    {
+        var outcome = InvariantClassifier.ClassifySources(
+        [
+            ("Shared.trulic", SharedOrderError),
+            ("Host.trulic", RejectingHost(import, target)),
+        ]);
+
+        Assert.Equal("clean", outcome.Status);
+        Assert.Empty(outcome.DiagnosticCodes);
+    }
+
+    /// <summary>
+    /// Imports are not transitive (#469), so a target the host reaches only
+    /// through a module that imports it names nothing in the host (#713).
+    /// </summary>
+    [Fact]
+    public void RejectionTargetReachedOnlyThroughAReExport_IsRefused()
+    {
+        var outcome = InvariantClassifier.ClassifySources(
+        [
+            ("Shared.trulic", SharedOrderError),
+            ("Mid.trulic", "module Probe.Mid\n\nimport Probe.Shared { OrderError }\n"),
+            ("Host.trulic", RejectingHost("import Probe.Mid", "OrderError.BadPay")),
+        ]);
+
+        Assert.Equal("rejected", outcome.Status);
+        Assert.Equal(["TRULIC2001"], outcome.DiagnosticCodes);
+    }
+
+    private const string SharedOrderError = """
+        module Probe.Shared
+
+        error OrderError {
+          BadPay(Why: String)
+        }
+        """;
+
+    private static string RejectingHost(string import, string target) => $$"""
+        module Probe.Host
+
+        {{import}}
+
+        union OrderState {
+          Open
+          Paid
+        }
+
+        shape Order {
+          Total: Integer
+          Status: OrderState
+
+          example Opened {
+            Total: 5
+            Status: OrderState.Open
+          }
+
+          transitions on Status {
+            verify "pay" {
+              Pay(Order.Opened, 5) is { Status: OrderState.Paid }
+              Pay(Order.Opened, 1) rejects {{target}}("short")
+            }
+
+            Pay(amount: Integer) {
+              Open => Paid
+                check amount == Total rejects {{target}}("short")
+            }
+          }
+        }
+        """;
 
     [Fact]
     public void TypeParamNamedLikeAField_Compiles()

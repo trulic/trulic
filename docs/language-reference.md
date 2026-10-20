@@ -1892,6 +1892,10 @@ A record construction does not build through an alias: over
 remedy names the shape or entity at its end. A member read through such an
 alias reads the field of the base, through every alias of a chain: over
 `b: Billed`, `b.Total` is the `Total` of the `Bill` it wraps (#1209).
+A record construction builds a shape, an entity or a variant with named
+fields. Any other declaration or a built-in there is `TRULIC2152`, and a field
+that has no default and no value in the braces is `TRULIC2153`. An alias over
+a `trait` is `TRULIC2154`: a trait has no values of its own to wrap.
 
 The first failed check throws `Trulic.Runtime.AliasValidationException`, an
 `ArgumentException` subtype. Its `Error` holds the `ValidationError` path, code,
@@ -2259,7 +2263,7 @@ shape Order {
 4. **Multiple Source States**: Use array syntax `[Draft, Submitted] => Paid` to allow transitions from multiple states to a single target state.
 5. **Unified Capabilities**: The `using [...]` clause allows transitions to access capabilities (like `Moment` or `CauseId`) without polluting the function signature with infrastructure arguments, keeping the domain API clean.
 6. **Immutable Updates**: The `with { ... }` clause specifies additional field updates that occur during the transition.
-7. **Validation**: Use `check ... rejects` clauses to add business rule validation to transitions. The rejection type must be a declared `error` union. A block's entries share one typed channel `Result<Self, E>`. The compiler injects the `InvalidState` fallback variant only into an `error`. Any other declaration in that position is a compile-time error (`TRULIC2103`). An `error` cannot declare type parameters, so this also keeps the channel free of them.
+7. **Validation**: Use `check ... rejects` clauses to add business rule validation to transitions. The rejection type must be a declared `error` union. A block's entries share one typed channel `Result<Self, E>`. The compiler injects the `InvalidState` fallback variant only into an `error`. Any other declaration in that position is a compile-time error (`TRULIC2103`). A target whose union names nothing in scope, such as one the module reaches only through another module's import, is `TRULIC2001`. An `error` cannot declare type parameters, so this also keeps the channel free of them.
 8. **The Synthesized Channel**: A block whose arrows declare no `check ... rejects` has no author-supplied `E`, and the compiler supplies one: **`InvalidStateError`**, with the single member `InvalidState`. It is the channel every arrow in such a block returns, and a verify row asserts it by that member name:
 
     ```trulic emit
@@ -2786,8 +2790,8 @@ A trait is a pure data contract with no implementation logic.
 ```trulic
 /// Represents any entity that has a monetary value and a country.
 trait Taxable {
-    Total: Money
-    Country: CountryCode
+    Total: Decimal
+    Country: String
 }
 ```
 
@@ -2808,6 +2812,8 @@ shape Invoice : Taxable {
 ```
 
 A shape implementing a trait must contain every field the trait requires, with matching names and types. Failure to satisfy the contract is a compile-time error at the shape definition site.
+
+Only a `trait` can follow `:`. Any other declaration kind there is `TRULIC2151`.
 
 A shape can implement multiple traits:
 
@@ -6797,6 +6803,8 @@ union AuditEvent {
     CustomerContacted(OrderId: Uuid, @PII Email: String)
 }
 ```
+
+A tag marks a field, a parameter or a return. It is not a type, and no value has a tag as its type, so a tag in a type position (a field type, a parameter or return type, a type argument, an alias base, a `let` annotation or a construction) is `TRULIC2150`.
 
 An `@Tag` application that names no declared or imported tag is reported as `TRULIC2047` — a typo'd tag would otherwise silently disable tracking.
 

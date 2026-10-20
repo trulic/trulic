@@ -25,7 +25,7 @@ internal static class SweepCells
     [
         .. RuntimeNameCollisions(),
         .. BuiltInNameByDeclarationKind(),
-        .. DeclarationKindByTypePosition(),
+        .. ReferentByTypePosition(),
         .. DeclarationKindByReceiverShape(),
         .. IntrinsicMemberByReceiverShape(),
     ];
@@ -44,7 +44,7 @@ internal static class SweepCells
     [
         ("runtime", SweepAxes.RuntimeTypeNames.Count),
         ("name", SweepAxes.BuiltInTypeNames.Count * SweepAxes.DeclarationKinds.Count),
-        ("position", SweepAxes.DeclarationKinds.Count * SweepAxes.TypePositions.Count),
+        ("position", SweepAxes.TypeReferents.Count * SweepAxes.TypePositions.Count),
         ("receiver",
             (SweepAxes.DeclarationKinds.Count - ValueLessKinds.Count) * SweepAxes.ReceiverShapes.Count),
         ("member", SweepAxes.IntrinsicMemberNames.Count * SweepAxes.ReceiverShapes.Count),
@@ -204,7 +204,7 @@ internal static class SweepCells
     /// FAMILY <c>name</c> — built-in type name x declaration kind. The type
     /// POSITION is fixed at parameter, which is the position #661 measured.
     /// Dropped here: the other four positions, crossed instead in
-    /// <see cref="DeclarationKindByTypePosition"/> at a name that collides with
+    /// <see cref="ReferentByTypePosition"/> at a name that collides with
     /// nothing.
     /// </summary>
     private static IEnumerable<SweepCell> BuiltInNameByDeclarationKind()
@@ -217,7 +217,7 @@ internal static class SweepCells
                     // A tag names no type, so it cannot stand in a type
                     // position. Its own use site is an application.
                     ? $"shape Holder {{\n  @{name} Amount: Integer\n}}"
-                    : ParameterUse(name, kind.Value(name));
+                    : SweepAxes.ParameterUse(name, kind.Value(name));
                 yield return new SweepCell(
                     $"name/{name}/{kind.Name}",
                     Header + kind.Declare(name) + "\n\n" + body + "\n");
@@ -226,31 +226,19 @@ internal static class SweepCells
     }
 
     /// <summary>
-    /// FAMILY <c>position</c> — declaration kind x type position, at the name
-    /// <c>Subject</c>, which collides with nothing. Dropped here: the built-in
-    /// name axis, crossed instead in
-    /// <see cref="BuiltInNameByDeclarationKind"/>.
+    /// FAMILY <c>position</c> — referent x type position, at the name
+    /// <c>Subject</c>, which collides with nothing, or at <c>Integer</c> for the
+    /// built-in referent. Dropped here: the built-in name axis, crossed instead
+    /// in <see cref="BuiltInNameByDeclarationKind"/>.
     /// </summary>
-    private static IEnumerable<SweepCell> DeclarationKindByTypePosition()
+    private static IEnumerable<SweepCell> ReferentByTypePosition()
     {
-        foreach (var kind in SweepAxes.DeclarationKinds)
+        foreach (var referent in SweepAxes.TypeReferents)
         {
-            var declaration = Header + kind.Declare("Subject") + "\n\n";
-            var value = kind.Value is null ? "1" : kind.Value("Subject");
+            var declaration = Header + (referent.Declaration is { } d ? d + "\n\n" : "");
             foreach (var position in SweepAxes.TypePositions)
-            {
-                var body = position switch
-                {
-                    "parameter" => ParameterUse("Subject", value),
-                    "field" => "shape Holder {\n  V: Subject\n}",
-                    "variant-payload" => "union Wrap {\n  W(V: Subject)\n}",
-                    "container-element" => "shape Holder {\n  V: List<Subject>\n}",
-                    "return" =>
-                        $"pure Use(v: Subject): Subject\n  verify \"smoke\" {{\n    ({value}) {kind.AssertResult(value)}\n  }}\n{{\n  return v;\n}}",
-                    _ => throw new ArgumentOutOfRangeException(nameof(position), position, "unknown type position"),
-                };
-                yield return new SweepCell($"position/{kind.Name}/{position}", declaration + body + "\n");
-            }
+                yield return new SweepCell(
+                    $"position/{referent.Name}/{position.Name}", declaration + position.Body(referent) + "\n");
         }
     }
 
@@ -359,6 +347,4 @@ internal static class SweepCells
         }
     }
 
-    private static string ParameterUse(string typeName, string value) =>
-        $"pure Use(v: {typeName}): Integer\n  verify \"smoke\" {{\n    ({value}) == 1\n  }}\n{{\n  return 1;\n}}";
 }

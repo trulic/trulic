@@ -103,7 +103,15 @@ public sealed partial class TypeChecker
                     CheckError(e);
                     break;
                 case TypeAliasDecl a:
-                    CheckTypeRef(a.BaseType);
+                    var aliasBase = a.BaseType;
+                    CheckTypeRef(aliasBase);
+                    if (_symbols.ResolveType(aliasBase.Name)?.Declaration is TraitDecl)
+                        _diagnostics.Add(new Diagnostic(
+                            DiagnosticCodes.AliasOverTrait,
+                            $"Alias '{a.Name}' names trait '{aliasBase.Name}'; an alias wraps a value of its base, "
+                                + "and a trait has no values of its own. Use the trait directly",
+                            DiagnosticSeverity.Error,
+                            aliasBase.Location));
                     if (a.RejectsType is not null)
                         CheckTypeRef(a.RejectsType, includeErrorTypes: true);
                     break;
@@ -115,6 +123,10 @@ public sealed partial class TypeChecker
                     break;
                 case TagDecl t:
                     CheckTag(t);
+                    break;
+                case TraitDecl t:
+                    foreach (var field in t.Fields)
+                        CheckTypeRef(field.Type);
                     break;
             }
         }
@@ -129,6 +141,8 @@ public sealed partial class TypeChecker
         // Foreign-variant value positions (#612): a variant of union A used as
         // a value where union B is required. See TypeChecker.ForeignVariantValues.cs.
         CheckForeignVariantValues(module);
+
+        CheckExpressionTypeRefs(module);
 
         return _diagnostics;
     }
@@ -163,6 +177,18 @@ public sealed partial class TypeChecker
                 typeRef.Location));
         }
 
+        // A tag that takes a built-in name is TRULIC2003 at the declaration.
+        if (resolved?.Declaration is TagDecl && !SymbolTable.IsBuiltInTypeName(typeRef.Name, includeErrorTypes))
+        {
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.TagInTypePosition,
+                $"'{typeRef.Name}' is a tag, not a type; a tag marks a field or a parameter "
+                    + $"(write '@{typeRef.Name}' before it), and no value has a tag as its type",
+                DiagnosticSeverity.Error,
+                typeRef.Location));
+            return;
+        }
+
         // Check generic arity. #463: this must cover the whole vocabulary —
         // built-in generics (a bare `List` or one-arg `Map` emits uncompilable
         // C#), type args on non-generic declarations and built-in scalars
@@ -194,6 +220,162 @@ public sealed partial class TypeChecker
             CheckTypeRef(arg);
     }
 
+    /// <summary>
+    /// The type positions inside expression code: a <c>let</c> annotation and
+    /// a construction's type. A construction may name a variant
+    /// (<c>Status.Draft { … }</c>), so it is judged only when it names a tag
+    /// or nothing at all.
+    /// </summary>
+    private void CheckExpressionTypeRefs(ModuleDecl module)
+    {
+        // Expression roots carry no declaration, so a generic declaration's
+        // type parameters are taken module-wide.
+        foreach (var typeParam in module.Declarations.SelectMany(DeclaredTypeParams))
+            _typeParamsInScope.Add(typeParam);
+
+        // A projection's `init` block parses to a construction of a marker
+        // type that names no declaration.
+        var initMarkers = new HashSet<AstNode>(
+            module.Declarations.OfType<ProjectionDecl>()
+                .Select(p => p.InitBlock.TrailingExpr)
+                .OfType<ConstructExpr>(),
+            NodeIdentityComparer.Instance);
+        var seen = new HashSet<AstNode>(NodeIdentityComparer.Instance);
+        var pending = new Stack<AstNode>(
+            Binding.ExpressionRootEnumerator.Enumerate(module).Select(r => r.Node));
+        while (pending.Count > 0)
+        {
+            var node = pending.Pop();
+            if (!seen.Add(node))
+                continue;
+            switch (node)
+            {
+                case LetStatement { TypeAnnotation: { } annotation }:
+                    CheckTypeRef(annotation);
+                    break;
+                case ConstructExpr construct when !initMarkers.Contains(construct):
+                    CheckConstruction(module, construct);
+                    break;
+            }
+            foreach (var child in AstWalk.Children(node))
+                pending.Push(child);
+        }
+
+        _typeParamsInScope.Clear();
+    }
+
+    /// <summary>
+    /// A construction <c>T { … }</c> builds a shape or an entity, with every
+    /// field that has no default assigned, a variant with named fields, or a
+    /// map. An alias over a shape or an entity is TRULIC2148's.
+    /// </summary>
+    private void CheckConstruction(ModuleDecl module, ConstructExpr construct)
+    {
+        var resolved = _symbols.ResolveType(construct.Type.Name, includeErrorTypes: true)?.Declaration;
+        if (resolved is null)
+        {
+            if (NamesNothing(module, construct.Type.Name))
+                CheckTypeRef(construct.Type, includeErrorTypes: true);
+            return;
+        }
+        if (resolved is TagDecl)
+        {
+            CheckTypeRef(construct.Type);
+            return;
+        }
+        // `Map { k: v }` is the map literal the parser admits as a construction.
+        if (resolved is BuiltInMarker { TypeName: "Map" })
+            return;
+
+        var fields = resolved switch
+        {
+            ShapeDecl s => s.Fields,
+            EntityDecl e => e.Fields,
+            _ => null,
+        };
+        if (fields is not null)
+        {
+            var assigned = new HashSet<string>(construct.Assignments.Select(a => a.Path[0]), StringComparer.Ordinal);
+            var missing = fields
+                .Where(f => f.Default is null && !assigned.Contains(f.Name))
+                .Select(f => $"'{f.Name}'")
+                .ToList();
+            if (missing.Count > 0)
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.ConstructionMissingField,
+                    $"Construction of '{construct.Type.Name}' does not assign "
+                        + $"field{(missing.Count == 1 ? "" : "s")} {string.Join(", ", missing)}; a construction "
+                        + "builds the full record, so every field without a default must be assigned",
+                    DiagnosticSeverity.Error,
+                    construct.Location));
+            return;
+        }
+
+        if (resolved is TypeAliasDecl)
+        {
+            // The chain ends where the binder says it does; a chain it cannot
+            // follow is declined.
+            var analysis = _activeAnalysis!;
+            var terminal = analysis.BindType(construct.Type) is { } bound
+                ? analysis.ResolveBaseType(bound)?.Base
+                : null;
+            if (terminal is null || analysis.DeclarationOf(terminal)?.Declaration is ShapeDecl or EntityDecl)
+                return;
+        }
+        _diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.ConstructionOfNonRecord,
+            $"'{construct.Type.Name}' is not a shape or an entity, so '{{ … }}' cannot build it; "
+                + "a construction builds a shape, an entity or a variant with named fields",
+            DiagnosticSeverity.Error,
+            construct.Type.Location));
+    }
+
+    private static IReadOnlyList<string> DeclaredTypeParams(AstNode decl) => decl switch
+    {
+        ShapeDecl s => s.TypeParams,
+        EntityDecl e => e.TypeParams,
+        UnionDecl u => u.TypeParams,
+        _ => [],
+    };
+
+    /// <summary>
+    /// Whether a construction's head can name nothing a reading would find. A
+    /// construction may name a variant, bare or under its union, and the
+    /// union may be one an import hides, so the head is judged against every
+    /// declaration, variant and import qualifier the program holds.
+    /// </summary>
+    private bool NamesNothing(ModuleDecl module, string name)
+    {
+        if (_symbols.ResolveType(name, includeErrorTypes: true) is not null)
+            return false;
+        var head = name.Split('.')[0];
+        if (_symbols.ResolveType(head, includeErrorTypes: true) is not null
+            || _typeParamsInScope.Contains(head)
+            || module.Imports.SelectMany(ImportBindings.QualifiersOf)
+                .Any(q => string.Equals(q.Split('.')[0], head, StringComparison.Ordinal)))
+            return false;
+        return !(_allModules ?? [module]).SelectMany(m => m.Declarations).Any(d => DeclaresName(d, head));
+    }
+
+    /// <summary>A built-in a <c>rejects</c> clause can name: an error type,
+    /// never a scalar or a container.</summary>
+    private static bool IsBuiltInErrorType(SymbolEntry resolved) =>
+        resolved.Declaration is BuiltInMarker marker
+        && SymbolTable.IsBuiltInErrorTypeName(marker.TypeName);
+
+    private static bool DeclaresName(AstNode declaration, string name) => declaration switch
+    {
+        UnionDecl u => u.Name == name || u.Variants.Any(v => v.Name == name),
+        ErrorDecl e => e.Name == name || e.Variants.Any(v => v.Name == name),
+        EnumDecl en => en.Name == name || en.Members.Any(m => m.Name == name),
+        ShapeDecl s => s.Name == name,
+        EntityDecl en => en.Name == name,
+        TraitDecl t => t.Name == name,
+        TypeAliasDecl a => a.Name == name,
+        TagDecl t => t.Name == name,
+        _ => false,
+    };
+
     // -----------------------------------------------------------------------
     // Shape / Entity
     //
@@ -214,7 +396,8 @@ public sealed partial class TypeChecker
             fields: shape.Fields,
             traitImpls: shape.TraitImpls,
             examples: shape.Examples,
-            implementBlocks: shape.ImplementBlocks);
+            implementBlocks: shape.ImplementBlocks,
+            transitions: shape.Transitions);
 
     private void CheckEntity(EntityDecl entity) =>
         CheckStructureDeclaration(
@@ -226,7 +409,8 @@ public sealed partial class TypeChecker
             fields: entity.Fields,
             traitImpls: entity.TraitImpls,
             examples: entity.Examples,
-            implementBlocks: entity.ImplementBlocks);
+            implementBlocks: entity.ImplementBlocks,
+            transitions: entity.Transitions);
 
     private void CheckStructureDeclaration(
         string kind,
@@ -237,7 +421,8 @@ public sealed partial class TypeChecker
         IReadOnlyList<FieldDecl> fields,
         IReadOnlyList<TypeRef> traitImpls,
         IReadOnlyList<ExampleBlock> examples,
-        IReadOnlyList<ImplementBlock> implementBlocks)
+        IReadOnlyList<ImplementBlock> implementBlocks,
+        TransitionsBlock? transitions)
     {
         // Register generic type params for this scope
         foreach (var tp in typeParams)
@@ -262,6 +447,10 @@ public sealed partial class TypeChecker
         foreach (var field in fields)
             CheckTypeRef(field.Type);
 
+        foreach (var entry in transitions?.Entries ?? [])
+            foreach (var param in entry.Params)
+                CheckTypeRef(param.Type);
+
         // Trait conformance. Resolve every implemented trait first so a
         // cross-trait field conflict (#397 case 1) — two traits requiring the
         // same underlying field at incompatible types — is reported once at the
@@ -270,8 +459,16 @@ public sealed partial class TypeChecker
         foreach (var traitRef in traitImpls)
         {
             CheckTypeRef(traitRef);
-            if (_symbols.ResolveType(traitRef.Name)?.Declaration is TraitDecl trait)
+            var implemented = _symbols.ResolveType(traitRef.Name)?.Declaration;
+            if (implemented is TraitDecl trait)
                 resolvedTraits.Add(trait);
+            else if (implemented is not null and not TagDecl)
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.ImplementsNonTrait,
+                    $"{capitalizedKind} '{name}' implements '{traitRef.Name}', which is not a trait; "
+                        + "only a 'trait' can follow ':'",
+                    DiagnosticSeverity.Error,
+                    traitRef.Location));
         }
 
         var conflicted = ReportCrossTraitFieldConflicts(
@@ -747,7 +944,7 @@ public sealed partial class TypeChecker
             var resolved = _symbols.ResolveType(func.Rejects.Name, includeErrorTypes: true);
             if (resolved is not null
                 && resolved.Declaration is not ErrorDecl
-                && resolved.Declaration is not BuiltInMarker)
+                && !IsBuiltInErrorType(resolved))
             {
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.TypeMismatch,
@@ -756,6 +953,11 @@ public sealed partial class TypeChecker
                     func.Rejects.Location));
             }
         }
+
+        foreach (var binding in func.ProofBlocks.SelectMany(p => p.Bindings)
+                     .Concat(func.ConjectureBlocks.SelectMany(c => c.Bindings)))
+            if (binding.Type is not null)
+                CheckTypeRef(binding.Type);
 
         // Capabilities
         foreach (var cap in func.Capabilities)
@@ -1159,7 +1361,7 @@ public sealed partial class TypeChecker
         var resolved = _symbols.ResolveType(projection.Rejects.Name, includeErrorTypes: true);
         if (resolved is not null
             && resolved.Declaration is not ErrorDecl
-            && resolved.Declaration is not BuiltInMarker)
+            && !IsBuiltInErrorType(resolved))
         {
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.TypeMismatch,

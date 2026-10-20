@@ -1444,4 +1444,105 @@ public class TypeCheckerTests
         Assert.Contains(errors, e => e.Message.Contains("'Bad1'"));
         Assert.Contains(errors, e => e.Message.Contains("'Bad2'"));
     }
+
+    // -----------------------------------------------------------------
+    // #1037: every type position resolves through CheckTypeRef
+    // -----------------------------------------------------------------
+
+    [Theory]
+    [InlineData("trait Holder {\n  V: Subject\n}", 4, 6)]
+    [InlineData("pure Use(): Integer {\n  let v: Subject = 1;\n  return 1;\n}", 4, 10)]
+    [InlineData("pure Use(): Integer {\n  let v = Subject { Amount: 1 };\n  return 1;\n}", 4, 11)]
+    [InlineData("pure Use(n: Integer): Integer\n  proof \"p\" forall (s: Subject) {\n    (1) == 1\n  }\n{\n  return n;\n}", 4, 24)]
+    [InlineData("union S {\n  A\n}\n\nshape Door {\n  Status: S\n\n  transitions on Status {\n    Go(s: Subject) {\n      A => A\n    }\n  }\n}", 11, 11)]
+    public void AnUndeclaredNameInAnyTypePosition_IsUndefinedType(string body, int line, int column)
+    {
+        var diagnostics = CheckParsed("module Test.Positions\n\n" + body);
+
+        var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
+        Assert.Equal("Type 'Subject' is not defined", error.Message);
+        Assert.Equal((line, column), (error.Location.Line, error.Location.Column));
+    }
+
+    [Theory]
+    [InlineData("shape Holder {\n  V: Subject\n}")]
+    [InlineData("shape Holder {\n  V: List<Subject>\n}")]
+    [InlineData("type Holder: Subject")]
+    [InlineData("pure Use(v: Subject): Integer {\n  return 1;\n}")]
+    [InlineData("pure Use(): Integer {\n  let v = Subject { Amount: 1 };\n  return 1;\n}")]
+    public void ATagInATypePosition_IsRefused(string body)
+    {
+        var diagnostics = CheckParsed("module Test.Positions\n\ntag Subject\n\n" + body);
+
+        var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TagInTypePosition);
+        Assert.Equal(
+            "'Subject' is a tag, not a type; a tag marks a field or a parameter (write '@Subject' before it), "
+                + "and no value has a tag as its type",
+            error.Message);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
+    }
+
+    [Fact]
+    public void ATagApplication_IsNotATypePosition()
+    {
+        var diagnostics = CheckParsed("""
+            module Test.Positions
+
+            tag Subject
+
+            shape Holder {
+              @Subject V: Integer
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TagInTypePosition);
+    }
+
+    [Theory]
+    [InlineData("shape Base {\n  Amount: Integer\n}", "Shape")]
+    [InlineData("union Base {\n  A\n}", "Shape")]
+    public void ImplementingANonTrait_IsRefused(string declaration, string kind)
+    {
+        var diagnostics = CheckParsed(
+            "module Test.Impl\n\n" + declaration + "\n\nshape Holder : Base {\n  Amount: Integer\n}");
+
+        var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.ImplementsNonTrait);
+        Assert.Equal($"{kind} 'Holder' implements 'Base', which is not a trait; only a 'trait' can follow ':'", error.Message);
+    }
+
+    [Fact]
+    public void ImplementingATrait_IsNotRefused()
+    {
+        var diagnostics = CheckParsed("""
+            module Test.Impl
+
+            trait Base {
+              Amount: Integer
+            }
+
+            shape Holder : Base {
+              Amount: Integer
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.ImplementsNonTrait);
+    }
+
+    [Fact]
+    public void AConstructionOfAVariant_IsNotUndefinedType()
+    {
+        var diagnostics = CheckParsed("""
+            module Test.Construct
+
+            union Status {
+              Draft(Note: String)
+            }
+
+            pure Use(): Status {
+              return Status.Draft { Note: "x" };
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
+    }
 }

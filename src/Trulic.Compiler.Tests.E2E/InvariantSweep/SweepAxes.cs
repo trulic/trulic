@@ -1,3 +1,4 @@
+using System.Reflection;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 
@@ -47,6 +48,25 @@ internal sealed record DeclarationKind(
 
     public string AssertResult(string value) => (ResultAssertion ?? (v => $"== {v}"))(value);
 }
+
+/// <summary>
+/// One position of the sweep's type-position axis.
+/// </summary>
+/// <param name="Name">The axis value in a cell id.</param>
+/// <param name="AstPath">
+/// The <see cref="SweepAxes.AstTypePositionPaths"/> entry the template writes,
+/// or <see langword="null"/> for a position the AST holds as an expression.
+/// </param>
+/// <param name="Body">The module body, given what the position names.</param>
+internal sealed record TypePosition(string Name, string? AstPath, Func<TypeReferent, string> Body);
+
+/// <summary>
+/// One value of the sweep's referent axis: what the name in a type position
+/// denotes.
+/// </summary>
+/// <param name="Declaration">The declaration text, or null when none binds the name.</param>
+internal sealed record TypeReferent(
+    string Name, string TypeName, string? Declaration, string Value, Func<string, string> AssertResult);
 
 /// <summary>
 /// The sweep's axes (#803). Each axis names the owner it reads and the
@@ -101,12 +121,139 @@ internal static class SweepAxes
             .ToList();
 
     /// <summary>
-    /// Type positions are grammar facts, so no switch owns them and they are
-    /// written out as fixture templates. Each names the sub-cube it covers in
-    /// <see cref="SweepCells"/>.
+    /// The sweep's type positions, one fixture template for each. The AST owns
+    /// the population: <see cref="AstTypePositionPaths"/> derives it, and
+    /// <c>TypePositionAxis_CoversEveryTypeRefTheAstHolds</c> compares the two.
+    /// A template takes the type name and a value of that type.
     /// </summary>
-    public static IReadOnlyList<string> TypePositions { get; } =
-        ["parameter", "field", "variant-payload", "return", "container-element"];
+    public static IReadOnlyList<TypePosition> TypePositions { get; } =
+    [
+        new("field", "ShapeDecl.Fields.Type", r => $"shape Holder {{\n  V: {r.TypeName}\n}}"),
+        new("entity-field", "EntityDecl.Fields.Type",
+            r => $"entity Holder {{\n  Id: Integer\n  V: {r.TypeName}\n}}"),
+        new("variant-payload", "UnionDecl.Variants.Fields.Type", r => $"union Wrap {{\n  W(V: {r.TypeName})\n}}"),
+        new("error-payload", "ErrorDecl.Variants.Fields.Type", r => $"error Wrap {{\n  W(V: {r.TypeName})\n}}"),
+        new("trait-field", "TraitDecl.Fields.Type", r => $"trait Holder {{\n  V: {r.TypeName}\n}}"),
+        new("tag-field", "TagDecl.Fields.Type", r => $"tag Holder {{\n  V: {r.TypeName}\n}}"),
+        new("container-element", "TypeRef.TypeArgs", r => $"shape Holder {{\n  V: List<{r.TypeName}>\n}}"),
+        new("parameter", "FunctionDecl.Params.Type", r => ParameterUse(r.TypeName, r.Value)),
+        new("return", "FunctionDecl.ReturnType", r => ReturnUse(r)),
+        new("function-rejects", "FunctionDecl.Rejects",
+            r => $"pure Use(n: Integer): Integer rejects {r.TypeName}\n{SmokeRow("(1) == 1")}\n{{\n  return n;\n}}"),
+        new("proof-binding", "FunctionDecl.ProofBlocks.Bindings.Type", r => ClaimUse("proof", r.TypeName)),
+        new("conjecture-binding", "FunctionDecl.ConjectureBlocks.Bindings.Type", r => ClaimUse("conjecture", r.TypeName)),
+        new("alias-base", "TypeAliasDecl.BaseType", r => $"type Holder: {r.TypeName}"),
+        new("trait-impl", "ShapeDecl.TraitImpls", r => $"shape Holder : {r.TypeName} {{\n  Amount: Integer\n}}"),
+        new("entity-trait-impl", "EntityDecl.TraitImpls",
+            r => $"entity Holder : {r.TypeName} {{\n  Id: Integer\n  Amount: Integer\n}}"),
+        new("example-type", "ShapeDecl.Examples.Type",
+            r => $"shape Box<T> {{\n  V: Integer\n\n  example One: Box<{r.TypeName}> {{\n    V: 1\n  }}\n}}"),
+        new("entity-example-type", "EntityDecl.Examples.Type",
+            r => $"entity Box<T> {{\n  Id: Integer\n\n  example One: Box<{r.TypeName}> {{\n    Id: 1\n  }}\n}}"),
+        new("transition-parameter", "ShapeDecl.Transitions.Entries.Params.Type",
+            r => TransitionUse("shape", "", r.TypeName, r.Value)),
+        new("entity-transition-parameter", "EntityDecl.Transitions.Entries.Params.Type",
+            r => TransitionUse("entity", "  Id: Integer\n", r.TypeName, r.Value)),
+        new("projection-events", "ProjectionDecl.EventUnion",
+            r => $"{ProjectionState}\n\nprojection P handles {r.TypeName} {{\n  init {{\n    Amount: 0,\n  }}\n}}"),
+        new("projection-rejects", "ProjectionDecl.Rejects",
+            r => $"union Ev {{\n  Tick(Amount: Integer)\n}}\n\n{ProjectionState}\n\n"
+                + $"projection P handles Ev rejects {r.TypeName} {{\n  init {{\n    Amount: 0,\n  }}\n\n"
+                + "  when Tick(e) {\n    return state;\n  }\n}"),
+        new("let-annotation", "LetStatement.TypeAnnotation",
+            r => $"pure Use(): Integer\n{SmokeRow("() == 1")}\n{{\n  let v: {r.TypeName} = {r.Value};\n  return 1;\n}}"),
+        new("construction", "ConstructExpr.Type",
+            r => $"pure Use(): Integer\n{SmokeRow("() == 1")}\n{{\n  let v = {r.TypeName} {{ Amount: 1 }};\n  return 1;\n}}"),
+        // An expression, not a TypeRef: the head of a transition's rejection
+        // names an error union. The derivation cannot see it, so it is written
+        // out here.
+        new("rejection-target", null,
+            r => TransitionUse("shape", "", "Integer", "1", rejects: $"{r.TypeName}.A")),
+    ];
+
+    /// <summary>
+    /// The TypeRef members the AST holds that no source spelling writes, by
+    /// path with the reason.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> NotSourceTypePositions { get; } =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["MatchExpr.Handling.Success"] = "the rewriter records a callee's success type there",
+            ["MatchExpr.Handling.Errors"] = "the rewriter records a callee's error union there",
+            ["EnumDecl.Variants.Fields.Type"] = "an enum's members project to variants with no fields (TRULIC1011)",
+            ["TypeAliasDecl.RejectsType"] = "the parser never writes it; an alias's checks name their rejections",
+        };
+
+    /// <summary>
+    /// Every position the AST holds a <see cref="TypeRef"/> at, as a path from
+    /// the outermost record that holds it: <c>UnionDecl.Variants.Fields.Type</c>,
+    /// not <c>FieldDecl.Type</c>, because a field of a union and a field of a
+    /// shape reach different emitters. A record that some other record holds is
+    /// followed out to that holder; <see cref="TypeRef"/> itself is not, so a
+    /// type argument is the one position <c>TypeRef.TypeArgs</c>.
+    /// </summary>
+    public static IReadOnlyList<string> AstTypePositionPaths { get; } = DeriveTypePositionPaths();
+
+    private static List<string> DeriveTypePositionPaths()
+    {
+        var records = typeof(ModuleDecl).Assembly.GetTypes()
+            .Where(t => t.IsClass && !t.IsAbstract && t.Namespace is { } ns
+                        && (ns == AstNamespace || ns.StartsWith(AstNamespace + ".", StringComparison.Ordinal)))
+            .ToList();
+        var members = records
+            .SelectMany(r => r.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                .Select(p => (Record: r, Property: p.Name, Element: ElementOf(p.PropertyType))))
+            .ToList();
+
+        var paths = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var (record, property, element) in members.Where(m => m.Element == typeof(TypeRef)))
+            foreach (var path in Outward(record, property, []))
+                paths.Add(path);
+        return paths.ToList();
+
+        IEnumerable<string> Outward(Type record, string suffix, HashSet<Type> visited)
+        {
+            var holders = record == typeof(TypeRef) || !visited.Add(record)
+                ? []
+                : members.Where(m => m.Element == record && m.Record != typeof(TypeRef)).ToList();
+            if (holders.Count == 0)
+                return [$"{record.Name}.{suffix}"];
+            return holders.SelectMany(h => Outward(h.Record, $"{h.Property}.{suffix}", [.. visited]));
+        }
+
+        static Type ElementOf(Type type) =>
+            type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IReadOnlyList<>)
+                ? type.GetGenericArguments()[0]
+                : Nullable.GetUnderlyingType(type) ?? type;
+    }
+
+    private const string ProjectionState = "shape P {\n  Amount: Integer\n}";
+
+    private static string SmokeRow(string row) => $"  verify \"smoke\" {{\n    {row}\n  }}";
+
+    internal static string ParameterUse(string typeName, string value) =>
+        $"pure Use(v: {typeName}): Integer\n{SmokeRow($"({value}) == 1")}\n{{\n  return 1;\n}}";
+
+    private static string ReturnUse(TypeReferent r) =>
+        $"pure Use(v: {r.TypeName}): {r.TypeName}\n{SmokeRow($"({r.Value}) {r.AssertResult(r.Value)}")}\n{{\n  return v;\n}}";
+
+    private static string ClaimUse(string claim, string typeName) =>
+        $"pure Use(n: Integer): Integer\n{SmokeRow("(1) == 1")}\n"
+        + $"  {claim} \"p\" forall (s: {typeName}) {{\n    (1) == 1\n  }}\n{{\n  return n;\n}}";
+
+    private static string TransitionUse(
+        string keyword, string identity, string typeName, string value, string? rejects = null)
+    {
+        // A rejecting arrow needs a rejection row, or TRULIC3002 refuses the
+        // cell before it emits.
+        var check = rejects is null ? "" : $"\n        check s > 0 rejects {rejects}";
+        var rejectionRow = rejects is null ? "" : $"      Close(Door.Opened, 0) rejects {rejects}\n";
+        return $"union DoorState {{\n  Open\n  Shut\n}}\n\n{keyword} Door {{\n{identity}  Status: DoorState\n\n"
+            + $"  example Opened {{\n{(identity.Length > 0 ? "    Id: 1\n" : "")}    Status: DoorState.Open\n  }}\n\n"
+            + $"  transitions on Status {{\n    verify \"close\" {{\n"
+            + $"      Close(Door.Opened, {value}) is {{ Status: DoorState.Shut }}\n{rejectionRow}    }}\n\n"
+            + $"    Close(s: {typeName}) {{\n      Open => Shut{check}\n    }}\n  }}\n}}";
+    }
 
     /// <summary>How a receiver value reaches the site that consumes it.</summary>
     public static IReadOnlyList<string> ReceiverShapes { get; } =
@@ -153,6 +300,19 @@ internal static class SweepAxes
         new("tag", typeof(TagDecl),
             n => $"tag {n}",
             null),
+    ];
+
+    /// <summary>
+    /// What a type position can name: every type-declaring kind, a built-in
+    /// type, and a name nothing declares. The two that are not declaration
+    /// kinds are written here because no AST node declares them.
+    /// </summary>
+    public static IReadOnlyList<TypeReferent> TypeReferents { get; } =
+    [
+        .. DeclarationKinds.Select(k => new TypeReferent(
+            k.Name, "Subject", k.Declare("Subject"), k.Value?.Invoke("Subject") ?? "1", k.AssertResult)),
+        new("built-in", "Integer", null, "1", v => $"== {v}"),
+        new("undeclared", "Subject", null, "1", v => $"== {v}"),
     ];
 
     /// <summary>

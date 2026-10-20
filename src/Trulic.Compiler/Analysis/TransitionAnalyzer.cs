@@ -87,6 +87,39 @@ public static class TransitionAnalyzer
             "entity", entity.Name, entity.TypeParams, entity.Fields, entity.Transitions, symbols,
             entity.Location);
 
+    /// <summary>
+    /// A qualified rejection target whose union names nothing in scope (#713).
+    /// The union resolves under its written qualifier or bare, as an import
+    /// binds both. A bare target is TRULIC3004's.
+    /// </summary>
+    private static IEnumerable<Diagnostic> UnresolvedRejectionTargets(
+        string declKind, string declName, TransitionsBlock transitions, SymbolTable symbols)
+    {
+        foreach (var check in transitions.Entries.SelectMany(e => e.Arrows).SelectMany(a => a.Checks))
+        {
+            IReadOnlyList<string>? parts = check.RejectsExpr switch
+            {
+                CallExpr { Target: QualifiedIdentifierExpr q } => q.Parts,
+                QualifiedIdentifierExpr q => q.Parts,
+                ConstructExpr { Type.Name: var name } when name.Contains('.') => name.Split('.'),
+                _ => null,
+            };
+            if (parts is not { Count: >= 2 })
+                continue;
+            var written = string.Join(".", parts.Take(parts.Count - 1));
+            if (symbols.ResolveType(written, includeErrorTypes: true) is not null
+                || symbols.ResolveType(parts[^2], includeErrorTypes: true) is not null)
+                continue;
+            yield return new Diagnostic(
+                DiagnosticCodes.UndefinedType,
+                $"Transition in {declKind} '{declName}' rejects '{string.Join(".", parts)}', but "
+                    + $"'{written}' names no error union in scope; declare it as an 'error' "
+                    + "or import the module that declares it",
+                DiagnosticSeverity.Error,
+                check.RejectsExpr.Location);
+        }
+    }
+
     private static List<Diagnostic> CheckExhaustivenessCore(
         string declKind,
         string declName,
@@ -116,6 +149,8 @@ public static class TransitionAnalyzer
                 DiagnosticSeverity.Error,
                 transitions.Location));
         }
+
+        diagnostics.AddRange(UnresolvedRejectionTargets(declKind, declName, transitions, symbols));
 
         // #415: the compiler injects a nullary InvalidState variant into every
         // transition-rejection union for the invalid-state fallback. A union
@@ -148,19 +183,11 @@ public static class TransitionAnalyzer
             // that does not compile, because the fallback `U.InvalidState` is
             // injected only into a declared `error`.
             //
-            // An UNRESOLVED name is skipped, and the reason is the MESSAGE,
-            // not the build. This code asserts "X is not a declared error
-            // union", which only a POSITIVE resolution to another kind
-            // supports. On a null resolution the analyzer knows nothing about
-            // X, and the sentence is false in the case that matters: a module
-            // analysed on its own, which the language server does constantly,
-            // reports it for a correctly declared `error` next door and tells
-            // the author to re-declare what they already declared. A rejection
-            // target that truly names nothing does emit broken C#, and no rule
-            // reports that today — see
-            // `TransitionAnalyzerTests.TransitionRejectingAnUnresolvedName_NoTRULIC2103`
-            // and the baselined pipeline cell beside it. It needs an
-            // unresolved-reference diagnostic, not this claim.
+            // An UNRESOLVED name is skipped: this message asserts "X is not a
+            // declared error union", which only a POSITIVE resolution to
+            // another kind supports. A module analysed without its imports
+            // would draw it for a correctly declared `error` next door.
+            // UnresolvedRejectionTargets reports the name as undefined instead.
             if (rejected is not null and not ErrorDecl)
             {
                 diagnostics.Add(new Diagnostic(

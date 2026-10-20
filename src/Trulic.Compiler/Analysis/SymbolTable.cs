@@ -487,6 +487,10 @@ public sealed class SymbolTable
         || BuiltInGenericNames.Contains(name)
         || (includeErrorTypes && BuiltInErrorNames.Contains(name));
 
+    /// <summary>Whether <paramref name="name"/> is a built-in error type, the
+    /// one built-in a <c>rejects</c> clause can name.</summary>
+    internal static bool IsBuiltInErrorTypeName(string name) => BuiltInErrorNames.Contains(name);
+
     /// <summary>Every built-in type name, for consumers that need the NAMES
     /// rather than the predicate — the "did you mean?" candidate list, and the
     /// tests that derive their axis from the sets.
