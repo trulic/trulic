@@ -93,10 +93,8 @@ public static class ScalarSlotFit
         string.Equals(leftBase, rightBase, StringComparison.Ordinal);
 
     /// <summary>
-    /// Whether the name is one of the numeric scalars — the single owner of
-    /// that set, which the widening rule in ScalarArithmeticPolicy and every consumer that needs
-    /// "is this a number" both read. Spelling the set twice is how a name
-    /// added to one and not the other goes quiet.
+    /// Whether the name is one of the numeric scalars, as
+    /// <see cref="Policy.ScalarArithmeticPolicyFunctions.IsNumeric"/> decides.
     /// </summary>
     public static bool IsNumeric(string baseType) =>
         Policy.ScalarArithmeticPolicyFunctions.IsNumeric(baseType);

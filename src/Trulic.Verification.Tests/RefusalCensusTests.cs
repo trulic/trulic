@@ -748,10 +748,9 @@ public class RefusalCensusTests
             Enum.GetNames<VerificationState>().OrderBy(n => n, StringComparer.Ordinal).ToArray(),
             census.ModuleVcStates.Keys.OrderBy(n => n, StringComparer.Ordinal).ToArray());
 
-        // 179 Verified: probe 860-b compiles now that a match over a callee
-        // that both rejects and emits propagates the call (§4.2), so its
-        // `vc.reject.Both.Bad` and `vc.reject.Host.Bad` both discharge. The
-        // rest of the count is the corpus on the base branch.
+        // Probe 860-b's `vc.reject.Both.Bad` and `vc.reject.Host.Bad` count as
+        // Verified: a match over a callee that both rejects and emits
+        // propagates the call (§4.2).
         Assert.Equal(
             new (string State, int Count)[]
             {

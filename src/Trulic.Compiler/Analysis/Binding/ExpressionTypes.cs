@@ -2244,7 +2244,7 @@ internal static class ExpressionTypes
     /// ordering, in every width pairing: the host widens the narrower operand
     /// and §3.1 says the same. <c>/</c> is real division and denotes a
     /// <c>Decimal</c> whatever the operands (§4.8). The sum, difference and
-    /// product take the wider operand's name, <c>Decimal</c> winning.
+    /// product take the left operand's name, <c>Decimal</c> winning.
     /// </para>
     /// <para>
     /// A <c>String</c> carries <c>+</c> with another <c>String</c> and
@@ -2309,8 +2309,9 @@ internal static class ExpressionTypes
     }
 
     /// <summary>
-    /// The operators that ask for an ORDERING. Spelled here so the tables, the
-    /// two analyzers that read them and the row rule ask one set (#908).
+    /// The operators that ask for an ORDERING, as
+    /// <see cref="ArithmeticPolicy.ScalarArithmeticPolicyFunctions.IsOrderingOperator"/>
+    /// decides, so the tables, the two analyzers and the row rule ask one set.
     /// </summary>
     public static bool IsOrderingOperator(string op) =>
         ArithmeticPolicy.ScalarArithmeticPolicyFunctions.IsOrderingOperator(op);
