@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.CodeGen;
+using Policy = Trulic.Compiler.Analysis.ScalarArithmeticPolicy;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -55,15 +56,8 @@ public static class ScalarSlotFit
     /// slot. Ask <see cref="Governs"/> first — this answers false for a pair
     /// the rule does not govern, which is not the same as refusing it.
     /// </summary>
-    public static bool Accepts(string valueBase, string slotBase)
-    {
-        if (string.Equals(valueBase, slotBase, StringComparison.Ordinal))
-            return true;
-
-        return WidthRank(valueBase) is { } from
-            && WidthRank(slotBase) is { } to
-            && from <= to;
-    }
+    public static bool Accepts(string valueBase, string slotBase) =>
+        Policy.ScalarArithmeticPolicyFunctions.Accepts(valueBase, slotBase);
 
     /// <summary>
     /// Whether an <c>Option</c> payload of <paramref name="valueBase"/> fills an
@@ -75,9 +69,7 @@ public static class ScalarSlotFit
     /// <see cref="Governs"/> first.
     /// </summary>
     public static bool PayloadAccepts(string valueBase, string slotBase) =>
-        Accepts(valueBase, slotBase)
-        || IsNumeric(valueBase) && IsNumeric(slotBase)
-           && !string.Equals(valueBase, "Decimal", StringComparison.Ordinal);
+        Policy.ScalarArithmeticPolicyFunctions.PayloadAccepts(valueBase, slotBase);
 
     /// <summary>
     /// Why an <c>Option</c> payload pair is refused, completing "… cannot fill
@@ -101,30 +93,11 @@ public static class ScalarSlotFit
         string.Equals(leftBase, rightBase, StringComparison.Ordinal);
 
     /// <summary>
-    /// Whether the name is one of the numeric scalars — the single owner of
-    /// that set, which the widening rule below and every consumer that needs
-    /// "is this a number" both read. Spelling the set twice is how a name
-    /// added to one and not the other goes quiet.
+    /// Whether the name is one of the numeric scalars, as
+    /// <see cref="Policy.ScalarArithmeticPolicyFunctions.IsNumeric"/> decides.
     /// </summary>
-    public static bool IsNumeric(string baseType) => WidthRank(baseType) is not null;
-
-    /// <summary>
-    /// How much a numeric slot holds, so a value fits a slot at or above its
-    /// own rank. <c>Int64</c> and <c>Integer</c> share a rank because they
-    /// share a host type; a widening BETWEEN them loses nothing and the host
-    /// accepts it in both directions.
-    /// <para>
-    /// Null for a name that is not a number, which is what makes every
-    /// non-numeric pair fit only by identity.
-    /// </para>
-    /// </summary>
-    private static int? WidthRank(string baseType) => baseType switch
-    {
-        "Int32" => 0,
-        "Int64" or "Integer" => 1,
-        "Decimal" => 2,
-        _ => null,
-    };
+    public static bool IsNumeric(string baseType) =>
+        Policy.ScalarArithmeticPolicyFunctions.IsNumeric(baseType);
 
     /// <summary>
     /// Why the pair is refused, completing "… cannot fill a `T` slot: ". A
@@ -148,7 +121,7 @@ public static class ScalarSlotFit
             $"{Describe(valueBase)} and {Describe(slotBase)} denote different "
             + "things, and this language "
             + "defines no conversion between them",
-        _ when WidthRank(valueBase) is not null && (WidthRank(slotBase) is not null || slotBase == "Byte") =>
+        _ when IsNumeric(valueBase) && (IsNumeric(slotBase) || slotBase == "Byte") =>
             $"{Describe(valueBase)} holds values {Describe(slotBase)} cannot. "
             + "Narrowing is never implicit "
             + $"here — declare the value as {Describe(slotBase)} (a `let` takes an annotation), or widen "
