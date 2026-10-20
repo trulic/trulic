@@ -2631,6 +2631,30 @@ public partial class ValueSlotTypingE2ETests
             }
             """);
 
+    /// <summary>A branching let, summed 24 times and then reused down a
+    /// chain, is judged by the range it spans: the sum, doubled 20 times,
+    /// fits an <c>Int32</c> and runs, and the check reads none of the 2^24
+    /// combinations of the terms' values one by one.</summary>
+    [Fact]
+    public void ManyBranchingTerms_AreJudgedByTheirRange()
+    {
+        var lets = "let a = if (p) { 0 } else { 1 };";
+        var sum = string.Join(" + ", Enumerable.Repeat("a", 24));
+        var chain = string.Join("\n  ", Enumerable.Range(0, 20).Select(i => $"let c{i + 1} = c{i} + c{i};"));
+        AssertRowsPass($$"""
+            module P.ManyLets
+            pure F(p: Boolean): Int32
+              verify "v" { (true) == 0 }
+              verify "w" { (false) == 25165824 }
+            {
+              {{lets}}
+              let c0 = {{sum}};
+              {{chain}}
+              return c20;
+            }
+            """);
+    }
+
     /// <summary>A name of a constant an <c>Int32</c> cannot hold, arithmetic
     /// beside a value the program does not know, and arithmetic whose step
     /// overflows the <c>long</c> the host computes in, are the

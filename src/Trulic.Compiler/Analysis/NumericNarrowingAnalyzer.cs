@@ -2769,7 +2769,8 @@ public static class NumericNarrowingAnalyzer
     /// binds, transitively, to whole-number constants, or <c>+ - *</c> or a
     /// negation over such names and constants, and every value it can take
     /// fits an <c>Int32</c>. A <c>let</c> whose results branch can take each
-    /// of them. Each step must also fit the <c>long</c> the host computes in,
+    /// of them, so the rule reads the range they span. Each step must also
+    /// fit the <c>long</c> the host computes in,
     /// so <c>(n + 1) - n</c> at the <c>Integer</c> maximum is not one.
     /// Constants alone are judged at the slot by their value, so they are not
     /// this rule's.
@@ -2779,49 +2780,57 @@ public static class NumericNarrowingAnalyzer
         if (WholeNumberConstants.Fold(value) is not null)
             return false;
         var lets = ctx.LetsAt(value);
-        return Values(value) is { } values
-            && values.All(v => v >= int.MinValue && v <= int.MaxValue);
+        // Each let's range is computed once, so a chain of lets that reuse
+        // one another stays linear.
+        var letRanges = new Dictionary<AstNode, (System.Numerics.BigInteger Lo, System.Numerics.BigInteger Hi)?>(
+            ByReference.Instance);
+        return RangeOf(value) is var (lo, hi) && lo >= int.MinValue && hi <= int.MaxValue;
 
-        List<System.Numerics.BigInteger>? Values(AstNode node)
+        // The least and the greatest value a node can take: a bound that
+        // holds every value, read in constant space however many branches
+        // the lets combine.
+        (System.Numerics.BigInteger Lo, System.Numerics.BigInteger Hi)? RangeOf(AstNode node)
         {
             if (WholeNumberConstants.Fold(node) is { } folded)
-                return [folded];
+                return (folded, folded);
             switch (Unwrap(node))
             {
                 case IdentifierExpr id when lets.TryGetValue(id.Name, out var bound)
                                             && ctx.InferredLetValues.Contains(bound):
                 {
-                    var all = new List<System.Numerics.BigInteger>();
+                    if (letRanges.TryGetValue(bound, out var known))
+                        return known;
+                    letRanges[bound] = null;
+                    (System.Numerics.BigInteger Lo, System.Numerics.BigInteger Hi)? joined = null;
                     foreach (var leaf in ResultFlow.Leaves(bound))
                     {
-                        if (Values(leaf) is not { } leafValues)
-                            return null;
-                        all.AddRange(leafValues);
+                        if (RangeOf(leaf) is not var (leafLo, leafHi))
+                        {
+                            joined = null;
+                            break;
+                        }
+                        joined = joined is var (lo, hi)
+                            ? (System.Numerics.BigInteger.Min(lo, leafLo), System.Numerics.BigInteger.Max(hi, leafHi))
+                            : (leafLo, leafHi);
                     }
-                    return all;
+                    letRanges[bound] = joined;
+                    return joined;
                 }
                 case UnaryExpr { Operator: "-" } negation:
-                    return Values(negation.Operand)?.Select(v => -v).ToList() is { } negated
-                           && negated.All(FitsTheHost)
-                        ? negated
+                    return RangeOf(negation.Operand) is var (operandLo, operandHi)
+                        ? FitsTheHost(-operandHi, -operandLo)
                         : null;
-                // Each operand can take each of its values, so the result can
-                // take each pair's.
                 case BinaryExpr { Operator: "+" or "-" or "*" } binary
-                    when Values(binary.Left) is { } lefts && Values(binary.Right) is { } rights:
+                    when RangeOf(binary.Left) is var (leftLo, leftHi)
+                         && RangeOf(binary.Right) is var (rightLo, rightHi):
                 {
-                    var results = new List<System.Numerics.BigInteger>(lefts.Count * rights.Count);
-                    foreach (var left in lefts)
-                    {
-                        foreach (var right in rights)
-                        {
-                            var result = binary.Operator switch { "+" => left + right, "-" => left - right, _ => left * right };
-                            if (!FitsTheHost(result))
-                                return null;
-                            results.Add(result);
-                        }
-                    }
-                    return results;
+                    if (binary.Operator == "+")
+                        return FitsTheHost(leftLo + rightLo, leftHi + rightHi);
+                    if (binary.Operator == "-")
+                        return FitsTheHost(leftLo - rightHi, leftHi - rightLo);
+                    System.Numerics.BigInteger[] corners =
+                        [leftLo * rightLo, leftLo * rightHi, leftHi * rightLo, leftHi * rightHi];
+                    return FitsTheHost(corners.Min(), corners.Max());
                 }
                 default:
                     return null;
@@ -2830,7 +2839,9 @@ public static class NumericNarrowingAnalyzer
 
         // The host computes each step in a checked `long`, so a step past it
         // throws before a later step brings the value back in range.
-        static bool FitsTheHost(System.Numerics.BigInteger v) => v >= long.MinValue && v <= long.MaxValue;
+        static (System.Numerics.BigInteger Lo, System.Numerics.BigInteger Hi)? FitsTheHost(
+            System.Numerics.BigInteger lo, System.Numerics.BigInteger hi) =>
+            lo >= long.MinValue && hi <= long.MaxValue ? (lo, hi) : null;
     }
 
     /// <summary>
