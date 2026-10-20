@@ -1893,9 +1893,9 @@ remedy names the shape or entity at its end. A member read through such an
 alias reads the field of the base, through every alias of a chain: over
 `b: Billed`, `b.Total` is the `Total` of the `Bill` it wraps (#1209).
 A record construction builds a shape, an entity or a variant with named
-fields. A union, an enum, an error, a trait or an alias over one of them there
-is `TRULIC2152`, and a field with no value in the braces is `TRULIC2153`. A
-pattern names only the fields it tests, so neither rule judges a pattern.
+fields. A union, an enum, a trait or an alias over one of them there is
+`TRULIC2152`. The same holds for an `error` declaration. A field with no value
+in the braces is `TRULIC2153`. A pattern names only the fields it tests, so neither rule judges a pattern.
 An alias over a `trait` is `TRULIC2154`: a trait has no values of its own to
 wrap.
 
