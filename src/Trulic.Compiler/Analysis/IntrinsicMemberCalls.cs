@@ -92,10 +92,9 @@ public static class IntrinsicMemberCalls
     /// zone, and <c>Zone.Utc.in</c> lowers to a C# keyword.
     /// </para>
     /// <para>
-    /// <c>text</c> is the whole set today, and it earns the place: it lowers to
-    /// <c>TrulicText.Of(object)</c>, which reads no receiver type. Every other
-    /// intrinsic lowers against a collection, a string or an instant. A name
-    /// added here must lower the same way for every receiver.
+    /// <c>text</c> is the whole set today: <see cref="Trulic.Runtime.TrulicText.Of(object)"/>
+    /// renders every value, and a known enum uses the equivalent typed projection.
+    /// A name added here must remain defined for every receiver.
     /// <c>ZoneSurfaceRefusalTests.EveryIntrinsicOnAZone_IsSilentOrRefused</c>
     /// crosses the whole vocabulary against emitted C# that Roslyn compiles.
     /// </para>

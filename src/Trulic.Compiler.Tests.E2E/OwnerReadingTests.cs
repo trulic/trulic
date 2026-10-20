@@ -43,6 +43,11 @@ public class OwnerReadingTests
 
         public static readonly Type[] Types = [typeof(int), typeof(string)];
 
+        public static readonly Type[] NestedTypes = [typeof(Colour), typeof(OtherFixture.Colour)];
+
+        public static readonly KeyValuePair<Type, int>[] PairsKeyedByNestedType =
+            [new(typeof(Colour), 1), new(typeof(OtherFixture.Colour), 2)];
+
         public static readonly object?[] WithANull = ["alpha", null];
 
         public static readonly object[] Unreadable = [new object()];
@@ -63,6 +68,14 @@ public class OwnerReadingTests
         public static string[] Throwing() => throw new InvalidOperationException("the owner threw");
 
         public static string[] WithAnArgument(int _) => ["alpha"];
+    }
+
+    private sealed class OtherFixture
+    {
+        public enum Colour
+        {
+            Blue,
+        }
     }
 
     [Fact]
@@ -126,6 +139,14 @@ public class OwnerReadingTests
     [Fact]
     public void ElementsThatAreTypes_ReadAsTheirTypeNames() =>
         Assert.Equal(["Int32", "String"], OwnerReading.Names(typeof(Fixture), nameof(Fixture.Types)));
+
+    [Theory]
+    [InlineData(nameof(Fixture.NestedTypes))]
+    [InlineData(nameof(Fixture.PairsKeyedByNestedType))]
+    public void NestedTypes_KeepTheirDeclaringTypeIdentity(string member) =>
+        Assert.Equal(
+            ["OwnerReadingTests+Fixture+Colour", "OwnerReadingTests+OtherFixture+Colour"],
+            OwnerReading.Names(typeof(Fixture), member));
 
     [Fact]
     public void ElementsThatArePairs_ReadAsTheirKeys() =>

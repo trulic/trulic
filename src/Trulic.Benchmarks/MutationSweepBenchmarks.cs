@@ -36,11 +36,107 @@ public class MutationSweepBenchmarks
 
         using var probe = new MutationRunner();
         var report = probe.Run(_baseline, new MutationRunOptions { MaxDegreeOfParallelism = 1 });
-        if (report.Variants.Count < 2)
+        AssertSweep(report);
+        AssertSweepRejectsChangedReports(report);
+        AssertSweep(probe.Run(_baseline));
+    }
+
+    internal static void AssertSweep(MutationRunReport report)
+    {
+        (string Target, string Operator, MutationVariantOutcome Outcome, int Rows, bool Reached, bool InDenominator)[] expected =
+        [
+            ("Bench.MutationLib.Take", "RelationalSwap", MutationVariantOutcome.DistinguishedByRowFailure, 2, true, true),
+            ("Bench.MutationLib.Take", "RejectionKindSwap", MutationVariantOutcome.DistinguishedByAnalysis, 0, false, false),
+            ("Bench.MutationApp.Lamp", "RelationalSwap", MutationVariantOutcome.Indistinguishable, 1, true, true),
+            ("Bench.MutationApp.Lamp", "RejectionKindSwap", MutationVariantOutcome.Indistinguishable, 1, true, true),
+            ("Bench.MutationApp.Subtotal", "ArithmeticSwap", MutationVariantOutcome.DistinguishedByRowFailure, 2, true, true),
+            ("Bench.MutationApp.Grade", "RelationalSwap", MutationVariantOutcome.DistinguishedByRowFailure, 3, true, true),
+        ];
+        if (report.Variants.Count != expected.Length)
+            throw new InvalidOperationException($"Sweep corpus needs exactly {expected.Length} variants; found {report.Variants.Count}.");
+        if (report.EffectiveOracleSize != 8 || report.RefusedVerifyRowCount != 0)
+            throw new InvalidOperationException("Sweep corpus needs eight oracle rows and no refused rows.");
+
+        var loss = MutationOutcomePolicy.MutateMeasurementLoss(
+            report.Variants.Count(v => v.Outcome == MutationVariantOutcome.Unassessed),
+            report.Variants.Count(v => v.Outcome == MutationVariantOutcome.NoIndependentOracle),
+            report.DenominatorSize, report.Variants.Count);
+        if (!MutationOutcomePolicy.FoldLoss(loss, true, false, false, false))
+            throw new InvalidOperationException("Sweep corpus lost mutation assessment work.");
+
+        foreach (var outcome in Enum.GetValues<MutationVariantOutcome>())
         {
-            throw new InvalidOperationException(
-                $"Sweep corpus yielded {report.Variants.Count} variant(s); the benchmark needs a multi-variant sweep.");
+            if (report.Variants.Count(v => v.Outcome == outcome) != expected.Count(v => v.Outcome == outcome))
+                throw new InvalidOperationException($"Sweep corpus has an unexpected count for outcome {outcome}.");
         }
+        for (var index = 0; index < expected.Length; index++)
+        {
+            var actual = report.Variants[index];
+            var entry = expected[index];
+            var variant = typeof(MutationVariantResult).GetProperty(nameof(MutationVariantResult.Variant))!
+                .GetValue(actual)!;
+            // The compiler's variant type is internal and does not grant this assembly access.
+            var target = variant.GetType().GetProperty("TargetFqn")!.GetValue(variant)?.ToString();
+            var mutationOperator = variant.GetType().GetProperty("Op")!.GetValue(variant)?.ToString();
+            if (target != entry.Target || mutationOperator != entry.Operator || actual.Outcome != entry.Outcome
+                || actual.ExecutedRowCount != entry.Rows || actual.SiteReached != entry.Reached
+                || actual.CountsInDenominator != entry.InDenominator)
+            {
+                throw new InvalidOperationException($"Sweep variant {index} changed identity, outcome, execution, or denominator membership.");
+            }
+        }
+        if (report.DenominatorSize != 5 || report.DistinguishedCount != 3 || report.IndistinguishableCount != 2)
+            throw new InvalidOperationException("Sweep report counters disagree with its variants.");
+    }
+
+    private static void AssertSweepRejectsChangedReports(MutationRunReport report)
+    {
+        var cases = new List<(string Name, MutationRunReport Report)>
+        {
+            ("missing variant", report with { Variants = report.Variants.Take(5).ToArray() }),
+            ("extra variant", report with { Variants = report.Variants.Append(report.Variants[0]).ToArray() }),
+            ("lost oracle row", report with { EffectiveOracleSize = 7 }),
+            ("refused oracle row", report with { RefusedVerifyRowCount = 1 }),
+            ("denominator drift", ReplaceVariant(report, 0,
+                variant => variant with { CountsInDenominator = false })),
+        };
+        foreach (var outcome in Enum.GetValues<MutationVariantOutcome>())
+        {
+            if (outcome != report.Variants[0].Outcome)
+                cases.Add(($"changed outcome {outcome}", ReplaceVariant(report, 0,
+                    variant => variant with { Outcome = outcome })));
+        }
+        for (var index = 0; index < report.Variants.Count; index++)
+        {
+            cases.Add(($"changed row count at variant {index}", ReplaceVariant(report, index,
+                variant => variant with { ExecutedRowCount = variant.ExecutedRowCount + 1 })));
+            cases.Add(($"changed site reach at variant {index}", ReplaceVariant(report, index,
+                variant => variant with { SiteReached = !variant.SiteReached })));
+        }
+        var swapped = ReplaceVariant(report, 0,
+            variant => variant with { Outcome = MutationVariantOutcome.Indistinguishable });
+        cases.Add(("swapped outcomes with unchanged counts", ReplaceVariant(swapped, 2,
+            variant => variant with { Outcome = MutationVariantOutcome.DistinguishedByRowFailure })));
+        var swappedIdentities = ReplaceVariant(report, 0, _ => report.Variants[4]);
+        cases.Add(("swapped identities with unchanged states", ReplaceVariant(swappedIdentities, 4,
+            _ => report.Variants[0])));
+
+        foreach (var (name, changed) in cases)
+        {
+            var rejected = false;
+            try { AssertSweep(changed); }
+            catch (InvalidOperationException) { rejected = true; }
+            if (!rejected)
+                throw new InvalidOperationException($"Sweep validation accepted {name}.");
+        }
+    }
+
+    private static MutationRunReport ReplaceVariant(
+        MutationRunReport report, int index, Func<MutationVariantResult, MutationVariantResult> change)
+    {
+        var variants = report.Variants.ToArray();
+        variants[index] = change(variants[index]);
+        return report with { Variants = variants };
     }
 
     [GlobalCleanup]
@@ -69,9 +165,7 @@ public class MutationSweepBenchmarks
         return path;
     }
 
-    // Same site catalog as MutationVariantBenchmarks: relational, arithmetic,
-    // boolean-connective, rejection, and transition arrows, so the sweep is
-    // the K-fold of that per-variant cost rather than a different corpus.
+    // Keep this corpus aligned with MutationVariantBenchmarks.
     private const string MutationVariantBenchmarksLib = """
         module Bench.MutationLib
 

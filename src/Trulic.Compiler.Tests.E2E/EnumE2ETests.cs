@@ -1,5 +1,7 @@
 using System.Collections;
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
@@ -102,6 +104,120 @@ public sealed class EnumE2ETests
 
         Assert.Equal("call_center", TrulicEnumAliasAttribute.TextOf((Enum)Member("Phone")));
         Assert.Equal("Web", TrulicEnumAliasAttribute.TextOf((Enum)Member("Web")));
+    }
+
+    [Theory]
+    [InlineData("Phone", "call_center")]
+    [InlineData("Web", "Web")]
+    [InlineData("42", "42")]
+    public void TextOf_DoesNotKeepCollectibleGeneratedEnumAlive(string member, string expected)
+    {
+        var image = CompileFixtureImage();
+        var control = LoadEnumAndUnload(image, member, expected, format: false);
+        CollectUntilUnloaded(control);
+        Assert.False(control.IsAlive, "The same-image control failed to unload without formatting.");
+
+        var formatted = LoadEnumAndUnload(image, member, expected, format: true);
+        CollectUntilUnloaded(formatted);
+        Assert.False(formatted.IsAlive, "The enum text cache kept the generated load context alive.");
+    }
+
+    [Fact]
+    public void TextOf_RepeatedGeneratedLoads_ReleaseEveryContext()
+    {
+        const int count = 32;
+        var image = CompileFixtureImage();
+        var controls = Enumerable.Range(0, count)
+            .Select(_ => LoadEnumAndUnload(image, "Phone", "call_center", format: false)).ToArray();
+        CollectUntilUnloaded(controls);
+        Assert.Equal(0, controls.Count(context => context.IsAlive));
+
+        var formatted = Enumerable.Range(0, count)
+            .Select(_ => LoadEnumAndUnload(image, "Phone", "call_center", format: true)).ToArray();
+        CollectUntilUnloaded(formatted);
+        Assert.Equal(0, formatted.Count(context => context.IsAlive));
+    }
+
+    [Theory]
+    [InlineData("Phone", "call_center")]
+    [InlineData("Web", "Web")]
+    [InlineData("42", "42")]
+    public void TypedTextOf_RepeatedGeneratedLoads_ReleaseEveryContext(string member, string expected)
+    {
+        const int count = 32;
+        var image = CompileFixtureImage();
+        var controls = Enumerable.Range(0, count)
+            .Select(_ => LoadEnumAndUnload(image, member, expected, format: false)).ToArray();
+        CollectUntilUnloaded(controls);
+        Assert.Equal(0, controls.Count(context => context.IsAlive));
+
+        var formatted = Enumerable.Range(0, count)
+            .Select(_ => LoadEnumAndUnload(image, member, expected, format: true, typed: true)).ToArray();
+        CollectUntilUnloaded(formatted);
+        Assert.Equal(0, formatted.Count(context => context.IsAlive));
+    }
+
+    [Fact]
+    public void TypedTextOf_FlagsAndUndefinedValues_PreserveEnumFormatting()
+    {
+        HostFlags[] values = [HostFlags.None, HostFlags.First, HostFlags.Second,
+            HostFlags.First | HostFlags.Second, (HostFlags)4, (HostFlags)5];
+        Assert.Equal(new[] { "None", "one", "two", "First, Second", "4", "5" },
+            values.Select(TrulicText.OfEnum));
+    }
+
+    [Fact]
+    public void TextOf_FlagsAndUndefinedValues_PreserveEnumFormatting()
+    {
+        Enum[] values = [HostFlags.None, HostFlags.First, HostFlags.Second,
+            HostFlags.First | HostFlags.Second, (HostFlags)4, (HostFlags)5];
+        Assert.Equal(new[] { "None", "one", "two", "First, Second", "4", "5" },
+            values.Select(TrulicEnumAliasAttribute.TextOf));
+        Assert.Equal("value", Assert.Throws<ArgumentNullException>(
+            () => TrulicEnumAliasAttribute.TextOf(null!)).ParamName);
+    }
+
+    [Flags]
+    private enum HostFlags
+    {
+        None = 0,
+        [TrulicEnumAlias("one")] First = 1,
+        [TrulicEnumAlias("two")] Second = 2
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference LoadEnumAndUnload(byte[] image, string member, string expected, bool format, bool typed = false)
+    {
+        var context = new AssemblyLoadContext("EnumTextLifecycle", isCollectible: true);
+        var weak = new WeakReference(context);
+        try
+        {
+            using var stream = new MemoryStream(image);
+            var assembly = context.LoadFromStream(stream);
+            var value = (Enum)Enum.Parse(assembly.GetType("Test.Enums.Channel")!, member);
+            if (format)
+            {
+                var actual = typed
+                    ? typeof(TrulicText).GetMethod(nameof(TrulicText.OfEnum))!.MakeGenericMethod(value.GetType()).Invoke(null, [value])
+                    : TrulicEnumAliasAttribute.TextOf(value);
+                Assert.Equal(expected, actual);
+            }
+        }
+        finally
+        {
+            context.Unload();
+        }
+        return weak;
+    }
+
+    private static void CollectUntilUnloaded(params WeakReference[] contexts)
+    {
+        for (var attempt = 0; contexts.Any(context => context.IsAlive) && attempt < 10; attempt++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -281,7 +397,9 @@ public sealed class EnumE2ETests
 
     // -------------------------------------------------------------------------
 
-    private static Assembly CompileFixture()
+    private static Assembly CompileFixture() => Assembly.Load(CompileFixtureImage());
+
+    private static byte[] CompileFixtureImage()
     {
         var module = TrulicParser.Parse(Fixture);
         var analysis = SemanticAnalyzer.Analyze([module]);
@@ -307,6 +425,6 @@ public sealed class EnumE2ETests
                 "Fixture failed to compile:\n" + string.Join("\n",
                     result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
                         .Select(d => $"  {d.Location}: {d.GetMessage()}")));
-        return Assembly.Load(pe.ToArray());
+        return pe.ToArray();
     }
 }

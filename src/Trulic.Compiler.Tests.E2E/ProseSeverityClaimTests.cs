@@ -227,6 +227,127 @@ public class ProseSeverityClaimTests
         internal int CountOf(Decline kind) => Mentions.Count(m => m.Kind == kind);
     }
 
+    private readonly Lazy<IReadOnlyList<ProseDocument>> _corpus;
+
+    public ProseSeverityClaimTests()
+        : this(() => CaptureProse(
+            CitationIntegrityTests.AllMarkdown(),
+            CitationIntegrityTests.TrackedMarkdown(),
+            CitationIntegrityTests.TrackedCodeMentions()))
+    {
+    }
+
+    private ProseSeverityClaimTests(Func<IEnumerable<ProseDocument>> capture) =>
+        _corpus = new(() => capture().ToArray());
+
+    private sealed record ProseDocument(
+        string Path,
+        IReadOnlyList<ClassifiedMention> Mentions,
+        IReadOnlyList<MarkdownParagraph> Paragraphs);
+
+    [Fact]
+    public void CounterfactualHarvest_ReadsEachDocumentOnce()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "trulic-prose-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var authored = Path.Combine(root, "rules.md");
+            var untracked = Path.Combine(root, "untracked.md");
+            var missing = Path.Combine(root, "missing.md");
+            File.WriteAllText(authored,
+                "TRULIC1006 is an error.\n\nTRULIC1006 is not an error.\n\n"
+                + "TRULIC1006 alone.\n\nTRULIC9999 is a warning.\n\n"
+                + "```trulic TRULIC1006\nTRULIC1006 error\n```\n");
+            File.WriteAllText(untracked, "TRULIC1006 TRULIC9999\n");
+            var tracked = new HashSet<string>([authored, missing], StringComparer.Ordinal);
+            var counted = new Dictionary<string, int>(StringComparer.Ordinal) { [missing] = 2 };
+            var reads = new Dictionary<string, int>(StringComparer.Ordinal);
+            var captures = 0;
+            var subject = new ProseSeverityClaimTests(() =>
+            {
+                captures++;
+                return CaptureProse([authored, untracked], tracked, counted, path =>
+                {
+                    reads[path] = reads.GetValueOrDefault(path) + 1;
+                    return File.ReadAllText(path);
+                });
+            });
+            var declared = new Dictionary<string, DiagnosticSeverity>(StringComparer.Ordinal)
+            {
+                ["TRULIC1006"] = DiagnosticSeverity.Error,
+            };
+            var baseline = subject.HarvestProse(Breakers, declared);
+            Assert.Equal(10, baseline.Mentions.Count);
+            Assert.Equal(
+                new[] { 2, 2, 0, 0, 0, 2, 1, 1, 1, 1 },
+                Enum.GetValues<Decline>().Select(baseline.CountOf));
+            Assert.Equal(new[] { "TRULIC9999" }, baseline.CodesWithNoDeclaredSeverity);
+            foreach (var omitted in Breakers)
+            {
+                subject.HarvestProse(Breakers.Where(word => word != omitted).ToArray(), declared);
+            }
+
+            foreach (var (omitted, _) in SeverityWords)
+            {
+                subject.HarvestProse(Breakers, declared,
+                    SeverityWords.Where(word => word.Pattern != omitted).ToArray());
+            }
+
+            Assert.Equal(baseline.Mentions, subject.HarvestProse(Breakers, declared).Mentions);
+            Assert.Equal(1, captures);
+            Assert.Equal(new[] { authored, untracked }, reads.Keys.Order(StringComparer.Ordinal));
+            Assert.All(reads.Values, count => Assert.Equal(1, count));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void CorpusSnapshot_IsFrozenWithinAFactAndFreshForTheNextFact()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "trulic-prose-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var path = Path.Combine(root, "rules.md");
+            File.WriteAllText(path, "TRULIC1006 is an error.\n");
+            var tracked = new HashSet<string>([path], StringComparer.Ordinal);
+            ProseSeverityClaimTests NewSubject() => new(() => CaptureProse(
+                Directory.EnumerateFiles(root, "*.md"), tracked, new Dictionary<string, int>()));
+            var declared = new Dictionary<string, DiagnosticSeverity>(StringComparer.Ordinal)
+            {
+                ["TRULIC1006"] = DiagnosticSeverity.Error,
+            };
+            var subject = NewSubject();
+            var before = subject.HarvestProse(Breakers, declared);
+            Assert.Equal(new[]
+            {
+                new ClassifiedMention(Decline.Claim, new ProseClaim(
+                    path, 1, "TRULIC1006", DiagnosticSeverity.Error, "error", "TRULIC1006 is an error.")),
+            }, before.Mentions);
+
+            File.WriteAllText(path, "TRULIC1006 is a warning.\n");
+            var added = Path.Combine(root, "added.md");
+            File.WriteAllText(added, "TRULIC9999\n");
+            Assert.Equal(before.Mentions, subject.HarvestProse(Breakers, declared).Mentions);
+            Assert.Equal(new[]
+            {
+                new ClassifiedMention(Decline.Untracked, new ProseClaim(
+                    added, 1, "TRULIC9999", default, string.Empty, "TRULIC9999")),
+                new ClassifiedMention(Decline.Claim, new ProseClaim(
+                    path, 1, "TRULIC1006", DiagnosticSeverity.Warning, "warning", "TRULIC1006 is a warning.")),
+            }, NewSubject().HarvestProse(Breakers, declared).Mentions.OrderBy(mention => mention.Claim.Path,
+                StringComparer.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     // -------------------------------------------------------------------------
     // The gate
     // -------------------------------------------------------------------------
@@ -613,7 +734,7 @@ public class ProseSeverityClaimTests
     /// uses: add the conjunction to <see cref="Breakers"/> and diff the
     /// population.</para>
     /// </summary>
-    private static Harvest HarvestProse(
+    private Harvest HarvestProse(
         IReadOnlyCollection<string> breakers,
         Dictionary<string, DiagnosticSeverity> declared,
         (string Pattern, DiagnosticSeverity States)[]? vocabulary = null)
@@ -629,58 +750,11 @@ public class ProseSeverityClaimTests
             classified.Add(new ClassifiedMention(
                 kind, new ProseClaim(path, line, code, default, string.Empty, sentence)));
 
-        var tracked = CitationIntegrityTests.TrackedMarkdown();
-        var counted = CitationIntegrityTests.TrackedCodeMentions();
-
-        foreach (var absent in tracked.Where(path => !File.Exists(path)))
+        foreach (var document in _corpus.Value)
         {
-            for (var i = 0; i < (counted.TryGetValue(absent, out var held) ? held : 0); i++)
-            {
-                Add(Decline.Missing, absent, 0, string.Empty, string.Empty);
-            }
-        }
-
-        foreach (var path in CitationIntegrityTests.AllMarkdown())
-        {
-            if (!tracked.Contains(Path.GetFullPath(path)))
-            {
-                foreach (var (line, text) in NumberedLines(path))
-                {
-                    foreach (Match mention in CodeMention.Matches(text))
-                    {
-                        Add(Decline.Untracked, path, line, mention.Value, text.Trim());
-                    }
-                }
-
-                continue;
-            }
-
-            var scope = CitationIntegrityTests.ScopeOf(path);
-            if (scope != CitationIntegrityTests.MarkdownScope.Authored)
-            {
-                var kind = scope switch
-                {
-                    CitationIntegrityTests.MarkdownScope.Derived => Decline.Derived,
-                    CitationIntegrityTests.MarkdownScope.DatedRecord => Decline.DatedRecord,
-                    CitationIntegrityTests.MarkdownScope.Fixture => Decline.Fixture,
-                    _ => throw new Xunit.Sdk.XunitException(
-                        $"`MarkdownScope.{scope}` has no `Decline` member. A new scope absorbed "
-                        + "into an existing member is a population moving with nothing reporting "
-                        + "it."),
-                };
-
-                foreach (var (line, text) in NumberedLines(path))
-                {
-                    foreach (Match mention in CodeMention.Matches(text))
-                    {
-                        Add(kind, path, line, mention.Value, text.Trim());
-                    }
-                }
-
-                continue;
-            }
-
-            foreach (var paragraph in ParagraphsOf(path))
+            var path = document.Path;
+            classified.AddRange(document.Mentions);
+            foreach (var paragraph in document.Paragraphs)
             {
                 if (paragraph.Fenced)
                 {
@@ -735,12 +809,56 @@ public class ProseSeverityClaimTests
         return new Harvest(classified, [.. unresolved]);
     }
 
-    private static IEnumerable<(int Line, string Text)> NumberedLines(string path)
+    private static IEnumerable<ProseDocument> CaptureProse(
+        IEnumerable<string> paths,
+        IReadOnlySet<string> tracked,
+        IReadOnlyDictionary<string, int> counted,
+        Func<string, string>? readText = null)
     {
-        var lines = File.ReadAllText(path).Replace("\r\n", "\n").Split('\n');
-        for (var i = 0; i < lines.Length; i++)
+        readText ??= File.ReadAllText;
+        foreach (var absent in tracked.Where(path => !File.Exists(path)))
         {
-            yield return (i + 1, lines[i]);
+            var mentions = Enumerable.Range(0, counted.TryGetValue(absent, out var held) ? held : 0)
+                .Select(_ => new ClassifiedMention(Decline.Missing,
+                    new ProseClaim(absent, 0, string.Empty, default, string.Empty, string.Empty)))
+                .ToArray();
+            yield return new ProseDocument(absent, mentions, []);
+        }
+
+        foreach (var path in paths)
+        {
+            var text = readText(path);
+            var kind = !tracked.Contains(Path.GetFullPath(path))
+                ? Decline.Untracked
+                : CitationIntegrityTests.ScopeOf(path) switch
+                {
+                    CitationIntegrityTests.MarkdownScope.Authored => Decline.Claim,
+                    CitationIntegrityTests.MarkdownScope.Derived => Decline.Derived,
+                    CitationIntegrityTests.MarkdownScope.DatedRecord => Decline.DatedRecord,
+                    CitationIntegrityTests.MarkdownScope.Fixture => Decline.Fixture,
+                    var scope => throw new Xunit.Sdk.XunitException(
+                        $"`MarkdownScope.{scope}` has no `Decline` member. A new scope absorbed "
+                        + "into an existing member is a population moving with nothing reporting it."),
+                };
+
+            if (kind == Decline.Claim)
+            {
+                yield return new ProseDocument(path, [], ParagraphsOf(path, text).ToArray());
+                continue;
+            }
+
+            var mentions = new List<ClassifiedMention>();
+            var lines = text.Replace("\r\n", "\n").Split('\n');
+            for (var i = 0; i < lines.Length; i++)
+            {
+                foreach (Match mention in CodeMention.Matches(lines[i]))
+                {
+                    mentions.Add(new ClassifiedMention(kind,
+                        new ProseClaim(path, i + 1, mention.Value, default, string.Empty, lines[i].Trim())));
+                }
+            }
+
+            yield return new ProseDocument(path, mentions, []);
         }
     }
 
@@ -777,7 +895,7 @@ public class ProseSeverityClaimTests
     /// The fence's own delimiter line comes back too, because an info string
     /// carries code mentions (<c>```trulic fails TRULIC3002</c>).</para>
     /// </summary>
-    private static IEnumerable<MarkdownParagraph> ParagraphsOf(string path)
+    private static IEnumerable<MarkdownParagraph> ParagraphsOf(string path, string contents)
     {
         var text = new StringBuilder();
         var starts = new List<(int Offset, int Line)>();
@@ -796,7 +914,7 @@ public class ProseSeverityClaimTests
             return paragraph;
         }
 
-        var lines = File.ReadAllText(path).Replace("\r\n", "\n").Split('\n');
+        var lines = contents.Replace("\r\n", "\n").Split('\n');
         for (var i = 0; i < lines.Length; i++)
         {
             var trimmed = lines[i].Trim();

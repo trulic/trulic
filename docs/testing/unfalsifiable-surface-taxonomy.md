@@ -39,6 +39,20 @@ format records generic parameters but omits their constraints. A constraint
 can therefore disappear while the baseline stays green. The binary reflection
 test `RuntimeAbiTests.TrulicSortBy_KeyParameterRequiresSelfComparable` pins the
 constraint that makes an emitted one-argument `sort` call host-type-safe.
+`RuntimeAbiTests.TrulicText_OfEnum_RequiresAValueTypeEnum` pins the typed text
+helper's complete enum constraints and rejects a non-enum instantiation.
+
+Benchmark smoke execution can succeed while a fixture performs less work.
+[MutationSweepBenchmarks.Setup](../../src/Trulic.Benchmarks/MutationSweepBenchmarks.cs)
+pins the complete variant population, outcomes, executed rows, and counters;
+counterfactual reports must fail its guard.
+[SourceGeneratorBenchmarks.Setup](../../src/Trulic.Benchmarks/SourceGeneratorBenchmarks.cs)
+pins generated files and runs independent function-result checks, including a
+body edit whose boundary result must change. The benchmark smoke gate executes
+these checks; it does not enforce latency thresholds.
+[VerificationRuntimeBenchmarks.Setup](../../src/Trulic.Benchmarks/VerificationRuntimeBenchmarks.cs)
+pins verify-row identities and every outcome state, including loaded phase execution.
+Counterfactual runs must fail its guard; the compile phase must reject invalid emitted C#.
 
 ### Wrong altitude
 
@@ -90,6 +104,11 @@ value. `FrameworkEmissionQualificationTests` instead derives 1,335 public type
 names from a pinned framework-assembly population and takes an exact file,
 member, name, and count census of every non-output occurrence. Its mutations
 add a bare type and a second occurrence of an existing source-only spelling.
+
+A name projection can erase an owner's distinctions before a membership check
+reads them. `OwnerReadingTests.NestedTypes_KeepTheirDeclaringTypeIdentity` crosses
+direct type and type-keyed pair carriers with same-named nested types under
+different declaring types. The reader preserves their complete declaring paths.
 
 A lock-step equality between two walks passes when both walks skip the same
 subtree. `BranchSitesTests.Site_Count_Aligns_With_ComputeTCC` held while neither
@@ -214,6 +233,11 @@ cell no gate here holds.
 intrinsic calls. `AnAliasTypedReceiver_IsSilentAndCompiles` now requires a
 clean Trulic check and host compilation; `AnAliasIntrinsic_RunsLikeItsBase`
 crosses alias depth and receiver roots with execution against the base receiver.
+That cube derives built-in receiver kinds; it cannot expose a declared enum
+alias on an example-rooted field path. `TypedEnumProjectionTests` crosses that
+declared receiver with alias depth, imports, receiver roots, and both spellings.
+`MemberSurfaceAnalyzerTests.EnumAliasField_RefusesTheNonUniversalMember` pins
+the refusal and location after the universal projection.
 
 **An exemption can keep an obsolete reason.**
 `IntrinsicReceiverGridTests.EveryUnslottedCell_SaysWhy` checks agreement between

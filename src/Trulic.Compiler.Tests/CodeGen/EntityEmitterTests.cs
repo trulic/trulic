@@ -215,7 +215,7 @@ public class EntityEmitterTests
 
             }
 
-            """.ReplaceLineEndings("\n"), companion);
+            """.ReplaceLineEndings("\n"), companion.ReplaceLineEndings("\n"));
         Assert.DoesNotContain("static readonly Page<T>", code, StringComparison.Ordinal);
     }
 

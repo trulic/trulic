@@ -556,6 +556,11 @@ public class CollectionMapIntrinsicsE2ETests
             {
               return items.distinct().length;
             }
+
+            pure StableCustomers(items: List<Customer>): List<Customer>
+            {
+              return items.distinct();
+            }
             """);
 
         var stable = GetFunction(asm, "Test.Coll", "Stable");
@@ -570,10 +575,14 @@ public class CollectionMapIntrinsicsE2ETests
         Assert.Equal(1L, GetFunction(asm, "Test.Coll", "PointCount").Invoke(null, [points]));
 
         var customerType = asm.GetType("Test.Coll.Customer")!;
+        var firstCustomer = Activator.CreateInstance(customerType, "C-1", "Ada")!;
         var customers = TrulicListOf(customerType,
-            Activator.CreateInstance(customerType, "C-1", "Ada")!,
+            firstCustomer,
             Activator.CreateInstance(customerType, "C-1", "Grace")!);
         Assert.Equal(1L, GetFunction(asm, "Test.Coll", "CustomerCount").Invoke(null, [customers]));
+        var distinctCustomers = (System.Collections.IEnumerable)GetFunction(
+            asm, "Test.Coll", "StableCustomers").Invoke(null, [customers])!;
+        Assert.Same(firstCustomer, Assert.Single(distinctCustomers.Cast<object>()));
     }
 
     [Fact]

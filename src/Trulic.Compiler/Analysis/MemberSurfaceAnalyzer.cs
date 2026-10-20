@@ -321,6 +321,8 @@ internal static class MemberSurfaceAnalyzer
     {
         for (var index = 1; index < path.Parts.Count; index++)
         {
+            if (IntrinsicMemberCalls.UniversalProjection(path.Parts[index]))
+                continue;
             if (temporalMembers.ContainsKey(new TemporalMembers.Site(
                     path.Location, path.End, index)))
                 continue;

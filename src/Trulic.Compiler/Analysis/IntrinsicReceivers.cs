@@ -32,9 +32,8 @@ namespace Trulic.Compiler.Analysis;
 /// <c>IntrinsicVocabularyConvergenceTests</c> crosses every name this table
 /// admits for some receiver against <c>ExpressionEmitter.LoweredMethodNames</c>,
 /// so a name cannot be added to one side alone. That gate says nothing about
-/// which receiver gets which member — the emitter's dispatch keys on the name
-/// over the emitted TEXT and carries no receiver types, so set-equality holds
-/// whatever the rows say.</para>
+/// which receiver gets which member: it compares names rather than receiver
+/// dispatch, so set-equality holds whatever the rows say.</para>
 ///
 /// <para>The RECEIVER axis is gated by
 /// <c>IntrinsicReceiverGridTests.EveryCrossedKind_HasEveryMemberInOneHalf</c>

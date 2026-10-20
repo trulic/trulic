@@ -25,13 +25,19 @@ public static class BoundaryParserTypeAnalyzer
         "Integer", "Int32", "Int64", "Decimal", "String", "Boolean", "Uuid", "Instant", "DateTime", "Date", "Time", "Bytes",
     };
 
-    public static IReadOnlyList<ModuleDiagnostic> Analyze(IReadOnlyList<ModuleDecl> modules)
+    public static IReadOnlyList<ModuleDiagnostic> Analyze(IReadOnlyList<ModuleDecl> modules) =>
+        Analyze(modules, ModuleAnalysis.Build);
+
+    internal static IReadOnlyList<ModuleDiagnostic> Analyze(
+        IReadOnlyList<ModuleDecl> modules,
+        System.Func<ModuleDecl, IReadOnlyList<ModuleDecl>, ModuleAnalysis> buildAnalysis)
     {
         var noTypeParams = new HashSet<string>(System.StringComparer.Ordinal);
         var diagnostics = new List<ModuleDiagnostic>();
         foreach (var module in modules)
         {
-            var analysis = ModuleAnalysis.Build(module, modules);
+            RequireModule(module);
+            var analysis = new System.Lazy<ModuleAnalysis>(() => buildAnalysis(module, modules), false);
             foreach (var decl in module.Declarations)
                 switch (decl)
                 {
@@ -58,12 +64,17 @@ public static class BoundaryParserTypeAnalyzer
         return diagnostics;
     }
 
+    private static void RequireModule(ModuleDecl module)
+    {
+        if (module is null) throw new System.ArgumentNullException(nameof(module));
+    }
+
     private static HashSet<string> Set(IReadOnlyList<string> typeParams) =>
         new(typeParams, System.StringComparer.Ordinal);
 
     private static void CheckFields(
         string moduleName, IReadOnlyList<FieldDecl> fields, HashSet<string> typeParams,
-        ModuleAnalysis analysis, List<ModuleDiagnostic> diagnostics)
+        System.Lazy<ModuleAnalysis> analysis, List<ModuleDiagnostic> diagnostics)
     {
         foreach (var field in fields)
         {
@@ -88,7 +99,7 @@ public static class BoundaryParserTypeAnalyzer
     private static TypeRef? FindUnsupported(
         TypeRef type,
         HashSet<string> typeParams,
-        ModuleAnalysis analysis)
+        System.Lazy<ModuleAnalysis> analysis)
     {
         // A malformed declaration can carry a type whose name is null or empty —
         // the parser recovers rather than dropping it, and this analyzer runs
@@ -98,7 +109,7 @@ public static class BoundaryParserTypeAnalyzer
         // THROWS on a null key rather than missing.
         if (string.IsNullOrEmpty(type.Name)) return null;
         if (typeParams.Contains(type.Name)) return null;
-        var bound = analysis.BindType(type);
+        var bound = analysis.Value.BindType(type);
         if (bound is null) return null;
         if (bound.Identity is BoundTypeIdentity.BuiltIn)
         {
@@ -114,12 +125,12 @@ public static class BoundaryParserTypeAnalyzer
             return null;
         }
 
-        var declaration = analysis.DeclarationOf(bound);
+        var declaration = analysis.Value.DeclarationOf(bound);
         if (declaration?.Declaration is TypeAliasDecl or ShapeDecl or EntityDecl or UnionDecl or EnumDecl)
         {
             if (declaration.Arity == 0 || type.TypeArgs.Count == 0) return null;
             foreach (var arg in type.TypeArgs)
-                if (!IsComposableArg(arg, typeParams, analysis))
+                if (!IsComposableArg(arg, typeParams, analysis.Value))
                     return arg;
         }
         return null;

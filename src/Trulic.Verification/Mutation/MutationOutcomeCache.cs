@@ -108,9 +108,8 @@ internal sealed class MutationOutcomeCache
         string targetFqn,
         IEnumerable<(string TargetFunction, string EntryName)> selected)
     {
-        var hashes = LogicHasher.ComputeTargetHashes(substituted);
+        var (hashes, specified) = LogicHasher.ComputeTargetAndSpecifiedHashes(substituted);
         if (!hashes.TryGetValue(targetFqn, out var target)) return null;
-        var specified = LogicHasher.ComputeSpecifiedHashes(substituted);
         var key = new StringBuilder(_environment);
         key.Append(targetFqn).Append('=').Append(target).Append('\0');
         foreach (var subject in selected.Select(s => s.TargetFunction).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))

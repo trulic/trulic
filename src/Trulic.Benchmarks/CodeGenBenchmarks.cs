@@ -34,12 +34,10 @@ public class CodeGenBenchmarks
         _largeModule = TrulicParser.Parse(BenchmarkHelpers.GenerateModule("Bench.Large",
             types: 50, shapes: 20, unions: 10, functions: 20, traits: 4, tags: 3, errors: 4));
 
-        // Module with verify blocks for TestEmitter benchmarking
         _withVerifyModule = TrulicParser.Parse(BenchmarkHelpers.GenerateModule("Bench.Verify",
             functions: 5, errors: 2, withVerify: true));
     }
 
-    // CSharpEmitter scaling
     [Benchmark(Baseline = true)]
     public object Emit_Shared() => CSharpEmitter.Emit(_sharedModule).ToList();
 
@@ -52,19 +50,17 @@ public class CodeGenBenchmarks
     [Benchmark]
     public object Emit_Large() => CSharpEmitter.Emit(_largeModule).ToList();
 
-    // ManifestEmitter — with actual verify blocks (replaces XUnitTestEmitter)
     [Benchmark]
     public object ManifestEmit_WithVerify() => ManifestEmitter.Emit(_withVerifyModule).ToList();
 
     [Benchmark]
     public object ManifestEmit_NoVerify() => ManifestEmitter.Emit(_sharedModule).ToList();
 
-    // v0.3: generics, implement blocks, indexed paths, emits
     [Benchmark]
     public object Emit_V03Features() => CSharpEmitter.Emit(_v03Module).ToList();
 
-    // Full pipeline (no I/O — source pre-loaded)
-    [Benchmark]
+    /// <summary>Parses, analyzes, and directly emits C# without project orchestration or Roslyn compilation.</summary>
+    [Benchmark(Description = "Parse/analyze/direct emit: Shared")]
     public object FullPipeline_Shared()
     {
         var module = TrulicParser.Parse(_sharedSource);

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace Trulic.Runtime;
 
@@ -23,9 +24,7 @@ public sealed class TrulicEnumAliasAttribute : Attribute
     /// <summary>The wire string as declared in the Trulic source.</summary>
     public string Alias { get; }
 
-    // Keyed by the boxed value: an Enum's equality is its type and underlying
-    // number, so no string comparison is involved in the lookup.
-    private static readonly ConcurrentDictionary<Enum, string> Cache = new();
+    private static readonly ConditionalWeakTable<Type, ConcurrentDictionary<Enum, string>> Cache = new();
 
     /// <summary>
     /// The text of <paramref name="value"/>: its declared alias when the member
@@ -36,11 +35,22 @@ public sealed class TrulicEnumAliasAttribute : Attribute
     public static string TextOf(Enum value)
     {
         if (value is null) throw new ArgumentNullException(nameof(value));
-        return Cache.GetOrAdd(value, static v =>
-        {
-            var name = v.ToString();
-            var field = v.GetType().GetField(name, BindingFlags.Public | BindingFlags.Static);
-            return field?.GetCustomAttribute<TrulicEnumAliasAttribute>()?.Alias ?? name;
-        });
+        var members = Cache.GetValue(value.GetType(), static _ => new ConcurrentDictionary<Enum, string>());
+        return members.GetOrAdd(value, ResolveText);
+    }
+
+    internal static string TextOfEnum<TEnum>(TEnum value) where TEnum : struct, Enum =>
+        TypedCache<TEnum>.Members.GetOrAdd(value, static member => ResolveText((Enum)(object)member));
+
+    private static string ResolveText(Enum value)
+    {
+        var name = value.ToString();
+        var field = value.GetType().GetField(name, BindingFlags.Public | BindingFlags.Static);
+        return field?.GetCustomAttribute<TrulicEnumAliasAttribute>()?.Alias ?? name;
+    }
+
+    private static class TypedCache<TEnum> where TEnum : struct, Enum
+    {
+        internal static readonly ConcurrentDictionary<TEnum, string> Members = new();
     }
 }

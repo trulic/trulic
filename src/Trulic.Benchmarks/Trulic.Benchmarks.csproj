@@ -22,5 +22,10 @@
   <ItemGroup>
     <Content Include="..\..\examples\**\*.trulic" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\stdlib\**\*.trulic" LinkBase="stdlib" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\Trulic.Compiler.Tests\CodeGen\Snapshots\parser.trulic" Link="binding-pipeline-corpus\parser.trulic" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\Trulic.Cli\CliPolicy.trulic" Link="native-policy-corpus\CliPolicy.trulic" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\Trulic.Lsp\LspPolicy.trulic" Link="native-policy-corpus\LspPolicy.trulic" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\Trulic.Verification.Execution\VerificationPolicy.trulic" Link="native-policy-corpus\VerificationPolicy.trulic" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="native-policy-expectations\*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

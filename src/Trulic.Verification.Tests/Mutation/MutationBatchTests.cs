@@ -394,6 +394,15 @@ public sealed class MutationBatchTests : IDisposable
     }
 
     [Fact]
+    public void AMissingTarget_HasNoOutcomeCacheKey()
+    {
+        var baseline = Baseline(Grade);
+        var cache = MutationOutcomeCache.ForRoot(_tempDir, hasHostCode: false)!;
+
+        Assert.Null(cache.Key(baseline.Modules, "Probe.BatchGrade.Unknown", []));
+    }
+
+    [Fact]
     public void AnEditedRowExpectation_MissesTheCache_AndAnUnrelatedEditDoesNot()
     {
         var cacheRoot = Path.Combine(_tempDir, "cache");

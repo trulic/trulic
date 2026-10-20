@@ -241,35 +241,14 @@ internal static class WorkflowReaderSurface
     /// type declared in none of them or in two of them throws rather than
     /// picking one.
     /// </remarks>
-    public static string SourceOf(Type type)
+    public static string SourceOf(Type type) => Sources.Value.SourceOf(type.Name);
+
+    private static readonly Lazy<ProjectSourceIndex> Sources = new(() =>
     {
-        var matches = ProjectSources.Files()
-            .Where(path => Declares(path, type.Name))
-            .ToList();
-
-        return matches.Count == 1
-            ? matches[0]
-            : throw new InvalidOperationException(
-                $"{matches.Count} compiled file(s) of this project declare a type named "
-                + $"'{type.Name}'. The reader surface reads exactly one.");
-    }
-
-    /// <summary>
-    /// Whether one compiled file declares a type of that name, read under the
-    /// symbols the build used.
-    /// </summary>
-    /// <remarks>
-    /// The options are <see cref="ProjectSources.ParseOptions"/> rather than the
-    /// default: under no symbols a reader behind a preprocessor
-    /// guard is one reflection finds and this does not, and the refusal below
-    /// then reports a type declared in no file.
-    /// </remarks>
-    private static bool Declares(string path, string name) =>
-        CSharpSyntaxTree.ParseText(File.ReadAllText(path), ProjectSources.ParseOptions())
-            .GetRoot()
-            .DescendantNodes().OfType<BaseTypeDeclarationSyntax>()
-            .Any(declaration => string.Equals(
-                declaration.Identifier.ValueText, name, StringComparison.Ordinal));
+        var options = ProjectSources.ParseOptions();
+        return new ProjectSourceIndex(ProjectSources.Files(), path => CSharpSyntaxTree.ParseText(
+            File.ReadAllText(path), options).GetCompilationUnitRoot());
+    });
 
     /// <summary>Every member name the given reader declares.</summary>
     public static IReadOnlyList<string> DeclaredMembers(Type reader) =>

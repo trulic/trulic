@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis.Binding;
@@ -32,8 +33,10 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// <see cref="Types"/> is the declared <see cref="TypeRef"/> of each name in
 /// <see cref="Scope"/> the root's enumerator carried one for — a parameter or
 /// field written with a type — narrowed by the same binders: a <c>let</c>
-/// keeps only a written annotation, a collection lambda parameter takes its
-/// receiver element type while an unowned lambda parameter is removed, and an arm
+/// takes its written or inferred type from
+/// <see cref="ExpressionTypes.InferLetTypeRef"/>; a collection lambda parameter
+/// takes its receiver element type while an unowned lambda parameter is
+/// removed, and an arm
 /// or row payload takes the type the pattern reaches by walking the subject's
 /// declared type (<see cref="ExpressionTypes.ArmBindingTypeRefs"/>). It answers
 /// what <see cref="Scope"/> cannot: the argument of a generic the scope records
@@ -111,6 +114,12 @@ internal readonly record struct BoundSite(
 /// </summary>
 internal static class BoundSites
 {
+    private static readonly IReadOnlyDictionary<string, AstNode> EmptyLets =
+        ImmutableDictionary<string, AstNode>.Empty.WithComparers(StringComparer.Ordinal);
+    private static readonly IReadOnlyDictionary<string, AstNode> EmptyBindingInitializers = EmptyLets;
+    private static readonly ISet<string> EmptyUntypedCallbacks =
+        ImmutableHashSet<string>.Empty.WithComparer(StringComparer.Ordinal);
+
     public static IReadOnlyList<BoundSite> BranchResults(
         AstNode expression,
         IReadOnlyDictionary<string, string> scope,
@@ -334,6 +343,9 @@ internal static class BoundSites
             if (normalized is not null) initialGuards = normalized;
         }
 
+        if (binders is null && !ContainsSelectedNode(root, select))
+            return Array.Empty<BoundSite>();
+
         var sites = new List<BoundSite>();
         var scope = CopyMap(baseScope);
         // The declared TypeRefs the root carries for its scope (none for a
@@ -358,10 +370,18 @@ internal static class BoundSites
         return sites;
     }
 
+    private static bool ContainsSelectedNode(AstNode node, Func<AstNode, bool> select)
+    {
+        if (select(node)) return true;
+        foreach (var child in AstWalk.Children(node))
+            if (ContainsSelectedNode(child, select)) return true;
+        return false;
+    }
+
     // netstandard2.0 — Dictionary has no (IReadOnlyDictionary, comparer) ctor.
     private static Dictionary<string, TValue> CopyMap<TValue>(IReadOnlyDictionary<string, TValue> source)
     {
-        var copy = new Dictionary<string, TValue>(StringComparer.Ordinal);
+        var copy = new Dictionary<string, TValue>(source.Count, StringComparer.Ordinal);
         foreach (var kv in source) copy[kv.Key] = kv.Value;
         return copy;
     }
@@ -383,6 +403,15 @@ internal static class BoundSites
                     boundTypes[pair.Key] = bound;
             var siteTypes = new Dictionary<string, TypeRef>(types, StringComparer.Ordinal);
             var siteBinders = new HashSet<string>(inScope, StringComparer.Ordinal);
+            IReadOnlyDictionary<string, AstNode> siteLets = EmptyLets;
+            if (lets.Count != 0)
+            {
+                var snapshot = new Dictionary<string, AstNode>(StringComparer.Ordinal);
+                foreach (var pair in lets)
+                    if (types.ContainsKey(pair.Key))
+                        snapshot.Add(pair.Key, pair.Value);
+                siteLets = snapshot;
+            }
             sites.Add(new BoundSite(
                 node,
                 new TypedScope(
@@ -391,15 +420,16 @@ internal static class BoundSites
                 siteTypes,
                 boundTypes,
                 guards,
-                lets.Where(pair => types.ContainsKey(pair.Key))
-                    .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal),
-                CopyMap(bindingInitializers),
+                siteLets,
+                bindingInitializers.Count == 0
+                    ? EmptyBindingInitializers : CopyMap(bindingInitializers),
                 // Placeholder: the walk does not carry the root down. Collect
                 // stamps the real (post-normalization) root on every site
                 // before returning, so no consumer ever observes this.
                 node,
                 siteBinders,
-                new HashSet<string>(untypedCallbacks, StringComparer.Ordinal)));
+                untypedCallbacks.Count == 0
+                    ? EmptyUntypedCallbacks : new HashSet<string>(untypedCallbacks, StringComparer.Ordinal)));
         }
         switch (node)
         {

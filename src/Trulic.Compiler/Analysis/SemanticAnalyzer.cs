@@ -360,7 +360,8 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
         {
             var table = tables[module.Name];
-            AddModuleDiagnostics(module.Name, TaintAnalyzer.Analyze(module, table, tables, rewrittenModules));
+            AddModuleDiagnostics(module.Name, TaintAnalyzer.AnalyzeWithOwner(
+                module, table, tables, analyses));
         }
 
         // Phase 9: projection when-handler exhaustiveness
@@ -500,7 +501,8 @@ public sealed class SemanticAnalyzer
         // #1172). Refuse a literal the host integer cannot represent. Retain
         // the advisory diagnostic for a dead bounded-integer check.
         foreach (var module in rewrittenModules)
-            AddModuleDiagnostics(module.Name, IntegerRangeAnalyzer.Analyze(module, rewrittenModules));
+            AddModuleDiagnostics(module.Name,
+                IntegerRangeAnalyzer.AnalyzeWithOwner(module, analyses));
 
         // Phase 17: an ordering operator written as a verify / proof /
         // conjecture ROW (#404, #908). A row states a comparison without

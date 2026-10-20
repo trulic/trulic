@@ -47,9 +47,26 @@ public static class TaintAnalyzer
         if (symbols is null) throw new ArgumentNullException(nameof(symbols));
         if (allModules is null) throw new ArgumentNullException(nameof(allModules));
 
+        return AnalyzeCore(module, symbols, allModuleTables, ModuleAnalysis.Build(module, allModules), allModules);
+    }
+
+    internal static IReadOnlyList<Diagnostic> AnalyzeWithOwner(
+        ModuleDecl module, SymbolTable symbols,
+        IReadOnlyDictionary<string, SymbolTable>? allModuleTables, ModuleAnalysisSet owner)
+    {
+        if (module is null) throw new ArgumentNullException(nameof(module));
+        if (symbols is null) throw new ArgumentNullException(nameof(symbols));
+        if (owner is null) throw new ArgumentNullException(nameof(owner));
+        return AnalyzeCore(module, symbols, allModuleTables, owner.For(module), owner.Modules, owner);
+    }
+
+    private static List<Diagnostic> AnalyzeCore(
+        ModuleDecl module, SymbolTable symbols,
+        IReadOnlyDictionary<string, SymbolTable>? allModuleTables, ModuleAnalysis analysis,
+        IReadOnlyList<ModuleDecl> allModules, ModuleAnalysisSet? owner = null)
+    {
         var diagnostics = new List<Diagnostic>();
-        var ctx = new TaintContext(module, symbols, allModuleTables, allModules);
-        var analysis = ctx.Analysis!;
+        var ctx = new TaintContext(module, symbols, allModuleTables, allModules, analysis, owner);
         foreach (var root in CodeRootEnumerator.Enumerate(module)
                      .Where(root => root.Kind == CodeRootKind.FunctionBody))
         foreach (var site in BoundSites.Collect(root, analysis, node => node is WithExpr))
@@ -168,10 +185,11 @@ public static class TaintAnalyzer
         public ModuleAnalysis? Analysis =>
             _analysis ??= _allModules.FirstOrDefault(candidate =>
                     string.Equals(candidate.Name, _moduleName, StringComparison.Ordinal)) is { } module
-                ? ModuleAnalysis.Build(module, _allModules)
+                ? _owner?.For(module) ?? ModuleAnalysis.Build(module, _allModules)
                 : null;
         private ModuleAnalysis? _analysis;
         private readonly IReadOnlyList<ModuleDecl> _allModules;
+        private readonly ModuleAnalysisSet? _owner;
         private VariantDomains.InjectionScope? _injectionScope;
         private readonly Dictionary<BoundTypeIdentity, Dictionary<string, HashSet<string>>> _boundFieldTagsCache = new();
         private readonly SymbolTable _symbols;
@@ -194,11 +212,12 @@ public static class TaintAnalyzer
         public TaintContext(
             ModuleDecl module, SymbolTable symbols,
             IReadOnlyDictionary<string, SymbolTable>? allModuleTables,
-            IReadOnlyList<ModuleDecl> allModules)
+            IReadOnlyList<ModuleDecl> allModules, ModuleAnalysis analysis, ModuleAnalysisSet? owner)
         {
             _symbols = symbols;
             _allModules = allModules;
-            _analysis = ModuleAnalysis.Build(module, allModules);
+            _analysis = analysis;
+            _owner = owner;
             _moduleName = module.Name;
             _allTables = allModuleTables;
             _moduleContexts = new Dictionary<string, TaintContext> { [module.Name] = this };
@@ -244,6 +263,7 @@ public static class TaintAnalyzer
             _moduleName = moduleName;
             _allTables = sessionRoot._allTables;
             _allModules = sessionRoot._allModules;
+            _owner = sessionRoot._owner;
             _moduleContexts = sessionRoot._moduleContexts;
             OutputTagsCache = sessionRoot.OutputTagsCache;
             InProgress = sessionRoot.InProgress;

@@ -606,8 +606,10 @@ public class LogicHasherTests
     [Fact]
     public void SpecifiedHashes_MoveWithAnExampleARowReads()
     {
+        var edited = Sized.Replace("N: 1", "N: 2", StringComparison.Ordinal);
+        Assert.NotEqual(Sized, edited);
         var before = GradeHashes(Sized);
-        var after = GradeHashes(Sized.Replace("N: 1\n", "N: 2\n", StringComparison.Ordinal));
+        var after = GradeHashes(edited);
 
         Assert.Equal(before.Logic, after.Logic);
         Assert.NotEqual(before.Specified, after.Specified);

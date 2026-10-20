@@ -124,6 +124,89 @@ public class TrulicListTests
         Assert.Equal(TrulicList.Of(3, 1, 3, 2, 1), original);
     }
 
+    [Theory]
+    [InlineData(16)]
+    [InlineData(256)]
+    public void Distinct_NoncollidingValues_UseLinearEqualityWork(int count)
+    {
+        var counters = new EqualityWork();
+        var values = Enumerable.Range(0, count)
+            .Select(key => new CountedValue(key, counters)).ToArray();
+
+        var actual = TrulicList.Of(values).Distinct();
+
+        Assert.Equal(Enumerable.Range(0, count), actual.Select(value => value.Key));
+        Assert.InRange(counters.EqualityCalls, 0, count * 2);
+        Assert.InRange(counters.HashCalls, 0, count * 2);
+    }
+
+    [Fact]
+    public void Distinct_HashCollisions_PreserveFirstInstancesAndOrder()
+    {
+        var first = new CollidingValue(2, "first");
+        var second = new CollidingValue(1, "second");
+        var third = new CollidingValue(3, "third");
+        var original = TrulicList.Of(first, second, new CollidingValue(2, "later"),
+            third, new CollidingValue(1, "later"));
+
+        var actual = original.Distinct();
+
+        Assert.Equal(3, actual.Length);
+        Assert.Same(first, actual[0]);
+        Assert.Same(second, actual[1]);
+        Assert.Same(third, actual[2]);
+        Assert.Equal(["first", "second", "later", "third", "later"],
+            original.Select(value => value.Label));
+    }
+
+    [Fact]
+    public void Distinct_BytesAndNestedLists_UseValueEquality()
+    {
+        var one = TrulicBytes.From(new byte[] { 1 });
+        var two = TrulicBytes.From(new byte[] { 2 });
+        Assert.Equal(TrulicList.Of(two, one), TrulicList.Of(two, one,
+            TrulicBytes.From(new byte[] { 2 }), TrulicBytes.From(new byte[] { 1 })).Distinct());
+        Assert.Equal(TrulicList.Of(TrulicList.Of(two), TrulicList.Of(one)),
+            TrulicList.Of(TrulicList.Of(two), TrulicList.Of(one),
+                TrulicList.Of(TrulicBytes.From(new byte[] { 2 }))).Distinct());
+        Assert.Equal(TrulicList.Empty<string>(), default(TrulicList<string>).Distinct());
+        Assert.Equal(TrulicList.Of("only"), TrulicList.Of("only").Distinct());
+    }
+
+    private sealed class EqualityWork
+    {
+        internal int EqualityCalls;
+        internal int HashCalls;
+    }
+
+    private sealed class CountedValue(int key, EqualityWork counters) : IEquatable<CountedValue>
+    {
+        internal int Key => key;
+
+        public bool Equals(CountedValue? other)
+        {
+            counters.EqualityCalls++;
+            return other is not null && key == other.Key;
+        }
+
+        public override bool Equals(object? obj) => obj is CountedValue other && Equals(other);
+
+        public override int GetHashCode()
+        {
+            counters.HashCalls++;
+            return key;
+        }
+    }
+
+    private sealed class CollidingValue(int key, string label) : IEquatable<CollidingValue>
+    {
+        internal string Label => label;
+        private int Key => key;
+        public bool Equals(CollidingValue? other) => other is not null && key == other.Key;
+        public override bool Equals(object? obj) => obj is CollidingValue other && Equals(other);
+        public override int GetHashCode() => 1;
+    }
+
     [Fact]
     public void Flatten_CollapsesExactlyOneLevelInOrder()
     {
@@ -136,6 +219,60 @@ public class TrulicListTests
         Assert.Equal(
             TrulicList.Empty<int>(),
             TrulicList.Flatten(TrulicList.Of(TrulicList.Empty<int>())));
+    }
+
+    [Fact]
+    public void Flatten_LargeInput_UsesBoundedAllocationWork()
+    {
+        const int count = 4096;
+        var batches = TrulicList.From(Enumerable.Range(0, 64)
+            .Select(batch => TrulicList.From(Enumerable.Range(batch * 64, 64))));
+        _ = TrulicList.Flatten(batches);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        var actual = TrulicList.Flatten(batches);
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(Enumerable.Range(0, count), actual);
+        Assert.InRange(allocated, 0, count * 128L);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(64)]
+    public void Flatten_EmptyBatches_UseBoundedAllocationWork(int count)
+    {
+        var batches = TrulicList.From(Enumerable.Repeat(default(TrulicList<long>), count));
+        _ = TrulicList.Flatten(batches);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        var actual = TrulicList.Flatten(batches);
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(TrulicList.Empty<long>(), actual);
+        Assert.InRange(allocated, 0, 128L);
+    }
+
+    [Fact]
+    public void Flatten_DefaultListsAndReferences_PreservePopulationAndInputs()
+    {
+        var first = new object();
+        var second = new object();
+        var initial = TrulicList.Of(first, second);
+        var batches = TrulicList.Of(default(TrulicList<object>), initial,
+            TrulicList.Of(first), TrulicList.Empty<object>());
+
+        var actual = TrulicList.Flatten(batches);
+
+        Assert.Equal(3, actual.Length);
+        Assert.Same(first, actual[0]);
+        Assert.Same(second, actual[1]);
+        Assert.Same(first, actual[2]);
+        Assert.Equal(TrulicList.Of(first, second), initial);
+        Assert.Equal(4, batches.Length);
+        Assert.Equal(TrulicList.Empty<object>(),
+            TrulicList.Flatten(default(TrulicList<TrulicList<object>>)));
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 using System.Diagnostics;
-using System.Xml.Linq;
+using System.Security.Cryptography;
+using System.Text.Json;
 using Trulic.Runtime;
 
 namespace Trulic.Compiler.Tests.Runtime;
@@ -9,56 +10,80 @@ public sealed class CollationTests
     [Fact]
     public async Task For_FailsLoudlyInEveryInvariantGlobalizationMode()
     {
-        var mode = Environment.GetEnvironmentVariable("TRULIC_COLLATION_INVARIANT_CHILD");
-        if (mode is not null)
+        var runtime = typeof(Collation).Assembly;
+        var runtimeSha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(runtime.Location)));
+        var completed = 0;
+        foreach (var mode in new[] { "environment-one", "environment-true", "runtime-switch" })
         {
-            if (mode == "runtime-switch")
-                AppContext.SetSwitch("System.Globalization.Invariant", true);
-            var error = Assert.Throws<PlatformNotSupportedException>(() => Collation.For("sv-SE"));
-            Assert.Equal("Collation is unavailable in invariant globalization mode.", error.Message);
-            return;
+            var child = await RunInvariantChildAsync(mode);
+            Assert.True(child.ExitCode == 0, $"{mode}: {child.Output}{child.Error}");
+            Assert.Equal(string.Empty, child.Error);
+            Assert.NotEqual(Environment.ProcessId, child.ProcessId);
+            Assert.Equal(JsonSerializer.Serialize(new
+            {
+                Mode = mode,
+                child.ProcessId,
+                InvariantEnvironment = mode switch { "environment-one" => "1", "environment-true" => "true", _ => (string?)null },
+                ExceptionType = typeof(PlatformNotSupportedException).FullName,
+                Message = "Collation is unavailable in invariant globalization mode.",
+                RuntimePath = runtime.Location,
+                RuntimeMvid = runtime.ManifestModule.ModuleVersionId,
+                RuntimeSha256 = runtimeSha256,
+            }) + Environment.NewLine, child.Output);
+            completed++;
         }
+        Assert.Equal(3, completed);
+    }
 
-        foreach (var invariantMode in new[] { "environment-one", "environment-true", "runtime-switch" })
+    [Theory]
+    [InlineData(null)]
+    [InlineData("unknown")]
+    public async Task InvariantChild_RejectsMissingOrUnknownMode(string? mode)
+    {
+        var child = await RunInvariantChildAsync(mode);
+        Assert.Equal(2, child.ExitCode);
+        Assert.Equal(string.Empty, child.Output);
+        Assert.Equal("Expected one invariant globalization mode." + Environment.NewLine, child.Error);
+    }
+
+    [Fact]
+    public async Task InvariantChild_RejectsAnUnexpectedSuccessfulCollation()
+    {
+        var child = await RunInvariantChildAsync("environment-one", invariantEnvironment: false);
+        Assert.Equal(1, child.ExitCode);
+        Assert.Equal(string.Empty, child.Output);
+        Assert.Equal("Collation.For unexpectedly returned in invariant globalization mode." + Environment.NewLine, child.Error);
+    }
+
+    private static async Task<(int ExitCode, string Output, string Error, int ProcessId)> RunInvariantChildAsync(
+        string? mode, bool invariantEnvironment = true)
+    {
+        var start = new ProcessStartInfo("dotnet")
         {
-            var results = Directory.CreateTempSubdirectory("trulic-collation-child-");
-            var start = new ProcessStartInfo("dotnet")
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-            };
-            start.ArgumentList.Add("vstest");
-            start.ArgumentList.Add(GetType().Assembly.Location);
-            start.ArgumentList.Add($"/TestCaseFilter:FullyQualifiedName={GetType().FullName}.{nameof(For_FailsLoudlyInEveryInvariantGlobalizationMode)}");
-            start.ArgumentList.Add("/Logger:trx;LogFileName=child.trx");
-            start.ArgumentList.Add("/ResultsDirectory:" + results.FullName);
-            start.Environment.Remove("DOTNET_SYSTEM_GLOBALIZATION_INVARIANT");
-            if (invariantMode == "environment-one")
-                start.Environment["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "1";
-            else if (invariantMode == "environment-true")
-                start.Environment["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "true";
-            start.Environment["TRULIC_COLLATION_INVARIANT_CHILD"] = invariantMode;
-            using var child = Process.Start(start)!;
-            var output = child.StandardOutput.ReadToEndAsync();
-            var errors = child.StandardError.ReadToEndAsync();
-            try
-            {
-                await child.WaitForExitAsync().WaitAsync(TimeSpan.FromMinutes(1));
-                Assert.True(child.ExitCode == 0, $"{invariantMode}: {await output}{await errors}");
-                var counters = Assert.Single(XDocument.Load(Path.Combine(results.FullName, "child.trx"))
-                    .Descendants(), element => element.Name.LocalName == "Counters");
-                Assert.Equal("1", counters.Attribute("total")?.Value);
-                Assert.Equal("1", counters.Attribute("passed")?.Value);
-                Assert.Equal("0", counters.Attribute("failed")?.Value);
-            }
-            finally
-            {
-                if (!child.HasExited) child.Kill(entireProcessTree: true);
-                await child.WaitForExitAsync();
-                await Task.WhenAll(output, errors);
-                results.Delete(recursive: true);
-            }
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        start.ArgumentList.Add(Path.Combine(Path.GetDirectoryName(typeof(CollationTests).Assembly.Location)!, "Trulic.CollationChild.dll"));
+        if (mode is not null) start.ArgumentList.Add(mode);
+        start.Environment.Remove("DOTNET_SYSTEM_GLOBALIZATION_INVARIANT");
+        if (invariantEnvironment && mode == "environment-one")
+            start.Environment["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "1";
+        else if (invariantEnvironment && mode == "environment-true")
+            start.Environment["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "true";
+        using var child = Process.Start(start)!;
+        var output = child.StandardOutput.ReadToEndAsync();
+        var errors = child.StandardError.ReadToEndAsync();
+        try
+        {
+            await child.WaitForExitAsync().WaitAsync(TimeSpan.FromMinutes(1));
+            return (child.ExitCode, await output, await errors, child.Id);
+        }
+        finally
+        {
+            if (!child.HasExited) child.Kill(entireProcessTree: true);
+            await child.WaitForExitAsync();
+            await Task.WhenAll(output, errors);
         }
     }
 

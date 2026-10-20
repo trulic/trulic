@@ -11,27 +11,12 @@ using TrulicDiagnosticSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 namespace Trulic.Benchmarks;
 
 /// <summary>
-/// In-process verification runtime benchmarks (#264, ADR-0002): the full
-/// <c>compile verify</c> pipeline (parse → analyze → emit → Roslyn compile →
-/// manifest load → execute → trace check → proof discharge → module VCs)
-/// per verification surface, plus per-phase isolation.
-///
-/// <list type="bullet">
-///   <item>Function verifies at two scales — the marginal cost between them
-///   isolates per-entry execution cost from the fixed Roslyn-compile floor.</item>
-///   <item>Transition verifies (#261) and projection verifies (#262) — the
-///   surfaces v0.2 added on top of function verifies.</item>
-///   <item>The shipped <c>examples/</c> corpus — the realistic mixed case
-///   (cross-module imports, traits, transitions, projections, proofs,
-///   conjectures).</item>
-///   <item><c>Phase_*</c> — direct stage measurements through the pipeline
-///   internals (InternalsVisibleTo): C# emission, Roslyn compilation, and
-///   pure entry execution on an already-loaded manifest.</item>
-/// </list>
+/// Measures the full <see cref="VerifyRunner"/> pipeline across verification surfaces.
+/// The phase methods isolate emission, Roslyn compilation/loading, and loaded entry execution.
 /// </summary>
 [MemoryDiagnoser]
 [ShortRunJob]
-public class VerificationRuntimeBenchmarks
+public partial class VerificationRuntimeBenchmarks
 {
     private string _tempDir = null!;
     private string[] _singleVerifyFiles = null!;
@@ -53,6 +38,7 @@ public class VerificationRuntimeBenchmarks
     {
         _tempDir = Path.Combine(Path.GetTempPath(), "trulic-bench-runtime-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_tempDir);
+        AssertPopulationGuardRejectsChangedRuns();
 
         _singleVerifyFiles = [WriteSource("single.trulic", SingleVerifySource)];
         // 25 functions × 2 rows = 50 verify entries.
@@ -67,10 +53,10 @@ public class VerificationRuntimeBenchmarks
         // A benchmark over a failing or erroring run measures an early-exit
         // path, not the runtime — fail loudly at setup so the CI smoke gate
         // turns a broken corpus into a build failure.
-        AssertVerified(VerifyRunner.RunFiles(_singleVerifyFiles), nameof(_singleVerifyFiles));
-        AssertVerified(VerifyRunner.RunFiles(_fiftyVerifyFiles), nameof(_fiftyVerifyFiles));
-        AssertVerified(VerifyRunner.RunFiles(_transitionFiles), nameof(_transitionFiles));
-        AssertVerified(VerifyRunner.RunFiles(_projectionFiles), nameof(_projectionFiles));
+        AssertVerified(VerifyRunner.RunFiles(_singleVerifyFiles), nameof(_singleVerifyFiles), SingleRows);
+        AssertVerified(VerifyRunner.RunFiles(_fiftyVerifyFiles), nameof(_fiftyVerifyFiles), FiftyRows);
+        AssertVerified(VerifyRunner.RunFiles(_transitionFiles), nameof(_transitionFiles), TransitionRows);
+        AssertVerified(VerifyRunner.RunFiles(_projectionFiles), nameof(_projectionFiles), ProjectionRows);
         AssertNoErrors(VerifyRunner.RunFiles(_exampleFiles), nameof(_exampleFiles));
 
         // Phase-isolation setup: parse → emit → compile → discover once; the
@@ -86,8 +72,12 @@ public class VerificationRuntimeBenchmarks
             throw new InvalidOperationException("Phase-isolation corpus failed to compile.");
         _loadedContext = loadContext;
         _loadedEntries = ManifestLoader.DiscoverEntries(assembly);
-        if (_loadedEntries.Count == 0)
-            throw new InvalidOperationException("Phase-isolation corpus produced no manifest entries.");
+        AssertRowPopulation(_loadedEntries.Select(entry =>
+            (entry.Name, entry.TargetFunction, entry.SourceFile)), FiftyRows, "loaded entries");
+        AssertVerified(new VerifyRun([], VerificationExecutor.Run(_loadedEntries)), "loaded execution", FiftyRows,
+            requireOnlyVerifyRows: true);
+        AssertCompileGuardRejectsInvalidSources();
+        SetupCompilationPhases();
     }
 
     [GlobalCleanup]
@@ -100,13 +90,13 @@ public class VerificationRuntimeBenchmarks
 
     // ----- Full pipeline per verification surface
 
-    /// <summary>Pipeline floor: one function, one verify row.</summary>
+    /// <summary>Full pipeline for one function with one verify row.</summary>
     [Benchmark(Baseline = true, Description = "VerifyRunner: 1 function verify")]
     public VerifyRun FunctionVerify_Single() => VerifyRunner.RunFiles(_singleVerifyFiles);
 
     /// <summary>
-    /// Execution scaling: 25 functions × 2 verify rows. The delta against the
-    /// single-verify baseline is the marginal per-entry executor cost.
+    /// Runs the full pipeline for 25 functions with two rows each.
+    /// Use <see cref="Phase_ExecuteEntries"/> to isolate loaded entry execution.
     /// </summary>
     [Benchmark(Description = "VerifyRunner: 50 function verifies")]
     public VerifyRun FunctionVerify_Fifty() => VerifyRunner.RunFiles(_fiftyVerifyFiles);
@@ -130,22 +120,13 @@ public class VerificationRuntimeBenchmarks
     public object Phase_EmitAll() => VerificationPipeline.EmitAll(_fiftyModules, _fiftyVerifyFiles);
 
     /// <summary>
-    /// Roslyn compilation + collectible ALC load only, from pre-emitted
-    /// sources. The dominant cold-run cost; the unload is initiated inside
-    /// the measured region (it is asynchronous and cheap relative to compile).
+    /// Compiles pre-emitted sources, loads the assembly, and requests collectible-context unload.
     /// </summary>
     [Benchmark(Description = "Phase: Roslyn compile + ALC load")]
-    public object Phase_RoslynCompile()
-    {
-        var (assembly, loadContext, _) =
-            VerificationPipeline.CompileInMemory(_fiftySources, _references, CancellationToken.None);
-        loadContext?.Unload();
-        return assembly!;
-    }
+    public object Phase_RoslynCompile() => CompileSources(_fiftySources, _references);
 
     /// <summary>
-    /// Pure entry execution (#264's executor proper): run all 50 loaded
-    /// manifest entries with no parse / emit / compile in the measured region.
+    /// Executes 50 preloaded manifest entries, including verification capture and result construction.
     /// </summary>
     [Benchmark(Description = "Phase: Execute 50 loaded entries")]
     public object Phase_ExecuteEntries() => VerificationExecutor.Run(_loadedEntries);
@@ -159,16 +140,20 @@ public class VerificationRuntimeBenchmarks
         return path;
     }
 
-    private static void AssertVerified(VerifyRun run, string corpus)
+    private void AssertVerified(VerifyRun run, string corpus,
+        IReadOnlyList<(string Entry, string Target, string File)> expectedRows, bool requireOnlyVerifyRows = false)
     {
         AssertNoErrors(run, corpus);
-        if (run.Results.Count == 0)
-            throw new InvalidOperationException($"Benchmark corpus '{corpus}' produced no verification results.");
-        var (_, failed, unverified, _) = run.Counts();
-        if (failed > 0 || unverified > 0)
+        var counts = run.Counts();
+        if (counts != (run.Results.Count, 0, 0, 0))
             throw new InvalidOperationException(
-                $"Benchmark corpus '{corpus}' has {failed} failed / {unverified} unverified results; " +
-                "the benchmark would measure failure paths instead of the runtime.");
+                $"Benchmark corpus '{corpus}' needs only Verified results; found {counts}.");
+        if (requireOnlyVerifyRows && run.Results.Any(result => result.Claim != ModuleVcClaim.None))
+            throw new InvalidOperationException($"Benchmark corpus '{corpus}' produced a non-verify result.");
+        // These fixtures contain no proof or conjecture blocks; module VCs share the state guard but not the population guard.
+        AssertRowPopulation(run.Results.Where(result => result.Claim == ModuleVcClaim.None)
+            .Select(result => (result.EntryName, result.TargetFunction, result.SourceFile)),
+            expectedRows, corpus);
     }
 
     private static void AssertNoErrors(VerifyRun run, string corpus)

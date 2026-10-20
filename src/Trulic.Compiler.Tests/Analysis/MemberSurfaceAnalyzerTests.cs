@@ -6,6 +6,57 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public class MemberSurfaceAnalyzerTests
 {
+    [Theory]
+    [InlineData(1, "text")]
+    [InlineData(1, "text()")]
+    [InlineData(2, "text")]
+    [InlineData(2, "text()")]
+    public void EnumAliasField_PreservesUniversalTextProjection(int depth, string spelling)
+    {
+        var source = $$"""
+            module Test.AliasText
+            enum Channel { First as "wire" }
+            type A: Channel
+            type B: A
+            shape Holder {
+              Item: {{(depth == 1 ? "A" : "B")}}
+              example Sample { Item: Channel.First }
+            }
+            pure Read(): String
+              verify "text" { () == "wire" }
+            { return Holder.Sample.Item.{{spelling}}; }
+            """;
+        Assert.Empty(Analyze(source));
+    }
+
+    [Theory]
+    [InlineData(1, "HostMember")]
+    [InlineData(2, "HostMember")]
+    [InlineData(1, "text.HostMember")]
+    [InlineData(2, "text.HostMember")]
+    public void EnumAliasField_RefusesTheNonUniversalMember(int depth, string suffix)
+    {
+        var source = $$"""
+            module Test.AliasText
+            enum Channel { First as "wire" }
+            type A: Channel
+            type B: A
+            shape Holder {
+              Item: {{(depth == 1 ? "A" : "B")}}
+              example Sample { Item: Channel.First }
+            }
+            pure Read(): String {
+              return Holder.Sample.Item.{{suffix}};
+            }
+            """;
+        var error = Assert.Single(Analyze(source), diagnostic => diagnostic.Code == DiagnosticCodes.UndeclaredMember);
+        Assert.Equal("Member 'HostMember' is not declared for this value", error.Message);
+        var lines = source.Split('\n');
+        var line = Array.FindIndex(lines, text => text.Contains("return", StringComparison.Ordinal));
+        Assert.Equal(line + 1, error.Location.Line);
+        Assert.Equal(lines[line].IndexOf("HostMember", StringComparison.Ordinal) + 1, error.Location.Column);
+    }
+
     [Fact]
     public void MappedBuiltInDeclarationNonHostStaticValue_DoesNotOwnTheEmittedHead()
     {

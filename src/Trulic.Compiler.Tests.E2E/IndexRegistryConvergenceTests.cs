@@ -293,7 +293,8 @@ public class IndexRegistryConvergenceTests
     // 15: #1134 added the bare payload variant map and, for a caller with no
     // module set, the module lookup its symbol table imports from.
     [InlineData("RewriteModuleCore", 15)]
-    [InlineData("InferEmits", 6)]
+    // The empty return and populated result are separate acquisition sites.
+    [InlineData("InferEmits", 7)]
     public void TheIndexAcquisitionCount_MatchesTheRegistry(string method, int registered)
     {
         var pass = Passes.Single(p => string.Equals(p.Method, method, StringComparison.Ordinal));
