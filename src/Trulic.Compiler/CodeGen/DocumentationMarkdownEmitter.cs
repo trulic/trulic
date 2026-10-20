@@ -1063,6 +1063,7 @@ public static class DocumentationMarkdownEmitter
         if (transitions.Entries.Count > 0 || transitions.Forbidden.Count > 0)
             WriteTransitionStateDiagram(sb, transitions, fields, unionsInModule, diagnostics);
 
+        WriteTransitionFulfills(sb, transitions, config, diagnostics);
         WriteTransitionVerifications(sb, transitions, config, diagnostics, targetDeclaration, verificationStatus);
     }
 
@@ -1120,6 +1121,27 @@ public static class DocumentationMarkdownEmitter
         // ensure the closing fence sits on its own line.
         if (mermaid[mermaid.Length - 1] != '\n') sb.Append('\n');
         sb.Append("```\n\n");
+    }
+
+    private static void WriteTransitionFulfills(
+        StringBuilder sb,
+        TransitionsBlock transitions,
+        TrulicProjectConfig config,
+        List<Diagnostic> diagnostics)
+    {
+        var linked = transitions.Entries
+            .SelectMany(e => e.Arrows.Where(a => a.Fulfills.Count > 0).Select(a => (Entry: e, Arrow: a)))
+            .ToList();
+        if (linked.Count == 0) return;
+
+        sb.Append("**Transition requirements:**\n\n");
+        foreach (var (entry, arrow) in linked)
+        {
+            var rendered = arrow.Fulfills.Select(x => RenderFulfillsRef(x, config, diagnostics, arrow.Location));
+            sb.Append("- **").Append(entry.Name).Append(": ").Append(GovernanceViews.FormatArrow(arrow))
+              .Append("** — fulfills ").Append(string.Join(", ", rendered)).Append('\n');
+        }
+        sb.Append('\n');
     }
 
     /// <summary>

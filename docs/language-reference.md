@@ -6043,7 +6043,7 @@ To facilitate "Zero-Repro" debugging in production environments, the runtime sup
 
 ## 6.8 The `fulfills` Keyword (Requirement Traceability)
 
-The `fulfills` keyword links a `verify` block, `pure` function, or `transitions` declaration to one or more external specification references — such as issue tracker IDs, ticket numbers, or URLs. This creates a machine-readable chain from business requirement to executable proof.
+The `fulfills` keyword links a `verify` block, `pure` function, or transition arrow to one or more external specification references — such as issue tracker IDs, ticket numbers, or URLs. This creates a machine-readable chain from business requirement to executable proof.
 
 ### Syntax
 
@@ -6101,7 +6101,7 @@ shape Order {
 - **Multiple references**: `fulfills` accepts any number of string arguments. Each is treated as an opaque reference ID — an issue key, a URL, or any identifier meaningful to the project.
 - **Scope**: When attached to a `verify` block, only that specific proof is linked. When attached to a function or transition, the entire function/transition is linked.
 - **Documentation output**: `compile docs` lists the IDs on each module page and groups every fulfilling site by ID on a `REQUIREMENTS.md` page.
-- **Verification coupling**: If a linked `verify` block fails, tooling can report the failure alongside all associated requirement IDs, making it clear which requirements are unmet.
+- **Verification coupling**: The module page shows the outcome of each `verify` block beside its IDs, so a failing block names the requirements it leaves unmet.
 
 ### Linking IDs to a tracker
 
@@ -6115,7 +6115,7 @@ The `trackers` map in `trulic.json` maps an ID prefix to a URL template with an 
 }
 ```
 
-The generated docs then render `fulfills("JIRA-42")` as a link to `https://jira.example.com/browse/JIRA-42`, on the module page and on `REQUIREMENTS.md`. The same substitution links `JIRA-<n>` tokens in `rationale` blocks and `because` text. A template without `{id}` is a config error (`TRULIC4003`). An ID shaped like `PREFIX-<n>` whose prefix has no entry renders as plain text with a warning (`TRULIC4007`).
+The generated docs then render `fulfills("JIRA-42")` as a link to `https://jira.example.com/browse/JIRA-42`, on the module page and on `REQUIREMENTS.md`. The same substitution links `JIRA-<n>` tokens in `rationale` blocks and `because` text. A template without `{id}` is a config error (`TRULIC4003`). On a module page, an ID shaped like `PREFIX-<n>` whose prefix has no entry stays an unlinked code span, with a warning (`TRULIC4007`).
 
 ### Coming from Gherkin, SpecFlow, or Reqnroll
 
@@ -6124,7 +6124,6 @@ A `.feature` file names a business rule, its scenarios name business outcomes, a
 ### Tooling Guarantees
 
 - The compiler extracts all `fulfills` references and includes them in the JSON documentation artifact.
-- CI tooling can cross-reference `fulfills` IDs against a project plan (e.g., SpecKit) and automatically reopen tasks whose linked verifications fail.
 - If a `pure` function carries `fulfills` but has no `verify` block, the compiler warns that the requirement link is unverified (`TRULIC2025`). Transition arrows are not checked this way.
 
 ## 6.9 The `proof` Block (Universal Claims)

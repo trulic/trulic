@@ -254,7 +254,7 @@ internal static class GovernanceViews
         }
     }
 
-    private static string FormatArrow(TransitionArrow arrow)
+    internal static string FormatArrow(TransitionArrow arrow)
     {
         var sources = string.Join("|", arrow.SourceVariants);
         var target = CommonEmitter.ResolveVariantName(arrow.TargetVariant);

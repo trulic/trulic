@@ -907,6 +907,50 @@ public class DocumentationMarkdownEmitterTests
         Assert.Equal(["REQ-1", "REQ-2", "REQ-2", "REQ-3"], diagnostics.Select(d => d.Message[(d.Message.IndexOf('\'') + 1)..d.Message.IndexOf('\'', d.Message.IndexOf('\'') + 1)]).Order());
     }
 
+    [Fact]
+    public void TransitionArrowFulfills_IsListedOnTheModulePage()
+    {
+        // The arrow owns its IDs, so the module page lists them beside the
+        // arrow and links or warns as it does for every other site.
+        var config = new TrulicProjectConfig(
+            new Dictionary<string, string> { ["JIRA"] = "https://example.com/jira/{id}" },
+            new Dictionary<string, ConfigSeverityOverride>());
+        var module = TrulicParser.Parse("""
+            module Test.ArrowTrackers
+
+            union Status {
+              Draft
+              Active
+              Closed
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                    fulfills("JIRA-42", "REQ-7")
+                }
+                Close() {
+                  Active => Closed
+                }
+              }
+            }
+            """);
+
+        var md = DocumentationMarkdownEmitter.Emit(module, config, out var diagnostics);
+
+        var start = md.IndexOf("**Transition requirements:**\n\n", StringComparison.Ordinal);
+        Assert.True(start >= 0, md);
+        var section = md[start..md.IndexOf("\n\n", start + "**Transition requirements:**\n\n".Length, StringComparison.Ordinal)];
+        Assert.Equal(
+            "**Transition requirements:**\n\n- **Activate: Draft -> Active** — fulfills [JIRA-42](https://example.com/jira/42), `REQ-7`",
+            section);
+        var warning = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.FulfillsUnknownTracker, warning.Code);
+        Assert.Contains("'REQ-7'", warning.Message);
+    }
+
     // =========================================================================
     // EmitTagGovernance — repo-wide Tag Governance page
     // =========================================================================
