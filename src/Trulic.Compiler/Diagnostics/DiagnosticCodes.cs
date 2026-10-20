@@ -1873,9 +1873,17 @@ public static class DiagnosticCodes
     /// A construction <c>Alias { … }</c> through an alias over a shape or an
     /// entity (#1205). The host built the alias wrapper with the base's
     /// fields and failed. The alias call <c>Alias(Base { … })</c> builds the
-    /// base and converts it (a member read through the alias is #1209).
+    /// base and converts it.
     /// </summary>
     public const string ConstructionThroughAlias = "TRULIC2148";
+
+    /// <summary>
+    /// A <c>None</c> in a position nothing types: the value of an unannotated
+    /// <c>let</c>, or the seed of a <c>fold</c> no declared <c>Option</c> type
+    /// reaches (#1213). The <c>Option</c> sibling of
+    /// <see cref="ListLiteralNeedsElementType"/>.
+    /// </summary>
+    public const string NoneNeedsOptionType = "TRULIC2149";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

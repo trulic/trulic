@@ -60,6 +60,13 @@ internal static class WholeNumberConstants
         (Fold(node.Left) is null) != (Fold(node.Right) is null)
         && (SpelledAsLong(node.Left) || SpelledAsLong(node.Right));
 
+    /// <summary>Whether every result of <paramref name="value"/>, through its
+    /// <c>if</c>, <c>match</c> and <c>table</c> branches, is a whole-number
+    /// constant. An unannotated <c>let</c> over such a value is an
+    /// <c>Integer</c>, so the emitter writes it as a <c>long</c> (#1211).</summary>
+    public static bool AllResultsFold(AstNode value) =>
+        ResultFlow.Leaves(value).All(leaf => Fold(leaf) is not null);
+
     private static AstNode Unwrapped(AstNode node) =>
         node is ExprStatement statement ? Unwrapped(statement.Expression) : node;
 }

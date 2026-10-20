@@ -154,6 +154,7 @@ TRULIC2145	GenericTypeArgumentsNotSpelled
 TRULIC2146	GenericTypeArgumentMismatch
 TRULIC2147	DeclaredTypeMismatch
 TRULIC2148	ConstructionThroughAlias
+TRULIC2149	NoneNeedsOptionType
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

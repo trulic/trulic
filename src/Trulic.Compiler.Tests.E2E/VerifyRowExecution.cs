@@ -14,15 +14,25 @@ internal enum VerifyOutcome { None, Pass, Fail, Unverified, Refused }
 /// </summary>
 internal static class EmittedManifest
 {
+    /// <summary>Each module emits its own manifest, so a project of several
+    /// modules carries the rows of every one.</summary>
     public static IReadOnlyList<VerifyEntry> EntriesIn(Assembly assembly)
     {
-        var manifestType = assembly.GetTypes()
-            .Single(t => t.Name == "__TrulicVerificationManifest");
-        var field = manifestType.GetField("VerifyEntries", BindingFlags.Public | BindingFlags.Static);
-        Assert.NotNull(field);
-        var entries = (IReadOnlyList<VerifyEntry>)field!.GetValue(null)!;
-        Assert.NotNull(entries);
-        return entries;
+        var manifestTypes = assembly.GetTypes()
+            .Where(t => t.Name == "__TrulicVerificationManifest")
+            .OrderBy(t => t.FullName, StringComparer.Ordinal)
+            .ToList();
+        Assert.NotEmpty(manifestTypes);
+        var all = new List<VerifyEntry>();
+        foreach (var manifestType in manifestTypes)
+        {
+            var field = manifestType.GetField("VerifyEntries", BindingFlags.Public | BindingFlags.Static);
+            Assert.NotNull(field);
+            var entries = (IReadOnlyList<VerifyEntry>)field!.GetValue(null)!;
+            Assert.NotNull(entries);
+            all.AddRange(entries);
+        }
+        return all;
     }
 }
 

@@ -248,6 +248,8 @@ internal static class ExpressionTypes
                     : ClassifyScalarArithmetic(binary.Operator, leftBase, rightBase).Result;
                 if (operationResult is not null && LongConstantBesideInt32(binary, leftBase, rightBase))
                     operationResult = "Integer";
+                else if (operationResult is not null && WiderWholeNumber(binary, leftBase, rightBase) is { } wider)
+                    operationResult = wider;
                 return operationResult is null
                     ? null
                     : analysis.BuiltInType(operationResult, binary.Location);
@@ -452,6 +454,9 @@ internal static class ExpressionTypes
             return analysis.BindType(result) is { } callResult
                 ? analysis.Relocate(callResult, node.Location)
                 : null;
+
+        if (node is CallExpr foreignCall && analysis.DeclaredCallReturnType(foreignCall.Target) is { } foreignResult)
+            return analysis.Relocate(foreignResult, node.Location);
 
         if (node is QualifiedIdentifierExpr { Parts.Count: > 0 } qualified
             && binders?.Contains(qualified.Parts[0]) == true
@@ -868,7 +873,8 @@ internal static class ExpressionTypes
             CollectionResultKind.FoldSeed
                 when contract.ResultArgumentIndex >= 0
                      && contract.ResultArgumentIndex < arguments.Count =>
-                FoldAccumulator(
+                analysis.FoldSlotOf(node)
+                ?? FoldAccumulator(
                     arguments, contract, resolved.Element, target: null,
                     scope, types, boundTypes, analysis, binders),
             CollectionResultKind.ReduceElement when resolved.Element is { } element =>
@@ -1024,7 +1030,7 @@ internal static class ExpressionTypes
             || IsIntegerLiteralSeed(call.Arguments[contract.SeedArgumentIndex])
             || contract.CallbackArgumentIndex < 0 || contract.CallbackArgumentIndex >= call.Arguments.Count
             || call.Arguments[contract.CallbackArgumentIndex] is not LambdaExpr { Body: LambdaExpr inner } outer
-            || (target ?? ResolveBoundType(
+            || (target ?? analysis.FoldSlotOf(call) ?? ResolveBoundType(
                     call.Arguments[contract.SeedArgumentIndex], scope, types, boundTypes, analysis, binders))
                 is not { } accumulator
             || ResolveBoundType(member.Object, scope, types, boundTypes, analysis, binders) is not { } receiver
@@ -1146,13 +1152,15 @@ internal static class ExpressionTypes
         return contract.CallbackKind switch
         {
             CollectionCallbackKind.Element => [element],
+            // A seed that types as nothing, such as `None`, leaves the
+            // accumulator untyped and the element still typed (#1213).
             CollectionCallbackKind.Fold
                 when contract.SeedArgumentIndex >= 0
-                     && contract.SeedArgumentIndex < call.Arguments.Count
-                     && FoldAccumulator(
-                         call.Arguments, contract, element, target: null,
-                         scope, types, boundTypes, analysis, binders: null) is { } seed =>
-                [seed, element],
+                     && contract.SeedArgumentIndex < call.Arguments.Count =>
+                [analysis.FoldSlotOf(call)
+                 ?? FoldAccumulator(
+                     call.Arguments, contract, element, target: null,
+                     scope, types, boundTypes, analysis, binders: null), element],
             CollectionCallbackKind.Reduce => [element, element],
             _ => Array.Empty<BoundType?>(),
         };
@@ -1353,6 +1361,8 @@ internal static class ExpressionTypes
                 // target-types to.
                 if (LongConstantBesideInt32(b, leftBase, rightBase))
                     return Synthesised("Integer", analysis);
+                if (WiderWholeNumber(b, leftBase, rightBase) is { } wider)
+                    return Synthesised(wider, analysis);
                 if (IsRealBase(leftBase)) return Synthesised(leftBase, analysis);
                 if (IsRealBase(rightBase)) return Synthesised(rightBase, analysis);
                 return Synthesised(leftBase ?? rightBase, analysis);
@@ -1725,6 +1735,21 @@ internal static class ExpressionTypes
     private static bool LongConstantBesideInt32(BinaryExpr node, string? leftBase, string? rightBase) =>
         (leftBase == "Int32" || rightBase == "Int32")
         && WholeNumberConstants.HasALongConstantOperand(node);
+
+    /// <summary>
+    /// The wider of two whole-number operands of <c>+ - *</c>, as the host
+    /// computes it: <c>k + n</c> with <c>k: Int32</c> and <c>n: Integer</c>
+    /// is an <c>Integer</c> whichever side it is on. Null where an operand is
+    /// a constant, which takes the other operand's type, or where either is
+    /// no whole number.
+    /// </summary>
+    private static string? WiderWholeNumber(BinaryExpr node, string? leftBase, string? rightBase) =>
+        leftBase is "Int32" or "Int64" or "Integer"
+        && rightBase is "Int32" or "Int64" or "Integer"
+        && WholeNumberConstants.Fold(node.Left) is null
+        && WholeNumberConstants.Fold(node.Right) is null
+            ? ScalarSlotFit.Accepts(leftBase, rightBase) ? rightBase : leftBase
+            : null;
 
     /// <summary>
     /// The type of <c>+ - *</c> over a <c>Byte</c>, as the host computes it, or

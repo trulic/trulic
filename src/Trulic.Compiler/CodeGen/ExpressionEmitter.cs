@@ -251,7 +251,7 @@ public static partial class ExpressionEmitter
     /// <summary>
     /// Emits an expression-position outcome value with branch recording:
     /// switch-expression arm bodies, table row results, and if-expression
-    /// branches. A typeless body (<see cref="IsUntypedNone"/>) gives
+    /// branches. A typeless body (<see cref="IsUntypedNoneFlow"/>) gives
     /// <c>WithBranch&lt;T&gt;</c> nothing to infer <c>T</c> from — it lowers
     /// through the bool-returning recorder with both conditional sides
     /// target-typed instead, preserving exactly the typing the
@@ -263,10 +263,10 @@ public static partial class ExpressionEmitter
         var emitted = (emitBody ?? Emit)(body);
         if (!_emitBranchTracking) return emitted;
         // Belt and braces: the AST predicate catches composite typeless
-        // shapes (an if-expression whose both sides are None), the emitted-
+        // shapes (a branch each of whose results is None), the emitted-
         // text check catches every lowering that produced the bare `default`
         // literal regardless of which node kind spelled it.
-        return IsUntypedNone(body) || emitted == "default"
+        return IsUntypedNoneFlow(body) || emitted == "default"
             ? $"({EmittedTypeNames.VerificationContext}.RecordBranchTaken({branchId}, {outcomeId}) ? {emitted} : default)"
             : $"{EmittedTypeNames.VerificationContext}.WithBranch({branchId}, {outcomeId}, {emitted})";
     }
@@ -435,6 +435,12 @@ public static partial class ExpressionEmitter
     [System.ThreadStatic]
     private static Analysis.ModuleAnalysis? _typeAnalysis;
 
+    /// <summary>The names of the unannotated <c>let</c>s emitted so far whose
+    /// every value is a known whole-number constant (#1211); see
+    /// <see cref="NarrowedKnownConstant"/>.</summary>
+    [System.ThreadStatic]
+    private static HashSet<string>? _knownConstantLets;
+
     internal static void SetNumericListElementTargets(
         IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>? targets) =>
         _numericListElementTargets = targets;
@@ -445,6 +451,7 @@ public static partial class ExpressionEmitter
     {
         _typeAnalysis = analysis;
         _expressionTypes = types;
+        _knownConstantLets = null;
     }
 
     internal static void AddExpressionTypes(
@@ -721,6 +728,7 @@ public static partial class ExpressionEmitter
         _numericListElementTargets = null;
         _expressionTypes = null;
         _typeAnalysis = null;
+        _knownConstantLets = null;
         _boundTypeNamespaces = null;
         _namesOwnedInCSharp = null;
         _liftableAliases = null;
@@ -1657,6 +1665,12 @@ public static partial class ExpressionEmitter
     public static string EmitCoerced(AstNode value, TypeRef? targetType, bool typeUntypedNone = false)
     {
         if (targetType is not null
+            && _typeAnalysis?.BindType(targetType) is { } narrowSlot
+            && NarrowedKnownConstant(value, narrowSlot) is { } narrowed)
+        {
+            return narrowed;
+        }
+        if (targetType is not null
             && IsListBuilder(value)
             && _typeAnalysis?.BindType(targetType) is { } listSlot
             && EmitListAtSlot(value, listSlot) is { } list)
@@ -1778,6 +1792,8 @@ public static partial class ExpressionEmitter
     private static string EmitCoerced(
         AstNode value, Analysis.BoundType target, bool typeUntypedNone = false)
     {
+        if (NarrowedKnownConstant(value, target) is { } narrowed)
+            return narrowed;
         // A branching value takes a trait slot in each result, as at the
         // written-type overload's trait slot (#698): a `map` callback
         // `x => if (c) { bill } else { card }` at a `List<Totalled>`.
@@ -1900,6 +1916,47 @@ public static partial class ExpressionEmitter
             : null;
     }
 
+    /// <summary>
+    /// A name an unannotated <c>let</c> binds to whole-number constants, or
+    /// arithmetic over such names, at an <c>Int32</c> slot or an alias over
+    /// one: the binding is the <c>long</c> the binder's <c>Integer</c> is
+    /// (#1211), and the slot owner admits it only where every value it can
+    /// take fits (<c>NumericNarrowingAnalyzer.KnownConstantFitsInt32</c>), so
+    /// it narrows with a checked cast and lands through the alias path. Null
+    /// for any other value or slot; a constant itself is spelled at the slot.
+    /// The slot owner judges the program before any emit, so a name that only
+    /// spells like such a <c>let</c> here never reaches an <c>Int32</c> slot
+    /// with an <c>Integer</c> value.
+    /// </summary>
+    private static string? NarrowedKnownConstant(AstNode value, Analysis.BoundType target)
+    {
+        if (Analysis.Binding.WholeNumberConstants.Fold(value) is not null
+            || !OverKnownConstants(value)
+            || _typeAnalysis is not { } analysis
+            || analysis.ResolveBaseType(target) is not { Base.Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "Int32" } } slot
+            || SourceTypeOf(value) is not { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "Integer" } })
+        {
+            return null;
+        }
+        var narrowed = $"checked((int)({Emit(value)}))";
+        for (var i = slot.AliasPath.Count - 2; i >= 0; i--)
+            narrowed = $"({CommonEmitter.ResolveBoundType(slot.AliasPath[i], BoundTypeNamespace)})({narrowed})";
+        return narrowed;
+    }
+
+    /// <summary>Whether <paramref name="node"/> is a name of a known-constant
+    /// <c>let</c>, a whole-number constant, or <c>+ - *</c> or a negation over
+    /// them.</summary>
+    private static bool OverKnownConstants(AstNode node) => node switch
+    {
+        ExprStatement statement => OverKnownConstants(statement.Expression),
+        IdentifierExpr id => _knownConstantLets?.Contains(id.Name) == true,
+        UnaryExpr { Operator: "-" } negation => OverKnownConstants(negation.Operand),
+        BinaryExpr { Operator: "+" or "-" or "*" } binary =>
+            OverKnownConstants(binary.Left) && OverKnownConstants(binary.Right),
+        _ => Analysis.Binding.WholeNumberConstants.Fold(node) is not null,
+    };
+
     private static string EmitCoercedCore(
         AstNode value, TypeRef? targetType, bool typeUntypedNone)
     {
@@ -1999,11 +2056,13 @@ public static partial class ExpressionEmitter
     /// <summary>
     /// An intrinsic call at a list slot, with the slot threaded into its
     /// arguments: a <c>fold</c>'s list seed (#784) and a <c>map</c>'s constant
-    /// callback (#1075) take it. Null for any other call or slot.
+    /// callback (#1075) take it, and a <c>fold</c>'s <c>None</c> seed takes an
+    /// <c>Option</c> slot (#1213). Null for any other call or slot.
     /// </summary>
     private static string? EmitIntrinsicCallAtListSlot(AstNode value, TypeRef? targetType) =>
         value is CallExpr call
-        && targetType is { Name: "List", TypeArgs.Count: 1 }
+        && (targetType is { Name: "List", TypeArgs.Count: 1 }
+            || (targetType is { Name: "Option", TypeArgs.Count: 1 } && IsNoneSeededFold(call)))
         && IntrinsicReceiverOf(call.Target) is not null
         && _typeAnalysis?.BindType(targetType) is { } listSlot
             ? EmitCall(call, new IntrinsicCallSlots(null, listSlot))
@@ -2115,12 +2174,23 @@ public static partial class ExpressionEmitter
 
     /// <summary>
     /// A typeless <c>None</c> value at the C# type <paramref name="csType"/>. A
-    /// bare <c>None</c> is <c>default(T)</c>. An <c>if</c> whose branches are
-    /// both <c>None</c> keeps its condition and its branch recording, and the
-    /// cast gives the conditional its type.
+    /// bare <c>None</c> is <c>default(T)</c>. A value that branches
+    /// (<see cref="IsUntypedNoneFlow"/>) keeps its conditions and its branch
+    /// recording, and the cast gives the branches their type.
     /// </summary>
     private static string TypedNone(AstNode value, string csType) =>
-        value is IfExpr ? $"(({csType})({Emit(value)}))" : $"default({csType})";
+        Analysis.Binding.ResultFlow.Branches(value) ? $"(({csType})({Emit(value)}))" : $"default({csType})";
+
+    /// <summary>
+    /// A typeless <c>None</c> (<see cref="IsUntypedNone"/>), or a value each of
+    /// whose results (<see cref="Analysis.Binding.ResultFlow"/>) is one: the
+    /// shapes the slot owner types by the <c>Option</c> slot they fill.
+    /// </summary>
+    private static bool IsUntypedNoneFlow(AstNode node) =>
+        IsUntypedNone(node)
+        || Analysis.Binding.ResultFlow.Branches(node)
+           && Analysis.Binding.ResultFlow.Leaves(node).ToList() is { Count: > 0 } leaves
+           && leaves.All(IsUntypedNone);
 
     /// <summary>
     /// A list literal, a <c>List.Repeat</c>, or a value one of whose result
@@ -2234,7 +2304,8 @@ public static partial class ExpressionEmitter
         // routed: parenless, it names no complete operation.
         MemberAccessExpr ma when Analysis.IntrinsicMemberCalls.ZeroArgument(ma.MemberName)
             => EmitZeroArgumentIntrinsic(ma),
-        MemberAccessExpr ma => DeclaredMember(EmitReceiver(ma.Object), ma.MemberName),
+        MemberAccessExpr ma => DeclaredMember(
+            UnwrapAliasOfADeclaration(SourceTypeOf(ma.Object), ma.MemberName, EmitReceiver(ma.Object)), ma.MemberName),
         IndexExpr idx => $"{Emit(idx.Collection)}[{Emit(idx.Index)}]",
         WithExpr with => EmitWith(with),
         MatchExpr match => EmitMatch(match),
@@ -2413,9 +2484,23 @@ public static partial class ExpressionEmitter
                 }
                 else
                 {
+                    // A `let` over whole-number constants alone is the binder's
+                    // `Integer`, so it is a `long` whatever the constants'
+                    // spelling, as the proof reads it (#1211).
+                    var constantLet = let.TypeAnnotation is null
+                        && Analysis.Binding.WholeNumberConstants.AllResultsFold(let.Value);
                     var letType = let.TypeAnnotation is not null
                         ? CommonEmitter.ResolveType(let.TypeAnnotation)
-                        : "var";
+                        : constantLet ? "long" : "var";
+                    // A name of a known constant narrows at an `Int32` slot
+                    // (NarrowedKnownConstant): this one, and a `let` over
+                    // arithmetic of such names, which `var` types `long`.
+                    _knownConstantLets ??= new HashSet<string>(StringComparer.Ordinal);
+                    if (let.TypeAnnotation is null
+                        && (constantLet || Analysis.Binding.ResultFlow.Leaves(let.Value).All(OverKnownConstants)))
+                        _knownConstantLets.Add(let.Name);
+                    else
+                        _knownConstantLets.Remove(let.Name);
                     // An annotated let is a typed context: coerce the value like
                     // a return value (#502), and let `rounded … to 0` target the
                     // annotated integer width rather than the function's (#359).
@@ -2846,9 +2931,27 @@ public static partial class ExpressionEmitter
             _ when Analysis.IntrinsicMemberCalls.ZeroArgument(segment)
                 => TryEmitMemberIntrinsic($"{receiver}.{segment}", static () => "", [], default)
                    ?? $"{receiver}.{CommonEmitter.EscapeCSharpIdentifier(segment)}",
-            _ => DeclaredMember(receiver, segment),
+            _ => DeclaredMember(UnwrapAliasOfADeclaration(SourceTypeOf(path, index), segment, receiver), segment),
         };
     }
+
+    /// <summary>A field read through an alias over a shape or an entity reads
+    /// the base the alias wraps (#1209), as the binder types it
+    /// (<see cref="Analysis.ModuleAnalysis.MemberTypeOf"/>). <c>Value</c> is
+    /// the alias's own member, unless the base declares a field of that
+    /// name, which the binder reads instead.</summary>
+    private static string UnwrapAliasOfADeclaration(Analysis.BoundType? receiverType, string member, string receiver) =>
+        receiverType is { } type
+        && _typeAnalysis?.ResolveBaseType(type) is { AliasHops: > 0 } resolved
+        && _typeAnalysis.DeclarationOf(resolved.Base)?.Declaration switch
+        {
+            ShapeDecl shape => shape.Fields,
+            EntityDecl entity => entity.Fields,
+            _ => null,
+        } is { } fields
+        && (member != "Value" || fields.Any(field => field.Name == member))
+            ? UnwrapAlias(receiver, resolved.AliasHops)
+            : receiver;
 
     /// <summary>The receiver of a call whose target is a member of something:
     /// the object of a member access, or the path before the called segment,
@@ -4568,10 +4671,21 @@ public static partial class ExpressionEmitter
         // before anything is written, because every emission of a branchy
         // seed allocates branch ids the output must carry.
         var parts = new string[arguments.Count];
+        // A `None` seed gives the host no accumulator type; the `Option` the
+        // fold fills is that type, and each result of the step lands there as
+        // a value at the slot does (#1213).
+        var noneSeedSlot = arguments.Count == 2 && IsUntypedNoneFlow(arguments[0])
+            && slots.ResultSlot is { } optionSlot
+            && _typeAnalysis?.ResolveBaseType(optionSlot)?.Base is
+                { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "Option" } } option
+                ? option
+                : null;
         for (var i = 0; i < arguments.Count; i++)
         {
             parts[i] = i == arguments.Count - 1 && arguments[i] is LambdaExpr lam
-                ? EmitUncurriedBinaryLambda(lam)
+                ? EmitUncurriedBinaryLambda(lam, noneSeedSlot)
+                : i == 0 && noneSeedSlot is not null
+                    ? TypedNone(arguments[0], CommonEmitter.ResolveBoundType(noneSeedSlot, BoundTypeNamespace))
                 : i == 0 && arguments.Count == 2 && slots.ResultSlot is { } resultSlot
                    && EmitSeedAtListSlot(arguments[0], resultSlot) is { } seed
                     ? seed
@@ -4581,6 +4695,12 @@ public static partial class ExpressionEmitter
             parts[0] = $"({seedWidth})({parts[0]})";
         return string.Join(", ", parts);
     }
+
+    private static bool IsNoneSeededFold(CallExpr call) =>
+        call is { Target: MemberAccessExpr member, Arguments: [var seed, _] }
+        && Analysis.IntrinsicCallSignatures.CollectionOperation(member.MemberName) is
+            { ResultKind: Analysis.CollectionResultKind.FoldSeed }
+        && IsUntypedNoneFlow(seed);
 
     /// <summary>
     /// A list seed is the accumulator, and the accumulator is the value the
@@ -4607,7 +4727,7 @@ public static partial class ExpressionEmitter
                         ? EmitAliasedContainer(call, slot) ?? EmitCall(call, new IntrinsicCallSlots(null, slot))
                         : null;
 
-    private static string EmitUncurriedBinaryLambda(LambdaExpr lambda)
+    private static string EmitUncurriedBinaryLambda(LambdaExpr lambda, Analysis.BoundType? bodySlot = null)
     {
         if (lambda.Body is not LambdaExpr inner)
             return Emit(lambda);
@@ -4621,7 +4741,8 @@ public static partial class ExpressionEmitter
         // as discards and the body's `_` would not resolve.
         if (outerParam == innerParam)
             outerParam = "@__trulic_unused";
-        return $"({outerParam}, {innerParam}) => {Emit(inner.Body)}";
+        var body = bodySlot is null ? Emit(inner.Body) : EmitCoerced(inner.Body, bodySlot);
+        return $"({outerParam}, {innerParam}) => {body}";
     }
 
     /// <summary>

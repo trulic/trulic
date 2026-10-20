@@ -2,10 +2,9 @@
 // `A.Lib.Outer`. The rewriter does not re-root the head onto the subject's
 // union, because the qualifier names another declaration.
 //
-// TRULIC2098 cannot refuse it here: the subject does not type. The callee's
-// return type `Outer` means a different declaration in this module, so the
-// call-return index declines (`ModuleAnalysis.CallReturnTypeRef`), and the
-// emitted C# is the refusal (CS8121).
+// The callee's return type `Outer` means a different declaration in this
+// module; the call is typed at the declaration it names in `A.Lib` (#1208),
+// so TRULIC2098 refuses the head. The emitted C# refused it before (CS8121).
 module Z.App
 
 import A.Lib { MakeBox }

@@ -360,8 +360,14 @@ internal static class MemberSurfaceAnalyzer
         IReadOnlyCollection<string> builtInNamesOwnedInCSharp)
     {
         var resolved = receiver is null ? null : analysis.ResolveBaseType(receiver);
+        // The emitter reads a field through an alias over a shape or an
+        // entity on the base it wraps (#1209), so the base is judged.
         if (resolved is { AliasHops: > 0 })
-            return true;
+        {
+            if (analysis.DeclarationOf(resolved.Base)?.Declaration is not (ShapeDecl or EntityDecl))
+                return true;
+            receiver = resolved.Base;
+        }
 
         if (receiver?.Identity is not BoundTypeIdentity.Declared declared
             || !SymbolTable.IsBuiltInTypeName(declared.Name, includeErrorTypes: true)

@@ -953,7 +953,11 @@ part the value does not carry and the machine must not supply it.
 **A whole-number constant is judged by its value (`TRULIC2142`).** A constant
 takes the type of the slot it fills, so its value must fit that width: `256` at
 a `Byte`, `2147483647 + 1` at an `Int32`, and `Some(300)` at an `Option<Byte>`
-are refused, and the refusal names the width that holds the value. A plain
+are refused, and the refusal names the width that holds the value. A slot of
+an alias over a width is judged at that width, also where another module
+declares the alias: with `type Count: Byte` and `Take(c: Count)` in an imported
+module, `L.Take(300)` is refused, whether or not the caller declares a `Count`
+of its own. A plain
 integer literal at an `Int32`, `Int64` or `Integer` slot, `2147483648` at an
 `Int32`, is `TRULIC2054` instead, which names the slot's range; the literal
 draws one refusal, not both. Constant
@@ -964,13 +968,18 @@ folded it at 32 bits before, and `(9223372036854775807 + 1) - 1` gives
 9223372036854775807 where the host overflowed on the way; a `proof` reads the
 folded value too, so that intermediate is no overflow site (§3.11). The value of a `let` that states no type is an `Integer`,
 so constant arithmetic past 32 bits binds as one, and a constant past that
-width needs the annotation that holds it, `Decimal`. An alias over a width is
+width needs the annotation that holds it, `Decimal`. Beside a `Byte`, `Int32`,
+`Int64` or `Integer` operand of an arithmetic operator or a comparison, constant
+arithmetic past `Int64`, `n + (9223372036854775807 + 1)`, is `TRULIC2142` too,
+because the host computes it at 64 bits; make the other operand a `Decimal`.
+An alias over a width is
 judged at that width: `2147483647 + 1` at a `Count` declared `Int32` is refused,
 and the refusal names both; so is `Some(300)` at an alias over an `Option<Byte>`.
 A `Decimal` slot holds every whole number up to its own range. A list the
 binder types fills only a `List` slot of the same element: a `List<Integer>` at a
 `List<Int32>` slot, or the reverse, is `TRULIC2115`, because a list converts
-none of its elements; a list literal, a `List.Repeat`, a constant `map`
+none of its elements, also through the `Option` and `List` layers inside it
+(a `List<Option<Int32>>` at a `List<Option<Integer>>`); a list literal, a `List.Repeat`, a constant `map`
 callback and a `fold` seed take the slot's element instead. A scalar fills no
 `List` slot and a list literal fills no scalar slot, so `xs.map(x => true)` at a
 `List<List<Integer>>` and `xs.map(x => [1])` at a `List<Integer>` are
@@ -1022,9 +1031,18 @@ A bare CONSTANT is not this rule's question, because it target-types: `42` at a
 `Decimal` slot is a number, `-42` at an `Int32` slot is that `Int32`, and
 `"2026-01-20"` at a `Date` slot is that day. Only a bare string literal spells
 such a scalar: `"PT" + "1H"` is a `String`, so at a `Duration` slot it is
-`TRULIC2115`. What a constant's TEXT may say is the rule below. An unannotated `let` over a whole-number constant is the same
-answer one binding on: `let n = 1` takes the width the slot states, exactly as
-the constant would have.
+`TRULIC2115`. What a constant's TEXT may say is the rule below. An unannotated `let` over a whole-number constant is an
+`Integer`, as the proof reads it, so `let m = 2147483647; return m + 1;` is
+2147483648 (#1211). Its value is known, so a name of it, or `+ - *` over such
+names, fills an `Int32` slot where every value it can take fits, as the constant
+would have: `let n = 1; return n;` at an `Int32` runs, and so does
+`let v = if (p) { 1 } else { 2 }; return v;`. Arithmetic beside a value the
+program does not know is an `Integer`, so `let n = 1; return k + n;` with
+`k: Int32` at an `Int32` is `TRULIC2115`; write `let n: Int32 = 1` there.
+Each step must fit the `Integer` the program computes in, so with
+`let n = 9223372036854775807`, `(n + 1) - n` is an `Integer` and is
+`TRULIC2115` at an `Int32`: its first step overflows before the second brings
+it back.
 
 The rule answers only where both sides ARE a built-in scalar, and an ALIAS is
 not one. An alias-typed slot or an alias-typed value is **not judged by this
@@ -1872,7 +1890,8 @@ A record construction does not build through an alias: over
 `type Billed: Bill`, `Billed { ... }` is `TRULIC2148`, and
 `Billed(Bill { ... })` builds the base and converts it; over a chain the
 remedy names the shape or entity at its end. A member read through such an
-alias is refused today (#1209).
+alias reads the field of the base, through every alias of a chain: over
+`b: Billed`, `b.Total` is the `Total` of the `Bill` it wraps (#1209).
 
 The first failed check throws `Trulic.Runtime.AliasValidationException`, an
 `ArgumentException` subtype. Its `Error` holds the `ValidationError` path, code,
@@ -2162,7 +2181,7 @@ Shapes define invariants via `check` statements that establish domain constraint
 - **Host Mapping (Proposed)**: Map to host-language record/struct types.
 - **Validation**: Tooling is expected to provide deep recursive validation and optional accumulated validation helpers for host UX.
 - **Valid by Construction**: Shapes represent canonical domain states. When multiple lifecycle states are needed, model them explicitly (distinct shapes or a state union field with `transitions`).
-- **Nominal**: A value of a declared type fills only a slot of that declaration. A shape, entity, union, enum, error or trait value at a slot of a different shape, entity, union, enum or error is `TRULIC2147`, even when the fields match: an argument, a verify-row input, a return, a field, a `fold` step against its seed (each result of an `if`, `match` or `table` step, read in its own scope; a literal seed is taken at the slot the fold fills), and inside an `Option` or a `List` on both sides at any depth (`Some(a)` at an `Option<B>`, a `List<A>` at a `List<B>`, a `List<Option<A>>` at a `List<Option<B>>`, and each result of an `if`, `match` or `table` inside a `Some` or a list literal in one, or in a `map` callback). A fold nested in a fold's step accumulates at the slot the outer fold fills. An `==` between two such values is the same refusal, and an operand that branches is each of its results, also when both operands branch. An alias over the slot's type fills it in both directions, and a variant fills its own union; a variant of another union written by its qualified name at a union, enum or error slot is `TRULIC2099`, and any other qualified value, such as an enum member at a shape slot or an imported call named like a variant, takes this rule. An alias that names itself through a list, directly or through another alias, fills its own slot. A slot declared in another module whose type names a different declaration in the calling module, such as an imported function's `Item` parameter where the caller declares its own `Item`, is not judged yet (#1208, `probes/1208-a-same-named-shape-of-another-module`).
+- **Nominal**: A value of a declared type fills only a slot of that declaration. A shape, entity, union, enum, error or trait value at a slot of a different shape, entity, union, enum or error is `TRULIC2147`, even when the fields match: an argument, a verify-row input, a return, a field, a `fold` step against its seed (each result of an `if`, `match` or `table` step, read in its own scope; a literal seed is taken at the slot the fold fills), and inside an `Option` or a `List` on both sides at any depth (`Some(a)` at an `Option<B>`, a `List<A>` at a `List<B>`, a `List<Option<A>>` at a `List<Option<B>>`, and each result of an `if`, `match` or `table` inside a `Some` or a list literal in one, or in a `map` callback). A fold nested in a fold's step accumulates at the slot the outer fold fills. An `==` between two such values is the same refusal, and an operand that branches is each of its results, also when both operands branch. An alias over the slot's type fills it in both directions, and a variant fills its own union; a variant of another union written by its qualified name at a union, enum or error slot is `TRULIC2099`, and any other qualified value, such as an enum member at a shape slot or an imported call named like a variant, takes this rule. An alias that names itself through a list, directly or through another alias, fills its own slot. A slot declared in another module is judged against the declaration it names there: an imported function's `Item` parameter, where the caller declares its own `Item`, takes only the imported `Item`, and the message names both by module (`Lib.Items.Item` and `App.Cross.Item`). The same holds for the value an imported function returns.
 - **Branches no slot types**: Where a slot types an `if`, `match` or `table`, each result is judged at that slot, so two shapes that declare one trait join at a slot of the trait. Where nothing does (the value of a `let` that states no type, an operand of `==` or `!=` beside one that types as nothing, the receiver of an intrinsic member such as `.length()`, and a branch inside a `Some`, a list literal, a `List.Repeat` item or a `map` callback there), the results must share a type (#1216). Two results of different declarations are `TRULIC2147` at the first result that disagrees, naming both types; two instantiations of one generic shape or entity are `TRULIC2146`; and two shapes of one trait are `TRULIC2147` too, until a slot of the trait is stated (`let v: Totalled = if (p) { bill } else { card };`) or a result is a value of the trait: the results are judged as one set, so `bill`, `card` and a `t: Totalled` join at `Totalled` in any order and at any depth of nested `if`. A list or an option of a shape beside one of its trait (`[bill]` beside `[t]`) has no common type, since no container converts to one of another element. An alias over a shape, entity, union, enum or error and the declaration it names (or two such aliases) agree at any depth of `Option` and `List` and join at that declaration, so `let v = if (p) { ba } else { b }` is a `B` and `v.Total` reads; a stored `List<BA>` or `Option<BA>` lands at `List<B>` or `Option<B>` element by element, there and at any slot of the base's container. Built-in results that the host joins to no one type are `TRULIC2115` at the first result that disagrees: two scalar kinds (`if (p) { 1 } else { "s" }`), or a `List` or `Option` of two such kinds (`ints` beside `texts`, `Some(1)` beside `Some("s")`), at any of those positions. Two numeric widths (`Byte` among them) agree as whole values, and so does a `DateTime` beside an `Instant`, through the host conversion that invents a zone (#835). Otherwise the results join at one type that every result lands at, layer by layer, and the compiler lands each one there: a list literal, `Some`, `List.Repeat` or added item lands each part at the element, so `[i32]` beside `ints` is a `List<Integer>`; a stored `Option` of a number widens its payload; a stored list converts element by element only through aliases, so two stored lists of different numbers (a `List<Int32>` beside a `List<Integer>`), and a builder of one (`Some(small)` beside `Some(wide)`), have no common type, while a `List<Integer>` and a `List<Int64>` are one host type and agree. A constant takes part by its own type, so `Some(1.5)` beside `Some(i32)` is an `Option<Decimal>` that keeps `1.5`, a whole number past `Int32` widens the join, and `1.5` beside a stored `List<Option<Int32>>` is refused rather than cut. An alias and its base join at the base at any depth: over a built-in (a `Count` beside an `Integer`, which also widens to a `Decimal`; a `List<Money>` beside a `List<Decimal>`), over an instantiation (`type IB: Box<Integer>` beside a `Box<Integer>`), and over a list or an option itself (`type Bs: List<BA>` beside a `List<B>`). The variants of one union, `None` beside `Some(x)`, an empty list beside a list that types (also as a `let` value), and a shape beside a trait it declares agree as before. An item added to a list that types is that list's element, so each result of a branching item that does not fit it is `TRULIC2132`; a constant result fits only an element it spells, as an integer literal does an `Int32`. A receiver that a slot types, such as `[if (p) { bill } else { card }].add(t)` returned as a `List<Totalled>`, takes that slot.
 
 ```trulic ignore
@@ -3215,7 +3234,12 @@ not by method-style factories:
   position no slot types — the value of a `let` that states no type, or the
   seed of a `fold` whose result nothing declares — is `TRULIC2121` in code
   the host compiles; write the typed empty list `List<T> { }` there, as
-  `List<Integer> { }`. A `proof` or `conjecture` row never reaches the host,
+  `List<Integer> { }`. A `None` seed takes the `Option` the fold fills the
+  same way, so `xs.fold(None, acc => x => Some(x))` at an `Option<Bill>`
+  return runs; a `None` no slot types, in the same two positions, is
+  `TRULIC2149`. A seed at a `List` of a trait accumulates at that list, so
+  `xs.fold([bill], acc => x => acc.add(card))` at a `List<Totalled>` runs
+  when both shapes declare `Totalled`. A `proof` or `conjecture` row never reaches the host,
   so the same `[]` in one is not refused.
 - `Result<T, E>` — bodied functions never construct `Result` directly; a `rejects`
   clause and a plain success return produce it (an explicit `Result<...>` return is
@@ -3236,8 +3260,9 @@ not by method-style factories:
   `Product`, whether `p` is a parameter, a `let` or an example (#1206).
   A construction names the shape or entity it builds, never an alias over
   one: with `type ProductPage: Page<Product>`, `ProductPage { ... }` is
-  `TRULIC2148`; write the alias call `ProductPage(Page<Product> { ... })`
-  (a member read through the alias is #1209).
+  `TRULIC2148`; write the alias call `ProductPage(Page<Product> { ... })`.
+  A member read through the alias has the substituted type, so `p.Item` over
+  `p: ProductPage` is a `Product` (#1209).
   An example of a generic declaration spells its type the same way (§8).
 
 ## 3.10 Optionality (The "Air Lock")
@@ -3416,7 +3441,9 @@ shape, entity, union, error, or alias cannot use a built-in type name;
 `TRULIC2003` refuses the declaration. The retained invalid declaration also
 cannot reopen a static or value-member path; the first such hop is
 `TRULIC2123`. An alias wrapper exposes its language-defined
-`.Value`, but it does not expose fields from the wrapped declaration directly.
+`.Value`. An alias over a shape or an entity also exposes the fields of the
+declaration it wraps (#1209), and a field of that declaration named `Value`
+is the one `.Value` reads.
 A carried intrinsic unwraps each alias hop before it applies the operation.
 `IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase` checks alias
 depth and receiver roots. An alias is judged by the type it refines, and the

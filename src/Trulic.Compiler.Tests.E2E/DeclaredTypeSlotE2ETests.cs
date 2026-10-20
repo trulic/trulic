@@ -226,12 +226,10 @@ public class DeclaredTypeSlotE2ETests
         """;
 
     /// <summary>Two modules declare a shape of one name; each value fills
-    /// the slot of its own declaration. The rows run from one module's
-    /// manifest, so the library's own rows are left out.</summary>
+    /// the slot of its own declaration, and the rows of both modules run.</summary>
     [Fact]
     public void ASameNamedShapeOfEachModuleAtItsOwnSlot_Runs() =>
-        AssertRowsPass(System.Text.RegularExpressions.Regex.Replace(
-            Lib, "^\\s*verify \".*\\n", "", System.Text.RegularExpressions.RegexOptions.Multiline), """
+        AssertRowsPass(Lib, """
             module App.Cross
 
             import Lib.Items as L { LibTotal, MakeItem }
@@ -1492,4 +1490,236 @@ public class DeclaredTypeSlotE2ETests
         AssertRowsPass("module App\ntype A: List<A>\npure F(p: Boolean, a: A, b: A): Integer\n"
             + "  verify \"v\" { (true, A([]), A([A([])])) == 0 }\n  verify \"w\" { (false, A([]), A([A([])])) == 1 }\n"
             + "{\n  let v = if (p) { a } else { b };\n  return v.length();\n}\n");
+
+    // --------------------------------------------------------------- #1208
+
+    private static string CrossCaller(string body) => $$"""
+        module App.Cross
+        import Lib.Items as L { LibTotal, MakeItem }
+        shape Item {
+          Total: Integer
+          example Ex { Total: 9 }
+        }
+        pure Own(i: Item): Integer
+          verify "own" { (Item.Ex) == 9 }
+        {
+          return i.Total;
+        }
+        pure Both(): Integer
+          verify "both" { () == 13 }
+        {
+          return {{body}};
+        }
+        """;
+
+    /// <summary>A slot of another module is judged against the declaration
+    /// it names there, so a caller's own same-named shape fills no imported
+    /// parameter, and an imported return fills none of the caller's; both
+    /// names are qualified by module. The host refused both (CS1503).</summary>
+    [Theory]
+    [InlineData("Own(Item.Ex) + L.LibTotal(Item.Ex)", 36, "App.Cross.Item", "Lib.Items.Item", "parameter 'i' of function 'L.LibTotal'")]
+    [InlineData("Own(L.MakeItem()) + L.LibTotal(L.MakeItem())", 14, "Lib.Items.Item", "App.Cross.Item", "parameter 'i' of function 'Own'")]
+    public void ASameNamedShapeOfAnotherModule_IsRefused(
+        string body, int column, string value, string slot, string source) =>
+        AssertRefused([Lib, CrossCaller(body)],
+            DiagnosticCodes.DeclaredTypeMismatch,
+            $"A value of type `{value}` cannot fill the `{slot}` slot required here by {source}: `{value}` and `{slot}` "
+            + $"are different declarations, and a declared type converts to no other. Pass a value of type `{slot}`, "
+            + $"or declare the slot as `{value}`.",
+            (15, column));
+
+    // --------------------------------------------------------------- #1209
+
+    /// <summary>A member read through an alias over a shape or an entity
+    /// reads the base's field, at any depth of aliases, through a nested
+    /// field, in a callback and through a generic instantiation.</summary>
+    [Fact]
+    public void AMemberReadThroughAnAlias_ReadsTheBasesField() =>
+        AssertRowsPass("""
+            module P.AliasRead
+            shape Box<T> {
+              Payload: T
+            }
+            shape Inner {
+              X: Integer
+            }
+            shape Bill {
+              Total: Integer
+              In: Inner
+            }
+            entity Acct {
+              Id: Integer
+            }
+            type IntBox: Box<Integer>
+            type B2: Bill
+            type B3: B2
+            type A2: Acct
+            pure Get(b: IntBox): Integer
+              verify "a" { (IntBox(Box<Integer> { Payload: 1 })) == 1 }
+            {
+              return b.Payload;
+            }
+            pure Deep(b: B3): Integer
+              verify "a" { (B3(B2(Bill { Total: 1, In: Inner { X: 7 } }))) == 8 }
+            {
+              return b.Total + b.In.X;
+            }
+            pure Ent(a: A2): Integer
+              verify "a" { (A2(Acct { Id: 3 })) == 3 }
+            {
+              return a.Id;
+            }
+            pure Lam(bs: List<B2>): Integer
+              verify "a" { ([B2(Bill { Total: 1, In: Inner { X: 7 } })]) == 1 }
+            {
+              return bs.sum(b => b.Total);
+            }
+            pure Bound(b: IntBox): Integer
+              verify "a" { (IntBox(Box<Integer> { Payload: 2 })) == 2 }
+            {
+              let c = b;
+              return c.Payload + 0;
+            }
+            """);
+
+    // --------------------------------------------------------------- #1217
+
+    /// <summary>A <c>fold</c> a trait list targets accumulates at that list,
+    /// so its step adds another shape of the trait; and a list literal a
+    /// verify row expects takes the return's element.</summary>
+    [Fact]
+    public void AFoldATraitListTargets_AccumulatesAtTheTrait() =>
+        AssertRowsPass("""
+            module P.FoldTrait
+            trait Totalled {
+              Total: Integer
+            }
+            shape Bill : Totalled {
+              Total: Integer
+              example B { Total: 1 }
+            }
+            shape Card : Totalled {
+              Total: Integer
+              example C { Total: 2 }
+            }
+            pure Returned(xs: List<Integer>, bill: Bill, card: Card): List<Totalled>
+              verify "v" { ([1], Bill.B, Card.C) == [Bill.B, Card.C] }
+            {
+              return xs.fold([bill], acc => x => acc.add(card));
+            }
+            pure Annotated(xs: List<Integer>, bill: Bill, card: Card): Integer
+              verify "v" { ([1], Bill.B, Card.C) == 2 }
+            {
+              let r: List<Totalled> = xs.fold([bill], acc => x => acc.add(card));
+              return r.length();
+            }
+            """);
+
+    /// <summary>An imported function's <c>List</c> or <c>Option</c> of its
+    /// <c>Item</c> fills no slot of the caller's own <c>Item</c> inside the same
+    /// layers, and each layer is named by module.</summary>
+    [Theory]
+    [InlineData("pure OwnCount(xs: List<Item>): Integer\n  verify \"oc\" { ([Item.Ex]) == 1 }\n{\n  return xs.length();\n}",
+        "OwnCount(L.MakeItems())", "List<Lib.Containers.Item>", "List<App.Cross.Item>", "parameter 'xs' of function 'OwnCount'")]
+    [InlineData("pure OwnMaybe(o: Option<Item>): Integer\n  verify \"om\" { (None) == 0 }\n{\n  return match o { Some(i) => i.Total, None => 0 };\n}",
+        "OwnMaybe(L.MaybeItem())", "Option<Lib.Containers.Item>", "Option<App.Cross.Item>", "parameter 'o' of function 'OwnMaybe'")]
+    public void AContainerOfASameNamedShapeOfAnotherModule_IsRefused(
+        string own, string call, string value, string slot, string source) =>
+        AssertRefused([LibContainers, $$"""
+            module App.Cross
+            import Lib.Containers as L { MakeItems, MaybeItem }
+            shape Item {
+              Total: Integer
+              example Ex { Total: 9 }
+            }
+            {{own}}
+            pure Both(): Integer
+              verify "both" { () == 1 }
+            {
+              return {{call}};
+            }
+            """],
+            DiagnosticCodes.DeclaredTypeMismatch,
+            $"A value of type `{value}` cannot fill the `{slot}` slot required here by {source}: `Lib.Containers.Item` "
+            + "and `App.Cross.Item` are different declarations, and a declared type converts to no other. "
+            + $"Pass a value of type `{slot}`, or declare the slot as `{value}`.",
+            (15, 19));
+
+    /// <summary>A constant at a parameter of an alias declared in another
+    /// module is judged at the width that alias is, where the caller sees
+    /// no name for it and where the caller declares another alias of that
+    /// name; an in-range constant runs.</summary>
+    [Theory]
+    [InlineData("", "300", true)]
+    [InlineData("type Count: Integer", "300", true)]
+    [InlineData("", "3", false)]
+    [InlineData("type Count: Integer", "3", false)]
+    public void AConstantAtAnAliasOfAnotherModule_IsJudgedAtItsWidth(string own, string argument, bool refused)
+    {
+        var app = $$"""
+            module App.Use
+            import Lib.Counts as L { Take }
+            {{own}}
+            pure Use(): Integer
+              verify "u" { () == 1 }
+            {
+              return L.Take({{argument}});
+            }
+            """;
+        if (!refused)
+        {
+            AssertRowsPass(LibCounts, app);
+            return;
+        }
+        AssertRefused([LibCounts, app],
+            DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
+            "`300` cannot fill the `Count` slot required here by parameter 'c' of function 'L.Take': "
+            + "`Count` is a `Byte`, which holds 0 to 255. Write a value in that range, or widen the slot to an `Int32`, which holds it.",
+            (7, 17));
+    }
+
+    private const string LibCounts = """
+        module Lib.Counts
+        type Count: Byte
+        pure Take(c: Count): Integer
+          verify "t" { (Count(1)) == 1 }
+        {
+          return 1;
+        }
+        """;
+
+    private const string LibContainers = """
+        module Lib.Containers
+        shape Item {
+          Total: Integer
+          example Ex { Total: 4 }
+        }
+        pure MakeItems(): List<Item>
+          verify "make" { () == [Item.Ex] }
+        {
+          return [Item.Ex];
+        }
+        pure MaybeItem(): Option<Item>
+          verify "maybe" { () == Some(Item.Ex) }
+        {
+          return Some(Item.Ex);
+        }
+        """;
+
+    /// <summary>A field named <c>Value</c> read through an alias over a shape
+    /// is the shape's field (#1209).</summary>
+    [Fact]
+    public void AValueFieldReadThroughAnAlias_IsTheShapesField() =>
+        AssertRowsPass("""
+            module P.ValueField
+            shape S {
+              Value: Integer
+            }
+            type A: S
+            pure F(a: A): Integer
+              verify "v" { (A(S { Value: 3 })) == 3 }
+            {
+              return a.Value;
+            }
+            """);
 }

@@ -281,21 +281,20 @@ public partial class ValueSlotTypingE2ETests
             """);
 
     /// <summary>The analyzer reads an untargeted minimum at the same width:
-    /// a <c>let</c> that states no type binds <c>Integer</c>, so returning
-    /// it at an <c>Int32</c> is the ordinary slot mismatch, as one past the
-    /// <c>int</c> range is. Both sides draw the boundary at what the emitter
-    /// spells bare.</summary>
+    /// a <c>let</c> that states no type binds <c>Integer</c>, and its known
+    /// value fits an <c>Int32</c>, so returning it there narrows (#1211), as
+    /// the literal at the slot does.</summary>
     [Fact]
     public void AnUntargetedMinimum_IsTheIntegerWidthToTheAnalyzerToo() =>
-        AssertRefused("""
+        AssertRowsPass("""
             module Test.Minimum
             pure Narrow(): Int32
-              verify "v" { () == 0 }
+              verify "v" { () == -2147483648 }
             {
               let n = -2147483648;
               return n;
             }
-            """, DiagnosticCodes.ScalarSlotTypeMismatch);
+            """);
 
     /// <summary>An integer literal past <c>ulong</c> at a <c>Decimal</c> is a
     /// representable value and compiles as a decimal constant.</summary>
@@ -1882,7 +1881,8 @@ public partial class ValueSlotTypingE2ETests
     /// so no intermediate is the host's: the value takes the width a single
     /// literal of it takes, and the slot owner reads that width. The
     /// <c>int</c> minimum is a <c>long</c>, as the literal <c>-2147483648</c>
-    /// is, so arithmetic over it keeps the binder's 64 bits.</summary>
+    /// is, so arithmetic over it keeps the binder's 64 bits, and a <c>let</c>
+    /// over any of them is an <c>Integer</c> (#1211).</summary>
     [Fact]
     public void ANegatedConstantArithmetic_FoldsWhole()
     {
@@ -1918,7 +1918,8 @@ public partial class ValueSlotTypingE2ETests
               return k * -(2147483647 + 1);
             }
             """);
-        foreach (var value in new[] { "-(0 - 2147483648)", "-(2147483647 + 1)" })
+        // A name of a value past `int` is the `Integer` it binds (#1211).
+        foreach (var value in new[] { "-(0 - 2147483648)", "-(0 - 2147483647 - 2)" })
         {
             AssertRefused($$"""
                 module Test.NegatedFold
@@ -2295,4 +2296,437 @@ public partial class ValueSlotTypingE2ETests
             }
             """);
     }
+
+    // --------------------------------------------------------------- #1212
+
+    /// <summary>A constant past <c>Int64</c> beside a whole-number operand
+    /// has no host spelling, so it is refused at each arithmetic operator and
+    /// at a comparison of constant arithmetic; a plain literal in a comparison
+    /// stays <c>IntegerRangeAnalyzer</c>'s (<c>TRULIC2054</c>).</summary>
+    [Theory]
+    [InlineData("n: Integer", "Integer", "1", "n + (9223372036854775807 + 1)", "`9223372036854775807 + 1` (its value is 9223372036854775808)", "+", "an `Integer` operand")]
+    [InlineData("n: Integer", "Integer", "1", "n - 9223372036854775808", "`9223372036854775808`", "-", "an `Integer` operand")]
+    [InlineData("n: Int32", "Integer", "1", "n * (9223372036854775807 * 2)", "`9223372036854775807 * 2` (its value is 18446744073709551614)", "*", "an `Int32` operand, which the host widens to an `Integer`")]
+    [InlineData("n: Byte", "Integer", "1", "n + (9223372036854775807 + 1)", "`9223372036854775807 + 1` (its value is 9223372036854775808)", "+", "a `Byte` operand, which the host widens to an `Integer`")]
+    [InlineData("n: Integer", "Boolean", "true", "n < (9223372036854775807 + 1)", "`9223372036854775807 + 1` (its value is 9223372036854775808)", "<", "an `Integer` operand")]
+    [InlineData("n: Integer", "Boolean", "true", "(9223372036854775807 + 1) == n", "`9223372036854775807 + 1` (its value is 9223372036854775808)", "==", "an `Integer` operand")]
+    public void AConstantPastInt64BesideAWholeNumber_IsRefused(
+        string parameter, string result, string expected, string body, string spelled, string op, string beside)
+    {
+        var source = $$"""
+            module P.Over
+            pure Over({{parameter}}): {{result}}
+              verify "v" { (1) == {{expected}} }
+            {
+              return {{body}};
+            }
+            """;
+        var constant = spelled.Substring(1, spelled.IndexOf('`', 1) - 1);
+        var column = body.IndexOf(constant, StringComparison.Ordinal);
+        AssertRefused(source,
+            DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
+            $"{spelled} cannot fill the `Integer` slot required by `{op}` beside {beside}: an `Integer` holds "
+            + "-9223372036854775808 to 9223372036854775807. Write a value in that range, or make the other operand a "
+            + "`Decimal`, which holds it.",
+            (5, "  return ".Length + column + 1));
+    }
+
+    /// <summary>The constants a host operation holds still run: past
+    /// <c>int</c> beside an <c>Int32</c>, and past <c>long</c> beside a
+    /// <c>Decimal</c>.</summary>
+    [Fact]
+    public void AConstantTheHostHoldsBesideAnOperand_Runs() =>
+        AssertRowsPass("""
+            module P.Held
+            pure Wide(n: Int32): Integer
+              verify "v" { (1) == 2147483649 }
+            {
+              return n + (2147483647 + 1);
+            }
+            pure Real(d: Decimal): Decimal
+              verify "v" { (1.0) == 9223372036854775809.0 }
+            {
+              return d + (9223372036854775807 + 1);
+            }
+            """);
+
+    // --------------------------------------------------------------- #1213
+
+    /// <summary>A <c>None</c> seed takes the <c>Option</c> the fold fills, at
+    /// a return, an alias over one, an annotated <c>let</c>, an argument and
+    /// in each result of an <c>if</c>, a <c>match</c> or both nested, and the
+    /// step reads the element. A branch whose results are all <c>None</c> is
+    /// typed by its slot inside another branch too.</summary>
+    [Fact]
+    public void ANoneSeedTakesTheOptionTheFoldFills() =>
+        AssertRowsPass("""
+            module P.NoneSeed
+            shape Bill {
+              Total: Integer
+              example B { Total: 1 }
+            }
+            type MaybeBill: Option<Bill>
+            pure G(o: Option<Bill>): Integer
+              verify "v" { (None) == 0 }
+            {
+              return match o { Some(b) => b.Total, None => 0 };
+            }
+            pure Last(xs: List<Bill>): Option<Bill>
+              verify "v" { ([Bill.B]) == Some(Bill.B) }
+              verify "empty" { ([]) == None }
+            {
+              return xs.fold(None, acc => x => Some(x));
+            }
+            pure Aliased(xs: List<Bill>): MaybeBill
+              verify "v" { ([Bill.B]) == MaybeBill(Some(Bill.B)) }
+            {
+              return xs.fold(None, acc => x => Some(x));
+            }
+            pure Annotated(xs: List<Bill>): Integer
+              verify "v" { ([Bill.B]) == 1 }
+            {
+              let o: Option<Bill> = xs.fold(None, acc => x => Some(x));
+              return G(o);
+            }
+            pure Argument(xs: List<Bill>): Integer
+              verify "v" { ([Bill.B]) == 1 }
+            {
+              return G(xs.fold(None, acc => x => Some(x)));
+            }
+            pure Branching(xs: List<Bill>, p: Boolean): Option<Bill>
+              verify "v" { ([Bill.B], true) == Some(Bill.B) }
+            {
+              return xs.fold(if (p) { None } else { None }, acc => x => Some(x));
+            }
+            pure Matched(xs: List<Bill>, k: Integer): Option<Bill>
+              verify "v" { ([Bill.B], 1) == Some(Bill.B) }
+              verify "other" { ([], 2) == None }
+            {
+              return xs.fold(match k { 1 => None, _ => None }, acc => x => Some(x));
+            }
+            pure Nested(xs: List<Bill>, k: Integer): Option<Bill>
+              verify "v" { ([Bill.B], 1) == Some(Bill.B) }
+              verify "else" { ([], 0) == None }
+            {
+              let o: Option<Bill> = xs.fold(if (k > 0) { match k { 1 => None, _ => None } } else { None }, acc => x => Some(x));
+              return o;
+            }
+            pure NestedLet(k: Integer): Option<Bill>
+              verify "v" { (1) == None }
+              verify "else" { (0) == None }
+            {
+              let o: Option<Bill> = if (k > 0) { match k { 1 => None, _ => None } } else { None };
+              return o;
+            }
+            pure Totals(xs: List<Bill>): Option<Integer>
+              verify "v" { ([Bill.B]) == Some(1) }
+            {
+              return xs.fold(None, acc => x => Some(x.Total));
+            }
+            """);
+
+    /// <summary>A <c>None</c> nothing types is refused: the host found no
+    /// type for the fold (CS0411) or the <c>let</c>.</summary>
+    [Theory]
+    [InlineData("let r = None;", "the value of a `let` that states no type", 11)]
+    [InlineData("let r = xs.fold(None, acc => x => Some(x));", "the seed of a `fold` whose result no declared `Option` type targets", 19)]
+    public void ANoneNothingTypes_IsRefused(string statement, string position, int column) =>
+        AssertRefused($$"""
+            module P.Untyped
+            pure F(xs: List<Integer>): Integer
+              verify "v" { ([1]) == 1 }
+            {
+              {{statement}}
+              return 1;
+            }
+            """,
+            DiagnosticCodes.NoneNeedsOptionType,
+            $"`None` here is {position}, so it has no payload type. Declare the `Option<T>` type the value fills.",
+            (5, column));
+
+    // --------------------------------------------------------------- #1218
+
+    /// <summary>A stored list converts none of its elements, through any
+    /// <c>Option</c> or <c>List</c> layer inside it, at a <c>let</c>, an
+    /// argument, a field and inside an <c>Option</c>.</summary>
+    [Theory]
+    [InlineData("let y: List<Option<Integer>> = xs;", "List<Option<Int32>>", "List<Option<Integer>>", "")]
+    [InlineData("let y = G(xs);", "List<Option<Int32>>", "List<Option<Integer>>", " by parameter 'ys' of function 'G'")]
+    [InlineData("let y = H { Xs: xs };", "List<Option<Int32>>", "List<Option<Integer>>", " by field 'Xs' of 'H'")]
+    [InlineData("let y: List<List<Integer>> = xs;", "List<List<Int32>>", "List<List<Integer>>", "")]
+    [InlineData("let y: Option<List<Option<Integer>>> = Some(xs);", "List<Option<Int32>>", "List<Option<Integer>>", "")]
+    public void AStoredListOfAnotherNestedElement_IsRefused(
+        string statement, string value, string slot, string source) =>
+        AssertRefused($$"""
+            module P.Stored
+            shape H {
+              Xs: List<Option<Integer>>
+            }
+            pure G(ys: List<Option<Integer>>): Integer
+              verify "v" { ([]) == 0 }
+            {
+              return ys.length();
+            }
+            pure F(xs: {{value}}): Integer
+              verify "v" { ([]) == 0 }
+            {
+              {{statement}}
+              return 0;
+            }
+            """,
+            DiagnosticCodes.ScalarSlotTypeMismatch,
+            $"A value of type `{value}` cannot fill the `{slot}` slot required here{source}: a list converts none of its "
+            + "elements, and an `Int32` element is not an `Integer` one. "
+            + $"Declare the value as a `{slot}` (a `let` takes an annotation), or declare the slot as a `{value}`.",
+            (13, statement.IndexOf("xs", StringComparison.Ordinal) + 3));
+
+    /// <summary>Each result of the step of a <c>None</c>-seeded fold fills
+    /// the <c>Option</c> the fold fills: a constant, a wider number, an alias
+    /// element and a shape at an <c>Option</c> of its trait all run.</summary>
+    [Fact]
+    public void TheStepOfANoneSeedTakesTheOptionTheFoldFills() =>
+        AssertRowsPass("""
+            module P.NoneStep
+            trait T {
+              Total: Integer
+            }
+            shape Bill : T {
+              Total: Integer
+              example B { Total: 1 }
+            }
+            type BA: Bill
+            pure Constant(xs: List<Integer>): Option<Integer>
+              verify "v" { ([5]) == Some(1) }
+            {
+              return xs.fold(None, acc => x => Some(1));
+            }
+            pure Wider(xs: List<Int32>): Option<Integer>
+              verify "v" { ([1]) == Some(1) }
+            {
+              return xs.fold(None, acc => x => Some(x));
+            }
+            pure Aliased(xs: List<BA>): Option<Bill>
+              verify "v" { ([BA(Bill.B)]) == Some(Bill.B) }
+            {
+              return xs.fold(None, acc => x => Some(x));
+            }
+            pure Trait(xs: List<Bill>): Option<T>
+              verify "v" { ([Bill.B]) == Some(Bill.B) }
+            {
+              return xs.fold(None, acc => x => Some(x));
+            }
+            pure Branching(xs: List<Integer>): Option<Integer>
+              verify "v" { ([0, 7]) == Some(7) }
+            {
+              return xs.fold(None, acc => x => if (x > 0) { Some(x) } else { acc });
+            }
+            """);
+
+    /// <summary>A step result the slot refuses is refused at the step.</summary>
+    [Fact]
+    public void AStepOfANoneSeedTheSlotRefuses_IsRefused() =>
+        AssertRefused("""
+            module P.NoneStep
+            pure F(xs: List<Integer>): Option<Byte>
+              verify "v" { ([]) == None }
+            {
+              return xs.fold(None, acc => x => Some(300));
+            }
+            """,
+            DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
+            "`Some(300)` cannot fill the `Option<Byte>` slot required here: a `Byte` holds 0 to 255. "
+            + "Write a value in that range, or widen the slot to an `Int32`, which holds it.",
+            (5, 36));
+
+    // --------------------------------------------------------------- #1211
+
+    /// <summary>An unannotated <c>let</c> over a whole-number constant is an
+    /// <c>Integer</c>, as the proof reads it, so arithmetic over it runs at 64
+    /// bits; a name of it still fills an <c>Int32</c> slot where its value
+    /// fits, at a return, an argument, a field, a list element, a
+    /// <c>Some</c> payload and an alias over <c>Int32</c>.</summary>
+    [Fact]
+    public void ALetOverAWholeNumberConstant_IsAnInteger() =>
+        AssertRowsPass("""
+            module P.LetConstant
+            type Count: Int32
+            shape Box {
+              N: Int32
+            }
+            pure Id(x: Int32): Int32
+              verify "v" { (1) == 1 }
+            {
+              return x;
+            }
+            pure Wide(): Integer
+              verify "v" { () == 2147483648 }
+            {
+              let m = 2147483647;
+              return m + 1;
+            }
+            pure Narrow(): Int32
+              verify "v" { () == 1 }
+            {
+              let n = 1;
+              return n;
+            }
+            pure Argument(): Int32
+              verify "v" { () == 1 }
+            {
+              let n = 1;
+              return Id(n);
+            }
+            pure Field(): Int32
+              verify "v" { () == 1 }
+            {
+              let n = 1;
+              let b = Box { N: n };
+              return b.N;
+            }
+            pure Minimum(): Int32
+              verify "v" { () == -2147483648 }
+            {
+              let n = -2147483648;
+              return n;
+            }
+            pure Branch(p: Boolean): Int32
+              verify "v" { (true) == 1 }
+              verify "w" { (false) == 2 }
+            {
+              let v = if (p) { 1 } else { 2 };
+              return v;
+            }
+            pure Aliased(): Count
+              verify "v" { () == Count(3) }
+            {
+              let n = 3;
+              return n;
+            }
+            pure Element(): List<Int32>
+              verify "v" { () == [4] }
+            {
+              let n = 4;
+              return [n];
+            }
+            pure Payload(): Option<Int32>
+              verify "v" { () == Some(5) }
+            {
+              let n = 5;
+              return Some(n);
+            }
+            pure Arithmetic(): Int32
+              verify "v" { () == 1 }
+            {
+              let n = -2147483647;
+              let m = n - n;
+              return m + 1;
+            }
+            pure BranchArithmetic(p: Boolean): Int32
+              verify "v" { (true) == 2 }
+              verify "w" { (false) == 6 }
+            {
+              let n = if (p) { 1 } else { 2 };
+              let m = if (p) { 1 } else { 4 };
+              return n + m;
+            }
+            """);
+
+    /// <summary>A branching let, summed 24 times and then reused down a
+    /// chain, is judged by the range it spans: the sum, doubled 20 times,
+    /// fits an <c>Int32</c> and runs, and the check reads none of the 2^24
+    /// combinations of the terms' values one by one.</summary>
+    [Fact]
+    public void ManyBranchingTerms_AreJudgedByTheirRange()
+    {
+        var lets = "let a = if (p) { 0 } else { 1 };";
+        var sum = string.Join(" + ", Enumerable.Repeat("a", 24));
+        var chain = string.Join("\n  ", Enumerable.Range(0, 20).Select(i => $"let c{i + 1} = c{i} + c{i};"));
+        AssertRowsPass($$"""
+            module P.ManyLets
+            pure F(p: Boolean): Int32
+              verify "v" { (true) == 0 }
+              verify "w" { (false) == 25165824 }
+            {
+              {{lets}}
+              let c0 = {{sum}};
+              {{chain}}
+              return c20;
+            }
+            """);
+    }
+
+    /// <summary>A name of a constant an <c>Int32</c> cannot hold, arithmetic
+    /// beside a value the program does not know, and arithmetic whose step
+    /// overflows the <c>long</c> the host computes in, are the
+    /// <c>Integer</c> the host computes.</summary>
+    [Theory]
+    [InlineData("let n = 2147483647;\n  return n + 1;", 10)]
+    [InlineData("let n = 1;\n  return k + n;", 10)]
+    [InlineData("let n = 9223372036854775807;\n  return (n + 1) - n;", 11)]
+    [InlineData("let n = -9223372036854775807 - 1;\n  return -n + n;", 10)]
+    [InlineData("let n = if (k > 0) { 1 } else { 2147483647 };\n  return n + 1;", 10)]
+    public void ALetOverAConstantPastInt32_IsRefusedAtAnInt32(string body, int column) =>
+        AssertRefused($$"""
+            module P.LetConstant
+            pure F(k: Int32): Int32
+              verify "v" { (1) == 2 }
+            {
+              {{body}}
+            }
+            """,
+            DiagnosticCodes.ScalarSlotTypeMismatch,
+            "an `Integer` cannot fill the `Int32` slot required here: an `Integer` holds values an `Int32` cannot. "
+            + "Narrowing is never implicit here — declare the value as an `Int32` (a `let` takes an annotation), "
+            + "or widen the slot.",
+            (6, column));
+
+    /// <summary>A stored list of an alias element is its base's list, so it
+    /// fills a list of the base and is refused at a list of another width
+    /// (#1218).</summary>
+    [Theory]
+    [InlineData("List<Count>", "List<Integer>", true)]
+    [InlineData("List<Option<Count>>", "List<Option<Integer>>", true)]
+    [InlineData("List<Count>", "List<Int32>", false)]
+    [InlineData("List<Int32>", "List<Count>", false)]
+    public void AStoredListOfAnAliasElement_IsItsBasesList(string value, string slot, bool refused)
+    {
+        var source = $$"""
+            module P.AliasElement
+            type Count: Int32
+            pure G(ys: {{slot}}): Integer
+              verify "v" { ([]) == 0 }
+            {
+              return ys.length();
+            }
+            pure F(xs: {{value}}): Integer
+              verify "v" { ([]) == 0 }
+            {
+              return G(xs);
+            }
+            """;
+        if (refused)
+            AssertRefused(source, DiagnosticCodes.ScalarSlotTypeMismatch, at: (11, 12));
+        else
+            AssertRowsPass(source);
+    }
+
+    /// <summary>Arithmetic over an <c>Int32</c> and an <c>Integer</c> is the
+    /// wider <c>Integer</c>, whichever side the wider operand is on, so it
+    /// fills no <c>Int32</c> through an inferred <c>let</c> or a <c>map</c>
+    /// callback either (the host refused both, CS0266 and CS0029).</summary>
+    [Theory]
+    [InlineData("Int32", "let m = k + j;\n  return m;", "an `Integer` cannot fill the `Int32` slot required here: an `Integer` holds values an `Int32` cannot. Narrowing is never implicit here — declare the value as an `Int32` (a `let` takes an annotation), or widen the slot.")]
+    [InlineData("Int32", "let n = 1;\n  let m = k + n;\n  return m;", "an `Integer` cannot fill the `Int32` slot required here: an `Integer` holds values an `Int32` cannot. Narrowing is never implicit here — declare the value as an `Int32` (a `let` takes an annotation), or widen the slot.")]
+    [InlineData("List<Int32>", "return [k].map(x => x + j);", "A value of type `List<Integer>` cannot fill the `List<Int32>` slot required here: a list converts none of its elements, and an `Integer` element is not an `Int32` one. Declare the value as a `List<Int32>` (a `let` takes an annotation), or declare the slot as a `List<Integer>`.")]
+    public void AnInt32BesideAnInteger_IsAnIntegerThroughALetOrACallback(string result, string body, string message) =>
+        AssertRefused($$"""
+            module P.Wider
+            pure F(k: Int32, j: Integer): {{result}}
+              verify "v" { (1, 1) == {{(result == "Int32" ? "2" : "[2]")}} }
+            {
+              {{body}}
+            }
+            """,
+            DiagnosticCodes.ScalarSlotTypeMismatch,
+            message);
 }
