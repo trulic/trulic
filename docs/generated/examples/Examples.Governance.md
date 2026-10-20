@@ -61,9 +61,11 @@ PasswordHash: [redacted]
 
 ### `pure RedactEmail(email: @PII Email): @Public String`
 
+**Fulfills:** [PRIV-14](https://example.com/privacy/14)
+
 **Verified behaviors:**
 
-- **Redaction declassifies** _[verified]_
+- **Redaction declassifies** _[verified]_ — fulfills [PRIV-14](https://example.com/privacy/14)
   - `"alice@example.com"` is "***" not tagged [@PII]
 
 ### `pure RedactName(name: @PII String): @Public String`
@@ -74,6 +76,8 @@ PasswordHash: [redacted]
   - `"Alice Smith"` is "Member" not tagged [@PII]
 
 ### `pure SanitizeForPublic(user: User): PublicProfile`
+
+**Fulfills:** [PRIV-12](https://example.com/privacy/12)
 
 **Verified behaviors:**
 

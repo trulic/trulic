@@ -2479,6 +2479,9 @@
               ]
             }
           ],
+          "fulfills": [
+            "PRIV-14"
+          ],
           "verifications": [
             {
               "name": "Redaction declassifies",
@@ -2497,6 +2500,9 @@
                     "notTagged": true
                   }
                 }
+              ],
+              "fulfills": [
+                "PRIV-14"
               ]
             }
           ]
@@ -2548,6 +2554,9 @@
               "name": "user",
               "type": "User"
             }
+          ],
+          "fulfills": [
+            "PRIV-12"
           ],
           "verifications": [
             {
@@ -3966,7 +3975,29 @@
       ]
     }
   ],
-  "requirements": [],
+  "requirements": [
+    {
+      "id": "PRIV-12",
+      "fulfilledBy": [
+        {
+          "module": "Examples.Governance",
+          "kind": "function",
+          "function": "SanitizeForPublic"
+        }
+      ]
+    },
+    {
+      "id": "PRIV-14",
+      "fulfilledBy": [
+        {
+          "module": "Examples.Governance",
+          "kind": "verification",
+          "function": "RedactEmail",
+          "verification": "Redaction declassifies"
+        }
+      ]
+    }
+  ],
   "tagGovernance": [
     {
       "name": "DataOwner",

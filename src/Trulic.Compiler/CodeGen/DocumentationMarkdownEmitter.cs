@@ -19,12 +19,14 @@ public static class DocumentationMarkdownEmitter
     /// it. This is a cross-module view — the full module list must be
     /// passed, not a single module. Returns <c>null</c> when no
     /// <c>fulfills</c> annotations exist anywhere in the repo, so the
-    /// caller can skip writing an empty page.
+    /// caller can skip writing an empty page. Each heading links its ID
+    /// through the <see cref="TrulicProjectConfig.Trackers"/> of <paramref name="config"/>.
     /// </summary>
-    public static string? EmitRequirements(IReadOnlyList<ModuleDecl> modules)
+    public static string? EmitRequirements(IReadOnlyList<ModuleDecl> modules, TrulicProjectConfig? config = null)
     {
         var requirements = GovernanceViews.BuildRequirements(modules);
         if (requirements.Count == 0) return null;
+        var trackers = (config ?? TrulicProjectConfig.Empty).Trackers;
 
         var sb = new StringBuilder();
         sb.Append("# Requirements Coverage\n\n");
@@ -36,7 +38,7 @@ public static class DocumentationMarkdownEmitter
 
         foreach (var req in requirements)
         {
-            sb.Append("## ").Append(req.Id).Append("\n\n");
+            sb.Append("## ").Append(TrackerLinkSubstitution.Apply(req.Id, trackers)).Append("\n\n");
             foreach (var anchor in req.FulfilledBy)
             {
                 sb.Append("- **").Append(anchor.Module).Append("** — ").Append(anchor.Kind);

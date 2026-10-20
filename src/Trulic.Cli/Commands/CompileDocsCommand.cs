@@ -253,7 +253,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
                 artifactCount++;
             }
 
-            var requirements = DocumentationMarkdownEmitter.EmitRequirements(parsedModules);
+            var requirements = DocumentationMarkdownEmitter.EmitRequirements(parsedModules, config);
             if (requirements is not null)
             {
                 var reqPath = Path.Combine(settings.OutputDir, "REQUIREMENTS.md");

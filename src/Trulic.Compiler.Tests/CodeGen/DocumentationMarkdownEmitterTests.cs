@@ -683,6 +683,36 @@ public class DocumentationMarkdownEmitterTests
     }
 
     [Fact]
+    public void EmitRequirements_LinksAConfiguredTrackerIdInItsHeading()
+    {
+        // The module page links a fulfills ID through the trackers map, so
+        // the page that groups by that ID links it too. An ID with no
+        // configured prefix stays plain.
+        var config = TrulicProjectConfig.Empty with
+        {
+            Trackers = new Dictionary<string, string> { ["PRIV"] = "https://example.com/privacy/{id}" },
+        };
+        var modules = ParseModules("""
+            module Demo.Req
+
+            pure Double(n: Integer): Integer
+              fulfills("PRIV-12", "REQ-7")
+              verify "doubles" {
+                (2) == 4
+              }
+            {
+              return n + n;
+            }
+            """);
+
+        var md = DocumentationMarkdownEmitter.EmitRequirements(modules, config);
+
+        Assert.NotNull(md);
+        var headings = md.Split('\n').Where(l => l.StartsWith("## ", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(["## [PRIV-12](https://example.com/privacy/12)", "## REQ-7"], headings);
+    }
+
+    [Fact]
     public void EmitRequirements_NamesTheOwnerOfEveryVerifyHeaderAnchor()
     {
         var modules = ParseModules("""
