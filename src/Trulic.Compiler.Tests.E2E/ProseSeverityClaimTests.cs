@@ -404,7 +404,24 @@ public class ProseSeverityClaimTests
             claimedCodes,
             harvest.Claims.Select(c => c.Code).Distinct(StringComparer.Ordinal)
                 .OrderBy(c => c, StringComparer.Ordinal));
-        Assert.Equal(118, harvest.Claims.Count());
+        // The exact number of severity sentences the harvest reads, so a
+        // sentence the harvester stops reading fails here even when its code
+        // stays named by another sentence.
+        // 104 until §3.1 stated that a `Some` payload against an alias element
+        // is refused as `a == 0` over an `Age` is (#970). The 105th claim is
+        // TRULIC2094's error severity. 106 and 107 are TRULIC2139's error
+        // severity, stated in §4.3 and in the callee-`check` paragraph, and
+        // 108 and 109 are TRULIC2140's and TRULIC2141's in §4.3 (#694). 110 is
+        // TRULIC2077's warning severity for the handling form in §4.2 (#860).
+        // 111 is TRULIC2027's error severity for a match over a callee that
+        // both rejects and emits, which is not the handling form (§4.2).
+        // 112 is the branch-result and list-builder TRULIC2116 claim in §6.1.
+        // 113 is TRULIC2143's error severity for an out-of-range `Some` payload (§3.1).
+        // 114 is TRULIC2146's error severity for another instantiation's slot (#700).
+        // 115 is TRULIC2147's error severity for another declaration's slot (#1198).
+        // 116 is TRULIC2099's error severity for a qualified variant at a
+        // union, enum or error slot, stated beside it in §3.6.
+        Assert.Equal(116, harvest.Claims.Count());
         Assert.Equal(11, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 
