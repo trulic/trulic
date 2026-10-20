@@ -105,7 +105,8 @@ public sealed partial class TypeChecker
                 case TypeAliasDecl a:
                     var aliasBase = a.BaseType;
                     CheckTypeRef(aliasBase);
-                    if (_symbols.ResolveType(aliasBase.Name)?.Declaration is TraitDecl)
+                    if (_symbols.ResolveType(aliasBase.Name)?.Declaration is TraitDecl
+                        && !SymbolTable.IsBuiltInTypeName(aliasBase.Name))
                         _diagnostics.Add(new Diagnostic(
                             DiagnosticCodes.AliasOverTrait,
                             $"Alias '{a.Name}' names trait '{aliasBase.Name}'; an alias wraps a value of its base, "
@@ -222,9 +223,7 @@ public sealed partial class TypeChecker
 
     /// <summary>
     /// The type positions inside expression code: a <c>let</c> annotation and
-    /// a construction's type. A construction may name a variant
-    /// (<c>Status.Draft { … }</c>), so it is judged only when it names a tag
-    /// or nothing at all.
+    /// a construction's type, judged by <see cref="CheckConstruction"/>.
     /// </summary>
     private void CheckExpressionTypeRefs(ModuleDecl module)
     {
@@ -241,11 +240,11 @@ public sealed partial class TypeChecker
                 .OfType<ConstructExpr>(),
             NodeIdentityComparer.Instance);
         var seen = new HashSet<AstNode>(NodeIdentityComparer.Instance);
-        var pending = new Stack<AstNode>(
-            Binding.ExpressionRootEnumerator.Enumerate(module).Select(r => r.Node));
+        var pending = new Stack<(AstNode Node, bool InPattern)>(
+            Binding.ExpressionRootEnumerator.Enumerate(module).Select(r => (r.Node, false)));
         while (pending.Count > 0)
         {
-            var node = pending.Pop();
+            var (node, inPattern) = pending.Pop();
             if (!seen.Add(node))
                 continue;
             switch (node)
@@ -254,11 +253,12 @@ public sealed partial class TypeChecker
                     CheckTypeRef(annotation);
                     break;
                 case ConstructExpr construct when !initMarkers.Contains(construct):
-                    CheckConstruction(module, construct);
+                    CheckConstruction(module, construct, inPattern);
                     break;
             }
+            var evaluated = new HashSet<AstNode>(AstWalk.EvaluatedChildren(node), NodeIdentityComparer.Instance);
             foreach (var child in AstWalk.Children(node))
-                pending.Push(child);
+                pending.Push((child, inPattern || !evaluated.Contains(child)));
         }
 
         _typeParamsInScope.Clear();
@@ -266,12 +266,19 @@ public sealed partial class TypeChecker
 
     /// <summary>
     /// A construction <c>T { … }</c> builds a shape or an entity, with every
-    /// field that has no default assigned, a variant with named fields, or a
-    /// map. An alias over a shape or an entity is TRULIC2148's.
+    /// field assigned, or a variant with named fields. An
+    /// alias over a shape or an entity is TRULIC2148's. A pattern destructures
+    /// only the fields it names, and a built-in's construction forms (a map, a
+    /// member pattern) are its own, so neither is judged as a record.
     /// </summary>
-    private void CheckConstruction(ModuleDecl module, ConstructExpr construct)
+    private void CheckConstruction(ModuleDecl module, ConstructExpr construct, bool inPattern)
     {
         var resolved = _symbols.ResolveType(construct.Type.Name, includeErrorTypes: true)?.Declaration;
+        // The emitter reads a shape or an entity first, then a bare variant,
+        // so a variant that shares a name with another declaration builds it.
+        if (resolved is not (ShapeDecl or EntityDecl)
+            && _symbols.AllTypes.Any(t => VariantNamesOf(t.Declaration).Contains(construct.Type.Name)))
+            return;
         if (resolved is null)
         {
             if (NamesNothing(module, construct.Type.Name))
@@ -283,8 +290,7 @@ public sealed partial class TypeChecker
             CheckTypeRef(construct.Type);
             return;
         }
-        // `Map { k: v }` is the map literal the parser admits as a construction.
-        if (resolved is BuiltInMarker { TypeName: "Map" })
+        if (inPattern || resolved is BuiltInMarker)
             return;
 
         var fields = resolved switch
@@ -297,7 +303,7 @@ public sealed partial class TypeChecker
         {
             var assigned = new HashSet<string>(construct.Assignments.Select(a => a.Path[0]), StringComparer.Ordinal);
             var missing = fields
-                .Where(f => f.Default is null && !assigned.Contains(f.Name))
+                .Where(f => !assigned.Contains(f.Name))
                 .Select(f => $"'{f.Name}'")
                 .ToList();
             if (missing.Count > 0)
@@ -305,7 +311,7 @@ public sealed partial class TypeChecker
                     DiagnosticCodes.ConstructionMissingField,
                     $"Construction of '{construct.Type.Name}' does not assign "
                         + $"field{(missing.Count == 1 ? "" : "s")} {string.Join(", ", missing)}; a construction "
-                        + "builds the full record, so every field without a default must be assigned",
+                        + "builds the full record, so every field must be assigned",
                     DiagnosticSeverity.Error,
                     construct.Location));
             return;
@@ -363,17 +369,25 @@ public sealed partial class TypeChecker
         resolved.Declaration is BuiltInMarker marker
         && SymbolTable.IsBuiltInErrorTypeName(marker.TypeName);
 
-    private static bool DeclaresName(AstNode declaration, string name) => declaration switch
+    private static bool DeclaresName(AstNode declaration, string name) =>
+        VariantNamesOf(declaration).Contains(name) || declaration switch
+        {
+            UnionDecl u => u.Name == name,
+            ErrorDecl e => e.Name == name,
+            EnumDecl en => en.Name == name || en.Members.Any(m => m.Name == name),
+            ShapeDecl s => s.Name == name,
+            EntityDecl en => en.Name == name,
+            TraitDecl t => t.Name == name,
+            TypeAliasDecl a => a.Name == name,
+            TagDecl t => t.Name == name,
+            _ => false,
+        };
+
+    private static IEnumerable<string> VariantNamesOf(AstNode declaration) => declaration switch
     {
-        UnionDecl u => u.Name == name || u.Variants.Any(v => v.Name == name),
-        ErrorDecl e => e.Name == name || e.Variants.Any(v => v.Name == name),
-        EnumDecl en => en.Name == name || en.Members.Any(m => m.Name == name),
-        ShapeDecl s => s.Name == name,
-        EntityDecl en => en.Name == name,
-        TraitDecl t => t.Name == name,
-        TypeAliasDecl a => a.Name == name,
-        TagDecl t => t.Name == name,
-        _ => false,
+        UnionDecl u => u.Variants.Select(v => v.Name),
+        ErrorDecl e => e.Variants.Select(v => v.Name),
+        _ => [],
     };
 
     // -----------------------------------------------------------------------

@@ -5,6 +5,7 @@
 #
 # What a fix for each issue retires. Counts are derived from the rows below,
 # so this legend cannot claim a coverage the rows do not have.
+#   #1229    1 cells  a record construction of a built-in scalar names no C# constructor that takes the fields
 #
 # The legend's own `#N cells` lines are the counts; they are derived from the
 # rows and no sentence here restates them.
@@ -14,3 +15,4 @@
 # argument, and every segment of a qualified path lowers or is judged like a
 # member access on a value, whatever the path's root.
 # TheBaseline_CarriesNoMemberRow holds that.
+position/built-in/construction | invariant-violation [CS1739] | #1229

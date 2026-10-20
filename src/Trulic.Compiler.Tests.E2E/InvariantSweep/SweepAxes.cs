@@ -163,7 +163,7 @@ internal static class SweepAxes
         new("let-annotation", "LetStatement.TypeAnnotation",
             r => $"pure Use(): Integer\n{SmokeRow("() == 1")}\n{{\n  let v: {r.TypeName} = {r.Value};\n  return 1;\n}}"),
         new("construction", "ConstructExpr.Type",
-            r => $"pure Use(): Integer\n{SmokeRow("() == 1")}\n{{\n  let v = {r.TypeName} {{ Amount: 1 }};\n  return 1;\n}}"),
+            r => $"pure Use(): Integer\n{SmokeRow("() == 1")}\n{{\n  let v = {r.TypeName} {{ {(r.Name == "entity" ? "Id: 1, " : "")}Amount: 1 }};\n  return 1;\n}}"),
         // An expression, not a TypeRef: the head of a transition's rejection
         // names an error union. The derivation cannot see it, so it is written
         // out here.

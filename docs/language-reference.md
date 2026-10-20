@@ -1893,8 +1893,9 @@ remedy names the shape or entity at its end. A member read through such an
 alias reads the field of the base, through every alias of a chain: over
 `b: Billed`, `b.Total` is the `Total` of the `Bill` it wraps (#1209).
 A record construction builds a shape, an entity or a variant with named
-fields. Any other declaration or a built-in there is `TRULIC2152`, and a field
-that has no default and no value in the braces is `TRULIC2153`. An alias over
+fields. A union, an enum, an error, a trait or an alias over one of them there
+is `TRULIC2152`, and a field with no value in the braces is `TRULIC2153`. A
+pattern names only the fields it tests, so neither rule judges a pattern. An alias over
 a `trait` is `TRULIC2154`: a trait has no values of its own to wrap.
 
 The first failed check throws `Trulic.Runtime.AliasValidationException`, an
@@ -2813,7 +2814,7 @@ shape Invoice : Taxable {
 
 A shape implementing a trait must contain every field the trait requires, with matching names and types. Failure to satisfy the contract is a compile-time error at the shape definition site.
 
-Only a `trait` can follow `:`. Any other declaration kind there is `TRULIC2151`.
+Only a `trait` can follow `:`. Any other type there is `TRULIC2151`, and a tag is `TRULIC2150`.
 
 A shape can implement multiple traits:
 

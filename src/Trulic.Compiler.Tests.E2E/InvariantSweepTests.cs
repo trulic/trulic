@@ -56,6 +56,7 @@ public class InvariantSweepTests
     private static readonly IReadOnlyDictionary<string, string> BaselineMechanisms =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["#1229"] = "a record construction of a built-in scalar names no C# constructor that takes the fields",
         };
 
     /// <summary>

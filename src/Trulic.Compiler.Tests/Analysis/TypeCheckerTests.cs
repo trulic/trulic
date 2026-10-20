@@ -1545,4 +1545,139 @@ public class TypeCheckerTests
 
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
     }
+
+    [Theory]
+    [InlineData("union Subject {\n  A\n}")]
+    [InlineData("enum Subject {\n  A\n}")]
+    [InlineData("error Subject {\n  A\n}")]
+    [InlineData("trait Subject {\n  Amount: Integer\n}")]
+    [InlineData("type Subject: Integer")]
+    public void AConstructionOfANonRecord_IsRefused(string declaration)
+    {
+        var diagnostics = CheckParsed("module Test.Construct\n\n" + declaration + """
+
+
+            pure Use(): Integer {
+              let v = Subject { Amount: 1 };
+              return 1;
+            }
+            """);
+
+        var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.ConstructionOfNonRecord);
+        Assert.Equal(
+            "'Subject' is not a shape or an entity, so '{ … }' cannot build it; "
+                + "a construction builds a shape, an entity or a variant with named fields",
+            error.Message);
+    }
+
+    [Fact]
+    public void AConstructionThatLeavesAFieldOut_IsRefused()
+    {
+        var diagnostics = CheckParsed("""
+            module Test.Construct
+
+            entity Pair {
+              Id: Integer
+              A: Integer
+              B: Integer
+            }
+
+            pure Use(): Integer {
+              let v = Pair { A: 1 };
+              return 1;
+            }
+            """);
+
+        var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.ConstructionMissingField);
+        Assert.Equal(
+            "Construction of 'Pair' does not assign fields 'Id', 'B'; a construction builds the full record, "
+                + "so every field must be assigned",
+            error.Message);
+    }
+
+    [Fact]
+    public void APatternThatNamesSomeFields_IsNotAConstruction()
+    {
+        var diagnostics = CheckParsed("""
+            module Test.Construct
+
+            shape Point {
+              X: Integer
+              Y: Integer
+            }
+
+            union Wrap {
+              Pt(P: Point)
+            }
+
+            pure Use(p: Point, w: Wrap): Integer {
+              let a = match p {
+                Point { X: 0 } => 1
+                _ => 0
+              };
+              return match w {
+                Pt(Point { X: x }) => x
+                _ => a
+              };
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.ConstructionMissingField);
+    }
+
+    [Theory]
+    [InlineData("tag Audit", "Audit")]
+    [InlineData("enum Audit {\n  A\n}", "Audit")]
+    [InlineData("", "Duration")]
+    public void ABareVariantThatSharesAName_BuildsTheVariant(string other, string variant)
+    {
+        var diagnostics = CheckParsed($$"""
+            module Test.Construct
+
+            {{other}}
+
+            union Change {
+              {{variant}}(Days: Integer)
+              Other
+            }
+
+            pure Use(): Change {
+              return {{variant}} { Days: 3 };
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code is DiagnosticCodes.ConstructionOfNonRecord
+            or DiagnosticCodes.TagInTypePosition or DiagnosticCodes.UndefinedType);
+    }
+
+    [Fact]
+    public void AnAliasOverATrait_IsRefused()
+    {
+        var diagnostics = CheckParsed("""
+            module Test.Alias
+
+            trait Totalled {
+              Total: Integer
+            }
+
+            type Billed: Totalled
+            """);
+
+        var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.AliasOverTrait);
+        Assert.Equal(
+            "Alias 'Billed' names trait 'Totalled'; an alias wraps a value of its base, "
+                + "and a trait has no values of its own. Use the trait directly",
+            error.Message);
+        Assert.Equal((7, 14), (error.Location.Line, error.Location.Column));
+    }
+
+    [Theory]
+    [InlineData("pure Use(n: Integer): Integer rejects Integer {\n  return n;\n}")]
+    [InlineData("shape P {\n  Amount: Integer\n}\n\nunion Ev {\n  Tick(Amount: Integer)\n}\n\nprojection P handles Ev rejects Integer {\n  init {\n    Amount: 0,\n  }\n\n  when Tick(e) {\n    return state;\n  }\n}")]
+    public void RejectingABuiltInThatIsNotAnError_IsRefused(string body)
+    {
+        var diagnostics = CheckParsed("module Test.Rejects\n\n" + body);
+
+        Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TypeMismatch && d.Message.Contains("'Integer'"));
+    }
 }

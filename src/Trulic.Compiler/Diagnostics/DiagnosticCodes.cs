@@ -1901,15 +1901,15 @@ public static class DiagnosticCodes
     public const string ImplementsNonTrait = "TRULIC2151";
 
     /// <summary>
-    /// A construction <c>T { … }</c> of a union, an enum, an error, a trait,
-    /// a built-in or an alias over one (#1037). The host had no record
+    /// A construction <c>T { … }</c> of a union, an enum, an error, a trait
+    /// or an alias over one (#1037). The host had no record
     /// constructor that takes the named fields (CS0144, CS1739).
     /// </summary>
     public const string ConstructionOfNonRecord = "TRULIC2152";
 
     /// <summary>
-    /// A construction of a shape or an entity that leaves a field without a
-    /// default unassigned (#1037). It lowers to the record's positional
+    /// A construction of a shape or an entity that leaves a field
+    /// unassigned (#1037). It lowers to the record's positional
     /// constructor, so the host refused the call (CS7036).
     /// </summary>
     public const string ConstructionMissingField = "TRULIC2153";
