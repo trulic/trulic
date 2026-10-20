@@ -1895,8 +1895,9 @@ alias reads the field of the base, through every alias of a chain: over
 A record construction builds a shape, an entity or a variant with named
 fields. A union, an enum, an error, a trait or an alias over one of them there
 is `TRULIC2152`, and a field with no value in the braces is `TRULIC2153`. A
-pattern names only the fields it tests, so neither rule judges a pattern. An alias over
-a `trait` is `TRULIC2154`: a trait has no values of its own to wrap.
+pattern names only the fields it tests, so neither rule judges a pattern.
+An alias over a `trait` is `TRULIC2154`: a trait has no values of its own to
+wrap.
 
 The first failed check throws `Trulic.Runtime.AliasValidationException`, an
 `ArgumentException` subtype. Its `Error` holds the `ValidationError` path, code,
