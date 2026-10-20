@@ -2356,7 +2356,9 @@ public static partial class ExpressionEmitter
     /// <summary>Emits a block of statements as C# code lines.</summary>
     /// <param name="resultReturnType">The T in Result&lt;T,E&gt; when inside a function that rejects.</param>
     /// <param name="resultErrorType">The E in Result&lt;T,E&gt; when inside a function that rejects.</param>
-    /// <param name="rejectingFunctions">Map of function name → rejection type for auto-propagation codegen.</param>
+    /// <param name="rejectingFunctions">Map of function name → rejection type. It enables the
+    /// propagation; a bare call reads it only without a channel registry (see
+    /// <see cref="CarriesTheCallersChannel"/>).</param>
     public static string EmitBlock(Block block, string indent = "        ",
         string? resultReturnType = null, string? resultErrorType = null,
         IReadOnlyDictionary<string, string>? rejectingFunctions = null)
@@ -2676,9 +2678,10 @@ public static partial class ExpressionEmitter
     /// a missing one costs the wrapper this call did not have before.
     /// </para>
     /// <para>
-    /// With no registry (an emitter test calling <see cref="EmitBlock"/>
-    /// directly) a BARE target reads the project-wide map, under the asymmetry
-    /// <see cref="RejectingCalleeName"/> states.
+    /// With no channel registry (an emitter test calling <see cref="EmitBlock"/>
+    /// directly, or a parameter map built without owners) a BARE target reads
+    /// the project-wide map, under the asymmetry <see cref="RejectingCalleeName"/>
+    /// states.
     /// </para>
     /// </summary>
     private static bool CarriesTheCallersChannel(

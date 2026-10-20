@@ -416,9 +416,9 @@ public static class CSharpEmitter
             yield return ($"{decl.Name}.g.cs", Wrap(sb.ToString()));
         }
 
-        // Map of function name → rejection type for auto-propagation codegen.
-        // Built once for the module: both function bodies and rejecting
-        // projection handlers (#370) propagate a callee's rejection through it.
+        // Map of function name → rejection type, passed to function bodies and
+        // rejecting projection handlers (#370). A non-null map enables the
+        // propagation; the callee registry set above decides each call (#704).
         var allFunctions = allModules is not null
             ? allModules.SelectMany(m => m.Declarations.OfType<FunctionDecl>())
             : functions;

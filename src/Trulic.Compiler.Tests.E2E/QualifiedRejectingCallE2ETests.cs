@@ -686,7 +686,9 @@ public class QualifiedRejectingCallE2ETests
     /// A BARE call resolves in the module's own scope, so the foreign namesake
     /// earlier in the project must change nothing in either direction (#704):
     /// it must not wrap a total callee, and it must not hide a rejecting one.
-    /// The statement rule and the operand hoist both read the answer.
+    /// The statement rule and the operand hoist both read the answer. Only a
+    /// function body is crossed: in other hosts the rewriter qualifies a
+    /// same-module callee, which the qualified cells cover.
     /// </summary>
     [Theory]
     [InlineData("local-total/statement", false, "let safe = Risky(n);\n  return safe + 1;")]
