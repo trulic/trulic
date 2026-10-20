@@ -2805,11 +2805,23 @@ public static class NumericNarrowingAnalyzer
                            && negated.All(FitsTheHost)
                         ? negated
                         : null;
+                // Each operand can take each of its values, so the result can
+                // take each pair's.
                 case BinaryExpr { Operator: "+" or "-" or "*" } binary
-                    when Values(binary.Left) is [var left] && Values(binary.Right) is [var right]:
+                    when Values(binary.Left) is { } lefts && Values(binary.Right) is { } rights:
                 {
-                    var result = binary.Operator switch { "+" => left + right, "-" => left - right, _ => left * right };
-                    return FitsTheHost(result) ? [result] : null;
+                    var results = new List<System.Numerics.BigInteger>(lefts.Count * rights.Count);
+                    foreach (var left in lefts)
+                    {
+                        foreach (var right in rights)
+                        {
+                            var result = binary.Operator switch { "+" => left + right, "-" => left - right, _ => left * right };
+                            if (!FitsTheHost(result))
+                                return null;
+                            results.Add(result);
+                        }
+                    }
+                    return results;
                 }
                 default:
                     return null;

@@ -2621,6 +2621,14 @@ public partial class ValueSlotTypingE2ETests
               let m = n - n;
               return m + 1;
             }
+            pure BranchArithmetic(p: Boolean): Int32
+              verify "v" { (true) == 2 }
+              verify "w" { (false) == 6 }
+            {
+              let n = if (p) { 1 } else { 2 };
+              let m = if (p) { 1 } else { 4 };
+              return n + m;
+            }
             """);
 
     /// <summary>A name of a constant an <c>Int32</c> cannot hold, arithmetic
@@ -2632,6 +2640,7 @@ public partial class ValueSlotTypingE2ETests
     [InlineData("let n = 1;\n  return k + n;", 10)]
     [InlineData("let n = 9223372036854775807;\n  return (n + 1) - n;", 11)]
     [InlineData("let n = -9223372036854775807 - 1;\n  return -n + n;", 10)]
+    [InlineData("let n = if (k > 0) { 1 } else { 2147483647 };\n  return n + 1;", 10)]
     public void ALetOverAConstantPastInt32_IsRefusedAtAnInt32(string body, int column) =>
         AssertRefused($$"""
             module P.LetConstant
