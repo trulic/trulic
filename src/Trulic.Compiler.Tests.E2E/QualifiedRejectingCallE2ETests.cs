@@ -516,10 +516,9 @@ public class QualifiedRejectingCallE2ETests
     // rejecting function's in a module this one never imports (#634).
     //
     // The rejection map the emitters thread in is keyed by bare name across the
-    // PROJECT, so it answers for the foreign declaration. A qualified target now
-    // asks the visible-scope registry instead, which is the scope the call
-    // actually resolves in. The bare spelling still reads the project-wide map;
-    // that half is #704, reproduced by probes/704-bare-call-foreign-rejecting-namesake.
+    // PROJECT, so it answers for the foreign declaration. Both spellings ask the
+    // visible-scope registry instead, which is the scope the call actually
+    // resolves in (#704).
     // -----------------------------------------------------------------
 
     private const string ForeignRejectingNamesake = """
@@ -602,6 +601,118 @@ public class QualifiedRejectingCallE2ETests
         var accepted = bump.Invoke(null, [-3L])!;
         Assert.True((bool)Member(accepted, "IsOk"));
         Assert.Equal(-5L, Member(accepted, "Value"));
+    }
+
+    /// <summary>A module with a LOCAL <c>Risky</c> called bare, beside a
+    /// foreign <c>Risky</c> it never imports. <paramref name="callee"/> is the
+    /// local declaration, total or rejecting.</summary>
+    private static string LocalNamesakeConsumer(string callee) => $$"""
+        module Cl.App
+
+        /// A failure.
+        error E {
+          Bad(Why: String)
+        }
+
+        {{callee}}
+
+        /// Adds one to a doubled number.
+        pure Bump(n: Integer): Integer
+          rejects E
+          verify "bumps a non-negative number" {
+            (2) == 5
+          }
+        {
+          let safe = Risky(n);
+          return safe + 1;
+        }
+        """;
+
+    private const string LocalTotalRisky = """
+        /// Doubles a number.
+        pure Risky(n: Integer): Integer
+          verify "doubles a number" {
+            (2) == 4
+          }
+        {
+          return n * 2;
+        }
+        """;
+
+    private const string LocalRejectingRisky = """
+        /// Refuses negatives.
+        pure Risky(n: Integer): Integer
+          rejects E
+          verify "doubles a non-negative number" {
+            (2) == 4
+            (-1) rejects E.Bad
+          }
+        {
+          if (n < 0) {
+            reject E.Bad("negative");
+          }
+          return n * 2;
+        }
+        """;
+
+    /// <summary>The foreign namesake rejects on a channel the caller cannot
+    /// name, so a lookup that reads it declines the local callee's
+    /// propagation. <c>Cl.Alien</c> sorts before <c>Cl.App</c>, so it wins the
+    /// project-wide map's first-declaration lookup.</summary>
+    private const string ForeignNamesakeOnAnotherChannel = """
+        module Cl.Alien
+
+        /// Another failure.
+        error F {
+          Worse(Why: String)
+        }
+
+        /// Refuses negatives.
+        pure Risky(n: Integer): Integer
+          rejects F
+          verify "doubles a non-negative number" {
+            (2) == 4
+            (-1) rejects F.Worse
+          }
+        {
+          if (n < 0) {
+            reject F.Worse("negative");
+          }
+          return n * 2;
+        }
+        """;
+
+    /// <summary>
+    /// A BARE call resolves in the module's own scope, so the foreign namesake
+    /// earlier in the project must change nothing in either direction (#704):
+    /// it must not wrap a total callee, and it must not hide a rejecting one.
+    /// </summary>
+    [Theory]
+    [InlineData("local-total", false)]
+    [InlineData("local-rejecting", true)]
+    public void ALocalBareCallee_IsReadInItsOwnScope_NotAForeignNamesakes(string spelling, bool rejects)
+    {
+        var foreign = rejects ? ForeignNamesakeOnAnotherChannel : ForeignRejectingNamesake;
+        var app = LocalNamesakeConsumer(rejects ? LocalRejectingRisky : LocalTotalRisky);
+        var modules = new[] { foreign, app }.Select(TrulicParser.Parse).ToList();
+        var assembly = Load(modules, ["Foreign.trulic", "App.trulic"],
+            $"local bare callee under a foreign namesake ({spelling})");
+
+        var bump = Function(assembly, "Cl.App", "AppFunctions", "Bump");
+        var accepted = bump.Invoke(null, [2L])!;
+        Assert.True((bool)Member(accepted, "IsOk"));
+        Assert.Equal(5L, Member(accepted, "Value"));
+
+        var negative = bump.Invoke(null, [-3L])!;
+        if (rejects)
+        {
+            Assert.True((bool)Member(negative, "IsError"));
+        }
+        else
+        {
+            Assert.True((bool)Member(negative, "IsOk"));
+            Assert.Equal(-5L, Member(negative, "Value"));
+        }
     }
 
     // -----------------------------------------------------------------

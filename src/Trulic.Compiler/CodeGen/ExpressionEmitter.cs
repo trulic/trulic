@@ -1069,11 +1069,6 @@ public static partial class ExpressionEmitter
     /// happens to call <c>E</c>, and handing one module's error into another's
     /// channel is CS1503 on a program <c>compile check</c> accepts.
     /// </para>
-    /// <para>
-    /// The bare spelling reads the project-wide map instead (#704). Moving it
-    /// too would change what existing programs emit, which is a semantics
-    /// change on a shared registry rather than a fix to this emit path.
-    /// </para>
     /// </summary>
     [System.ThreadStatic]
     private static Dictionary<string, ErrorChannel>? _visibleRejects;
@@ -2666,9 +2661,10 @@ public static partial class ExpressionEmitter
     /// Whether the callee's rejection can travel the caller's channel — the same
     /// declared error type, not merely the same emitted spelling.
     /// <para>
-    /// A QUALIFIED target is answered by <see cref="_visibleRejects"/>, where
+    /// Both spellings are answered by <see cref="_visibleRejects"/>, where
     /// each channel was resolved in its own callee's scope, against the emitting
-    /// module's index for the caller's. Two modules may each declare
+    /// module's index for the caller's. The project-wide map would answer for a
+    /// namesake the module never imports (#704). Two modules may each declare
     /// <c>error E</c>: the spellings match and the types do not, and splicing
     /// one into the other is CS1503. Equally, an unrelated import declaring the
     /// name changes nothing — the two sides still resolve to one declaration, so
@@ -2680,22 +2676,23 @@ public static partial class ExpressionEmitter
     /// a missing one costs the wrapper this call did not have before.
     /// </para>
     /// <para>
-    /// A BARE target keeps the project-wide map (#704): narrowing it there would
-    /// change what already-shipping programs emit, which is not this emit path's
-    /// call to make.
+    /// With no registry (an emitter test calling <see cref="EmitBlock"/>
+    /// directly) a BARE target reads the project-wide map, under the asymmetry
+    /// <see cref="RejectingCalleeName"/> states.
     /// </para>
     /// </summary>
     private static bool CarriesTheCallersChannel(
         AstNode target, string calleeName, string currentErrorType,
         IReadOnlyDictionary<string, string> rejectingFunctions)
     {
-        if (target is not QualifiedIdentifierExpr)
+        if (_visibleRejects is null)
         {
-            return rejectingFunctions.TryGetValue(calleeName, out var projectWide)
+            return target is not QualifiedIdentifierExpr
+                   && rejectingFunctions.TryGetValue(calleeName, out var projectWide)
                    && projectWide == currentErrorType;
         }
 
-        if (_visibleRejects is null || !_visibleRejects.TryGetValue(calleeName, out var callee))
+        if (!_visibleRejects.TryGetValue(calleeName, out var callee))
             return false;
         if (callee.TypeName != currentErrorType)
             return false;

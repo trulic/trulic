@@ -132,8 +132,7 @@ public static partial class ExpressionEmitter
         // as the rejection call graph (RejectionSites.Unhandled) counts it.
         if (matchSubjectPosition && RejectsOnAnyChannel(call, rejectingFunctions))
             return;
-        var rejects = IsSameTypeRejectingCall(call, resultErrorType, rejectingFunctions)
-            && ResolvesInTheVisibleRegistry(call);
+        var rejects = IsSameTypeRejectingCall(call, resultErrorType, rejectingFunctions);
         var emits = IsEmittingCall(call) && _intentsBagInScope;
         if (!rejects && !emits)
             return;
@@ -183,22 +182,6 @@ public static partial class ExpressionEmitter
         if (_visibleRejects is not null)
             return _visibleRejects.ContainsKey(name);
         return rejectingFunctions?.ContainsKey(name) == true;
-    }
-
-    /// <summary>
-    /// Whether the hoist may take a BARE-named callee as rejecting. The
-    /// statement rule keeps the project-wide map for a bare name (#704); the
-    /// hoist reaches positions that never propagated before, so it takes a
-    /// bare name only when the visible registry — the module's own functions
-    /// and its imports — declares that callee as rejecting. With no registry
-    /// (an emitter test calling <see cref="EmitBlock"/> directly) the map
-    /// stands, as it does for the statement rule.
-    /// </summary>
-    private static bool ResolvesInTheVisibleRegistry(CallExpr call)
-    {
-        if (call.Target is not IdentifierExpr id || _visibleRejects is null)
-            return true;
-        return _visibleRejects.ContainsKey(id.Name);
     }
 
     /// <summary>Forgets the registrations a statement's prelude made, so a

@@ -560,8 +560,7 @@ public class CallSiteEffectLoweringE2ETests
     /// A BARE call resolves in the module's own registry, not in the
     /// project-wide rejection map: a foreign rejecting function that shares
     /// the spelling of the module's own total function must not make an
-    /// operand position propagate (#704 has the statement-rule mechanism;
-    /// the hoist must not widen it).
+    /// operand position propagate (#704).
     /// </summary>
     [Fact]
     public void ABareNamesakeOfAForeignRejectingFunction_IsNotHoisted()
