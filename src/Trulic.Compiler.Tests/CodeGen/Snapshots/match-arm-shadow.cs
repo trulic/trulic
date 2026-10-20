@@ -993,7 +993,7 @@ public static class MatchArmShadowFunctions
             _ => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, 0),
         };
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "picked", picked);
-        var r = 10;
+        long r = 10;
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(2, "r", r);
         return checked(picked + r);
     }
@@ -1078,7 +1078,7 @@ public static class MatchArmShadowFunctions
         {
             throw new global::System.InvalidOperationException("Unexpected rejection: " + "non-positive circle");
         }
-        var r = 5;
+        long r = 5;
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "r", r);
         return s switch
         {

@@ -68,6 +68,7 @@ public class FrameworkEmissionQualificationTests
         new("ExpressionEmitter.cs", "FoldedConstantAt", "Byte", 1),
         new("ExpressionEmitter.cs", "IntrinsicConstructors", "List", 1),
         new("ExpressionEmitter.cs", "ListElementOf", "List", 1),
+        new("ExpressionEmitter.cs", "NarrowedKnownConstant", "Int32", 1),
         new("ExpressionEmitter.cs", "SignedMinimumOf", "Int32", 1),
         new("ExpressionEmitter.cs", "StageConstructExpectation", "List", 1),
         new("ParserEmitter.cs", "EmitListParse", "Index", 1),

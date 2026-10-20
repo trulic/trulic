@@ -527,11 +527,11 @@ public class ScalarSlotFitTests
     }
 
     /// <summary>
-    /// The value's type is the one the EMITTER gives it. An unannotated
-    /// <c>let</c> lowers to <c>var</c>, so <c>let n = 1</c> is a C# <c>int</c>
-    /// — but the binder's let-inference answers <c>Integer</c>, and reading
-    /// that refused this program at three positions while <c>return 1;</c> at
-    /// the same slot stayed clean. Same constant, opposite answer, one
+    /// A name of a known constant fills the slot the constant fills. An
+    /// unannotated <c>let n = 1</c> is the binder's <c>Integer</c>, a C#
+    /// <c>long</c> (#1211), and its value is known, so it narrows at an
+    /// <c>Int32</c> slot where every value it can take fits, as
+    /// <c>return 1;</c> at the same slot does. Same constant, same answer, one
     /// <c>let</c> apart.
     /// <para>
     /// A rule keyed on a source that answers a different question than the code
@@ -548,6 +548,8 @@ public class ScalarSlotFitTests
     [InlineData("annotated", "let n: Int32 = 4;\n  return n - 3;")]
     [InlineData("negated", "let n = -2147483647;\n  return n - n + 1;")]
     [InlineData("computed", "let n = 2 * 3 - 5;\n  return n;")]
+    [InlineData("int-minimum", "let n = -2147483648;\n  return n + 2147483647 + 2;")]
+    [InlineData("branch", "let n = if (true) { 1 } else { 2 };\n  return n;")]
     public void ALetBoundWholeNumber_TakesTheTypeTheEmitterGivesIt(string id, string body)
     {
         var outcome = InvariantClassifier.ClassifySources([("Cell.trulic", $$"""
@@ -575,23 +577,24 @@ public class ScalarSlotFitTests
             """)]);
 
         Assert.True(outcome.Render() == "clean",
-            $"The `{id}` row is '{outcome.Render()}'. An unannotated `let` lowers to `var`, so a "
-            + "whole-number constant binding is a C# `int` — TRULIC2115 must ask what the emitter "
-            + "answers, not what let-inference does.\n" + outcome.Detail);
+            $"The `{id}` row is '{outcome.Render()}'. A name of a known whole-number constant "
+            + "narrows at an `Int32` slot where its value fits, and the emitter narrows it there.\n"
+            + outcome.Detail);
     }
 
     /// <summary>
     /// What following a <c>let</c> must NOT cost. Each row is a refusal that
     /// survives the indirection: an annotated <c>let</c> IS a declaration and
     /// the emitter honours it, a non-constant initializer keeps the type the
-    /// binder reads, and a constant the host's own <c>int</c> cannot hold is
-    /// not one.
+    /// binder reads, a constant an <c>Int32</c> cannot hold does not narrow,
+    /// and arithmetic beside a value the program does not know is the
+    /// <c>Integer</c> the host computes.
     /// </summary>
     [Theory]
     [InlineData("annotated-integer", "Int32", "let n: Integer = 1; return n;")]
     [InlineData("zone-inventing", "Instant", "let x = d; return x;")]
     [InlineData("wider-than-int32", "Int32", "let n = 3000000000; return n;")]
-    [InlineData("int-min-is-64-bit", "Int32", "let n = -2147483648; return n;")]
+    [InlineData("beside-an-unknown-value", "Int32", "let k: Int32 = 2; let n = 1; return k + n;")]
     [InlineData("text", "Int32", "let s = \"abc\"; return s;")]
     public void ALetDoesNotWalkAroundTheRule(string id, string returnType, string body)
     {

@@ -254,6 +254,15 @@ public sealed class SemanticAnalyzer
         // BinderTierIndependenceTests hold those contracts.
         var analyses = ModuleAnalysisSet.Build(rewrittenModules);
 
+        // The slot owner runs first, because it publishes the slot each
+        // targeted `fold` accumulates at, and the binder gives every later
+        // analyzer that accumulator (#1217). Its diagnostics are reported at
+        // Phase 18.
+        var slotOwnerDiagnostics = rewrittenModules
+            .Select(module => NumericNarrowingAnalyzer.Analyze(
+                module, tables[module.Name], rewrittenModules, analyses.For(module)))
+            .ToList();
+
         // Phase 2.9: an alias chain must end (#968, TRULIC2127). The emitters
         // and later phases assume it does.
         foreach (var module in rewrittenModules)
@@ -563,9 +572,8 @@ public sealed class SemanticAnalyzer
         // uncompilable C#. Runs on the rewritten AST that codegen sees, with the
         // module's symbol table so alias chains (`type Quantity: Integer`) and
         // construction field types resolve as the emitter resolves them.
-        foreach (var module in rewrittenModules)
-            AddModuleDiagnostics(module.Name, NumericNarrowingAnalyzer.Analyze(
-                module, tables[module.Name], rewrittenModules, analyses.For(module)));
+        for (var moduleIndex = 0; moduleIndex < rewrittenModules.Count; moduleIndex++)
+            AddModuleDiagnostics(rewrittenModules[moduleIndex].Name, slotOwnerDiagnostics[moduleIndex]);
 
         // Phase 19: forbid `==` / `!=` on a trait-typed operand (#397 case 4).
         // Traits lower to bare interfaces with no declared equality, so the

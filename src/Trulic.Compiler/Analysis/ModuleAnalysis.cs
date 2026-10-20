@@ -846,15 +846,15 @@ internal sealed class ModuleAnalysis
             }
 
         var callSignatures = BuildCallSignatures(module, byName);
+        var callReturnTypes = withCallReturnTypes ? BuildCallReturnTypes(module, byName, allModules) : default;
+        var noReturnTypes = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
 
         return new ModuleAnalysis(
             module, byName, typeScopes, typeParameters,
             functions, aliases, fieldTypes, exampleTypes, fieldAliasBase, allAliases, ambiguousFieldAliases,
             variantPositional, variantNamed, ownerPositional, ownerNamed, ownerEffectiveVariants,
             equalityModels, ambiguousAggregates, declaredAggregates, declaredNonAggregates,
-            withCallReturnTypes
-                ? BuildCallReturnTypes(module, byName, allModules)
-                : new Dictionary<string, TypeRef>(StringComparer.Ordinal),
+            callReturnTypes.Kept ?? noReturnTypes,
             callSignatures.Slots,
             callSignatures.Capabilities,
             UfcsRewriter.VisibleCalleeCapabilities(module, allModules, byName),
@@ -863,6 +863,8 @@ internal sealed class ModuleAnalysis
             BuildAliasCalls(module, byName))
         {
             _callSpellings = callSignatures.Spellings,
+            _declaredCallParameters = callSignatures.DeclaredSlots,
+            _declaredCallReturnTypes = callReturnTypes.Declared ?? noReturnTypes,
             _receiverCallees = UfcsRewriter.VisibleReceiverCallees(module, allModules, byName),
             _emittingCallSpellings = withCallReturnTypes
                 ? BuildEmittingCallSpellings(module, byName, allModules)
@@ -1149,6 +1151,7 @@ internal sealed class ModuleAnalysis
     /// walk so the two indexes can never describe different scopes.
     /// </summary>
     private static (Dictionary<string, IReadOnlyList<ParamDecl?>> Slots,
+                    Dictionary<string, IReadOnlyList<ParamDecl?>> DeclaredSlots,
                     Dictionary<string, IReadOnlyList<string>> Capabilities,
                     HashSet<string> Spellings)
         BuildCallSignatures(ModuleDecl module, Dictionary<string, ModuleDecl> byName)
@@ -1156,6 +1159,9 @@ internal sealed class ModuleAnalysis
         var spellings = new HashSet<string>(StringComparer.Ordinal);
         var slots = new Dictionary<string, IReadOnlyList<ParamDecl?>>(StringComparer.Ordinal);
         var poisoned = new HashSet<string>(StringComparer.Ordinal);
+        // Every slot as declared, drifted names kept (#1208).
+        var declaredSlots = new Dictionary<string, IReadOnlyList<ParamDecl?>>(StringComparer.Ordinal);
+        var declaredPoisoned = new HashSet<string>(StringComparer.Ordinal);
         var capabilities = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         var poisonedCapabilities = new HashSet<string>(StringComparer.Ordinal);
 
@@ -1216,6 +1222,16 @@ internal sealed class ModuleAnalysis
             else
             {
                 capabilities[key] = offeredCapabilities;
+            }
+
+            if (declaredSlots.TryGetValue(key, out var seenDeclared))
+            {
+                if (!SameSignature(seenDeclared, fn.Params))
+                    declaredPoisoned.Add(key);
+            }
+            else
+            {
+                declaredSlots[key] = fn.Params;
             }
 
             if (slots.TryGetValue(key, out var seen))
@@ -1279,6 +1295,8 @@ internal sealed class ModuleAnalysis
 
         foreach (var key in poisoned)
             slots.Remove(key);
+        foreach (var key in declaredPoisoned)
+            declaredSlots.Remove(key);
         // A spelling two visible functions claim is removed from the CAPABILITY
         // index rather than resolved by order, and either disagreement removes
         // it: threading is what a consumer does with this answer, and threading
@@ -1295,7 +1313,7 @@ internal sealed class ModuleAnalysis
             capabilities.Remove(key);
         foreach (var key in poisonedCapabilities)
             capabilities.Remove(key);
-        return (slots, capabilities, spellings);
+        return (slots, declaredSlots, capabilities, spellings);
     }
 
     /// <summary>Whether two offers of one spelling declare the same slots. A
@@ -1393,11 +1411,14 @@ internal sealed class ModuleAnalysis
     /// cannot preserve the type's identity.
     /// </para>
     /// </summary>
-    private static Dictionary<string, TypeRef> BuildCallReturnTypes(
+    private static (Dictionary<string, TypeRef> Kept, Dictionary<string, TypeRef> Declared) BuildCallReturnTypes(
         ModuleDecl module, Dictionary<string, ModuleDecl> byName, IReadOnlyList<ModuleDecl> allModules)
     {
         var returns = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
         var poisoned = new HashSet<string>(StringComparer.Ordinal);
+        // A return type whose name drifts is left out of the kept index and
+        // stays in the declared one (#1208).
+        var drifted = new HashSet<string>(StringComparer.Ordinal);
 
         // Whether the return type's SPELLING means the same declaration in the
         // consuming module as in the module that declared the function. The
@@ -1430,12 +1451,10 @@ internal sealed class ModuleAnalysis
         void Offer(string key, FunctionDecl fn, ModuleDecl declaringModule)
         {
             // A spelling whose return type does not mean the same declaration
-            // here as where it was written poisons rather than answering.
+            // here as where it was written is left out of the kept index
+            // rather than answering there.
             if (!IdentityPreserved(fn.ReturnType, declaringModule))
-            {
-                poisoned.Add(key);
-                return;
-            }
+                drifted.Add(key);
             // A callee whose host value is Result-shaped — a `rejects` clause,
             // or ANY extern (a bare-return extern rejects ExternFault) — poisons
             // for the same reason with a sharper edge: its call denotes the unwrapped
@@ -1498,7 +1517,10 @@ internal sealed class ModuleAnalysis
 
         foreach (var key in poisoned)
             returns.Remove(key);
-        return returns;
+        var kept = new Dictionary<string, TypeRef>(returns, StringComparer.Ordinal);
+        foreach (var key in drifted)
+            kept.Remove(key);
+        return (kept, returns);
     }
 
     /// <summary>Rendered declared type, type arguments included, so
@@ -1511,6 +1533,47 @@ internal sealed class ModuleAnalysis
 
     private static bool SameDeclaredType(TypeRef a, TypeRef b) =>
         string.Equals(RenderTypeRef(a), RenderTypeRef(b), StringComparison.Ordinal);
+
+    /// <summary>
+    /// The two call indexes with the slots and return types kept whose names
+    /// mean another declaration in this module (#1208). Each entry is the
+    /// <see cref="TypeRef"/> the callee wrote, so <see cref="BindType(TypeRef)"/>
+    /// binds it in the declaring module. A consumer that reads the type by its
+    /// bound identity, never by its name, reads these.
+    /// </summary>
+    private Dictionary<string, IReadOnlyList<ParamDecl?>> _declaredCallParameters =
+        new Dictionary<string, IReadOnlyList<ParamDecl?>>(StringComparer.Ordinal);
+
+    private Dictionary<string, TypeRef> _declaredCallReturnTypes =
+        new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+
+    /// <summary>The parameters of the function a call target names, as
+    /// declared, under the spelling and import discipline of
+    /// <see cref="CallParameterSlots"/>.</summary>
+    internal IReadOnlyList<ParamDecl?>? DeclaredCallParameters(AstNode target) => target switch
+    {
+        IdentifierExpr id => _declaredCallParameters.TryGetValue(id.Name, out var bare) ? bare : null,
+        QualifiedIdentifierExpr q when q.Parts.Count >= 2 =>
+            _declaredCallParameters.TryGetValue(string.Join(".", q.Parts), out var qualified) ? qualified : null,
+        _ => null,
+    };
+
+    /// <summary>The bound return type of the function a call target names,
+    /// where <see cref="CallReturnTypeRef"/> declines because a name in it
+    /// means another declaration here: a shape, entity, union, enum, error or
+    /// trait of the declaring module, bare or inside a <c>List</c> or an
+    /// <c>Option</c> (#1208).</summary>
+    internal BoundType? DeclaredCallReturnType(AstNode target)
+    {
+        var written = target switch
+        {
+            IdentifierExpr id => _declaredCallReturnTypes.TryGetValue(id.Name, out var bare) ? bare : null,
+            QualifiedIdentifierExpr q when q.Parts.Count >= 2 =>
+                _declaredCallReturnTypes.TryGetValue(string.Join(".", q.Parts), out var qualified) ? qualified : null,
+            _ => null,
+        };
+        return written is not null ? BindType(written) : null;
+    }
 
     /// <summary>
     /// The declared return type of the function a call target names, or
@@ -1642,6 +1705,21 @@ internal sealed class ModuleAnalysis
             .DomainOf(parts[0])?
             .Variant(parts[1]);
     }
+
+    private readonly Dictionary<AstNode, BoundType> _foldSlots = new(RejectionSites.ReferenceComparer<AstNode>.Instance);
+
+    /// <summary>
+    /// Records the slot a <c>fold</c> accumulates at because the slot owner
+    /// gives its seed that slot (<c>NumericNarrowingAnalyzer</c>), as the
+    /// emitter lowers it (#1217). The slot owner runs before the analyzers
+    /// that read <see cref="FoldSlotOf"/> (<c>SemanticAnalyzer</c>).
+    /// </summary>
+    internal void PublishFoldSlot(CallExpr fold, BoundType slot) => _foldSlots[fold] = slot;
+
+    /// <summary>The accumulator type <see cref="PublishFoldSlot"/> recorded
+    /// for <paramref name="fold"/>, or null where no slot targets its seed and
+    /// the fold accumulates at its seed's own type.</summary>
+    internal BoundType? FoldSlotOf(AstNode fold) => _foldSlots.TryGetValue(fold, out var slot) ? slot : null;
 
     public BoundTypeDeclaration? DeclarationOf(BoundType type)
     {

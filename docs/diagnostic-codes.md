@@ -171,6 +171,7 @@
 | TRULIC2146 | GenericTypeArgumentMismatch |
 | TRULIC2147 | DeclaredTypeMismatch |
 | TRULIC2148 | ConstructionThroughAlias |
+| TRULIC2149 | NoneNeedsOptionType |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

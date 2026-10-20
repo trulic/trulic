@@ -224,6 +224,20 @@ public static class NumericNarrowingAnalyzer
             WalkPatternSites(root.Node, root.Scope, ctx);
         }
 
+        // A targeted fold accumulates at its slot, so the analyzers after this
+        // one read the step's accumulator there (#1217). A built-in element is
+        // this owner's to judge in the step (an item `add` gives it), so only
+        // a list of a declared element is published.
+        foreach (var targeted in ctx.ListSlotOfFold)
+        {
+            if (analysis.BindType(targeted.Value) is { } accumulator
+                && analysis.ResolveBaseType(accumulator)?.Base is
+                    { Identity: BoundTypeIdentity.BuiltIn { Name: "List" }, TypeArguments: [var element] }
+                && analysis.ResolveBaseType(element)?.Base.Identity is BoundTypeIdentity.Declared)
+            {
+                analysis.PublishFoldSlot((CallExpr)targeted.Key, accumulator);
+            }
+        }
         return diagnostics;
     }
 
@@ -248,7 +262,17 @@ public static class NumericNarrowingAnalyzer
     private static void CheckRowInputs(FunctionDecl func, Context ctx)
     {
         foreach (var block in func.VerifyBlocks)
+        {
             CheckAssertionInputs(block.Assertions, func, ctx);
+            // A list literal in the expected value takes the return slot's
+            // element, as the manifest lowers it (`ManifestEmitter`). The row
+            // operator owns whether the value fits the slot (TRULIC2116).
+            foreach (var assertion in block.Assertions)
+            {
+                if (assertion.Expected.EqualityValue is { } expected)
+                    TargetExpectedLists(expected, func.ReturnType, ctx);
+            }
+        }
         foreach (var proof in func.ProofBlocks)
             CheckAssertionInputs(proof.Assertions, func, ctx with { Surface = Surface.Proof });
         foreach (var conjecture in func.ConjectureBlocks)
@@ -449,7 +473,16 @@ public static class NumericNarrowingAnalyzer
         /// empty-seed rule refuses on (#784).</summary>
         public HashSet<AstNode> TargetedFoldSeeds { get; } = new(ByReference.Instance);
 
-        /// <summary>The list slot each targeted <c>fold</c> fills, by call
+        /// <summary>Every <c>None</c> that is the whole value of an unannotated
+        /// <c>let</c> or a <c>fold</c> seed, by node identity, each a result
+        /// leaf where the value branches, each with whether it seeds a fold:
+        /// the host reads the binding's or the accumulator's type from it
+        /// alone (#1213). A seed an <c>Option</c> slot reaches is in
+        /// <see cref="TargetedFoldSeeds"/>.</summary>
+        public Dictionary<AstNode, bool> UntypedNones { get; } = new(ByReference.Instance);
+
+        /// <summary>The list slot each targeted <c>fold</c> fills, or the
+        /// <c>Option</c> slot of one seeded with <c>None</c> (#1213), by call
         /// identity: a seed the slot builds accumulates at that slot, as the
         /// emitter lowers it.</summary>
         public Dictionary<AstNode, TypeRef> ListSlotOfFold { get; } = new(ByReference.Instance);
@@ -691,6 +724,21 @@ public static class NumericNarrowingAnalyzer
                 CheckValue(receiver, requiredType, ctx, source);
                 CheckValue(item, addedElement, ctx, source);
                 return;
+            case CallExpr noneFold when FoldSeedOf(noneFold) is { } noneSeed && IsOptionSlot(requiredType, ctx)
+                                        && ResultFlow.Leaves(noneSeed).All(IsNone):
+                // A `None` seed takes the `Option` the fold fills, as the
+                // emitter types it (ExpressionEmitter.EmitAggregateArgs).
+                foreach (var leaf in ResultFlow.Leaves(noneSeed))
+                    ctx.TargetedFoldSeeds.Add(Unwrap(leaf));
+                if (ctx.Analysis?.BindType(requiredType) is { } optionSlot)
+                    ctx.Analysis.PublishFoldSlot(noneFold, optionSlot);
+                // The step's result is the next accumulator, so each result of
+                // it fills the slot the fold fills, as the emitter lowers it:
+                // `Some(x)` there is judged as a `Some` at the slot is.
+                ctx.ListSlotOfFold[noneFold] = requiredType;
+                if (RetypeFoldCallback(noneFold, ctx) is { } noneStep)
+                    CheckValue(noneStep, requiredType, ctx, source);
+                return;
             case CallExpr fold when FoldSeedOf(fold) is { } seed && SeedTakesTheSlot(seed):
                 // A fold's seed is its accumulator, and the accumulator is the
                 // value the fold leaves in this slot (#784). The seed literal
@@ -899,6 +947,41 @@ public static class NumericNarrowingAnalyzer
         }
     }
 
+    /// <summary>A whole-number constant beside a whole-number operand that
+    /// is no constant (#1212). The host runs the operation at <c>long</c>,
+    /// widening an <c>Int32</c> or a <c>Byte</c>, so a constant past that width
+    /// has no host spelling (CS0220, CS1021, or an ambiguous <c>ulong</c>).
+    /// Beside a <c>Decimal</c> the emitter folds it as a decimal
+    /// (<c>ExpressionEmitter.EmitOperandBeside</c>).</summary>
+    private static void ReportIfConstantOperandPastTheHost(BinaryExpr operation, Context ctx)
+    {
+        if (ctx.Surface != Surface.Executable || ctx.Analysis is not { } analysis)
+            return;
+        var (constant, other) = WholeNumberConstants.Fold(operation.Left) is not null
+            ? (operation.Left, operation.Right)
+            : (operation.Right, operation.Left);
+        if (WholeNumberConstants.Fold(constant) is null || WholeNumberConstants.Fold(other) is not null)
+            return;
+        // A plain literal in a comparison is IntegerRangeAnalyzer's, and `/`
+        // runs as `decimal`, which holds one.
+        if (operation.Operator is not ("+" or "-" or "*") && !WholeNumberConstants.IsArithmetic(constant))
+            return;
+        if (Binding.ExpressionTypes.ResolveBoundType(
+                Unwrap(other), ctx.ScopeAt(other), ctx.TypesAt(other), ctx.BoundTypesAt(other),
+                analysis, ctx.BindersAt(other)) is not { } otherType
+            || analysis.ResolveBaseType(otherType)?.Base.Identity is not
+                BoundTypeIdentity.BuiltIn { Name: ("Byte" or "Int32" or "Int64" or "Integer") and var otherWidth })
+        {
+            return;
+        }
+        var beside = $"by `{operation.Operator}` beside {ScalarSlotFit.ArticleFor(otherWidth)} `{otherWidth}` operand";
+        ReportConstantOutsideRange(
+            constant, "Integer", ScalarSlotFit.Describe("Integer"), constant, "Integer",
+            otherWidth is "Integer" or "Int64" ? beside : $"{beside}, which the host widens to an `Integer`",
+            ctx,
+            widen: "make the other operand");
+    }
+
     private static void ReportConstantOutsideRange(
         AstNode constant, string width, string holdsLead, AstNode at, string slotSpelling, string where, Context ctx,
         string widen = "widen the slot to")
@@ -964,6 +1047,20 @@ public static class NumericNarrowingAnalyzer
             .FirstOrDefault(width => HostRangeOf(width) is var (lo, hi) && value >= lo && value <= hi);
 
     private static readonly string[] WidthsNarrowestFirst = ["Int32", "Integer", "Decimal"];
+
+    /// <summary>Marks each list literal of a row's expected value as typed by
+    /// the slot it fills, without judging the value against the slot.</summary>
+    private static void TargetExpectedLists(AstNode value, TypeRef requiredType, Context ctx)
+    {
+        foreach (var leaf in ResultFlow.Leaves(value))
+        {
+            if (Unwrap(leaf) is not ListExpr list || ListElementTarget(requiredType, ctx) is not { } element)
+                continue;
+            ctx.DirectListTargets.Add(list);
+            foreach (var item in list.Elements)
+                TargetExpectedLists(item, element, ctx);
+        }
+    }
 
     /// <summary>The element type of a slot that binds to a list through any
     /// alias — the type the emitter writes into a list built there — or null
@@ -1082,8 +1179,15 @@ public static class NumericNarrowingAnalyzer
         {
             foreach (var leaf in ListLeavesOf(foldSeed))
                 ctx.FoldSeeds.Add(leaf);
-            ReportIfFoldStepDiffers(foldCall, ctx);
+            RecordIfUntypedNone(foldSeed, seed: true, ctx);
+            // A `None` seed has no accumulator of its own: the step is judged
+            // at the `Option` slot the fold fills (#1213), or the seed is
+            // refused where nothing targets it.
+            if (!ResultFlow.Leaves(foldSeed).All(IsNone))
+                ReportIfFoldStepDiffers(foldCall, ctx);
         }
+        if (node is LetStatement { TypeAnnotation: null, Value: var noneValue })
+            RecordIfUntypedNone(noneValue, seed: false, ctx);
         // An annotated `let` in a root WalkReturns does not see — a projection
         // handler's body, a lambda's block — declares the slot its value fills
         // (#784). The emitter coerces the value to the annotation there as it
@@ -1099,8 +1203,13 @@ public static class NumericNarrowingAnalyzer
             ReportIfUntargetedCallbackConstantOutsideRange(untargetedBody, ctx);
         }
         ReportIfUntargetedBranchesDisagree(node, ctx);
+        if (node is BinaryExpr operation)
+            ReportIfConstantOperandPastTheHost(operation, ctx);
         switch (node)
         {
+            case var none when ctx.UntypedNones.TryGetValue(none, out var isSeed) && !ctx.TargetedFoldSeeds.Contains(none):
+                ReportUntypedNone(none, isSeed, ctx);
+                break;
             case ListExpr list when !ctx.DirectListTargets.Contains(list):
                 if (list.Elements.Count == 0)
                     ReportUntypedEmptyList(list, ctx);
@@ -1208,12 +1317,22 @@ public static class NumericNarrowingAnalyzer
                                         call.Target, ctx.BindersAt(call)) is { } slots
                                     && slots.Count == call.Arguments.Count:
             {
+                var declared = ctx.Analysis!.DeclaredCallParameters(call.Target);
                 for (var i = 0; i < call.Arguments.Count; i++)
                 {
-                    if (slots[i] is not { } slot)
-                        continue;
-                    CheckValue(call.Arguments[i], slot.Type, ctx,
-                        $"parameter '{slot.Name}' of {DescribeCallee(call.Target)}");
+                    if (slots[i] is { } slot)
+                    {
+                        CheckValue(call.Arguments[i], slot.Type, ctx,
+                            $"parameter '{slot.Name}' of {DescribeCallee(call.Target)}");
+                    }
+                    // A slot whose type name means another declaration here is
+                    // judged only by its bound identity (#1208).
+                    else if (declared is { } parameters && parameters.Count == slots.Count
+                             && parameters[i] is { } foreign)
+                    {
+                        ReportIfDeclarationsDiffer(call.Arguments[i], foreign.Type, ctx,
+                            $"parameter '{foreign.Name}' of {DescribeCallee(call.Target)}");
+                    }
                 }
                 break;
             }
@@ -1395,6 +1514,34 @@ public static class NumericNarrowingAnalyzer
                 ? System.Math.Max(1, end.Column - list.Location.Column)
                 : 1,
         });
+    }
+
+    private static void RecordIfUntypedNone(AstNode value, bool seed, Context ctx)
+    {
+        var leaves = ResultFlow.Leaves(value).ToList();
+        if (leaves.All(IsNone))
+        {
+            foreach (var leaf in leaves)
+                ctx.UntypedNones[Unwrap(leaf)] = seed;
+        }
+    }
+
+    /// <summary>A <c>None</c> nothing types (#1213): the host gives an
+    /// untyped <c>default</c> no type (CS8716) and a <c>fold</c> no
+    /// accumulator type (CS0411). The <c>Option</c> sibling of
+    /// <see cref="ReportUntypedEmptyList"/>.</summary>
+    private static void ReportUntypedNone(AstNode none, bool seed, Context ctx)
+    {
+        if (ctx.Surface != Surface.Executable)
+            return;
+        var position = seed
+            ? "the seed of a `fold` whose result no declared `Option` type targets"
+            : "the value of a `let` that states no type";
+        ctx.Diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.NoneNeedsOptionType,
+            $"`None` here is {position}, so it has no payload type. Declare the `Option<T>` type the value fills.",
+            DiagnosticSeverity.Error,
+            none.Location));
     }
 
     /// <summary>
@@ -1889,12 +2036,10 @@ public static class NumericNarrowingAnalyzer
     /// <see cref="ReportIfNarrowing"/>'s.
     /// </para>
     /// <para>
-    /// The value's type is the one the EMITTER gives it. That is the binder's
-    /// answer everywhere but one: an unannotated <c>let</c> lowers to
-    /// <c>var</c>, so a whole-number constant binding is a C# <c>int</c> while
-    /// let-inference answers <c>Integer</c>. Asking the binder there put a
-    /// non-overridable error on <c>let n = 1; return n;</c> at an <c>Int32</c>
-    /// slot — see <see cref="BoundToAWholeNumberConstant"/>.
+    /// The value's type is the binder's, and a name an unannotated
+    /// <c>let</c> binds to a whole-number constant is an <c>Integer</c> whose
+    /// value is known, so it narrows at an <c>Int32</c> slot where the value
+    /// fits (#1211) — see <see cref="KnownConstantFitsInt32"/>.
     /// </para>
     /// </summary>
     private static void ReportIfSlotMismatch(
@@ -1969,15 +2114,17 @@ public static class NumericNarrowingAnalyzer
         if (declared is null || !IsTheBuiltInItself(declared, ctx))
             return;
 
-        // An unannotated `let` lowers to `var`, so the emitter types the
-        // binding from its initializer alone: `let n = 1` is a C# `int` where
-        // let-inference answers `Integer`. Reading the binder there refused
-        // `let n = 1; return n;` at an `Int32` slot — a program that verifies —
-        // while the same constant AT the slot was clean.
+        // An unannotated `let` over a whole-number constant is an `Integer`,
+        // as the binder and the proof read it (#1211), and the emitter writes
+        // it as a `long`. Its value is known, so a name of it, or arithmetic
+        // over such names, narrows at an `Int32` slot where every value it can
+        // take fits, as the same constant AT the slot does, and the emitter
+        // narrows it there (`ExpressionEmitter.NarrowedKnownConstant`, which
+        // reads the same shape).
         // `ScalarSlotFitTests.ALetBoundWholeNumber_TakesTheTypeTheEmitterGivesIt`
         // holds the two answers together.
         if (string.Equals(declared, "Integer", System.StringComparison.Ordinal)
-            && BoundToAWholeNumberConstant(value, ctx))
+            && KnownConstantFitsInt32(value, ctx))
             declared = "Int32";
 
         // A number at a `Byte` slot narrows, which the host refuses as the
@@ -2095,8 +2242,24 @@ public static class NumericNarrowingAnalyzer
         }
         if (IsAForeignVariant(Unwrap(value), valueType, mismatch, ctx.ScopeAt(value), ctx))
             return false;
-        ReportDeclarationsDiffer(value, valueType.Type.Format(), requiredType.Format(), mismatch, source, ctx);
+        var (valueName, slotName) = (valueType.Type.Format(), requiredType.Format());
+        // Two declarations of one name in two modules are named by module, at
+        // any layer: `List<Lib.Items.Item>` beside `List<App.Cross.Item>`.
+        if (valueName == slotName)
+            (valueName, slotName) = (QualifiedName(valueType), QualifiedName(slotType));
+        ReportDeclarationsDiffer(value, valueName, slotName, mismatch, source, ctx);
         return true;
+    }
+
+    /// <summary>A type written with each declared layer named by its module.</summary>
+    private static string QualifiedName(BoundType type)
+    {
+        var name = type.Identity is BoundTypeIdentity.Declared declared
+            ? $"{declared.ModuleName}.{declared.Name}"
+            : type.Type.Name;
+        return type.TypeArguments.Count == 0
+            ? name
+            : $"{name}<{string.Join(", ", type.TypeArguments.Select(QualifiedName))}>";
     }
 
     /// <summary>
@@ -2312,8 +2475,7 @@ public static class NumericNarrowingAnalyzer
                 value.Location));
             return;
         }
-        if (ScalarListElementOf(valueType, ctx) is not { } valueBase
-            || ScalarListElementOf(slotType, ctx) is not { } slotBase
+        if (StoredListScalars(valueType, slotType, ctx) is not var (valueBase, slotBase)
             || !(IsTheBuiltInItself(valueBase, ctx) || IsTheByte(valueBase, ctx))
             || !(IsTheBuiltInItself(slotBase, ctx) || IsTheByte(slotBase, ctx))
             || !(ScalarSlotFit.Governs(valueBase, slotBase) || ByteBesideANumber(valueBase, slotBase))
@@ -2333,16 +2495,38 @@ public static class NumericNarrowingAnalyzer
             value.Location));
     }
 
-    /// <summary>The built-in scalar element of a <c>List</c>, through the
-    /// alias chain of the list itself; null for any other type.</summary>
-    private static string? ScalarListElementOf(BoundType type, Context ctx) =>
-        ctx.Analysis!.ResolveBaseType(type)?.Base is
+    /// <summary>The built-in scalars at the bottom of a stored list and of a
+    /// list slot, read through the same <c>List</c> and <c>Option</c> layers
+    /// on both sides (#1218): a list converts none of its elements, so an
+    /// <c>Option&lt;Int32&gt;</c> element no more widens to an
+    /// <c>Option&lt;Integer&gt;</c> one than an <c>Int32</c> does. The alias
+    /// chain of each outer list is read; null for any other pair.</summary>
+    private static (string Value, string Slot)? StoredListScalars(BoundType value, BoundType slot, Context ctx)
+    {
+        if (ctx.Analysis!.ResolveBaseType(value)?.Base is not
+                { Identity: BoundTypeIdentity.BuiltIn { Name: "List" }, TypeArguments: [var valueLayer] }
+            || ctx.Analysis!.ResolveBaseType(slot)?.Base is not
+                { Identity: BoundTypeIdentity.BuiltIn { Name: "List" }, TypeArguments: [var slotLayer] })
         {
-            Identity: BoundTypeIdentity.BuiltIn { Name: "List" },
-            TypeArguments: [{ Identity: BoundTypeIdentity.BuiltIn { Name: var element }, TypeArguments.Count: 0 }],
+            return null;
         }
-            ? element
+        while (valueLayer is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Option" } valueKind, TypeArguments: [var valueInner] }
+               && slotLayer is { Identity: BoundTypeIdentity.BuiltIn { Name: var slotKind }, TypeArguments: [var slotInner] }
+               && valueKind.Name == slotKind)
+        {
+            valueLayer = valueInner;
+            slotLayer = slotInner;
+        }
+        // An alias element is its base: the emitter converts a stored
+        // `List<Count>` over `Int32` to a `List<Int32>` and back, and no list
+        // of another width.
+        return ctx.Analysis!.ResolveBaseType(valueLayer)?.Base is
+                   { Identity: BoundTypeIdentity.BuiltIn { Name: var valueBase }, TypeArguments.Count: 0 }
+               && ctx.Analysis!.ResolveBaseType(slotLayer)?.Base is
+                   { Identity: BoundTypeIdentity.BuiltIn { Name: var slotBase }, TypeArguments.Count: 0 }
+            ? (valueBase, slotBase)
             : null;
+    }
 
     /// <summary>
     /// The slot rule one <c>Option</c> layer down (#1147): a value of an
@@ -2388,8 +2572,7 @@ public static class NumericNarrowingAnalyzer
         // bare one does (ReportIfListElementMismatch): an
         // `Option<List<Integer>>` at an `Option<List<Int32>>` was the host's
         // CS0029 in both directions.
-        if (ScalarListElementOf(valuePayload, ctx) is { } listValueBase
-            && ScalarListElementOf(slotPayload, ctx) is { } listSlotBase)
+        if (StoredListScalars(valuePayload, slotPayload, ctx) is var (listValueBase, listSlotBase))
         {
             if ((IsTheBuiltInItself(listValueBase, ctx) || IsTheByte(listValueBase, ctx))
                 && (IsTheBuiltInItself(listSlotBase, ctx) || IsTheByte(listSlotBase, ctx))
@@ -2531,10 +2714,7 @@ public static class NumericNarrowingAnalyzer
                     if (declared is null || !ScalarSlotFit.IsNumeric(declared)
                         || !IsTheBuiltInItself(declared, ctx))
                         return null;
-                    return string.Equals(declared, "Integer", System.StringComparison.Ordinal)
-                           && BoundToAWholeNumberConstant(operand, ctx)
-                        ? "Int32"
-                        : declared;
+                    return declared;
                 }
             }
         }
@@ -2577,42 +2757,48 @@ public static class NumericNarrowingAnalyzer
     }
 
     /// <summary>
-    /// Whether <paramref name="value"/> is a NAME the emitter lowers to a C#
-    /// <c>int</c>: an unannotated <c>let</c>, transitively, over a whole-number
-    /// constant every literal of which the emitter spells BARE. A literal above
-    /// <c>int</c> range takes an <c>L</c> suffix and the binding is a
-    /// <c>long</c> after all, so the substitution stops there — the same
-    /// boundary <c>ExpressionEmitter.EmitIntegerLiteral</c> draws, because it is
-    /// the same question.
+    /// Whether <paramref name="value"/> is a name an unannotated <c>let</c>
+    /// binds, transitively, to whole-number constants, or <c>+ - *</c> or a
+    /// negation over such names and constants, and every value it can take
+    /// fits an <c>Int32</c>. A <c>let</c> whose results branch can take each
+    /// of them. Constants alone are judged at the slot by their value, so they
+    /// are not this rule's.
     /// </summary>
-    private static bool BoundToAWholeNumberConstant(AstNode value, Context ctx) =>
-        Unwrap(value) is IdentifierExpr && SpelledAsInt(value, ctx);
-
-    /// <summary>Whether the emitter spells a whole-number constant, or a name
-    /// an unannotated <c>let</c> binds to one, as a C# <c>int</c>.</summary>
-    private static bool SpelledAsInt(AstNode value, Context ctx)
+    private static bool KnownConstantFitsInt32(AstNode value, Context ctx)
     {
+        if (WholeNumberConstants.Fold(value) is not null)
+            return false;
         var lets = ctx.LetsAt(value);
-        return Follows(value);
+        return Values(value) is { } values
+            && values.All(v => v >= int.MinValue && v <= int.MaxValue);
 
-        // Constant arithmetic, a negation of it among them, is spelled as its
-        // folded value by the emitter (ExpressionEmitter.UntargetedConstantArithmetic):
-        // bare within `int`, `long` past it and at the `int` minimum, the
-        // boundary a single literal draws, so the binding follows the final value, whatever its
-        // intermediates. Arithmetic over a bound name is not folded and is the
-        // host's arithmetic over the operands' widths.
-        bool Follows(AstNode node) => WholeNumberConstants.IsArithmetic(node)
-            && WholeNumberConstants.Fold(node) is { } folded
-                ? folded <= int.MaxValue && folded > int.MinValue
-                : Unwrap(node) switch
+        List<System.Numerics.BigInteger>? Values(AstNode node)
         {
-            LiteralExpr { Kind: LiteralKind.Integer } lit => TheEmitterSpellsItBare(lit.RawValue),
-            UnaryExpr { Operator: "-" } neg => Follows(neg.Operand),
-            BinaryExpr { Operator: "+" or "-" or "*" } b => Follows(b.Left) && Follows(b.Right),
-            IdentifierExpr id when lets.TryGetValue(id.Name, out var bound)
-                && ctx.InferredLetValues.Contains(bound) => Follows(bound),
-            _ => false,
-        };
+            if (WholeNumberConstants.Fold(node) is { } folded)
+                return [folded];
+            switch (Unwrap(node))
+            {
+                case IdentifierExpr id when lets.TryGetValue(id.Name, out var bound)
+                                            && ctx.InferredLetValues.Contains(bound):
+                {
+                    var all = new List<System.Numerics.BigInteger>();
+                    foreach (var leaf in ResultFlow.Leaves(bound))
+                    {
+                        if (Values(leaf) is not { } leafValues)
+                            return null;
+                        all.AddRange(leafValues);
+                    }
+                    return all;
+                }
+                case UnaryExpr { Operator: "-" } negation:
+                    return Values(negation.Operand)?.Select(v => -v).ToList();
+                case BinaryExpr { Operator: "+" or "-" or "*" } binary
+                    when Values(binary.Left) is [var left] && Values(binary.Right) is [var right]:
+                    return [binary.Operator switch { "+" => left + right, "-" => left - right, _ => left * right }];
+                default:
+                    return null;
+            }
+        }
     }
 
     /// <summary>
@@ -2620,7 +2806,9 @@ public static class NumericNarrowingAnalyzer
     /// a branch of plain numbers the binder leaves untyped: the host joins
     /// the results as whole values (<see cref="BranchResultAgreement.JoinOf"/>),
     /// at the widest, and a whole-number constant is the <c>int</c> or the
-    /// <c>long</c> the emitter spells (<see cref="SpelledAsInt"/>). So
+    /// <c>long</c> the emitter spells (<see cref="WholeNumberConstants.SpelledAsLong"/>);
+    /// a branch of constants alone is the <c>long</c> the emitter writes
+    /// (<see cref="WholeNumberConstants.AllResultsFold"/>). So
     /// <c>let v = if (p) { -2147483648 } else { i32 }; return v;</c> at an
     /// <c>Int32</c> is judged as the <c>Integer</c> the host gives it. Null
     /// for any other value, and where a result is not one of those numbers.
@@ -2635,6 +2823,8 @@ public static class NumericNarrowingAnalyzer
         {
             return null;
         }
+        if (WholeNumberConstants.AllResultsFold(bound))
+            return "Integer";
         string? widest = null;
         foreach (var leaf in ResultFlow.Leaves(bound))
         {
@@ -2649,16 +2839,10 @@ public static class NumericNarrowingAnalyzer
         string? LeafType(AstNode leaf)
         {
             if (WholeNumberConstants.Fold(leaf) is not null)
-                return SpelledAsInt(leaf, ctx) ? "Int32" : "Integer";
-            var read = ValueType(leaf, Scopes.At(leaf, ctx), ctx);
-            return read == "Integer" && BoundToAWholeNumberConstant(leaf, ctx) ? "Int32" : read;
+                return WholeNumberConstants.SpelledAsLong(leaf) ? "Integer" : "Int32";
+            return ValueType(leaf, Scopes.At(leaf, ctx), ctx);
         }
     }
-
-    private static bool TheEmitterSpellsItBare(string raw) =>
-        long.TryParse(raw, System.Globalization.NumberStyles.None,
-            System.Globalization.CultureInfo.InvariantCulture, out var value)
-        && value <= int.MaxValue;
 
     private static void ReportIfNarrowing(
         AstNode value, TypeRef requiredType, Context ctx, string? source)
