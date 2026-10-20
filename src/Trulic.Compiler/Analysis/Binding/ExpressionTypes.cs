@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Trulic.Compiler.Ast;
+using ArithmeticPolicy = Trulic.Compiler.Analysis.ScalarArithmeticPolicy;
 
 namespace Trulic.Compiler.Analysis.Binding;
 
@@ -2210,26 +2211,7 @@ internal static class ExpressionTypes
         if (op == "+" && (left is "String" || right is "String"))
             return new TemporalArithmeticFit(false, null);
 
-        var result = (op, left, right) switch
-        {
-            ("+", "Instant", "Duration") => "Instant",
-            ("-", "Instant", "Duration") => "Instant",
-            ("+", "Duration", "Duration") => "Duration",
-            ("-", "Duration", "Duration") => "Duration",
-            ("-", "Instant", "Instant") => "Duration",
-            ("*", "Duration", "Integer" or "Int32" or "Int64") => "Duration",
-            ("*", "Integer" or "Int32" or "Int64", "Duration") => "Duration",
-            ("<" or "<=" or ">" or ">=", "Duration", "Duration") => "Boolean",
-            ("<" or "<=" or ">" or ">=", "Instant", "Instant") => "Boolean",
-            // Two values of ONE civil name order against each other, and that
-            // is the only operator the three of them define. ADR-0029 puts
-            // `Date` and `Time` on the timeline for exactly this. Two DIFFERENT
-            // civil names do not order: a `Date` and a `Time` share no scale.
-            ("<" or "<=" or ">" or ">=", "Date", "Date") => "Boolean",
-            ("<" or "<=" or ">" or ">=", "Time", "Time") => "Boolean",
-            ("<" or "<=" or ">" or ">=", "DateTime", "DateTime") => "Boolean",
-            _ => null,
-        };
+        var result = DenotedName(ArithmeticPolicy.ScalarArithmeticPolicyFunctions.TemporalResult(op, left, right));
         return new TemporalArithmeticFit(true, result);
     }
 
@@ -2315,20 +2297,13 @@ internal static class ExpressionTypes
         if (op == "+" && leftText != rightText)
             return new ScalarArithmeticFit(false, null);
 
-        var ordering = IsOrderingOperator(op);
         if (leftText && rightText)
-            return new ScalarArithmeticFit(true, op == "+" ? "String" : ordering ? "Boolean" : null);
+            return new ScalarArithmeticFit(
+                true, DenotedName(ArithmeticPolicy.ScalarArithmeticPolicyFunctions.TextResult(op)));
 
         if (ScalarSlotFit.IsNumeric(left!) && ScalarSlotFit.IsNumeric(right!))
-        {
-            var result = op switch
-            {
-                "/" => "Decimal",
-                "+" or "-" or "*" => IsRealBase(left) || IsRealBase(right) ? "Decimal" : left,
-                _ => ordering ? "Boolean" : null,
-            };
-            return new ScalarArithmeticFit(true, result);
-        }
+            return new ScalarArithmeticFit(
+                true, DenotedName(ArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult(op, left!, right!)));
 
         return new ScalarArithmeticFit(true, null);
     }
@@ -2338,7 +2313,14 @@ internal static class ExpressionTypes
     /// two analyzers that read them and the row rule ask one set (#908).
     /// </summary>
     public static bool IsOrderingOperator(string op) =>
-        op is "<" or "<=" or ">" or ">=";
+        ArithmeticPolicy.ScalarArithmeticPolicyFunctions.IsOrderingOperator(op);
+
+    /// <summary>
+    /// The type name an arithmetic table row denotes, or null for a refused
+    /// pair, which is how both tables above report a refusal.
+    /// </summary>
+    private static string? DenotedName(ArithmeticPolicy.ArithmeticResult result) =>
+        result is ArithmeticPolicy.ArithmeticResult.Variants.Denotes denotes ? denotes.TypeName : null;
 
     /// <summary>
     /// Whether the language defines a binary expression whose LEFT operand is a

@@ -2774,6 +2774,1467 @@
       "projections": []
     },
     {
+      "name": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy",
+      "isExtern": false,
+      "rationale": "Which built-in scalar fills which slot, and what an operator over two\nbuilt-in scalars denotes. ScalarSlotFit and ExpressionTypes keep the\nquestions they share with the rest of the compiler (which names are\ngoverned, which are temporal, which are aggregates) and ask this policy\nfor the answer once a pair is known to be its business. The prose of\nevery refusal stays in C#; this module decides only whether a pair fits\nand which type it denotes. Compiled into Trulic.Compiler through the\nchecked-in bootstrap snapshot (ADR-0018).",
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [
+        {
+          "name": "NumericWidth",
+          "docs": "How much a numeric slot holds. Int64 and Integer share Wide because they\nshare a host type, so a widening between them loses nothing. NotNumeric\nis every other name, and such a name fits a slot only by identity.",
+          "variants": [
+            {
+              "name": "Narrow"
+            },
+            {
+              "name": "Wide"
+            },
+            {
+              "name": "Real"
+            },
+            {
+              "name": "NotNumeric"
+            }
+          ]
+        },
+        {
+          "name": "ArithmeticResult",
+          "docs": "What an operator over two scalars denotes. Refused is a positive\nstatement that no value of any type is denoted, not \"unknown\".",
+          "variants": [
+            {
+              "name": "Denotes",
+              "fields": [
+                {
+                  "name": "TypeName",
+                  "type": "String"
+                }
+              ]
+            },
+            {
+              "name": "Refused"
+            }
+          ]
+        }
+      ],
+      "enums": [],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "WidthOf",
+          "docs": "The width of a numeric scalar name, and the single owner of which names\nare numbers.",
+          "kind": "pure",
+          "returns": "NumericWidth",
+          "params": [
+            {
+              "name": "name",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "numeric widths",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"Int32\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "NumericWidth.Narrow"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Int64\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "NumericWidth.Wide"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Integer\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "NumericWidth.Wide"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Decimal\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "NumericWidth.Real"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Byte\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "NumericWidth.NotNumeric"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "NumericWidth.NotNumeric"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Duration\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "NumericWidth.NotNumeric"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "IsNumeric",
+          "docs": "Whether the name is one of the numeric scalars.",
+          "kind": "pure",
+          "returns": "Boolean",
+          "params": [
+            {
+              "name": "name",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "numeric names",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"Int32\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Int64\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Integer\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Decimal\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Byte\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Boolean\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Widens",
+          "docs": "Whether a value of one width fits a slot of another: at or above its own\nwidth. A name that is not a number widens to nothing.",
+          "kind": "pure",
+          "returns": "Boolean",
+          "params": [
+            {
+              "name": "value",
+              "type": "NumericWidth"
+            },
+            {
+              "name": "slot",
+              "type": "NumericWidth"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "width order",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "NumericWidth.Narrow",
+                    "NumericWidth.Narrow"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "NumericWidth.Narrow",
+                    "NumericWidth.Wide"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "NumericWidth.Narrow",
+                    "NumericWidth.Real"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "NumericWidth.Narrow",
+                    "NumericWidth.NotNumeric"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "NumericWidth.Wide",
+                    "NumericWidth.Narrow"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "NumericWidth.Wide",
+                    "NumericWidth.Wide"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "NumericWidth.Wide",
+                    "NumericWidth.Real"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "NumericWidth.Wide",
+                    "NumericWidth.NotNumeric"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "NumericWidth.Real",
+                    "NumericWidth.Narrow"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "NumericWidth.Real",
+                    "NumericWidth.Wide"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "NumericWidth.Real",
+                    "NumericWidth.Real"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "NumericWidth.Real",
+                    "NumericWidth.NotNumeric"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "NumericWidth.NotNumeric",
+                    "NumericWidth.Narrow"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "NumericWidth.NotNumeric",
+                    "NumericWidth.Wide"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "NumericWidth.NotNumeric",
+                    "NumericWidth.Real"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "NumericWidth.NotNumeric",
+                    "NumericWidth.NotNumeric"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Accepts",
+          "docs": "Whether a value of one governed scalar fills a slot declared as another\n(#835, TRULIC2115). Identical names fit, and a number fits a slot at or\nabove its width. The caller asks whether the pair is governed first, so\nfalse here for an ungoverned pair is not a refusal.",
+          "kind": "pure",
+          "returns": "Boolean",
+          "params": [
+            {
+              "name": "valueBase",
+              "type": "String"
+            },
+            {
+              "name": "slotBase",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "slot fit",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"Int32\"",
+                    "\"Int32\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Int32\"",
+                    "\"Int64\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Int32\"",
+                    "\"Decimal\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Int64\"",
+                    "\"Integer\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Integer\"",
+                    "\"Int64\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Integer\"",
+                    "\"Int32\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Decimal\"",
+                    "\"Integer\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Instant\"",
+                    "\"Instant\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"DateTime\"",
+                    "\"Instant\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Byte\"",
+                    "\"Int32\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Int32\"",
+                    "\"Byte\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "PayloadAccepts",
+          "docs": "Whether an Option payload of one governed scalar fills an Option payload\nslot of another (#1147). A pair Accepts admits fills it unchanged. A\nwhole-number narrowing fills it too, because the payload converts at run\ntime and a value out of the slot's range fails as an overflow does\n(section 3.11). A Decimal payload never narrows, because the conversion\nwould drop its fraction.",
+          "kind": "pure",
+          "returns": "Boolean",
+          "params": [
+            {
+              "name": "valueBase",
+              "type": "String"
+            },
+            {
+              "name": "slotBase",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "payload fit",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"Int32\"",
+                    "\"Int64\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Integer\"",
+                    "\"Int32\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Int64\"",
+                    "\"Int32\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Decimal\"",
+                    "\"Int32\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Decimal\"",
+                    "\"Integer\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Decimal\"",
+                    "\"Decimal\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Integer\"",
+                    "\"Decimal\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Integer\"",
+                    "\"Byte\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Byte\"",
+                    "\"Integer\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\"",
+                    "\"String\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\"",
+                    "\"Uuid\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "IsOrderingOperator",
+          "docs": "The operators that ask for an ordering, so the arithmetic tables, the\nanalyzers that read them and the row rule ask one set (#908).",
+          "kind": "pure",
+          "returns": "Boolean",
+          "params": [
+            {
+              "name": "op",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "ordering operators",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"<\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"<=\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\">\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\">=\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"==\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"+\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "NumericResult",
+          "docs": "What an operator over two numeric scalars denotes (#882). Every width\npairing carries +, -, *, / and ordering, because the host widens the\nnarrower operand and section 3.1 says the same. / is real division and\ndenotes a Decimal whatever the operands (section 4.8). A sum, difference\nor product over a Decimal is a Decimal, and otherwise takes the left\noperand's name.",
+          "kind": "pure",
+          "returns": "ArithmeticResult",
+          "params": [
+            {
+              "name": "op",
+              "type": "String"
+            },
+            {
+              "name": "left",
+              "type": "String"
+            },
+            {
+              "name": "right",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "numeric arithmetic",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"/\"",
+                    "\"Int32\"",
+                    "\"Int32\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Decimal\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"+\"",
+                    "\"Int32\"",
+                    "\"Int64\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Int32\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"-\"",
+                    "\"Integer\"",
+                    "\"Int32\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Integer\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"*\"",
+                    "\"Int64\"",
+                    "\"Int64\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Int64\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"+\"",
+                    "\"Decimal\"",
+                    "\"Integer\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Decimal\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"-\"",
+                    "\"Integer\"",
+                    "\"Decimal\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Decimal\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"*\"",
+                    "\"Int32\"",
+                    "\"Decimal\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Decimal\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"<\"",
+                    "\"Int32\"",
+                    "\"Decimal\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Boolean\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\">=\"",
+                    "\"Integer\"",
+                    "\"Integer\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Boolean\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"%\"",
+                    "\"Integer\"",
+                    "\"Integer\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Refused"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "SumResult",
+          "docs": "The type a sum, difference or product over two numbers denotes.",
+          "kind": "pure",
+          "returns": "ArithmeticResult",
+          "params": [
+            {
+              "name": "left",
+              "type": "String"
+            },
+            {
+              "name": "right",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "sum result",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"Decimal\"",
+                    "\"Int32\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Decimal\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Int32\"",
+                    "\"Decimal\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Decimal\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Int32\"",
+                    "\"Integer\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Int32\")"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "OrderingResult",
+          "docs": "Boolean for an ordering, refused for every other operator.",
+          "kind": "pure",
+          "returns": "ArithmeticResult",
+          "params": [
+            {
+              "name": "op",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "ordering result",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"<\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Boolean\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"%\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Refused"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "TextResult",
+          "docs": "What an operator over two Strings denotes: + concatenates and ordering is\nby code point (section 3.1.2, ADR-0032). There is no String - String.",
+          "kind": "pure",
+          "returns": "ArithmeticResult",
+          "params": [
+            {
+              "name": "op",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "text arithmetic",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"+\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"String\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"<\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Boolean\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\">=\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Boolean\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"-\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Refused"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"*\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Refused"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "OrdersOnTimeline",
+          "docs": "Whether two values of the name order against each other on the timeline.\nInstant and Duration do, and so do two values of ONE civil name\n(ADR-0029). CalendarDuration does not: one month and thirty days agree on\nno date (#798).",
+          "kind": "pure",
+          "returns": "Boolean",
+          "params": [
+            {
+              "name": "name",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "timeline order",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"Instant\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Duration\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Date\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Time\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"DateTime\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"CalendarDuration\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Integer\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "TemporalResult",
+          "docs": "What an operator with a temporal operand denotes (#793, #798). An Instant\nmoves by a Duration, two Durations add and subtract, two Instants\nsubtract to a Duration, a Duration scales by a whole number on either\nside, and two values of one timeline name order. Everything else with a\ntemporal operand is refused: Duration + Instant has no meaning, and\nDuration / Integer would round with no rounding mode named.",
+          "kind": "pure",
+          "returns": "ArithmeticResult",
+          "params": [
+            {
+              "name": "op",
+              "type": "String"
+            },
+            {
+              "name": "left",
+              "type": "String"
+            },
+            {
+              "name": "right",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "temporal arithmetic",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"+\"",
+                    "\"Instant\"",
+                    "\"Duration\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Instant\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"-\"",
+                    "\"Instant\"",
+                    "\"Duration\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Instant\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"+\"",
+                    "\"Duration\"",
+                    "\"Duration\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Duration\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"-\"",
+                    "\"Duration\"",
+                    "\"Duration\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Duration\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"-\"",
+                    "\"Instant\"",
+                    "\"Instant\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Duration\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"*\"",
+                    "\"Duration\"",
+                    "\"Integer\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Duration\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"*\"",
+                    "\"Duration\"",
+                    "\"Int32\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Duration\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"*\"",
+                    "\"Duration\"",
+                    "\"Int64\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Duration\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"*\"",
+                    "\"Integer\"",
+                    "\"Duration\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Duration\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"*\"",
+                    "\"Int32\"",
+                    "\"Duration\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Duration\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"*\"",
+                    "\"Int64\"",
+                    "\"Duration\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Duration\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"<\"",
+                    "\"Instant\"",
+                    "\"Instant\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Boolean\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\">=\"",
+                    "\"Date\"",
+                    "\"Date\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Boolean\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"<\"",
+                    "\"Date\"",
+                    "\"Time\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Refused"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"<\"",
+                    "\"CalendarDuration\"",
+                    "\"CalendarDuration\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Refused"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"+\"",
+                    "\"Duration\"",
+                    "\"Instant\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Refused"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"+\"",
+                    "\"Instant\"",
+                    "\"Instant\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Refused"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"-\"",
+                    "\"Duration\"",
+                    "\"Instant\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Refused"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"*\"",
+                    "\"Duration\"",
+                    "\"Decimal\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Refused"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"*\"",
+                    "\"Duration\"",
+                    "\"Duration\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Refused"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"*\"",
+                    "\"Decimal\"",
+                    "\"Duration\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Refused"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"/\"",
+                    "\"Duration\"",
+                    "\"Integer\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Refused"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"-\"",
+                    "\"Time\"",
+                    "\"Time\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Refused"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "ScaledDuration",
+          "docs": "A Duration scaled by a whole number is a Duration. A Decimal factor would\nround, and the language names no rounding mode there.",
+          "kind": "pure",
+          "returns": "ArithmeticResult",
+          "params": [
+            {
+              "name": "factor",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "duration factor",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"Integer\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Duration\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Int32\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Duration\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Int64\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Duration\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Decimal\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Refused"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Duration\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Refused"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "projections": []
+    },
+    {
       "name": "Trulic.Compiler.CodeGen.TypeMappingPolicy",
       "isExtern": false,
       "rationale": "The ABI contract for scalar types: which C# type each Trulic scalar\nemits as. DayOfWeek and Zone state their namespace: System carries a\ntype named DayOfWeek, and every emitted file uses both namespaces.\nInteger is the 64-bit default with Int64 its explicit-width\nspelling and Int32 the narrow option; Instant carries an offset by\ndesign (DateTimeOffset), and DateTime carries none (System.DateTime\nwith Kind.Unspecified); Duration is a fixed number of ticks\n(TimeSpan), so it names a window and never a calendar span, and\nCalendarDuration is the other half of that pair; an\nunmapped name passes through unchanged —\nit names a user-declared shape, entity, union, or alias. Generic\ncomposition (Option, Result, List, Map) and trait-interface renaming\nstay in the emitter; this table decides only the scalar vocabulary.\nCompiled into Trulic.Compiler through the checked-in bootstrap\nsnapshot (ADR-0018).",
