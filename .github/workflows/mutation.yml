@@ -101,13 +101,44 @@ jobs:
       fail-fast: false
       matrix:
         shard:
-          - name: analysis
-            mutate: --mutate "**/Analysis/**/*.cs"
+          # Analysis/ and CodeGen/ split by the first letter of the file name so
+          # that each shard finishes inside the job limit. MutationBlindSpotMapTests
+          # fails when a file lands in no shard or in two.
+          - name: analysis-binding
+            mutate: --mutate "**/Analysis/Binding/**/*.cs" --mutate "**/Analysis/Mutation/**/*.cs"
+          - name: analysis-a-b
+            mutate: --mutate "**/Analysis/[A-B]*.cs"
+          - name: analysis-c-d
+            mutate: --mutate "**/Analysis/[C-D]*.cs"
+          - name: analysis-e-h
+            mutate: --mutate "**/Analysis/[E-H]*.cs"
+          - name: analysis-i-l
+            mutate: --mutate "**/Analysis/I[a-m]*.cs" --mutate "**/Analysis/[J-L]*.cs"
+          - name: analysis-in
+            mutate: --mutate "**/Analysis/I[n-z]*.cs"
+          - name: analysis-m
+            mutate: --mutate "**/Analysis/M*.cs"
+          - name: analysis-n-r
+            mutate: --mutate "**/Analysis/[N-R]*.cs"
+          - name: analysis-s-ty
+            mutate: --mutate "**/Analysis/S*.cs" --mutate "**/Analysis/Ty*.cs"
+          - name: analysis-t
+            mutate: --mutate "**/Analysis/T[a-x]*.cs"
+          - name: analysis-u-z
+            mutate: --mutate "**/Analysis/[U-Z]*.cs"
           # Doc/manifest emitters are ~2.5k mutants on their own — isolate them.
           - name: codegen-docs
             mutate: --mutate "**/CodeGen/Documentation*.cs" --mutate "**/CodeGen/Manifest*.cs"
-          - name: codegen-core
-            mutate: --mutate "**/CodeGen/**/*.cs" --mutate "!**/CodeGen/Documentation*.cs" --mutate "!**/CodeGen/Manifest*.cs"
+          - name: codegen-core-expression
+            mutate: --mutate "**/CodeGen/ExpressionEmitter*.cs"
+          - name: codegen-core-common
+            mutate: --mutate "**/CodeGen/CommonEmitter*.cs"
+          - name: codegen-core-a-d
+            mutate: --mutate "**/CodeGen/[A-D]*.cs" --mutate "!**/CodeGen/Documentation*.cs" --mutate "!**/CodeGen/CommonEmitter*.cs"
+          - name: codegen-core-e-o
+            mutate: --mutate "**/CodeGen/[E-O]*.cs" --mutate "!**/CodeGen/ExpressionEmitter*.cs" --mutate "!**/CodeGen/Manifest*.cs"
+          - name: codegen-core-p-z
+            mutate: --mutate "**/CodeGen/[P-Z]*.cs"
           - name: syntax
             mutate: --mutate "**/Syntax/**/*.cs"
           - name: formatting
@@ -134,6 +165,11 @@ jobs:
       - name: Run mutation testing (${{ matrix.shard.name }}, unit suite)
         # A shard is not the whole project, so only the aggregate applies the
         # compiler config's break threshold.
+        # Caps each .NET process at a quarter of the runner's memory, so a
+        # mutant that allocates without end fails its tests with
+        # OutOfMemoryException instead of exhausting the runner.
+        env:
+          DOTNET_GCHeapHardLimitPercent: '0x19'
         run: dotnet stryker ${{ matrix.shard.mutate }} --break-at 0
 
       - name: Upload mutation report
@@ -207,7 +243,7 @@ jobs:
           python3 <<'PY'
           import glob, json, os, re, sys
 
-          EXPECTED_SHARDS = 6
+          EXPECTED_SHARDS = 20
           with open("stryker-config.json", encoding="utf-8") as config_file:
               SCORE_FLOOR = json.load(config_file)["stryker-config"]["thresholds"]["break"]
 
@@ -373,11 +409,17 @@ jobs:
               # Per-shard table + labeled semantic-core figure. Per-shard targets
               # are aspirational. SCORE_FLOOR applies only to
               # the combined compiler score.
-              CORE_SHARDS = ("analysis", "syntax", "codegen-core")
-              SHARD_TARGETS = [
-                  ("analysis", 90), ("syntax", 90), ("codegen-core", 85),
-                  ("codegen-docs", 70), ("formatting", 70), ("misc", 80),
-              ]
+              ANALYSIS_SHARDS = ("analysis-binding", "analysis-a-b", "analysis-c-d",
+                                 "analysis-e-h", "analysis-i-l", "analysis-in", "analysis-m",
+                                 "analysis-n-r", "analysis-s-ty", "analysis-t", "analysis-u-z")
+              CODEGEN_CORE_SHARDS = ("codegen-core-expression", "codegen-core-common",
+                                     "codegen-core-a-d", "codegen-core-e-o", "codegen-core-p-z")
+              CORE_SHARDS = ANALYSIS_SHARDS + ("syntax",) + CODEGEN_CORE_SHARDS
+              SHARD_TARGETS = (
+                  [(sh, 90) for sh in ANALYSIS_SHARDS] + [("syntax", 90)]
+                  + [(sh, 85) for sh in CODEGEN_CORE_SHARDS]
+                  + [("codegen-docs", 70), ("formatting", 70), ("misc", 80)]
+              )
               core = {}
               for sh in CORE_SHARDS:
                   for k, v in shard_totals.get(sh, {}).items():
