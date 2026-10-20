@@ -251,7 +251,7 @@ public static partial class ExpressionEmitter
     /// <summary>
     /// Emits an expression-position outcome value with branch recording:
     /// switch-expression arm bodies, table row results, and if-expression
-    /// branches. A typeless body (<see cref="IsUntypedNone"/>) gives
+    /// branches. A typeless body (<see cref="IsUntypedNoneFlow"/>) gives
     /// <c>WithBranch&lt;T&gt;</c> nothing to infer <c>T</c> from — it lowers
     /// through the bool-returning recorder with both conditional sides
     /// target-typed instead, preserving exactly the typing the
@@ -263,10 +263,10 @@ public static partial class ExpressionEmitter
         var emitted = (emitBody ?? Emit)(body);
         if (!_emitBranchTracking) return emitted;
         // Belt and braces: the AST predicate catches composite typeless
-        // shapes (an if-expression whose both sides are None), the emitted-
+        // shapes (a branch each of whose results is None), the emitted-
         // text check catches every lowering that produced the bare `default`
         // literal regardless of which node kind spelled it.
-        return IsUntypedNone(body) || emitted == "default"
+        return IsUntypedNoneFlow(body) || emitted == "default"
             ? $"({EmittedTypeNames.VerificationContext}.RecordBranchTaken({branchId}, {outcomeId}) ? {emitted} : default)"
             : $"{EmittedTypeNames.VerificationContext}.WithBranch({branchId}, {outcomeId}, {emitted})";
     }
@@ -2174,12 +2174,23 @@ public static partial class ExpressionEmitter
 
     /// <summary>
     /// A typeless <c>None</c> value at the C# type <paramref name="csType"/>. A
-    /// bare <c>None</c> is <c>default(T)</c>. An <c>if</c> whose branches are
-    /// both <c>None</c> keeps its condition and its branch recording, and the
-    /// cast gives the conditional its type.
+    /// bare <c>None</c> is <c>default(T)</c>. A value that branches
+    /// (<see cref="IsUntypedNoneFlow"/>) keeps its conditions and its branch
+    /// recording, and the cast gives the branches their type.
     /// </summary>
     private static string TypedNone(AstNode value, string csType) =>
-        value is IfExpr ? $"(({csType})({Emit(value)}))" : $"default({csType})";
+        Analysis.Binding.ResultFlow.Branches(value) ? $"(({csType})({Emit(value)}))" : $"default({csType})";
+
+    /// <summary>
+    /// A typeless <c>None</c> (<see cref="IsUntypedNone"/>), or a value each of
+    /// whose results (<see cref="Analysis.Binding.ResultFlow"/>) is one: the
+    /// shapes the slot owner types by the <c>Option</c> slot they fill.
+    /// </summary>
+    private static bool IsUntypedNoneFlow(AstNode node) =>
+        IsUntypedNone(node)
+        || Analysis.Binding.ResultFlow.Branches(node)
+           && Analysis.Binding.ResultFlow.Leaves(node).ToList() is { Count: > 0 } leaves
+           && leaves.All(IsUntypedNone);
 
     /// <summary>
     /// A list literal, a <c>List.Repeat</c>, or a value one of whose result
@@ -4663,7 +4674,7 @@ public static partial class ExpressionEmitter
         // A `None` seed gives the host no accumulator type; the `Option` the
         // fold fills is that type, and each result of the step lands there as
         // a value at the slot does (#1213).
-        var noneSeedSlot = arguments.Count == 2 && IsUntypedNone(arguments[0])
+        var noneSeedSlot = arguments.Count == 2 && IsUntypedNoneFlow(arguments[0])
             && slots.ResultSlot is { } optionSlot
             && _typeAnalysis?.ResolveBaseType(optionSlot)?.Base is
                 { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "Option" } } option
@@ -4673,6 +4684,8 @@ public static partial class ExpressionEmitter
         {
             parts[i] = i == arguments.Count - 1 && arguments[i] is LambdaExpr lam
                 ? EmitUncurriedBinaryLambda(lam, noneSeedSlot)
+                : i == 0 && noneSeedSlot is not null
+                    ? TypedNone(arguments[0], CommonEmitter.ResolveBoundType(noneSeedSlot, BoundTypeNamespace))
                 : i == 0 && arguments.Count == 2 && slots.ResultSlot is { } resultSlot
                    && EmitSeedAtListSlot(arguments[0], resultSlot) is { } seed
                     ? seed
@@ -4680,8 +4693,6 @@ public static partial class ExpressionEmitter
         }
         if (slots.FoldSeedWidth is { } seedWidth && arguments.Count == 2 && IsIntegerLiteralShaped(arguments[0]))
             parts[0] = $"({seedWidth})({parts[0]})";
-        if (noneSeedSlot is not null)
-            parts[0] = TypedNone(arguments[0], CommonEmitter.ResolveBoundType(noneSeedSlot, BoundTypeNamespace));
         return string.Join(", ", parts);
     }
 
@@ -4689,7 +4700,7 @@ public static partial class ExpressionEmitter
         call is { Target: MemberAccessExpr member, Arguments: [var seed, _] }
         && Analysis.IntrinsicCallSignatures.CollectionOperation(member.MemberName) is
             { ResultKind: Analysis.CollectionResultKind.FoldSeed }
-        && IsUntypedNone(seed);
+        && IsUntypedNoneFlow(seed);
 
     /// <summary>
     /// A list seed is the accumulator, and the accumulator is the value the

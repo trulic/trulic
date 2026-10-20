@@ -23,6 +23,7 @@ ExpressionEmitter.Emit
 ExpressionEmitter.Emit
     IfExpr MatchExpr
       via ExpressionEmitter.EmitRecordedOutcome
+      via ExpressionEmitter.IsUntypedNoneFlow
       reached by BuiltInConstructorAnalyzer BytesConstructorAnalyzer ComplexityAnalyzer DivisionGuardAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer ScalarEqualityAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer
 
 ExpressionEmitter.Emit

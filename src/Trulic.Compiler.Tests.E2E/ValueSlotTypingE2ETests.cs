@@ -2354,7 +2354,9 @@ public partial class ValueSlotTypingE2ETests
 
     /// <summary>A <c>None</c> seed takes the <c>Option</c> the fold fills, at
     /// a return, an alias over one, an annotated <c>let</c>, an argument and
-    /// in each result of a branch, and the step reads the element.</summary>
+    /// in each result of an <c>if</c>, a <c>match</c> or both nested, and the
+    /// step reads the element. A branch whose results are all <c>None</c> is
+    /// typed by its slot inside another branch too.</summary>
     [Fact]
     public void ANoneSeedTakesTheOptionTheFoldFills() =>
         AssertRowsPass("""
@@ -2395,6 +2397,26 @@ public partial class ValueSlotTypingE2ETests
               verify "v" { ([Bill.B], true) == Some(Bill.B) }
             {
               return xs.fold(if (p) { None } else { None }, acc => x => Some(x));
+            }
+            pure Matched(xs: List<Bill>, k: Integer): Option<Bill>
+              verify "v" { ([Bill.B], 1) == Some(Bill.B) }
+              verify "other" { ([], 2) == None }
+            {
+              return xs.fold(match k { 1 => None, _ => None }, acc => x => Some(x));
+            }
+            pure Nested(xs: List<Bill>, k: Integer): Option<Bill>
+              verify "v" { ([Bill.B], 1) == Some(Bill.B) }
+              verify "else" { ([], 0) == None }
+            {
+              let o: Option<Bill> = xs.fold(if (k > 0) { match k { 1 => None, _ => None } } else { None }, acc => x => Some(x));
+              return o;
+            }
+            pure NestedLet(k: Integer): Option<Bill>
+              verify "v" { (1) == None }
+              verify "else" { (0) == None }
+            {
+              let o: Option<Bill> = if (k > 0) { match k { 1 => None, _ => None } } else { None };
+              return o;
             }
             pure Totals(xs: List<Bill>): Option<Integer>
               verify "v" { ([Bill.B]) == Some(1) }
