@@ -2761,8 +2761,10 @@ public static class NumericNarrowingAnalyzer
     /// binds, transitively, to whole-number constants, or <c>+ - *</c> or a
     /// negation over such names and constants, and every value it can take
     /// fits an <c>Int32</c>. A <c>let</c> whose results branch can take each
-    /// of them. Constants alone are judged at the slot by their value, so they
-    /// are not this rule's.
+    /// of them. Each step must also fit the <c>long</c> the host computes in,
+    /// so <c>(n + 1) - n</c> at the <c>Integer</c> maximum is not one.
+    /// Constants alone are judged at the slot by their value, so they are not
+    /// this rule's.
     /// </summary>
     private static bool KnownConstantFitsInt32(AstNode value, Context ctx)
     {
@@ -2791,14 +2793,24 @@ public static class NumericNarrowingAnalyzer
                     return all;
                 }
                 case UnaryExpr { Operator: "-" } negation:
-                    return Values(negation.Operand)?.Select(v => -v).ToList();
+                    return Values(negation.Operand)?.Select(v => -v).ToList() is { } negated
+                           && negated.All(FitsTheHost)
+                        ? negated
+                        : null;
                 case BinaryExpr { Operator: "+" or "-" or "*" } binary
                     when Values(binary.Left) is [var left] && Values(binary.Right) is [var right]:
-                    return [binary.Operator switch { "+" => left + right, "-" => left - right, _ => left * right }];
+                {
+                    var result = binary.Operator switch { "+" => left + right, "-" => left - right, _ => left * right };
+                    return FitsTheHost(result) ? [result] : null;
+                }
                 default:
                     return null;
             }
         }
+
+        // The host computes each step in a checked `long`, so a step past it
+        // throws before a later step brings the value back in range.
+        static bool FitsTheHost(System.Numerics.BigInteger v) => v >= long.MinValue && v <= long.MaxValue;
     }
 
     /// <summary>

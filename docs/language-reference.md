@@ -1035,6 +1035,10 @@ would have: `let n = 1; return n;` at an `Int32` runs, and so does
 `let v = if (p) { 1 } else { 2 }; return v;`. Arithmetic beside a value the
 program does not know is an `Integer`, so `let n = 1; return k + n;` with
 `k: Int32` at an `Int32` is `TRULIC2115`; write `let n: Int32 = 1` there.
+Each step must fit the `Integer` the program computes in, so with
+`let n = 9223372036854775807`, `(n + 1) - n` is an `Integer` and is
+`TRULIC2115` at an `Int32`: its first step overflows before the second brings
+it back.
 
 The rule answers only where both sides ARE a built-in scalar, and an ALIAS is
 not one. An alias-typed slot or an alias-typed value is **not judged by this

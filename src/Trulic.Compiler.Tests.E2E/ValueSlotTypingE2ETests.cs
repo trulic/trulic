@@ -2623,12 +2623,15 @@ public partial class ValueSlotTypingE2ETests
             }
             """);
 
-    /// <summary>A name of a constant an <c>Int32</c> cannot hold, and
-    /// arithmetic beside a value the program does not know, are the
+    /// <summary>A name of a constant an <c>Int32</c> cannot hold, arithmetic
+    /// beside a value the program does not know, and arithmetic whose step
+    /// overflows the <c>long</c> the host computes in, are the
     /// <c>Integer</c> the host computes.</summary>
     [Theory]
     [InlineData("let n = 2147483647;\n  return n + 1;", 10)]
     [InlineData("let n = 1;\n  return k + n;", 10)]
+    [InlineData("let n = 9223372036854775807;\n  return (n + 1) - n;", 11)]
+    [InlineData("let n = -9223372036854775807 - 1;\n  return -n + n;", 10)]
     public void ALetOverAConstantPastInt32_IsRefusedAtAnInt32(string body, int column) =>
         AssertRefused($$"""
             module P.LetConstant
