@@ -605,8 +605,9 @@ public class QualifiedRejectingCallE2ETests
 
     /// <summary>A module with a LOCAL <c>Risky</c> called bare, beside a
     /// foreign <c>Risky</c> it never imports. <paramref name="callee"/> is the
-    /// local declaration, total or rejecting.</summary>
-    private static string LocalNamesakeConsumer(string callee) => $$"""
+    /// local declaration, total or rejecting; <paramref name="body"/> places the
+    /// call at a statement or inside an expression.</summary>
+    private static string LocalNamesakeConsumer(string callee, string body) => $$"""
         module Cl.App
 
         /// A failure.
@@ -623,8 +624,7 @@ public class QualifiedRejectingCallE2ETests
             (2) == 5
           }
         {
-          let safe = Risky(n);
-          return safe + 1;
+          {{body}}
         }
         """;
 
@@ -686,14 +686,18 @@ public class QualifiedRejectingCallE2ETests
     /// A BARE call resolves in the module's own scope, so the foreign namesake
     /// earlier in the project must change nothing in either direction (#704):
     /// it must not wrap a total callee, and it must not hide a rejecting one.
+    /// The statement rule and the operand hoist both read the answer.
     /// </summary>
     [Theory]
-    [InlineData("local-total", false)]
-    [InlineData("local-rejecting", true)]
-    public void ALocalBareCallee_IsReadInItsOwnScope_NotAForeignNamesakes(string spelling, bool rejects)
+    [InlineData("local-total/statement", false, "let safe = Risky(n);\n  return safe + 1;")]
+    [InlineData("local-total/operand", false, "return Risky(n) + 1;")]
+    [InlineData("local-rejecting/statement", true, "let safe = Risky(n);\n  return safe + 1;")]
+    [InlineData("local-rejecting/operand", true, "return Risky(n) + 1;")]
+    public void ALocalBareCallee_IsReadInItsOwnScope_NotAForeignNamesake(
+        string spelling, bool rejects, string body)
     {
         var foreign = rejects ? ForeignNamesakeOnAnotherChannel : ForeignRejectingNamesake;
-        var app = LocalNamesakeConsumer(rejects ? LocalRejectingRisky : LocalTotalRisky);
+        var app = LocalNamesakeConsumer(rejects ? LocalRejectingRisky : LocalTotalRisky, body);
         var modules = new[] { foreign, app }.Select(TrulicParser.Parse).ToList();
         var assembly = Load(modules, ["Foreign.trulic", "App.trulic"],
             $"local bare callee under a foreign namesake ({spelling})");
