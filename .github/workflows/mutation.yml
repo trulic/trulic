@@ -101,21 +101,25 @@ jobs:
       fail-fast: false
       matrix:
         shard:
-          # The analysis and codegen-core subtrees are split by file name
-          # below. As single shards they reached the 240-minute limit in run
-          # 35087624753 (9,599 and 3,421 mutants to test) and wrote no report.
-          # Character classes keep the split exhaustive: a file added to
-          # Analysis/ or CodeGen/ lands in exactly one shard by its first
-          # letter, and MutationBlindSpotMapTests checks that every file is in
-          # exactly one shard.
+          # Analysis/ and CodeGen/ split by the first letter of the file name so
+          # that each shard finishes inside the job limit. MutationBlindSpotMapTests
+          # fails when a file lands in no shard or in two.
           - name: analysis-binding
             mutate: --mutate "**/Analysis/Binding/**/*.cs" --mutate "**/Analysis/Mutation/**/*.cs"
-          - name: analysis-a-h
-            mutate: --mutate "**/Analysis/[A-H]*.cs"
+          - name: analysis-a-b
+            mutate: --mutate "**/Analysis/[A-B]*.cs"
+          - name: analysis-c-d
+            mutate: --mutate "**/Analysis/[C-D]*.cs"
+          - name: analysis-e-h
+            mutate: --mutate "**/Analysis/[E-H]*.cs"
           - name: analysis-i-l
-            mutate: --mutate "**/Analysis/[I-L]*.cs"
-          - name: analysis-m-r
-            mutate: --mutate "**/Analysis/[M-R]*.cs"
+            mutate: --mutate "**/Analysis/I[a-m]*.cs" --mutate "**/Analysis/[J-L]*.cs"
+          - name: analysis-in
+            mutate: --mutate "**/Analysis/I[n-z]*.cs"
+          - name: analysis-m
+            mutate: --mutate "**/Analysis/M*.cs"
+          - name: analysis-n-r
+            mutate: --mutate "**/Analysis/[N-R]*.cs"
           - name: analysis-s-ty
             mutate: --mutate "**/Analysis/S*.cs" --mutate "**/Analysis/Ty*.cs"
           - name: analysis-t
@@ -125,11 +129,12 @@ jobs:
           # Doc/manifest emitters are ~2.5k mutants on their own — isolate them.
           - name: codegen-docs
             mutate: --mutate "**/CodeGen/Documentation*.cs" --mutate "**/CodeGen/Manifest*.cs"
-          # ExpressionEmitter is about 40% of the rest of CodeGen on its own.
           - name: codegen-core-expression
             mutate: --mutate "**/CodeGen/ExpressionEmitter*.cs"
+          - name: codegen-core-common
+            mutate: --mutate "**/CodeGen/CommonEmitter*.cs"
           - name: codegen-core-a-d
-            mutate: --mutate "**/CodeGen/[A-D]*.cs" --mutate "!**/CodeGen/Documentation*.cs"
+            mutate: --mutate "**/CodeGen/[A-D]*.cs" --mutate "!**/CodeGen/Documentation*.cs" --mutate "!**/CodeGen/CommonEmitter*.cs"
           - name: codegen-core-e-o
             mutate: --mutate "**/CodeGen/[E-O]*.cs" --mutate "!**/CodeGen/ExpressionEmitter*.cs" --mutate "!**/CodeGen/Manifest*.cs"
           - name: codegen-core-p-z
@@ -160,6 +165,11 @@ jobs:
       - name: Run mutation testing (${{ matrix.shard.name }}, unit suite)
         # A shard is not the whole project, so only the aggregate applies the
         # compiler config's break threshold.
+        # Caps each .NET process at a quarter of the runner's memory, so a
+        # mutant that allocates without end fails its tests with
+        # OutOfMemoryException instead of exhausting the runner.
+        env:
+          DOTNET_GCHeapHardLimitPercent: '0x19'
         run: dotnet stryker ${{ matrix.shard.mutate }} --break-at 0
 
       - name: Upload mutation report
@@ -233,7 +243,7 @@ jobs:
           python3 <<'PY'
           import glob, json, os, re, sys
 
-          EXPECTED_SHARDS = 15
+          EXPECTED_SHARDS = 20
           with open("stryker-config.json", encoding="utf-8") as config_file:
               SCORE_FLOOR = json.load(config_file)["stryker-config"]["thresholds"]["break"]
 
@@ -399,10 +409,11 @@ jobs:
               # Per-shard table + labeled semantic-core figure. Per-shard targets
               # are aspirational. SCORE_FLOOR applies only to
               # the combined compiler score.
-              ANALYSIS_SHARDS = ("analysis-binding", "analysis-a-h", "analysis-i-l",
-                                 "analysis-m-r", "analysis-s-ty", "analysis-t", "analysis-u-z")
-              CODEGEN_CORE_SHARDS = ("codegen-core-expression", "codegen-core-a-d",
-                                     "codegen-core-e-o", "codegen-core-p-z")
+              ANALYSIS_SHARDS = ("analysis-binding", "analysis-a-b", "analysis-c-d",
+                                 "analysis-e-h", "analysis-i-l", "analysis-in", "analysis-m",
+                                 "analysis-n-r", "analysis-s-ty", "analysis-t", "analysis-u-z")
+              CODEGEN_CORE_SHARDS = ("codegen-core-expression", "codegen-core-common",
+                                     "codegen-core-a-d", "codegen-core-e-o", "codegen-core-p-z")
               CORE_SHARDS = ANALYSIS_SHARDS + ("syntax",) + CODEGEN_CORE_SHARDS
               SHARD_TARGETS = (
                   [(sh, 90) for sh in ANALYSIS_SHARDS] + [("syntax", 90)]

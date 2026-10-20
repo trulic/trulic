@@ -176,8 +176,8 @@ The manual hosted fallback is not known to complete. In run `35087624753`, the
 analysis and codegen-core jobs reached the configured four-hour limit. Only
 three of six shards produced scored reports, and the aggregate rejected the
 incomplete run. The workflow keeps the 240-minute limit and splits those two
-subtrees by file name instead: seven analysis shards and four codegen-core
-shards, fifteen shards in all.
+subtrees by file name instead: eleven analysis shards and five codegen-core
+shards, twenty shards in all.
 
 `project` alone overstates what runs. `mutation.yml` records a single
 full-project job killed at exactly the runner's six-hour limit with no report
