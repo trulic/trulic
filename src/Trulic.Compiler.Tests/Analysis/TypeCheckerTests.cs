@@ -1570,6 +1570,47 @@ public class TypeCheckerTests
             error.Message);
     }
 
+    [Theory]
+    [InlineData("Integer { Amount: 1 }", "Integer")]
+    [InlineData("Integer { }", "Integer")]
+    [InlineData("String { }", "String")]
+    [InlineData("Uuid { }", "Uuid")]
+    [InlineData("Option<Integer> { }", "Option")]
+    [InlineData("List<Integer> { Count: 1 }", "List")]
+    [InlineData("Map { }", "Map")]
+    public void AConstructionOfABuiltIn_IsRefused(string construction, string name)
+    {
+        var diagnostics = CheckParsed($$"""
+            module Test.Construct
+
+            pure Use(): Integer {
+              let v = {{construction}};
+              return 1;
+            }
+            """);
+
+        var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.ConstructionOfNonRecord);
+        Assert.StartsWith($"'{name}' is not a shape or an entity", error.Message);
+    }
+
+    [Theory]
+    [InlineData("List<Integer> { }")]
+    [InlineData("Map<String, Integer> { }")]
+    [InlineData("Map<String, Integer> { \"a\": 1 }")]
+    public void ACollectionLiteral_IsNotRefused(string construction)
+    {
+        var diagnostics = CheckParsed($$"""
+            module Test.Construct
+
+            pure Use(): Integer {
+              let v = {{construction}};
+              return 1;
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.ConstructionOfNonRecord);
+    }
+
     [Fact]
     public void AConstructionThatLeavesAFieldOut_IsRefused()
     {

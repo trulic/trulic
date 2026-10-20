@@ -333,7 +333,7 @@ position/alias/transition-parameter | clean
 position/alias/variant-payload | clean
 position/built-in/alias-base | clean
 position/built-in/conjecture-binding | clean
-position/built-in/construction | invariant-violation [CS1739]
+position/built-in/construction | rejected [TRULIC2152]
 position/built-in/container-element | clean
 position/built-in/entity-example-type | clean
 position/built-in/entity-field | clean

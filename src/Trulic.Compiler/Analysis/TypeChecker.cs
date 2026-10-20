@@ -268,8 +268,8 @@ public sealed partial class TypeChecker
     /// A construction <c>T { … }</c> builds a shape or an entity, with every
     /// field assigned, or a variant with named fields. An
     /// alias over a shape or an entity is TRULIC2148's. A pattern destructures
-    /// only the fields it names, and a built-in's construction forms (a map, a
-    /// member pattern) are its own, so neither is judged as a record.
+    /// only the fields it names, so it is not judged as a record. A built-in
+    /// builds only through its own brace form, a list or a map literal.
     /// </summary>
     private void CheckConstruction(ModuleDecl module, ConstructExpr construct, bool inPattern)
     {
@@ -290,7 +290,7 @@ public sealed partial class TypeChecker
             CheckTypeRef(construct.Type);
             return;
         }
-        if (inPattern || resolved is BuiltInMarker)
+        if (inPattern || IsCollectionLiteral(construct, resolved))
             return;
 
         var fields = resolved switch
@@ -335,6 +335,21 @@ public sealed partial class TypeChecker
             DiagnosticSeverity.Error,
             construct.Type.Location));
     }
+
+    /// <summary>
+    /// The two built-in brace forms: the typed empty list <c>List&lt;T&gt; { }</c>
+    /// and the map literal <c>Map&lt;K, V&gt; { "key": value }</c>. Every other
+    /// built-in has no fields to assign (#1229).
+    /// </summary>
+    private static bool IsCollectionLiteral(ConstructExpr construct, AstNode? resolved) =>
+        resolved is BuiltInMarker
+        && construct.Type.TypeArgs.Count > 0
+        && construct.Type.Name switch
+        {
+            "List" => construct.Assignments.Count == 0,
+            "Map" => construct.Assignments.All(a => a.IsMapEntry),
+            _ => false,
+        };
 
     private static IReadOnlyList<string> DeclaredTypeParams(AstNode decl) => decl switch
     {

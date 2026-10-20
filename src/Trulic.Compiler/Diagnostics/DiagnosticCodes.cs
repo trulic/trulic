@@ -1902,7 +1902,8 @@ public static class DiagnosticCodes
 
     /// <summary>
     /// A construction <c>T { … }</c> of a union, an enum, an error, a trait
-    /// or an alias over one (#1037). The host had no record
+    /// or an alias over one (#1037), or of a built-in other than a list or
+    /// a map literal (#1229). The host had no record
     /// constructor that takes the named fields (CS0144, CS1739).
     /// </summary>
     public const string ConstructionOfNonRecord = "TRULIC2152";
