@@ -116,8 +116,10 @@ jobs:
             mutate: --mutate "**/Analysis/I[a-m]*.cs" --mutate "**/Analysis/[J-L]*.cs"
           - name: analysis-in
             mutate: --mutate "**/Analysis/I[n-z]*.cs"
+          - name: analysis-module
+            mutate: --mutate "**/Analysis/ModuleAnalysis.cs"
           - name: analysis-m
-            mutate: --mutate "**/Analysis/M*.cs"
+            mutate: --mutate "**/Analysis/M*.cs" --mutate "!**/Analysis/ModuleAnalysis.cs"
           - name: analysis-n-r
             mutate: --mutate "**/Analysis/[N-R]*.cs"
           - name: analysis-s-ty
@@ -139,8 +141,17 @@ jobs:
             mutate: --mutate "**/CodeGen/[E-O]*.cs" --mutate "!**/CodeGen/ExpressionEmitter*.cs" --mutate "!**/CodeGen/Manifest*.cs"
           - name: codegen-core-p-z
             mutate: --mutate "**/CodeGen/[P-Z]*.cs"
+          # A parser mutant can loop and allocate without end, so the syntax
+          # shards cap each .NET process at a quarter of the runner's memory:
+          # the mutant then fails its tests with OutOfMemoryException instead
+          # of exhausting the runner. Other shards stay uncapped, because a
+          # capped heap makes the garbage collector run more often.
+          - name: syntax-declarations
+            mutate: --mutate "**/Syntax/Parsing/Parser.Declarations.cs"
+            heap-limit: '0x19'
           - name: syntax
-            mutate: --mutate "**/Syntax/**/*.cs"
+            mutate: --mutate "**/Syntax/**/*.cs" --mutate "!**/Syntax/Parsing/Parser.Declarations.cs"
+            heap-limit: '0x19'
           - name: formatting
             mutate: --mutate "**/Formatting/**/*.cs"
           - name: misc
@@ -165,12 +176,11 @@ jobs:
       - name: Run mutation testing (${{ matrix.shard.name }}, unit suite)
         # A shard is not the whole project, so only the aggregate applies the
         # compiler config's break threshold.
-        # Caps each .NET process at a quarter of the runner's memory, so a
-        # mutant that allocates without end fails its tests with
-        # OutOfMemoryException instead of exhausting the runner.
         env:
-          DOTNET_GCHeapHardLimitPercent: '0x19'
-        run: dotnet stryker ${{ matrix.shard.mutate }} --break-at 0
+          HEAP_LIMIT: ${{ matrix.shard.heap-limit }}
+        run: |
+          if [ -n "$HEAP_LIMIT" ]; then export DOTNET_GCHeapHardLimitPercent="$HEAP_LIMIT"; fi
+          dotnet stryker ${{ matrix.shard.mutate }} --break-at 0
 
       - name: Upload mutation report
         if: always()
@@ -243,7 +253,7 @@ jobs:
           python3 <<'PY'
           import glob, json, os, re, sys
 
-          EXPECTED_SHARDS = 20
+          EXPECTED_SHARDS = 22
           with open("stryker-config.json", encoding="utf-8") as config_file:
               SCORE_FLOOR = json.load(config_file)["stryker-config"]["thresholds"]["break"]
 
@@ -410,13 +420,14 @@ jobs:
               # are aspirational. SCORE_FLOOR applies only to
               # the combined compiler score.
               ANALYSIS_SHARDS = ("analysis-binding", "analysis-a-b", "analysis-c-d",
-                                 "analysis-e-h", "analysis-i-l", "analysis-in", "analysis-m",
+                                 "analysis-e-h", "analysis-i-l", "analysis-in", "analysis-module", "analysis-m",
                                  "analysis-n-r", "analysis-s-ty", "analysis-t", "analysis-u-z")
               CODEGEN_CORE_SHARDS = ("codegen-core-expression", "codegen-core-common",
                                      "codegen-core-a-d", "codegen-core-e-o", "codegen-core-p-z")
-              CORE_SHARDS = ANALYSIS_SHARDS + ("syntax",) + CODEGEN_CORE_SHARDS
+              SYNTAX_SHARDS = ("syntax-declarations", "syntax")
+              CORE_SHARDS = ANALYSIS_SHARDS + SYNTAX_SHARDS + CODEGEN_CORE_SHARDS
               SHARD_TARGETS = (
-                  [(sh, 90) for sh in ANALYSIS_SHARDS] + [("syntax", 90)]
+                  [(sh, 90) for sh in ANALYSIS_SHARDS + SYNTAX_SHARDS]
                   + [(sh, 85) for sh in CODEGEN_CORE_SHARDS]
                   + [("codegen-docs", 70), ("formatting", 70), ("misc", 80)]
               )
