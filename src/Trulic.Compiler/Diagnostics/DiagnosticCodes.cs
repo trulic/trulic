@@ -1885,6 +1885,42 @@ public static class DiagnosticCodes
     /// </summary>
     public const string NoneNeedsOptionType = "TRULIC2149";
 
+    /// <summary>
+    /// A <c>tag</c> in a type position (#822): a field, a parameter, a return,
+    /// a type argument or any other position that names a type. A tag marks a
+    /// field or a parameter and has no values, so the host had no type to
+    /// emit (CS0246).
+    /// </summary>
+    public const string TagInTypePosition = "TRULIC2150";
+
+    /// <summary>
+    /// A shape or an entity that implements a name that is not a <c>trait</c>
+    /// (#1037). Only a trait emits an interface, so the host refused the
+    /// emitted base type (CS0509).
+    /// </summary>
+    public const string ImplementsNonTrait = "TRULIC2151";
+
+    /// <summary>
+    /// A construction <c>T { … }</c> of a union, an enum, an error, a trait
+    /// or an alias over one (#1037). The host had no record
+    /// constructor that takes the named fields (CS0144, CS1739).
+    /// </summary>
+    public const string ConstructionOfNonRecord = "TRULIC2152";
+
+    /// <summary>
+    /// A construction of a shape or an entity that leaves a field
+    /// unassigned (#1037). It lowers to the record's positional
+    /// constructor, so the host refused the call (CS7036).
+    /// </summary>
+    public const string ConstructionMissingField = "TRULIC2153";
+
+    /// <summary>
+    /// An alias whose base is a <c>trait</c> (#1037). The alias emits a
+    /// conversion to its base, and the host refuses a conversion to an
+    /// interface (CS0552).
+    /// </summary>
+    public const string AliasOverTrait = "TRULIC2154";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

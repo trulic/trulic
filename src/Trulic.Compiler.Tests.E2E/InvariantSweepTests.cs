@@ -56,7 +56,7 @@ public class InvariantSweepTests
     private static readonly IReadOnlyDictionary<string, string> BaselineMechanisms =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["#822"] = "a tag names no C# type and stands in a type position",
+            ["#1229"] = "a record construction of a built-in scalar names no C# constructor that takes the fields",
         };
 
     /// <summary>
@@ -409,6 +409,35 @@ public class InvariantSweepTests
             .Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
         Assert.True(stale.Count == 0,
             "The sweep names declaration kinds the AST no longer declares:\n  " + string.Join("\n  ", stale));
+    }
+
+    /// <summary>
+    /// The type-position axis against the AST. ONE side is derived: every
+    /// <see cref="Ast.TypeRef"/> member reflection finds, followed out to the
+    /// record that holds it. The other side is the paths the templates name.
+    /// A new TypeRef member fails here until a template writes it or a reason
+    /// excludes it (#1037).
+    /// </summary>
+    [Fact]
+    public void TypePositionAxis_CoversEveryTypeRefTheAstHolds()
+    {
+        var written = SweepAxes.TypePositions
+            .Where(p => p.AstPath is not null).Select(p => p.AstPath!).ToHashSet(StringComparer.Ordinal);
+        var excluded = SweepAxes.NotSourceTypePositions.Keys.ToHashSet(StringComparer.Ordinal);
+
+        var unwritten = SweepAxes.AstTypePositionPaths
+            .Where(p => !written.Contains(p) && !excluded.Contains(p)).ToList();
+        Assert.True(unwritten.Count == 0,
+            "The AST holds type positions the sweep neither crosses nor excludes:\n  "
+            + string.Join("\n  ", unwritten)
+            + "\nAdd a template to SweepAxes.TypePositions, or a reason to "
+            + "SweepAxes.NotSourceTypePositions.");
+
+        var stale = written.Concat(excluded)
+            .Where(p => !SweepAxes.AstTypePositionPaths.Contains(p))
+            .OrderBy(p => p, StringComparer.Ordinal).ToList();
+        Assert.True(stale.Count == 0,
+            "The sweep names type positions the AST no longer holds:\n  " + string.Join("\n  ", stale));
     }
 
     [Fact]

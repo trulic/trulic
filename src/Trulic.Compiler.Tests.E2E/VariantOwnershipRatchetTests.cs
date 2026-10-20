@@ -97,7 +97,8 @@ public class VariantOwnershipRatchetTests
             ["src/Trulic.Compiler/Analysis/ReservedVariantNameAnalyzer.cs"] =
                 (3, "raw is right: validates the names the author declared (union, error and enum members)"),
             ["src/Trulic.Compiler/Analysis/TypeChecker.cs"] =
-                (2, "raw is right: checks declared variant fields"),
+                (4, "raw is right: checks declared variant fields, and asks whether a construction's head "
+                    + "is a name the author declared anywhere (#1037)"),
             // TypeChecker.ForeignVariantValues.cs (#612) is intentionally
             // absent: it routes every membership/payload lookup through the
             // VariantDomains owner and carries no countable .Variants read.

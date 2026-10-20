@@ -307,45 +307,245 @@ name/Zone/shape | rejected [TRULIC2003]
 name/Zone/tag | rejected [TRULIC2003]
 name/Zone/trait | rejected [TRULIC2003]
 name/Zone/union | rejected [TRULIC2003]
+position/alias/alias-base | clean
+position/alias/conjecture-binding | clean
+position/alias/construction | rejected [TRULIC2152]
 position/alias/container-element | clean
+position/alias/entity-example-type | clean
+position/alias/entity-field | clean
+position/alias/entity-trait-impl | rejected [TRULIC2151]
+position/alias/entity-transition-parameter | clean
+position/alias/error-payload | clean
+position/alias/example-type | clean
 position/alias/field | clean
+position/alias/function-rejects | rejected [TRULIC2004]
+position/alias/let-annotation | clean
 position/alias/parameter | clean
+position/alias/projection-events | clean
+position/alias/projection-rejects | rejected [TRULIC2004]
+position/alias/proof-binding | clean
+position/alias/rejection-target | rejected [TRULIC2103]
 position/alias/return | clean
+position/alias/tag-field | rejected [TRULIC2063]
+position/alias/trait-field | clean
+position/alias/trait-impl | rejected [TRULIC2151]
+position/alias/transition-parameter | clean
 position/alias/variant-payload | clean
+position/built-in/alias-base | clean
+position/built-in/conjecture-binding | clean
+position/built-in/construction | invariant-violation [CS1739]
+position/built-in/container-element | clean
+position/built-in/entity-example-type | clean
+position/built-in/entity-field | clean
+position/built-in/entity-trait-impl | rejected [TRULIC2151]
+position/built-in/entity-transition-parameter | clean
+position/built-in/error-payload | clean
+position/built-in/example-type | clean
+position/built-in/field | clean
+position/built-in/function-rejects | rejected [TRULIC2004]
+position/built-in/let-annotation | clean
+position/built-in/parameter | clean
+position/built-in/projection-events | clean
+position/built-in/projection-rejects | rejected [TRULIC2004]
+position/built-in/proof-binding | clean
+position/built-in/rejection-target | rejected [TRULIC2059, TRULIC2123]
+position/built-in/return | clean
+position/built-in/tag-field | clean
+position/built-in/trait-field | clean
+position/built-in/trait-impl | rejected [TRULIC2151]
+position/built-in/transition-parameter | clean
+position/built-in/variant-payload | clean
+position/entity/alias-base | clean
+position/entity/conjecture-binding | clean
+position/entity/construction | clean
 position/entity/container-element | clean
+position/entity/entity-example-type | clean
+position/entity/entity-field | clean
+position/entity/entity-trait-impl | rejected [TRULIC2151]
+position/entity/entity-transition-parameter | clean
+position/entity/error-payload | clean
+position/entity/example-type | clean
 position/entity/field | clean
+position/entity/function-rejects | rejected [TRULIC2004]
+position/entity/let-annotation | clean
 position/entity/parameter | clean
+position/entity/projection-events | clean
+position/entity/projection-rejects | rejected [TRULIC2004]
+position/entity/proof-binding | clean
+position/entity/rejection-target | rejected [TRULIC2103]
 position/entity/return | clean
+position/entity/tag-field | rejected [TRULIC2063]
+position/entity/trait-field | clean
+position/entity/trait-impl | rejected [TRULIC2151]
+position/entity/transition-parameter | clean
 position/entity/variant-payload | clean
+position/enum/alias-base | clean
+position/enum/conjecture-binding | clean
+position/enum/construction | rejected [TRULIC2152]
 position/enum/container-element | clean
+position/enum/entity-example-type | clean
+position/enum/entity-field | clean
+position/enum/entity-trait-impl | rejected [TRULIC2151]
+position/enum/entity-transition-parameter | clean
+position/enum/error-payload | clean
+position/enum/example-type | clean
 position/enum/field | clean
+position/enum/function-rejects | rejected [TRULIC2004]
+position/enum/let-annotation | clean
 position/enum/parameter | clean
+position/enum/projection-events | clean
+position/enum/projection-rejects | rejected [TRULIC2004]
+position/enum/proof-binding | clean
+position/enum/rejection-target | rejected [TRULIC2103]
 position/enum/return | clean
+position/enum/tag-field | rejected [TRULIC2063]
+position/enum/trait-field | clean
+position/enum/trait-impl | rejected [TRULIC2151]
+position/enum/transition-parameter | clean
 position/enum/variant-payload | clean
+position/error/alias-base | clean
+position/error/conjecture-binding | clean
+position/error/construction | rejected [TRULIC2152]
 position/error/container-element | clean
+position/error/entity-example-type | clean
+position/error/entity-field | clean
+position/error/entity-trait-impl | rejected [TRULIC2151]
+position/error/entity-transition-parameter | clean
+position/error/error-payload | clean
+position/error/example-type | clean
 position/error/field | clean
+position/error/function-rejects | clean
+position/error/let-annotation | clean
 position/error/parameter | clean
+position/error/projection-events | clean
+position/error/projection-rejects | clean
+position/error/proof-binding | clean
+position/error/rejection-target | clean
 position/error/return | clean
+position/error/tag-field | rejected [TRULIC2063]
+position/error/trait-field | clean
+position/error/trait-impl | rejected [TRULIC2151]
+position/error/transition-parameter | clean
 position/error/variant-payload | clean
+position/shape/alias-base | clean
+position/shape/conjecture-binding | clean
+position/shape/construction | clean
 position/shape/container-element | clean
+position/shape/entity-example-type | clean
+position/shape/entity-field | clean
+position/shape/entity-trait-impl | rejected [TRULIC2151]
+position/shape/entity-transition-parameter | clean
+position/shape/error-payload | clean
+position/shape/example-type | clean
 position/shape/field | clean
+position/shape/function-rejects | rejected [TRULIC2004]
+position/shape/let-annotation | clean
 position/shape/parameter | clean
+position/shape/projection-events | clean
+position/shape/projection-rejects | rejected [TRULIC2004]
+position/shape/proof-binding | clean
+position/shape/rejection-target | rejected [TRULIC2103]
 position/shape/return | clean
+position/shape/tag-field | rejected [TRULIC2063]
+position/shape/trait-field | clean
+position/shape/trait-impl | rejected [TRULIC2151]
+position/shape/transition-parameter | clean
 position/shape/variant-payload | clean
-position/tag/container-element | invariant-violation [CS0246]
-position/tag/field | invariant-violation [CS0246]
-position/tag/parameter | invariant-violation [CS0246, CS1503]
-position/tag/return | invariant-violation [CS0246, CS1503]
-position/tag/variant-payload | invariant-violation [CS0246]
+position/tag/alias-base | rejected [TRULIC2150]
+position/tag/conjecture-binding | rejected [TRULIC2150]
+position/tag/construction | rejected [TRULIC2150]
+position/tag/container-element | rejected [TRULIC2150]
+position/tag/entity-example-type | rejected [TRULIC2150]
+position/tag/entity-field | rejected [TRULIC2150]
+position/tag/entity-trait-impl | rejected [TRULIC2150]
+position/tag/entity-transition-parameter | rejected [TRULIC2150]
+position/tag/error-payload | rejected [TRULIC2150]
+position/tag/example-type | rejected [TRULIC2150]
+position/tag/field | rejected [TRULIC2150]
+position/tag/function-rejects | rejected [TRULIC2004, TRULIC2150]
+position/tag/let-annotation | rejected [TRULIC2150]
+position/tag/parameter | rejected [TRULIC2150]
+position/tag/projection-events | rejected [TRULIC2150]
+position/tag/projection-rejects | rejected [TRULIC2004, TRULIC2150]
+position/tag/proof-binding | rejected [TRULIC2150]
+position/tag/rejection-target | rejected [TRULIC2103]
+position/tag/return | rejected [TRULIC2150]
+position/tag/tag-field | rejected [TRULIC2063]
+position/tag/trait-field | rejected [TRULIC2150]
+position/tag/trait-impl | rejected [TRULIC2150]
+position/tag/transition-parameter | rejected [TRULIC2150]
+position/tag/variant-payload | rejected [TRULIC2150]
+position/trait/alias-base | rejected [TRULIC2154]
+position/trait/conjecture-binding | clean
+position/trait/construction | rejected [TRULIC2152]
 position/trait/container-element | clean
+position/trait/entity-example-type | clean
+position/trait/entity-field | clean
+position/trait/entity-trait-impl | clean
+position/trait/entity-transition-parameter | clean
+position/trait/error-payload | clean
+position/trait/example-type | clean
 position/trait/field | clean
+position/trait/function-rejects | rejected [TRULIC2004]
+position/trait/let-annotation | clean
 position/trait/parameter | clean
+position/trait/projection-events | clean
+position/trait/projection-rejects | rejected [TRULIC2004]
+position/trait/proof-binding | clean
+position/trait/rejection-target | rejected [TRULIC2103]
 position/trait/return | clean
+position/trait/tag-field | rejected [TRULIC2063]
+position/trait/trait-field | clean
+position/trait/trait-impl | clean
+position/trait/transition-parameter | clean
 position/trait/variant-payload | clean
+position/undeclared/alias-base | rejected [TRULIC2001]
+position/undeclared/conjecture-binding | rejected [TRULIC2001]
+position/undeclared/construction | rejected [TRULIC2001]
+position/undeclared/container-element | rejected [TRULIC2001]
+position/undeclared/entity-example-type | rejected [TRULIC2001]
+position/undeclared/entity-field | rejected [TRULIC2001]
+position/undeclared/entity-trait-impl | rejected [TRULIC2001]
+position/undeclared/entity-transition-parameter | rejected [TRULIC2001]
+position/undeclared/error-payload | rejected [TRULIC2001]
+position/undeclared/example-type | rejected [TRULIC2001]
+position/undeclared/field | rejected [TRULIC2001]
+position/undeclared/function-rejects | rejected [TRULIC2001]
+position/undeclared/let-annotation | rejected [TRULIC2001]
+position/undeclared/parameter | rejected [TRULIC2001]
+position/undeclared/projection-events | rejected [TRULIC2001]
+position/undeclared/projection-rejects | rejected [TRULIC2001]
+position/undeclared/proof-binding | rejected [TRULIC2001]
+position/undeclared/rejection-target | rejected [TRULIC2001]
+position/undeclared/return | rejected [TRULIC2001]
+position/undeclared/tag-field | rejected [TRULIC2063]
+position/undeclared/trait-field | rejected [TRULIC2001]
+position/undeclared/trait-impl | rejected [TRULIC2001]
+position/undeclared/transition-parameter | rejected [TRULIC2001]
+position/undeclared/variant-payload | rejected [TRULIC2001]
+position/union/alias-base | clean
+position/union/conjecture-binding | clean
+position/union/construction | rejected [TRULIC2152]
 position/union/container-element | clean
+position/union/entity-example-type | clean
+position/union/entity-field | clean
+position/union/entity-trait-impl | rejected [TRULIC2151]
+position/union/entity-transition-parameter | clean
+position/union/error-payload | clean
+position/union/example-type | clean
 position/union/field | clean
+position/union/function-rejects | rejected [TRULIC2004]
+position/union/let-annotation | clean
 position/union/parameter | clean
+position/union/projection-events | rejected [TRULIC2029]
+position/union/projection-rejects | rejected [TRULIC2004]
+position/union/proof-binding | clean
+position/union/rejection-target | rejected [TRULIC2103]
 position/union/return | clean
+position/union/tag-field | rejected [TRULIC2063]
+position/union/trait-field | clean
+position/union/trait-impl | rejected [TRULIC2151]
+position/union/transition-parameter | clean
 position/union/variant-payload | clean
 receiver/alias/bound-value | clean
 receiver/alias/call-result | clean
