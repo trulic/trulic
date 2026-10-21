@@ -784,6 +784,38 @@ public class GuardedArmExhaustivenessTests
         Assert.Equal(DiagnosticCodes.GuardedArmCannotCloseMatch, diag.Code);
     }
 
+    private const string WideLib = """
+        module Alpha.Wide
+        type Base: Int64
+        type Public: Base
+        """;
+
+    /// <summary>
+    /// #605: the proof reads an alias chain hop by hop by bare name. A local
+    /// <c>Base</c> beside an imported <c>type Public: Base</c> would make it
+    /// read <c>Public</c> as an <c>Int32</c>, so TRULIC2097 keeps the match;
+    /// without the local name the chain reads as declared and the match is
+    /// left to the proof.
+    /// </summary>
+    [Theory]
+    [InlineData("type Base: Int32", true)]
+    [InlineData("", false)]
+    public void GuardedMatch_OverAnImportedAlias_IsLeftToTheProof_OnlyWhereItsChainReadsAsDeclared(
+        string local, bool kept)
+    {
+        var errors = GuardedArmErrorsTwoModules($$"""
+            module Beta.Narrow
+            import Alpha.Wide { Public }
+            {{local}}
+            pure F(n: Public): Integer {
+              return match n {
+                _ when n < 3000000000 => 1
+              };
+            }
+            """, WideLib);
+        Assert.Equal(kept, errors.Count > 0);
+    }
+
     private const string QualifiedLib = """
         module Alpha.Lib
         union Ev {

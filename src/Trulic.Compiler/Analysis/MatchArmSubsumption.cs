@@ -30,8 +30,8 @@ internal static class MatchArmSubsumption
     /// <c>MatchExhaustivenessUnderGuards</c> claim models it, or null when the
     /// claim does not: a name the binder types at <paramref name="site"/>,
     /// whose base type is an integer width, <c>Decimal</c>, or a union with an
-    /// effective variant list (through an alias, only one whose chain ends at
-    /// the union its base name binds in the module). The claim's generator gates on this, and
+    /// effective variant list (through an alias, only one whose chain reads by
+    /// name in the module as its author declared it). The claim's generator gates on this, and
     /// TRULIC2097 leaves a guarded match over such a subject to it (#605), so
     /// the two cannot disagree about who answers. The analyzer reads the source
     /// and the generator the rewritten module, where a refined-alias subject is
@@ -45,9 +45,9 @@ internal static class MatchArmSubsumption
         if (!site.Scope.TryGetValue(subject.Name, out var declaredTypeName)) return null;
         var typeName = analysis.ResolveBaseTypeName(declaredTypeName);
         var variants = analysis.EffectiveVariantsOf(typeName);
-        // A union reached through an alias is read by its bare name, so the
-        // chain must end at the union that name binds here.
-        if (variants is not null && declaredTypeName != typeName && !analysis.AliasBaseBindsHere(declaredTypeName))
+        // The proof reads an alias chain hop by hop by bare name, so each hop
+        // must name here the declaration the author's chain names.
+        if (declaredTypeName != typeName && !analysis.AliasChainReadsAsDeclared(declaredTypeName))
             return null;
         return typeName is "Integer" or "Int32" or "Int64" or "Decimal" || variants is not null
             ? new GuardCoverSubject(subject.Name, declaredTypeName, typeName, variants)
@@ -145,6 +145,8 @@ internal static class MatchArmSubsumption
         foreach (var name in GuardCoverOtherNames(match, subject, site).Prepend(subject.Name))
         {
             var declared = name == subject.Name ? subject.DeclaredTypeName : site.Scope[name];
+            if (analysis.ResolveBaseTypeName(declared) != declared && !analysis.AliasChainReadsAsDeclared(declared))
+                return $"the alias chain of `{declared}` does not read as declared in this module";
             var value = new Dictionary<string, GuardSort>(System.StringComparer.Ordinal)
             {
                 ["value"] = inScope.TryGetValue(name, out var sort) ? sort : GuardSort.None,

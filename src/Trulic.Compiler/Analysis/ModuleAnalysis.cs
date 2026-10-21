@@ -2434,20 +2434,36 @@ internal sealed class ModuleAnalysis
     internal string? DeclaringModuleOfTypeName(string name) =>
         VariantDomains.TypeDeclaringModule(_module, name, _moduleLookup)?.Name;
 
-    /// <summary>Whether the alias chain from <paramref name="aliasName"/> ends
-    /// at the declaration its base's bare name binds in this module. The
-    /// name-keyed lookups (<see cref="EffectiveVariantsOf"/>) read the bare
-    /// name, so where a chain reaches a union this module does not see, and a
-    /// different union of that name is visible, they answer for the wrong one
-    /// (#644).</summary>
-    internal bool AliasBaseBindsHere(string aliasName)
+    /// <summary>Whether the alias chain from <paramref name="aliasName"/>,
+    /// read by name in this module, is the chain the author declared. The
+    /// name-keyed lookups (<see cref="ResolveBaseTypeName"/>,
+    /// <see cref="CollectInheritedChecks"/>, <see cref="EffectiveVariantsOf"/>)
+    /// read each hop by its bare name, while each hop's base binds in the
+    /// module that declared that hop. Where a hop's name binds another
+    /// declaration here (a local `Base` beside an imported `Public: Base`, or
+    /// a same-named union beside a hidden one, #644), they answer for the
+    /// wrong type.</summary>
+    internal bool AliasChainReadsAsDeclared(string aliasName)
     {
+        // The owner walks the chain with each hop's base bound in the module
+        // that declared the hop; compare each hop with the name-keyed reading.
         var chain = VariantDomains.AliasBaseChain(aliasName, _module, _moduleLookup);
         if (chain.Count == 0) return false;
-        var (last, scope) = chain[^1];
-        var reached = VariantDomains.TypeDeclaringModule(scope, last.Name, _moduleLookup);
-        return reached is not null
-            && ReferenceEquals(reached, VariantDomains.TypeDeclaringModule(_module, last.Name, _moduleLookup));
+        var hop = aliasName;
+        foreach (var (next, scope) in chain)
+        {
+            var declared = scope.Declarations.OfType<TypeAliasDecl>()
+                .FirstOrDefault(alias => string.Equals(alias.Name, hop, StringComparison.Ordinal));
+            if (declared is null || !Equals(declared, LookupAlias(hop))) return false;
+            hop = next.Name;
+        }
+        // The terminal names no alias by name here, and the same declaration
+        // (or none, for a built-in) from the last hop's scope as from this one.
+        return LookupAlias(hop) is null
+               && string.Equals(
+                   VariantDomains.TypeDeclaringModule(chain[^1].Scope, hop, _moduleLookup)?.Name,
+                   VariantDomains.TypeDeclaringModule(_module, hop, _moduleLookup)?.Name,
+                   StringComparison.Ordinal);
     }
 
     // One line per variant, so two domains claiming a name are compared by what
