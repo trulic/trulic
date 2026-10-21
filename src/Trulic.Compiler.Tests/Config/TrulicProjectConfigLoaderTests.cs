@@ -1057,12 +1057,12 @@ public class TrulicProjectConfigLoaderTests
     [Fact]
     public void Load_SeverityValueNotString_EmitsInvalidSeverity()
     {
-        using var tmp = TempJson("""{ "diagnostics": { "TRULIC2011": 5 } }""");
+        using var tmp = TempJson("""{ "diagnostics": { "TRULIC2022": 5 } }""");
         var (_, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
 
         var diag = Assert.Single(diags);
         Assert.Equal(DiagnosticCodes.ConfigInvalidSeverityValue, diag.Code);
-        Assert.Contains("TRULIC2011", diag.Message);
+        Assert.Contains("TRULIC2022", diag.Message);
         Assert.Contains("must be a string", diag.Message);
     }
 

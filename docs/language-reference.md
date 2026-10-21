@@ -2305,7 +2305,7 @@ shape Order {
 
 **Tooling Behavior:**
 
-- **Transition Coverage**: `TRULIC2011` is reserved but not emitted while [#936](https://github.com/trulic/trulic/issues/936) leaves terminal-state syntax undecided. Missing outgoing arrows alone cannot distinguish an intended terminal state from a forgotten transition. `TransitionAnalyzerTests.MissingOutgoingArrows_DoNotWarnWithoutTerminalSyntax` and `ReadmeExampleTests` guard this behavior.
+- **Terminal States**: The language has no terminal-state syntax. A state that arrows enter but never leave is a terminal state, inferred from the graph ([#936](https://github.com/trulic/trulic/issues/936)). A state without outgoing arrows is therefore not an error. `TransitionAnalyzerTests.StateWithoutOutgoingArrows_IsTerminal_NoDiagnostic` and `ReadmeExampleTests` guard this behavior. A forgotten state is caught only when it is also unreachable (`TRULIC2021`) or by the dead-end heuristic (`TRULIC2022`) below.
 - **Graph Verification**: Tooling analyzes the transition graph to detect:
   - **Unreachable States** (`TRULIC2021`): Variants that appear as neither a source nor a target of an allowed arrow.
   - **Dead Ends** (`TRULIC2022`): A heuristic reports entered states without outgoing arrows when more than one remains after excluding sources named in `forbidden` clauses. This does not establish which states are terminal.

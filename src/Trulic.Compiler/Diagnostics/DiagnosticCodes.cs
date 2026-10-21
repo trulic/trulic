@@ -249,9 +249,6 @@ public static class DiagnosticCodes
     /// </summary>
     public const string ProofAssumptionEvidence = "TRULIC3018";
 
-    // Reserved but not emitted pending the terminal-state decision (#936).
-    public const string TransitionNotExhaustive = "TRULIC2011";
-
     // v0.3 — Decision table exhaustiveness
     public const string UnreachableTableRow = "TRULIC2013";
     public const string NonExhaustiveTable = "TRULIC2014";

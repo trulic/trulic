@@ -41,12 +41,12 @@ public class DiagnosticRendererTests
     public void Render_Warning_HeaderSaysWarning()
     {
         var diag = new Diagnostic(
-            "TRULIC2011", "Transition not exhaustive",
+            "TRULIC2022", "Dead end state",
             DiagnosticSeverity.Warning, new SourceLocation(1, 1));
 
         var output = DiagnosticRenderer.Render(diag, Source);
 
-        Assert.StartsWith("warning[TRULIC2011]: Transition not exhaustive", output);
+        Assert.StartsWith("warning[TRULIC2022]: Dead end state", output);
     }
 
     [Fact]
