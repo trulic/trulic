@@ -73,6 +73,29 @@ public static class Rounding
         : true;
 
     /// <summary>
+    /// Whether a rounded term is <paramref name="value"/> or an operand of its
+    /// <c>+ - * /</c> or negation chain, where the emitter's cast width for a
+    /// whole result is the width of the value.
+    /// </summary>
+    public static bool InArithmetic(AstNode value) => value switch
+    {
+        ExprStatement statement => InArithmetic(statement.Expression),
+        RoundedExpr => true,
+        BinaryExpr { Operator: "+" or "-" or "*" or "/" } binary => InArithmetic(binary.Left) || InArithmetic(binary.Right),
+        UnaryExpr { Operator: "-" } negation => InArithmetic(negation.Operand),
+        _ => false,
+    };
+
+    /// <summary>
+    /// Whether a rounded term is in the arithmetic of any result of
+    /// <paramref name="value"/>, through its <c>if</c>, <c>match</c> and
+    /// <c>table</c> branches. An unannotated <c>let</c> over such a value
+    /// writes a whole result as an <c>Integer</c> (#749).
+    /// </summary>
+    public static bool InAnyResult(AstNode value) =>
+        Binding.ResultFlow.Leaves(value).Any(InArithmetic);
+
+    /// <summary>
     /// Why the rounding changes nothing over a whole-number operand, or null
     /// when it can change the value. A whole number has no fraction, and it
     /// already sits on every grid whose step divides 1.

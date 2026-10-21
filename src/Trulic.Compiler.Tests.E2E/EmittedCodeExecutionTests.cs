@@ -400,7 +400,9 @@ public class EmittedCodeExecutionTests
     /// <summary>
     /// #749: a standalone <c>rounded</c> term compiles through Roslyn and
     /// executes to the runtime helper's value, and a whole grid over a whole
-    /// number lands in the integer width its slot declares.
+    /// number lands in the integer width its slot declares. An unannotated
+    /// <c>let</c> over a rounded term or a <c>/</c> holds the type the checker
+    /// infers for it.
     /// </summary>
     [Fact]
     public void StandaloneRounding_CompilesAndExecutes()
@@ -458,6 +460,42 @@ public class EmittedCodeExecutionTests
             pure DecimalTerm(n: Integer, d: Decimal): Decimal
               verify "a Decimal term makes a Decimal sum" { (1, 2.345) == 3.35 }
             { return n + (d rounded HalfUp to 2); }
+            pure LetBand(d: Decimal): Integer
+              verify "a band over a whole let" { (123.4) == 120 }
+            {
+              let m = d rounded HalfUp to 0;
+              return m rounded HalfUp by 10;
+            }
+            pure LetQuotient(n: Integer): Decimal
+              verify "a quotient let is a Decimal" { (1) == 0.25 }
+            {
+              let s = n / 4;
+              return s;
+            }
+            pure LetSum(n: Integer, d: Decimal): Integer
+              verify "a whole term in a sum let" { (1, 2.5) == 4 }
+            {
+              let s = n + (d rounded HalfUp to 0);
+              return s;
+            }
+            pure LetBranch(n: Integer, d: Decimal): Integer
+              verify "branches agree on an Integer" { (0, 123.4) == 120 }
+            {
+              let m = if (n > 0) { n } else { d rounded HalfUp to 0 };
+              return m rounded HalfUp by 10;
+            }
+            pure LetNarrow(d: Decimal): Int32
+              verify "an annotated let narrows" { (2.5) == 3 }
+            {
+              let m: Int32 = d rounded HalfUp to 0;
+              return m;
+            }
+            pure LetByte(b: Byte): Integer
+              verify "a band over a Byte" { (0x7B) == 120 }
+            {
+              let m = b rounded HalfUp by 10;
+              return m;
+            }
             """);
         var t = asm.GetType("Test.Round749.Round749Functions")!;
         object Call(string name, params object[] args) => t.GetMethod(name)!.Invoke(null, args)!;
@@ -479,6 +517,13 @@ public class EmittedCodeExecutionTests
         Assert.True((bool)Call("AtArgument", 123L));
         Assert.True((bool)Call("InSum", 2.5m, 1));
         Assert.Equal(3.35m, (decimal)Call("DecimalTerm", 1L, 2.345m));
+        Assert.Equal(120L, (long)Call("LetBand", 123.4m));
+        Assert.Equal(0.25m, (decimal)Call("LetQuotient", 1L));
+        Assert.Equal(4L, (long)Call("LetSum", 1L, 2.5m));
+        Assert.Equal(120L, (long)Call("LetBranch", 0L, 123.4m));
+        Assert.Equal(130L, (long)Call("LetBranch", 125L, 0m));
+        Assert.Equal(3, (int)Call("LetNarrow", 2.5m));
+        Assert.Equal(120L, (long)Call("LetByte", (byte)123));
     }
 
     /// <summary>

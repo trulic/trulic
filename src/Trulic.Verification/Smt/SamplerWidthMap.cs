@@ -199,12 +199,15 @@ internal sealed class SamplerWidthMap
             {
                 case LetStatement let:
                     var declared = DeclaredWidth(let.TypeAnnotation);
+                    // An unannotated `let` over a rounded term infers
+                    // `Integer` for a whole result (#749), and the emitter
+                    // writes it as a `long` whatever the function returns.
                     var valueWidth = Compute(
                         let.Value,
                         local,
-                        declared == SmtExprEncoder.IntWidth.Unset
-                            ? integerResultWidth
-                            : declared);
+                        declared != SmtExprEncoder.IntWidth.Unset ? declared
+                        : Rounding.InAnyResult(let.Value) ? SmtExprEncoder.IntWidth.Bits64
+                        : integerResultWidth);
                     local[let.Name] = let.TypeAnnotation is null ? valueWidth : declared;
                     break;
                 case ReturnStatement ret:

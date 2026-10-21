@@ -192,10 +192,11 @@ public static class ScalarArithmeticAnalyzer
         var operand = ExpressionTypes.ArithmeticOperand(node.Operand, site, analysis);
         // A governed non-number, an aggregate, or a declared type that is no
         // number (an enum, a union, a record) has no value to round. The host
-        // would round an enum's ordinal. A temporal operand is
-        // TemporalArithmeticAnalyzer's (TRULIC2107).
+        // would round an enum's ordinal. A `Byte` is a whole number. A
+        // temporal operand is TemporalArithmeticAnalyzer's (TRULIC2107).
         if (ExpressionTypes.IsGovernedNonNumeric(operand)
-            || operand is not null && !ScalarSlotFit.IsNumeric(operand) && !ExpressionTypes.IsTemporalBase(operand))
+            || operand is not null && !ScalarSlotFit.IsNumeric(operand) && !Rounding.IsWholeNumberBase(operand)
+               && !ExpressionTypes.IsTemporalBase(operand))
         {
             diagnostics.Add(Refuse(
                 $"`{Rounding.Suffix(node)}` over {ScalarSlotFit.Describe(operand!)}",

@@ -39,6 +39,7 @@ public class RoundingAnalysisTests
     [InlineData("n rounded HalfUp by 1", "n: Integer", "`rounded HalfUp by 1` over an `Integer` changes nothing: every whole number is already a multiple of 1")]
     [InlineData("n rounded Ceiling by 0.5", "n: Int32", "`rounded Ceiling by 0.5` over an `Int32` changes nothing: every whole number is already a multiple of 0.5")]
     [InlineData("q rounded Floor to 0", "q: Quantity", "`rounded Floor to 0` over an `Integer` changes nothing: a whole number has no fraction to round")]
+    [InlineData("b rounded HalfUp to 2", "b: Byte", "`rounded HalfUp to 2` over a `Byte` changes nothing: a whole number has no fraction to round")]
     [InlineData("(a + b) rounded Floor to 0", "a: Integer, b: Integer", "`rounded Floor to 0` over an `Integer` changes nothing: a whole number has no fraction to round")]
     // A rounded whole number is a whole number, whatever its operand's name.
     [InlineData("(n rounded HalfUp by 10) rounded HalfUp to 2", "n: Integer", "`rounded HalfUp to 2` over a whole number changes nothing: a whole number has no fraction to round")]
@@ -58,6 +59,7 @@ public class RoundingAnalysisTests
     [InlineData("n rounded HalfUp by 10", "n: Integer", "Integer")]
     [InlineData("n rounded HalfUp by 10", "n: Int32", "Int32")]
     [InlineData("q rounded Floor by 5", "q: Quantity", "Integer")]
+    [InlineData("b rounded HalfUp by 10", "b: Byte", "Integer")]
     // A grid whose step does not divide 1 moves a whole number, to a Decimal.
     [InlineData("n rounded HalfUp by 0.3", "n: Integer", "Decimal")]
     // A rounded division is over the quotient, which is a Decimal.
@@ -130,7 +132,8 @@ public class RoundingAnalysisTests
 
     /// <summary>
     /// A whole grid over a value nothing types emits as a <c>decimal</c>, so
-    /// an integer slot refuses it rather than let the host refuse the C#.
+    /// an integer slot refuses it rather than let the host refuse the C#. The
+    /// binder gives an <c>if</c> whose branches disagree no type.
     /// </summary>
     [Fact]
     public void AWholeGridOverAnUntypedValue_AtAnIntegerSlot_IsRefused()
@@ -138,10 +141,9 @@ public class RoundingAnalysisTests
         var error = Assert.Single(ErrorsIn("""
             module Test.Rounding
 
-            pure F(x: Decimal): Integer
+            pure F(n: Integer, k: Int32): Integer
             {
-              let m = x rounded HalfUp to 0;
-              return m rounded HalfUp by 10;
+              return (if (n > 0) { n } else { k }) rounded HalfUp by 10;
             }
             """));
         Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, error.Code);
@@ -149,6 +151,101 @@ public class RoundingAnalysisTests
             "a `Decimal` cannot fill the `Integer` slot required here: `rounded HalfUp by 10` over a value "
             + "this module cannot type gives a `Decimal`. Give the operand a declared type.",
             error.Message);
+    }
+
+    private static List<Diagnostic> LetErrors(string value, string result, string parameters, string returnType) =>
+        ErrorsIn($$"""
+            module Test.Rounding
+
+            pure F({{parameters}}): {{returnType}}
+            {
+              let m = {{value}};
+              return {{result}};
+            }
+            """);
+
+    /// <summary>
+    /// An unannotated <c>let</c> over a rounded term or a <c>/</c> has the
+    /// type the host gives its value (#749): a whole rounded result is an
+    /// <c>Integer</c>, and another rounded result or a quotient is a
+    /// <c>Decimal</c>. The rules that read a type read the <c>let</c>'s.
+    /// </summary>
+    [Theory]
+    [InlineData("x rounded HalfUp to 0", "m rounded HalfUp by 10", "x: Decimal", "Integer")]
+    [InlineData("n rounded HalfUp by 10", "m rounded HalfUp by 100", "n: Integer", "Integer")]
+    [InlineData("x rounded HalfUp to 0", "m", "x: Decimal", "Integer")]
+    [InlineData("x rounded HalfUp to 2", "m", "x: Decimal", "Decimal")]
+    [InlineData("n / 2", "m", "n: Integer", "Decimal")]
+    [InlineData("n / 2 rounded Floor to 0", "m", "n: Integer", "Integer")]
+    [InlineData("n + (x rounded HalfUp to 0)", "m", "n: Integer, x: Decimal", "Integer")]
+    [InlineData("n / 2", "m == x", "n: Integer, x: Decimal", "Boolean")]
+    [InlineData("x rounded HalfUp to 0", "m == n", "n: Integer, x: Decimal", "Boolean")]
+    [InlineData("b rounded HalfUp by 10", "m", "b: Byte", "Integer")]
+    // The branches agree on an Integer.
+    [InlineData("if (n > 0) { x rounded HalfUp to 0 } else { x rounded Floor to 0 }", "m", "n: Integer, x: Decimal", "Integer")]
+    [InlineData("if (n > 0) { n } else { x rounded HalfUp to 0 }", "m rounded HalfUp by 10", "n: Integer, x: Decimal", "Integer")]
+    public void ALetOverARoundedOrDividedValue_HasTheHostsType(
+        string value, string result, string parameters, string returnType)
+    {
+        Assert.Empty(LetErrors(value, result, parameters, returnType));
+    }
+
+    /// <summary>
+    /// The host refuses each of these narrowings, so the checker does too.
+    /// Before #749 the binder gave these <c>let</c>s no type, and the C#
+    /// compiler refused <c>let s = n / 2; return s;</c> at an
+    /// <c>Integer</c> return.
+    /// </summary>
+    [Theory]
+    [InlineData("x rounded HalfUp to 0", "x: Decimal", "Int32", "Integer")]
+    [InlineData("n rounded HalfUp by 10", "n: Int32", "Int32", "Integer")]
+    [InlineData("n / 2", "n: Integer", "Integer", "Decimal")]
+    [InlineData("n + (x rounded HalfUp to 2)", "n: Integer, x: Decimal", "Integer", "Decimal")]
+    [InlineData("k + (x rounded HalfUp to 0)", "k: Int32, x: Decimal", "Int32", "Integer")]
+    [InlineData("if (k > 0) { x rounded HalfUp to 0 } else { x rounded Floor to 0 }", "k: Int32, x: Decimal", "Int32", "Integer")]
+    // The branches disagree, so each one is judged at the slot.
+    [InlineData("if (k > 0) { k } else { x rounded HalfUp to 0 }", "k: Int32, x: Decimal", "Int32", "Integer")]
+    public void ALetOverARoundedOrDividedValue_AtANarrowerSlot_IsRefused(
+        string value, string parameters, string returnType, string declared)
+    {
+        var error = Assert.Single(LetErrors(value, "m", parameters, returnType));
+        Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, error.Code);
+        Assert.StartsWith($"{(declared == "Integer" ? "an" : "a")} `{declared}` cannot fill the `{returnType}` slot", error.Message);
+        Assert.Equal(6, error.Location.Line);
+    }
+
+    [Fact]
+    public void ALetOverARoundedValue_TakesAnAnnotation()
+    {
+        Assert.Empty(ErrorsIn("""
+            module Test.Rounding
+
+            pure F(x: Decimal): Int32
+            {
+              let m: Int32 = x rounded HalfUp to 0;
+              return m;
+            }
+            """));
+    }
+
+    [Fact]
+    public void ARoundingThatChangesNothing_OverALetOfAWholeNumber_IsRefused()
+    {
+        var error = Assert.Single(LetErrors("n rounded HalfUp by 10", "m rounded HalfUp to 2", "n: Integer", "Decimal"));
+        Assert.Equal(DiagnosticCodes.RoundedWholeNumberNoOp, error.Code);
+        Assert.Equal(
+            "`rounded HalfUp to 2` over an `Integer` changes nothing: a whole number has no fraction to round",
+            error.Message);
+    }
+
+    /// <summary>A quotient <c>let</c> is a <c>Decimal</c>, so it compares
+    /// with a <c>Decimal</c> and not with an <c>Integer</c>, as any
+    /// <c>Decimal</c> <c>let</c> does.</summary>
+    [Fact]
+    public void AQuotientLet_ComparedWithAnInteger_IsRefused()
+    {
+        var error = Assert.Single(LetErrors("n / 2", "m == n", "n: Integer", "Boolean"));
+        Assert.Equal(DiagnosticCodes.MismatchedScalarEquality, error.Code);
     }
 
     /// <summary>The emitter has no cast to a <c>Byte</c>, so a whole result

@@ -2107,9 +2107,13 @@ public static class NumericNarrowingAnalyzer
             // Int32 slot through the emitter's checked cast. It has no cast to
             // a `Byte`. A value rounded to places or to a fractional grid is a
             // Decimal, and so is a whole grid over an operand nothing types.
-            var whole = Rounding.ResultIsWhole(rounded, node => Binding.ExpressionTypes.BoundBuiltInBase(
+            string? Leaf(AstNode node) => Binding.ExpressionTypes.BoundBuiltInBase(
                 node, ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value), ctx.Analysis,
-                ctx.BindersAt(value)));
+                ctx.BindersAt(value));
+            // An operand that is no number is TRULIC2117's or TRULIC2107's.
+            if (Binding.ExpressionTypes.HostArithmeticType(rounded, Leaf) is null)
+                return;
+            var whole = Rounding.ResultIsWhole(rounded, Leaf);
             var suffix = Rounding.Suffix(rounded);
             if (whole == true)
             {
@@ -2738,12 +2742,12 @@ public static class NumericNarrowingAnalyzer
                 // A whole result is cast to the width of the slot, as a
                 // literal takes the slot's type. Otherwise it is a Decimal.
                 case RoundedExpr rounded:
-                    return Rounding.ResultIsWhole(rounded, leaf => Binding.ExpressionTypes.BoundBuiltInBase(
+                    return Binding.ExpressionTypes.HostArithmeticType(rounded, leaf => Binding.ExpressionTypes.BoundBuiltInBase(
                             leaf, scopes.Scope, scopes.Types, scopes.BoundTypes, ctx.Analysis!, scopes.Binders)) switch
                     {
-                        true => Literal,
-                        false => "Decimal",
                         null => null,
+                        "Decimal" => "Decimal",
+                        _ => Literal,
                     };
                 case BinaryExpr { Operator: "+" or "-" or "*" } binary:
                 {
@@ -2930,6 +2934,14 @@ public static class NumericNarrowingAnalyzer
         {
             if (WholeNumberConstants.Fold(leaf) is not null)
                 return WholeNumberConstants.SpelledAsLong(leaf) ? "Integer" : "Int32";
+            // A `/` or a rounded term is what the emitter writes in a `let`
+            // (#749): a Decimal, or a whole rounded result as an Integer.
+            if (Binding.ExpressionTypes.HoldsDivisionOrRounding(leaf))
+            {
+                var scopes = Scopes.At(leaf, ctx);
+                return Binding.ExpressionTypes.HostArithmeticType(leaf, node => Binding.ExpressionTypes.BoundBuiltInBase(
+                    node, scopes.Scope, scopes.Types, scopes.BoundTypes, ctx.Analysis!, scopes.Binders));
+            }
             return ValueType(leaf, Scopes.At(leaf, ctx), ctx);
         }
     }

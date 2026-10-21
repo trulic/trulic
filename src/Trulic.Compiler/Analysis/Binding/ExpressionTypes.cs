@@ -238,21 +238,10 @@ internal static class ExpressionTypes
                     binary.Left, scope, types, boundTypes, analysis, binders);
                 var right = ResolveBoundType(
                     binary.Right, scope, types, boundTypes, analysis, binders);
-                var leftBase = BuiltInBaseName(left, analysis);
-                var rightBase = BuiltInBaseName(right, analysis);
-                if (ByteArithmetic(binary, leftBase, rightBase) is { } promoted)
-                    return analysis.BuiltInType(promoted, binary.Location);
-                var temporal = ClassifyTemporalArithmetic(binary.Operator, leftBase, rightBase);
-                var operationResult = temporal.IsTemporal
-                    ? temporal.Result
-                    : ClassifyScalarArithmetic(binary.Operator, leftBase, rightBase).Result;
-                if (operationResult is not null && LongConstantBesideInt32(binary, leftBase, rightBase))
-                    operationResult = "Integer";
-                else if (operationResult is not null && WiderWholeNumber(binary, leftBase, rightBase) is { } wider)
-                    operationResult = wider;
-                return operationResult is null
-                    ? null
-                    : analysis.BuiltInType(operationResult, binary.Location);
+                return SumResult(binary, BuiltInBaseName(left, analysis), BuiltInBaseName(right, analysis))
+                    is { } operationResult
+                    ? analysis.BuiltInType(operationResult, binary.Location)
+                    : null;
             }
         }
 
@@ -1794,6 +1783,28 @@ internal static class ExpressionTypes
         return ScalarSlotFit.Accepts("Int32", otherBase) ? otherBase : "Int32";
     }
 
+    /// <summary>
+    /// The built-in <c>+ - *</c> over two operand bases denotes, as the host
+    /// computes it: a <c>Byte</c> promoted, a temporal shift, the scalar
+    /// table's result, widened past an <c>Int32</c> by a constant spelled as a
+    /// <c>long</c> or by a wider whole number. Null for a refused or untyped
+    /// pair.
+    /// </summary>
+    private static string? SumResult(BinaryExpr binary, string? leftBase, string? rightBase)
+    {
+        if (ByteArithmetic(binary, leftBase, rightBase) is { } promoted)
+            return promoted;
+        var temporal = ClassifyTemporalArithmetic(binary.Operator, leftBase, rightBase);
+        var operationResult = temporal.IsTemporal
+            ? temporal.Result
+            : ClassifyScalarArithmetic(binary.Operator, leftBase, rightBase).Result;
+        if (operationResult is not null && LongConstantBesideInt32(binary, leftBase, rightBase))
+            return "Integer";
+        if (operationResult is not null && WiderWholeNumber(binary, leftBase, rightBase) is { } wider)
+            return wider;
+        return operationResult;
+    }
+
     private static bool IsRealBase(string? baseType) =>
         baseType == "Decimal";
 
@@ -2489,6 +2500,8 @@ internal static class ExpressionTypes
         LetStatement let, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
         if (let.TypeAnnotation is not null) return let.TypeAnnotation.Name;
+        if (HoldsDivisionOrRounding(let.Value))
+            return Synthesised(HostArithmeticType(let.Value, leaf => BaseTypeOf(leaf, scope, analysis)), analysis);
         return ResolveDeclaredType(PeelValueAccess(let.Value, scope, analysis), scope, analysis);
     }
 
@@ -2499,8 +2512,94 @@ internal static class ExpressionTypes
         ModuleAnalysis analysis)
     {
         if (let.TypeAnnotation is not null) return let.TypeAnnotation;
+        if (HoldsDivisionOrRounding(let.Value))
+        {
+            return HostArithmeticType(let.Value, leaf => BuiltInBaseName(
+                    ResolveBoundType(leaf, scope, types, null, analysis), analysis)) is { } builtIn
+                ? analysis.BuiltInType(builtIn, let.Value.Location)?.Type
+                : null;
+        }
         return ResolveBoundType(
             PeelValueAccess(let.Value, scope, analysis), scope, types, null, analysis)?.Type;
+    }
+
+    /// <summary>
+    /// Whether a result of <paramref name="value"/> has a <c>/</c> or a
+    /// <c>rounded</c> term in its arithmetic. The binder types neither where
+    /// it stands (<see cref="ResolveDeclaredType"/>), so a <c>let</c> over
+    /// such a value reads its type from <see cref="HostArithmeticType"/>.
+    /// </summary>
+    internal static bool HoldsDivisionOrRounding(AstNode value) =>
+        ResultFlow.Leaves(value).Any(HasDivisionOrRounding);
+
+    private static bool HasDivisionOrRounding(AstNode node) => node switch
+    {
+        ExprStatement statement => HasDivisionOrRounding(statement.Expression),
+        RoundedExpr or BinaryExpr { Operator: "/" } => true,
+        BinaryExpr { Operator: "+" or "-" or "*" } binary =>
+            HasDivisionOrRounding(binary.Left) || HasDivisionOrRounding(binary.Right),
+        UnaryExpr { Operator: "-" } negation => HasDivisionOrRounding(negation.Operand),
+        _ => false,
+    };
+
+    /// <summary>
+    /// The built-in the host gives a value whose arithmetic holds a <c>/</c>
+    /// or a <c>rounded</c> term, which is the type an unannotated <c>let</c>
+    /// over it infers (#749). A <c>/</c> is a <c>Decimal</c> (§4.8). A rounded
+    /// term is an <c>Integer</c> where its result is whole
+    /// (<see cref="Rounding.ResultIsWhole"/>), as the emitter writes such a
+    /// <c>let</c> as a <c>long</c>, and a <c>Decimal</c> otherwise, where the
+    /// emitter adds no cast. <c>+ - *</c> and a negation combine as
+    /// <see cref="ResolveBoundType"/> combines them, and the branches of an
+    /// <c>if</c>, <c>match</c> or <c>table</c> agree on one type or give none.
+    /// Null where a part nothing types decides it, and over an operand that is
+    /// no number, which other rules refuse (TRULIC2117, TRULIC2107).
+    /// </summary>
+    internal static string? HostArithmeticType(AstNode node, Func<AstNode, string?> baseOf)
+    {
+        switch (node)
+        {
+            case ExprStatement statement:
+                return HostArithmeticType(statement.Expression, baseOf);
+            case IfExpr or MatchExpr or TableExpr or Block:
+            {
+                string? joined = null;
+                foreach (var leaf in ResultFlow.Leaves(node))
+                {
+                    if (HostArithmeticType(leaf, baseOf) is not { } type || joined is not null && joined != type)
+                        return null;
+                    joined = type;
+                }
+                return joined;
+            }
+            case RoundedExpr rounded:
+                return HostArithmeticType(rounded.Operand, baseOf) is { } operand && !IsNumber(operand)
+                    ? null
+                    : Rounding.ResultIsWhole(rounded, baseOf) == true ? "Integer" : "Decimal";
+            case BinaryExpr { Operator: "/" } division:
+                return IsNumber(HostArithmeticType(division.Left, baseOf))
+                       && IsNumber(HostArithmeticType(division.Right, baseOf))
+                    ? "Decimal"
+                    : null;
+            case BinaryExpr { Operator: "+" or "-" or "*" } binary:
+            {
+                var left = HostArithmeticType(binary.Left, baseOf);
+                var right = HostArithmeticType(binary.Right, baseOf);
+                return left is null || right is null ? null : SumResult(binary, left, right);
+            }
+            case UnaryExpr { Operator: "-" } negation:
+                return HostArithmeticType(negation.Operand, baseOf) switch
+                {
+                    "Byte" => "Int32",
+                    { } negated when ScalarSlotFit.IsNumeric(negated) => negated,
+                    _ => null,
+                };
+            default:
+                return baseOf(node);
+        }
+
+        static bool IsNumber(string? type) =>
+            type is not null && (ScalarSlotFit.IsNumeric(type) || Rounding.IsWholeNumberBase(type));
     }
 
     /// <summary>

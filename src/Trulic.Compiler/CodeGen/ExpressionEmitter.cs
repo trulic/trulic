@@ -1982,7 +1982,7 @@ public static partial class ExpressionEmitter
         // as it does at an annotated `let`: an `Int32` argument of a function
         // that returns no integer needs `(int)`, not the default `(long)`.
         if (targetType is { TypeArgs.Count: 0 }
-            && RoundsInItsChain(value)
+            && Analysis.Rounding.InArithmetic(value)
             && CommonEmitter.MapType(targetType.Name) is ("int" or "long") and var slotWidth
             && slotWidth != _integerResultType)
         {
@@ -2523,6 +2523,12 @@ public static partial class ExpressionEmitter
                     var savedIntType = _integerResultType;
                     if (letType is "int" or "long")
                         _integerResultType = letType;
+                    // An unannotated `let` over a rounded term infers
+                    // `Integer` for a whole result (#749,
+                    // `ExpressionTypes.HostArithmeticType`), so it is a `long`
+                    // whatever the function returns.
+                    else if (let.TypeAnnotation is null && Analysis.Rounding.InAnyResult(let.Value))
+                        _integerResultType = CommonEmitter.MapType("Integer");
                     try
                     {
                         sb.AppendLine($"{indent}{letType} {letName} = {EmitCoerced(let.Value, let.TypeAnnotation)};");
@@ -5900,16 +5906,6 @@ public static partial class ExpressionEmitter
             ? $"({_integerResultType ?? CommonEmitter.MapType("Integer")}){result}"
             : result;
     }
-
-    /// <summary>Whether a rounded term is the value, or an operand of its
-    /// <c>+ - *</c> chain, so its whole result lands in the value's slot.</summary>
-    private static bool RoundsInItsChain(AstNode value) => value switch
-    {
-        RoundedExpr => true,
-        BinaryExpr { Operator: "+" or "-" or "*" } binary => RoundsInItsChain(binary.Left) || RoundsInItsChain(binary.Right),
-        UnaryExpr { Operator: "-" } negation => RoundsInItsChain(negation.Operand),
-        _ => false,
-    };
 
     /// <summary>
     /// A value's built-in base name, read from the binder's emission types.

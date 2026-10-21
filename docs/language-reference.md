@@ -4981,6 +4981,8 @@ A `rounded` over a value that is not a number, such as a `String`, an enum or a 
 
 Whether the operand is a whole number is read from its shape: a `/` anywhere in it makes a `Decimal` (`done / total * 100` is a `Decimal`), a rounded whole result is whole, and any other part counts by its declared type. A value rounded to a `Decimal` cannot fill an `Integer` or `Int32` slot, and a whole result cannot fill a `Byte` slot (`TRULIC2115`). To round a `Decimal` to a whole grid, round it to a whole number first: `(price rounded HalfUp to 0) rounded HalfUp by 10`.
 
+An unannotated `let` takes the type of its value, by the same reading. A `let` bound to a rounded whole result is an `Integer`, and a `let` bound to another rounded value or to a `/` is a `Decimal`. So `let whole = price rounded HalfUp to 0` can be banded later with `whole rounded HalfUp by 10`, and `let half = n / 2` cannot fill an `Integer` slot. To keep a narrower type, annotate the `let`: `let whole: Int32 = price rounded HalfUp to 0`.
+
 ### 4.8.6 Rounding Modes
 
 Trulic supports the following rounding modes, for every `rounded` term. Each maps to one verified implementation, so behavior is identical across every place the mode is used:

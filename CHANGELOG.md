@@ -141,7 +141,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rounding over a whole number that changes nothing, `to N` or a `by` step
   that divides 1 (`TRULIC2155`). `headcount rounded HalfUp by 10` is legal and
   typed `Integer`. A `proof` refuses every standalone `rounded`; the exact
-  `n / k rounded Floor to 0` still discharges.
+  `n / k rounded Floor to 0` still discharges. An unannotated `let` over a
+  rounded value or a `/` now has a type: an `Integer` for a rounded whole
+  result, a `Decimal` otherwise. `let half = n / 2; return half;` at an
+  `Integer` return is now `TRULIC2115`, where the C# compiler refused it
+  before; a `let` that must stay an `Int32` takes an annotation.
 - **Two `Option` values order (#1148).** `<`, `<=`, `>` and `>=` over two
   `Option` values of one payload type that orders are defined: `None` is below
   every `Some`, and two `Some` values order by their payloads, also through
