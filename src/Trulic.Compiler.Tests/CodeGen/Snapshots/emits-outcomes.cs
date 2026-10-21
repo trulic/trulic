@@ -15,9 +15,22 @@ namespace Snapshot.EmitOutcomes;
 /// </list>
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public readonly record struct Quantity(
-    long Value) : global::System.IComparable<Quantity>
+public readonly record struct Quantity : global::System.IComparable<Quantity>
 {
+    private readonly long __value;
+
+    public Quantity(long Value)
+    {
+        __value = default!;
+        this.Value = Value;
+    }
+
+    private Quantity(long value, bool __checked) => __value = value;
+
+    public long Value { get => __value; init => __value = Create(value).__value; }
+
+    public void Deconstruct(out long Value) => Value = __value;
+
     public static Quantity Create(long value)
     {
         if (!((value > 0)))
@@ -25,7 +38,7 @@ public readonly record struct Quantity(
                 new global::Trulic.Runtime.ValidationError("value", "InvalidQuantity", "must be positive"),
                 "InvalidQuantity", null, nameof(value),
                 $"Value '{value}' is not a valid Quantity");
-        return new Quantity(value);
+        return new Quantity(value, __checked: true);
     }
 
     public static bool Validate(long value)
@@ -60,7 +73,7 @@ public readonly record struct Quantity(
         if (input is null) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<Quantity>(errors); }
         if (!__TrulicParseSupport.TryLong(input, out var value)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Quantity>(errors); }
         if (!((value > 0))) errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidQuantity", "must be positive"));
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new Quantity(value)) : global::Trulic.Runtime.ParseResult.Failure<Quantity>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new Quantity(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<Quantity>(errors);
     }
 }
 

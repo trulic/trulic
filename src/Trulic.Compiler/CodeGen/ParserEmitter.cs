@@ -155,7 +155,7 @@ public static class ParserEmitter
             sb.AppendLine($"        if (!({condition})) errors.Add(new {EmittedTypeNames.ParseError}(path, {Quote(failure.Code)}{message}));");
         }
 
-        sb.AppendLine($"        return errors.Count == 0 ? {EmittedTypeNames.ParseResult}.Success(new {name}(value)) : {EmittedTypeNames.ParseResult}.Failure<{name}>(errors);");
+        sb.AppendLine($"        return errors.Count == 0 ? {EmittedTypeNames.ParseResult}.Success(new {name}(value, __checked: true)) : {EmittedTypeNames.ParseResult}.Failure<{name}>(errors);");
         sb.AppendLine("    }");
         return sb.ToString();
     }

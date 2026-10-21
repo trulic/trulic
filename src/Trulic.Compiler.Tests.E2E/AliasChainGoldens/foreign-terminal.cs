@@ -9,12 +9,25 @@ using Trulic.Runtime;
 namespace P.Hop.A;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public readonly record struct Mid(
-    global::P.Hop.B.Status Value) : global::System.IComparable<Mid>
+public readonly record struct Mid : global::System.IComparable<Mid>
 {
+    private readonly global::P.Hop.B.Status __value;
+
+    public Mid(global::P.Hop.B.Status Value)
+    {
+        __value = default!;
+        this.Value = Value;
+    }
+
+    private Mid(global::P.Hop.B.Status value, bool __checked) => __value = value;
+
+    public global::P.Hop.B.Status Value { get => __value; init => __value = value; }
+
+    public void Deconstruct(out global::P.Hop.B.Status Value) => Value = __value;
+
     public static Mid Create(global::P.Hop.B.Status value)
     {
-        return new Mid(value);
+        return new Mid(value, __checked: true);
     }
 
     public static bool Validate(global::P.Hop.B.Status value)
@@ -49,7 +62,7 @@ public readonly record struct Mid(
         var __bv = global::P.Hop.B.Status.ParseAt(input, path, draft);
         if (!__bv.IsSuccess) { foreach (var __e in __bv.Errors) errors.Add(__e); return global::Trulic.Runtime.ParseResult.Failure<Mid>(errors); }
         var value = __bv.Value;
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new Mid(value)) : global::Trulic.Runtime.ParseResult.Failure<Mid>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new Mid(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<Mid>(errors);
     }
 }
 
@@ -897,12 +910,25 @@ using Trulic.Runtime;
 namespace P.Hop.C;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public readonly record struct Public(
-    global::P.Hop.A.Mid Value) : global::System.IComparable<Public>
+public readonly record struct Public : global::System.IComparable<Public>
 {
+    private readonly global::P.Hop.A.Mid __value;
+
+    public Public(global::P.Hop.A.Mid Value)
+    {
+        __value = default!;
+        this.Value = Value;
+    }
+
+    private Public(global::P.Hop.A.Mid value, bool __checked) => __value = value;
+
+    public global::P.Hop.A.Mid Value { get => __value; init => __value = value; }
+
+    public void Deconstruct(out global::P.Hop.A.Mid Value) => Value = __value;
+
     public static Public Create(global::P.Hop.A.Mid value)
     {
-        return new Public(value);
+        return new Public(value, __checked: true);
     }
 
     public static bool Validate(global::P.Hop.A.Mid value)
@@ -939,7 +965,7 @@ public readonly record struct Public(
         var __bv = global::P.Hop.A.Mid.ParseAt(input, path, draft);
         if (!__bv.IsSuccess) { foreach (var __e in __bv.Errors) errors.Add(__e); return global::Trulic.Runtime.ParseResult.Failure<Public>(errors); }
         var value = __bv.Value;
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new Public(value)) : global::Trulic.Runtime.ParseResult.Failure<Public>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new Public(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<Public>(errors);
     }
 }
 

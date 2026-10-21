@@ -1877,8 +1877,12 @@ type ZipCode: String
 
 An alias can specify its construction boundary with attached `verify` blocks
 ([§6.1.4](#614-alias-construction-verification)). Generated C# exposes
-`Create(baseValue)` and a validating implicit conversion from the base type.
-Both use the same fail-fast construction path.
+`Create(baseValue)`, a validating implicit conversion from the base type, and
+the constructor `new Alias(baseValue)`. All three use the same fail-fast
+construction path, and so does a host `alias with { Value = … }`.
+`default(Alias)` and `new Alias()` run no code, so they hold the base type's
+default value without a check. This is the one unchecked construction, because
+every C# struct has it; host code must not treat it as a valid value.
 
 Trulic exposes that boundary as `Alias(value)`. The call accepts exactly one
 value of the alias's direct base type and lowers to `Alias.Create(value)`.
@@ -7034,11 +7038,9 @@ There is no ordering: `<` and friends over two `Bytes` are refused as
 **TRULIC2117**.
 
 **There is no length cap.** A domain that needs one states it as an alias, and
-the check runs at the boundary — the parser, and every conversion from the base
-type, which is how a Trulic program builds one. A host that names the generated
-positional constructor directly (`new Sha256Digest(…)`) steps around it, as it
-does for every constrained alias; that is the C# boundary the purity gate does
-not reach, not a property of these aliases.
+the check runs at every construction: the parser, the conversion from the base
+type, and the host constructor `new Sha256Digest(…)`. `default(Sha256Digest)`
+is the one unchecked value, as for every constrained alias (§3.3).
 
 ```trulic ignore
 type Sha256Digest: Bytes

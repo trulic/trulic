@@ -15,9 +15,22 @@ namespace Snapshot.Parsers;
 /// </list>
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public readonly record struct Code(
-    string Value) : global::System.IComparable<Code>
+public readonly record struct Code : global::System.IComparable<Code>
 {
+    private readonly string __value;
+
+    public Code(string Value)
+    {
+        __value = default!;
+        this.Value = Value;
+    }
+
+    private Code(string value, bool __checked) => __value = value;
+
+    public string Value { get => __value; init => __value = Create(value).__value; }
+
+    public void Deconstruct(out string Value) => Value = __value;
+
     public static Code Create(string value)
     {
         if (!((global::Trulic.Runtime.TrulicEquality.AreEqual(global::Trulic.Runtime.TrulicString.Length(value), 3))))
@@ -25,7 +38,7 @@ public readonly record struct Code(
                 new global::Trulic.Runtime.ValidationError("value", "InvalidCode", "Code must be 3 characters"),
                 "InvalidCode", null, nameof(value),
                 $"Value '{value}' is not a valid Code");
-        return new Code(value);
+        return new Code(value, __checked: true);
     }
 
     public static bool Validate(string value)
@@ -60,7 +73,7 @@ public readonly record struct Code(
         if (input is null) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<Code>(errors); }
         if (!__TrulicParseSupport.TryString(input, out var value)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Code>(errors); }
         if (!((global::Trulic.Runtime.TrulicEquality.AreEqual(global::Trulic.Runtime.TrulicString.Length(value), 3)))) errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidCode", "Code must be 3 characters"));
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new Code(value)) : global::Trulic.Runtime.ParseResult.Failure<Code>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new Code(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<Code>(errors);
     }
 }
 

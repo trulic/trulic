@@ -132,6 +132,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A host constructor and `with` run a constrained alias's checks (#974).** `new Money(-1m)` and `money with { Value = -1m }` in host C# throw the same `AliasValidationException` as the conversion `(Money)(-1m)`; before, both built an invalid `Money`. The generated alias is no longer a positional record struct: it declares `Value` with a checking `init`, the public constructor, and `Deconstruct`, so valid host code compiles as before. `Create`, `Parse` and the conversion check once, as before. `default(Money)` and `new Money()` run no code and hold the base type's default value; §3.3 states this one exception, and `ConstrainedAlias_Default_HoldsTheBaseDefaultForEveryBaseType` pins it for every base type.
+
 - **Two `Option` values order (#1148).** `<`, `<=`, `>` and `>=` over two
   `Option` values of one payload type that orders are defined: `None` is below
   every `Some`, and two `Some` values order by their payloads, also through
