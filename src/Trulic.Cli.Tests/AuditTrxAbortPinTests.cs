@@ -9,19 +9,20 @@ namespace Trulic.Cli.Tests;
 
 /// <summary>
 /// The retired turnstile pin from #979, now asserting the behaviour PR #987
-/// shipped. It held the defect: <c>compile verify --logger trx</c> wrote NO
+/// shipped. It held the defect: <c>compile verify --logger trx</c> (today
+/// <c>trulic compile --report trx=…</c>) wrote NO
 /// artifact when analysis failed, so a CI job's verify step went red and its
 /// publish step then failed a second time, for a different reason, on a file
 /// that was never written. The abort now writes the suite, so this class
 /// asserts that instead — the same command and the same tree, turned around.
 ///
-/// <para>The pin stays taken at the command, not at the logger: the writer
+/// <para>The pin stays taken at the command, not at the report writer: the writer
 /// always worked — <see cref="TrxArtifact_IsWritten_WhenAnalysisSucceeds"/> is
 /// the positive control in this class — and what the finding was about is the
 /// abort path returning before the writer was reached. The abort entry's
 /// shape (one <c>Unverified</c> row that counts as a failure, carrying the
 /// aborting diagnostics and pointing where they point) is pinned in detail by
-/// <c>CompileVerifyCommandTests</c>; this class pins the turn itself.</para>
+/// <c>CompileCommandTests</c>; this class pins the turn itself.</para>
 /// </summary>
 [Collection("CliConsole")]
 public sealed class AuditTrxAbortPinTests : IDisposable
@@ -71,8 +72,8 @@ public sealed class AuditTrxAbortPinTests : IDisposable
         File.WriteAllText(Path.Combine(_dir, "abort.trulic"), AnalysisFails);
         var loggerFile = Path.Combine(_dir, "results.trx");
 
-        var (exit, _) = CliCommandHarness.RunIn<CompileVerifyCommand>(
-            _dir, "verify", "--no-cache", "--logger", "trx", "--logger-file", loggerFile);
+        var (exit, _) = CliCommandHarness.RunIn<CompileCommand>(
+            _dir, "compile", "--report", $"trx={loggerFile}");
 
         Assert.NotEqual(0, exit);
         Assert.True(File.Exists(loggerFile), $"no TRX written to {loggerFile}");
@@ -100,9 +101,9 @@ public sealed class AuditTrxAbortPinTests : IDisposable
     }
 
     /// <summary>
-    /// The positive control: the same command, the same flags, over a tree
-    /// that analyses. Without it a green pin above could mean the logger
-    /// stopped writing anything at all.
+    /// The positive control: the same command, the same option, over a tree
+    /// that analyses. Without it a green pin above could mean the report
+    /// writer stopped writing anything at all.
     /// </summary>
     [Fact]
     public void TrxArtifact_IsWritten_WhenAnalysisSucceeds()
@@ -110,8 +111,8 @@ public sealed class AuditTrxAbortPinTests : IDisposable
         File.WriteAllText(Path.Combine(_dir, "clean.trulic"), Analysable);
         var loggerFile = Path.Combine(_dir, "results.trx");
 
-        var (exit, _) = CliCommandHarness.RunIn<CompileVerifyCommand>(
-            _dir, "verify", "--no-cache", "--logger", "trx", "--logger-file", loggerFile);
+        var (exit, _) = CliCommandHarness.RunIn<CompileCommand>(
+            _dir, "compile", "--report", $"trx={loggerFile}");
 
         Assert.Equal(0, exit);
         Assert.True(File.Exists(loggerFile));

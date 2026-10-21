@@ -3,7 +3,7 @@ module Probe
 // The shape that opened #882 in review: a `Uuid` divisor spelled through an
 // `Option` payload. The name-keyed scope records the subject as `Option`, so
 // the payload's type used to be underivable there, the binder was dropped,
-// and the division was analysed with `b` unbound — `compile check` passed a
+// and the division was analysed with `b` unbound — analysis passed a
 // program the host refuses (CS0019).
 //
 // The payload is typed from the subject's declared `TypeRef` now — the walk

@@ -56,7 +56,11 @@ public static class ProofConjectureDispatcher
     /// </summary>
     public readonly record struct Output(
         IReadOnlyList<VerificationResult> Results,
-        IReadOnlyList<Diagnostic> Diagnostics);
+        IReadOnlyList<Diagnostic> Diagnostics)
+    {
+        /// <summary>The claims the run did not discharge, because their function's rows failed (Q48).</summary>
+        public IReadOnlyList<SkippedClaim> Skipped { get; init; } = [];
+    }
 
     /// <summary>
     /// Discharge every <c>proof</c> and <c>conjecture</c> in the module set.
@@ -84,6 +88,9 @@ public static class ProofConjectureDispatcher
     /// </para>
     /// <para><paramref name="collectProofEvidence"/> requests a separate
     /// evidence solve only after a proof has verified.</para>
+    /// <para><paramref name="skipTargets"/> names functions (<c>Module.Function</c>)
+    /// whose claims are not discharged and are reported in
+    /// <see cref="Output.Skipped"/> instead.</para>
     /// </summary>
     public static Output Run(
         IReadOnlyList<ModuleDecl> modules,
@@ -93,10 +100,11 @@ public static class ProofConjectureDispatcher
         IReadOnlySet<string>? limitToModules = null,
         bool collectProofEvidence = false,
         int maxParallelSmt = 1,
+        IReadOnlySet<string>? skipTargets = null,
         CancellationToken cancellationToken = default)
         => RunCore(
             modules, modulePaths, cache, targetHashes, limitToModules,
-            collectProofEvidence, verifiedProofQuerySink: null, maxParallelSmt, cancellationToken);
+            collectProofEvidence, verifiedProofQuerySink: null, maxParallelSmt, skipTargets, cancellationToken);
 
     internal static Output RunWithProofQueries(
         IReadOnlyList<ModuleDecl> modules,
@@ -106,10 +114,11 @@ public static class ProofConjectureDispatcher
         bool collectProofEvidence,
         Action<VerifiedProofQuery> verifiedProofQuerySink,
         int maxParallelSmt = 1,
+        IReadOnlySet<string>? skipTargets = null,
         CancellationToken cancellationToken = default)
         => RunCore(
             modules, modulePaths, cache, targetHashes, limitToModules: null,
-            collectProofEvidence, verifiedProofQuerySink, maxParallelSmt, cancellationToken);
+            collectProofEvidence, verifiedProofQuerySink, maxParallelSmt, skipTargets, cancellationToken);
 
     private static Output RunCore(
         IReadOnlyList<ModuleDecl> modules,
@@ -120,9 +129,11 @@ public static class ProofConjectureDispatcher
         bool collectProofEvidence,
         Action<VerifiedProofQuery>? verifiedProofQuerySink,
         int maxParallelSmt,
+        IReadOnlySet<string>? skipTargets,
         CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maxParallelSmt, 1);
+        var skipped = new List<SkippedClaim>();
         using var executionCancellation = SolverBounds.UseExecutionCancellation(cancellationToken);
 
         var evidenceLocationFingerprint = collectProofEvidence
@@ -180,10 +191,8 @@ public static class ProofConjectureDispatcher
             // inline a same-module call. Lowering runs BEFORE UFCS so a member
             // call on the subject (`it(x).Normalize()`) has a concrete receiver
             // when UFCS resolves it; the discharge tiers see only plain calls,
-            // never `it`. Must match ProofClaimKeys.ForSource so verify and
-            // `proof status` agree on the claim key — which is why both call
-            // the SAME normalization rather than each spelling it, and why the
-            // rewrite there runs against the import closure.
+            // never `it`. The normalization is ProofClaimKeys' so the claim
+            // key is computed over one lowering, against the import closure.
             var module = ProofClaimKeys.Normalize(modules, i, calleeEmits);
             var sourceFile = modulePaths[i];
 
@@ -225,6 +234,13 @@ public static class ProofConjectureDispatcher
                     var targetFunction = $"{module.Name}.{fn.Name}";
                     var claimKey = ClaimKey(module.Name, fn.Name, proof);
                     moduleClaimKeys.Add(claimKey);
+                    if (skipTargets?.Contains(targetFunction) == true)
+                    {
+                        skipped.Add(new SkippedClaim(
+                            entryName, targetFunction, RuntimeClaimKind.Proof, sourceFile,
+                            proof.Location.Line, proof.Location.Column));
+                        continue;
+                    }
 
                     CachedClaim? hit = null;
                     if (verifiedProofQuerySink is null
@@ -269,6 +285,13 @@ public static class ProofConjectureDispatcher
                     var targetFunction = $"{module.Name}.{fn.Name}";
                     var claimKey = ClaimKey(module.Name, fn.Name, conjecture);
                     moduleClaimKeys.Add(claimKey);
+                    if (skipTargets?.Contains(targetFunction) == true)
+                    {
+                        skipped.Add(new SkippedClaim(
+                            entryName, targetFunction, RuntimeClaimKind.Conjecture, sourceFile,
+                            conjecture.Location.Line, conjecture.Location.Column));
+                        continue;
+                    }
 
                     CachedClaim? hit = null;
                     if (cache is not null && cache.TryGetClaim(module.Name, claimKey, out var cached))
@@ -359,7 +382,7 @@ public static class ProofConjectureDispatcher
         foreach (var (name, keys) in moduleKeys)
             cache?.ReconcileModule(name, keys);
 
-        return new Output(results, diagnostics);
+        return new Output(results, diagnostics) { Skipped = skipped };
     }
 
     private readonly record struct ClaimWork(
@@ -607,8 +630,8 @@ public static class ProofConjectureDispatcher
     // The location comes from the live AST, not the cached claim: the cache
     // key is location-independent (the Logic Hash strips locations), so a hit
     // can occur on a block whose lines moved since the entry was written. The
-    // cached location is retained only for `compile proof status`, which reads
-    // the cache with no live AST to consult.
+    // cached location is retained for a reader of the cache with no live AST
+    // to consult.
     private static VerificationResult FromCache(
         CachedClaim c,
         string sourceFile,

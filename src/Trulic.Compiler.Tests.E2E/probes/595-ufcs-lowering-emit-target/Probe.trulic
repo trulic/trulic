@@ -3,7 +3,7 @@ module Probe.P
 // A UFCS call lowers to a BARE call, which resolves only inside the module's
 // own `PFunctions` class. Every call below is lowered from a declaration
 // emitted somewhere else, so each one named nothing (CS0103 / CS0119) while
-// `compile check` stayed clean.
+// analysis stayed clean.
 
 union Ev {
   Tick(G: Integer)

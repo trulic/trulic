@@ -17,7 +17,7 @@ namespace Trulic.Compiler.Analysis;
 /// same resolution at run time but produces a more nuanced outcome
 /// (<c>refused</c> / <c>unverified</c>); the compile-time diagnostic exists
 /// so authors learn about a typo or missing annotation immediately at the
-/// editor, not only when <c>compile verify</c> runs.</para>
+/// editor, not only when <c>trulic compile</c> runs.</para>
 /// </summary>
 public static class PropertyVerificationAnalyzer
 {

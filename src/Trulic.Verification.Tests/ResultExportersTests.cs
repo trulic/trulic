@@ -5,7 +5,7 @@ using Xunit;
 namespace Trulic.Verification.Tests;
 
 /// <summary>
-/// Tests for TRX and JUnit XML exporters that <c>compile verify --logger</c>
+/// Tests for TRX and JUnit XML exporters that <c>trulic compile --report</c>
 /// drives (ADR-0002 amendment). They replace xUnit's TRX/JUnit output
 /// directly from the unified-runtime's <see cref="VerificationResult"/>
 /// records, so CI integrations (Azure DevOps Test Results, GitHub Actions

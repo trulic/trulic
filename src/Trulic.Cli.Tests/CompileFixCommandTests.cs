@@ -6,9 +6,10 @@ using Xunit;
 namespace Trulic.Cli.Tests;
 
 /// <summary>
-/// Tests for <c>compile fix</c> (#209): <c>--check</c> reports without writing,
-/// the default rewrites in place and is idempotent, a parse error bails, and a
-/// tree with nothing to fix exits zero.
+/// Tests for <c>trulic compile fix</c> (#209, #217): <c>--check</c> reports
+/// without writing and fails when a fix or the formatter would change a file,
+/// the default rewrites in place and is idempotent, a parse error bails, and
+/// a system with nothing to fix exits zero.
 /// </summary>
 [Collection("CliConsole")]
 public sealed class CompileFixCommandTests : IDisposable
@@ -99,12 +100,15 @@ public sealed class CompileFixCommandTests : IDisposable
                 return a;
             }
             """;
-        var path = Write("a.trulic", clean);
+        // Formatted first, so the formatter half has nothing to do either.
+        var formatted = Trulic.Compiler.Formatting.Formatter.Format(
+            clean, Trulic.Compiler.Formatting.FormattingOptions.Default).Output!;
+        var path = Write("a.trulic", formatted);
         var (exit, output) = RunFix();
 
         Assert.Equal(0, exit);
-        Assert.Contains("Nothing to fix", output);
-        Assert.Equal(clean, File.ReadAllText(path)); // untouched
+        Assert.Equal("Nothing to fix across 1 file(s).\n", output);
+        Assert.Equal(formatted, File.ReadAllText(path)); // untouched
     }
 
     [Fact]
@@ -118,10 +122,68 @@ public sealed class CompileFixCommandTests : IDisposable
     }
 
     [Fact]
-    public void EmptyDir_ExitsZero()
+    public void EmptyRoot_ExitsOne_WithTrulic4014()
     {
-        var (exit, _) = RunFix();
+        var (exit, output) = RunFix();
+        Assert.Equal(1, exit);
+        Assert.Contains("ERR TRULIC4014", output, StringComparison.Ordinal);
+        Assert.Contains("Error: no .trulic file under the root; not fixing.", output, StringComparison.Ordinal);
+    }
+
+    // The formatter half (#217): an unformatted but valid source, with extra
+    // blank lines and tight braces.
+    private const string Unformatted = "module M\n\n\n\ntrait A { X: Integer }\n";
+    private const string Formatted = "module M\n\ntrait A {\n    X: Integer\n}\n";
+
+    [Fact]
+    public void Check_OnUnformattedSource_ExitsOne_AndDoesNotWrite()
+    {
+        var path = Write("a.trulic", Unformatted);
+        var (exit, output) = RunFix("--check");
+
+        Assert.Equal(1, exit);
+        Assert.Equal(
+            "  would fix a.trulic (formatting)\n1 of 1 file(s) would change. Run trulic compile fix.\n",
+            output);
+        Assert.Equal(Unformatted, File.ReadAllText(path)); // untouched
+    }
+
+    [Fact]
+    public void Check_OnFormattedSource_ExitsZero()
+    {
+        Write("a.trulic", Formatted);
+        var (exit, output) = RunFix("--check");
+
         Assert.Equal(0, exit);
+        Assert.Equal("Nothing to fix across 1 file(s).\n", output);
+    }
+
+    [Fact]
+    public void Default_Formats_InPlace_AndIsIdempotent()
+    {
+        var path = Write("a.trulic", Unformatted);
+        var (exit, output) = RunFix();
+
+        Assert.Equal(0, exit);
+        Assert.Equal("  fixed a.trulic (formatting)\nFixed 1 of 1 file(s).\n", output);
+        Assert.Equal(Formatted, File.ReadAllText(path));
+
+        var (exit2, _) = RunFix();
+        Assert.Equal(0, exit2);
+        Assert.Equal(Formatted, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void InvalidConfig_ExitsOne_AndDoesNotWrite()
+    {
+        var path = Write("a.trulic", Unformatted);
+        Write("trulic.json", "{ \"formatting\": { \"indentStyle\": \"Spaces3\" } }");
+        var (exit, output) = RunFix();
+
+        Assert.Equal(1, exit);
+        Assert.Contains("indentStyle", output, StringComparison.Ordinal);
+        Assert.Contains("Error: invalid trulic.json; not fixing.", output, StringComparison.Ordinal);
+        Assert.Equal(Unformatted, File.ReadAllText(path)); // untouched
     }
 
     // ADR-0014: `compile fix` strips a removed `namespace` clause, which is

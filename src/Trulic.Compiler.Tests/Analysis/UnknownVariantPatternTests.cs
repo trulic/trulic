@@ -6,7 +6,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
 /// #592: a <c>match</c> arm — or a <c>table</c> row pattern — naming a variant
-/// NO union declares passed <c>compile check</c> silently and reached codegen,
+/// NO union declares passed analysis silently and reached codegen,
 /// which lowered the name verbatim. The author saw only a raw Roslyn error over
 /// generated C# they never wrote: CS0103 for the bare spelling, CS0246 + CS0103
 /// for the positional one, CS0117 when the pattern carried a union qualifier.
@@ -480,7 +480,7 @@ public class UnknownVariantPatternTests
         // The binder types the call by its declared `Option<Shape>` return.
         // Option is no variant domain, so the union is not guessed from the
         // `Shape` argument, and the bare name answers to nothing (#674). This
-        // program passed `compile check` and failed in the host with CS0103.
+        // program passed analysis and failed in the host with CS0103.
         AssertSoleUnknown(
             """
             module Q

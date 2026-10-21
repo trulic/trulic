@@ -1,6 +1,6 @@
 module Probe.CapCase
 
-// A verify row's capability label is free text: `compile check` accepts every
+// A verify row's capability label is free text: analysis accepts every
 // casing, so every casing must reach the host. The emitted parameter is built
 // from the DECLARED name (`moment`), and codegen camel-cased the LABEL rather
 // than the declaration — `MOMENT:` became the C# named argument `mOMENT`, which

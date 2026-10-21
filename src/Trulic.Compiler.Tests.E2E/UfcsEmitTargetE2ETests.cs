@@ -22,7 +22,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// compiling the fixture at all. The alias site fails SILENTLY: an alias emits
 /// its own <c>public static bool Validate(TBase value)</c>, so an unqualified
 /// lowered call to a user function named <c>Validate</c> binds to that instead
-/// and recurses without a base case. It passes <c>compile check</c>, compiles
+/// and recurses without a base case. It passes analysis, compiles
 /// clean under Roslyn, and only dies at run time — with a stack overflow, which
 /// is uncatchable and takes the process with it. The emitted-text assertion
 /// below is therefore the pin that fails cleanly; the execution tests confirm

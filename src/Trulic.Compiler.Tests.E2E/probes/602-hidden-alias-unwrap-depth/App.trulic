@@ -6,7 +6,7 @@ import Lib { Settings }
 // type NAME and read the consumer's visible-alias map, so the `.Value` hops a
 // comparison operand needs came from THIS two-link chain while the operand's
 // actual type was Lib's one-link `Money`: `s.Amount.Value.Value` over a `long`,
-// CS1061, on a program `compile check` accepts.
+// CS1061, on a program analysis accepts.
 //
 // The depth now comes from the same identity-first resolver the match subject
 // uses, so every reader of "is this an alias, and how deep" gets one answer.

@@ -60,8 +60,8 @@ public sealed class ProofArtifactCommandTests : IDisposable
         WriteSource(ThreeProofs);
         var outputDirectory = Path.Combine(_workspace, "artifacts");
 
-        var (exit, output) = CliCommandHarness.RunIn<CompileVerifyCommand>(
-            _workspace, "verify", "--no-cache", "--proof-artifacts", outputDirectory);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(
+            _workspace, "compile", "--report", $"proofs={outputDirectory}");
 
         Assert.Equal(0, exit);
         Assert.Contains("Checked proof artifacts written", output, StringComparison.Ordinal);
@@ -101,14 +101,14 @@ public sealed class ProofArtifactCommandTests : IDisposable
     public void ProofArtifacts_BypassesAWarmProofCache()
     {
         WriteSource(ThreeProofs);
-        var first = CliCommandHarness.RunIn<CompileVerifyCommand>(_workspace, "verify");
+        var first = CliCommandHarness.RunIn<CompileCommand>(_workspace, "compile");
         Assert.Equal(0, first.ExitCode);
         Assert.Single(Directory.GetFiles(
             Path.Combine(_workspace, ".trulic", "proof-cache"), "*.json"));
 
         var outputDirectory = Path.Combine(_workspace, "artifacts");
-        var second = CliCommandHarness.RunIn<CompileVerifyCommand>(
-            _workspace, "verify", "--proof-artifacts", outputDirectory);
+        var second = CliCommandHarness.RunIn<CompileCommand>(
+            _workspace, "compile", "--report", $"proofs={outputDirectory}");
 
         Assert.Equal(0, second.ExitCode);
         Assert.Equal(3, Directory.GetDirectories(outputDirectory).Length);
@@ -125,13 +125,14 @@ public sealed class ProofArtifactCommandTests : IDisposable
             """);
         var outputDirectory = Path.Combine(_workspace, "artifacts");
 
-        var (exit, output) = CliCommandHarness.RunIn<CompileVerifyCommand>(
-            _workspace, "verify", "--proof-artifacts", outputDirectory);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(
+            _workspace, "compile", "--report", $"proofs={outputDirectory}");
 
         Assert.Equal(1, exit);
         Assert.Contains("Proof artifact failed: verification run (GenerationRejected).", output, StringComparison.Ordinal);
-        Assert.Contains("Verification passed, but the requested proof artifact operation failed.", output, StringComparison.Ordinal);
-        Assert.Contains("Verified", output, StringComparison.Ordinal);
+        // The claims passed; only the artifact failed, and that fails the build.
+        Assert.DoesNotContain("FAIL", output, StringComparison.Ordinal);
+        Assert.Contains("Build failed.", output, StringComparison.Ordinal);
         Assert.Empty(Directory.GetDirectories(outputDirectory));
     }
 
@@ -142,12 +143,12 @@ public sealed class ProofArtifactCommandTests : IDisposable
         var outputPath = Path.Combine(_workspace, "occupied");
         File.WriteAllText(outputPath, "not a directory");
 
-        var (exit, output) = CliCommandHarness.RunIn<CompileVerifyCommand>(
-            _workspace, "verify", "--proof-artifacts", outputPath);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(
+            _workspace, "compile", "--report", $"proofs={outputPath}");
 
         Assert.Equal(1, exit);
         Assert.Contains("Proof artifact failed:", output, StringComparison.Ordinal);
-        Assert.Contains("Verification passed, but the requested proof artifact operation failed.", output, StringComparison.Ordinal);
+        Assert.Contains("Build failed.", output, StringComparison.Ordinal);
         Assert.DoesNotContain("Unhandled exception", output, StringComparison.OrdinalIgnoreCase);
     }
 

@@ -13,7 +13,7 @@ namespace Trulic.Compiler.Analysis;
 /// Every call name in <see cref="TemporalMembers.CallNames"/> is reserved, so
 /// every receiver and every argument reaches the emitter. Only a row the table
 /// carries has C# to lower. A call with no row would emit a host member that
-/// does not exist. That is a program which passes `compile check` and fails at
+/// does not exist. That is a program which passes analysis and fails at
 /// Roslyn, the shape #791 measures.
 /// </para>
 /// <para>

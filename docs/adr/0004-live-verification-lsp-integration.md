@@ -71,7 +71,7 @@ only the requested manifest entries. The driver consumes pre-parsed
 the LSP already parsed for its own surfaces.
 
 `VerifyRunner.RunFiles` stays as the cold one-shot CLI path
-(`compile verify`). The two paths share emission, manifest, and execution
+(`trulic compile`). The two paths share emission, manifest, and execution
 machinery; they diverge only on what's kept warm between calls.
 
 ### Driver dumb, scheduler smart
@@ -178,7 +178,7 @@ causes the LSP process to experience GC thrashing, eating into the < 100 ms P50 
 the cap matters most at cold-cache moments where dozens of proofs queue
 at once.
 
-`compile verify` instead defaults to the available processor count through
+`trulic compile` instead defaults to the available processor count through
 `SmtParallelism.DefaultWorkerCount`. Batch verification prioritizes throughput;
 the editor cap protects interactive work. This permits more concurrent solver
 memory in the CLI. `verify.maxParallelSmt` remains the explicit limit for hosts
@@ -255,7 +255,7 @@ real workspace + scheduler for the harness.
 |---|---|---|
 | A | Call `VerifyRunner.RunFiles` on a debounce | Full Parse + Semantic + Roslyn + ALC + Execute on every edit. P50 < 100 ms unreachable on any non-trivial module. |
 | B | Cache loaded assembly; partial recompile only of edited module | Worst of both — machinery without the warm-`CSharpCompilation` win. |
-| C | Two-stage pipeline (fast `compile check` live, full runner debounced) | Honest about an SLO miss; ships verify-state as "stale" between edits. Misses the issue's spreadsheet-feedback claim. |
+| C | Two-stage pipeline (fast analysis live, full runner debounced) | Honest about an SLO miss; ships verify-state as "stale" between edits. Misses the issue's spreadsheet-feedback claim. |
 | D ✓ | `IncrementalDriver` long-lived session API | Selected. Closest to the latency budget with a single warm `CSharpCompilation` swapped tree-by-tree. |
 
 ### Workspace integration

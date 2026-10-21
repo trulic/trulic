@@ -9,21 +9,22 @@ using Trulic.Compiler.Formatting;
 namespace Trulic.Cli.Commands;
 
 /// <summary>
-/// <c>compile fix</c> — applies the auto-applicable refactoring suggestions
-/// (#209) across a source tree: the removed-<c>namespace</c>-clause strip
-/// (TRULIC1010, ADR-0014) and the <c>if</c>-reject → <c>check</c> precondition
-/// rewrite (TRULIC6001 / TRULIC6002); advisory-only suggestions (conjunctions,
-/// chains) are reported by <c>compile check</c> and left for the author.
-/// In-place by default; <c>--check</c> reports what would change without
-/// writing. Parse errors bail; a file whose rewrite would drop a comment is
-/// left untouched and reported.
+/// <c>trulic compile fix</c> rewrites the system's sources: it applies the
+/// auto-applicable refactorings (#209) — the removed-<c>namespace</c>-clause
+/// strip (TRULIC1010, ADR-0014), the <c>if</c>-reject → <c>check</c>
+/// precondition rewrite (TRULIC6001 / TRULIC6002) and the verify-grammar
+/// migrations — and then reprints each file in Trulic's canonical format
+/// (#217). Advisory-only suggestions are left for the author. In place by
+/// default; <c>--check</c> lists what would change, writes nothing, and fails
+/// when anything would. Parse errors bail; a file whose rewrite would drop a
+/// comment is left untouched and reported.
 /// </summary>
 public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
 {
     public sealed class Settings : CommandSettings
     {
         [CommandOption("--check")]
-        [Description("Exit 1 if any file would change; print the list and write nothing")]
+        [Description("Write nothing; list the files a fix or the formatter would change and exit 1 when there is one")]
         public bool Check { get; init; }
     }
 
@@ -32,46 +33,33 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         if (CommandInput.FindSystem(out var noRoot) is not { } system)
             return noRoot;
 
+        // An invalid formatting value would otherwise rewrite files with the
+        // wrong line width or indent style without a word.
         foreach (var diag in system.Diagnostics)
-        {
-            var color = diag.Severity == DiagnosticSeverity.Error ? "red" : "yellow";
-            var tag = diag.Severity == DiagnosticSeverity.Error ? "ERR" : "WRN";
-            AnsiConsole.MarkupLine($"  [{color}]{tag} {diag.Code}[/]: {Markup.Escape(diag.Message)}");
-        }
+            DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
         if (system.HasErrors)
         {
-            AnsiConsole.MarkupLine("[red]Error:[/] invalid trulic.json; not fixing.");
+            AnsiConsole.MarkupLine($"[red]Error:[/] {CommandInput.ErrorCause(system)}; not fixing.");
             return 1;
         }
 
-        var config = system.Config;
+        var options = system.Config.Formatting ?? FormattingOptions.Default;
         var files = system.Sources;
-        if (files.Count == 0)
-        {
-            AnsiConsole.MarkupLine("[yellow]No .trulic files found.[/]");
-            return 0;
-        }
-
-        var options = config.Formatting ?? FormattingOptions.Default;
-
         var filesChanged = 0;
-        var totalApplied = 0;
 
         foreach (var filePath in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var fileName = Path.GetRelativePath(system.Directory, filePath);
-            var source = File.ReadAllText(filePath);
+            var original = File.ReadAllText(filePath);
 
             // Strip any removed `namespace` clause first (ADR-0014). It is a
             // parse error, so the parse-dependent rewriters below could not run
             // until it is gone. Purely textual (removes the flagged line), so it
             // works on the otherwise-unparseable file.
-            var (strippedSource, namespaceStripped) = StripNamespaceClauses(source);
-            source = strippedSource;
+            var (source, namespaceStripped) = StripNamespaceClauses(original);
 
             var result = IfRejectRewriter.Rewrite(source, options);
-
             if (result.Output is null)
             {
                 // A comment-drop refusal is a per-file safety skip; a parse/lex
@@ -87,55 +75,58 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
                 return 1;
             }
 
-            var applied = result.Applied;
-            var output = result.Output;
-
             // Verify-surface grammar migrations (ADR-0012 / ADR-0013): positional
             // → named variant construction, and the colon binder for single-field
             // `is { … }` comparisons. Applied after the precondition rewrite over
             // its (already comment-safe) output.
-            var grammar = VerifyGrammarRewriter.Rewrite(output);
+            var grammar = VerifyGrammarRewriter.Rewrite(result.Output);
             if (grammar.Output is null)
             {
                 AnsiConsole.MarkupLine($"  [red]✗[/] {Markup.Escape(fileName)} (cannot parse)");
-                DiagnosticOutput.WriteParseDiagnostics(grammar.Diagnostics, output, fileName);
+                DiagnosticOutput.WriteParseDiagnostics(grammar.Diagnostics, result.Output, fileName);
                 return 1;
             }
-            applied += grammar.Applied;
-            output = grammar.Output;
-            applied += namespaceStripped;
+            var fixes = namespaceStripped + result.Applied + grammar.Applied;
 
-            if (applied == 0)
+            var formatted = Formatter.Format(grammar.Output, options);
+            if (formatted.Output is null)
+            {
+                if (formatted.Diagnostics.Any(d => d.Code == DiagnosticCodes.FormatterWouldDropComment))
+                {
+                    AnsiConsole.MarkupLine($"  [yellow]skipped[/] {Markup.Escape(fileName)} (formatting would drop a comment)");
+                    continue;
+                }
+
+                AnsiConsole.MarkupLine($"  [red]✗[/] {Markup.Escape(fileName)} (cannot format)");
+                DiagnosticOutput.WriteParseDiagnostics(formatted.Diagnostics, grammar.Output, fileName);
+                return 1;
+            }
+
+            if (formatted.Output == original)
                 continue;
 
             filesChanged++;
-            totalApplied += applied;
-
+            var what = fixes > 0 ? $"{fixes} fix(es)" : "formatting";
             if (settings.Check)
             {
-                AnsiConsole.MarkupLine($"  [yellow]would fix[/] {Markup.Escape(fileName)} ({applied} change(s))");
+                AnsiConsole.MarkupLine($"  [yellow]would fix[/] {Markup.Escape(fileName)} ({what})");
             }
             else
             {
-                File.WriteAllText(filePath, output);
-                AnsiConsole.MarkupLine($"  [green]fixed[/] {Markup.Escape(fileName)} ({applied} change(s))");
+                File.WriteAllText(filePath, formatted.Output);
+                AnsiConsole.MarkupLine($"  [green]fixed[/] {Markup.Escape(fileName)} ({what})");
             }
         }
 
-        if (settings.Check)
+        if (settings.Check && filesChanged > 0)
         {
-            if (filesChanged > 0)
-            {
-                AnsiConsole.MarkupLine($"[red]{totalApplied} change(s) in {filesChanged} file(s) can be applied.[/] Run [yellow]compile fix[/].");
-                return 1;
-            }
-            AnsiConsole.MarkupLine($"[green]Nothing to fix across {files.Count} file(s).[/]");
-            return 0;
+            AnsiConsole.MarkupLine($"[red]{filesChanged} of {files.Count} file(s) would change.[/] Run [yellow]trulic compile fix[/].");
+            return 1;
         }
 
-        AnsiConsole.MarkupLine(totalApplied == 0
+        AnsiConsole.MarkupLine(filesChanged == 0
             ? $"[green]Nothing to fix across {files.Count} file(s).[/]"
-            : $"[green]Applied {totalApplied} change(s) across {filesChanged} file(s).[/]");
+            : $"[green]Fixed {filesChanged} of {files.Count} file(s).[/]");
         return 0;
     }
 

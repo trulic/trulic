@@ -9,8 +9,8 @@ namespace Trulic.Benchmarks;
 /// Explorer, <c>dotnet test</c>) and JUnit (CI) formats. The execution side is
 /// covered by <see cref="VerificationRuntimeBenchmarks"/>; this measures the
 /// reporting side, which scales with the number of verify/proof entries and so
-/// is the part a large project feels at the end of every <c>compile verify
-/// --export</c>. TRX additionally hashes (SHA-256) each entry for a stable
+/// is the part a large project feels at the end of every <c>trulic compile
+/// --report</c>. TRX additionally hashes (SHA-256) each entry for a stable
 /// per-test id, a real per-entry cost at scale.
 /// </summary>
 [MemoryDiagnoser]

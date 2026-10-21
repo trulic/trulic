@@ -524,7 +524,7 @@ public class NumericNarrowingAnalyzerTests
     // --- The proof surface (#839) ---------------------------------------------
 
     /// <summary>
-    /// The narrowing is caught at `compile check`, where every other narrowing
+    /// The narrowing is caught at analysis, where every other narrowing
     /// position is caught, rather than only at discharge time. #840's encoder
     /// guard refuses the same program at discharge, so what this rule moves is
     /// WHERE the author learns of it — the analyzer that owns narrowing, not a
@@ -687,7 +687,7 @@ public class NumericNarrowingAnalyzerTests
     /// introduces every parameter the bindings did not claim, and an untyped
     /// binding takes its same-named parameter's type
     /// (<c>SmtEncoder.ResolveBindingType</c>). So a proof cell that behaves
-    /// differently across this axis makes <c>compile check</c> depend on how the
+    /// differently across this axis makes analysis depend on how the
     /// author wrote the quantifier rather than on what is proved.
     /// </para>
     /// <para>

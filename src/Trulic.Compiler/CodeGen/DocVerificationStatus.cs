@@ -21,6 +21,12 @@ public static class DocVerificationStatus
     public const string Proof = "proof";
     public const string Conjecture = "conjecture";
 
+    /// <summary>
+    /// The status of a <c>proof</c> or <c>conjecture</c> the run did not
+    /// discharge, because a verify row of the same function failed (Q48).
+    /// </summary>
+    public const string Skipped = "skipped";
+
     // Control-char delimiter so a function or kind containing a printable
     // separator can never forge a collision.
     private const char Sep = '\u0001';

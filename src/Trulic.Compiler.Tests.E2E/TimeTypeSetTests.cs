@@ -20,7 +20,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// Every claim here goes through <see cref="InvariantClassifier"/>, or through
 /// analysis on a real module. So a clean verdict means the emitted C# compiles
-/// too. <c>compile check</c> passing is not evidence that it does.
+/// too. Analysis passing is not evidence that it does.
 /// </para>
 /// </summary>
 public class TimeTypeSetTests
@@ -802,7 +802,7 @@ public class TimeTypeSetTests
     }
 
     /// <summary>
-    /// The second failure mode, which <c>compile check</c> cannot see. The
+    /// The second failure mode, which analysis cannot see. The
     /// emitter replaces the call to the module's own function with a literal
     /// parse. The program then compiles clean and computes something else. Or
     /// it fails at Roslyn, with the user's <c>rejects</c> contract erased from

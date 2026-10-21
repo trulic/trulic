@@ -17,7 +17,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// spellings: the <c>as</c> alias when one is written, the module path's last
 /// segment, and the full dotted path. If writing an alias unbound the other
 /// two, the analyzer would see no reference at all, and the emitter would leave
-/// the qualifier as the author wrote it — so <c>compile check</c> would pass
+/// the qualifier as the author wrote it — so analysis would pass
 /// and the emitted C# would name something that is never emitted.
 /// </para>
 /// <para>
@@ -222,7 +222,7 @@ public class ImportSpellingE2ETests
             .ToList();
 
         // Analysis is clean in EVERY cell, including the known decline: the
-        // decline is an emit-time strip, so the program passes `compile check`
+        // decline is an emit-time strip, so the program passes analysis
         // either way. That is what makes it an invariant break rather than a
         // refusal, and why it is pinned rather than endorsed.
         var analysis = SemanticAnalyzer.Analyze(modules).Diagnostics

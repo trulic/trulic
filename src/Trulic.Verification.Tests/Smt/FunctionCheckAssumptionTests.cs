@@ -30,7 +30,7 @@ public class FunctionCheckAssumptionTests
 
     /// <summary>
     /// <see cref="Discharge"/> with the semantic analyser run first, asserting
-    /// the fixture is a program `compile check` accepts. A parse-only helper
+    /// the fixture is a program analysis accepts. A parse-only helper
     /// will happily discharge a proof the pipeline never reaches, and an
     /// assertion over such a fixture pins nothing production can produce
     /// (AGENTS.md). Every fixture this suite adds goes through here.

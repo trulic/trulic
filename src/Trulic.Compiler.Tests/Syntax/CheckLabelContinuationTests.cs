@@ -191,7 +191,7 @@ public class CheckLabelContinuationTests
     }
 
     // -------------------------------------------------------------------------
-    // The printer's half of the same rule. `compile format` writes the label and
+    // The printer's half of the same rule. `trulic compile fix` writes the label and
     // then the condition, so a condition whose first token this rule reads as a
     // continuation must be parenthesized or the re-parse binds it to the label.
     // -------------------------------------------------------------------------
@@ -389,7 +389,7 @@ public class CheckLabelContinuationTests
     }
 
     /// <summary>
-    /// A labelled check survives <c>compile format</c>: the module re-parses to
+    /// A labelled check survives <c>trulic compile fix</c>: the module re-parses to
     /// the same tree, the label is still the label, and a second pass writes the
     /// same bytes. Tree equality alone would miss the second half, because a
     /// printer that never settles still prints a correct program each time.
@@ -408,7 +408,7 @@ public class CheckLabelContinuationTests
         var formatted = Formatter.FormatOrThrow(source);
         var after = TrulicParser.TryParse(formatted).Module;
         Assert.True(after is not null,
-            $"`compile format` wrote a module no parse reads back:\n{formatted}");
+            $"`trulic compile fix` wrote a module no parse reads back:\n{formatted}");
 
         Assert.Equal(
             AstDump.Render(before, includeSpans: false),

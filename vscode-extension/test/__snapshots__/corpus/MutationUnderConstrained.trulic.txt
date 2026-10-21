@@ -6,8 +6,8 @@
    | "  The under-constrained half of the mutation-analysis worked pair"→string.unquoted.rationale.trulic
  5 |   (ADR-0019). Both verify rows pass — the corpus stays green — but
    | "  (ADR-0019). Both verify rows pass — the corpus stays green — but"→string.unquoted.rationale.trulic
- 6 |   neither pins the boundary at exactly 20 kg, so `compile mutate`
-   | "  neither pins the boundary at exactly 20 kg, so `compile mutate`"→string.unquoted.rationale.trulic
+ 6 |   neither pins the boundary at exactly 20 kg, so mutation analysis
+   | "  neither pins the boundary at exactly 20 kg, so mutation analysis"→string.unquoted.rationale.trulic
  7 |   reports the relational variant `>` -> `>=` as indistinguishable:
    | "  reports the relational variant `>` -> `>=` as indistinguishable:"→string.unquoted.rationale.trulic
  8 |   every oracle row computes the same fee under either operator.

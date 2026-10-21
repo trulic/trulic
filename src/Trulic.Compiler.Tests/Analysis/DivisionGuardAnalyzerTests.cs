@@ -789,7 +789,7 @@ public class DivisionGuardAnalyzerTests
     /// it from the typed scope without typing it is not the safe half of the
     /// rule: an operand or slot consumer then has no answer where one was
     /// available, and declines a refusal it owes. Measured — dropping the type
-    /// let `a * b` over a `DateTime` row payload pass `compile check` and fail
+    /// let `a * b` over a `DateTime` row payload pass analysis and fail
     /// to emit.
     /// <para>
     /// The match-arm spelling of the same program is the control. The two must
@@ -906,7 +906,7 @@ public class DivisionGuardAnalyzerTests
     /// Written after seeding the parameters WITHOUT that guarantee re-opened
     /// <c>probes/789-divisor-shadowed-by-an-arm-binder</c> through a different
     /// door: `Some(b)` read the parameter's `Uuid`, declined, and the division
-    /// throve at run time on a program `compile check` had passed.
+    /// throve at run time on a program analysis had passed.
     /// </para>
     /// </summary>
     [Theory]
@@ -1059,7 +1059,7 @@ public class DivisionGuardAnalyzerTests
     /// <summary>
     /// A CONSTANT zero divisor in a pattern still reports. It is the one such
     /// division the host would otherwise refuse itself, on a program
-    /// `compile check` had passed — the invariant this language keeps.
+    /// analysis had passed — the invariant this language keeps.
     /// </summary>
     [Fact]
     public void AConstantZeroDivisorInAnArmPattern_IsStillReported()

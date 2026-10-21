@@ -4,7 +4,7 @@ module Probe
 // of host errors for a whole module — three operators in one module cannot
 // each be shown to fail.
 //
-// `compile check` accepts a non-constant `-` in a pattern position and
+// Analysis accepts a non-constant `-` in a pattern position and
 // the host refuses it: "A constant value of type 'decimal' is expected"
 // (CS9135). Division is not what is special, which is the argument for #880
 // belonging to a rule about pattern constantness rather than to the zero rule.

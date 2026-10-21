@@ -8,7 +8,7 @@ namespace Trulic.Compiler.Analysis;
 /// #391 — diagnoses undefined function and value references (TRULIC2002)
 /// during semantic analysis, and unknown member calls that are neither
 /// intrinsics nor UFCS-resolvable functions. Previously a typo'd name passed
-/// <c>compile check</c> and only failed as a Roslyn error inside generated
+/// analysis and only failed as a Roslyn error inside generated
 /// C#; TRULIC2002 existed but was emitted solely by the LSP move refactor.
 /// Every diagnostic carries a Damerau-Levenshtein "did you mean?" suggestion
 /// when a plausible candidate exists (reusing the parser's
@@ -674,7 +674,7 @@ public static class UndefinedReferenceAnalyzer
             // A head is DELIBERATELY over-approximate, and this is the residual:
             // admitting `Probe` for `import Probe.Lib.Ev` also admits
             // `Probe.Ev.Started`, a truncated path that names nothing. That
-            // reference passes `compile check` and fails the host compiler with
+            // reference passes analysis and fails the host compiler with
             // CS0234 — measured, identically before and after #714. Narrowing it
             // needs the whole prefix validated as a PAIR, not the head alone;
             // dropping the head instead turns the legal full-path spelling into

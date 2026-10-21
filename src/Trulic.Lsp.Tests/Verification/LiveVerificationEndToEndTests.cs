@@ -323,7 +323,7 @@ public class LiveVerificationEndToEndTests
         // The TRULIC3005 resolution closure must come from the WORKSPACE's
         // parsed file set, not from which tabs happen to be open. Here A
         // imports B and genuinely shares a trace between two rows, so the
-        // checker must report TRULIC3005 — and `compile verify` does so
+        // checker must report TRULIC3005 — and `trulic compile` does so
         // regardless of any editor state. Closing B's tab removes B from the
         // coordinator's open-document mirror; if that mirror is also the
         // resolution closure, A's import stops resolving, the transitive

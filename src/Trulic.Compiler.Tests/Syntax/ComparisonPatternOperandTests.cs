@@ -18,7 +18,7 @@ namespace Trulic.Compiler.Tests.Syntax;
 ///   <item>the operand tree equals the tree the expression grammar reads for the
 ///   same text, which is what the mis-association
 ///   <c>probes/979-comparison-pattern-swallows-member-access</c> recorded moves;</item>
-///   <item>the module re-parses to the same tree after <c>compile format</c>,
+///   <item>the module re-parses to the same tree after <c>trulic compile fix</c>,
 ///   and formatting is idempotent;</item>
 ///   <item>every parenthesis the printer writes around an operand is required,
 ///   crossed over the operand's HEAD kind and its CHAIN kind — the two

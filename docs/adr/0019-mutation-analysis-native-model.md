@@ -1,6 +1,7 @@
 ---
 status: accepted (per-variant pipeline and the schemata consequence superseded in part by ADR-0037)
 date: 2026-08-05
+amended: 2026-10-21
 ---
 
 # Mutation analysis measures distinguishing power natively
@@ -14,6 +15,20 @@ Trulic — it is the missing third instrument beside the TCC obligation
 semantic *sensitivity* — but that Stryker's model (binary oracle,
 killed/survived vocabulary, percentage threshold) cannot be transplanted onto
 the four-state verification model. This ADR records the native re-derivation.
+
+> **Amendment 2026-10-21 (#922).** Mutation analysis is a step of
+> `trulic compile`, not a command of its own: `compile mutate`, its flags, its
+> exit codes and the JSON run artifact are removed. The build ratchets against
+> one `mutation-baseline.json` at the root — only declarations whose Logic Hash
+> changed against it, or that it does not name, are mutated — and a survivor on
+> a public declaration is the error `TRULIC3017`, which `trulic.json` can
+> override. Re-discharging the mutated declaration's proofs and the equivalence
+> check always run. `VariantsLost` and `NothingAssessed` fail the build.
+> `trulic compile --update-baseline` writes the baseline from a passing build. A
+> declaration whose own verify rows did not pass is left out of the step rather
+> than refusing the run (#922 Q48). The **Command**, **Exit codes** and **Docs
+> artifact** sections below record the original decision; this block is the
+> current one.
 
 ## Decision
 

@@ -128,7 +128,7 @@ public static class TrulicLanguageServer
                     // this, live discharges for a file that imports an unopened
                     // module run against a module set missing the import, so
                     // cross-module verify/proof entries get wrong live states
-                    // while the same source passes `compile verify`.
+                    // while the same source passes `trulic compile`.
                     created.Initialize(CollectWorkspaceModules(workspace));
 
                     server.Window.LogInfo("Trulic Language Server initialized");
@@ -367,7 +367,7 @@ public static class TrulicLanguageServer
     /// <see cref="VerifyDiagnosticsConverter"/>). This is the single path
     /// that reaches <c>textDocument/publishDiagnostics</c>, so a failing
     /// verify / proof / conjecture surfaces in the Problems panel with the
-    /// same TRULIC3xxx codes <c>compile verify</c> emits.
+    /// same TRULIC3xxx codes <c>trulic compile</c> emits.
     /// </summary>
     internal static void PublishMergedDiagnostics(
         ILanguageServerFacade server,
@@ -422,7 +422,7 @@ public static class TrulicLanguageServer
             // resolution closure is the WORKSPACE's parsed file set, not the
             // coordinator's open-document mirror: the mirror drops a file on
             // didClose, so closing the tab of an imported file would silently
-            // clear this file's TRULIC3005 while `compile verify` still
+            // clear this file's TRULIC3005 while `trulic compile` still
             // reports it — the workspace keeps the disk-backed parse and is
             // the truth about what the import closure contains.
             // Passed as a factory: this is the per-publish path, and the

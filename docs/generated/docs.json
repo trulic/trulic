@@ -1,5 +1,5 @@
 {
-  "version": "0.20",
+  "version": "0.21",
   "modules": [
     {
       "name": "Examples.AdvancedPatterns",
@@ -3058,7 +3058,7 @@
     {
       "name": "Examples.MutationUnderConstrained",
       "isExtern": false,
-      "rationale": "The under-constrained half of the mutation-analysis worked pair\n(ADR-0019). Both verify rows pass — the corpus stays green — but\nneither pins the boundary at exactly 20 kg, so `compile mutate`\nreports the relational variant `>` -> `>=` as indistinguishable:\nevery oracle row computes the same fee under either operator.\nExamples.MutationStrengthened is the same declaration with the\nboundary pinned and that variant distinguished.",
+      "rationale": "The under-constrained half of the mutation-analysis worked pair\n(ADR-0019). Both verify rows pass — the corpus stays green — but\nneither pins the boundary at exactly 20 kg, so mutation analysis\nreports the relational variant `>` -> `>=` as indistinguishable:\nevery oracle row computes the same fee under either operator.\nExamples.MutationStrengthened is the same declaration with the\nboundary pinned and that variant distinguished.",
       "imports": [],
       "tags": [],
       "types": [],
@@ -4599,63 +4599,35 @@
     {
       "name": "Trulic.Cli.CliPolicy",
       "isExtern": false,
-      "rationale": "Single source of truth for the CLI's pure command-surface decisions:\nwhich --logger selections are usable, how the --fail-on family selects\nthe verification states that fail the build, what a gate command does\nwith a source tree that holds no module, and how a cached proof claim is\nlabelled by `compile proof status`. The commands call the functions\ngenerated from this module instead of re-implementing the rules — the\ntoolchain is its own first adopter.",
+      "rationale": "Single source of truth for the CLI's pure command-surface decisions:\nwhich report kinds `trulic compile --report` writes, and whether a\nrequested proof artifact counts as checked. The commands call the\nfunctions generated from this module instead of re-implementing the\nrules — the toolchain is its own first adopter.",
       "imports": [],
       "tags": [],
       "types": [],
       "traits": [],
       "unions": [
         {
-          "name": "LoggerFormat",
-          "docs": "The `--logger` selection after vocabulary translation: absent, one of\nthe two supported formats, or an unrecognized format string.",
+          "name": "ReportKind",
+          "docs": "A `--report <kind>=<path>` kind after vocabulary translation.",
           "variants": [
             {
-              "name": "NoLogger"
+              "name": "Junit",
+              "docs": "JUnit XML of every verification result."
             },
             {
-              "name": "Trx"
+              "name": "Trx",
+              "docs": "Visual Studio TRX of every verification result."
             },
             {
-              "name": "Junit"
+              "name": "Cobertura",
+              "docs": "Cobertura XML of the .trulic lines and decisions the rows exercised."
             },
             {
-              "name": "Unknown"
-            }
-          ]
-        },
-        {
-          "name": "LoggerDecision",
-          "docs": "Outcome of validating the `--logger` / `--logger-file` pair. Both\nrejections are hard errors (#481): an unknown format would silently\nproduce no CI artifact, and a `--logger-file` without `--logger` would\nbe silently ignored.",
-          "variants": [
-            {
-              "name": "Proceed"
+              "name": "Proofs",
+              "docs": "A directory of checked Z3 proof artifacts for the verified proofs."
             },
             {
-              "name": "RejectUnknownFormat"
-            },
-            {
-              "name": "RejectFileWithoutFormat"
-            }
-          ]
-        },
-        {
-          "name": "CachedProofState",
-          "docs": "Cached proof-claim outcome as `compile proof status` sees it: the four\nverification states (ADR-0002) plus Uncached for a claim that exists in\nsource but has never been discharged.",
-          "variants": [
-            {
-              "name": "Verified"
-            },
-            {
-              "name": "Failed"
-            },
-            {
-              "name": "Unverified"
-            },
-            {
-              "name": "Refused"
-            },
-            {
-              "name": "Uncached"
+              "name": "Unknown",
+              "docs": "A kind the command does not write. The command line is rejected,\nbecause a CI job that asked for an artifact must not get none."
             }
           ]
         },
@@ -4682,70 +4654,6 @@
               "name": "TimedOut"
             }
           ]
-        },
-        {
-          "name": "FailOnSet",
-          "docs": "The set of verification states that fails the build.",
-          "variants": [
-            {
-              "name": "Default",
-              "docs": "The default set of ADR-0002, which holds failed and unverified."
-            },
-            {
-              "name": "AddToDefault",
-              "docs": "The default set plus the states the caller named."
-            },
-            {
-              "name": "ReplaceDefault",
-              "docs": "The states the caller named, in place of the default set."
-            },
-            {
-              "name": "Empty",
-              "docs": "The empty set. No state fails the build."
-            }
-          ]
-        },
-        {
-          "name": "FailOnMode",
-          "docs": "What the flags select, or why the command stops.",
-          "variants": [
-            {
-              "name": "Select",
-              "docs": "The flags select a set.",
-              "fields": [
-                {
-                  "name": "Set",
-                  "type": "FailOnSet"
-                }
-              ]
-            },
-            {
-              "name": "RejectBothFlags",
-              "docs": "Both flags at once. One adds and the other replaces, so the pair has\nno single meaning."
-            },
-            {
-              "name": "RejectNoneOnAdditive",
-              "docs": "`none` under the additive flag. The flag adds to the default set, so\na token that empties the set contradicts the flag's own law; the\nempty set has one spelling, on the replacing flag."
-            }
-          ]
-        },
-        {
-          "name": "EmptyInputDecision",
-          "docs": "What a gate command does with a source tree that holds no `.trulic`\nfile.",
-          "variants": [
-            {
-              "name": "Proceed",
-              "docs": "The tree holds at least one module, so the command runs."
-            },
-            {
-              "name": "AllowEmpty",
-              "docs": "The tree holds no module and the caller declared that acceptable."
-            },
-            {
-              "name": "RejectEmpty",
-              "docs": "The tree holds no module and the caller declared nothing. A gate that\npasses here reports a green build for a renamed or emptied directory."
-            }
-          ]
         }
       ],
       "enums": [],
@@ -4753,6 +4661,80 @@
       "shapes": [],
       "entities": [],
       "functions": [
+        {
+          "name": "ReportKindOf",
+          "docs": "The report kind a `--report` name selects. Names are case-sensitive.",
+          "kind": "pure",
+          "returns": "ReportKind",
+          "params": [
+            {
+              "name": "name",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Report kind names",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"junit\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ReportKind.Junit"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"trx\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ReportKind.Trx"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"cobertura\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ReportKind.Cobertura"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"proofs\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ReportKind.Proofs"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"JUnit\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ReportKind.Unknown"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"coverage\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ReportKind.Unknown"
+                  }
+                }
+              ]
+            }
+          ]
+        },
         {
           "name": "ProofArtifactIsChecked",
           "docs": "Whether the operation produced a proof log that passed inspection and\nthe Z3 proof checker. Generation alone cannot satisfy the request.",
@@ -4821,599 +4803,6 @@
                   "expected": {
                     "kind": "equality",
                     "value": "false"
-                  }
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "name": "LoggerSelection",
-          "docs": "Validate the `--logger` selection. An unknown format is rejected\nregardless of `--logger-file`; a `--logger-file` with no `--logger` is\nrejected because it would otherwise be dropped without effect.",
-          "kind": "pure",
-          "returns": "LoggerDecision",
-          "params": [
-            {
-              "name": "format",
-              "type": "LoggerFormat"
-            },
-            {
-              "name": "hasLoggerFile",
-              "type": "Boolean"
-            }
-          ],
-          "verifications": [
-            {
-              "name": "Logger selection grid",
-              "status": "verified",
-              "assertions": [
-                {
-                  "inputs": [
-                    "LoggerFormat.NoLogger",
-                    "false"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "LoggerDecision.Proceed"
-                  }
-                },
-                {
-                  "inputs": [
-                    "LoggerFormat.NoLogger",
-                    "true"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "LoggerDecision.RejectFileWithoutFormat"
-                  }
-                },
-                {
-                  "inputs": [
-                    "LoggerFormat.Trx",
-                    "false"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "LoggerDecision.Proceed"
-                  }
-                },
-                {
-                  "inputs": [
-                    "LoggerFormat.Trx",
-                    "true"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "LoggerDecision.Proceed"
-                  }
-                },
-                {
-                  "inputs": [
-                    "LoggerFormat.Junit",
-                    "false"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "LoggerDecision.Proceed"
-                  }
-                },
-                {
-                  "inputs": [
-                    "LoggerFormat.Junit",
-                    "true"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "LoggerDecision.Proceed"
-                  }
-                },
-                {
-                  "inputs": [
-                    "LoggerFormat.Unknown",
-                    "false"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "LoggerDecision.RejectUnknownFormat"
-                  }
-                },
-                {
-                  "inputs": [
-                    "LoggerFormat.Unknown",
-                    "true"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "LoggerDecision.RejectUnknownFormat"
-                  }
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "name": "FailOnSelection",
-          "docs": "Select the mode from the two flags and the `none` token they may carry.\nEach rejection names one rule the command line breaks, and every other\nspelling selects a set. A `none` token belongs to the flag that carries\nit, so `noneRequested` with neither flag is a combination the command\nline cannot produce; it reads as the default set.",
-          "kind": "pure",
-          "returns": "FailOnMode",
-          "params": [
-            {
-              "name": "hasAdditive",
-              "type": "Boolean"
-            },
-            {
-              "name": "hasReplacing",
-              "type": "Boolean"
-            },
-            {
-              "name": "noneRequested",
-              "type": "Boolean"
-            }
-          ],
-          "verifications": [
-            {
-              "name": "Fail-on flag selection",
-              "status": "verified",
-              "assertions": [
-                {
-                  "inputs": [
-                    "true",
-                    "true",
-                    "false"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "FailOnMode.RejectBothFlags"
-                  }
-                },
-                {
-                  "inputs": [
-                    "true",
-                    "true",
-                    "true"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "FailOnMode.RejectBothFlags"
-                  }
-                },
-                {
-                  "inputs": [
-                    "true",
-                    "false",
-                    "true"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "FailOnMode.RejectNoneOnAdditive"
-                  }
-                },
-                {
-                  "inputs": [
-                    "false",
-                    "true",
-                    "true"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "FailOnMode.Select(FailOnSet.Empty)"
-                  }
-                },
-                {
-                  "inputs": [
-                    "true",
-                    "false",
-                    "false"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "FailOnMode.Select(FailOnSet.AddToDefault)"
-                  }
-                },
-                {
-                  "inputs": [
-                    "false",
-                    "true",
-                    "false"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "FailOnMode.Select(FailOnSet.ReplaceDefault)"
-                  }
-                },
-                {
-                  "inputs": [
-                    "false",
-                    "false",
-                    "false"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "FailOnMode.Select(FailOnSet.Default)"
-                  }
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "name": "StateFailsBuild",
-          "docs": "Whether one verification state fails the build under the selected set.\n`mentioned` says the caller named the state on the flag; `inDefaultSet`\nsays the state belongs to the default set of ADR-0002. Only a selected\nset reaches this fold, so a rejected command line has no row here.",
-          "kind": "pure",
-          "returns": "Boolean",
-          "params": [
-            {
-              "name": "set",
-              "type": "FailOnSet"
-            },
-            {
-              "name": "mentioned",
-              "type": "Boolean"
-            },
-            {
-              "name": "inDefaultSet",
-              "type": "Boolean"
-            }
-          ],
-          "verifications": [
-            {
-              "name": "State selection per set",
-              "status": "verified",
-              "assertions": [
-                {
-                  "inputs": [
-                    "FailOnSet.Default",
-                    "false",
-                    "false"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "false"
-                  }
-                },
-                {
-                  "inputs": [
-                    "FailOnSet.Default",
-                    "false",
-                    "true"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "true"
-                  }
-                },
-                {
-                  "inputs": [
-                    "FailOnSet.Default",
-                    "true",
-                    "false"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "false"
-                  }
-                },
-                {
-                  "inputs": [
-                    "FailOnSet.Default",
-                    "true",
-                    "true"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "true"
-                  }
-                },
-                {
-                  "inputs": [
-                    "FailOnSet.AddToDefault",
-                    "false",
-                    "false"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "false"
-                  }
-                },
-                {
-                  "inputs": [
-                    "FailOnSet.AddToDefault",
-                    "false",
-                    "true"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "true"
-                  }
-                },
-                {
-                  "inputs": [
-                    "FailOnSet.AddToDefault",
-                    "true",
-                    "false"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "true"
-                  }
-                },
-                {
-                  "inputs": [
-                    "FailOnSet.AddToDefault",
-                    "true",
-                    "true"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "true"
-                  }
-                },
-                {
-                  "inputs": [
-                    "FailOnSet.ReplaceDefault",
-                    "false",
-                    "false"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "false"
-                  }
-                },
-                {
-                  "inputs": [
-                    "FailOnSet.ReplaceDefault",
-                    "false",
-                    "true"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "false"
-                  }
-                },
-                {
-                  "inputs": [
-                    "FailOnSet.ReplaceDefault",
-                    "true",
-                    "false"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "true"
-                  }
-                },
-                {
-                  "inputs": [
-                    "FailOnSet.ReplaceDefault",
-                    "true",
-                    "true"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "true"
-                  }
-                },
-                {
-                  "inputs": [
-                    "FailOnSet.Empty",
-                    "false",
-                    "false"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "false"
-                  }
-                },
-                {
-                  "inputs": [
-                    "FailOnSet.Empty",
-                    "false",
-                    "true"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "false"
-                  }
-                },
-                {
-                  "inputs": [
-                    "FailOnSet.Empty",
-                    "true",
-                    "false"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "false"
-                  }
-                },
-                {
-                  "inputs": [
-                    "FailOnSet.Empty",
-                    "true",
-                    "true"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "false"
-                  }
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "name": "EmptyInputVerdict",
-          "docs": "Decide the zero-input case for the gate commands: `compile verify`,\n`compile check`, `compile format --check` and `compile mutate`. Only an\nexplicit `--allow-empty` turns an empty tree into a pass.",
-          "kind": "pure",
-          "returns": "EmptyInputDecision",
-          "params": [
-            {
-              "name": "hasSources",
-              "type": "Boolean"
-            },
-            {
-              "name": "allowEmpty",
-              "type": "Boolean"
-            }
-          ],
-          "verifications": [
-            {
-              "name": "Empty-input verdict",
-              "status": "verified",
-              "assertions": [
-                {
-                  "inputs": [
-                    "true",
-                    "false"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "EmptyInputDecision.Proceed"
-                  }
-                },
-                {
-                  "inputs": [
-                    "true",
-                    "true"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "EmptyInputDecision.Proceed"
-                  }
-                },
-                {
-                  "inputs": [
-                    "false",
-                    "true"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "EmptyInputDecision.AllowEmpty"
-                  }
-                },
-                {
-                  "inputs": [
-                    "false",
-                    "false"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "EmptyInputDecision.RejectEmpty"
-                  }
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "name": "ProofStatusLabel",
-          "docs": "The status label `compile proof status` prints for one claim row.\nStaleness dominates: a stale entry's cached state reflects old logic and\ncannot be trusted. Extern taint is an Unverified outcome rendered\ndistinctly so a permanently-undischargeable proof reads differently from\na timed-out / unknown one.",
-          "kind": "pure",
-          "returns": "String",
-          "params": [
-            {
-              "name": "isStale",
-              "type": "Boolean"
-            },
-            {
-              "name": "taintedByExtern",
-              "type": "Boolean"
-            },
-            {
-              "name": "state",
-              "type": "CachedProofState"
-            }
-          ],
-          "verifications": [
-            {
-              "name": "Status label per row shape",
-              "status": "verified",
-              "assertions": [
-                {
-                  "inputs": [
-                    "true",
-                    "false",
-                    "CachedProofState.Verified"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"stale\""
-                  }
-                },
-                {
-                  "inputs": [
-                    "true",
-                    "true",
-                    "CachedProofState.Uncached"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"stale\""
-                  }
-                },
-                {
-                  "inputs": [
-                    "false",
-                    "true",
-                    "CachedProofState.Unverified"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"tainted-by-extern\""
-                  }
-                },
-                {
-                  "inputs": [
-                    "false",
-                    "false",
-                    "CachedProofState.Verified"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"verified\""
-                  }
-                },
-                {
-                  "inputs": [
-                    "false",
-                    "false",
-                    "CachedProofState.Failed"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"failed\""
-                  }
-                },
-                {
-                  "inputs": [
-                    "false",
-                    "false",
-                    "CachedProofState.Unverified"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"unverified\""
-                  }
-                },
-                {
-                  "inputs": [
-                    "false",
-                    "false",
-                    "CachedProofState.Refused"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"refused\""
-                  }
-                },
-                {
-                  "inputs": [
-                    "false",
-                    "false",
-                    "CachedProofState.Uncached"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"uncached\""
                   }
                 }
               ]
@@ -12165,7 +11554,7 @@
         },
         {
           "name": "FailingCount",
-          "docs": "How many result rows flip the build, given the states `--fail-on`\ntreats as failing. Refused defaults to warning-level and only counts\nwhen explicitly opted in.",
+          "docs": "How many result rows flip the build, given the states `verify.failOn`\ntreats as failing. Refused defaults to warning-level and only counts\nwhen explicitly opted in.",
           "kind": "pure",
           "returns": "Integer",
           "params": [
@@ -12261,7 +11650,7 @@
         },
         {
           "name": "VerifyExitCode",
-          "docs": "The `compile verify` process exit code: non-zero iff any state counted\nby the `--fail-on` policy occurred.",
+          "docs": "The `trulic compile` process exit code: non-zero iff any state counted\nby the `verify.failOn` policy occurred.",
           "kind": "pure",
           "returns": "Integer",
           "params": [
@@ -13159,88 +12548,8 @@
           ]
         },
         {
-          "name": "MutateGateFindings",
-          "docs": "How many findings the `compile mutate` gate counts, given the gates the\ncaller selected: `--fail-on indistinguishable` counts every\nindistinguishable variant, the Logic-Hash ratchet (`--fail-on-new`)\ncounts only the indistinguishable variants whose target declaration's\nLogic Hash changed against the stored baseline. Every ratchet finding\nis an indistinguishable variant, so the full gate subsumes the ratchet\nwhen both are selected — a finding is never counted twice. With\nneither selected the run is informational and nothing gates.",
-          "kind": "pure",
-          "returns": "Integer",
-          "params": [
-            {
-              "name": "indistinguishable",
-              "type": "Integer"
-            },
-            {
-              "name": "newIndistinguishable",
-              "type": "Integer"
-            },
-            {
-              "name": "failOnIndistinguishable",
-              "type": "Boolean"
-            },
-            {
-              "name": "failOnNew",
-              "type": "Boolean"
-            }
-          ],
-          "verifications": [
-            {
-              "name": "Gate selection",
-              "status": "verified",
-              "assertions": [
-                {
-                  "inputs": [
-                    "3",
-                    "1",
-                    "true",
-                    "false"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "3"
-                  }
-                },
-                {
-                  "inputs": [
-                    "3",
-                    "1",
-                    "false",
-                    "true"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "1"
-                  }
-                },
-                {
-                  "inputs": [
-                    "3",
-                    "1",
-                    "true",
-                    "true"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "3"
-                  }
-                },
-                {
-                  "inputs": [
-                    "3",
-                    "1",
-                    "false",
-                    "false"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "0"
-                  }
-                }
-              ]
-            }
-          ]
-        },
-        {
           "name": "MutateMeasurementLoss",
-          "docs": "What the run lost. A run that derived nothing reports NothingDerived:\nthe catalog, not the verify surface, is what it measured. A dropped\nvariant reports VariantsLost: nothing judged it, so a count taken over\nthe rest is silence about it. An empty denominator with at least one\nno-oracle variant reports NothingAssessed: entanglement emptied the rows\nentitled to judge, so reading that run as clean is the mirroring\ntautology passing itself. The denominator is the ASSESSED population,\nnot the derived one, so one variant leaving by another door cannot hide\nthe emptiness. The other two doors out of the denominator carry evidence\nrather than silence — an analysis-rejected variant is the type system\ndoing the work, and a proved-equivalent variant carries a certificate —\nso a denominator only they empty is no loss. Which gate the caller\nselected plays no part: this is what the run measured, and every output\nreads it. MutateExitCode is where a gate turns a loss into an exit code.",
+          "docs": "What the run lost. A run that derived nothing reports NothingDerived:\nthe catalog, not the verify surface, is what it measured. A dropped\nvariant reports VariantsLost: nothing judged it, so a count taken over\nthe rest is silence about it. An empty denominator with at least one\nno-oracle variant reports NothingAssessed: entanglement emptied the rows\nentitled to judge, so reading that run as clean is the mirroring\ntautology passing itself. The denominator is the ASSESSED population,\nnot the derived one, so one variant leaving by another door cannot hide\nthe emptiness. The other two doors out of the denominator carry evidence\nrather than silence — an analysis-rejected variant is the type system\ndoing the work, and a proved-equivalent variant carries a certificate —\nso a denominator only they empty is no loss. Which gate the caller\nselected plays no part: this is what the run measured, and every output\nreads it, and the build fails on VariantsLost and NothingAssessed.",
           "kind": "pure",
           "returns": "MutationLoss",
           "params": [
@@ -13348,170 +12657,6 @@
                   "expected": {
                     "kind": "equality",
                     "value": "MutationLoss.NoLoss"
-                  }
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "name": "MutateExitCode",
-          "docs": "The `compile mutate` process exit code, and the one place a selected\ngate turns a run's loss into a verdict. A refusal is its own failure\nmode with its own code — the run never measured anything, which must not\nread like a gate failure. Two invocations refuse: one against a non-green\nbaseline, and one that asks for a whole-tree baseline from a run scoped\nto a single declaration. A real finding takes\nthe third code and outranks a loss, because a run that produced a\nfinding did measure something and the finding is the actionable half. A\ndropped variant or an unassessed denominator takes a fourth code under a\nselected gate: zero findings over evidence nothing judged is not the\nsame claim as a clean gate. A run that derived nothing exits 0 — it\nmeasured the catalog's reach, which #755 owns — and an informational run\nexits 0 whatever it lost, because it gates nothing. Option and input\nerrors exit 1 before this decision is ever consulted.",
-          "kind": "pure",
-          "returns": "Integer",
-          "params": [
-            {
-              "name": "baselineRefused",
-              "type": "Boolean"
-            },
-            {
-              "name": "loss",
-              "type": "MutationLoss"
-            },
-            {
-              "name": "gateSelected",
-              "type": "Boolean"
-            },
-            {
-              "name": "gateFindings",
-              "type": "Integer"
-            }
-          ],
-          "verifications": [
-            {
-              "name": "Mutate exit decision",
-              "status": "verified",
-              "assertions": [
-                {
-                  "inputs": [
-                    "true",
-                    "MutationLoss.NoLoss",
-                    "true",
-                    "0"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "2"
-                  }
-                },
-                {
-                  "inputs": [
-                    "true",
-                    "MutationLoss.VariantsLost",
-                    "true",
-                    "0"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "2"
-                  }
-                },
-                {
-                  "inputs": [
-                    "true",
-                    "MutationLoss.NoLoss",
-                    "true",
-                    "3"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "2"
-                  }
-                },
-                {
-                  "inputs": [
-                    "false",
-                    "MutationLoss.NoLoss",
-                    "true",
-                    "2"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "3"
-                  }
-                },
-                {
-                  "inputs": [
-                    "false",
-                    "MutationLoss.VariantsLost",
-                    "true",
-                    "2"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "3"
-                  }
-                },
-                {
-                  "inputs": [
-                    "false",
-                    "MutationLoss.VariantsLost",
-                    "true",
-                    "0"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "4"
-                  }
-                },
-                {
-                  "inputs": [
-                    "false",
-                    "MutationLoss.NothingAssessed",
-                    "true",
-                    "0"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "4"
-                  }
-                },
-                {
-                  "inputs": [
-                    "false",
-                    "MutationLoss.NothingDerived",
-                    "true",
-                    "0"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "0"
-                  }
-                },
-                {
-                  "inputs": [
-                    "false",
-                    "MutationLoss.NoLoss",
-                    "true",
-                    "0"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "0"
-                  }
-                },
-                {
-                  "inputs": [
-                    "false",
-                    "MutationLoss.VariantsLost",
-                    "false",
-                    "0"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "0"
-                  }
-                },
-                {
-                  "inputs": [
-                    "false",
-                    "MutationLoss.NothingAssessed",
-                    "false",
-                    "0"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "0"
                   }
                 }
               ]

@@ -1,6 +1,6 @@
 module Probe.APatternDivisionNeedsAConstant
 
-// A GAP, committed so it cannot go quiet: `compile check` accepts this module
+// A GAP, committed so it cannot go quiet: analysis accepts this module
 // and the host then refuses it — "A constant value of type 'decimal' is
 // expected" (CS9135). C# patterns must be constant, and nothing in this
 // language says so, so a non-constant operand in a pattern position reaches

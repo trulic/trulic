@@ -75,6 +75,14 @@ public sealed class TrulicRoot
         var sources = scan.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error)
             ? []
             : scan.Sources;
+        if (scan.Sources.Count == 0 && !scan.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ConfigNoSources,
+                $"The root '{directory}' holds no .trulic file. Add a module under it, or check the exclude globs in '{fullConfigPath}'.",
+                DiagnosticSeverity.Error,
+                new Ast.SourceLocation(0, 0)));
+        }
         return new TrulicRoot(directory, fullConfigPath, config, sources, diagnostics);
     }
 }

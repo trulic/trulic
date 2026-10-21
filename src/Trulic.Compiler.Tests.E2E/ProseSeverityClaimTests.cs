@@ -395,7 +395,8 @@ public class ProseSeverityClaimTests
             "TRULIC2093", "TRULIC2094", "TRULIC2095", "TRULIC2097", "TRULIC2098", "TRULIC2099", "TRULIC2100",
             "TRULIC2101", "TRULIC2102", "TRULIC2103", "TRULIC2105", "TRULIC2106", "TRULIC2118",
             "TRULIC2119", "TRULIC2120", "TRULIC2122", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC2130", "TRULIC2131", "TRULIC2132", "TRULIC2133", "TRULIC2139", "TRULIC2140", "TRULIC2141", "TRULIC2143", "TRULIC2146", "TRULIC2147", "TRULIC2155", "TRULIC3001", "TRULIC3002", "TRULIC3004", "TRULIC3014",
-            "TRULIC3017", "TRULIC4003", "TRULIC4007", "TRULIC4010", "TRULIC4013",
+            "TRULIC3017", "TRULIC4001", "TRULIC4003", "TRULIC4007", "TRULIC4010", "TRULIC4011", "TRULIC4013",
+            "TRULIC4014",
         ];
 
         var harvest = HarvestProse(Breakers, DeclaredSeverities());
@@ -427,7 +428,11 @@ public class ProseSeverityClaimTests
         // changes nothing, listed in §4.8.5 (#749).
         // 121 and 122 are getting-started's TRULIC4010 and TRULIC4013 config
         // errors for an exclude glob that matches nothing and a nested root (#922).
-        Assert.Equal(122, harvest.Claims.Count());
+        // 123 to 127 come with `trulic compile` as the build (#922), whose prose
+        // states the severities of TRULIC4001 (`verify.failOn`), TRULIC4011
+        // (its raise site now declares one), TRULIC4014 and TRULIC3017; §6.12's
+        // TRULIC3017 claim moved from warning to error.
+        Assert.Equal(127, harvest.Claims.Count());
         Assert.Equal(13, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 
@@ -654,7 +659,7 @@ public class ProseSeverityClaimTests
     {
         Assert.Equal(
             ["TRULIC2054", "TRULIC2091", "TRULIC2107", "TRULIC2117", "TRULIC2126", "TRULIC3006", "TRULIC3007", "TRULIC3008",
-             "TRULIC3016", "TRULIC4011", "TRULIC5006", "TRULIC5007", "TRULIC6003", "TRULIC6004"],
+             "TRULIC3016", "TRULIC5006", "TRULIC5007", "TRULIC6003", "TRULIC6004"],
             HarvestProse(Breakers, DeclaredSeverities()).CodesWithNoDeclaredSeverity);
 
         var sites = RaiseSites().ToList();

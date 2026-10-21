@@ -12,7 +12,7 @@ using TrulicDiagnosticSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 namespace Trulic.Benchmarks;
 
 /// <summary>
-/// CLI <c>compile verify</c> discharge benchmark (#1014): proofs, conjectures,
+/// CLI <c>trulic compile</c> discharge benchmark (#1014): proofs, conjectures,
 /// and module VCs as <see cref="VerifyRunner"/> runs them, sequential versus
 /// the CLI SMT pool (<see cref="SmtParallelism.DefaultWorkerCount"/>).
 /// Isolated dispatcher / module-VC loops keep the compile floor out of the
@@ -119,11 +119,11 @@ public class CompileVerifyDischargeBenchmarks
     public ModuleVcGenerator.Output ModuleVc_DefaultPool() =>
         ModuleVcGenerator.Discharge(_vcSubjects, maxParallelSmt: _defaultPool);
 
-    [Benchmark(Description = "compile verify examples/: degree 1")]
+    [Benchmark(Description = "trulic compile examples/: degree 1")]
     public VerifyRun Examples_Sequential() =>
         VerifyRunner.RunFiles(_exampleFiles, config: _sequentialConfig);
 
-    [Benchmark(Description = "compile verify examples/: default SMT pool")]
+    [Benchmark(Description = "trulic compile examples/: default SMT pool")]
     public VerifyRun Examples_DefaultPool() =>
         VerifyRunner.RunFiles(_exampleFiles, config: _defaultPoolConfig);
 

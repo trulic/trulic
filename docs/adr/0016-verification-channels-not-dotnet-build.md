@@ -16,7 +16,7 @@ ADR answers it.
 > carries no solver — [ADR-0023](0023-verification-execution-package-split.md)
 > splits the solver-free execution core out, so the third surface does not
 > relocate the cost this ADR refuses. The surface runs the `verify` tier only;
-> `trulic compile verify` stays the enforcement point, and
+> `trulic compile` stays the enforcement point, and
 > [ADR-0024](0024-manifest-lists-undischarged-claims.md) makes the proof and
 > conjecture boundary visible in the tooling rather than only in prose.
 
@@ -27,9 +27,10 @@ not one of them:
 
 1. **Edit-time — the LSP.** Live verification (ADR-0004) is the fast feedback
    loop where failures should be caught.
-2. **Gate-time — CI.** `trulic compile verify` is the enforcement point. The
-   `trulic init` scaffold wires this gate by default, so every project born
-   from the tooling enforces verification from day one. The design
+2. **Gate-time — CI.** `trulic compile` is the enforcement point. The
+   `trulic init` scaffold writes the `trulic.json` and tool manifest the gate
+   runs from; since #922 it writes no CI workflow, because `trulic compile` is
+   the gate wherever a project runs it. The design
    philosophy's "the build pipeline fails" means exactly this: *the pipeline*,
    not the C# compiler.
 3. **`dotnet build` never runs verification by default — permanently.** In
@@ -40,8 +41,8 @@ not one of them:
    identifiers, the sizes `Z3PackageAcquisitionTests` asserts; hot-rebuild
    inflation in IDEs; an SDK floor rise from netstandard2.0 to net10 for merely
    building), and it duplicates a gate CI already holds with better
-   incrementality (proof cache + `proof-status.json` are designed for CI
-   diffing).
+   incrementality (the proof cache the language server shares keeps the
+   build's verification incremental).
 
 An **opt-in** MSBuild target (`Trulic.Verification.Build`,
 `<TrulicVerifyOnBuild>true</TrulicVerifyOnBuild>`) remains future work, gated

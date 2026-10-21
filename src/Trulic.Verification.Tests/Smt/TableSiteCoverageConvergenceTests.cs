@@ -155,7 +155,7 @@ public class TableSiteCoverageConvergenceTests
     [Fact]
     public void EverySolverTheDischargeClusterCreates_IsBounded()
     {
-        // An unbounded query hangs `compile verify` / the LSP instead of degrading
+        // An unbounded query hangs `trulic compile` / the LSP instead of degrading
         // to the UNKNOWN every caller routes to Unverified.
         //
         // The unit is the CREATION, not the bounding call. Counting bounding

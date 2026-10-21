@@ -1067,7 +1067,7 @@ public static partial class ExpressionEmitter
     /// rejecting with a type it imported names something the consumer never
     /// sees. Resolving it in the caller's scope answers for whatever that scope
     /// happens to call <c>E</c>, and handing one module's error into another's
-    /// channel is CS1503 on a program <c>compile check</c> accepts.
+    /// channel is CS1503 on a program analysis accepts.
     /// </para>
     /// </summary>
     [System.ThreadStatic]
@@ -5533,7 +5533,7 @@ public static partial class ExpressionEmitter
         // `Some(v)` fell through to `Option.Some(v)`, a positional pattern over
         // a type with no Deconstruct, and `None` to the `default` LITERAL,
         // which C# rejects in pattern position outright. Both passed
-        // `compile check` and broke at Roslyn (#729).
+        // analysis and broke at Roslyn (#729).
         //
         // `IsSome` is tested before `Value`, and C# stops a property pattern at
         // its first failing subpattern, so `Value` is never read on a None —

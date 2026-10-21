@@ -1852,7 +1852,7 @@ public sealed class IntrinsicReceiverGridTests
 
     /// <summary>
     /// The alias axis reaches every kind that carries something. A kind left out
-    /// has alias cells that pass `compile check` and cannot be built, with no
+    /// has alias cells that pass analysis and cannot be built, with no
     /// gate over them — which is the state this axis exists to end.
     /// </summary>
     [Fact]

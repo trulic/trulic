@@ -255,7 +255,7 @@ internal sealed class SmtExprEncoder
     // pair cannot arrive here (#831).
     //
     // Another path reaches this merge and the host unifies nothing there: two
-    // `forall` bindings may share a name, which `compile check` accepts, and
+    // `forall` bindings may share a name, which analysis accepts, and
     // both seed one hash-consed const. Refusing is the conservative answer, and
     // the duplicate binding is its own latent defect.
     //

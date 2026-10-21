@@ -355,7 +355,7 @@ public class ForeignVariantPatternTests
     /// subject through <c>ExpressionRootEnumerator</c>'s scope like the
     /// narrowing rule does, so the claim scope is not one consumer's concern: a
     /// scope holding only the quantified names leaves this program clean at
-    /// <c>compile check</c> with an arm no execution can reach, and the
+    /// analysis with an arm no execution can reach, and the
     /// verification tier types its bindings from the foreign union.
     /// </summary>
     [Theory]

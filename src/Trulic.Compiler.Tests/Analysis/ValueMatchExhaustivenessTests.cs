@@ -242,7 +242,7 @@ public class ValueMatchExhaustivenessTests
     {
         // The documented residual gap. The coverage rules do not enter a
         // lambda body (#610), so this match throws at run time for any value
-        // other than 1 or 2, undiagnosed at `compile check`. `x` itself is
+        // other than 1 or 2, undiagnosed at analysis. `x` itself is
         // typed from the receiver, so the silence is the walk, not the typing.
         Assert.Empty(Unclosed("""
             module Test.Value

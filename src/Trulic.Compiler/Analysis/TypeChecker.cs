@@ -1303,7 +1303,7 @@ public sealed partial class TypeChecker
     /// <para>
     /// A NAME IS NOT AN IDENTITY. Two modules may each declare <c>error E</c>.
     /// Those are different types, and neither can carry the other's values.
-    /// Comparing the written names equates them, so <c>compile check</c>
+    /// Comparing the written names equates them, so analysis
     /// accepts a program no emit of which compiles. Propagation gives one
     /// module's error to the other's channel. A decline leaves a
     /// <c>Result</c> where the value belongs.

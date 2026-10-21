@@ -54,7 +54,7 @@ namespace Trulic.Compiler.Analysis;
 /// declared return type (#603). Where the subject does not type — a
 /// generic-returning or ambiguous callee, a <c>let</c> whose initializer is
 /// itself untypeable — the analyzer stays SILENT, and such a module still
-/// passes <c>compile check</c> and emits the CS8121 this code exists to
+/// passes analysis and emits the CS8121 this code exists to
 /// replace. An ALIAS-typed subject
 /// (<c>type EvA: Ev</c>) is not in that set: it resolves through its
 /// chain to the union it renames, matching the value rule (TRULIC2099).

@@ -11,7 +11,7 @@ namespace Trulic.Verification;
 /// <summary>
 /// Builds the <c>claim → status</c> map the documentation emitters consume
 /// (#407) from a verification run's result rows. Lives in
-/// <c>Trulic.Verification</c> so both the CLI (<c>compile docs</c>) and the
+/// <c>Trulic.Verification</c> so both the CLI (<c>trulic compile</c>) and the
 /// doc-freshness tests share one implementation rather than each re-deriving
 /// the claim-to-row matching.
 ///
@@ -33,12 +33,23 @@ namespace Trulic.Verification;
 public static class DocClaimStatusMap
 {
     public static IReadOnlyDictionary<string, string> Build(
-        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<VerificationResult> results)
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<VerificationResult> results,
+        IReadOnlyList<SkippedClaim>? skipped = null)
     {
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(results);
 
         var map = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach (var claim in skipped ?? [])
+        {
+            var kind = claim.Kind == Trulic.Runtime.Verification.ClaimKind.Proof
+                ? DocVerificationStatus.Proof
+                : DocVerificationStatus.Conjecture;
+            map[DocVerificationStatus.KeyFor(claim.TargetFunction, kind, claim.Line, claim.Column)] =
+                DocVerificationStatus.Skipped;
+        }
 
         foreach (var claim in EnumerateClaims(modules, results))
         {

@@ -6,7 +6,7 @@ import Lib { Settings }
 // no vote on hop 1 of a resolution that began inside `Lib`. Resolving `Flag` in
 // the CONSUMER's scope found nothing, so the subject was never unwrapped to its
 // primitive and the Boolean literal patterns landed on the `Flag` wrapper —
-// CS9135, on a program `compile check` accepts.
+// CS9135, on a program analysis accepts.
 pure Pick(s: Settings): Integer
   verify "imported field over a hidden alias" {
     (Settings { Enabled: true }) == 1

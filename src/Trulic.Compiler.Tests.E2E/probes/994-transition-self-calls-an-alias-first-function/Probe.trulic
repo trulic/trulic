@@ -10,7 +10,7 @@ module Probe
 // only this one. The same spelling on an ordinary parameter of the host type
 // (`o: Order`, `return o.ViaAlias();`) reaches the host compiler as CS1061,
 // `'Order' does not contain a definition for 'ViaAlias'`, so admitting it in the
-// arrow would ship a program `compile check` passes and the emitter cannot
+// arrow would ship a program analysis passes and the emitter cannot
 // lower.
 //
 // The owner's question is #658's: should an alias and its underlying type share

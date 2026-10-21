@@ -93,9 +93,9 @@ contextual IsOverdue(order: Order): Boolean
 }
 ```
 
-Every block runs. `trulic compile verify` executes each `verify` row, and the build fails when a public function lacks the verifications its contract requires. The `transitions` block is the only place that may change `Status`, and the `forbidden` path is checked against every route through the graph. `IsOverdue` never reads the system clock: the host supplies `Moment`, and each verify row supplies its own. The `proof` on `AmountDue` is not run: the SMT solver discharges it for every `Order`, where the two rows above it check two. When to reach for `proof`, or its sampled sibling `conjecture`, is in the [usage guide](docs/usage-guide.md#7a-beyond-verify-proof-and-conjecture).
+Every block runs. `trulic compile` executes each `verify` row, and the build fails when a public function lacks the verifications its contract requires. The `transitions` block is the only place that may change `Status`, and the `forbidden` path is checked against every route through the graph. `IsOverdue` never reads the system clock: the host supplies `Moment`, and each verify row supplies its own. The `proof` on `AmountDue` is not run: the SMT solver discharges it for every `Order`, where the two rows above it check two. When to reach for `proof`, or its sampled sibling `conjecture`, is in the [usage guide](docs/usage-guide.md#7a-beyond-verify-proof-and-conjecture).
 
-The module is [`examples/Orders.trulic`](examples/Orders.trulic), quoted here verbatim, and `ReadmeExampleTests` holds the two equal. The documentation Trulic renders from it is [`docs/generated/Commerce.Orders.md`](docs/generated/Commerce.Orders.md), with the state diagram in [`Commerce.Orders.Order.mmd`](docs/generated/Commerce.Orders.Order.mmd). The same test compiles and runs the host program below and compares its output with the lines quoted under it.
+The module is [`examples/Orders.trulic`](examples/Orders.trulic), quoted here verbatim, and `ReadmeExampleTests` holds the two equal. The documentation Trulic renders from it is [`docs/generated/Commerce.Orders.md`](docs/generated/Commerce.Orders.md), state diagram included. The same test compiles and runs the host program below and compares its output with the lines quoted under it.
 
 ### From the host
 
@@ -209,7 +209,7 @@ Nothing is published to NuGet or the VS Code Marketplace yet. Build the toolchai
 git clone https://github.com/trulic/trulic.git
 cd trulic
 dotnet build src/Trulic.sln -c Release
-dotnet run --project src/Trulic.Cli -c Release --no-build -- compile verify
+dotnet run --project src/Trulic.Cli -c Release --no-build -- compile
 ```
 
 [Getting Started](docs/getting-started.md) covers the source generator setup for your own project, the CLI, and the VS Code extension.
@@ -221,7 +221,7 @@ Trulic is built with AI coding agents under human direction and review, includin
 - Unit, end-to-end, language server, and CLI test suites. Every step reads the exit code, so an aborted test host cannot read as a pass, and a host that dies on a native fault also leaves a crash dump.
 - Every example, standard library module, and documentation snippet is parsed, analysed, emitted to C#, and compiled by Roslyn.
 - A corpus of captured defect repros (`src/Trulic.Compiler.Tests.E2E/probes/`) whose classification must hold in both directions: a fixed defect fails the gate until its entry is updated, and a regression fails it again.
-- Mutation analysis of the toolchain's own `.trulic` modules with `trulic compile mutate`.
+- Mutation analysis of the toolchain's own `.trulic` modules, as a step of `trulic compile`.
 - A docs-drift gate that regenerates the committed documentation and fails on any difference.
 
 Trulic is also built with Trulic. The toolchain's own decision logic, such as verification outcome folding, diagnostic severity policy, and CLI and language server surface rules, is written in `.trulic` modules compiled into the compiler, verification runtime, CLI, and language server. Their verifications run in CI at full source coverage, and their [rendered documentation](docs/generated/README.md) is committed: each verify row shown there ran, its badge is the real outcome ([ADR-0018](docs/adr/0018-bootstrap-via-checked-in-snapshot.md)), and the docs-drift CI job fails a change that does not regenerate it.
@@ -240,7 +240,7 @@ Manual and local Stryker measurements are separate from the per-change gates. Th
 - Every public function carries the verifications its contract requires, or the build fails.
 - A verdict is Verified, Failed, Unverified, or Refused. Trulic refuses out loud rather than reporting a weaker check as green.
 - Verified means the claim holds and no defect is reachable. Optional Z3 proof artifacts preserve the primary proof query without changing this verdict ([ADR-0035](docs/adr/0035-opt-in-z3-proof-artifacts.md)).
-- The verifications are themselves checked. `compile mutate` rewrites the logic and reports every edit it derives that the verifications fail to catch.
+- The verifications are themselves checked. The mutation step of `trulic compile` rewrites the logic and reports every edit it derives that the verifications fail to catch.
 - The documentation is rendered from the same model as the code.
 
 Not guaranteed, on purpose:

@@ -26,7 +26,7 @@ Codes are grouped by category into numeric ranges:
 | `6xxx`        | Refactoring suggestions | Advisory lints that point existing code at a cleaner declarative form (e.g. `if`-reject → `check` precondition, #209). Never gate the build; default severity at most `warning`, all overridable via `trulic.json`. |
 | `7xxx`        | *(reserved)*   | Unallocated. Held for future categories. |
 | `8xxx`        | Tool-internal  | Encoder failures and other tool bugs; not user-actionable (see ADR-0003). |
-| `9xxx`        | Formatter / tooling | Canonical-formatting enforcement and lint-style suggestions (`compile format`, #220). |
+| `9xxx`        | Formatter / tooling | Canonical-formatting enforcement and lint-style suggestions (`trulic compile fix`, #220). |
 
 A range listed as *reserved* has no codes assigned yet. Nothing may claim a
 reserved range until it is allocated here **and** added to the

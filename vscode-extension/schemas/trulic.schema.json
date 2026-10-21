@@ -112,12 +112,19 @@
         "maxParallelSmt": {
           "type": "integer",
           "minimum": 1,
-          "description": "Worker-pool ceiling for concurrent SMT discharges in `compile verify` and the LSP scheduler. Default: available processor count for the CLI; min(8, max(1, ProcessorCount - 1)) for the LSP. Set a positive integer to override either default."
+          "description": "Worker-pool ceiling for concurrent SMT discharges in `trulic compile` and the LSP scheduler. Default: available processor count for the CLI; min(8, max(1, ProcessorCount - 1)) for the LSP. Set a positive integer to override either default."
         },
         "collectProofEvidence": {
           "type": "boolean",
           "default": false,
           "description": "Run a separate unsat-core solve after a proof verifies. Reports contradictory and per-obligation unused assumptions without changing the verdict."
+        },
+        "failOn": {
+          "type": "array",
+          "items": { "enum": ["failed", "unverified", "refused"] },
+          "uniqueItems": true,
+          "default": ["failed", "unverified"],
+          "description": "The verification states that fail `trulic compile`. The list replaces the default set, so [] fails on no state; a state present but outside the set is still named in the verdict."
         }
       }
     },

@@ -46,8 +46,10 @@ internal sealed class MutationBaseline
         IReadOnlyList<VerificationResult> results,
         IReadOnlyList<VerificationResult> oracleRows,
         int refusedVerifyRowCount,
-        IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables)
+        IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables,
+        IReadOnlySet<string> skippedTargets)
     {
+        SkippedTargets = skippedTargets;
         Modules = modules;
         ModulePaths = modulePaths;
         AbsolutePaths = absolutePaths;
@@ -58,6 +60,13 @@ internal sealed class MutationBaseline
         RefusedVerifyRowCount = refusedVerifyRowCount;
         BranchTables = branchTables;
     }
+
+    /// <summary>
+    /// The declarations whose own verify rows failed or did not run, which a
+    /// run assesses no variant of (Q48). Empty unless <see cref="From"/> was
+    /// asked to skip them rather than refuse.
+    /// </summary>
+    public IReadOnlySet<string> SkippedTargets { get; }
 
     /// <summary>The analyzed modules of the green run (resolved identities).</summary>
     public IReadOnlyList<ModuleDecl> Modules { get; }
@@ -117,11 +126,16 @@ internal sealed class MutationBaseline
     /// refuses with the offenders named. Failed proofs or module VCs do not
     /// block — they are not row oracles — but their diagnostics do when they
     /// carry error severity.
+    /// <para>With <paramref name="skipFailedDeclarations"/>, a failed or
+    /// unverified verify row does not refuse: its declaration joins
+    /// <see cref="SkippedTargets"/>, and its rows stay out of the oracle like
+    /// every row that is not Verified (Q48).</para>
     /// </summary>
     public static Result<MutationBaseline, MutationBaselineRejection> From(
         VerifyRun run,
         Trulic.Compiler.Config.TrulicProjectConfig? config = null,
-        string? configDirectory = null)
+        string? configDirectory = null,
+        bool skipFailedDeclarations = false)
     {
         ArgumentNullException.ThrowIfNull(run);
 
@@ -138,11 +152,20 @@ internal sealed class MutationBaseline
         var verifyRows = run.Results
             .Where(r => VerificationStatePolicy.ClaimKindOf(r) == VerificationPolicy.ClaimKind.Verify)
             .ToList();
-        var notGreen = verifyRows
+        var notGreenRows = verifyRows
             .Where(r => r.State is VerificationState.Failed or VerificationState.Unverified)
-            .Select(r => $"{r.EntryName} [{r.State}]")
             .ToList();
-        if (notGreen.Count > 0)
+        var notGreen = notGreenRows.Select(r => $"{r.EntryName} [{r.State}]").ToList();
+        var skippedTargets = new HashSet<string>(StringComparer.Ordinal);
+        if (skipFailedDeclarations)
+        {
+            foreach (var row in notGreenRows)
+            {
+                if (row.TargetFunction is { } target)
+                    skippedTargets.Add(target);
+            }
+        }
+        else if (notGreen.Count > 0)
         {
             return Result.Error<MutationBaseline, MutationBaselineRejection>(
                 new MutationBaselineRejection("baseline verify rows are not green", notGreen));
@@ -160,7 +183,7 @@ internal sealed class MutationBaseline
 
         return Result.Ok<MutationBaseline, MutationBaselineRejection>(new MutationBaseline(
             run.Modules, run.ModulePaths, absolute, config, configDirectory,
-            run.Results, oracle, refused, run.BranchTables));
+            run.Results, oracle, refused, run.BranchTables, skippedTargets));
     }
 
     private static string Render(CompilerDiagnostic d) => $"{d.Code}: {d.Message}";

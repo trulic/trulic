@@ -5,7 +5,7 @@ module App
 // An arm's pattern DESTRUCTURES a payload and its body reads what the pattern
 // bound; resolved in the enclosing scope, `enabled` is unknown, the join
 // declines, the surrounding exhaustive Boolean match goes unannotated, and the
-// synthesised fallback is CS8510 on a program `compile check` accepts.
+// synthesised fallback is CS8510 on a program analysis accepts.
 //
 // A fixture with bare-literal arm bodies proves the join TYPES and says
 // nothing about the scope it types IN, so that scope is an axis of the

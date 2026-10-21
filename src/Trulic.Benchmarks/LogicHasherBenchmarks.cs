@@ -11,7 +11,7 @@ namespace Trulic.Benchmarks;
 /// <para>
 /// The transitive Logic Hash runs once per project emit, on every source
 /// generator invocation — i.e. every keystroke in the IDE — and again in
-/// <c>compile verify</c>. It condenses the graph into strongly-connected
+/// <c>trulic compile</c>. It condenses the graph into strongly-connected
 /// components and folds each component's closure once, rather than re-walking
 /// the reference graph once per declaration. Sweeping <see cref="Declarations"/>
 /// across an order of magnitude makes the growth curve visible, so a regression

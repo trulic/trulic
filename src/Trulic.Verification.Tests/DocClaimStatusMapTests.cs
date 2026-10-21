@@ -84,6 +84,31 @@ public class DocClaimStatusMapTests
     }
 
     [Fact]
+    public void SkippedProof_KeysAtBlockLocation_AsSkipped()
+    {
+        // Q48: a proof skipped because its function's rows failed has no
+        // result row; the skip list alone gives it a badge.
+        var module = ParseAnalyzed("""
+            module T
+            pure F(n: Integer): Integer
+              verify "happy" { (1) == 1 }
+              proof "identity" forall (n) { (n) == n }
+            { return n; }
+            """);
+        var proof = Fn(module).ProofBlocks.Single();
+        var skipped = new SkippedClaim(
+            "proof_F_identity", "T.F", Trulic.Runtime.Verification.ClaimKind.Proof,
+            "T.trulic", proof.Location.Line, proof.Location.Column);
+
+        var map = DocClaimStatusMap.Build(new[] { module }, Array.Empty<VerificationResult>(), new[] { skipped });
+
+        var key = DocVerificationStatus.KeyFor("T.F", DocVerificationStatus.Proof,
+            proof.Location.Line, proof.Location.Column);
+        Assert.Equal(DocVerificationStatus.Skipped, map[key]);
+        Assert.Single(map);
+    }
+
+    [Fact]
     public void ModuleVcRow_IsExcluded()
     {
         var module = ParseAnalyzed("""

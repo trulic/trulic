@@ -312,7 +312,7 @@ public class VariantDomainsTests
     /// two small ones for readability, and two large ones.
     /// <para>
     /// A capped walk truncates an acyclic chain past the cap silently -
-    /// <c>compile check</c> clean, emitted C# failing with CS0103. Boundary
+    /// analysis clean, emitted C# failing with CS0103. Boundary
     /// tests that derive their lengths from the constant follow it out of
     /// relevance rather than catching that; these assert the property
     /// that actually matters, which is that length does not change the answer.

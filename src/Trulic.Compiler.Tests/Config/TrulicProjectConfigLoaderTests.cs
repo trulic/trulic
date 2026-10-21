@@ -937,6 +937,51 @@ public class TrulicProjectConfigLoaderTests
     }
 
     [Fact]
+    public void Load_VerifyFailOn_IsNullWhenAbsent()
+    {
+        using var tmp = TempJson("""{ "verify": { } }""");
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(diags);
+        Assert.Null(config.Verify!.FailOn);
+        Assert.Equal(new[] { "failed", "unverified" }, VerifyConfig.DefaultFailOn);
+    }
+
+    [Theory]
+    [InlineData("""[]""", new string[0])]
+    [InlineData("""["refused"]""", new[] { "refused" })]
+    [InlineData("""["failed", "unverified", "refused"]""", new[] { "failed", "unverified", "refused" })]
+    [InlineData("""["failed", "failed"]""", new[] { "failed" })]
+    public void Load_VerifyFailOn_ParsesTheSet(string json, string[] expected)
+    {
+        using var tmp = TempJson($$"""{ "verify": { "failOn": {{json}} } }""");
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(diags);
+        Assert.Equal(expected, config.Verify!.FailOn);
+    }
+
+    [Theory]
+    [InlineData("\"failed\"", "must be an array of states: \"failed\", \"unverified\", \"refused\".")]
+    [InlineData("""["verified"]""", "holds \"verified\", which is not a state. Valid: \"failed\", \"unverified\", \"refused\".")]
+    [InlineData("""["Failed"]""", "holds \"Failed\", which is not a state. Valid: \"failed\", \"unverified\", \"refused\".")]
+    [InlineData("""[1]""", "holds 1, which is not a state. Valid: \"failed\", \"unverified\", \"refused\".")]
+    public void Load_VerifyFailOn_RejectsAnythingButAnArrayOfStates(string json, string expected)
+    {
+        using var tmp = TempJson($$"""{ "verify": { "failOn": {{json}} } }""");
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        var diagnostic = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigJsonParseError, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal($"'verify.failOn' in '{tmp.Path}' {expected}", diagnostic.Message);
+        Assert.Null(config.Verify!.FailOn);
+    }
+
+    [Fact]
     public void Load_VerifyMaxParallelSmtZero_EmitsError()
     {
         using var tmp = TempJson("""

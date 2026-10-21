@@ -10,7 +10,7 @@ import Lib { Settings, Remote }
 // that occurrence by SIMPLE NAME in the consumer's scope reaches this union
 // instead: the arms are qualified `Status.Variants.Red` against a subject of
 // type `Lib.Status`, with zero `.Value` hops because the local union is not an
-// alias. CS8121 twice, on a program `compile check` accepts.
+// alias. CS8121 twice, on a program analysis accepts.
 //
 // Precedence is carried by the VALUE: `SubjectAlias` records whether the
 // entry came from the identity-keyed index (the declared occurrence) or from the

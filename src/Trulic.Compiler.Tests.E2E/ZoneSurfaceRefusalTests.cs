@@ -784,7 +784,7 @@ public class ZoneSurfaceRefusalTests
     /// Roslyn, because the member exists. It then THROWS.
     /// </para>
     /// <para>
-    /// A test that stopped at `compile check` or at Roslyn would certify
+    /// A test that stopped at analysis or at Roslyn would certify
     /// nothing here. This one compiles, emits, builds and EXECUTES: it first
     /// proves the throw is real by calling the runtime entry point directly,
     /// then proves the refusal makes it unreachable from Trulic.

@@ -154,7 +154,7 @@ public class ManifestClaimDescriptorE2ETests
     /// <summary>
     /// The descriptor's <c>Name</c> must equal the entry name the verifier
     /// reports the same claim under, or a consumer cannot tell that the row it
-    /// listed as skipped is the row a later <c>trulic compile verify</c>
+    /// listed as skipped is the row a later <c>trulic compile</c>
     /// discharged. One side comes from the emitted manifest, the other from
     /// running the real verification pipeline over the same file.
     /// </summary>

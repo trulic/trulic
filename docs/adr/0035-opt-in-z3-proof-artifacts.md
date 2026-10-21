@@ -4,6 +4,8 @@
 
 **Date:** 2026-09-15
 
+**Amended:** 2026-10-21 (#922): the option is `trulic compile --report proofs=<DIR>`; it was `compile verify --proof-artifacts <DIR>`.
+
 **Issue:** #892
 
 ## Context
@@ -18,8 +20,8 @@ a successful check.
 
 ## Decision
 
-`compile verify --proof-artifacts <DIR>` writes artifacts for each verified
-`proof` claim. The command bypasses the proof cache to obtain the exact primary
+`trulic compile --report proofs=<DIR>` writes artifacts for each verified
+`proof` claim. The build bypasses the proof cache to obtain the exact primary
 query. The verifier captures that query only after the claim and its separate
 defect-freedom check succeed.
 

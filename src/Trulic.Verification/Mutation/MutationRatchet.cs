@@ -7,7 +7,7 @@ using Trulic.Compiler.Ast;
 namespace Trulic.Verification.Mutation;
 
 /// <summary>
-/// The stored side of the `--fail-on-new` Logic-Hash ratchet (ADR-0019): a
+/// The stored side of the Logic-Hash mutation ratchet (ADR-0019): a
 /// committed baseline file mapping each declaration's module-qualified name
 /// to its transitive Logic Hash at the time its indistinguishable variants
 /// were accepted as existing debt. A later run gates only the
@@ -19,6 +19,10 @@ namespace Trulic.Verification.Mutation;
 internal static class MutationRatchet
 {
     public const string SchemaVersion = "0.1";
+
+    /// <summary>A declaration Logic Hash as the baseline spells it: 16 lowercase hex digits.</summary>
+    public static string FormatLogicHash(ulong hash) =>
+        hash.ToString("x16", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>Serializable shape of the baseline file: schema version plus
     /// declaration FQN → 16-hex-digit Logic Hash.</summary>
@@ -43,7 +47,7 @@ internal static class MutationRatchet
     /// The text ends with a final newline, which <c>.editorconfig</c> asks of
     /// every committed file. The writer appends it rather than a person adding
     /// it to the file, because a committed baseline must reproduce byte for
-    /// byte from the documented <c>--write-baseline</c> command. Every break is
+    /// byte from <c>trulic compile --update-baseline</c>. Every break is
     /// a bare line feed, the indent breaks above included, so a run on Windows
     /// and a run on Linux write the same bytes.
     /// </para></summary>
@@ -52,7 +56,7 @@ internal static class MutationRatchet
         ArgumentNullException.ThrowIfNull(modules);
         var sorted = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var pair in LogicHasher.ComputeTargetHashes(modules))
-            sorted[pair.Key] = MutationRunExporter.FormatLogicHash(pair.Value);
+            sorted[pair.Key] = FormatLogicHash(pair.Value);
         return JsonSerializer.Serialize(
             new BaselineFile(SchemaVersion, sorted), JsonOptions) + "\n";
     }
@@ -86,7 +90,7 @@ internal static class MutationRatchet
     }
 
     /// <summary>Exactly 16 lowercase hex digits — the shape
-    /// <c>MutationRunExporter.FormatLogicHash</c> writes.</summary>
+    /// <see cref="FormatLogicHash"/> writes.</summary>
     private static bool IsLogicHash(string value)
     {
         if (value is null || value.Length != 16) return false;
@@ -114,6 +118,6 @@ internal static class MutationRatchet
         ArgumentNullException.ThrowIfNull(storedHashes);
         if (!currentHashes.TryGetValue(targetFqn, out var current)) return true;
         return !storedHashes.TryGetValue(targetFqn, out var stored)
-            || !string.Equals(stored, MutationRunExporter.FormatLogicHash(current), StringComparison.Ordinal);
+            || !string.Equals(stored, FormatLogicHash(current), StringComparison.Ordinal);
     }
 }

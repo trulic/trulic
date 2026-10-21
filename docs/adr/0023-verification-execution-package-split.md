@@ -1,6 +1,7 @@
 ---
 status: accepted
 date: 2026-08-13
+amended: 2026-10-21
 ---
 
 # The `verify` execution core splits out of `Trulic.Verification`
@@ -68,10 +69,13 @@ explicit `IsPackable=false`.
   file lands in the probe's output directory. It also holds a stated output
   size budget. Reviewing for this property is not enough — one `using`
   restores the dependency.
-- `VerificationPolicy.trulic` leaves `src/Trulic.Verification/`, which is a
+- `VerificationPolicy.trulic` leaves `src/Trulic.Verification/`, which was a
   path-keyed input to `compile format --check`, `compile verify`,
-  `compile mutate --fail-on-new`, and the `docs-drift` regen map. All four gain
-  the new project.
-- `mutation-baseline.json` splits into one file per project. Module identity is
+  `compile mutate --fail-on-new`, and the `docs-drift` regen map. All four
+  gained the new project. Since #922 (2026-10-21) the root `trulic.json` makes
+  the repository one system, so `trulic compile fix --check` and
+  `trulic compile` read every project without a path list.
+- `mutation-baseline.json` split into one file per project. Module identity is
   the declared dotted name (ADR-0014, default mode `declared`), so the baseline
-  keys do not change. Only their file home moves.
+  keys did not change. Only their file home moved. #922 merged the files back
+  into one `mutation-baseline.json` at the root.

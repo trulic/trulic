@@ -23,7 +23,7 @@ public enum TriviaKind
 /// A piece of formatter-only trivia — a comment or a blank line — that the
 /// lexer keeps out of the parser-facing <see cref="Token"/> stream. Trivia
 /// travels in <see cref="LexResult.Trivia"/>, a side channel the parser never
-/// reads; the upcoming <c>compile format</c> command consumes it to re-attach
+/// reads; the formatter consumes it to re-attach
 /// comments positionally. Doc comments (<c>///</c>) are <em>not</em> trivia —
 /// they remain real <see cref="TokenKind.DocComment"/> tokens.
 /// </summary>

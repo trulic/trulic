@@ -249,4 +249,51 @@ public sealed class TrulicSourcesTests : IDisposable
         Assert.True(system.HasErrors);
         Assert.Empty(system.Sources);
     }
+
+    [Fact]
+    public void Open_ARootWithNoSource_IsTrulic4014()
+    {
+        // A gate that passes on zero sources reports green for an emptied or
+        // renamed domain folder, so an empty root is an error.
+        Write("trulic.json", "{}");
+
+        var system = TrulicRoot.Find(_root);
+
+        Assert.NotNull(system);
+        Assert.True(system.HasErrors);
+        var diagnostic = Assert.Single(system.Diagnostics);
+        Assert.Equal(DiagnosticCodes.ConfigNoSources, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(
+            $"The root '{_root}' holds no .trulic file. Add a module under it, "
+            + $"or check the exclude globs in '{Path.Combine(_root, "trulic.json")}'.",
+            diagnostic.Message);
+    }
+
+    [Fact]
+    public void Open_ARootWhoseEverySourceIsExcluded_IsTrulic4014()
+    {
+        Write("trulic.json", """{ "exclude": ["samples/**"] }""");
+        Write("samples/A.trulic");
+
+        var system = TrulicRoot.Find(_root);
+
+        Assert.NotNull(system);
+        var diagnostic = Assert.Single(system.Diagnostics);
+        Assert.Equal(DiagnosticCodes.ConfigNoSources, diagnostic.Code);
+    }
+
+    [Fact]
+    public void Open_ARootWithOneSource_IsNotTrulic4014()
+    {
+        Write("trulic.json", "{}");
+        Write("A.trulic");
+
+        var system = TrulicRoot.Find(_root);
+
+        Assert.NotNull(system);
+        Assert.False(system.HasErrors);
+        Assert.Empty(system.Diagnostics);
+        Assert.Single(system.Sources);
+    }
 }

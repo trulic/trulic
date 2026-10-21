@@ -93,7 +93,7 @@ Before adding tests or changing a test harness, read the relevant sections of th
 - **Enforce a rule on the whole thing it governs, not on a smaller window.** Check complete files and individual members where the rule applies; diff-only checks and aggregate existence assertions can hide drift.
 - **Preserve investigation evidence.** Turn findings that establish behavior or regressions worth protecting into tests or probes that CI runs. One-off investigations may end with recorded evidence and limitations; distinguish those checks from CI assertions in the PR, ADR, or investigation report. Follow the [artifact-routing rules](docs/agents/testing.md#probes-and-diagnostics) for permanent coverage.
 - Preserve review probes under the [probe-capture rules](docs/agents/testing.md#probes-and-diagnostics).
-- Flag complete module snippets with **`emit`** to compile generated code and run their rows; unflagged snippets stop at `compile check`. Use **`no-verify`** only under the opt-out policy in [ADR-0017](docs/adr/0017-spec-honesty-cuts-and-rejections.md).
+- Flag complete module snippets with **`emit`** to compile generated code and run their rows; unflagged snippets stop at analysis. Use **`no-verify`** only under the opt-out policy in [ADR-0017](docs/adr/0017-spec-honesty-cuts-and-rejections.md).
 
 ## Running tests and benchmarks
 

@@ -228,7 +228,7 @@ it.** The `Duration` row promises that TIMELINE arithmetic discharges, and a
 types and that is not one of them, because #831 took it off for the reason the
 next section gives. So the pair is not timeline arithmetic and the promise does
 not reach it, while the `DateTime` row says plainly that arithmetic refuses.
-TRULIC2107 refusing it at `compile check` is the same answer one tier earlier.
+TRULIC2107 refusing it at analysis is the same answer one tier earlier.
 
 The refusal is also the right answer on its own terms. `System.DateTime` does
 define `+ TimeSpan`, and what it computes is a label shifted by a tick count as

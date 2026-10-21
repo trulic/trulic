@@ -1,6 +1,6 @@
 module Probe
 
-// A rejecting call in an arrow's TARGET PAYLOAD. `compile check` passes and the
+// A rejecting call in an arrow's TARGET PAYLOAD. Analysis passes and the
 // emitted C# does not compile: `Risky` rejects, so its emitted form returns a
 // `Result<String, Bad>` that the payload slot receives as a plain `String`
 // (CS1503). The guard position of the same arrow is a `check` clause, which the

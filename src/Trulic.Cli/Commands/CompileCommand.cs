@@ -1,54 +1,310 @@
 using System.ComponentModel;
+using System.Diagnostics;
+using Spectre.Console;
 using Spectre.Console.Cli;
+using Trulic.Cli.Build;
+using Trulic.Cli.ProofChecking;
+using Trulic.Compiler.Config;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Formatting;
+using Trulic.Compiler.Syntax;
+using Trulic.Verification;
+using Trulic.Verification.Smt;
+using ReportKind = Trulic.Cli.CliPolicy.ReportKind;
+using VerificationPolicyFunctions = Trulic.Verification.VerificationPolicy.VerificationPolicyFunctions;
 
 namespace Trulic.Cli.Commands;
 
 /// <summary>
-/// A bare <c>trulic compile</c> (#922): builds the whole system the root
-/// <c>trulic.json</c> holds. It parses, analyzes and verifies every source and
-/// renders the docs into <c>docs/generated</c> under the root, exactly as
-/// <see cref="CompileDocsCommand"/> does. Documentation is part of the build,
-/// not a separate step.
+/// <c>trulic compile</c>, the build (#922): parses every source of the system
+/// once, analyzes it, runs every claim (ADR-0002) with the proof cache the
+/// language server shares, renders the docs into <c>docs/generated</c>, writes
+/// the reports <c>--report</c> asks for, runs the mutation step, and exits 1
+/// when anything failed. A failed claim still renders, with its badge, before
+/// the build exits 1 (#939). Which verification states fail the build is
+/// <c>verify.failOn</c> in <c>trulic.json</c>.
 /// </summary>
-public sealed class CompileCommand : Command<CompileCommand.Settings>
+public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
 {
     public sealed class Settings : CommandSettings
     {
-        [CommandOption("-o|--output <DIR>")]
-        [Description("Write the docs here instead of docs/generated under the root (CI regenerates into a scratch directory and diffs it)")]
-        public string? OutputDir { get; init; }
-
-        [CommandOption("-f|--format <FORMAT>")]
-        [Description("Output format(s): json, markdown, or all (default: all)")]
-        public string Format { get; init; } = "all";
-
-        [CommandOption("--include-mermaid")]
-        [Description("Also emit standalone .mmd state diagrams alongside the primary format(s)")]
-        public bool IncludeMermaid { get; init; }
-
-        [CommandOption("--deterministic")]
-        [Description("Emit reproducible output: omit `generatedAt` from docs.json so regeneration produces identical bytes")]
-        public bool Deterministic { get; init; }
-
-        [CommandOption("--no-verification-status")]
-        [Description("Skip verification and render AST-only docs without verification badges")]
-        public bool NoVerificationStatus { get; init; }
-
         [CommandOption("-v|--verbose")]
-        [Description("Show detailed output")]
+        [Description("Show every claim's outcome, not just the ones that need attention")]
         public bool Verbose { get; init; }
+
+        [CommandOption("--report <KIND=PATH>")]
+        [Description("Write a report: junit=<file>, trx=<file>, cobertura=<file> (.trulic line and decision coverage) or proofs=<dir> (checked Z3 proof artifacts). Repeat for several kinds")]
+        public string[] Reports { get; init; } = [];
+
+        [CommandOption("--update-baseline")]
+        [Description("Write mutation-baseline.json at the root from this build, accepting the mutation survivors it has")]
+        public bool UpdateBaseline { get; init; }
     }
 
-    protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken) =>
-        CompileDocsCommand.Run(
-            new CompileDocsCommand.Settings
+    private static readonly AsyncLocal<bool> SkipClaimsOverride = new();
+
+    /// <summary>
+    /// Test seam: builds in this call context analyze and render docs without
+    /// running a claim, so a test about the docs layout pays no Z3 cost. No
+    /// option offers this, because a build always verifies. Dispose to restore.
+    /// </summary>
+    internal static IDisposable WithoutClaims()
+    {
+        var previous = SkipClaimsOverride.Value;
+        SkipClaimsOverride.Value = true;
+        return new Restore(() => SkipClaimsOverride.Value = previous);
+    }
+
+    protected override async Task<int> ExecuteAsync(
+        CommandContext context, Settings settings, CancellationToken cancellationToken)
+    {
+        // The command line is checked before the tree is read, so a bad
+        // option reports itself and writes no report.
+        if (!ReportRequests.TryParse(settings.Reports, CommandInput.StartDirectory, out var reports, out var reportError))
+        {
+            AnsiConsole.MarkupLine($"[red]Error:[/] {Markup.Escape(reportError)}");
+            return 1;
+        }
+
+        if (CommandInput.FindSystem(out var noRoot) is not { } system)
+        {
+            ResultOutput.WriteAbortReports(reports, "no trulic.json found", CommandInput.StartDirectory, []);
+            return noRoot;
+        }
+
+        foreach (var diag in system.Diagnostics)
+            DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
+        if (system.HasErrors)
+        {
+            // A config diagnostic that reached a token carries its position;
+            // one that failed before any token carries line 0.
+            var firstError = system.Diagnostics.First(d => d.Severity == DiagnosticSeverity.Error);
+            var cause = CommandInput.ErrorCause(system);
+            ResultOutput.WriteAbortReports(
+                reports,
+                cause,
+                system.ConfigPath,
+                ResultOutput.AbortLines(system.Diagnostics.Select(d => (d, (string?)null))),
+                firstError.Location.Line,
+                firstError.Location.Column);
+            AnsiConsole.MarkupLine($"[red]Error:[/] {cause}; aborting the build.");
+            return 1;
+        }
+
+        var config = system.Config;
+        var verifies = !SkipClaimsOverride.Value;
+        var sw = Stopwatch.StartNew();
+
+        // Parse once: the run reuses these trees, and the formatting check
+        // reuses the lexing.
+        var formatting = config.Formatting ?? FormattingOptions.Default;
+        var sources = new List<ParsedSource>(system.Sources.Count);
+        var formatDiagnostics = new List<(Diagnostic Diagnostic, string? SourceFile)>();
+        foreach (var path in system.Sources)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var text = File.ReadAllText(path);
+            var (module, parseDiagnostics, lex) = TrulicParser.TryParseWithLex(text);
+            sources.Add(new ParsedSource(path, module, parseDiagnostics));
+            if (module is null)
+                continue;
+
+            var relative = Path.GetRelativePath(system.Directory, path);
+            var formatted = Formatter.FormatParsed(text, lex, module, formatting);
+            if (formatted.Output is null)
             {
-                OutputDir = settings.OutputDir,
-                Format = settings.Format,
-                IncludeMermaid = settings.IncludeMermaid,
-                Deterministic = settings.Deterministic,
-                NoVerificationStatus = settings.NoVerificationStatus,
-                Verbose = settings.Verbose,
-            },
+                // The formatter refused (TRULIC9002, a comment it would drop),
+                // so the file is not reported clean.
+                foreach (var d in formatted.Diagnostics)
+                    formatDiagnostics.Add((d, relative));
+            }
+            else if (formatted.Output != text)
+            {
+                formatDiagnostics.Add((new Diagnostic(
+                    DiagnosticCodes.FileNotFormatted,
+                    "File is not formatted. Run `trulic compile fix`.",
+                    DiagnosticSeverity.Warning,
+                    new Trulic.Compiler.Ast.SourceLocation(1, 1)), relative));
+            }
+        }
+
+        var proofQueries = reports.PathOf(k => k is ReportKind.Variants.Proofs) is null
+            ? null
+            : new List<VerifiedProofQuery>();
+        var run = VerifyRunner.RunParsed(
+            sources,
+            cacheRoot: system.Directory,
+            config,
+            system.Directory,
+            proofQueries is null ? null : proofQueries.Add,
+            cancellationToken,
+            execute: verifies);
+        sw.Stop();
+
+        var attributed = TrulicProjectConfigLoader.ApplyOverrides(run.ModuleDiagnostics, config)
+            .Select(m => (
+                m.Diagnostic,
+                SourceFile: m.ModuleName is not null && run.ModuleFiles.TryGetValue(m.ModuleName, out var f)
+                    ? Path.GetRelativePath(system.Directory, f)
+                    : null))
+            .ToList();
+        foreach (var (diag, sourceFile) in attributed)
+            DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile);
+
+        // Errors before any claim ran mean the system did not compile, and
+        // there is nothing to render.
+        if (run.Results.Count == 0 && attributed.Any(a => a.Diagnostic.Severity == DiagnosticSeverity.Error))
+        {
+            var first = attributed.First(a => a.Diagnostic.Severity == DiagnosticSeverity.Error);
+            ResultOutput.WriteAbortReports(
+                reports,
+                "compilation errors",
+                first.SourceFile ?? system.Directory,
+                ResultOutput.AbortLines(attributed),
+                first.Diagnostic.Location.Line,
+                first.Diagnostic.Location.Column);
+            AnsiConsole.MarkupLine("[red]Build aborted due to compilation errors.[/]");
+            return 1;
+        }
+
+        var errors = attributed.Count(a => a.Diagnostic.Severity == DiagnosticSeverity.Error);
+        foreach (var (diag, sourceFile) in formatDiagnostics)
+        {
+            if (!TrulicProjectConfigLoader.TryApplyOverride(diag, config, out var effective))
+                continue;
+            DiagnosticOutput.WriteDiagnosticLine(effective, sourceFile);
+            if (effective.Severity == DiagnosticSeverity.Error)
+                errors++;
+        }
+
+        foreach (var result in run.Results)
+        {
+            if (result.State == VerificationState.Verified
+                && !settings.Verbose
+                && !ResultOutput.CarriesADomainNote(result))
+            {
+                continue;
+            }
+            ResultOutput.RenderResult(result, system.Directory);
+        }
+        foreach (var claim in run.SkippedClaims)
+            ResultOutput.RenderSkipped(claim, system.Directory);
+
+        if (proofQueries is not null)
+            errors += await WriteProofArtifactsAsync(reports, proofQueries, cancellationToken).ConfigureAwait(false);
+
+        ResultOutput.WriteResultReports(reports, run.Results);
+        if (reports.PathOf(k => k is ReportKind.Variants.Cobertura) is { } coveragePath)
+        {
+            var coverage = Trulic.Verification.Coverage.TrulicCoverage.Compute(
+                run.Modules, run.ModulePaths, run.Results, run.BranchTables);
+            if (Path.GetDirectoryName(coveragePath) is { Length: > 0 } coverageDirectory)
+                Directory.CreateDirectory(coverageDirectory);
+            File.WriteAllText(
+                coveragePath,
+                Trulic.Verification.Coverage.CoberturaExporter.ToCoberturaXml(coverage, system.Directory));
+            AnsiConsole.MarkupLine($"Coverage report written to [blue]{Markup.Escape(coveragePath)}[/].");
+        }
+
+        var docs = DocsOutput.Write(system, run, verifies, settings.Verbose, cancellationToken);
+        errors += docs.Errors;
+
+        var (verified, failed, unverified, refused) = run.Counts();
+        var summary = new Table().Border(TableBorder.Rounded);
+        summary.AddColumn("State");
+        summary.AddColumn(new TableColumn("Count").RightAligned());
+        summary.AddRow("[green]Verified[/]", $"{verified}");
+        if (failed > 0) summary.AddRow("[red]Failed[/]", $"{failed}");
+        if (unverified > 0) summary.AddRow("[red]Unverified[/]", $"{unverified}");
+        if (refused > 0) summary.AddRow("[yellow]Refused[/]", $"{refused}");
+        if (run.SkippedClaims.Count > 0) summary.AddRow("[yellow]Skipped[/]", $"{run.SkippedClaims.Count}");
+        summary.AddRow("Total", $"{run.Results.Count}");
+        summary.AddRow("Time", $"{sw.ElapsedMilliseconds}ms");
+        AnsiConsole.Write(summary);
+        AnsiConsole.MarkupLine(
+            $"Docs: {docs.Artifacts} file(s) written to [blue]{Markup.Escape(docs.OutputDirectory)}[/].");
+
+        var failOnStates = config.Verify?.FailOn ?? VerifyConfig.DefaultFailOn;
+        var failOn = new HashSet<VerificationState>(failOnStates.Select(ToState));
+        var stateExit = (int)VerificationPolicyFunctions.VerifyExitCode(
+            failed, unverified, refused,
+            failOn.Contains(VerificationState.Failed),
+            failOn.Contains(VerificationState.Unverified),
+            failOn.Contains(VerificationState.Refused));
+
+        errors += MutationGate.Run(
+            system,
+            run,
+            settings.UpdateBaseline,
+            hasErrorDiagnostics: errors > 0,
+            hasFailingStates: stateExit != 0,
             cancellationToken);
+
+        // A state present but outside the failing set does not fail the
+        // build, and the verdict names it so a green line hides nothing.
+        var excluded = new List<string>();
+        if (failed > 0 && !failOn.Contains(VerificationState.Failed)) excluded.Add($"{failed} failed");
+        if (unverified > 0 && !failOn.Contains(VerificationState.Unverified)) excluded.Add($"{unverified} unverified");
+        if (refused > 0 && !failOn.Contains(VerificationState.Refused)) excluded.Add($"{refused} refused");
+
+        var clauses = new List<string>();
+        if (verifies && run.Results.Count == 0)
+            clauses.Add(VerificationRunNotes.NoRowsEvaluated);
+        if (!verifies)
+            clauses.Add("claims not run");
+        if (excluded.Count > 0)
+        {
+            clauses.Add($"{string.Join(", ", excluded)} excluded by "
+                + $"{(config.Verify?.FailOn is not null ? "verify.failOn" : "the default failing set")}"
+                + " — see the rows above");
+        }
+        var note = clauses.Count == 0 ? "" : $" [yellow]({string.Join("; ", clauses)})[/]";
+
+        if (stateExit != 0 || errors > 0)
+        {
+            AnsiConsole.MarkupLine($"[red]Build failed[/]{note}.");
+            return 1;
+        }
+
+        AnsiConsole.MarkupLine($"[green]Build passed[/]{note}.");
+        return 0;
+    }
+
+    private static VerificationState ToState(string name) => name switch
+    {
+        "failed" => VerificationState.Failed,
+        "unverified" => VerificationState.Unverified,
+        "refused" => VerificationState.Refused,
+        _ => throw new ArgumentOutOfRangeException(nameof(name), name, "the loader admits no other state"),
+    };
+
+    /// <summary>Writes the proof artifacts and returns the number of failures.</summary>
+    private static async Task<int> WriteProofArtifactsAsync(
+        ReportRequests reports, List<VerifiedProofQuery> queries, CancellationToken cancellationToken)
+    {
+        var directory = reports.PathOf(k => k is ReportKind.Variants.Proofs)!;
+        try
+        {
+            var result = await ProofArtifactWriter.WriteAsync(directory, queries, cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var failure in result.Failures)
+            {
+                AnsiConsole.MarkupLine(
+                    $"[red]Proof artifact failed:[/] {Markup.Escape(failure.Claim)} ({failure.Status}).");
+            }
+            if (result.CheckedCount > 0)
+                AnsiConsole.MarkupLine($"Checked proof artifacts written to [blue]{Markup.Escape(directory)}[/].");
+            return result.Failures.Count;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            AnsiConsole.MarkupLine($"[red]Proof artifact failed:[/] {Markup.Escape(ex.Message)}");
+            return 1;
+        }
+    }
+
+    private sealed class Restore(Action restore) : IDisposable
+    {
+        public void Dispose() => restore();
+    }
 }

@@ -145,7 +145,7 @@ public class ImportQualifierSpecificationBlockTests : IDisposable
     /// <summary>
     /// The loud shape of the same defect: the mangled path lands on an INSTANCE
     /// member, so the manifest does not build — a <c>CS0120</c>-class symptom
-    /// in a position <c>compile check</c> still passes.
+    /// in a position analysis still passes.
     /// The run must report no compilation error and discharge the claim.
     /// </summary>
     [Fact]

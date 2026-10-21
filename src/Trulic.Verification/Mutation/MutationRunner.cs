@@ -204,6 +204,11 @@ internal sealed class MutationRunner : IMutationRunner
                 {
                     continue;
                 }
+                if (options.TargetFilter?.Invoke(variants[i].TargetFqn) == false
+                    || baseline.SkippedTargets.Contains(variants[i].TargetFqn))
+                {
+                    continue;
+                }
                 all.Add((m, i, variants[i]));
             }
         }

@@ -70,7 +70,7 @@ public static class BytesMembers
         new("contains", "Boolean", 1, ".Contains({1})"),
         // The bounded truncations. Each gives a `Bytes` back, so none may take
         // the collection lowering, which materialises a `TrulicList<byte>`
-        // that no `Bytes` slot accepts (CS0029 on a program `compile check`
+        // that no `Bytes` slot accepts (CS0029 on a program analysis
         // passed).
         new("take", "Bytes", 1, ".Take({1})"),
         new("drop", "Bytes", 1, ".Drop({1})"),

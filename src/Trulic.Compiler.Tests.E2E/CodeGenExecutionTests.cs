@@ -1001,7 +1001,7 @@ public class CodeGenExecutionTests
         var modules = trulicSources.Select(TrulicParser.Parse).ToList();
 
         // The analyzer is the gate that admits cross-module trait usage;
-        // run it so the test exercises the same path `compile verify` does.
+        // run it so the test exercises the same path `trulic compile` does.
         var analysis = Analysis.SemanticAnalyzer.Analyze(modules);
         var analysisErrors = analysis.Diagnostics
             .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)

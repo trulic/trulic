@@ -12,7 +12,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// TRULIC2076 is a band-2, non-overridable error, so an over-fire on legal code
 /// cannot even be suppressed. Each silence fixture is therefore asserted twice:
-/// analysis reports no error at all, AND the module emits C# that Roslyn
+/// Analysis reports no error at all, AND the module emits C# that Roslyn
 /// compiles — the second half being what an analyzer-level assertion alone
 /// cannot see.
 /// </para>
@@ -204,7 +204,7 @@ public class ProofSurfaceNarrowingE2ETests
 
     /// <summary>
     /// The fire case through the real pipeline: the narrowing is refused at
-    /// <c>compile check</c>, so the program never reaches the encoder backstop
+    /// analysis, so the program never reaches the encoder backstop
     /// (#840) at all.
     /// </summary>
     [Fact]

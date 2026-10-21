@@ -12,7 +12,7 @@
 //
 //   CS0029  Cannot implicitly convert type 'B.Right.Status' to 'A.Left.SA'
 //
-// — an invariant violation: `compile check` passes and the emitted C# does not.
+// — an invariant violation: analysis passes and the emitted C# does not.
 //
 // Identity is `VariantDomain.SameAs` — declaring module plus name, the
 // comparison the VALUE twin (TRULIC2099) uses.

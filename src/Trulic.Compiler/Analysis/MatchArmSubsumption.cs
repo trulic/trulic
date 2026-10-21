@@ -407,7 +407,7 @@ internal static class MatchArmSubsumption
     /// too; "which variant does this arm cover" decides exhaustiveness and must
     /// not. A consumer that asks the first question for the second answer
     /// credits <c>Rect { Width: 1, Height: 1 }</c> with every <c>Rect</c>, so
-    /// <c>compile check</c> passes and the emitted <c>switch</c> throws
+    /// analysis passes and the emitted <c>switch</c> throws
     /// <c>InvalidOperationException("Non-exhaustive match")</c> on the rest of
     /// the variant.
     /// </para>

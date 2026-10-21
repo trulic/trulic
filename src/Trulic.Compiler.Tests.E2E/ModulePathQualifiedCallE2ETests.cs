@@ -12,7 +12,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// #650. A call qualified by a module's FULL dotted path
 /// (<c>Alpha.Lib.Double(n)</c>) was spliced out verbatim, naming a member of
 /// the C# namespace rather than of the generated functions class — CS0234 on a
-/// program <c>compile check</c> had passed.
+/// program analysis had passed.
 /// <para>
 /// Compiling is the weaker half of the claim. The qualifier names WHICH
 /// declaration the call means, so the pin executes and checks the value: a

@@ -15,7 +15,7 @@ namespace Trulic.SourceGenerator;
 public sealed class TrulicGenerator : IIncrementalGenerator
 {
     // Each Trulic diagnostic is reported under its own TRULICxxxx code so the
-    // generator and the `compile verify` CLI surface the *same* code, severity,
+    // generator and the `trulic compile` CLI surface the *same* code, severity,
     // and source position for a given input (#234). Descriptors are cached by
     // (code, severity); the id is the real Trulic code rather than a fixed
     // catch-all, so consumers can target a specific diagnostic in editorconfig.
@@ -83,13 +83,9 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             lineSpan: new Microsoft.CodeAnalysis.Text.LinePositionSpan(pos, pos));
     }
 
-    private static readonly DiagnosticDescriptor NoProjectConfig = new(
-        id: Trulic.Compiler.Diagnostics.DiagnosticCodes.GeneratorNoProjectConfig,
-        title: "No trulic.json",
-        messageFormat: "No trulic.json was found above this project, up to the folder that holds .git, so the Trulic sources build with the default settings. Run 'trulic init' to create one, or add TRULIC4011 to NoWarn.",
-        category: "Trulic",
-        defaultSeverity: Microsoft.CodeAnalysis.DiagnosticSeverity.Warning,
-        isEnabledByDefault: true);
+    // Raised through DescriptorFor like every other Trulic diagnostic.
+    private static readonly CompilerDiagnostic NoProjectConfig =
+        Trulic.Compiler.Config.TrulicProjectConfigLoader.NoProjectConfigForGenerator();
 
     private static bool IsDefaultItem(Microsoft.CodeAnalysis.Diagnostics.AnalyzerConfigOptions options) =>
         options.TryGetValue("build_metadata.AdditionalFiles.TrulicDefaultItem", out var value)
@@ -182,7 +178,7 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             if (configEntries.IsEmpty && !modules.IsEmpty)
             {
                 spc.ReportDiagnostic(Microsoft.CodeAnalysis.Diagnostic.Create(
-                    NoProjectConfig, Location.None));
+                    DescriptorFor(NoProjectConfig), Location.None, NoProjectConfig.Message));
             }
 
             foreach (var entry in modules)
@@ -244,7 +240,7 @@ public sealed class TrulicGenerator : IIncrementalGenerator
                 return;
 
             // Emit domain C# + verification manifests through the shared
-            // orchestration (#234) so this generator and the `compile verify`
+            // orchestration (#234) so this generator and the `trulic compile`
             // CLI path produce byte-identical output for the same input. The
             // originating .trulic paths (for #344/#345 source mapping) flow in
             // via modulePaths.

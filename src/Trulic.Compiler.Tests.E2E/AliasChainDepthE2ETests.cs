@@ -11,7 +11,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>
 /// Alias unwrapping has no hop cap. An ACYCLIC chain of any length resolves its
 /// union, emits its arms qualified, and unwraps its subject; a chain that
-/// truncated silently past a cap would pass <c>compile check</c> and emit C#
+/// truncated silently past a cap would pass analysis and emit C#
 /// that does not compile, which is the exact invariant this suite exists to
 /// protect.
 /// <para>

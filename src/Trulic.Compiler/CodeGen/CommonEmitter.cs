@@ -72,7 +72,7 @@ public static class CommonEmitter
     /// Attribute stamped on every emitted type so IL-level coverage tools
     /// (dotnet-coverage, coverlet, VS) leave generated code out of an
     /// adopter's line/branch denominators. Coverage of the *logic* is
-    /// measured at the Trulic source level by <c>compile verify --coverage</c>
+    /// measured at the Trulic source level by <c>trulic compile --report cobertura=…</c>
     /// (verification obligations + the Cobertura report), not by counting
     /// generated C# lines the host never calls (boundary parsers, manifests).
     /// </summary>

@@ -307,7 +307,7 @@ public class BindingWalkConvergenceTests
             + $"renamed to `{read}`, but the pattern still binds [{string.Join(", ", binders)}]. "
             + "The renamer decides the rename from `ArmBoundNames` and rewrites the pattern "
             + "from its own switch; a spelling missing from the second declares one name and "
-            + "reads another, which is a C# compile error on a program `compile check` passed.");
+            + "reads another, which is a C# compile error on a program analysis passed.");
     }
 
     private static MatchArm FirstArm(AstNode node)

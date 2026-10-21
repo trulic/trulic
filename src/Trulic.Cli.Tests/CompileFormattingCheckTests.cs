@@ -1,21 +1,22 @@
 using System;
 using System.IO;
+using System.Linq;
 using Trulic.Cli.Commands;
 using Xunit;
 
 namespace Trulic.Cli.Tests;
 
 /// <summary>
-/// <c>compile check</c> emits exactly one <c>TRULIC9001</c> per unformatted
+/// <c>trulic compile</c> emits exactly one <c>TRULIC9001</c> per unformatted
 /// file (#217), at Warning by default and Error when <c>trulic.json</c>
 /// overrides it.
 /// </summary>
 [Collection("CliConsole")]
-public sealed class CompileCheckFormattingTests : IDisposable
+public sealed class CompileFormattingCheckTests : IDisposable
 {
     private readonly string _dir;
 
-    public CompileCheckFormattingTests()
+    public CompileFormattingCheckTests()
     {
         _dir = Path.Combine(Path.GetTempPath(), "trulic-chk-" + Guid.NewGuid().ToString("N"));
         CliCommandHarness.MakeRoot(_dir);
@@ -38,7 +39,7 @@ public sealed class CompileCheckFormattingTests : IDisposable
         File.WriteAllText(Path.Combine(_dir, name), content);
 
     private (int ExitCode, string Output) RunCheck(params string[] args) =>
-        CliCommandHarness.RunIn<CompileCheckCommand>(_dir, "check", args);
+        CliCommandHarness.RunIn<CompileCommand>(_dir, "compile", args);
 
     private const string Unformatted = "module M\n\n\n\ntrait A { X: Integer }\n";
     private const string Formatted = "module M\n\ntrait A {\n    X: Integer\n}\n";
@@ -49,8 +50,14 @@ public sealed class CompileCheckFormattingTests : IDisposable
         Write("a.trulic", Unformatted);
         var (exit, output) = RunCheck();
 
-        Assert.Contains("TRULIC9001", output);
-        Assert.Equal(0, exit); // warning does not fail the check
+        Assert.Equal(
+            1,
+            output.Split('\n').Count(l => l.Contains("TRULIC9001", StringComparison.Ordinal)));
+        Assert.Contains(
+            "  WRN TRULIC9001 a.trulic(1,1): File is not formatted. Run `trulic compile fix`.\n",
+            output,
+            StringComparison.Ordinal);
+        Assert.Equal(0, exit); // warning does not fail the build
     }
 
     [Fact]

@@ -7,7 +7,7 @@ module Probe
 // The reader on the rewrite walk bound a sentinel for every nested position,
 // so `x` went untyped, `match x` declined its join, and the emitted `switch`
 // carried a fallback arm for a case a `Boolean` cannot reach — "The pattern is
-// unreachable" (CS8510) on a module `compile check` accepts. On `main` the
+// unreachable" (CS8510) on a module analysis accepts. On `main` the
 // same module is refused for a different reason (CS0136, the shadow the
 // renamer exists to prevent), so both spellings of the defect are closed here.
 //

@@ -243,7 +243,7 @@ public class HostInstantConversionSilenceTests
     /// reference, the receiving parameter carries no declaration, so nothing in
     /// the compilation says the site is generated. The rule declines and says
     /// nothing — the same shape as a host consuming checked-in
-    /// <c>compile emit</c> output.
+    /// generated C#.
     /// </summary>
     [Fact]
     public void GeneratedDomainInAReferencedAssembly_IsSilent()

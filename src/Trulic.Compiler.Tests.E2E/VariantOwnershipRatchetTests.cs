@@ -68,10 +68,6 @@ public class VariantOwnershipRatchetTests
                 (2, "raw is right: renders what the author wrote (uses the effective helper where faults matter)"),
             ["src/Trulic.Compiler/CodeGen/GovernanceViews.cs"] =
                 (2, "raw is right: tag applications attach to declared variants"),
-            ["src/Trulic.Cli/Commands/CompileDocsCommand.cs"] =
-                (1, "raw is right: a transitions target must be a plain union declared in the module "
-                    + "(TransitionAnalyzer refuses error/alias targets), and the Mermaid diagram renders its "
-                    + "declared states — injected variants are never states"),
         };
 
     /// <summary>

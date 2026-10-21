@@ -245,15 +245,17 @@ public static class DiagnosticCodes
     public const string ProofRefusedDefectReachable = "TRULIC3016";
 
     /// <summary>
-    /// Mutation analysis (`compile mutate`, ADR-0019) derived a variant of a
-    /// public declaration's logic that no valid oracle row separated from the
-    /// original — an <em>indistinguishable variant</em>, concrete evidence
-    /// that the declaration's verification surface under-constrains its
-    /// logic. The message renders the edit as a source-level diff (before →
-    /// after, with its span) plus the oracle rows that ran and passed.
-    /// Default severity <c>warning</c>; overridable per the band-3 rules in
-    /// <c>ConfigSeverityPolicy.trulic</c> — an under-constraint finding is an
-    /// obligation signal, not a soundness floor.
+    /// The mutation step of <c>trulic compile</c> (ADR-0019) derived a
+    /// variant of a public declaration's logic that no valid oracle row
+    /// separated from the original — an <em>indistinguishable variant</em>,
+    /// concrete evidence that the declaration's verification surface
+    /// under-constrains its logic. The message renders the edit as a
+    /// source-level diff (before → after, with its span) plus the oracle rows
+    /// that ran and passed. Raised as an error, so a new survivor fails the
+    /// build (#922); overridable per the band-3 rules in
+    /// <c>ConfigSeverityPolicy.trulic</c> as the project's escape hatch — an
+    /// under-constraint finding is an obligation signal, not a soundness
+    /// floor.
     /// </summary>
     public const string IndistinguishableMutationVariant = "TRULIC3017";
 
@@ -1428,7 +1430,7 @@ public static class DiagnosticCodes
     /// <para>
     /// The row's C# names a host member of the argument. <c>at.in(5)</c> would
     /// lower to a projection off a number, which is a program that passes
-    /// `compile check` and fails at Roslyn.
+    /// analysis and fails at Roslyn.
     /// </para>
     /// <para>
     /// Reported only where the argument's type RESOLVES, for the reason
@@ -1445,7 +1447,7 @@ public static class DiagnosticCodes
     /// <c>new Guid(…)</c>, none of which returns a wrong value — each THROWS.
     /// So the fault is not a value nobody wrote, as it is for TRULIC2105,
     /// TRULIC2108 and TRULIC2109; it is an unconditional throw out of a
-    /// function that declares no rejection, from a program <c>compile check</c>
+    /// function that declares no rejection, from a program analysis
     /// passed. One code for the three, because the failure is the same at each:
     /// the text denotes nothing.
     /// </para>
@@ -1998,6 +2000,13 @@ public static class DiagnosticCodes
     /// </summary>
     public const string ConfigNestedRoot = "TRULIC4013";
 
+    /// <summary>
+    /// The root holds no <c>.trulic</c> file (#922): the scan found none, or
+    /// the <c>exclude</c> globs dropped every one. A build over an empty
+    /// system would pass without measuring anything.
+    /// </summary>
+    public const string ConfigNoSources = "TRULIC4014";
+
     // LSP refactoring refusals (TRULIC5xxx) — emitted by the rename / move /
     // extract engines when an edit cannot be applied safely. A refusal never
     // partial-applies: the workspace edit is withheld entirely and the
@@ -2110,8 +2119,8 @@ public static class DiagnosticCodes
 
     /// <summary>
     /// A source file is not in canonical format: its content differs from what
-    /// <c>compile format</c> would produce (#217). Emitted once per file (not
-    /// per divergence) by <c>compile check</c> and any pipeline that runs
+    /// <c>trulic compile fix</c> would produce (#217). Emitted once per file (not
+    /// per divergence) by analysis and any pipeline that runs
     /// analysis. Default severity <c>warning</c>; overridable via
     /// <c>trulic.json</c> (the Trulic repo itself escalates it to <c>error</c>
     /// so its tree stays canonically formatted).
@@ -2124,7 +2133,7 @@ public static class DiagnosticCodes
     /// lossy output (#216 — a formatter must never silently drop a comment).
     /// This is the loud backstop for a comment in a position the trivia
     /// re-attachment cannot place; the file is left untouched. Emitted by
-    /// <c>compile format</c>, not by analysis, so it sits in the formatter/tooling
+    /// <c>trulic compile fix</c>, not by analysis, so it sits in the formatter/tooling
     /// <c>9xxx</c> range rather than reusing a parser syntax code.
     /// </summary>
     public const string FormatterWouldDropComment = "TRULIC9002";

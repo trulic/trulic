@@ -7,7 +7,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// <summary>
 /// Tests for <see cref="IntrinsicReceiverAnalyzer"/> (#810, #979): an intrinsic
 /// member written on a receiver whose type does not carry it is
-/// <c>TRULIC2122</c>, not a C# error on a program <c>compile check</c>
+/// <c>TRULIC2122</c>, not a C# error on a program analysis
 /// accepted.
 /// <para>
 /// The fire cases pin the code, the message, the location and the COUNT — one

@@ -1,13 +1,13 @@
 name: Docs Drift Check
 
-# Regenerates living documentation into a scratch directory and fails the
-# job if the output differs from what's committed in docs/generated/. Keeps
+# Regenerates living documentation into docs/generated/ and fails the job if
+# the output differs from what's committed there. Keeps
 # docs/generated/ honest without auto-committing — contributors regenerate
 # locally and commit the diff themselves.
 #
-# docs/generated/ carry per-claim verification status (#407): `compile docs`
-# runs verification and annotates each claim by default, so the regenerated docs
-# reflect real outcomes. The example/stdlib corpus discharges deterministically,
+# docs/generated/ carry per-claim verification status (#407): `trulic compile`
+# runs every claim and annotates each one, so the regenerated docs reflect real
+# outcomes. The example/stdlib corpus discharges deterministically,
 # so the committed artifacts are stable.
 #
 # The system is every .trulic source the root trulic.json holds (#922): the
@@ -18,7 +18,7 @@ name: Docs Drift Check
 # and that folder cannot drift from each other.
 #
 # To resolve a failure locally:
-#   dotnet run --project src/Trulic.Cli -c Release -- compile --deterministic --include-mermaid
+#   dotnet run --project src/Trulic.Cli -c Release -- compile
 # then commit the result.
 
 on:
@@ -68,16 +68,20 @@ jobs:
       - name: Build CLI
         run: dotnet build src/Trulic.Cli/Trulic.Cli.csproj --no-restore -c Release
 
-      - name: Regenerate docs into scratch directory
+      - name: Regenerate docs
+        # The build exits 1 on a failed claim after rendering it (#939); the
+        # drift check below still runs, and the dotnet-tests workflow owns the
+        # verdict.
         run: |
-          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- \
-            compile --output /tmp/docs-check --deterministic --include-mermaid
+          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile || true
 
       - name: Verify docs/generated matches source
         run: |
-          if ! diff -ruN docs/generated /tmp/docs-check; then
+          if [ -n "$(git status --porcelain -- docs/generated)" ]; then
+            git status --porcelain -- docs/generated
+            git diff -- docs/generated
             echo "::error::docs/generated is out of sync with the sources the root trulic.json holds."
-            echo "::error::Run: trulic compile --deterministic --include-mermaid"
+            echo "::error::Run: trulic compile"
             echo "::error::Then commit the result."
             exit 1
           fi

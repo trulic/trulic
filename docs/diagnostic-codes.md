@@ -219,6 +219,7 @@
 | TRULIC4010 | ConfigInvalidExclude |
 | TRULIC4011 | GeneratorNoProjectConfig |
 | TRULIC4013 | ConfigNestedRoot |
+| TRULIC4014 | ConfigNoSources |
 
 ## 5xxx — Refactoring refusals (rename / move / extract)
 

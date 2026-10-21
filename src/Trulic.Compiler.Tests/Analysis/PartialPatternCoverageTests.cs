@@ -558,7 +558,7 @@ public class PartialPatternCoverageTests
     /// TWO visible unions are supersets of the arm names, so the arm-name
     /// resolver declines and the variant loop was skipped whole — this PR's own
     /// defect class one indirection away, since the partial arm passed
-    /// <c>compile check</c> and <c>V(2)</c> reached the synthesised throw. The
+    /// analysis and <c>V(2)</c> reached the synthesised throw. The
     /// binder names the union, so the loop runs.
     /// </summary>
     [Fact]
@@ -871,7 +871,7 @@ public class PartialPatternCoverageTests
     /// <summary>
     /// The subject's union was dropped whole when an alias renamed it, so the
     /// variant loop never ran and the fixed defect stayed live one indirection
-    /// away: this module passed <c>compile check</c> and threw at run time.
+    /// away: this module passed analysis and threw at run time.
     /// </summary>
     [Fact]
     public void AnAliasedSubject_ReportsAnUncoveredVariant()

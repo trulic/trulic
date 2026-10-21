@@ -111,7 +111,7 @@ public static class ManifestEmitter
         // index) and variant pattern qualification (through `_unionVariants`).
         // Starved of the closure, a row matching an imported Boolean alias
         // reaches CS9135/CS8510 and a row matching an imported union emits
-        // bare patterns (CS0103) — both on programs `compile check` accepts.
+        // bare patterns (CS0103) — both on programs analysis accepts.
         //
         // `module` is prepended when absent so the scope always contains the
         // module being rewritten: `BuildCalleeEmits` keys by declaring module,
@@ -669,7 +669,7 @@ public static class ManifestEmitter
     /// One descriptor row. It carries no <c>Run</c> delegate — that absence is
     /// the point: the descriptor states a claim the manifest cannot discharge,
     /// which a consumer reports as an explicit skipped row naming
-    /// <c>trulic compile verify</c> (ADR-0024).
+    /// <c>trulic compile</c> (ADR-0024).
     /// </summary>
     private static void EmitClaimDescriptor(
         StringBuilder sb,

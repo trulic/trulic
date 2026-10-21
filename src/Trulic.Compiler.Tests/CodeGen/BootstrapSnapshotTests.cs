@@ -15,7 +15,7 @@ namespace Trulic.Compiler.Tests.CodeGen;
 /// the source generator uses and fails on any drift between the .trulic
 /// source and the committed snapshot — so the snapshot can never silently
 /// lag the source it was generated from. Regenerate with
-/// <c>UPDATE_GOLDENS=1</c> (or <c>trulic compile emit</c>).
+/// <c>UPDATE_GOLDENS=1</c>, the one regeneration path.
 /// </summary>
 public class BootstrapSnapshotTests
 {
@@ -50,10 +50,9 @@ public class BootstrapSnapshotTests
             "Compiler-internal .trulic modules failed analysis:\n" +
             string.Join("\n", errors.Select(d => $"  {d.Code}: {d.Message}")));
 
-        // Discover the same project config `trulic compile emit` discovers
-        // (the repo-root trulic.json), so the two advertised regeneration
-        // paths can never diverge when the config gains emission-affecting
-        // settings (e.g. namespace_prefix).
+        // Discover the config the source generator discovers (the repo-root
+        // trulic.json), so emission-affecting settings such as the namespace
+        // prefix reach the snapshot.
         var (config, configDiagnostics) = Compiler.Config.TrulicProjectConfigLoader.Discover(CompilerRoot);
         Assert.DoesNotContain(configDiagnostics, d => d.Severity == DiagnosticSeverity.Error);
 

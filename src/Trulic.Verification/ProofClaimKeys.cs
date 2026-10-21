@@ -11,9 +11,6 @@ namespace Trulic.Verification;
 /// claim from the target function's transitive Logic Hash, the transitive
 /// hashes of declarations referenced by the claim itself, and the block
 /// content hash.
-/// Shared by the discharge dispatcher (which keys cache reads/writes) and
-/// <c>compile proof status</c> (which re-derives the current keys from source
-/// to detect drift) so the two can never compute keys differently.
 /// </summary>
 public static class ProofClaimKeys
 {
@@ -42,67 +39,12 @@ public static class ProofClaimKeys
         return LogicHasher.Combine(contextHash, LogicHasher.NodeHash(block));
     }
 
-    /// <summary>Identity of a claim as it appears in the cache / status table.</summary>
-    public sealed record ClaimIdentity(string EntryName, string TargetFunction, string SourceFile, int Line);
-
-    /// <summary>
-    /// The current claim keys for every <c>proof</c> / <c>conjecture</c> in
-    /// the module set, mapped to their identity. UFCS is lowered and target
-    /// hashes are computed the same way the dispatcher does, so the keys match
-    /// the cache's keys exactly.
-    /// </summary>
-    public static IReadOnlyDictionary<ulong, ClaimIdentity> ForSource(
-        IReadOnlyList<ModuleDecl> modules,
-        IReadOnlyList<string> modulePaths)
-    {
-        ArgumentNullException.ThrowIfNull(modules);
-        ArgumentNullException.ThrowIfNull(modulePaths);
-
-        var targetHashes = LogicHasher.ComputeTargetHashes(modules);
-        // Once per project, not once per module (ProjectWideWorkPlacementTests).
-        var calleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
-        var result = new Dictionary<ulong, ClaimIdentity>();
-
-        for (int i = 0; i < modules.Count; i++)
-        {
-            // Normalize identically to the discharge dispatcher — lower the
-            // subject keyword `it` (ADR-0012) before UFCS — so the claim key a
-            // non-leading `it(...)` row is stored under during verify matches the
-            // one `proof status` reconciles against (else a fresh claim reads as
-            // stale/uncached).
-            var module = Normalize(modules, i, calleeEmits);
-            var sourceFile = i < modulePaths.Count ? modulePaths[i] : "";
-
-            foreach (var fn in module.Declarations.OfType<FunctionDecl>())
-            {
-                foreach (var proof in fn.ProofBlocks)
-                {
-                    var key = For(module.Name, fn.Name, proof, targetHashes);
-                    result[key] = new ClaimIdentity(
-                        $"proof_{fn.Name}_{Sanitize(proof.Name)}",
-                        $"{module.Name}.{fn.Name}", sourceFile, proof.Location.Line);
-                }
-                foreach (var conjecture in fn.ConjectureBlocks)
-                {
-                    var key = For(module.Name, fn.Name, conjecture, targetHashes);
-                    result[key] = new ClaimIdentity(
-                        $"conjecture_{fn.Name}_{Sanitize(conjecture.Name)}",
-                        $"{module.Name}.{fn.Name}", sourceFile, conjecture.Location.Line);
-                }
-            }
-        }
-
-        return result;
-    }
-
     /// <summary>
     /// The ONE normalization a proof/conjecture claim is keyed on: lower the
     /// subject keyword <c>it</c> (ADR-0012), then lower UFCS against the
-    /// module's import CLOSURE. Both the key builder above and
-    /// <c>ProofConjectureDispatcher</c> call this rather than each spelling it,
-    /// because a claim key computed from a differently-lowered tree reads as
-    /// stale on every run — "must match" enforced by construction instead of by
-    /// comment.
+    /// module's import CLOSURE. <c>ProofConjectureDispatcher</c> calls this
+    /// rather than spelling it, because a claim key computed from a
+    /// differently-lowered tree reads as stale on every run.
     /// <para>
     /// The closure is not optional. A module-local rewrite starves the alias
     /// index and the variant domains, so a proof row over an imported alias or
@@ -135,15 +77,5 @@ public static class ProofClaimKeys
             allModules: scope,
             moduleLookup: lookup,
             calleeEmits: calleeEmits);
-    }
-
-    // Mirror ProofConjectureDispatcher.Sanitize so reconstructed entry names
-    // match the dispatcher's exactly.
-    internal static string Sanitize(string name)
-    {
-        var sb = new System.Text.StringBuilder(name.Length);
-        foreach (var c in name)
-            sb.Append(char.IsLetterOrDigit(c) ? c : '_');
-        return sb.ToString();
     }
 }

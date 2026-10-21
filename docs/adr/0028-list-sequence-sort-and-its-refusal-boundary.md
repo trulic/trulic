@@ -35,7 +35,7 @@ correct in form and worthless in substance.
 ## Why refusing beats encoding badly
 
 `SolverUnknown.Classify` maps Z3's `unknown` onto **unverified**, and
-`compile verify` exits non-zero on unverified. A refusal is warning-level.
+`trulic compile` exits non-zero on unverified. A refusal is warning-level.
 
 So an encoding the solver cannot decide turns a yellow signal into a red build,
 on a correct program. A stated decline is the safer of the two, and it is the

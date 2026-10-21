@@ -1892,7 +1892,7 @@ public static class TransitionAnalyzer
     /// sub-pattern does not (probes/679-alias-typed-subpattern), so
     /// <c>type Yes: Boolean</c> lowers to a wrapper record struct and
     /// <c>{ V: true }</c> reaches Roslyn as CS9135. Crediting a closure the
-    /// host cannot express would make <c>compile check</c> silent over a
+    /// host cannot express would make analysis silent over a
     /// program that does not build — the same reason
     /// <see cref="MatchArmSubsumption.CoveredVariants"/> declines a nested
     /// union's variant set.
@@ -2020,7 +2020,7 @@ public static class TransitionAnalyzer
     /// <para>
     /// Reaches every position <see cref="Binding.CodeRootEnumerator"/> enumerates.
     /// <c>verify</c> block bodies are NOT among them, so a guarded closing arm
-    /// inside a verify row still passes <c>compile check</c> and surfaces only as
+    /// inside a verify row still passes analysis and surfaces only as
     /// an <c>Unverified</c> row at run time — tracked
     /// separately as #600 because adding that root moves VC enumeration for every
     /// consumer of the enumerator, not just this check.

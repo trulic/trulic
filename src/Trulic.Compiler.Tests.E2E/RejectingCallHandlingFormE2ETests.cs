@@ -308,7 +308,7 @@ public class RejectingCallHandlingFormE2ETests
 
     /// <summary>
     /// What each input answers under a shape of the clean grid, one
-    /// <c>input|answer</c> line per input, so <c>compile verify</c> re-takes
+    /// <c>input|answer</c> line per input, so <c>trulic compile</c> re-takes
     /// the cell. An input is the subject's first argument.
     /// </summary>
     private static string RowsFor(Subject subject, Shape shape)

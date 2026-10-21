@@ -2,7 +2,7 @@ module Probe.DecimalLiteralOutOfRange
 
 // #642. Fractional-over-Fractional is unconditionally Compatible — the classes
 // agree — but `decimal` has a bound and a literal can exceed it. The emitted
-// `m`-suffixed constant is CS0594 on a program `compile check` accepted.
+// `m`-suffixed constant is CS0594 on a program analysis accepted.
 //
 // The literal is decimal.MaxValue with a trailing 9: three digits inside the
 // boundary's leading digits and still unrepresentable, so a check comparing

@@ -37,7 +37,7 @@ public class BytesConstructorAnalyzerTests
     /// <summary>
     /// The argument is a literal, so the encoder's answer is known at analysis.
     /// A lone surrogate has no UTF-8 form; without this arm the program passes
-    /// `compile check` and its verify row reports Unverified, where the twin
+    /// analysis and its verify row reports Unverified, where the twin
     /// `Bytes.FromHex("zz")` is refused at the same position.
     /// </summary>
     [Fact]

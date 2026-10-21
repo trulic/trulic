@@ -3,7 +3,7 @@ module Probe
 // TRULIC3001 obliges a transition that carries "guard or with-update logic" to
 // hold a happy-path row. An arrow whose only logic is its TARGET PAYLOAD carries
 // neither, so the obligation never fires and the expression below ships with no
-// verify row at all — `compile check` passes.
+// verify row at all — analysis passes.
 //
 // The payload is executable code the emitter lowers, and #979 makes it a checked
 // and rewritten position. Whether the coverage rule should reach it is the

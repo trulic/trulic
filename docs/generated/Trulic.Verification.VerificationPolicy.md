@@ -335,7 +335,7 @@ The four-state verification outcome for a rejection discharge form.
 
 ### `pure FailingCount(failed: Integer, unverified: Integer, refused: Integer, failOnFailed: Boolean, failOnUnverified: Boolean, failOnRefused: Boolean): Integer`
 
-How many result rows flip the build, given the states `--fail-on`
+How many result rows flip the build, given the states `verify.failOn`
 treats as failing. Refused defaults to warning-level and only counts
 when explicitly opted in.
 
@@ -349,8 +349,8 @@ when explicitly opted in.
 
 ### `pure VerifyExitCode(failed: Integer, unverified: Integer, refused: Integer, failOnFailed: Boolean, failOnUnverified: Boolean, failOnRefused: Boolean): Integer`
 
-The `compile verify` process exit code: non-zero iff any state counted
-by the `--fail-on` policy occurred.
+The `trulic compile` process exit code: non-zero iff any state counted
+by the `verify.failOn` policy occurred.
 
 **Verified behaviors:**
 

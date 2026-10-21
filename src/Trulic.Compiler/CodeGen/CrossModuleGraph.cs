@@ -27,7 +27,7 @@ internal static class CrossModuleGraph
     /// a cross-module type reference: the symbol's defining module and
     /// name, plus the modules that reference it. Edges are sorted by
     /// <c>(module, name)</c> so the emitted JSON is byte-stable between
-    /// runs, which matters for the <c>--deterministic</c> CLI path and the
+    /// runs, which matters for the committed <c>docs/generated</c> and the
     /// committed goldens.
     /// </summary>
     /// <remarks>

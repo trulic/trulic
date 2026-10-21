@@ -2,7 +2,7 @@ module Probe
 
 // A `with` update names a FIELD, and the analyzer reads only the value beside
 // the name: `FieldAssignment.Path` is a list of strings that no walk validates.
-// A path written off the receiver therefore passes `compile check`, and
+// A path written off the receiver therefore passes analysis, and
 // `TransitionEmitter` builds the update from the path verbatim — `self = self.self
 // with { … }` — which the host compiler refuses.
 //

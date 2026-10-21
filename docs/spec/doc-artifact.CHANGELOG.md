@@ -1,6 +1,6 @@
 # Doc-Artifact Schema Changelog
 
-Changes to the JSON artifact shape emitted by `trulic compile docs`. The
+Changes to the JSON artifact shape emitted by `trulic compile`. The
 shape is locked to `docs/spec/doc-artifact.schema.json` for each version.
 Downstream tooling can rely on the schema for a given version; anything
 not listed in the schema is not part of the stable contract.
@@ -14,7 +14,16 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.20 — 2026-10 (current)
+## 0.21 — 2026-10 (current)
+
+`verificationStatus` gains `skipped`: a `proof` or `conjecture` that the run
+did not discharge, because a verify row of the same function failed or did
+not run. The row failure already fails the build, and the universal claims of
+logic known to be wrong would spend solver time for no verdict (#922).
+`trulic compile` always omits `generatedAt`; the `--deterministic` flag that
+omitted it is removed.
+
+## 0.20 — 2026-10
 
 An `example` object gains an optional `type` string: the type written after
 the example's name, such as `Box<Integer>`. A generic shape's or entity's

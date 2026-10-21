@@ -270,7 +270,7 @@ public class DocumentationJsonEmitterTests
     {
         var json = EmitJson("module Test.Empty");
         var doc = ParseJson(json);
-        Assert.Equal("0.20", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.21", doc.RootElement.GetProperty("version").GetString());
         Assert.True(doc.RootElement.TryGetProperty("modules", out var modules));
         Assert.Equal(1, modules.GetArrayLength());
         Assert.Equal("Test.Empty", modules[0].GetProperty("name").GetString());
@@ -796,7 +796,7 @@ public class DocumentationJsonEmitterTests
 
         var doc = ParseJson(json);
         Assert.False(doc.RootElement.TryGetProperty("generatedAt", out _));
-        Assert.Equal("0.20", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.21", doc.RootElement.GetProperty("version").GetString());
     }
 
     [Fact]
@@ -2185,7 +2185,7 @@ public class DocumentationJsonEmitterTests
         // If one module refers to the same imported type from multiple
         // declarations, it should appear in `referencedBy` only once.
         // Across modules, the referrer list must be sorted so the
-        // artifact is byte-stable for `--deterministic` runs.
+        // artifact is byte-stable for the committed docs.
         var json = EmitJson(
             """
             module Demo.Shared

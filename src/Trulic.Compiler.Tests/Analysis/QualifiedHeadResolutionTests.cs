@@ -10,7 +10,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// #636 — the HEAD of a dotted name is resolved, and TRULIC2002 fires when it
 /// matches nothing at all. Before this, <c>UndefinedReferenceAnalyzer</c>
 /// skipped every <c>QualifiedIdentifierExpr</c> outright, so
-/// <c>Nonsense.Marker.Level</c> passed <c>compile check</c> and was emitted
+/// <c>Nonsense.Marker.Level</c> passed analysis and was emitted
 /// verbatim into a raw CS0103.
 /// <para>
 /// The rule fires on <b>every dotted expression in every program</b>, so the

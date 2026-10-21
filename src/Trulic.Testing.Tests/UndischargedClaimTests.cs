@@ -28,7 +28,7 @@ public class UndischargedClaimTests
         var node = VerificationNodes.Undischarged(descriptor, AppContext.BaseDirectory);
 
         var skipped = node.Properties.Single<SkippedTestNodeStateProperty>();
-        Assert.Contains("compile verify", skipped.Explanation, StringComparison.Ordinal);
+        Assert.Contains("`trulic compile`", skipped.Explanation, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -69,7 +69,7 @@ public class UndischargedClaimTests
             var node = Assert.Single(
                 nodes, n => n.Uid.Value == $"{ManifestFixture.Alpha}:{name}");
             Assert.Contains(
-                "compile verify",
+                "`trulic compile`",
                 node.Properties.Single<SkippedTestNodeStateProperty>().Explanation,
                 StringComparison.Ordinal);
         }

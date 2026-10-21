@@ -10,7 +10,7 @@ namespace Trulic.Verification.Tests;
 
 /// <summary>
 /// The shipped <c>examples/</c> corpus must verify cleanly through the
-/// in-process runtime — <c>compile verify</c> is the canonical adopter
+/// in-process runtime — <c>trulic compile</c> is the canonical adopter
 /// command (ADR-0002), and the repository's own examples are part of the
 /// system it verifies. Catches cross-module emission regressions that
 /// per-pair compilation tests miss.

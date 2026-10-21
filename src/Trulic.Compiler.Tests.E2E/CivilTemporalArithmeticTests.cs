@@ -355,7 +355,7 @@ public class CivilTemporalArithmeticTests
     /// <c>ProofRowTypeTests</c> fixtures reached the SMT encoder's ordering and
     /// division guards by pairing a civil name with a number, and each relied on
     /// the analyzer declining every civil pair. TRULIC2107 now answers first, so
-    /// those programs stop at <c>compile check</c> and never reach the proof
+    /// those programs stop at analysis and never reach the proof
     /// tier at all.
     /// <para>
     /// Stated as an ANALYSIS refusal rather than as a verification outcome,

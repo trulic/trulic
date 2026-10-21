@@ -12,14 +12,13 @@ namespace Trulic.Cli.Tests;
 
 /// <summary>
 /// End-to-end coverage for the generated index page (#787) — the half of the
-/// contract that only exists in <see cref="CompileDocsCommand"/> and cannot
-/// go red from the emitter's side: which file the run writes, whether the
-/// manifest owns it, and whether the links it renders point at files that
-/// same run produced. <c>CompileDocsCommand</c> Phase 4 states why the page
-/// is <c>README.md</c>.
+/// contract that only exists in the build (<see cref="CompileCommand"/>) and
+/// cannot go red from the emitter's side: which file the build writes,
+/// whether the manifest owns it, and whether the links it renders point at
+/// files that same build produced.
 /// </summary>
 [Collection("CliConsole")]
-public sealed class CompileDocsIndexTests : IDisposable
+public sealed class DocsIndexTests : IDisposable
 {
     private readonly List<string> _roots = [];
 
@@ -154,20 +153,17 @@ public sealed class CompileDocsIndexTests : IDisposable
     {
         var root = Path.Combine(Path.GetTempPath(), "trulic-index-" + Guid.NewGuid().ToString("N"));
         _roots.Add(root);
-        var input = Path.Combine(root, "src");
-        var output = Path.Combine(root, "out");
-        Directory.CreateDirectory(input);
+        var input = root;
+        var output = Path.Combine(root, "docs", "generated");
         CliCommandHarness.MakeRoot(input);
         for (var i = 0; i < modules.Length; i++)
             File.WriteAllText(Path.Combine(input, $"M{i}.trulic"), modules[i]);
         return (input, output);
     }
 
-    private static int RunDocs(string input, string output, params string[] extra)
+    private static int Build(string input)
     {
-        var args = new[] { "--output", output, "--deterministic" }
-            .Concat(extra).ToArray();
-        var (exit, _) = CliCommandHarness.RunIn<CompileDocsCommand>(input, "docs", args);
+        var (exit, _) = CliCommandHarness.RunIn<CompileCommand>(input, "compile");
         return exit;
     }
 
@@ -175,7 +171,7 @@ public sealed class CompileDocsIndexTests : IDisposable
     public void MarkdownRun_WritesReadmeAndRecordsItInTheManifest()
     {
         var (input, output) = Workspace(AlphaModule, BetaModule);
-        Assert.Equal(0, RunDocs(input, output, "--format", "markdown"));
+        Assert.Equal(0, Build(input));
 
         Assert.True(File.Exists(Path.Combine(output, "README.md")));
 
@@ -186,27 +182,13 @@ public sealed class CompileDocsIndexTests : IDisposable
     }
 
     [Fact]
-    public void JsonOnlyRun_WritesNoReadme_AndDeletesOneAPriorRunLeft()
-    {
-        var (input, output) = Workspace(AlphaModule);
-        Assert.Equal(0, RunDocs(input, output, "--format", "markdown"));
-        Assert.True(File.Exists(Path.Combine(output, "README.md")));
-
-        // README.md is a Markdown artifact, so a JSON-only run does not
-        // produce it — and the manifest from the previous run makes the
-        // leftover stale rather than permanent.
-        Assert.Equal(0, RunDocs(input, output, "--format", "json"));
-        Assert.False(File.Exists(Path.Combine(output, "README.md")));
-    }
-
-    [Fact]
     public void EveryLinkInTheReadme_ResolvesToAFileTheSameRunWrote()
     {
         // The index and the writer each spell the module page's file name
         // independently; this is the only place they are checked against each
         // other, and a disagreement here is a page of dead links.
         var (input, output) = Workspace(AlphaModule, BetaModule);
-        Assert.Equal(0, RunDocs(input, output, "--format", "all"));
+        Assert.Equal(0, Build(input));
 
         var readme = File.ReadAllText(Path.Combine(output, "README.md"));
         var targets = Regex.Matches(readme, @"\]\(([^)]+)\)").Select(m => m.Groups[1].Value).ToList();
@@ -242,7 +224,7 @@ public sealed class CompileDocsIndexTests : IDisposable
     public void ByDefault_TheStatusColumnCarriesTheModulesWorstOutcome()
     {
         var (input, output) = Workspace(AlphaModule, RefusedModule);
-        Assert.Equal(0, RunDocs(input, output, "--format", "markdown"));
+        Assert.Equal(0, Build(input));
 
         var readme = File.ReadAllText(Path.Combine(output, "README.md"));
         Assert.Contains("| Module | Summary | Status |", readme, StringComparison.Ordinal);
@@ -268,7 +250,8 @@ public sealed class CompileDocsIndexTests : IDisposable
         // takes them from the driver, so the rollup is measured against what
         // verification actually files rather than against my reading of it.
         var (input, output) = Workspace(TransitionModule);
-        Assert.Equal(0, RunDocs(input, output, "--format", "markdown"));
+        // The claim fails, so the build exits 1, after rendering (#939).
+        Assert.Equal(1, Build(input));
 
         var readme = File.ReadAllText(Path.Combine(output, "README.md"));
         var row = Assert.Single(
@@ -287,7 +270,7 @@ public sealed class CompileDocsIndexTests : IDisposable
         // an unanswered claim sat on the module — a summary saying more than
         // the run established.
         var (input, output) = Workspace(MixedModule);
-        Assert.Equal(0, RunDocs(input, output, "--format", "markdown"));
+        Assert.Equal(0, Build(input));
 
         var readme = File.ReadAllText(Path.Combine(output, "README.md"));
         var row = Assert.Single(
@@ -306,7 +289,8 @@ public sealed class CompileDocsIndexTests : IDisposable
         // next, and docs.json is what a tool reads. A claim the summary
         // condemns has to be findable in both.
         var (input, output) = Workspace(TransitionModule);
-        Assert.Equal(0, RunDocs(input, output, "--format", "all"));
+        // The claim fails, so the build exits 1, after rendering (#939).
+        Assert.Equal(1, Build(input));
 
         var row = Assert.Single(
             File.ReadAllText(Path.Combine(output, "README.md")).Split('\n'),
@@ -327,10 +311,11 @@ public sealed class CompileDocsIndexTests : IDisposable
     }
 
     [Fact]
-    public void NoVerificationStatus_OmitsTheStatusColumn()
+    public void WithoutClaims_OmitsTheStatusColumn()
     {
         var (input, output) = Workspace(AlphaModule, RefusedModule);
-        Assert.Equal(0, RunDocs(input, output, "--format", "markdown", "--no-verification-status"));
+        using (CompileCommand.WithoutClaims())
+            Assert.Equal(0, Build(input));
 
         var readme = File.ReadAllText(Path.Combine(output, "README.md"));
         Assert.Contains("| Module | Summary |", readme, StringComparison.Ordinal);

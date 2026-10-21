@@ -163,9 +163,12 @@ public class MutationBlindSpotMapTests
     private static readonly Regex ScriptExit = new(
         @"\b(sys\.exit|os\._exit|SystemExit|exit|quit)\b", RegexOptions.Compiled);
 
-    /// <summary>A <c>compile mutate</c> invocation, with the baseline it ratchets against.</summary>
-    private static readonly Regex MutateGate = new(
-        @"compile mutate\b[^\n]*?--fail-on-new (?<baseline>\S+)", RegexOptions.Compiled);
+    /// <summary>
+    /// A <c>trulic compile</c> invocation: the build whose mutation step
+    /// ratchets against the root <c>mutation-baseline.json</c> (#922).
+    /// <c>compile fix</c> runs no mutation.
+    /// </summary>
+    private static readonly Regex MutateGate = new(@"-- compile(?! fix)\b", RegexOptions.Compiled);
 
     /// <summary>The module a <c>.trulic</c> file declares.</summary>
     private static readonly Regex ModuleDeclaration = new(
@@ -723,7 +726,7 @@ public class MutationBlindSpotMapTests
     }
 
     /// <summary>
-    /// Which projects the per-PR <c>compile mutate</c> gate runs in which mode.
+    /// Which projects the per-PR mutation gate of <c>trulic compile</c> runs in which mode.
     /// The map's opening table contrasts the two gates, and the mode a project
     /// runs in is the whole content of that contrast. The gate is one run over
     /// the whole system (#922): a project whose modules the baseline names is
@@ -735,7 +738,7 @@ public class MutationBlindSpotMapTests
         var gates = MutateGate.Matches(string.Join("\n", RunScripts(TestWorkflowPath)));
         Assert.Single(gates);
 
-        var baseline = RepoFile(gates[0].Groups["baseline"].Value);
+        var baseline = RepoFile("mutation-baseline.json");
         using var document = JsonDocument.Parse(File.ReadAllText(baseline));
         var ratcheted = document.RootElement.GetProperty("Declarations")
             .EnumerateObject()

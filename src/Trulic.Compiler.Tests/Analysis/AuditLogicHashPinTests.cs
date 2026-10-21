@@ -6,7 +6,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// <summary>
 /// Turnstile pin for #979: the Logic Hash reads formatting-only AST
 /// properties, so a trailing comma changes it. The audit records the
-/// consequences — proof-cache invalidation and <c>--fail-on-new</c> firing on
+/// consequences — proof-cache invalidation and the mutation ratchet firing on
 /// an edit that changed no logic — and the remediation plan's Phase 7.6 is
 /// scheduled on that premise. Nothing re-measured it, so a hasher or parser
 /// change could have retired the finding and the premise together while every

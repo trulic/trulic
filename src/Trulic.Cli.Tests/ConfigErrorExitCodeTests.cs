@@ -6,12 +6,11 @@ using Xunit;
 namespace Trulic.Cli.Tests;
 
 /// <summary>
-/// Config error-diagnostics gate the exit code in <c>check</c>/<c>verify</c>/
-/// <c>docs</c> (#479). Before this, an unreadable or malformed
+/// Config error-diagnostics gate the exit code of <c>trulic compile</c> and
+/// <c>trulic compile fix</c> (#479). Before this, an unreadable or malformed
 /// <c>trulic.json</c> was rendered and then ignored: the run printed
-/// <c>ERR TRULIC4001</c> followed by "Check passed", exit 0, so CI ran
-/// without the project's severity overrides. <c>format</c>/<c>fix</c> already
-/// hard-failed; these tests pin the three remaining commands to the same rule.
+/// <c>ERR TRULIC4001</c> followed by a pass, exit 0, so CI ran without the
+/// project's severity overrides.
 /// </summary>
 [Collection("CliConsole")]
 public sealed class ConfigErrorExitCodeTests : IDisposable
@@ -58,38 +57,25 @@ public sealed class ConfigErrorExitCodeTests : IDisposable
     // ---------------------------------------------------------------------
 
     [Fact]
-    public void Check_MalformedDiscoveredConfig_ExitsOne()
+    public void Compile_MalformedDiscoveredConfig_ExitsOne()
     {
         WriteModule();
         MalformedConfigPath();
-        var (exit, output) = CliCommandHarness.RunIn<CompileCheckCommand>(
-            _dir, "check");
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
 
         Assert.Equal(1, exit);
         Assert.Contains("TRULIC4001", output);
-        Assert.DoesNotContain("Check passed", output);
+        Assert.Contains("Error: invalid trulic.json; aborting the build.", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Build passed", output);
+        Assert.False(Directory.Exists(Path.Combine(_dir, "docs")), "an aborted build rendered docs");
     }
 
     [Fact]
-    public void Verify_MalformedDiscoveredConfig_ExitsOne()
+    public void Fix_MalformedDiscoveredConfig_ExitsOne()
     {
         WriteModule();
         MalformedConfigPath();
-        var (exit, output) = CliCommandHarness.RunIn<CompileVerifyCommand>(
-            _dir, "verify", "--no-cache");
-
-        Assert.Equal(1, exit);
-        Assert.Contains("TRULIC4001", output);
-    }
-
-    [Fact]
-    public void Docs_MalformedDiscoveredConfig_ExitsOne()
-    {
-        WriteModule();
-        MalformedConfigPath();
-        var (exit, output) = CliCommandHarness.RunIn<CompileDocsCommand>(
-            _dir, "docs", "--output", Path.Combine(_dir, "docs-out"),
-            "--no-verification-status");
+        var (exit, output) = CliCommandHarness.RunIn<CompileFixCommand>(_dir, "fix");
 
         Assert.Equal(1, exit);
         Assert.Contains("TRULIC4001", output);
@@ -100,17 +86,16 @@ public sealed class ConfigErrorExitCodeTests : IDisposable
     // ---------------------------------------------------------------------
 
     [Fact]
-    public void Check_ConfigWarningOnly_StillPasses()
+    public void Compile_ConfigWarningOnly_StillPasses()
     {
         WriteModule();
         File.WriteAllText(Path.Combine(_dir, "trulic.json"), """{ "unknown_field": 1 }""");
-        var (exit, output) = CliCommandHarness.RunIn<CompileCheckCommand>(
-            _dir, "check");
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
 
         Assert.Equal(0, exit);
         // The warning is surfaced but does not gate: only error-severity config
         // diagnostics flip the exit code.
         Assert.Contains("TRULIC4002", output);
-        Assert.Contains("Check passed", output);
+        Assert.Contains("Build passed", output);
     }
 }

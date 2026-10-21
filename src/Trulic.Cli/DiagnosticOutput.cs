@@ -56,25 +56,6 @@ internal static class DiagnosticOutput
         return position.Length == 0 ? "" : " " + position;
     }
 
-    /// <summary>Same line shape as <see cref="WriteDiagnosticLine"/>, written
-    /// plain (no markup, no color) to <paramref name="writer"/>. For command
-    /// modes whose stdout an artifact contract owns (`--format json`):
-    /// diagnostics route to standard error so stdout stays machine-parseable.
-    /// Plain <see cref="TextWriter"/> rather than a Spectre console because a
-    /// Spectre console constructed over a redirected stderr silently drops
-    /// its output (observed with Spectre.Console 0.55).</summary>
-    public static void WriteDiagnosticLinePlain(Diagnostic diagnostic, string? sourceFile, TextWriter writer)
-    {
-        var prefix = diagnostic.Severity switch
-        {
-            DiagnosticSeverity.Error => "ERR",
-            DiagnosticSeverity.Warning => "WRN",
-            _ => "INF",
-        };
-        var location = Location(diagnostic, sourceFile);
-        writer.WriteLine($"  {prefix} {diagnostic.Code}{location}: {diagnostic.Message}");
-    }
-
     /// <summary>
     /// Writes one diagnostic as a compact single line
     /// (<c>ERR TRULICxxxx file(line,col): message</c>).

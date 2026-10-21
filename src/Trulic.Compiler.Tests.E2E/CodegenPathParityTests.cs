@@ -17,7 +17,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>
 /// Parity harness for issue #234: the build-time source generator
 /// (<see cref="TrulicGenerator"/>, driven here through a real
-/// <see cref="CSharpGeneratorDriver"/>) and the <c>compile verify</c> CLI emit
+/// <see cref="CSharpGeneratorDriver"/>) and the <c>trulic compile</c> CLI emit
 /// path must produce <b>byte-identical</b> C# and the <b>same</b> diagnostic
 /// codes/positions for the same input and consumer configuration. A diff is a
 /// bug — see <c>docs/architecture.md</c>.
@@ -139,7 +139,7 @@ public partial class CodegenPathParityTests
             }
 
             // CLI / trulic.exe loads via walk-up Discover from the input dir
-            // (exactly what CompileVerifyCommand does). The generator can't touch
+            // (exactly what CompileCommand does). The generator can't touch
             // the filesystem, so it Parses the trulic.json handed to it as an
             // AdditionalFile. Both must yield the same config from the same bytes.
             var (cliConfig, cliConfigDiags) = TrulicProjectConfigLoader.Discover(dir);
@@ -305,7 +305,7 @@ public partial class CodegenPathParityTests
     // ---------------------------------------------------------------------
 
     /// <summary>
-    /// The CLI / <c>compile verify</c> codegen path: parse every file, analyse
+    /// The CLI / <c>trulic compile</c> codegen path: parse every file, analyse
     /// whatever parsed (reporting parse + semantic diagnostics together, like
     /// the runner), and — only when there are no errors — emit through the
     /// shared <see cref="CodeGenPipeline"/>. This mirrors

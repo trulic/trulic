@@ -11,7 +11,7 @@ namespace Trulic.Testing.Tests;
 /// <summary>
 /// The dogfood gate of ADR-0025. It diffs, it does not smoke-test: the
 /// framework runs over a corpus and every row it reports is compared against
-/// <c>trulic compile verify</c> over the same corpus, on name, state, file,
+/// <c>trulic compile</c> over the same corpus, on name, state, file,
 /// line and column.
 /// <para>
 /// "Exits zero" would also be satisfied by the failure this gate exists to
@@ -207,9 +207,9 @@ public class DogfoodAgreementTests
 
         Assert.True(
             onlyInCli.Count == 0 && onlyInFramework.Count == 0 && cli.Count == framework.Count,
-            $"the framework and `trulic compile verify` disagree on {subject} "
+            $"the framework and `trulic compile` disagree on {subject} "
             + $"({cli.Count} from the CLI, {framework.Count} from the framework)."
-            + Listed("only `trulic compile verify` reports", onlyInCli)
+            + Listed("only `trulic compile` reports", onlyInCli)
             + Listed("only the framework reports", onlyInFramework));
     }
 

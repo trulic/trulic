@@ -20,7 +20,7 @@ namespace Trulic.Benchmarks;
 /// them would measure only the grouping preamble, not the fingerprinting
 /// work. Setup runs the real pipeline once per corpus so the results carry
 /// genuine recorded trace hashes; the benchmarks measure the checker pass
-/// itself, which runs after every <c>compile verify</c> and on every live
+/// itself, which runs after every <c>trulic compile</c> and on every live
 /// verification cycle (#276).</para>
 /// </summary>
 [MemoryDiagnoser]

@@ -98,12 +98,11 @@ jobs:
       - name: Build
         run: dotnet build src/Trulic.sln --no-restore -c Release
 
-      - name: Formatting gate
-        # Enforce Trulic's canonical format on the whole system the root
-        # trulic.json holds (#219, #922). That file pins indentStyle and
-        # escalates TRULIC9001 to Error, so an unformatted source fails the
-        # build here. Fix with `dotnet run --project src/Trulic.Cli -- compile format`.
-        run: dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile format --check
+      - name: Fix and formatting gate
+        # Enforce Trulic's canonical format, and the absence of any pending
+        # automatic fix, on the whole system the root trulic.json holds (#219,
+        # #922). Fix with `dotnet run --project src/Trulic.Cli -- compile fix`.
+        run: dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile fix --check
 
       - name: Unit Tests
         run: |
@@ -127,34 +126,26 @@ jobs:
           dotnet-coverage collect -f cobertura -o coverage/e2e.xml \
             "dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release"
 
-      - name: Trulic source coverage (whole system)
-        # Coverage of every .trulic source the root trulic.json holds, measured at the source level
-        # by the verification runtime itself (docs/coverage.md), merged into
-        # the same gate as the C# suites below. Generated C# is excluded from
-        # IL coverage ([ExcludeFromCodeCoverage]); this report is the signal
-        # that replaces it.
-        run: |
-          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile verify --coverage coverage/trulic.xml
-
-      - name: Trulic mutation gate (whole system)
-        # Native Trulic mutation ANALYSIS (`compile mutate`, ADR-0019, #82)
-        # over every source the root trulic.json holds (#922): the examples,
-        # the stdlib, the patterns and the toolchain's own dogfooded policy
-        # modules — the feature validating the very policy modules that
-        # implement it. NOT Stryker: mutation.yml is Stryker.NET over the C#
-        # compiler and Runtime sources (#337, #959); this gate perturbs the
-        # .trulic logic and asks whether its verify rows notice.
+      - name: Trulic build (whole system)
+        # `trulic compile` over every source the root trulic.json holds
+        # (#922): the examples, the stdlib, the patterns and the toolchain's
+        # own dogfooded policy modules. It runs every claim, renders the docs,
+        # and writes the source-level coverage report (docs/coverage.md) that
+        # is merged into the same gate as the C# suites below. Generated C# is
+        # excluded from IL coverage ([ExcludeFromCodeCoverage]); this report
+        # is the signal that replaces it.
         #
-        # One Logic-Hash ratchet (--fail-on-new) against the root
-        # mutation-baseline.json. A declaration the baseline names may keep
-        # the indistinguishable variants it had; one whose Logic Hash changed,
-        # or one the baseline does not name, fails on any. The baseline names
-        # no Trulic.Cli or Trulic.Lsp declaration, so those two modules are
-        # strict (CliPolicyMutationBenchmarks and LspPolicyMutationBenchmarks
-        # check their complete populations through benchmark smoke). The
-        # toolchain's two accepted variants are genuinely equivalent, and the
-        # default SMT equivalence check refuses both with their causes (a
-        # union-typed helper call and a rounded division):
+        # The build also runs native Trulic mutation analysis (ADR-0019, #82)
+        # against the root mutation-baseline.json: only declarations whose
+        # Logic Hash changed since the baseline, or that it does not name, are
+        # mutated, and a variant no verify row distinguishes fails the build
+        # (TRULIC3017). NOT Stryker: mutation.yml is Stryker.NET over the C#
+        # compiler and Runtime sources (#337, #959). A declaration whose own
+        # rows failed is skipped (Q48). Rewrite the baseline with
+        # `trulic compile --update-baseline` only when accepting a proven or
+        # argued equivalent variant, never to silence an under-constraint
+        # finding. The two accepted toolchain variants are genuinely
+        # equivalent:
         #   - VerificationPolicy.trulic WorstOf, `>=` -> `>`:
         #     differs only when SeverityRank(a) == SeverityRank(b); ranks are
         #     injective over the four states, so a == b and both branches
@@ -162,18 +153,9 @@ jobs:
         #   - Analysis/ObligationPolicy.trulic RequiredTraces (57,9-57,33),
         #     `>` -> `>=`: the max() tie case — both sides equal.
         # The examples' accepted variants include the ones they show on
-        # purpose (MutationUnderConstrained.trulic). Regenerate the baseline
-        # with --write-baseline only when accepting a new proven-or-argued
-        # equivalent variant, never to silence an under-constraint finding.
-        #
-        # --with-proofs is included: proofs re-discharge only against
-        # otherwise-indistinguishable variants. A non-green verify baseline
-        # refuses with exit 2 — a real failure, never a skip. A run reports
-        # what it lost as one MutationLoss value every output reads; a
-        # selected gate turns VariantsLost or NothingAssessed into exit 4 when
-        # it found nothing else, so silence reads apart from real findings
-        # (exit 3).
-        run: dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile mutate --with-proofs --fail-on-new mutation-baseline.json
+        # purpose (MutationUnderConstrained.trulic).
+        run: |
+          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile --report cobertura=coverage/trulic.xml
 
       - name: CLI Tests
         # Not coverage-collected: instrumenting the CLI would pull every
@@ -186,7 +168,7 @@ jobs:
         # The Microsoft.Testing.Platform test framework (ADR-0025) and the
         # dogfood gate inside it: the framework runs over `examples/` and over a
         # corpus holding one deliberately false row, and every row it reports is
-        # diffed against `trulic compile verify` on name, state, file, line and
+        # diffed against `trulic compile` on name, state, file, line and
         # column. "Exits zero" is satisfied by the silent-zero discovery bug
         # ADR-0025 is built to prevent, so this gate diffs instead.
         #

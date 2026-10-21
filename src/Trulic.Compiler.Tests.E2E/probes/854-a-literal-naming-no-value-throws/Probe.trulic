@@ -7,7 +7,7 @@ rationale {
   `Duration` text that denoted no such value, and left these three to the host's
   parse. So each spelling below lowered to `DateOnly.Parse("abc")`,
   `TimeOnly.Parse("abc")` or `new Guid("abc")` — an unconditional throw out of a
-  function declaring no rejection, from a program `compile check` passed.
+  function declaring no rejection, from a program analysis passed.
 
   The fault is not the one TRULIC2105, TRULIC2108 and TRULIC2109 name. Those
   three would hand back a value nobody wrote; these throw. Hence a code of their

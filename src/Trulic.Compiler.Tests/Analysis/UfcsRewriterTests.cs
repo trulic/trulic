@@ -446,7 +446,7 @@ public class UfcsRewriterTests
     [InlineData("import Alpha.Lib", "Beta.App.Ev.Started", "Beta.App.Ev.Started")]
     // An `as` alias ADDS a spelling; it does not replace the module path's last
     // segment, which still names the same import (§"Qualified names"). Left
-    // verbatim, this pattern passes `compile check` and emits C# that does
+    // verbatim, this pattern passes analysis and emits C# that does
     // not compile — CS9135.
     [InlineData("import Alpha.Lib as L", "Lib.Ev.Started", "Ev.Variants.Started")]
     [InlineData("import Alpha.Lib as L", "Alpha.Lib.Ev.Started", "Ev.Variants.Started")]

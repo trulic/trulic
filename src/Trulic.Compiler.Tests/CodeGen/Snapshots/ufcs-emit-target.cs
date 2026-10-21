@@ -806,7 +806,7 @@ public static class UfcsEmitTargetFunctions
     /// Deliberately named `Validate`: every refined alias emits its own
     /// `public static bool Validate(TBase value)`, so an unqualified lowered call
     /// inside the alias binds to that instead of to this function and recurses
-    /// until the stack overflows — a silent defect at both `compile check` and
+    /// until the stack overflows — a silent defect at both analysis and
     /// Roslyn.
     /// </summary>
     /// <remarks>

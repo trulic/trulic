@@ -674,7 +674,7 @@ public sealed class SemanticAnalyzer
         // TRULIC2119). `FunctionEmitter` appends one required parameter per
         // declared capability, and only the caller's own `using [...]` list can
         // fill them, so the emitted call reached Roslyn as CS7036 with
-        // `compile check` clean. Runs on the rewritten AST that codegen sees:
+        // analysis clean. Runs on the rewritten AST that codegen sees:
         // the UFCS lowering moves a primitive-receiver call between spellings,
         // and the rule must read the one the emitter lowers.
         foreach (var module in rewrittenModules)

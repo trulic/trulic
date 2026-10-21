@@ -14,7 +14,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// an empty list literal cannot infer its element type (CS0411), and a literal
 /// needing coercion infers its own (a date string lands
 /// <c>TrulicList&lt;string&gt;</c> against <c>TrulicList&lt;DateTimeOffset&gt;</c>,
-/// CS0029). Both pass <c>compile check</c>, so the failure only appears at emit
+/// CS0029). Both pass analysis, so the failure only appears at emit
 /// — the invariant #615 tracks.
 ///
 /// These are compile-only assertions: the defect was that the generated C# did

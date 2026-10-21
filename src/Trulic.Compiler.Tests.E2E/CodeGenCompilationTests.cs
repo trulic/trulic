@@ -1692,7 +1692,7 @@ public class CodeGenCompilationTests
     public void MultiModule_FullExamplesCorpus_EmittedCode_Compiles()
     {
         // The whole examples/ directory emitted as one compilation, as
-        // `compile verify` does for the system that holds it. Pair-wise sets miss the
+        // `trulic compile` does for the system that holds it. Pair-wise sets miss the
         // case where a trait is emitted into the namespace of a module that
         // never imports the trait's type dependencies (e.g. Billable.Total:
         // Money emitted into PropertyVerification, which imports nothing).

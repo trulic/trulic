@@ -176,8 +176,8 @@ public class ForallBindingTypeTests : IDisposable
     }
 
     /// <summary>
-    /// Discharge one proof DIRECTLY, with no <c>compile check</c> in the path,
-    /// and assert that <c>compile check</c> WOULD have refused the fixture.
+    /// Discharge one proof DIRECTLY, with no analysis in the path,
+    /// and assert that analysis WOULD have refused the fixture.
     /// <para>
     /// A binding that names a different type than the parameter it fills is a
     /// scalar slot mismatch, which #835 refuses at analysis — so

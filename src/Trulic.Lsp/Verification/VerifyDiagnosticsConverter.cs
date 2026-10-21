@@ -10,7 +10,7 @@ namespace Trulic.Lsp.Verification;
 /// Project failed / refused / unverified <see cref="VerificationResult"/>s
 /// into compiler <see cref="CompilerDiagnostic"/>s so the existing
 /// <c>DiagnosticsPublisher</c> can render them to the Problems panel
-/// with the same TRULIC3xxx codes <c>compile verify</c> emits in CI —
+/// with the same TRULIC3xxx codes <c>trulic compile</c> emits in CI —
 /// both paths take their code + severity from the shared policy in
 /// <c>VerificationPolicy.trulic</c>. Verified results produce no
 /// diagnostic — they're communicated through the live-decoration channel

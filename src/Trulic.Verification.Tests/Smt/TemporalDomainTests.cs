@@ -232,8 +232,8 @@ public class TemporalDomainTests : IDisposable
             module Test.Window
 
             pure Window(a: Instant, b: Instant): Duration
-              verify "one hour" {
-                ("2026-08-01T00:00:00Z", "2026-08-01T01:00:00Z") == "PT1H"
+              verify "one hour, doubled" {
+                ("2026-08-01T00:00:00Z", "2026-08-01T01:00:00Z") == "PT2H"
               }
               proof "a window doubled stays a window" forall (a, b) where a <= b {
                 (a, b) >= b - b

@@ -19,7 +19,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// audit pin under #979). Each cell takes an arm set all the way — analysis,
 /// emission, Roslyn, execution — and asserts the invariant the whole corpus
 /// rests on: <b>the check and the emitted code agree</b>. A cell where
-/// <c>compile check</c> is silent and the emitted <c>switch</c> throws is one
+/// analysis is silent and the emitted <c>switch</c> throws is one
 /// direction; a cell where the check warns and no input can reach the throw is
 /// the other; a cell that returns the wrong arm's answer is a third the
 /// agreement invariant alone cannot see, which is why every cell that executes
@@ -562,7 +562,7 @@ public class MatchCoverageAgreementGridTests
 
         if (reported.Any(d => d.Severity == DiagnosticSeverity.Error))
             return new Measurement(Verdict.Refused, nonExhaustive,
-                "analysis refused: " + string.Join(", ", reported.Select(d => d.Code)));
+                "Analysis refused: " + string.Join(", ", reported.Select(d => d.Code)));
 
         var emitted = CSharpEmitter.Emit(module).ToList();
         var compilation = CSharpCompilation.Create(

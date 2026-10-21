@@ -5,7 +5,7 @@ rationale {
   never sees it, and every argument reached the emitter. The lowering names a
   host member OF THE ARGUMENT. A number here emitted `(5L).Project(at)`.
 
-  At 84a812c that program passed `compile check` and failed Roslyn with
+  At 84a812c that program passed analysis and failed Roslyn with
   CS1061 — the invariant #791 measures. The receiver rule guarded the
   RECEIVER alone, so nothing asked what the argument was.
 

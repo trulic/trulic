@@ -26,7 +26,7 @@ public class CapabilityVocabularyAgreementTests
 {
     /// <summary>Every casing a verify row can label a capability input with. The
     /// row's label is free text — a module writing any of these passes
-    /// <c>compile check</c>, measured — so every tier must answer for all of
+    /// analysis, measured — so every tier must answer for all of
     /// them or the ones it misses are silence on a position codegen handles.
     /// </summary>
     private static IEnumerable<string> Spellings(string capability) =>
@@ -123,7 +123,7 @@ public class CapabilityVocabularyAgreementTests
     /// the declared type against it.
     /// </para>
     /// <para>
-    /// The casings are the live axis, because <c>compile check</c> accepts every
+    /// The casings are the live axis, because analysis accepts every
     /// one of them and each must reach the host under the DECLARED name;
     /// <c>probes/839-a-capability-label-in-any-casing</c> classifies a module
     /// that writes them.
@@ -138,7 +138,7 @@ public class CapabilityVocabularyAgreementTests
         foreach (var spelling in Spellings(capability))
         {
             var slot = RowInputSlots.CapabilityType(spelling);
-            Assert.True(slot is not null, $"analysis declines the spelling `{spelling}`");
+            Assert.True(slot is not null, $"Analysis declines the spelling `{spelling}`");
             Assert.Equal(declared!.Name, slot!.Name);
         }
     }

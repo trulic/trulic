@@ -140,9 +140,8 @@ public sealed class ProofCacheTests : IDisposable
     [Fact]
     public void ExternTaintReason_PersistsAcrossFlushAndReopen()
     {
-        // The extern-taint reason rides on the cached claim so `compile
-        // proof-status` can render `tainted-by-extern` from a cache hit
-        // without re-discharging.
+        // The extern-taint reason rides on the cached claim, so a cache hit
+        // reports TRULIC3013 like a fresh discharge does.
         var write = ProofCache.ForRoot(_root, "1.0.0");
         write.PutClaim("M", 9UL, Claim("proof_M_p", VerificationState.Unverified)
             with { Reason = VerificationFailureReason.ExternTaint });
@@ -240,7 +239,7 @@ public sealed class ProofCacheTests : IDisposable
         cache.Flush();
 
         // The drifted (old-hash) entry is gone; only the latest survives, so
-        // `compile proof status` won't report it as stale forever.
+        // LoadAllEntries won't list it forever.
         var all = ProofCache.LoadAllEntries(_root, "1.0.0");
         var entry = Assert.Single(all);
         Assert.Equal(20UL, entry.ClaimKey);
@@ -371,7 +370,7 @@ public sealed class ProofCacheTests : IDisposable
         other.ReconcileModule("M", new HashSet<ulong> { 30UL });
         other.Flush();
 
-        // A third reader (e.g. `compile proof status`) now sees just the live
+        // A third reader now sees just the live
         // entry — the phantom stale entries cleared cross-process.
         var seen = ProofCache.LoadAllEntries(_root, "1.0.0");
         var only = Assert.Single(seen);

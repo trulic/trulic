@@ -50,7 +50,7 @@ public class DocumentationGenerationTests
 
         // Validate it parses as JSON and has the expected top-level shape.
         var doc = JsonDocument.Parse(json);
-        Assert.Equal("0.20", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.21", doc.RootElement.GetProperty("version").GetString());
         Assert.True(doc.RootElement.GetProperty("modules").GetArrayLength() > 0);
     }
 
@@ -115,12 +115,12 @@ public class DocumentationGenerationTests
 
         // Living docs carry per-claim verification status by default (#407), so
         // the freshness check runs the verifier and threads the status map in —
-        // the same path `compile docs` takes — to match the committed artifacts.
+        // the same path `trulic compile` takes — to match the committed artifacts.
         var run = VerifyRunner.RunFiles(system.Sources, cacheRoot: null, config: config, configDirectory: system.Directory);
         var status = DocClaimStatusMap.Build(modules, run.Results);
         var externTaint = ExternTaintAnalyzer.Analyze(modules);
 
-        // docs.json — emitted with omitTimestamp=true to match --deterministic.
+        // docs.json — emitted with omitTimestamp=true, as `trulic compile` writes it.
         var freshJson = NormalizeLineEndings(
             DocumentationJsonEmitter.Emit(modules, result, omitTimestamp: true, config: config, verificationStatus: status));
         var committedJsonPath = Path.Combine(generatedDir, "docs.json");
@@ -167,7 +167,7 @@ public class DocumentationGenerationTests
     }
 
     private const string RegenerationCommand =
-        "dotnet run --project src/Trulic.Cli -- compile --deterministic --include-mermaid";
+        "dotnet run --project src/Trulic.Cli -- compile";
 
     private static void AssertDerivedViewIsFresh(
         string? fresh,

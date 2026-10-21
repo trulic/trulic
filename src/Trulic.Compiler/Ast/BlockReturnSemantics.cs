@@ -32,7 +32,7 @@ public static class BlockReturnSemantics
     /// expression-shaped, and <c>EmitBlock</c> emits a switch EXPRESSION over
     /// them — at which point <c>ExpressionEmitter.Emit</c> throws
     /// "cannot lower IfStatement as a C# expression" and codegen dies on a
-    /// program that passed <c>compile check</c>. A mid-block statement match is
+    /// program that passed analysis. A mid-block statement match is
     /// unaffected, because <c>EmitStatement</c> routes an
     /// <c>ExprStatement(MatchExpr)</c> to the statement lowering regardless of
     /// this predicate — which is why the defect only surfaces in trailing

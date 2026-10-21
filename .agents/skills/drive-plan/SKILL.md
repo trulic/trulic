@@ -254,7 +254,7 @@ a remembered case list. Five passes, minimal-field fetches:
   every surface restating it (`AGENTS.md`). Open one and read it. A
   requirement whose only doc is the regenerated `docs/generated/` output
   is undocumented: that output describes the source, not the feature.
-- **Mutation catalog**: the PR says whether `compile mutate` should learn
+- **Mutation catalog**: the PR says whether the mutation step should learn
   to perturb what it built. Verify the builder's `mutation-catalog:` line
   answers one of three — the catalog gained an op, the new form is
   allow-listed with a written reason, or the change adds no perturbable

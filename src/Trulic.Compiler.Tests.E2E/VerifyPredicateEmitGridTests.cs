@@ -10,7 +10,7 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// The core invariant — if <c>compile check</c> passes, the emitted C# compiles
+/// The core invariant — if analysis passes, the emitted C# compiles
 /// AND the predicate it carries still decides — over <c>verify</c> predicates
 /// (#339, #338).
 /// <para>
@@ -973,7 +973,7 @@ public class VerifyPredicateEmitGridTests
     private sealed record RowResult(string Name, VerifyOutcome Outcome, RecordingRunContext Context);
 
     // Analysis-clean is the premise, not a side assertion: the claim under test
-    // is about a program `compile check` ACCEPTS, so a fixture that fails
+    // is about a program analysis ACCEPTS, so a fixture that fails
     // analysis would make the Roslyn result meaningless.
     private static List<RowResult> RunVerifyRows(string source)
     {
@@ -1010,7 +1010,7 @@ public class VerifyPredicateEmitGridTests
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .ToList();
         Assert.True(roslynErrors.Count == 0,
-            "compile check passed and the emitted project does not compile:\n"
+            "Analysis passed and the emitted project does not compile:\n"
             + string.Join(Environment.NewLine,
                 roslynErrors.Select(d => $"  {d.Id} {d.Location}: {d.GetMessage()}")));
 

@@ -10,7 +10,7 @@ namespace Trulic.Compiler.CodeGen;
 /// path that turns parsed <c>.trulic</c> modules into C# source:
 /// <c>Trulic.SourceGenerator.TrulicGenerator</c> (build-time
 /// <see cref="Microsoft.CodeAnalysis.IIncrementalGenerator"/>) and the
-/// <c>compile verify</c> CLI / LSP path (<c>VerificationPipeline.EmitAll</c>).
+/// <c>trulic compile</c> CLI / LSP path (<c>VerificationPipeline.EmitAll</c>).
 /// </summary>
 /// <remarks>
 /// Both paths must produce <b>byte-identical</b> output for the same input

@@ -9,7 +9,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>
 /// Sweeps the <c>probes/</c> corpus — verbatim repro modules, one defect
 /// each (#615) — and classifies each probe against the
-/// core invariant <em>"if <c>compile check</c> passes, the emitted C#
+/// core invariant <em>"if analysis passes, the emitted C#
 /// compiles"</em>. The classification is asserted against the probe's
 /// committed <c>expected.txt</c> <b>exactly, in both directions</b>
 /// (turnstile): a probe whose bug gets fixed flips classification and fails

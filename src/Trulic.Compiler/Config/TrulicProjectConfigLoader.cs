@@ -17,6 +17,16 @@ public static class TrulicProjectConfigLoader
     private static readonly SourceLocation FileLocation = new(0, 0);
 
     /// <summary>
+    /// TRULIC4011, which the source generator reports when a project builds
+    /// <c>.trulic</c> files and no <c>trulic.json</c> reached it.
+    /// </summary>
+    public static Diagnostic NoProjectConfigForGenerator() => new Diagnostic(
+        DiagnosticCodes.GeneratorNoProjectConfig,
+        "No trulic.json was found above this project, up to the folder that holds .git, so the Trulic sources build with the default settings. Run 'trulic init' to create one, or add TRULIC4011 to NoWarn.",
+        DiagnosticSeverity.Warning,
+        FileLocation);
+
+    /// <summary>
     /// Walk up from <paramref name="startPath"/> (a file or directory) until
     /// a <c>trulic.json</c> is found or the git repo root / filesystem root
     /// is reached. Returns <see cref="TrulicProjectConfig.Empty"/> when no
@@ -512,10 +522,15 @@ public static class TrulicProjectConfigLoader
 
         int? maxParallelSmt = null;
         var collectProofEvidence = false;
+        List<string>? failOn = null;
         foreach (var prop in element.EnumerateObject())
         {
             switch (prop.Name)
             {
+                case "failOn":
+                    failOn = ParseFailOn(prop.Value, configPath, diagnostics);
+                    break;
+
                 case "maxParallelSmt":
                     if (prop.Value.ValueKind != JsonValueKind.Number ||
                         !prop.Value.TryGetInt32(out var n) ||
@@ -554,7 +569,45 @@ public static class TrulicProjectConfigLoader
             }
         }
 
-        return new VerifyConfig(maxParallelSmt, collectProofEvidence);
+        return new VerifyConfig(maxParallelSmt, collectProofEvidence, failOn);
+    }
+
+    /// <summary>
+    /// <c>verify.failOn</c>: an array of state names from
+    /// <see cref="VerifyConfig.FailOnStates"/>. The list replaces the default
+    /// set, so <c>[]</c> fails on no state. Anything else is an error, because a
+    /// misspelled state would otherwise drop out of the gate unnoticed.
+    /// </summary>
+    private static List<string>? ParseFailOn(JsonElement value, string configPath, List<Diagnostic> diagnostics)
+    {
+        var valid = string.Join(", ", VerifyConfig.FailOnStates.Select(s => $"\"{s}\""));
+        if (value.ValueKind != JsonValueKind.Array)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ConfigJsonParseError,
+                $"'verify.failOn' in '{configPath}' must be an array of states: {valid}.",
+                DiagnosticSeverity.Error,
+                FileLocation));
+            return null;
+        }
+
+        var states = new List<string>();
+        foreach (var item in value.EnumerateArray())
+        {
+            var state = item.ValueKind == JsonValueKind.String ? item.GetString() : null;
+            if (state is null || !VerifyConfig.FailOnStates.Contains(state, StringComparer.Ordinal))
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.ConfigJsonParseError,
+                    $"'verify.failOn' in '{configPath}' holds {item.GetRawText()}, which is not a state. Valid: {valid}.",
+                    DiagnosticSeverity.Error,
+                    FileLocation));
+                return null;
+            }
+            if (!states.Contains(state, StringComparer.Ordinal))
+                states.Add(state);
+        }
+        return states;
     }
 
     private static string? ParseTrulicLang(

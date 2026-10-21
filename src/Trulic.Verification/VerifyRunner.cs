@@ -15,7 +15,7 @@ using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 namespace Trulic.Verification;
 
 /// <summary>
-/// End-to-end runner the <c>compile verify</c> CLI consumes. Reads
+/// End-to-end runner the <c>trulic compile</c> CLI consumes. Reads
 /// <c>.trulic</c> files from a directory, runs the full pipeline
 /// (parse → semantic analysis → emit → Roslyn compile → manifest load
 /// → execute) entirely in process, and returns a
@@ -95,9 +95,50 @@ public static class VerifyRunner
     {
         ArgumentNullException.ThrowIfNull(filePaths);
 
+        var sources = new List<ParsedSource>(filePaths.Count);
+        foreach (var path in filePaths)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var (module, fileDiagnostics) = TrulicParser.TryParse(File.ReadAllText(path));
+            sources.Add(new ParsedSource(path, module, fileDiagnostics));
+        }
+        return RunParsedCore(sources, cacheRoot, config, configDirectory, verifiedProofQuerySink, cancellationToken);
+    }
+
+    /// <summary>
+    /// <see cref="RunFiles"/> over sources the caller has already parsed, so
+    /// <c>trulic compile</c> parses each file once. A non-null
+    /// <paramref name="verifiedProofQuerySink"/> receives every verified proof's
+    /// SMT query, and the run then discharges without the cache, because a
+    /// cache hit has no query to give.
+    /// </summary>
+    internal static VerifyRun RunParsed(
+        IReadOnlyList<ParsedSource> sources,
+        string? cacheRoot,
+        Trulic.Compiler.Config.TrulicProjectConfig? config,
+        string? configDirectory,
+        Action<VerifiedProofQuery>? verifiedProofQuerySink,
+        CancellationToken cancellationToken,
+        bool execute = true)
+    {
+        ArgumentNullException.ThrowIfNull(sources);
+        return RunParsedCore(
+            sources, verifiedProofQuerySink is null ? cacheRoot : null,
+            config, configDirectory, verifiedProofQuerySink, cancellationToken, execute);
+    }
+
+    private static VerifyRun RunParsedCore(
+        IReadOnlyList<ParsedSource> sources,
+        string? cacheRoot,
+        Trulic.Compiler.Config.TrulicProjectConfig? config,
+        string? configDirectory,
+        Action<VerifiedProofQuery>? verifiedProofQuerySink,
+        CancellationToken cancellationToken,
+        bool execute = true)
+    {
         var diagnostics = new List<CompilerDiagnostic>();
         // Diagnostics paired with their owning module (when known), plus a
-        // module → file map, so `compile verify` can attribute each semantic
+        // module → file map, so `trulic compile` can attribute each semantic
         // diagnostic to its source file. Locations carry only line/column,
         // which collide across files; without this every semantic error would
         // print an ambiguous bare (line,col).
@@ -128,6 +169,9 @@ public static class VerifyRunner
         IReadOnlyDictionary<string, IReadOnlyList<Trulic.Compiler.CodeGen.EmittedBranchSite>> branchTables =
             new Dictionary<string, IReadOnlyList<Trulic.Compiler.CodeGen.EmittedBranchSite>>();
 
+        IReadOnlyList<SkippedClaim> skippedClaims = Array.Empty<SkippedClaim>();
+        AnalysisResult? analysisResult = null;
+
         VerifyRun MakeRun(IReadOnlyList<VerificationResult> results) =>
             new(diagnostics, results)
             {
@@ -136,17 +180,16 @@ public static class VerifyRunner
                 Modules = parsedModules,
                 ModulePaths = modulePaths,
                 BranchTables = branchTables,
+                SkippedClaims = skippedClaims,
+                Analysis = analysisResult,
             };
 
         // Phase 1: Parse. Track the originating file path alongside each
         // module so the emitter can stamp it on every VerifyEntry —
         // failure renderers, TRX descriptions, and JUnit `file` attrs all
         // depend on this for IDE/CI navigation.
-        foreach (var path in filePaths)
+        foreach (var (path, module, fileDiagnostics) in sources)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var source = File.ReadAllText(path);
-            var (module, fileDiagnostics) = TrulicParser.TryParse(source);
             // A file that fails to parse has no module name to attribute its
             // diagnostics to, and a file-less diagnostic is a bare (line,col)
             // that is ambiguous across a multi-file project.
@@ -167,7 +210,7 @@ public static class VerifyRunner
         // Phase 2: Analyze. We deliberately do NOT stop at parse errors before
         // analysing: the source generator reports parse + semantic diagnostics
         // together (it analyses whatever modules parsed), so stopping here would
-        // make `compile verify` and the build-time generator surface different
+        // make `trulic compile` and the build-time generator surface different
         // diagnostics for the same broken input. Analysing the best-effort
         // partial AST keeps the two consumption paths in diagnostic parity (#234).
         // Emit/compile/execute are still gated on errors below, so a broken
@@ -175,6 +218,7 @@ public static class VerifyRunner
         if (parsedModules.Count > 0)
         {
             var analysis = SemanticAnalyzer.Analyze(parsedModules, config, absolutePaths, configDirectory);
+            analysisResult = analysis;
             AddAttributedDiagnostics(analysis.ModuleDiagnostics);
             // Emit/verify on the resolved identities (folder mode rewrites
             // names, ADR-0014); keep moduleFiles addressable by derived name.
@@ -182,7 +226,9 @@ public static class VerifyRunner
             for (var i = 0; i < parsedModules.Count && i < absolutePaths.Count; i++)
                 moduleFiles[parsedModules[i].Name] = modulePaths[i];
         }
-        if (HasErrors(diagnostics)) return MakeRun(Array.Empty<VerificationResult>());
+        // A test seam stops here: the CLI's tests render docs without running
+        // the claims, which no public option offers.
+        if (HasErrors(diagnostics) || !execute) return MakeRun(Array.Empty<VerificationResult>());
 
         // Phases 3–6 are the promoted ExecutionStage (ADR-0019 §Layout):
         // emit C# (domain + manifests + extern impl ingest, ADR-0005),
@@ -225,6 +271,10 @@ public static class VerifyRunner
         var targetHashes = LogicHasher.ComputeTargetHashes(parsedModules);
         var maxParallelSmt = SmtParallelism.Resolve(config?.Verify?.MaxParallelSmt);
         var cache = cacheRoot is not null ? ProofCache.ForRoot(cacheRoot) : null;
+        // A function whose own verify row failed skips its proofs and
+        // conjectures (Q48): the row already fails the run. An Unverified row
+        // is not a failure, so its function's claims still run.
+        var rowsFailed = FunctionsWithFailedRows(results);
         // The cold runner discharges the whole workspace, so no limitToModules
         // filter — pass the token by name past the new optional parameter.
         var propertyOutput = verifiedProofQuerySink is null
@@ -232,14 +282,17 @@ public static class VerifyRunner
                 parsedModules, modulePaths, cache, targetHashes,
                 collectProofEvidence: config?.Verify?.CollectProofEvidence ?? false,
                 maxParallelSmt: maxParallelSmt,
-                cancellationToken: cancellationToken)
+                cancellationToken: cancellationToken,
+                skipTargets: rowsFailed)
             : ProofConjectureDispatcher.RunWithProofQueries(
                 parsedModules, modulePaths, cache, targetHashes,
                 collectProofEvidence: config?.Verify?.CollectProofEvidence ?? false,
                 verifiedProofQuerySink,
                 maxParallelSmt,
-                cancellationToken);
+                skipTargets: rowsFailed,
+                cancellationToken: cancellationToken);
         cache?.Flush();
+        skippedClaims = propertyOutput.Skipped;
         AddDiagnostics(null, propertyOutput.Diagnostics);
         if (propertyOutput.Results.Count > 0)
         {
@@ -312,6 +365,28 @@ public static class VerifyRunner
         return map;
     }
 
+    /// <summary>The functions (<c>Module.Function</c>) with a verify row that failed.</summary>
+    private static HashSet<string> FunctionsWithFailedRows(IReadOnlyList<VerificationResult> rows)
+    {
+        var failed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var row in rows)
+        {
+            if (row.State == VerificationState.Failed
+                && row.TargetFunction is { } target
+                && VerificationStatePolicy.ClaimKindOf(row) == VerificationPolicy.ClaimKind.Verify)
+            {
+                failed.Add(target);
+            }
+        }
+        return failed;
+    }
+
     private static bool HasErrors(IEnumerable<CompilerDiagnostic> diagnostics) =>
         VerificationPipeline.HasErrors(diagnostics);
 }
+
+/// <summary>A source file the caller has read and parsed, with its parse diagnostics.</summary>
+/// <param name="Path">The file's path.</param>
+/// <param name="Module">The parsed module, or null when the file did not parse.</param>
+/// <param name="Diagnostics">The parse diagnostics.</param>
+internal sealed record ParsedSource(string Path, ModuleDecl? Module, IReadOnlyList<CompilerDiagnostic> Diagnostics);

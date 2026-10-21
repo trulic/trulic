@@ -111,7 +111,7 @@ internal static class VerificationNodes
         node.Properties.Add(new SkippedTestNodeStateProperty(string.Format(
             CultureInfo.InvariantCulture,
             "This {0} claim needs the solver, which the manifest does not carry. "
-            + "Run `trulic compile verify` to discharge it.",
+            + "Run `trulic compile` to discharge it.",
             descriptor.Kind == ClaimKind.Conjecture ? "conjecture" : "proof")));
         return node;
     }

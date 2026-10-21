@@ -217,25 +217,6 @@ the rows, so it is reported separately and excluded (ADR-0019).
   - `DistinguishedBy.ByProof` == true
   - `DistinguishedBy.ByAnalysis` == false
 
-### `pure MutateGateFindings(indistinguishable: Integer, newIndistinguishable: Integer, failOnIndistinguishable: Boolean, failOnNew: Boolean): Integer`
-
-How many findings the `compile mutate` gate counts, given the gates the
-caller selected: `--fail-on indistinguishable` counts every
-indistinguishable variant, the Logic-Hash ratchet (`--fail-on-new`)
-counts only the indistinguishable variants whose target declaration's
-Logic Hash changed against the stored baseline. Every ratchet finding
-is an indistinguishable variant, so the full gate subsumes the ratchet
-when both are selected — a finding is never counted twice. With
-neither selected the run is informational and nothing gates.
-
-**Verified behaviors:**
-
-- **Gate selection** _[verified]_
-  - `(3, 1, true, false)` == 3
-  - `(3, 1, false, true)` == 1
-  - `(3, 1, true, true)` == 3
-  - `(3, 1, false, false)` == 0
-
 ### `pure MutateMeasurementLoss(unassessed: Integer, noIndependentOracle: Integer, denominator: Integer, derived: Integer): MutationLoss`
 
 What the run lost. A run that derived nothing reports NothingDerived:
@@ -251,7 +232,7 @@ rather than silence — an analysis-rejected variant is the type system
 doing the work, and a proved-equivalent variant carries a certificate —
 so a denominator only they empty is no loss. Which gate the caller
 selected plays no part: this is what the run measured, and every output
-reads it. MutateExitCode is where a gate turns a loss into an exit code.
+reads it, and the build fails on VariantsLost and NothingAssessed.
 
 **Verified behaviors:**
 
@@ -263,38 +244,6 @@ reads it. MutateExitCode is where a gate turns a loss into an exit code.
   - `(0, 1, 1, 2)` == MutationLoss.NoLoss
   - `(1, 1, 0, 2)` == MutationLoss.VariantsLost
   - `(0, 0, 0, 1)` == MutationLoss.NoLoss
-
-### `pure MutateExitCode(baselineRefused: Boolean, loss: MutationLoss, gateSelected: Boolean, gateFindings: Integer): Integer`
-
-The `compile mutate` process exit code, and the one place a selected
-gate turns a run's loss into a verdict. A refusal is its own failure
-mode with its own code — the run never measured anything, which must not
-read like a gate failure. Two invocations refuse: one against a non-green
-baseline, and one that asks for a whole-tree baseline from a run scoped
-to a single declaration. A real finding takes
-the third code and outranks a loss, because a run that produced a
-finding did measure something and the finding is the actionable half. A
-dropped variant or an unassessed denominator takes a fourth code under a
-selected gate: zero findings over evidence nothing judged is not the
-same claim as a clean gate. A run that derived nothing exits 0 — it
-measured the catalog's reach, which #755 owns — and an informational run
-exits 0 whatever it lost, because it gates nothing. Option and input
-errors exit 1 before this decision is ever consulted.
-
-**Verified behaviors:**
-
-- **Mutate exit decision** _[verified]_
-  - `(true, MutationLoss.NoLoss, true, 0)` == 2
-  - `(true, MutationLoss.VariantsLost, true, 0)` == 2
-  - `(true, MutationLoss.NoLoss, true, 3)` == 2
-  - `(false, MutationLoss.NoLoss, true, 2)` == 3
-  - `(false, MutationLoss.VariantsLost, true, 2)` == 3
-  - `(false, MutationLoss.VariantsLost, true, 0)` == 4
-  - `(false, MutationLoss.NothingAssessed, true, 0)` == 4
-  - `(false, MutationLoss.NothingDerived, true, 0)` == 0
-  - `(false, MutationLoss.NoLoss, true, 0)` == 0
-  - `(false, MutationLoss.VariantsLost, false, 0)` == 0
-  - `(false, MutationLoss.NothingAssessed, false, 0)` == 0
 
 ### `pure SurfacesContractDiagnostic(outcome: MutationOutcome, isPublicDeclaration: Boolean): Boolean`
 

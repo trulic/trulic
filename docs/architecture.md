@@ -16,18 +16,18 @@ The Trulic tooling **is** a **.NET Source Generator** (v0.1 implementation in `s
 - **Domain Code**: Safe, idiomatic host-language implementation of the Trulic logic.
 - **Verification manifest**: A per-module manifest of the `verify`, `proof`, and `conjecture` blocks — metadata the unified verification runtime executes, not host test files. No xUnit `[Fact]`s are emitted.
 
-**Key Architectural Approach**: Verification is not run by `dotnet build` (ADR-0016). The unified verification runtime (`Trulic.Verification`, ADR-0002) walks the emitted manifest and discharges every obligation under one four-state model (`verified` / `failed` / `unverified` / `refused`): it executes `verify`/`conjecture` rows against the compiled domain code and dispatches `proof` claims through the Z3 encoder. It runs through two channels — the LSP as you edit, and `trulic compile verify` in CI — while contract-based obligations preserve Logic Completeness guarantees.
+**Key Architectural Approach**: Verification is not run by `dotnet build` (ADR-0016). The unified verification runtime (`Trulic.Verification`, ADR-0002) walks the emitted manifest and discharges every obligation under one four-state model (`verified` / `failed` / `unverified` / `refused`): it executes `verify`/`conjecture` rows against the compiled domain code and dispatches `proof` claims through the Z3 encoder. It runs through two channels — the LSP as you edit, and `trulic compile` in CI — while contract-based obligations preserve Logic Completeness guarantees.
 
 ## 2. Consumption Paths & Codegen Parity
 
 The same `.trulic` source reaches a host project through two independent paths, and they must produce **identical** C# for the same input and consumer configuration:
 
 1. **Build-time source generator** (`Trulic.SourceGenerator.TrulicGenerator`, an `IIncrementalGenerator`) — emits C# into the host compilation, with live IDE integration (errors, generated-type navigation).
-2. **CLI / verification path** (`compile verify`, via `Trulic.Verification`) — runs the full pipeline in-process.
+2. **CLI / verification path** (`trulic compile`, via `Trulic.Verification`) — runs the full pipeline in-process.
 
 Both call one orchestration — `CodeGenPipeline.EmitProject` — which emits the domain types and the verification manifest for every module in a canonical sequence, independent of file-discovery order, with module-qualified hint names so same-named types in different modules never collide. Diagnostics are produced by the same parse → analyse front-end and surfaced under the same `TRULICxxxx` codes and source positions on both paths.
 
-**If the two paths ever produce different output for the same consumer, it is a bug — please file it.** `CodegenPathParityTests` (in `Trulic.Compiler.Tests.E2E`) pins the invariant: it drives the real generator through a `CSharpGeneratorDriver` and the CLI emit path through `CodeGenPipeline`, over a shared corpus, asserting byte-identical sources and identical diagnostics. Consumers therefore pick a path by preference — IDE integration versus committable output under their own control — never by functionality.
+**If the two paths ever produce different output for the same consumer, it is a bug — please file it.** `CodegenPathParityTests` (in `Trulic.Compiler.Tests.E2E`) pins the invariant: it drives the real generator through a `CSharpGeneratorDriver` and the CLI emit path through `CodeGenPipeline`, over a shared corpus, asserting byte-identical sources and identical diagnostics. The CLI path compiles the emitted code in memory to run the verifications, so what it verifies is what the generator gives the host.
 
 ## 3. Interoperability
 

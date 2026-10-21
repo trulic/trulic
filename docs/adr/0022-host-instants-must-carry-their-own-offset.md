@@ -150,7 +150,7 @@ Every literal in `examples/`, `probes/`, `stdlib/`, and `docs/` already carries
   runs in the host's compilation, so it reports the mistake where the mistake is.
 
 - **One host shape keeps the gap.** A host that consumes checked-in
-  `compile emit` output references no analyzer. That host gets the boundary rule
+  generated C# references no analyzer. That host gets the boundary rule
   and no compile-time cover. Closing the gap needs a host type that admits no
   implicit conversion, which breaks the Runtime ABI. This ADR does not take that
   cost.

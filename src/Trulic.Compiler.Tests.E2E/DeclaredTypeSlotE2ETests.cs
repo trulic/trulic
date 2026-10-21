@@ -13,7 +13,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// instantiation is typed at its argument (#1206), a construction through an
 /// alias is refused (<c>TRULIC2148</c>), and a shape that declares a trait is
 /// an element of a list of that trait (#1200). Each refused program passed
-/// <c>compile check</c> and failed the host; each legal cell compiles and its
+/// analysis and failed the host; each legal cell compiles and its
 /// rows pass.
 /// </summary>
 public class DeclaredTypeSlotE2ETests

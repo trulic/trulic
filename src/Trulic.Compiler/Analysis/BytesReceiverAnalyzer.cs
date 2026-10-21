@@ -19,7 +19,7 @@ namespace Trulic.Compiler.Analysis;
 /// is not one answer: <c>.map</c> is CS1929, <c>.take</c> COMPILED into a
 /// <c>TrulicList&lt;byte&gt;</c> that no <c>Bytes</c> slot accepts (CS0029),
 /// and each one names a C# type the source never spells — on a program
-/// <c>compile check</c> accepted.</para>
+/// analysis accepted.</para>
 ///
 /// <para>Positive determination on the RECEIVER. A receiver the binder cannot
 /// resolve to <c>Bytes</c> yields no site and no diagnostic, because over-fire

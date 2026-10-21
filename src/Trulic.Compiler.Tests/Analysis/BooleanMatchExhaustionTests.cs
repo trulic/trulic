@@ -571,7 +571,7 @@ public class BooleanMatchExhaustionTests
         // A missed warning on the imported spelling would not be conservative:
         // the same unresolved subject also feeds `ContractValidator`, so
         // `RequiredDistinctTraces` would be computed over arms codegen removes
-        // and the imported spelling would FAIL `compile check` with TRULIC3005
+        // and the imported spelling would FAIL analysis with TRULIC3005
         // — 4 traces demanded of a body the emitted switch runs in 2 — while
         // the local spelling passes. A diagnostic that fires only because a
         // declaration moved modules is not conservative.

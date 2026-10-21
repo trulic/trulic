@@ -9,16 +9,16 @@ using Xunit;
 namespace Trulic.Cli.Tests;
 
 /// <summary>
-/// End-to-end coverage for <c>compile verify</c>'s verification-state → exit-code
-/// mapping and the <c>--fail-on</c> selector (#405). The four states map to exit
-/// codes through <see cref="CompileVerifyCommand"/>: <c>Verified</c> → 0,
-/// <c>Failed</c>/<c>Unverified</c> → 1 (default <c>--fail-on</c>), <c>Refused</c>
-/// → 0 by default but 1 under <c>--fail-on refused</c>. These run the real
-/// command against on-disk fixtures; the mapping itself is unit-tested in
-/// Trulic.Verification, but the command boundary users actually invoke was not.
+/// End-to-end coverage for <c>trulic compile</c> (#922): the verification-state
+/// → exit-code mapping, the <c>verify.failOn</c> set in <c>trulic.json</c>
+/// (#405), the <c>--report</c> files and the abort reports. The four states map
+/// to exit codes through <see cref="CompileCommand"/>: <c>Verified</c> → 0,
+/// <c>Failed</c>/<c>Unverified</c> → 1 by default, <c>Refused</c> → 0 by default
+/// but 1 when <c>verify.failOn</c> names it. These run the real command against
+/// on-disk fixtures; the mapping itself is unit-tested in Trulic.Verification.
 /// </summary>
 [Collection("CliConsole")]
-public sealed class CompileVerifyCommandTests
+public sealed class CompileCommandTests
 {
     // A passing verify row: Double(3) == 6.
     private const string PassingModule = """
@@ -143,17 +143,17 @@ public sealed class CompileVerifyCommandTests
         return dir;
     }
 
-    // The prefix `CompileVerifyCommand.RenderResult` writes every continuation
+    // The prefix `ResultOutput.RenderResult` writes every continuation
     // line with. A row is one line iff the line after it does not start here.
     private const string DetailIndent = "       ";
 
-    private static (int ExitCode, string Output) RunVerify(string dir, params string[] extra)
-    {
-        // --no-cache keeps each run hermetic (no .trulic/proof-cache written into
-        // the fixture dir between cases).
-        var args = new[] { "--no-cache" }.Concat(extra).ToArray();
-        return CliCommandHarness.RunIn<CompileVerifyCommand>(dir, "verify", args);
-    }
+    private static (int ExitCode, string Output) RunVerify(string dir, params string[] extra) =>
+        CliCommandHarness.RunIn<CompileCommand>(dir, "compile", extra);
+
+    private static void WriteFailOn(string dir, string failOn, string extra = "") =>
+        File.WriteAllText(
+            Path.Combine(dir, "trulic.json"),
+            $$"""{ "verify": { "failOn": {{failOn}} }{{extra}} }""");
 
     private static void InTempWorkspace(string? source, Action<string> body)
     {
@@ -178,7 +178,7 @@ public sealed class CompileVerifyCommandTests
         {
             var (exit, output) = RunVerify(dir);
             Assert.Equal(0, exit);
-            Assert.Contains("All verifications passed", output);
+            Assert.Contains("Build passed.", output, StringComparison.Ordinal);
         });
     }
 
@@ -196,7 +196,7 @@ public sealed class CompileVerifyCommandTests
             Assert.Equal(0, exit);
             Assert.Equal(1, Occurrences(output, "TRULIC3018"));
             Assert.Contains("vacuously verified", output, StringComparison.Ordinal);
-            Assert.Contains("All verifications passed", output, StringComparison.Ordinal);
+            Assert.Contains("Build passed.", output, StringComparison.Ordinal);
         });
     }
 
@@ -207,7 +207,7 @@ public sealed class CompileVerifyCommandTests
         {
             var (exit, output) = RunVerify(dir);
             Assert.Equal(1, exit);
-            Assert.Contains("Verification failed", output);
+            Assert.Contains("Build failed.", output, StringComparison.Ordinal);
         });
     }
 
@@ -229,7 +229,8 @@ public sealed class CompileVerifyCommandTests
     {
         InTempWorkspace(RefusedModule, dir =>
         {
-            var (exit, _) = RunVerify(dir, "--fail-on", "refused");
+            WriteFailOn(dir, """["failed", "unverified", "refused"]""");
+            var (exit, _) = RunVerify(dir);
             Assert.Equal(1, exit);
         });
     }
@@ -248,28 +249,26 @@ public sealed class CompileVerifyCommandTests
     }
 
     [Fact]
-    public void Unverified_ExcludedFromFailOnOnly_ExitsZero()
+    public void Unverified_OutsideFailOn_ExitsZero()
     {
         InTempWorkspace(UnverifiedModule, dir =>
         {
             // Demote the undischarged-proof diagnostic to a warning so it no
             // longer gates the build, then drop unverified from the failing set.
-            // `--fail-on-only` replaces the default set, so "failed but not
-            // unverified" stays expressible; the Unverified *result* remains but
-            // no longer trips the exit code.
-            File.WriteAllText(
-                Path.Combine(dir, "trulic.json"),
-                """{ "diagnostics": { "TRULIC3007": "warning" } }""");
-            var (exit, output) = RunVerify(dir, "--fail-on-only", "failed");
+            // The Unverified *result* remains but no longer trips the exit code.
+            WriteFailOn(dir, """["failed"]""", """, "diagnostics": { "TRULIC3007": "warning" }""");
+            var (exit, output) = RunVerify(dir);
             Assert.Equal(0, exit);
             // Non-vacuous: the fixture must still produce exactly one Unverified
             // result and no Failed/Refused, or exit 0 wouldn't exercise the
-            // "Unverified excluded from --fail-on" path. Each non-Verified result
-            // prints a state-labelled detail line (see CompileVerifyCommand).
+            // "Unverified outside verify.failOn" path.
             Assert.Equal(1, Occurrences(output, "UNV "));
             Assert.DoesNotContain("FAIL", output, StringComparison.Ordinal);
             Assert.DoesNotContain("REF ", output, StringComparison.Ordinal);
-            Assert.Contains("All verifications passed", output);
+            Assert.Contains(
+                "Build passed (1 unverified excluded by verify.failOn — see the rows above).",
+                output,
+                StringComparison.Ordinal);
         });
     }
 
@@ -291,9 +290,9 @@ public sealed class CompileVerifyCommandTests
         {
             // The report's exact document shape is pinned in
             // Trulic.Verification.Tests; this exercises the command boundary:
-            // the flag produces a well-formed Cobertura file at the given path.
+            // the report kind produces a well-formed Cobertura file at the path.
             var coveragePath = Path.Combine(dir, "trulic-coverage.xml");
-            var (exit, output) = RunVerify(dir, "--coverage", coveragePath);
+            var (exit, output) = RunVerify(dir, "--report", $"cobertura={coveragePath}");
 
             Assert.Equal(0, exit);
             Assert.Contains("Coverage report written", output);
@@ -305,77 +304,52 @@ public sealed class CompileVerifyCommandTests
     }
 
     [Fact]
-    public void EmptyWorkspace_ExitsOne_AndNamesTheDirectory()
+    public void EmptyRoot_ExitsOne_WithTrulic4014()
     {
         InTempWorkspace(source: null, dir =>
         {
             // A gate that passes on zero input files reports a green build for a
-            // renamed or emptied domain directory. The run refuses instead, and
-            // the message names the directory it looked in.
+            // renamed or emptied domain directory, so a root with no source is
+            // a config error.
             var (exit, output) = RunVerify(dir);
             Assert.Equal(1, exit);
+            // The 200-column test console wraps the line; joined, it is whole.
             Assert.Contains(
-                $"Error: no .trulic files found under the root {dir}. Pass --allow-empty if an empty system is expected.",
-                output,
+                $"ERR TRULIC4014: The root '{dir}' holds no .trulic file. Add a module under it, "
+                + $"or check the exclude globs in '{Path.Combine(dir, "trulic.json")}'.",
+                output.Replace("\n", "", StringComparison.Ordinal),
                 StringComparison.Ordinal);
+            Assert.Contains("Error: no .trulic file under the root; aborting the build.", output, StringComparison.Ordinal);
         });
     }
 
     [Fact]
-    public void EmptyWorkspace_AllowEmpty_ExitsZero()
-    {
-        InTempWorkspace(source: null, dir =>
-        {
-            var (exit, output) = RunVerify(dir, "--allow-empty");
-            Assert.Equal(0, exit);
-            Assert.Contains(
-                $"No .trulic files found under the root {dir} (--allow-empty).", output, StringComparison.Ordinal);
-        });
-    }
-
-    [Fact]
-    public void FailOnRefused_AddsToTheDefaultSet()
+    public void FailOnRefused_KeepsTheFailedRowFailing()
     {
         InTempWorkspace(FailingModule, dir =>
         {
-            // `--fail-on refused` asks for a stricter gate, so the failing row
+            // Adding `refused` asks for a stricter gate, so the failing row
             // must still fail the build.
-            var (exit, output) = RunVerify(dir, "--fail-on", "refused");
+            WriteFailOn(dir, """["failed", "unverified", "refused"]""");
+            var (exit, output) = RunVerify(dir);
             Assert.Equal(1, exit);
-            Assert.Contains("Verification failed", output, StringComparison.Ordinal);
+            Assert.Contains("Build failed.", output, StringComparison.Ordinal);
         });
     }
 
     [Fact]
-    public void FailOnNone_OnTheAdditiveFlag_ExitsOne()
+    public void EmptyFailOn_IsTheEmptySet_AndTheVerdictNamesTheFailedRow()
     {
         InTempWorkspace(FailingModule, dir =>
         {
-            // `--fail-on` adds to the default set, so a token that empties the
-            // set contradicts the flag's own law. The empty set has one
-            // spelling, and the message names it.
-            var (exit, output) = RunVerify(dir, "--fail-on", "none");
-            Assert.Equal(1, exit);
-            Assert.Contains(
-                "Error: --fail-on none contradicts --fail-on, which adds to the default set. "
-                + "Use --fail-on-only none for the empty set.",
-                output,
-                StringComparison.Ordinal);
-        });
-    }
-
-    [Fact]
-    public void FailOnOnlyNone_IsTheEmptySet_AndTheVerdictNamesTheFailedRow()
-    {
-        InTempWorkspace(FailingModule, dir =>
-        {
-            var (exit, output) = RunVerify(dir, "--fail-on-only", "none");
+            WriteFailOn(dir, "[]");
+            var (exit, output) = RunVerify(dir);
             Assert.Equal(0, exit);
             Assert.Equal(1, Occurrences(output, "FAIL"));
             // A green line over a red row is the defect this command exists to
             // remove, so the verdict names every state it left out.
             Assert.Contains(
-                "All verifications passed (1 failed excluded by --fail-on-only — see the rows above).",
+                "Build passed (1 failed excluded by verify.failOn — see the rows above).",
                 output,
                 StringComparison.Ordinal);
         });
@@ -390,17 +364,15 @@ public sealed class CompileVerifyCommandTests
             // The failing verdict must name the excluded one too, or the rule
             // holds on the green path only.
             File.WriteAllText(Path.Combine(dir, "Unverified.trulic"), UnverifiedModule);
-            File.WriteAllText(
-                Path.Combine(dir, "trulic.json"),
-                """{ "diagnostics": { "TRULIC3007": "warning" } }""");
+            WriteFailOn(dir, """["failed"]""", """, "diagnostics": { "TRULIC3007": "warning" }""");
 
-            var (exit, output) = RunVerify(dir, "--fail-on-only", "failed");
+            var (exit, output) = RunVerify(dir);
 
             Assert.Equal(1, exit);
             Assert.Equal(1, Occurrences(output, "FAIL"));
             Assert.Equal(1, Occurrences(output, "UNV "));
             Assert.Contains(
-                "Verification failed (1 unverified excluded by --fail-on-only — see the rows above).",
+                "Build failed (1 unverified excluded by verify.failOn — see the rows above).",
                 output,
                 StringComparison.Ordinal);
         });
@@ -412,102 +384,138 @@ public sealed class CompileVerifyCommandTests
         InTempWorkspace(RefusedModule, dir =>
         {
             // The default set drops `refused`, so the same rule holds with no
-            // flag on the command line.
+            // verify.failOn in trulic.json.
             var (exit, output) = RunVerify(dir);
             Assert.Equal(0, exit);
             Assert.Contains(
-                "All verifications passed (1 refused excluded by the default failing set — see the rows above).",
+                "Build passed (1 refused excluded by the default failing set — see the rows above).",
                 output,
                 StringComparison.Ordinal);
         });
     }
 
     [Fact]
-    public void FailOnOnlyRefused_ReplacesTheDefaultSet()
+    public void FailOnRefusedOnly_ReplacesTheDefaultSet()
     {
         InTempWorkspace(FailingModule, dir =>
         {
-            // The replacing spelling keeps "refused but not failed" expressible,
-            // and the verdict still names the failed row it dropped.
-            var (exit, output) = RunVerify(dir, "--fail-on-only", "refused");
+            // The set replaces the default, so "refused but not failed" stays
+            // expressible, and the verdict still names the failed row it dropped.
+            WriteFailOn(dir, """["refused"]""");
+            var (exit, output) = RunVerify(dir);
             Assert.Equal(0, exit);
             Assert.Equal(1, Occurrences(output, "FAIL"));
             Assert.Contains(
-                "All verifications passed (1 failed excluded by --fail-on-only — see the rows above).",
+                "Build passed (1 failed excluded by verify.failOn — see the rows above).",
                 output,
                 StringComparison.Ordinal);
         });
     }
 
     [Fact]
-    public void FailOnAndFailOnOnly_Together_ExitsOne()
+    public void FailOnState_OutsideTheVocabulary_IsAConfigError()
     {
         InTempWorkspace(PassingModule, dir =>
         {
-            var (exit, output) = RunVerify(dir, "--fail-on", "refused", "--fail-on-only", "failed");
+            // `verified` is not a failing state, so the set cannot hold it.
+            WriteFailOn(dir, """["failed", "verified"]""");
+            var (exit, output) = RunVerify(dir);
             Assert.Equal(1, exit);
             Assert.Contains(
-                "Error: --fail-on and --fail-on-only are mutually exclusive: --fail-on adds to the default set, --fail-on-only replaces it.",
-                output,
+                $"ERR TRULIC4001: 'verify.failOn' in '{Path.Combine(dir, "trulic.json")}' holds \"verified\", "
+                + "which is not a state. Valid: \"failed\", \"unverified\", \"refused\".",
+                output.Replace("\n", "", StringComparison.Ordinal),
                 StringComparison.Ordinal);
+            Assert.Contains("Error: invalid trulic.json; aborting the build.", output, StringComparison.Ordinal);
         });
     }
 
     [Fact]
-    public void FailOnOnlyNoneWithAnotherState_ExitsOne()
+    public void FailOn_NotAnArray_IsAConfigError()
     {
         InTempWorkspace(PassingModule, dir =>
         {
-            var (exit, output) = RunVerify(dir, "--fail-on-only", "none,refused");
+            WriteFailOn(dir, "\"failed\"");
+            var (exit, output) = RunVerify(dir);
             Assert.Equal(1, exit);
             Assert.Contains(
-                "Error: --fail-on-only none is the empty set; it takes no other state.",
-                output,
+                $"ERR TRULIC4001: 'verify.failOn' in '{Path.Combine(dir, "trulic.json")}' must be an array of states: "
+                + "\"failed\", \"unverified\", \"refused\".",
+                output.Replace("\n", "", StringComparison.Ordinal),
                 StringComparison.Ordinal);
         });
     }
 
     [Fact]
-    public void EmptyFailOnValue_ExitsOne()
+    public void FailOn_EveryNamedState_IsAccepted()
     {
-        InTempWorkspace(FailingModule, dir =>
+        // The vocabulary is derived from the enum, not from the loader's list:
+        // a fifth VerificationState must fail here until it gets a selection rule.
+        var states = Enum.GetValues<VerificationState>();
+        Assert.Equal(4, states.Length);
+
+        InTempWorkspace(PassingModule, dir =>
         {
-            // An empty value must not resolve to the default set: the caller
-            // asked for a selection and would receive a silent answer.
-            var (exit, output) = RunVerify(dir, "--fail-on", "");
-            Assert.Equal(1, exit);
-            Assert.Contains(
-                "Error: --fail-on needs at least one state. Use --fail-on-only none for the empty set.",
-                output,
-                StringComparison.Ordinal);
+            foreach (var state in states.Where(s => s != VerificationState.Verified))
+            {
+                WriteFailOn(dir, $"[\"{state.ToString().ToLowerInvariant()}\"]");
+                var (exit, output) = RunVerify(dir);
+                Assert.Equal(0, exit);
+                Assert.DoesNotContain("TRULIC4001", output, StringComparison.Ordinal);
+            }
         });
     }
 
     [Fact]
-    public void EmptyFailOnOnlyValue_ExitsOne()
-    {
-        InTempWorkspace(FailingModule, dir =>
-        {
-            // The same value under the replacing flag would silently disable
-            // the gate.
-            var (exit, output) = RunVerify(dir, "--fail-on-only", " ");
-            Assert.Equal(1, exit);
-            Assert.Contains(
-                "Error: --fail-on-only needs at least one state. Use --fail-on-only none for the empty set.",
-                output,
-                StringComparison.Ordinal);
-        });
-    }
-
-    [Fact]
-    public void InvalidFailOnOnlyToken_ExitsOne()
+    public void UnknownReportKind_ExitsOne_AndWritesNothing()
     {
         InTempWorkspace(PassingModule, dir =>
         {
-            var (exit, output) = RunVerify(dir, "--fail-on-only", "bogus");
+            var (exit, output) = RunVerify(dir, "--report", "html=out.html");
             Assert.Equal(1, exit);
             Assert.Contains(
-                "Error: Unknown --fail-on-only state 'bogus'. Valid: failed, unverified, refused, none.",
+                "Error: Unknown --report kind 'html'. Valid: junit, trx, cobertura, proofs.",
+                output,
+                StringComparison.Ordinal);
+            Assert.False(Directory.Exists(Path.Combine(dir, "docs")), "an invalid command line rendered docs");
+        });
+    }
+
+    [Theory]
+    [InlineData("junit", "--report takes <kind>=<path>, such as junit=results.xml; got 'junit'.")]
+    [InlineData("=a.xml", "--report takes <kind>=<path>, such as junit=results.xml; got '=a.xml'.")]
+    [InlineData("junit=", "--report takes <kind>=<path>, such as junit=results.xml; got 'junit='.")]
+    [InlineData("JUnit=a.xml", "Unknown --report kind 'JUnit'. Valid: junit, trx, cobertura, proofs.")]
+    public void MalformedReportSpec_ExitsOne(string spec, string message)
+    {
+        InTempWorkspace(PassingModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir, "--report", spec);
+            Assert.Equal(1, exit);
+            Assert.Contains("Error: " + message, output, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void ReportKindTwice_ExitsOne()
+    {
+        InTempWorkspace(PassingModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir, "--report", "junit=a.xml", "--report", "junit=b.xml");
+            Assert.Equal(1, exit);
+            Assert.Contains("Error: --report names junit twice. Give each kind once.", output, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void TwoReportsOnOnePath_ExitsOne()
+    {
+        InTempWorkspace(PassingModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir, "--report", "junit=r.xml", "--report", "trx=r.xml");
+            Assert.Equal(1, exit);
+            Assert.Contains(
+                $"Error: --report junit and trx name the same path '{Path.Combine(dir, "r.xml")}'.",
                 output,
                 StringComparison.Ordinal);
         });
@@ -527,7 +535,7 @@ public sealed class CompileVerifyCommandTests
 
         var results = doc.Descendants(ns + "UnitTestResult").ToList();
         var result = Assert.Single(results);
-        Assert.Equal("compile verify (aborted)", (string?)result.Attribute("testName"));
+        Assert.Equal("trulic compile (aborted)", (string?)result.Attribute("testName"));
         Assert.Equal("Failed", (string?)result.Attribute("outcome"));
 
         var counters = doc.Descendants(ns + "Counters").Single();
@@ -572,7 +580,7 @@ public sealed class CompileVerifyCommandTests
 
         var cases = doc.Descendants("testcase").ToList();
         var testCase = Assert.Single(cases);
-        Assert.Equal("compile verify (aborted)", (string?)testCase.Attribute("name"));
+        Assert.Equal("trulic compile (aborted)", (string?)testCase.Attribute("name"));
         // Same four-state claim as the TRX helper, in JUnit's vocabulary.
         var failure = Assert.Single(testCase.Elements("failure"));
         Assert.Equal("Unverified", (string?)failure.Attribute("type"));
@@ -608,7 +616,7 @@ public sealed class CompileVerifyCommandTests
         {
             // A CI publisher must see a failed suite, not an absent one.
             var trx = Path.Combine(dir, "results.trx");
-            var (exit, _) = RunVerify(dir, "--logger", "trx", "--logger-file", trx);
+            var (exit, _) = RunVerify(dir, "--report", $"trx={trx}");
 
             Assert.Equal(1, exit);
             AssertSingleFailedTrxEntry(trx, "TRULIC2002", positioned: true);
@@ -624,7 +632,7 @@ public sealed class CompileVerifyCommandTests
         InTempWorkspace(BrokenModule, dir =>
         {
             var junit = Path.Combine(dir, "results.xml");
-            var (exit, _) = RunVerify(dir, "--logger", "junit", "--logger-file", junit);
+            var (exit, _) = RunVerify(dir, "--report", $"junit={junit}");
 
             Assert.Equal(1, exit);
             AssertSingleFailedJUnitEntry(junit, "TRULIC2002", positioned: true);
@@ -641,7 +649,7 @@ public sealed class CompileVerifyCommandTests
             // host-compile abort shares the branch the analysis abort takes.
             File.WriteAllText(Path.Combine(dir, "trulic.json"), "{ not json");
             var trx = Path.Combine(dir, "results.trx");
-            var (exit, output) = RunVerify(dir, "--logger", "trx", "--logger-file", trx);
+            var (exit, output) = RunVerify(dir, "--report", $"trx={trx}");
 
             Assert.Equal(1, exit);
             // This config diagnostic DOES carry a position — TRULIC4001 names
@@ -666,13 +674,13 @@ public sealed class CompileVerifyCommandTests
         {
             // A tree of data declarations passes the zero-input gate and then
             // measures nothing. The exit code stays 0 — such a tree is legal —
-            // but a bare `All verifications passed.` is the green over an
+            // but a bare `Build passed.` is the green over an
             // unmeasured tree this command exists to remove.
             var (exit, output) = RunVerify(dir);
 
             Assert.Equal(0, exit);
             Assert.Contains(
-                "All verifications passed (0 rows evaluated — no declaration in this tree "
+                "Build passed (0 rows evaluated — no declaration in this tree "
                 + "carries a verification, so a passing suite is not evidence).",
                 output,
                 StringComparison.Ordinal);
@@ -688,7 +696,7 @@ public sealed class CompileVerifyCommandTests
             // passing suite, so the artifact carries the same sentence the
             // console does rather than leaving the reading to inference.
             var trx = Path.Combine(dir, "results.trx");
-            var (exit, _) = RunVerify(dir, "--logger", "trx", "--logger-file", trx);
+            var (exit, _) = RunVerify(dir, "--report", $"trx={trx}");
 
             Assert.Equal(0, exit);
             var doc = XDocument.Parse(File.ReadAllText(trx));
@@ -709,7 +717,7 @@ public sealed class CompileVerifyCommandTests
         InTempWorkspace(DataOnlyModule, dir =>
         {
             var junit = Path.Combine(dir, "results.xml");
-            var (exit, _) = RunVerify(dir, "--logger", "junit", "--logger-file", junit);
+            var (exit, _) = RunVerify(dir, "--report", $"junit={junit}");
 
             Assert.Equal(0, exit);
             var doc = XDocument.Parse(File.ReadAllText(junit));
@@ -730,36 +738,33 @@ public sealed class CompileVerifyCommandTests
             // The negative twin: a run that evaluated something carries no
             // note, in the verdict or in the artifact.
             var trx = Path.Combine(dir, "results.trx");
-            var (exit, output) = RunVerify(dir, "--logger", "trx", "--logger-file", trx);
+            var (exit, output) = RunVerify(dir, "--report", $"trx={trx}");
 
             Assert.Equal(0, exit);
-            Assert.Contains("All verifications passed.", output, StringComparison.Ordinal);
+            Assert.Contains("Build passed.", output, StringComparison.Ordinal);
             Assert.DoesNotContain("0 rows evaluated", output, StringComparison.Ordinal);
             Assert.DoesNotContain("0 rows evaluated", File.ReadAllText(trx), StringComparison.Ordinal);
         });
     }
 
     [Fact]
-    public void OptionError_OutranksAMissingDirectory_AndWritesNoArtifact()
+    public void OptionError_OutranksAMissingRoot_AndWritesNoArtifact()
     {
         // An invalid command line is the one abort that writes no artifact, so
-        // option validation must precede every workspace decision — including
-        // the missing-directory abort, which does write one.
-        var missing = Path.Combine(Path.GetTempPath(), "trulic-absent-" + Guid.NewGuid().ToString("N"));
+        // option validation must precede every system decision — including
+        // the missing-root abort, which does write one.
         var dir = Path.Combine(Path.GetTempPath(), "trulic-artifacts-" + Guid.NewGuid().ToString("N"));
-        CliCommandHarness.MakeRoot(dir);
+        Directory.CreateDirectory(Path.Combine(dir, ".git"));
         try
         {
             var trx = Path.Combine(dir, "results.trx");
 
-            var (exit, output) = CliCommandHarness.RunIn<CompileVerifyCommand>(
-                missing, "verify", "--no-cache",
-                "--fail-on", "bogus", "--logger", "trx", "--logger-file", trx);
+            var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(
+                dir, "compile", "--report", "bogus=x.xml", "--report", $"trx={trx}");
 
             Assert.Equal(1, exit);
-            Assert.Contains(
-                "Error: Unknown --fail-on state 'bogus'.", output, StringComparison.Ordinal);
-            Assert.DoesNotContain("input directory not found", output, StringComparison.Ordinal);
+            Assert.Contains("Error: Unknown --report kind 'bogus'.", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("trulic.json", output, StringComparison.Ordinal);
             Assert.False(File.Exists(trx), $"an invalid command line wrote an artifact: {trx}");
         }
         finally
@@ -770,17 +775,18 @@ public sealed class CompileVerifyCommandTests
     }
 
     [Fact]
-    public void EmptyWorkspaceRefusal_Trx_CarriesTheAbortAsOneFailedEntry()
+    public void EmptyRootRefusal_Trx_CarriesTheAbortAsOneFailedEntry()
     {
         InTempWorkspace(source: null, dir =>
         {
-            // The refusal this change adds is a property of the workspace, so
-            // it writes the artifact like every other workspace abort.
+            // The refusal is a property of the system, so it writes the
+            // artifact like every other system abort.
             var trx = Path.Combine(dir, "results.trx");
-            var (exit, _) = RunVerify(dir, "--logger", "trx", "--logger-file", trx);
+            var (exit, _) = RunVerify(dir, "--report", $"trx={trx}");
 
             Assert.Equal(1, exit);
-            AssertSingleFailedTrxEntry(trx, "no .trulic files found", positioned: false);
+            AssertSingleFailedTrxEntry(trx, "no .trulic file under the root", positioned: false);
+            Assert.Contains("TRULIC4014", File.ReadAllText(trx), StringComparison.Ordinal);
         });
     }
 
@@ -797,13 +803,10 @@ public sealed class CompileVerifyCommandTests
             var trx = Path.Combine(dir, "results.trx");
             var junit = Path.Combine(dir, "results.xml");
 
-            var (trxExit, _) = CliCommandHarness.RunIn<CompileVerifyCommand>(
-                dir, "verify", "--no-cache", "--logger", "trx", "--logger-file", trx);
-            var (junitExit, _) = CliCommandHarness.RunIn<CompileVerifyCommand>(
-                dir, "verify", "--no-cache", "--logger", "junit", "--logger-file", junit);
+            var (exit, _) = CliCommandHarness.RunIn<CompileCommand>(
+                dir, "compile", "--report", $"trx={trx}", "--report", $"junit={junit}");
 
-            Assert.Equal(1, trxExit);
-            Assert.Equal(1, junitExit);
+            Assert.Equal(1, exit);
             AssertSingleFailedTrxEntry(trx, "no trulic.json found", positioned: false);
             AssertSingleFailedJUnitEntry(junit, "no trulic.json found", positioned: false);
         }
@@ -815,76 +818,19 @@ public sealed class CompileVerifyCommandTests
     }
 
     [Fact]
-    public void EmptyWorkspace_AllowEmpty_StillWritesItsReports()
+    public void FailedRow_StillRendersTheDocs_ThenFails()
     {
-        InTempWorkspace(source: null, dir =>
+        InTempWorkspace(FailingModule, dir =>
         {
-            // An allowed empty tree runs on: a job that asked for a TRX and a
-            // coverage report receives both, as an empty suite rather than as
-            // no suite at all.
-            var trx = Path.Combine(dir, "results.trx");
-            var coverage = Path.Combine(dir, "coverage.xml");
-            var (exit, _) = RunVerify(
-                dir, "--allow-empty", "--logger", "trx", "--logger-file", trx, "--coverage", coverage);
+            // A failed claim renders with its badge before the build exits 1
+            // (#939), so the docs never lag the code they describe.
+            var (exit, output) = RunVerify(dir);
 
-            Assert.Equal(0, exit);
-            Assert.True(File.Exists(trx), $"no TRX written to {trx}");
-            var doc = XDocument.Parse(File.ReadAllText(trx));
-            var ns = doc.Root!.Name.Namespace;
-            Assert.Empty(doc.Descendants(ns + "UnitTestResult"));
-            Assert.Equal("0", (string?)doc.Descendants(ns + "Counters").Single().Attribute("total"));
-            Assert.Equal("Passed", (string?)doc.Descendants(ns + "ResultSummary").Single().Attribute("outcome"));
-            Assert.True(File.Exists(coverage), $"no coverage report written to {coverage}");
-        });
-    }
-
-    [Fact]
-    public void EverySelectableState_IsAcceptedByBothFlags()
-    {
-        // The token vocabulary is derived from the enum, not from the hand
-        // list the command holds: a fifth VerificationState must fail here
-        // until it gets an explicit selection rule.
-        var states = Enum.GetValues<VerificationState>();
-        Assert.Equal(4, states.Length);
-
-        InTempWorkspace(PassingModule, dir =>
-        {
-            foreach (var state in states)
-            {
-                var token = state.ToString().ToLowerInvariant();
-                var (additive, additiveOut) = RunVerify(dir, "--fail-on", token);
-                var (replacing, replacingOut) = RunVerify(dir, "--fail-on-only", token);
-
-                if (state == VerificationState.Verified)
-                {
-                    // Verified is not a failing state, so neither flag takes it.
-                    Assert.Equal(1, additive);
-                    Assert.Equal(1, replacing);
-                    Assert.Contains("Unknown --fail-on state 'verified'", additiveOut, StringComparison.Ordinal);
-                    Assert.Contains(
-                        "Unknown --fail-on-only state 'verified'", replacingOut, StringComparison.Ordinal);
-                    continue;
-                }
-
-                Assert.Equal(0, additive);
-                Assert.Equal(0, replacing);
-                Assert.DoesNotContain("Unknown", additiveOut, StringComparison.Ordinal);
-                Assert.DoesNotContain("Unknown", replacingOut, StringComparison.Ordinal);
-            }
-        });
-    }
-
-    [Fact]
-    public void InvalidFailOnToken_ExitsOne()
-    {
-        InTempWorkspace(source: null, dir =>
-        {
-            // Option validation runs before the empty-input gate, so the bad
-            // token is what the run reports.
-            var (exit, output) = RunVerify(dir, "--fail-on", "bogus");
             Assert.Equal(1, exit);
+            var page = File.ReadAllText(Path.Combine(dir, "docs", "generated", "Test.Verify.Fail.md"));
+            Assert.Contains("_[failed]_", page, StringComparison.Ordinal);
             Assert.Contains(
-                "Error: Unknown --fail-on state 'bogus'. Valid: failed, unverified, refused.",
+                $"Docs: 3 file(s) written to {Path.Combine(dir, "docs", "generated")}.",
                 output,
                 StringComparison.Ordinal);
         });

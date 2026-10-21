@@ -2,7 +2,7 @@ module Probe.TotalArmAfterAnExhaustivePair
 
 // Arms 1 and 2 exhaust the HOST type of `V`, so the `long`-level pattern arm 3
 // emits — `Flag.Variants.On { V: var v }` — can never match and Roslyn refuses
-// it (CS8510). `compile check` is silent because the arm set the emitter keeps
+// it (CS8510). Analysis is silent because the arm set the emitter keeps
 // is MatchArmSubsumption.LiveArms', which reads ONE arm at a time and holds no
 // declared types: arm 3 is total for `On`, so it covers the variant and nothing
 // reports it dead.

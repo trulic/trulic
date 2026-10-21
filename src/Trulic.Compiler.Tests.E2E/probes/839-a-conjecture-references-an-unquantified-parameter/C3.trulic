@@ -7,7 +7,7 @@ module Probe.C3
 // therefore does not type it, the pattern door cannot resolve the subject's
 // union, and the narrowing inside the arm goes unrefused.
 //
-// A conjecture row lowers to no C#, so `compile check` staying clean here keeps
+// A conjecture row lowers to no C#, so analysis staying clean here keeps
 // the invariant: the emitted code compiles. The proof spelling of the same
 // program is the other tier and IS refused —
 // `probes/839-a-claim-references-an-unquantified-parameter`.

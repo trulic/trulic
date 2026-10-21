@@ -39,7 +39,7 @@ A pure, contract-driven specification language designed for narrative readabilit
 - [6. Verification & Attached Verification Blocks](#6-verification--attached-verification-blocks)
   - [6.9 The `proof` Block](#69-the-proof-block-universal-claims)
   - [6.10 The `conjecture` Block](#610-the-conjecture-block-sampled-claims)
-  - [6.12 Mutation Analysis](#612-mutation-analysis-compile-mutate)
+  - [6.12 Mutation Analysis](#612-mutation-analysis)
 - [7. Domain Events](#7-domain-events-first-class-event-emission)
 - [8. Attached Examples](#8-attached-examples)
 - [9. Typed Tags & Governance Metadata](#9-typed-tags--governance-metadata)
@@ -469,7 +469,7 @@ pure CalculateDiscount(amount: MoneyValue, tier: Tier): MoneyValue
 
 **Host Mapping:**
 
-The body is normalized once: CR/LF and a lone CR become LF, the common leading-whitespace prefix is removed, and outer whitespace is trimmed. The documentation JSON and Markdown artifacts (`trulic compile docs`) carry it. The C# emitter puts it in the `<remarks>` of the module's functions class, one `<para>` per blank-line-separated paragraph, XML-escaped (`CommonEmitter.EmitRationaleXmlDoc`):
+The body is normalized once: CR/LF and a lone CR become LF, the common leading-whitespace prefix is removed, and outer whitespace is trimmed. The documentation JSON and Markdown artifacts (`trulic compile`) carry it. The C# emitter puts it in the `<remarks>` of the module's functions class, one `<para>` per blank-line-separated paragraph, XML-escaped (`CommonEmitter.EmitRationaleXmlDoc`):
 
 ```csharp
 /// <remarks>
@@ -908,8 +908,7 @@ machines disagree while both rules stay `pure`. Purity closes the ambient-zone
 hole. It does not close the data-version hole. `Trulic.Runtime` therefore ships
 an IANA release and reads no host zone data. Seven host routes to the machine's
 zone are refused for an `extern`. The release version is recorded in the emitted
-verification manifest and in the `proof-status.json` sidecar. So a discharged
-proof names the data behind it.
+verification manifest. So a discharged proof names the data behind it.
 
 Only the identifiers the release defines exist. That includes the `backward`
 aliases, so `Zone.Of("US/Eastern")` and `Zone.Of("Asia/Calcutta")` both
@@ -2546,7 +2545,7 @@ type Age: Integer
 
 - **One token is held against that rule.** A `-` keeps the string as the condition, although no expression continues a `String` through it: `check "x" - 1` is `String - Integer`, which **`TRULIC2117`** refuses. A `check` condition is not required to hold a `Boolean` (`probes/996-check-condition-is-never-boolean`), so reading the string as a label there would accept `check "high" - 1`, whose emitted guard negates a number. To label a condition that opens with a minus, write the parenthesized form: `check "in-range" (-value < 0) rejects InvalidAge`.
 - **A label with no condition is a parse error.** `check "at-least-18" rejects InvalidAge` names the check and states nothing, and the parser reports the missing condition at `rejects`.
-- **The `[` continuation has no compiling program behind it.** A `String` takes an index in the grammar and in analysis, and the emitted C# does not resolve it, so `check "ABC"[0] == value` passes `compile check` and reaches the host compiler (`probes/996-string-index-reaches-the-host`). The label rule reads `[` as a continuation because the *parser* accepts that reading; use `.contains` or a comparison until the index has a lowering.
+- **The `[` continuation has no compiling program behind it.** A `String` takes an index in the grammar and in analysis, and the emitted C# does not resolve it, so `check "ABC"[0] == value` passes analysis and reaches the host compiler (`probes/996-string-index-reaches-the-host`). The label rule reads `[` as a continuation because the *parser* accepts that reading; use `.contains` or a comparison until the index has a lowering.
 
 ---
 
@@ -4110,7 +4109,7 @@ gives one rule with two halves:
   its `check` clauses must call only functions that require none. An `extern`
   that became `contextual` would stop being host-implemented ([ADR-0005](adr/0005-extern-host-implemented-not-host-callable.md)).
 
-`compile check` refuses all three as the error **TRULIC2119**, which names the
+Analysis refuses all three as the error **TRULIC2119**, which names the
 caller, the callee and every capability the caller cannot supply. For a `pure`
 or a `contextual` caller the remedy is that caller's own `using [...]` clause:
 declare the caller `contextual` with the capability, or call a function that
@@ -4315,16 +4314,16 @@ A cell takes no target typing. A comparison **expression** reads its string lite
 
 ### 4.7.3 Semantics & Tooling Guarantees
 
-Tooling enforces three critical properties across two tiers: `compile check` runs fast syntactic warnings (a fully-wildcard shadow row, the open-domain "add a wildcard" reminder), and `compile verify` discharges the exact guarantees below through the SMT solver — exactly as `match`-under-guards works (a structural warning in the compiler plus a verification condition in the verifier).
+Tooling enforces three critical properties across two tiers: analysis runs fast syntactic warnings (a fully-wildcard shadow row, the open-domain "add a wildcard" reminder), and `trulic compile` discharges the exact guarantees below through the SMT solver — exactly as `match`-under-guards works (a structural warning in the compiler plus a verification condition in the verifier).
 
 1. **Exhaustiveness**:
 
-- For finite or explicitly bounded table domains, all combinations must be covered by at least one row. A bounded gap is a **verified defect**: `compile verify` proves totality over `Integer` and `Decimal` columns, including aliases resolved to those bases (and String columns via literal matching and length), and reports an uncovered input with a concrete witness (e.g. _no row matches `x = 120`_).
+- For finite or explicitly bounded table domains, all combinations must be covered by at least one row. A bounded gap is a **verified defect**: `trulic compile` proves totality over `Integer` and `Decimal` columns, including aliases resolved to those bases (and String columns via literal matching and length), and reports an uncovered input with a concrete witness (e.g. _no row matches `x = 120`_).
 - For open domains that are not fully bounded compositionally, a wildcard catch-all row is required — the missing wildcard is a warning (escalatable per `trulic.json`), and the verifier refuses to certify totality rather than failing the build.
 
 **A `String` column is modelled by its literals.** Each distinct string the rows, the column's refinements and the enclosing guards name gets its own whole number. Every other string shares one unconstrained number, the tail. Equality and membership therefore discharge exactly: a row that names `"90210"` matches one number, and the tail keeps every string no row names. The column's `.length` is modelled too. One length function per column maps a number to a length, each named literal is pinned to the length `.length` reports for it — Unicode code points, §3.1.2 — and a length is never negative. So `check value.length == 5` on the column's type, and a guard such as `if (zip.length == 5)`, narrow the table's domain; a row whose literal has a different length is reported unreachable; and a table over such a column still needs its wildcard, because the tail carries no length and the strings of the required length that no row names stay uncovered. Length bounds the string, not the column. Every other string constraint is refused, and the refusal names what the solver does model: a format or `matches` test, `startsWith` and `endsWith`, an ordering between strings, a comparison against a non-literal, and any relation between two string columns. `RefusalCause.StringRefinementBeyondEquality` in `src/Trulic.Verification/SmtEncodingPolicy.trulic` carries the same list, and the refusal census counts what the corpus reaches of it.
 
-2. **Reachability (Dead Code Detection)**: `compile verify` detects shadowed rows—rules that can never be hit because prior rows match a superset of inputs. A fully-shadowed row is a **verified defect**. This prevents the "First-Match Trap." Reachability is exact for finite/bounded domains and conservative for open domains. Partial overlap between rows with differing outputs stays permitted (see Determinism).
+2. **Reachability (Dead Code Detection)**: `trulic compile` detects shadowed rows—rules that can never be hit because prior rows match a superset of inputs. A fully-shadowed row is a **verified defect**. This prevents the "First-Match Trap." Reachability is exact for finite/bounded domains and conservative for open domains. Partial overlap between rows with differing outputs stays permitted (see Determinism).
 
 3. **Determinism**: Tables evaluate top-down. The first matching row determines the result. Overlapping rows with differing outputs are a supported idiom (a specific row above a broader catch-all); only *full* shadowing is a defect.
 
@@ -4389,7 +4388,7 @@ While `match` expressions work for single-variable decisions, tables offer advan
 | ------------------------- | --------------- | ------------------------------------------------------------------------------- |
 | **Visual Structure**      | Linear list     | Grid-like rows                                                                  |
 | **Multi-Variable Input**  | Requires guards | Native tuple support                                                            |
-| **Exhaustiveness Check**  | Per variant; wildcard catch-all required once predicate arms appear (§4.7.6) | Verified per combination for finite/bounded domains (`compile verify`, with a witness on a gap); catch-all required for open domains |
+| **Exhaustiveness Check**  | Per variant; wildcard catch-all required once predicate arms appear (§4.7.6) | Verified per combination for finite/bounded domains (`trulic compile`, with a witness on a gap); catch-all required for open domains |
 | **Reachability Analysis** | Wildcard shadowing (§4.7.6) | Verified: exact for finite/bounded domains, conservative for open domains        |
 | **Verification Metric**   | TCC-based       | TableComplexity-based                                                           |
 
@@ -4593,7 +4592,7 @@ Each "no" is a decline the compiler states rather than approximates, and each ha
 
 > **A bare name in a field position always BINDS.** `A { P: X }` binds `X` to the payload, even when `X` names a variant of that field's union — so the arm matches every `A` and `A(Y)` takes it and returns the wrong arm's answer. ONE such arm draws nothing at all; write the pair and `TRULIC2086` reports arm 2 unreachable, which is the strongest signal the toolchain gives on this shape and says nothing about the binding. The qualified spelling `A { P: Inner.X }` is the one that means "constrain", and it does not compile today. There is therefore no working way to match on a nested union's variant inside a field, and a nested `match` on the bound payload is the shape to write instead.
 
-An arm that covers nothing still names its variant, so `TRULIC2077` says *"does not cover variant `Rect`"* beside an arm that plainly reads `Rect`. The diagnostic's `help:` line says which of the two cases you are in — an arm that constrains a field, or no arm at all — and asks for an unguarded wildcard. It asks for nothing else. A total arm added beside constrained ones that already exhaust the field's host type is unreachable in the emitted C#, and **nothing reports it**: the redundant-arm rule records a subsumer only for an arm that is total on its own, which a constrained arm never is, so the host is the first to say so. `probes/990-total-arm-after-an-exhaustive-pair` records that shape. **No command prints the `help:` line today** — `compile check`, `compile verify` and `compile docs` all print the message alone — so it reaches a reader through the rendered form the message snapshots pin.
+An arm that covers nothing still names its variant, so `TRULIC2077` says *"does not cover variant `Rect`"* beside an arm that plainly reads `Rect`. The diagnostic's `help:` line says which of the two cases you are in — an arm that constrains a field, or no arm at all — and asks for an unguarded wildcard. It asks for nothing else. A total arm added beside constrained ones that already exhaust the field's host type is unreachable in the emitted C#, and **nothing reports it**: the redundant-arm rule records a subsumer only for an arm that is total on its own, which a constrained arm never is, so the host is the first to say so. `probes/990-total-arm-after-an-exhaustive-pair` records that shape. **No command prints the `help:` line today** — analysis, `trulic compile` and `trulic compile` all print the message alone — so it reaches a reader through the rendered form the message snapshots pin.
 
 `TRULIC2097` is a hard error while `TRULIC2077` stays a warning, because they answer different questions: `TRULIC2077` reports *which* variant is missing and applies only where a variant list exists; `TRULIC2097` is the totality verdict and holds for primitive subjects too. A guarded variant match trips both.
 
@@ -4629,7 +4628,7 @@ No literal spells a shape, an entity or a map's entry, so a literal arm over one
 
 The same rule reads a literal inside a `Some(…)` arm against the `Option`'s type argument, because `Some(p)` lowers to a property pattern over the payload: `Some(true)` over an `Option<Integer>` is `TRULIC2101`, and `Some(1)` is legal. A decision-table cell reads it the same way. A `Some(…)` one level down, inside a variant payload or a field pattern, is not typed yet (`probes/680-a-literal-in-a-nested-option-payload`).
 
-**What a match does not check.** Each row is a program `compile check` accepts whose emitted C# the host refuses, or a refusal whose reason is not the one the message gives. All four are the same defect underneath — a **name** identifies a type here and a name is unique only within its module. The compiler now preserves the declaring union for a bound imported payload and qualifies that union's emitted variant patterns. The original #644 emission defect is therefore fixed. These rows remain where literal and nested-field analysis does not yet carry the same owned fact (#691 and #1037).
+**What a match does not check.** Each row is a program analysis accepts whose emitted C# the host refuses, or a refusal whose reason is not the one the message gives. All four are the same defect underneath — a **name** identifies a type here and a name is unique only within its module. The compiler now preserves the declaring union for a bound imported payload and qualifies that union's emitted variant patterns. The original #644 emission defect is therefore fixed. These rows remain where literal and nested-field analysis does not yet carry the same owned fact (#691 and #1037).
 
 | the program | what happens | the shape |
 | :--- | :--- | :--- |
@@ -4682,7 +4681,7 @@ A subject's declared type propagates through the constructs that carry one, so a
 | a call result (`StatusOf(n)`) | the callee's declared return type, local or imported |
 | a comparison or connective (`x > 0`, `a && b`, `!a`) | `Boolean`, whatever the operands are |
 | a `let` binding (`let t = s;`) | its annotation, else its initializer's type — through as many hops as it takes |
-| a collection lambda parameter (`items.map(item => match item { ... })`) | the receiver's declared element type. In a lambda body `TRULIC2101` and the dead-arm rules (`TRULIC2049`, `TRULIC2086`, `TRULIC2087`) run. The coverage rules (`TRULIC2030`, `TRULIC2077`, `TRULIC2097`, `TRULIC2102`) do not (#610). There only the guard-cover proof obligation of `compile verify` checks coverage, and only for a subject that is a name of an integer, `Decimal` or union type. A `match` in a lambda body over any other subject gets no coverage check |
+| a collection lambda parameter (`items.map(item => match item { ... })`) | the receiver's declared element type. In a lambda body `TRULIC2101` and the dead-arm rules (`TRULIC2049`, `TRULIC2086`, `TRULIC2087`) run. The coverage rules (`TRULIC2030`, `TRULIC2077`, `TRULIC2097`, `TRULIC2102`) do not (#610). There only the guard-cover proof obligation of `trulic compile` checks coverage, and only for a subject that is a name of an integer, `Decimal` or union type. A `match` in a lambda body over any other subject gets no coverage check |
 | a variant value or construction (`Status.Draft(1)`) | its union, when the head names exactly one visible union declaring that variant |
 
 A subject that has **no declared type to read** is skipped, not guessed at: an unresolvable callee, a callee whose name two visible modules claim with different return types, a spelling claimed by both a union's variant and an imported function, a qualified callee whose head a local binding shadows (the head is then a value, and the path a member path), a return type with an unresolved nested type argument, a callee that directly or transitively `emit`s (its call carries a `DomainOutcome`, not the declared type), an arithmetic expression whose operands do not carry built-in numeric identity, a division, a lambda parameter without a declared collection element type, or a `let` whose initializer is itself untypeable. A concrete generic result such as `Option<Integer>` and a literal carry full built-in identity, even when a rejected same-named declaration remains bound for stable downstream diagnostics. This is a real residual gap, and worth stating plainly: **a non-total match over a skipped subject is not diagnosed and still throws at run time.** Over-firing a non-overridable error is the worse failure, so the rule declines. A callee that `rejects` or is `extern` is not skipped: a `match` over its call is the handling form (§4.2), judged against the callee's error union and success type.
@@ -5086,9 +5085,9 @@ A refused proof reports `TRULIC3006` and produces the `refused` verification out
 
 The day-one refusal predicate only short-circuits literal division by `1` (the identity); any other `/` over `Decimal` is refused. The predicate reads the OPERAND TYPE at a `rounded` site. A whole-number floor division then states its own answer rather than inheriting the Decimal reason. The predicate's contract allows a wider accept set. Interval analysis could close some `/` cases. A `where`-aware exactness check or a fixed-point bit-vector tier could accept more `rounded` cases. This release carries none of them.
 
-That identity short-circuit is why the `proof` surface is type-checked for numeric narrowing before discharge is ever attempted: `n / 1` is the same value on a different sort, and written into an `Integer` slot it erased every overflow obligation the slot carried. `compile check` now refuses it as `TRULIC2076` (§4.8.4), and the encoder keeps its own refusal underneath as the ADR-0009 backstop — the encoder is also reached with no `compile check` in its path at all — `SmtEquivalenceProver` builds only a `ModuleAnalysis` before calling `ProofDischargeEngine.Discharge`.
+That identity short-circuit is why the `proof` surface is type-checked for numeric narrowing before discharge is ever attempted: `n / 1` is the same value on a different sort, and written into an `Integer` slot it erased every overflow obligation the slot carried. Analysis now refuses it as `TRULIC2076` (§4.8.4), and the encoder keeps its own refusal underneath as the ADR-0009 backstop — the encoder is also reached with no analysis in its path at all — `SmtEquivalenceProver` builds only a `ModuleAnalysis` before calling `ProofDischargeEngine.Discharge`.
 
-`compile check` does not offer `rounded … to 0` as generic proof advice. The proof tier accepts only the exact whole-number `Floor to 0` shape above, so that advice would send other operands and modes to a second refusal. The diagnostic says to write the declared type, downgrade to a `conjecture`, or use concrete `verify` rows. A `conjecture` never reaches the encoder, and §4.8.4 gives its remedy.
+Analysis does not offer `rounded … to 0` as generic proof advice. The proof tier accepts only the exact whole-number `Floor to 0` shape above, so that advice would send other operands and modes to a second refusal. The diagnostic says to write the declared type, downgrade to a `conjecture`, or use concrete `verify` rows. A `conjecture` never reaches the encoder, and §4.8.4 gives its remedy.
 
 `Money` has no built-in SMT meaning. A declaration such as `type Money: Decimal` gives it decimal behavior through the alias base. A richer money shape can carry `Currency: String` and define its own operations and checks; the encoder does not infer an amount or currency model from the name. `Integer` arithmetic maps to Z3 `Int` and is unaffected by the refusal predicate.
 
@@ -5482,7 +5481,7 @@ In such cases, prefer explicit helper functions with clear names that encapsulat
 Trulic attaches verification blocks to the declaration whose behavior they specify. Functions, aliases, transitions, and projections can carry `verify` blocks.
 
 The unified verification runtime executes their generated manifest entries.
-`compile verify` enforces the result; `dotnet build` emits code without running
+`trulic compile` enforces the result; `dotnet build` emits code without running
 verifications. See [ADR-0002](adr/0002-unified-verification-runtime.md).
 
 ## 6.1 The `verify` Block
@@ -5628,7 +5627,7 @@ example below shows it.
 the member it produced against the member the row named. A payload mismatch
 reports the two values, with `<Member>.<Field>` as the site.
 
-**What `compile check` refuses.** The member is resolved against the channel the
+**What analysis refuses.** The member is resolved against the channel the
 subject returns, so these rows are refused before the run:
 
 | Refused row | Code |
@@ -5861,8 +5860,8 @@ Verification is deterministic and contract-driven. It is objective, stable acros
 
 **What the toolchain does**: a rejection kind a rule can produce and has no
 verification for is `TRULIC3002`, naming the kind. It is an ERROR, so
-`compile check`, `compile verify` and `compile emit` all exit non-zero and the
-undemonstrated contract does not ship. It is one of the two `TRULIC3xxx` codes
+`trulic compile` exits non-zero and the source generator fails the host build,
+so the undemonstrated contract does not ship. It is one of the two `TRULIC3xxx` codes
 `trulic.json` cannot override (the other is the ADR-0005 purity gate): an
 obligation a project config can switch off is a report, not a gate. Every other
 surface that describes this obligation points here rather than restating it.
@@ -6155,7 +6154,7 @@ shape Order {
 
 - **Multiple references**: `fulfills` accepts any number of string arguments. Each is treated as an opaque reference ID — an issue key, a URL, or any identifier meaningful to the project.
 - **Scope**: When attached to a `verify` block, only that specific proof is linked. When attached to a function or transition, the entire function/transition is linked.
-- **Documentation output**: `compile docs` lists the IDs on each module page and groups every fulfilling site by ID on a `REQUIREMENTS.md` page.
+- **Documentation output**: `trulic compile` lists the IDs on each module page and groups every fulfilling site by ID on a `REQUIREMENTS.md` page.
 - **Verification coupling**: The module page shows the outcome of each `verify` block beside its IDs, so a failing block names the requirements it leaves unmet.
 
 ### Linking IDs to a tracker
@@ -6313,7 +6312,7 @@ no language order.
 
 Severities are overridable via `trulic.json` per the #194 policy.
 
-`compile verify` defaults to one concurrent SMT worker per available processor.
+`trulic compile` defaults to one concurrent SMT worker per available processor.
 Set `verify.maxParallelSmt` to a positive integer in `trulic.json` to override
 the limit. The editor keeps a separate conservative default; see
 [ADR-0004](adr/0004-live-verification-lsp-integration.md#worker-pool--min8-processorcount---1-configurable-single-pool).
@@ -6328,15 +6327,14 @@ If the evidence solve returns `unknown`, the report says that evidence is
 unavailable. It does not present the assumptions as clean. With collection
 disabled, the result has no evidence report.
 
-Evidence-enabled verification and `compile docs` reuse the proof cache. A run
-with collection disabled ignores cached evidence, and default documentation
-generation does not create a proof cache.
+Evidence-enabled verification reuses the proof cache. A run with collection
+disabled ignores cached evidence.
 
 The report is per assertion. Absence from one core means that the remaining
 formula already establishes that assertion; it does not mean the assumption is
 unused by another assertion, caller, runtime check, or defect-freedom check.
 The toolchain reports only assumptions that the encoder encoded. The result,
-proof cache, proof-status sidecar, LSP Problems panel, and generated Markdown
+proof cache, LSP Problems panel, and generated Markdown
 and JSON documentation carry the same evidence.
 
 **`Verified` means defect-free (ADR-0009).** A quantified `Verified` claim
@@ -6412,7 +6410,7 @@ Neither `proof` nor `conjecture` discharges a contract obligation (§6.6.1); the
 
 ### 6.9.5 Checked proof artifacts
 
-`compile verify --proof-artifacts <DIR>` can preserve the canonical primary SMT
+`trulic compile --report proofs=<DIR>` can preserve the canonical primary SMT
 query, its Z3 proof log, and a check result for each verified proof. This opt-in
 artifact covers the claim query. It does not cover the separate defect-freedom
 solve and does not strengthen the `Verified` verdict.
@@ -6432,11 +6430,11 @@ pure Decode(data: Bytes): Bytes
 { ... }
 ```
 
-Conjectures discharge by randomised sampling within each binding's domain — the `forall` list is the whole of it. Unlike a `proof`, whose encoder universally quantifies every parameter the bindings did not claim (§6.9.1), a conjecture draws no sample for an enclosing parameter it never quantified: a row referencing one is reported **undischarged** (`TRULIC3007`, `unbound`), and `compile check` reads a conjecture's rows in the bindings' scope alone for the same reason. The sampler draws the **full runtime width** of each type, so a sampled input that triggers a defect (§3.11) renders the conjecture **Failed** with the defect named as the counter-example — a conjecture is defect-checked exactly as a proof is. A `Decimal` product that leaves §3.1.4's range is one such counter-example.
+Conjectures discharge by randomised sampling within each binding's domain — the `forall` list is the whole of it. Unlike a `proof`, whose encoder universally quantifies every parameter the bindings did not claim (§6.9.1), a conjecture draws no sample for an enclosing parameter it never quantified: a row referencing one is reported **undischarged** (`TRULIC3007`, `unbound`), and analysis reads a conjecture's rows in the bindings' scope alone for the same reason. The sampler draws the **full runtime width** of each type, so a sampled input that triggers a defect (§3.11) renders the conjecture **Failed** with the defect named as the counter-example — a conjecture is defect-checked exactly as a proof is. A `Decimal` product that leaves §3.1.4's range is one such counter-example.
 
 **A sample never ends the run.** The sampler classifies every exception a sample raises while evaluating the CLAIM, and the closed defect set is the whole of its vocabulary. A defect is a counter-example, so the row is `failed` with the defect named. Anything else is a limit of the sampler rather than a verdict about the claim, so the row is `unverified` and carries the exception's type, its message and the drawn assignment.
 
-**A sample the claim's domain cannot be evaluated on is excluded, not failed.** The `where` clause and a binding's refined-alias `check` clauses state the domain the claim is about — the two positions a SAMPLE has, because a conjecture cannot bind a shape and so never projects a field; §6.9.3 states the rule over all three, the third being proof-tier only. A sample on which one of the two raises is a sample the claim says nothing about — it is left out exactly as a false filter leaves it out. The row reports HOW MANY samples were left out that way, so a filter that raises on every draw cannot read as a clean run over a narrow domain; a filter that leaves nothing is the vacuity refusal above. The proof tier answers the same way, and §6.9.3 owns the rule: a claim's antecedent states its DOMAIN, so that tier assumes the antecedent's arithmetic stayed in range rather than proving it did. Exclusion and assumption are the same rule read by an executing tier and by a solving one. Both are rows in the table: no sample takes the process down, and no claim goes unreported. The text an `unverified` row carries is the HOST's, and this language promises nothing about its wording — it is evidence for a reader, never a contract to pin. A fault raised BEFORE any sample is drawn is `unverified` too, and never `failed`: nothing of the program ran, so nothing can be a counter-example to it. That second cause joins the `unverified` row of §6.9.3's table. It is this document's own table, and it is corrected here; the SHARED verdict vocabulary — CONTEXT.md and [ADR-0002](adr/0002-unified-verification-runtime.md), which do not agree with each other on what `unverified` means — stays open under [#941](https://github.com/trulic/trulic/issues/941), and so does the question of whether a defect inside a row is `failed` or `unverified` across the three surfaces. A passing conjecture reports the case count and the seed used (derived deterministically from the module + function + block name so the run is reproducible across machines). A failing conjecture reports the offending witness. The deterministic boundary phase can be longer than a run's case count — a refined `Decimal` alias naming two bounds carries twenty-one boundaries, whose two-binding phase is 401 cases against a default budget of 200 — and a run that stopped inside it says so on the row, because a truncated sweep otherwise reads exactly like a completed one. The two notes a passing row can carry, the exclusion count and the truncated sweep, print on a default `compile verify` run rather than under `-v`: a bare `PASS` over a narrowed domain is the reading this rule exists to prevent. That is a `compile verify` surface today — its console table and the TRX it writes. The editor does not carry either note yet: the LSP reports the claims that need a reader's attention and its CodeLens prints a bare `verified`, so a narrowed domain is invisible there. Reaching the editor is open work, not a promise this section makes.
+**A sample the claim's domain cannot be evaluated on is excluded, not failed.** The `where` clause and a binding's refined-alias `check` clauses state the domain the claim is about — the two positions a SAMPLE has, because a conjecture cannot bind a shape and so never projects a field; §6.9.3 states the rule over all three, the third being proof-tier only. A sample on which one of the two raises is a sample the claim says nothing about — it is left out exactly as a false filter leaves it out. The row reports HOW MANY samples were left out that way, so a filter that raises on every draw cannot read as a clean run over a narrow domain; a filter that leaves nothing is the vacuity refusal above. The proof tier answers the same way, and §6.9.3 owns the rule: a claim's antecedent states its DOMAIN, so that tier assumes the antecedent's arithmetic stayed in range rather than proving it did. Exclusion and assumption are the same rule read by an executing tier and by a solving one. Both are rows in the table: no sample takes the process down, and no claim goes unreported. The text an `unverified` row carries is the HOST's, and this language promises nothing about its wording — it is evidence for a reader, never a contract to pin. A fault raised BEFORE any sample is drawn is `unverified` too, and never `failed`: nothing of the program ran, so nothing can be a counter-example to it. That second cause joins the `unverified` row of §6.9.3's table. It is this document's own table, and it is corrected here; the SHARED verdict vocabulary — CONTEXT.md and [ADR-0002](adr/0002-unified-verification-runtime.md), which do not agree with each other on what `unverified` means — stays open under [#941](https://github.com/trulic/trulic/issues/941), and so does the question of whether a defect inside a row is `failed` or `unverified` across the three surfaces. A passing conjecture reports the case count and the seed used (derived deterministically from the module + function + block name so the run is reproducible across machines). A failing conjecture reports the offending witness. The deterministic boundary phase can be longer than a run's case count — a refined `Decimal` alias naming two bounds carries twenty-one boundaries, whose two-binding phase is 401 cases against a default budget of 200 — and a run that stopped inside it says so on the row, because a truncated sweep otherwise reads exactly like a completed one. The two notes a passing row can carry, the exclusion count and the truncated sweep, print on a default `trulic compile` run rather than under `-v`: a bare `PASS` over a narrowed domain is the reading this rule exists to prevent. That is a `trulic compile` surface today — its console table and the TRX it writes. The editor does not carry either note yet: the LSP reports the claims that need a reader's attention and its CodeLens prints a bare `verified`, so a narrowed domain is invisible there. Reaching the editor is open work, not a promise this section makes.
 
 A conjecture is **never** labelled "proven" — the outcome stays `verified` for unified reporting, but its message keeps the "sampled N cases" framing so the epistemic difference from a `proof` stays visible.
 
@@ -6466,13 +6464,13 @@ Verify inputs are authored, synthetic data, so values are shown in clear. A bind
 
 **No breakpoints.** Trulic does not provide step-debugging, breakpoints, or a debug-attach surface — verify/proof/conjecture blocks exist so you reason about *what is true*, not step through *how it runs*. A `proof` is explained by its counter-example witness and a `conjecture` by its reproducible seed (§6.9, §6.10), not by stepping.
 
-## 6.12 Mutation Analysis (`compile mutate`)
+## 6.12 Mutation Analysis
 
-Verification has three instruments: the TCC obligation counts rows (quantity), TRULIC3005 checks trace distinctness (path coverage), and **mutation analysis** measures semantic *sensitivity* — whether the verify surface would notice if the logic changed. `compile mutate` derives **variants** of every executable declaration (one deliberate, type-valid edit each: relational/arithmetic/boolean operator swaps, negation removal, rounding-mode flips, rejection-kind substitution, decision-table cell flips, match-arm result steps, a typed intrinsic replacement through compatible member substitution, receiver replacement, or flattened-result reversal, or collated-sort capability elision from `sort(key, Collation)` to `sort(key)`) and judges each against its **oracle**: the verify rows entitled to judge it. See [ADR-0019](adr/0019-mutation-analysis-native-model.md).
+Verification has three instruments: the TCC obligation counts rows (quantity), TRULIC3005 checks trace distinctness (path coverage), and **mutation analysis** measures semantic *sensitivity* — whether the verify surface would notice if the logic changed. The mutation step of `trulic compile` derives **variants** of every executable declaration (one deliberate, type-valid edit each: relational/arithmetic/boolean operator swaps, negation removal, rounding-mode flips, rejection-kind substitution, decision-table cell flips, match-arm result steps, a typed intrinsic replacement through compatible member substitution, receiver replacement, or flattened-result reversal, or collated-sort capability elision from `sort(key, Collation)` to `sort(key)`) and judges each against its **oracle**: the verify rows entitled to judge it. See [ADR-0019](adr/0019-mutation-analysis-native-model.md).
 
 The claim is deliberately modest: a machine-checked, **empirical lower bound on specification strength**. Mutation analysis detects *under-constraint* — rows that fail to pin behavior — never *wrong-constraint*: a row transcribed from flawed output distinguishes variants perfectly. Only `fulfills` traceability and human review catch that.
 
-**Green baseline rule.** A run against a red baseline measures nothing, so `compile mutate` refuses (exit 2) unless `compile verify` would be green: zero `Failed`/`Unverified` verify rows and zero error diagnostics. `Refused` rows are permitted but excluded from every oracle; the reported **effective oracle** counts only `Verified` verify rows — honesty applies to the denominator too.
+**Green baseline rule.** A variant is judged against the rows of the build it belongs to, so a declaration whose own rows did not pass is not mutated: a `Failed` or `Unverified` verify row leaves its declaration out of the step, and the build says how many it skipped. A build with error diagnostics runs no mutation at all. `Refused` rows are permitted but excluded from every oracle; the reported **effective oracle** counts only `Verified` verify rows — honesty applies to the denominator too.
 
 **Oracle closure.** A row whose input construction or expected side references the edited declaration is disqualified from that variant's oracle (it would judge the edit with the edit); rows whose *subject* is the edited declaration remain — they are the test, not entanglement. A variant whose every candidate row is disqualified reports **no independent oracle**: the mirroring tautology made visible.
 
@@ -6482,41 +6480,33 @@ The claim is deliberately modest: a machine-checked, **empirical lower bound on 
 |---|---|---|
 | Distinguished (by row failure) | A valid oracle row failed on the variant | yes |
 | Distinguished (by defect) | The variant introduced a runtime defect a row surfaced | yes |
-| Distinguished (by proof) | A baseline-verified proof flipped under re-discharge (`--with-proofs`) | yes |
+| Distinguished (by proof) | A baseline-verified proof flipped under re-discharge | yes |
 | Distinguished (by analysis) | The type system rejected the variant — evidence about the types, not the rows | no |
 | Indistinguishable | No valid oracle row separated the variant — the under-constraint finding | yes |
 | No independent oracle | Every candidate row was entangled with the edited declaration | no |
 | Unassessed | The run was lost to infrastructure (compile failure, wall-clock expiry) | no |
 | Equivalent | SMT proved variant ≡ original over the declared domain (defect-freedom deltas included), excluded with a certificate. A **refused** equivalence check does not soften anything: the variant stays indistinguishable and records the refusal code and cause | no |
 
-The **denominator** column is the distinguishing-power population; a ratio over it may print as context, but it is never a gate. An **indistinguishable variant on a public declaration** additionally surfaces as `TRULIC3017` (warning band, overridable in `trulic.json`), rendered as a source-level diff with its span, the edit (before → after), and the count of oracle rows that ran and passed. A disproved equivalence check recommends a verify row that pins the edited behavior. A refused or skipped check reports its status and does not prescribe a row.
+The **denominator** column is the distinguishing-power population; a ratio over it may print as context, but it is never a gate. An **indistinguishable variant on a public declaration** surfaces as the error `TRULIC3017` and fails the build; `trulic.json` can override its severity as the project's escape hatch. It is rendered as a source-level diff with its span, the edit (before → after), and the count of oracle rows that ran and passed. A disproved equivalence check recommends a verify row that pins the edited behavior. A refused or skipped check reports its status and does not prescribe a row.
 
-**Tiers.** Verify rows and the equivalence check run by default. Proofs, conjectures, and module VCs do not, and the report names the excluded tiers — a result against a partial oracle is a different claim. `--with-proofs` opts into re-discharging the mutated declaration's baseline-verified proofs (full SMT cost) against otherwise-indistinguishable variants. `--no-prove-equivalence` skips the default equivalence check for a faster local loop.
+**Tiers.** Verify rows, the mutated declaration's baseline-verified proofs (re-discharged against an otherwise-indistinguishable variant, at full SMT cost) and the equivalence check judge each variant. Conjectures and module VCs do not judge a variant.
 
-**Speed.** Variants whose emitted C# differs from the baseline only in static method bodies share one compiled assembly, and a thread-static switch selects each variant's bodies. Other variants, and every variant of a project with extern host C#, compile on their own. The executed rows of each variant are stored in `.trulic/mutation-cache/` under the system root (gitignored), keyed by the toolchain, the process globalization, the mutated declaration's Logic Hash, and each row subject's logic and the spec blocks and examples it reaches, so a second run over unchanged source does not execute the rows again. A project with extern host C# is not cached, because host state can make an outcome depend on the order of the rows. The report does not change. `--no-cache` executes every variant fresh. See [ADR-0037](adr/0037-mutation-variants-share-one-load-and-a-cache.md).
+**Speed.** Variants whose emitted C# differs from the baseline only in static method bodies share one compiled assembly, and a thread-static switch selects each variant's bodies. Other variants, and every variant of a project with extern host C#, compile on their own. The executed rows of each variant are stored in `.trulic/mutation-cache/` under the system root (gitignored), keyed by the toolchain, the process globalization, the mutated declaration's Logic Hash, and each row subject's logic and the spec blocks and examples it reaches, so a second run over unchanged source does not execute the rows again. A project with extern host C# is not cached, because host state can make an outcome depend on the order of the rows. The report does not change. See [ADR-0037](adr/0037-mutation-variants-share-one-load-and-a-cache.md).
 
-**Usage.**
+**The Logic-Hash ratchet.** The step reads `mutation-baseline.json` at the root, which maps each declaration to its transitive Logic Hash at the time its survivors were accepted. A build mutates only the declarations whose Logic Hash changed against that file and those it does not name, so edited logic must arrive with a verify surface that pins it, while accepted debt stays recorded without failing every build. With no baseline file the step is off and the build says so.
 
 ```bash
-trulic compile mutate                 # informational run over the whole system
-trulic compile mutate --format json   # schema-pinned artifact (docs/spec/mutation-run.schema.json)
-trulic compile mutate --fail-on indistinguishable   # strict gate: any indistinguishable variant fails (exit 3)
-trulic compile mutate --write-baseline mutation-baseline.json
-trulic compile mutate --fail-on-new mutation-baseline.json   # the intended CI gate
-trulic compile mutate --max-parallel 2   # bound concurrent variants; result order does not change
-trulic compile mutate --no-prove-equivalence   # skip the default SMT equivalence check
-trulic compile mutate --no-cache   # ignore .trulic/mutation-cache and execute every variant
+trulic compile                     # mutates what changed since mutation-baseline.json
+trulic compile --update-baseline   # accept the current survivors: write the hashes of this build
 ```
 
-**Every run says what it lost.** `MutationPolicy.trulic` folds the run's counts into one `MutationLoss` value, and every output reads it: the console line, the `--format json` artifact's `Loss` field, the `--write-baseline` decision and the exit code. Four shapes. `VariantsLost` — the harness dropped a variant, so nothing judged it, which is what a codegen regression that breaks every variant's manifest looks like. `NothingAssessed` — the assessed denominator is empty with at least one **no independent oracle** variant in it, so entanglement emptied the rows entitled to judge. Reading the assessed denominator rather than the derived count is what stops one variant leaving by another door from hiding the emptiness. `NothingDerived` — the catalog derived no variant, so the run measured its own reach rather than the verify surface. `NoLoss` — everything the run derived reached a verdict, which includes a denominator emptied only by analysis-rejected or proved-equivalent variants, because those carry evidence rather than silence.
+`--update-baseline` writes the file from a build that passes and mutates nothing; a build that fails writes no baseline, because its hashes would accept logic no passing row measured. The baseline records every declaration the hasher covers, which is sound because a build always covers the whole system (#922).
 
-**A gate turns two of those shapes into a verdict.** With `--fail-on` or `--fail-on-new` selected, `VariantsLost` and `NothingAssessed` exit 4 when the run found nothing else; a real finding outranks a loss and keeps exit 3, because that run did measure something, and exit 4 is distinct from the refused baseline (2). `NothingDerived` exits 0 — the catalog's reach is #755's question — and an informational run exits 0 whatever it lost. The run still names the loss either way: the exit code is where the gate enters, and nowhere else. **`--write-baseline` declines on any loss**, whichever gate the run selected and including none, because a ratchet's stored side records what a measurement accounted for. The baseline records every declaration the hasher covers, which is sound because a run always covers the whole system (#922): a scoped run would file hashes for declarations it never mutated, absolving them until their logic next changes.
+**Every run says what it lost.** `MutationPolicy.trulic` folds the run's counts into one `MutationLoss` value, and the build reads it. Four shapes. `VariantsLost` — the harness dropped a variant, so nothing judged it, which is what a codegen regression that breaks every variant's manifest looks like. `NothingAssessed` — the assessed denominator is empty with at least one **no independent oracle** variant in it, so entanglement emptied the rows entitled to judge. Reading the assessed denominator rather than the derived count is what stops one variant leaving by another door from hiding the emptiness. `NothingDerived` — the catalog derived no variant, so the run measured its own reach rather than the verify surface. `NoLoss` — everything the run derived reached a verdict, which includes a denominator emptied only by analysis-rejected or proved-equivalent variants, because those carry evidence rather than silence.
 
-**A system with no module fails the run.** `compile mutate` refuses a system that holds no `.trulic` file, like `compile verify` and `compile check`, and the message names the root. `--allow-empty` ends the run at 0 instead, and `--format json` then writes the run artifact for a run that never happened: `Loss` of `NothingDerived`, zero counts and no declarations. Read it as an empty run rather than a clean one.
+**Two of those shapes fail the build.** `VariantsLost` and `NothingAssessed` are errors: zero survivors over evidence nothing judged is not the same claim as a clean step. `NothingDerived` is the common build in which nothing changed, and it passes.
 
-`--fail-on-new` is the **Logic-Hash ratchet** and the intended CI mode: it fails only on indistinguishable variants whose target declaration's Logic Hash changed against the committed baseline file — edited logic must arrive with a verify surface that pins it, while pre-existing debt stays visible without failing every build. Regenerate the baseline with `--write-baseline` over the whole tree when accepting current findings.
-
-**Worked example.** `examples/MutationUnderConstrained.trulic` passes `compile verify` yet under-constrains: its rows never pin the boundary at 20, so the variant `>` → `>=` in `ParcelFee` is indistinguishable. `examples/MutationStrengthened.trulic` adds the boundary row `(20) == 5` and the same variant is distinguished by row failure.
+**Worked example.** `examples/MutationUnderConstrained.trulic` passes `trulic compile` yet under-constrains: its rows never pin the boundary at 20, so the variant `>` → `>=` in `ParcelFee` is indistinguishable. `examples/MutationStrengthened.trulic` adds the boundary row `(20) == 5` and the same variant is distinguished by row failure.
 
 ## 7. Domain Events (First-Class Event Emission)
 
@@ -7103,7 +7093,7 @@ time: `Bytes.Empty`, `Bytes.FromHex("…")` (**TRULIC2042** on a bad literal) an
 
 `Bytes.FromString` encodes strictly. A string UTF-8 cannot represent is one
 holding an unpaired surrogate, which `"\uD800"` writes. The argument is a
-literal, so **TRULIC2042** refuses it at `compile check` and names the offending
+literal, so **TRULIC2042** refuses it at analysis and names the offending
 position, exactly as it refuses `Bytes.FromHex("zz")`. At run time — where
 `Standard.Encoding.ToUtf8` takes a value rather than a literal — the same
 string is a defect and throws, because the conversion has no rejection channel

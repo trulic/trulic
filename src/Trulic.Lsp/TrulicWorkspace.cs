@@ -44,7 +44,7 @@ public sealed class TrulicWorkspace
     /// LSP initialization and fed into semantic analysis so config-dependent
     /// diagnostics — chiefly TRULIC2045 collisions caused by
     /// <c>namespace_prefix</c> — surface in the editor exactly as they would
-    /// in <c>compile check</c>/CI. Setting it re-analyzes loaded documents.
+    /// in analysis/CI. Setting it re-analyzes loaded documents.
     /// </summary>
     public Trulic.Compiler.Config.TrulicProjectConfig? ProjectConfig
     {

@@ -47,7 +47,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
     [Fact]
     public void MatchInsideALambda_IsReachable_AndReportsTheGenuineGap()
     {
-        // The claim family is NOT unreachable. `compile check` passes — the
+        // The claim family is NOT unreachable. Analysis passes — the
         // syntactic tier never walks into the lambda — and the SMT tier both
         // sees the site and finds the real gap at n == 0.
         WriteSource("live.trulic", """

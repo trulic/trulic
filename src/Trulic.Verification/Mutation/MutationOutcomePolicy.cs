@@ -124,14 +124,6 @@ internal static class MutationOutcomePolicy
     public static bool CountsInDenominator(Policy.MutationOutcome outcome) =>
         Policy.MutationPolicyFunctions.CountsInDenominator(outcome);
 
-    /// <summary>The `compile mutate` gate-findings count for the selected
-    /// gates (all-indistinguishable and/or the Logic-Hash ratchet).</summary>
-    public static int MutateGateFindings(
-        int indistinguishable, int newIndistinguishable,
-        bool failOnIndistinguishable, bool failOnNew) =>
-        (int)Policy.MutationPolicyFunctions.MutateGateFindings(
-            indistinguishable, newIndistinguishable, failOnIndistinguishable, failOnNew);
-
     /// <summary>
     /// What the run lost, if anything — a property of the run, not of the
     /// gate. See
@@ -160,14 +152,6 @@ internal static class MutationOutcomePolicy
         Policy.MutationLoss.Variants.NothingDerived => nothingDerived,
         _ => throw new ArgumentOutOfRangeException(nameof(loss), loss, "unmapped mutation loss shape"),
     };
-
-    /// <summary>The `compile mutate` process exit code: 2 for a refused
-    /// baseline, 3 for gate findings, 4 for a selected gate over a run that
-    /// lost evidence, 0 otherwise.</summary>
-    public static int MutateExitCode(
-        bool baselineRefused, Policy.MutationLoss loss, bool gateSelected, int gateFindings) =>
-        (int)Policy.MutationPolicyFunctions.MutateExitCode(
-            baselineRefused, loss, gateSelected, gateFindings);
 
     /// <summary>Whether a variant result surfaces the per-declaration
     /// contract diagnostic (an indistinguishable variant on a public
