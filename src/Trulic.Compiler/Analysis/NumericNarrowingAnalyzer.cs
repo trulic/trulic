@@ -2099,6 +2099,25 @@ public static class NumericNarrowingAnalyzer
         // operand alone and declines a guess. A comparison, a logical
         // connective and `!` are `Boolean` for every operand
         // (`ScalarSlotFitTests.AComparisonOrLogicalValue_IsJudgedHere`).
+        string? Leaf(AstNode node) => Binding.ExpressionTypes.BoundBuiltInBase(
+            node, ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value), ctx.Analysis,
+            ctx.BindersAt(value));
+        // A slot that holds no number refuses a rounded result or a quotient
+        // as it refuses any other number (#749). The binder types neither
+        // where it stands, so the type is the one the emitter writes
+        // (`ExpressionTypes.HostArithmeticType`): an `Integer` for a whole
+        // rounded result, else a `Decimal`.
+        if (!IsTheByte(slotName, ctx) && !ScalarSlotFit.IsNumeric(slotName)
+            && !Binding.ResultFlow.Branches(Unwrap(value))
+            && Binding.ExpressionTypes.HoldsDivisionOrRounding(value))
+        {
+            if (Binding.ExpressionTypes.HostArithmeticType(value, Leaf) is { } given
+                && ScalarSlotFit.Governs(given, slotName) && !ScalarSlotFit.Accepts(given, slotName))
+            {
+                ReportSlotMismatch(value, given, slotName, source, ctx);
+            }
+            return;
+        }
         if (Unwrap(value) is RoundedExpr rounded)
         {
             // The rounding says what the value is (#749), read as the emitter
@@ -2107,9 +2126,6 @@ public static class NumericNarrowingAnalyzer
             // Int32 slot through the emitter's checked cast. It has no cast to
             // a `Byte`. A value rounded to places or to a fractional grid is a
             // Decimal, and so is a whole grid over an operand nothing types.
-            string? Leaf(AstNode node) => Binding.ExpressionTypes.BoundBuiltInBase(
-                node, ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value), ctx.Analysis,
-                ctx.BindersAt(value));
             // An operand that is no number is TRULIC2117's or TRULIC2107's.
             if (Binding.ExpressionTypes.HostArithmeticType(rounded, Leaf) is null)
                 return;

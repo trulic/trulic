@@ -1203,6 +1203,13 @@ internal static class GateProvenanceAudit
                 + "expression forms and nothing enumerates them. The class says so beside the "
                 + "grid, and says what another spelling costs — RejectionForms declines it, "
                 + "so the row reports Unverified rather than a pass"),
+            ["RoundedResultSlotGridTests"] = new(
+                StatedUnowned, "ARoundedOrDividedValue_FitsASlotExactlyWhereTheHostAccepts",
+                "the slot axis is ScalarSlotFit.GovernedNames, but the value and position axes "
+                + "are hand-kept: the value kinds are read off the rounding and division rules, "
+                + "and nothing enumerates them. The class says so beside the axes, and says what "
+                + "a missing kind costs: a value form the slot rules type differently is never "
+                + "compiled against the host"),
             ["RowInputTextGateTests"] = new(
                 Derived, "EveryRowKindAFunctionCarries_IsGated",
                 "the row kinds are reflected off the function declaration rather than named, and "
