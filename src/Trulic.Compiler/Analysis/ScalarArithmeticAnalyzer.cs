@@ -190,7 +190,12 @@ public static class ScalarArithmeticAnalyzer
         RoundedExpr node, BoundSite site, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
         var operand = ExpressionTypes.ArithmeticOperand(node.Operand, site, analysis);
-        if (ExpressionTypes.IsGovernedNonNumeric(operand))
+        // A governed non-number, an aggregate, or a declared type that is no
+        // number (an enum, a union, a record) has no value to round. The host
+        // would round an enum's ordinal. A temporal operand is
+        // TemporalArithmeticAnalyzer's (TRULIC2107).
+        if (ExpressionTypes.IsGovernedNonNumeric(operand)
+            || operand is not null && !ScalarSlotFit.IsNumeric(operand) && !ExpressionTypes.IsTemporalBase(operand))
         {
             diagnostics.Add(Refuse(
                 $"`{Rounding.Suffix(node)}` over {ScalarSlotFit.Describe(operand!)}",
@@ -201,12 +206,18 @@ public static class ScalarArithmeticAnalyzer
             return;
         }
 
-        if (!Rounding.IsWholeNumberBase(operand) || Rounding.WholeNumberNoOp(node) is not { } reason)
+        // Whole is read as the emitter reads it, by shape and bound type: the
+        // name-keyed reading guesses `Integer` for `done / total * 100`.
+        if (Rounding.IsWholeNumber(node.Operand, leaf => ExpressionTypes.BoundBuiltInBase(leaf, site, analysis)) != true
+            || Rounding.WholeNumberNoOp(node) is not { } reason)
+        {
             return;
+        }
 
+        var described = Rounding.IsWholeNumberBase(operand) ? ScalarSlotFit.Describe(operand!) : "a whole number";
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.RoundedWholeNumberNoOp,
-            $"`{Rounding.Suffix(node)}` over {ScalarSlotFit.Describe(operand!)} changes nothing: {reason}",
+            $"`{Rounding.Suffix(node)}` over {described} changes nothing: {reason}",
             DiagnosticSeverity.Error,
             node.Location)
         {

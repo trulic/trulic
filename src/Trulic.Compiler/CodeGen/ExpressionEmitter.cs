@@ -5875,22 +5875,24 @@ public static partial class ExpressionEmitter
         // `(long)`; it defaults to the 64-bit `Integer` type otherwise. The
         // decimal -> integer cast is checked by the runtime, so an
         // out-of-range result throws rather than wrapping.
-        return Analysis.Rounding.YieldsWholeNumber(rounded, rounded.Increment is not null && OperandIsWholeNumber(rounded.Operand))
+        // An operand nothing types emits as a decimal, and the checker refuses
+        // it at an integer slot for that reason (TRULIC2115).
+        return Analysis.Rounding.ResultIsWhole(rounded, EmittedBaseName) == true
             ? $"({_integerResultType ?? CommonEmitter.MapType("Integer")}){result}"
             : result;
     }
 
     /// <summary>
-    /// Whether a rounded operand is a whole number, read from the binder's
-    /// emission types. Only the <c>by</c> form asks, so only a rounded term
-    /// reads it.
+    /// A value's built-in base name, read from the binder's emission types.
+    /// Only a rounded term reads it, for <see cref="Analysis.Rounding.ResultIsWhole"/>.
     /// </summary>
-    private static bool OperandIsWholeNumber(AstNode operand) =>
+    private static string? EmittedBaseName(AstNode node) =>
         _expressionTypes is { } types
         && types.TryGetValue(
-            new Analysis.Binding.ExpressionTypes.ExpressionSite(operand.Location, operand.End), out var type)
+            new Analysis.Binding.ExpressionTypes.ExpressionSite(node.Location, node.End), out var type)
         && _typeAnalysis?.ResolveBaseType(type)?.Base is { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: var name } }
-        && Analysis.Rounding.IsWholeNumberBase(name);
+            ? name
+            : null;
 
     private static string EmitFieldAssignment(FieldAssignment fa)
     {

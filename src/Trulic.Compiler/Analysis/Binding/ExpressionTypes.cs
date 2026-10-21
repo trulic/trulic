@@ -644,6 +644,27 @@ internal static class ExpressionTypes
             AggregateOperand(node.Right, site, analysis) ?? right);
     }
 
+    /// <summary>
+    /// The built-in base a value's BOUND type resolves to, which is the type
+    /// the emitter reads for it (<see cref="ForEmission(ModuleDecl, ModuleAnalysis)"/>).
+    /// A rule that must agree with the emitted C# reads this, not the
+    /// name-keyed guess.
+    /// </summary>
+    internal static string? BoundBuiltInBase(AstNode node, BoundSite site, ModuleAnalysis analysis) =>
+        BoundBuiltInBase(node, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+
+    internal static string? BoundBuiltInBase(
+        AstNode node,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders) =>
+        ResolveBoundType(node, scope, types, boundTypes, analysis, binders) is { } bound
+        && analysis.ResolveBaseType(bound)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: var name } }
+            ? name
+            : null;
+
     private static string? AggregateOperand(AstNode operand, BoundSite site, ModuleAnalysis analysis) =>
         ResolveBoundType(operand, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is { } bound
             ? AggregateName(bound, analysis)

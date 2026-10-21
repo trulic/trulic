@@ -4977,7 +4977,9 @@ Three spellings are compile errors:
 - **A rounded division by a literal `1` (`TRULIC1013`).** `chosen / 1.0 rounded HalfEven to 2` divides by nothing. Write `chosen rounded HalfEven to 2`. A bare `n / 1` is still a division (§4.8.8).
 - **A rounding over a whole number that changes nothing (`TRULIC2155`).** An `Integer`, `Int32`, `Int64` or `Byte` operand has no fraction, so `to N` refuses for every `N`. It already sits on every grid whose step divides 1, so `by 0.05` and `by 1` refuse too. `headcount rounded HalfUp by 10` is legal and typed `Integer`, because a whole grid over a whole number stays whole.
 
-A `rounded` over a value that is not a number, such as a `String` or a `Duration`, is refused like any other arithmetic over it (`TRULIC2117`, `TRULIC2107`).
+A `rounded` over a value that is not a number, such as a `String`, an enum or a `Duration`, is refused like any other arithmetic over it (`TRULIC2117`, `TRULIC2107`).
+
+Whether the operand is a whole number is read from its shape: a `/` anywhere in it makes a `Decimal` (`done / total * 100` is a `Decimal`), a rounded whole result is whole, and any other part counts by its declared type. A value rounded to a `Decimal` cannot fill an `Integer` or `Int32` slot, and a whole result cannot fill a `Byte` slot (`TRULIC2115`). To round a `Decimal` to a whole grid, round it to a whole number first: `(price rounded HalfUp to 0) rounded HalfUp by 10`.
 
 ### 4.8.6 Rounding Modes
 

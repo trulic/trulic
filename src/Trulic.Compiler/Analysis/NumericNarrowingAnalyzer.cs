@@ -2101,21 +2101,38 @@ public static class NumericNarrowingAnalyzer
         // (`ScalarSlotFitTests.AComparisonOrLogicalValue_IsJudgedHere`).
         if (Unwrap(value) is RoundedExpr rounded)
         {
-            // The rounding says what the value is (#749). A whole-number
-            // result fits an integer slot, as the emitter's checked cast does;
-            // a value rounded to places or to a fractional grid is a Decimal.
-            // A whole grid over an operand nothing types declines.
-            var operand = Binding.ExpressionTypes.BaseTypeOf(rounded.Operand, ctx.ScopeAt(value), ctx.Analysis);
-            if (Rounding.YieldsWholeNumber(rounded, Rounding.IsWholeNumberBase(operand)))
+            // The rounding says what the value is (#749), read as the emitter
+            // reads it (`Rounding.ResultIsWhole`), so an accepted value is the
+            // C# type the emitter writes. A whole result fits an Integer or
+            // Int32 slot through the emitter's checked cast. It has no cast to
+            // a `Byte`. A value rounded to places or to a fractional grid is a
+            // Decimal, and so is a whole grid over an operand nothing types.
+            var whole = Rounding.ResultIsWhole(rounded, node => Binding.ExpressionTypes.BoundBuiltInBase(
+                node, ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value), ctx.Analysis,
+                ctx.BindersAt(value)));
+            var suffix = Rounding.Suffix(rounded);
+            if (whole == true)
+            {
+                if (IsTheByte(slotName, ctx))
+                {
+                    ReportSlotMismatch(value, "Integer", slotName, source, ctx,
+                        $"`{suffix}` gives an `Integer`, which a `Byte` does not hold");
+                }
                 return;
-            if (operand is null && Rounding.YieldsWholeNumber(rounded, wholeOperand: true)
-                && ClassifyExpr(rounded.Operand) != NumericClass.Decimal)
-                return;
+            }
             if (IsTheByte(slotName, ctx)
                 || ScalarSlotFit.Governs("Decimal", slotName) && !ScalarSlotFit.Accepts("Decimal", slotName))
             {
-                ReportSlotMismatch(value, "Decimal", slotName, source, ctx,
-                    $"`{Rounding.Suffix(rounded)}` gives a `Decimal`. Round with `to 0` for a whole number");
+                var remedy = whole is null
+                    ? $"`{suffix}` over a value this module cannot type gives a `Decimal`. "
+                        + "Give the operand a declared type"
+                    : rounded.Increment is null
+                        ? $"`{suffix}` gives a `Decimal`. Round with `to 0` for a whole number"
+                        : Rounding.YieldsWholeNumber(rounded, wholeOperand: true)
+                            ? $"`{suffix}` over a `Decimal` gives a `Decimal`. Round to a whole number "
+                                + $"first: `(… rounded {rounded.RoundingMode} to 0) {suffix}`"
+                            : $"`{suffix}` gives a `Decimal`. Round with `to 0` for a whole number";
+                ReportSlotMismatch(value, "Decimal", slotName, source, ctx, remedy);
             }
             return;
         }

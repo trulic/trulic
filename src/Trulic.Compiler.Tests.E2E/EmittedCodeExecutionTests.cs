@@ -434,6 +434,18 @@ public class EmittedCodeExecutionTests
             pure Nickel(price: Decimal): Decimal
               verify "nearest nickel" { (1.02) == 1.00 }
             { return price rounded HalfUp by 0.05; }
+            pure Share(done: Integer): Decimal
+              verify "a quotient in the chain is a Decimal" { (1) == 33.3 }
+            { return done / 3 * 100 rounded HalfUp to 1; }
+            pure Twice(n: Integer): Integer
+              verify "a band of a band" { (123) == 100 }
+            { return (n rounded HalfUp by 10) rounded HalfUp by 100; }
+            pure WholeBand(d: Decimal): Integer
+              verify "whole, then a band" { (123.4) == 120 }
+            { return (d rounded HalfUp to 0) rounded HalfUp by 10; }
+            pure Mixed(n: Integer, k: Int32): Int32
+              verify "a whole product" { (12, 13) == 160 }
+            { return n * k rounded HalfUp by 10; }
             """);
         var t = asm.GetType("Test.Round749.Round749Functions")!;
         object Call(string name, params object[] args) => t.GetMethod(name)!.Invoke(null, args)!;
@@ -448,6 +460,10 @@ public class EmittedCodeExecutionTests
         Assert.Equal(typeof(int), t.GetMethod("Band32")!.ReturnType);
         Assert.Equal(0.9m, (decimal)Call("Grid", 1L));
         Assert.Equal(1.00m, (decimal)Call("Nickel", 1.02m));
+        Assert.Equal(33.3m, (decimal)Call("Share", 1L));
+        Assert.Equal(100L, (long)Call("Twice", 123L));
+        Assert.Equal(120L, (long)Call("WholeBand", 123.4m));
+        Assert.Equal(160, (int)Call("Mixed", 12L, 13));
     }
 
     /// <summary>

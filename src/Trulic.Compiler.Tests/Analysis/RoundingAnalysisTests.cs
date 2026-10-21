@@ -14,16 +14,21 @@ namespace Trulic.Compiler.Tests.Analysis;
 public class RoundingAnalysisTests
 {
     private static List<Diagnostic> Errors(string body, string parameters, string returnType) =>
-        SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+        ErrorsIn($$"""
             module Test.Rounding
 
             type Quantity: Integer
+
+            enum Color { Red, Green }
 
             pure F({{parameters}}): {{returnType}}
             {
               return {{body}};
             }
-            """)]).Diagnostics
+            """);
+
+    private static List<Diagnostic> ErrorsIn(string source) =>
+        SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification)
             .ToList();
 
@@ -35,13 +40,16 @@ public class RoundingAnalysisTests
     [InlineData("n rounded Ceiling by 0.5", "n: Int32", "`rounded Ceiling by 0.5` over an `Int32` changes nothing: every whole number is already a multiple of 0.5")]
     [InlineData("q rounded Floor to 0", "q: Quantity", "`rounded Floor to 0` over an `Integer` changes nothing: a whole number has no fraction to round")]
     [InlineData("(a + b) rounded Floor to 0", "a: Integer, b: Integer", "`rounded Floor to 0` over an `Integer` changes nothing: a whole number has no fraction to round")]
+    // A rounded whole number is a whole number, whatever its operand's name.
+    [InlineData("(n rounded HalfUp by 10) rounded HalfUp to 2", "n: Integer", "`rounded HalfUp to 2` over a whole number changes nothing: a whole number has no fraction to round")]
+    [InlineData("(d rounded Floor to 0) rounded HalfUp by 0.5", "d: Decimal", "`rounded HalfUp by 0.5` over a whole number changes nothing: every whole number is already a multiple of 0.5")]
     public void ARoundingThatChangesNothing_OverAWholeNumber_IsRefused(string body, string parameters, string message)
     {
         var error = Assert.Single(Errors(body, parameters, "Decimal"));
         Assert.Equal(DiagnosticCodes.RoundedWholeNumberNoOp, error.Code);
         Assert.Equal(message, error.Message);
         Assert.Equal("remove the rounding, or round to a whole grid such as `rounded HalfUp by 10`", error.Help);
-        Assert.Equal(7, error.Location.Line);
+        Assert.Equal(9, error.Location.Line);
         Assert.Equal(10, error.Location.Column);
     }
 
@@ -56,6 +64,14 @@ public class RoundingAnalysisTests
     [InlineData("n / 3 rounded Floor to 0", "n: Integer", "Integer")]
     [InlineData("n / 3 rounded HalfUp to 2", "n: Integer", "Decimal")]
     [InlineData("n * 2 / 3 rounded HalfUp by 0.05", "n: Integer", "Decimal")]
+    // A `/` anywhere in the chain makes a Decimal, though the binder types
+    // no division: the name-keyed reading guessed `Integer` for these.
+    [InlineData("done / 3 * 100 rounded HalfUp to 1", "done: Integer", "Decimal")]
+    [InlineData("x / 2 * 1 rounded HalfUp to 2", "x: Decimal", "Decimal")]
+    // A whole grid over a rounded whole number stays whole.
+    [InlineData("(n rounded HalfUp by 10) rounded HalfUp by 100", "n: Integer", "Integer")]
+    [InlineData("(d rounded HalfUp to 0) rounded HalfUp by 10", "d: Decimal", "Integer")]
+    [InlineData("n * k rounded HalfUp by 10", "n: Integer, k: Int32", "Int32")]
     // A Decimal value rounds to every target.
     [InlineData("d rounded HalfEven to 2", "d: Decimal", "Decimal")]
     [InlineData("d rounded Floor to 0", "d: Decimal", "Integer")]
@@ -69,19 +85,63 @@ public class RoundingAnalysisTests
         Assert.Empty(Errors(body, parameters, returnType));
     }
 
+    private const string ToZero = "Round with `to 0` for a whole number";
+
     [Theory]
-    [InlineData("d rounded HalfUp to 2", "d: Decimal", "Integer", "`rounded HalfUp to 2`")]
-    [InlineData("a / 4 rounded HalfUp to 2", "a: Decimal", "Integer", "`rounded HalfUp to 2`")]
-    [InlineData("d rounded HalfUp by 10", "d: Decimal", "Integer", "`rounded HalfUp by 10`")]
-    [InlineData("n rounded HalfUp by 0.3", "n: Integer", "Int32", "`rounded HalfUp by 0.3`")]
+    [InlineData("d rounded HalfUp to 2", "d: Decimal", "Integer", "`rounded HalfUp to 2` gives a `Decimal`. " + ToZero)]
+    [InlineData("a / 4 rounded HalfUp to 2", "a: Decimal", "Integer", "`rounded HalfUp to 2` gives a `Decimal`. " + ToZero)]
+    [InlineData("n rounded HalfUp by 0.3", "n: Integer", "Int32", "`rounded HalfUp by 0.3` gives a `Decimal`. " + ToZero)]
+    // A whole grid over a Decimal is a Decimal on that grid. `to 0` alone
+    // would drop the grid the author asked for.
+    [InlineData("d rounded HalfUp by 10", "d: Decimal", "Integer",
+        "`rounded HalfUp by 10` over a `Decimal` gives a `Decimal`. Round to a whole number first: `(… rounded HalfUp to 0) rounded HalfUp by 10`")]
+    [InlineData("x / 2 * 10 rounded HalfUp by 10", "x: Decimal", "Integer",
+        "`rounded HalfUp by 10` over a `Decimal` gives a `Decimal`. Round to a whole number first: `(… rounded HalfUp to 0) rounded HalfUp by 10`")]
+    [InlineData("n / 3 rounded Floor by 10", "n: Integer", "Integer",
+        "`rounded Floor by 10` over a `Decimal` gives a `Decimal`. Round to a whole number first: `(… rounded Floor to 0) rounded Floor by 10`")]
     public void ARoundedDecimal_AtAnIntegerSlot_IsRefused(
-        string body, string parameters, string returnType, string suffix)
+        string body, string parameters, string returnType, string remedy)
     {
         var error = Assert.Single(Errors(body, parameters, returnType));
         Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, error.Code);
+        Assert.Equal($"a `Decimal` cannot fill the `{returnType}` slot required here: {remedy}.", error.Message);
+    }
+
+    /// <summary>
+    /// A whole grid over a value nothing types emits as a <c>decimal</c>, so
+    /// an integer slot refuses it rather than let the host refuse the C#.
+    /// </summary>
+    [Fact]
+    public void AWholeGridOverAnUntypedValue_AtAnIntegerSlot_IsRefused()
+    {
+        var error = Assert.Single(ErrorsIn("""
+            module Test.Rounding
+
+            pure F(x: Decimal): Integer
+            {
+              let m = x rounded HalfUp to 0;
+              return m rounded HalfUp by 10;
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, error.Code);
         Assert.Equal(
-            $"a `Decimal` cannot fill the `{returnType}` slot required here: {suffix} gives a `Decimal`. "
-            + "Round with `to 0` for a whole number.",
+            "a `Decimal` cannot fill the `Integer` slot required here: `rounded HalfUp by 10` over a value "
+            + "this module cannot type gives a `Decimal`. Give the operand a declared type.",
+            error.Message);
+    }
+
+    /// <summary>The emitter has no cast to a <c>Byte</c>, so a whole result
+    /// at a <c>Byte</c> slot is refused before the host sees it.</summary>
+    [Theory]
+    [InlineData("n rounded HalfUp by 10", "n: Integer", "`rounded HalfUp by 10`")]
+    [InlineData("d rounded HalfUp to 0", "d: Decimal", "`rounded HalfUp to 0`")]
+    [InlineData("n / 3 rounded Floor to 0", "n: Integer", "`rounded Floor to 0`")]
+    public void AWholeRoundedResult_AtAByteSlot_IsRefused(string body, string parameters, string suffix)
+    {
+        var error = Assert.Single(Errors(body, parameters, "Byte"));
+        Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, error.Code);
+        Assert.Equal(
+            $"an `Integer` cannot fill the `Byte` slot required here: {suffix} gives an `Integer`, which a `Byte` does not hold.",
             error.Message);
     }
 
@@ -90,6 +150,9 @@ public class RoundingAnalysisTests
         "`rounded HalfUp to 2` over a `String` is not an operation this language defines. A `String` is not a quantity, so it has no value to round.")]
     [InlineData("flag rounded Floor to 0", "flag: Boolean",
         "`rounded Floor to 0` over a `Boolean` is not an operation this language defines. A `Boolean` is not a quantity, so it has no value to round.")]
+    // The host would round an enum's ordinal.
+    [InlineData("c rounded HalfUp to 2", "c: Color",
+        "`rounded HalfUp to 2` over a value of type `Color` is not an operation this language defines. A value of type `Color` is not a quantity, so it has no value to round.")]
     public void ARoundingOverANonNumber_IsRefused(string body, string parameters, string message)
     {
         var error = Assert.Single(Errors(body, parameters, "Decimal"));

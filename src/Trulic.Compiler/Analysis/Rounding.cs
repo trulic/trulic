@@ -32,6 +32,47 @@ public static class Rounding
             : wholeOperand && IncrementOf(rounded) is { } increment && increment == decimal.Truncate(increment);
 
     /// <summary>
+    /// Whether a rounded term's result is a whole number, or null when that
+    /// turns on an operand nothing types. The analyzer and the emitter both
+    /// ask this, each with its own reading of a leaf's base type, so the type
+    /// the checker accepts is the C# type the emitter writes.
+    /// </summary>
+    public static bool? ResultIsWhole(RoundedExpr rounded, Func<AstNode, string?> baseOf)
+    {
+        if (rounded.Increment is null)
+            return rounded.DecimalPlaces == 0;
+        if (!YieldsWholeNumber(rounded, wholeOperand: true))
+            return false;
+        return IsWholeNumber(rounded.Operand, baseOf);
+    }
+
+    /// <summary>
+    /// Whether a value is a whole number, read from its shape: <c>/</c> is a
+    /// <c>Decimal</c> whatever its operands (§4.8), <c>+ - *</c> and a
+    /// negation are whole when every operand is, a <c>rounded</c> term by
+    /// its result, and any other value by its base type. Null when a part
+    /// nothing types decides it. The binder leaves <c>/</c> untyped, so a
+    /// leaf-only reading guessed the other operand's type for
+    /// <c>done / total * 100</c>.
+    /// </summary>
+    public static bool? IsWholeNumber(AstNode node, Func<AstNode, string?> baseOf) => node switch
+    {
+        LiteralExpr { Kind: LiteralKind.Integer } => true,
+        LiteralExpr { Kind: LiteralKind.Decimal } => false,
+        BinaryExpr { Operator: "/" } => false,
+        BinaryExpr { Operator: "+" or "-" or "*" } binary =>
+            Both(IsWholeNumber(binary.Left, baseOf), IsWholeNumber(binary.Right, baseOf)),
+        UnaryExpr { Operator: "-" } negation => IsWholeNumber(negation.Operand, baseOf),
+        RoundedExpr rounded => ResultIsWhole(rounded, baseOf),
+        _ => baseOf(node) is { } baseType ? IsWholeNumberBase(baseType) : null,
+    };
+
+    private static bool? Both(bool? left, bool? right) =>
+        left == false || right == false ? false
+        : left is null || right is null ? null
+        : true;
+
+    /// <summary>
     /// Why the rounding changes nothing over a whole-number operand, or null
     /// when it can change the value. A whole number has no fraction, and it
     /// already sits on every grid whose step divides 1.
