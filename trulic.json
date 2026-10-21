@@ -4,5 +4,8 @@
   },
   "diagnostics": {
     "TRULIC9001": "error"
+  },
+  "trackers": {
+    "PRIV": "https://example.com/privacy/{id}"
   }
 }

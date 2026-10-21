@@ -277,7 +277,7 @@ Notes:
 
 ### Where `trulic.json` fits
 
-`trulic.json` (per-repo configuration) is auto-discovered by walking up from `--input`. Use it to declare issue-tracker URL templates (so `fulfills` IDs in `///` comments render as clickable links in the generated docs), to adjust diagnostic severities, and to set a project-wide `namespace_prefix` that prepends your org's namespace to every module's generated C# (e.g. `"namespace_prefix": "Acme.Billing"` makes module `Refunds` emit into `Acme.Billing.Refunds`). The `trulic_lang` field declares which Trulic toolchain version the source was authored against — informational pre-1.0, but it's the natural anchor for future compatibility tooling.
+`trulic.json` (per-repo configuration) is auto-discovered by walking up from `--input`. Use its `trackers` map to declare issue-tracker URL templates (so the IDs in a `fulfills(...)` clause render as links in the generated docs; see [§6.8](language-reference.md#68-the-fulfills-keyword-requirement-traceability)), to adjust diagnostic severities, and to set a project-wide `namespace_prefix` that prepends your org's namespace to every module's generated C# (e.g. `"namespace_prefix": "Acme.Billing"` makes module `Refunds` emit into `Acme.Billing.Refunds`). The `trulic_lang` field declares which Trulic toolchain version the source was authored against — informational pre-1.0, but it's the natural anchor for future compatibility tooling.
 
 ## Curated Examples
 

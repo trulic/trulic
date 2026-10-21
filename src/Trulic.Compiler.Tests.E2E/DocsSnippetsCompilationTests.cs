@@ -124,6 +124,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.OptionPayload",
         "docs/language-reference.md#Docs.RejectsRows",
         "docs/language-reference.md#Docs.SynthesizedChannel",
+        "docs/language-reference.md#Docs.Traceability",
     ];
 
     [Fact]
@@ -334,6 +335,7 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.OptionPayload", 1),
         ("docs/language-reference.md#Docs.RejectsRows", 7),
         ("docs/language-reference.md#Docs.SynthesizedChannel", 2),
+        ("docs/language-reference.md#Docs.Traceability", 4),
     ];
 
     [Fact]
@@ -533,11 +535,11 @@ public class DocsSnippetsCompilationTests
         var checkedOnly = unexecuted.Count(s =>
             !s.IsIgnored && s.DemonstratedFailure is null && !s.SkipsVerifyExecution);
 
-        Assert.Equal(28, ignored);
+        Assert.Equal(27, ignored);
         Assert.Equal(3, demonstratesFailure);
         Assert.Equal(0, optedOut);
         Assert.Equal(17, checkedOnly);
-        Assert.Equal(48, unexecuted.Count);
+        Assert.Equal(47, unexecuted.Count);
     }
 
     /// <summary>

@@ -19,12 +19,14 @@ public static class DocumentationMarkdownEmitter
     /// it. This is a cross-module view — the full module list must be
     /// passed, not a single module. Returns <c>null</c> when no
     /// <c>fulfills</c> annotations exist anywhere in the repo, so the
-    /// caller can skip writing an empty page.
+    /// caller can skip writing an empty page. Each heading links its ID
+    /// through the <see cref="TrulicProjectConfig.Trackers"/> of <paramref name="config"/>.
     /// </summary>
-    public static string? EmitRequirements(IReadOnlyList<ModuleDecl> modules)
+    public static string? EmitRequirements(IReadOnlyList<ModuleDecl> modules, TrulicProjectConfig? config = null)
     {
         var requirements = GovernanceViews.BuildRequirements(modules);
         if (requirements.Count == 0) return null;
+        var trackers = (config ?? TrulicProjectConfig.Empty).Trackers;
 
         var sb = new StringBuilder();
         sb.Append("# Requirements Coverage\n\n");
@@ -36,7 +38,7 @@ public static class DocumentationMarkdownEmitter
 
         foreach (var req in requirements)
         {
-            sb.Append("## ").Append(req.Id).Append("\n\n");
+            sb.Append("## ").Append(TrackerLinkSubstitution.Apply(req.Id, trackers)).Append("\n\n");
             foreach (var anchor in req.FulfilledBy)
             {
                 sb.Append("- **").Append(anchor.Module).Append("** — ").Append(anchor.Kind);
@@ -1061,6 +1063,7 @@ public static class DocumentationMarkdownEmitter
         if (transitions.Entries.Count > 0 || transitions.Forbidden.Count > 0)
             WriteTransitionStateDiagram(sb, transitions, fields, unionsInModule, diagnostics);
 
+        WriteTransitionFulfills(sb, transitions, config, diagnostics);
         WriteTransitionVerifications(sb, transitions, config, diagnostics, targetDeclaration, verificationStatus);
     }
 
@@ -1118,6 +1121,27 @@ public static class DocumentationMarkdownEmitter
         // ensure the closing fence sits on its own line.
         if (mermaid[mermaid.Length - 1] != '\n') sb.Append('\n');
         sb.Append("```\n\n");
+    }
+
+    private static void WriteTransitionFulfills(
+        StringBuilder sb,
+        TransitionsBlock transitions,
+        TrulicProjectConfig config,
+        List<Diagnostic> diagnostics)
+    {
+        var linked = transitions.Entries
+            .SelectMany(e => e.Arrows.Where(a => a.Fulfills.Count > 0).Select(a => (Entry: e, Arrow: a)))
+            .ToList();
+        if (linked.Count == 0) return;
+
+        sb.Append("**Transition requirements:**\n\n");
+        foreach (var (entry, arrow) in linked)
+        {
+            var rendered = arrow.Fulfills.Select(x => RenderFulfillsRef(x, config, diagnostics, arrow.Location));
+            sb.Append("- **").Append(entry.Name).Append(": ").Append(GovernanceViews.FormatArrow(arrow))
+              .Append("** — fulfills ").Append(string.Join(", ", rendered)).Append('\n');
+        }
+        sb.Append('\n');
     }
 
     /// <summary>

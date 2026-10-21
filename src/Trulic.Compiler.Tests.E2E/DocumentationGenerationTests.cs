@@ -164,17 +164,48 @@ public class DocumentationGenerationTests
             AssertEqualWithRegenHint(committedMd, freshMd, committedMdPath, regenInputArg, regenOutputArg);
         }
 
+        // The two derived views. A view the emitter returns null for must not
+        // be committed either.
+        var requirements = DocumentationMarkdownEmitter.EmitRequirements(modules, config);
+        var governance = DocumentationMarkdownEmitter.EmitTagGovernance(modules);
+        AssertDerivedViewIsFresh(requirements, Path.Combine(generatedDir, "REQUIREMENTS.md"), regenInputArg, regenOutputArg);
+        AssertDerivedViewIsFresh(governance, Path.Combine(generatedDir, "GOVERNANCE.md"), regenInputArg, regenOutputArg);
+
         // The index page (#787). Without this the committed README.md drifts
         // silently until the docs-drift CI job diffs the directories, which is
         // one round trip later than this test would have caught it.
         var committedIndexPath = Path.Combine(generatedDir, "README.md");
         var freshIndex = NormalizeLineEndings(DocumentationMarkdownEmitter.EmitIndex(
             modules,
-            hasRequirements: DocumentationMarkdownEmitter.EmitRequirements(modules) is not null,
-            hasGovernance: DocumentationMarkdownEmitter.EmitTagGovernance(modules) is not null,
-            moduleStatus: DocClaimStatusMap.BuildModuleRollup(modules, run.Results)));
+            hasRequirements: requirements is not null,
+            hasGovernance: governance is not null,
+            moduleStatus: DocClaimStatusMap.BuildModuleRollup(modules, run.Results),
+            config: config));
         var committedIndex = NormalizeLineEndings(File.ReadAllText(committedIndexPath));
         AssertEqualWithRegenHint(committedIndex, freshIndex, committedIndexPath, regenInputArg, regenOutputArg);
+    }
+
+    private static void AssertDerivedViewIsFresh(
+        string? fresh,
+        string committedPath,
+        string regenInputArg,
+        string regenOutputArg)
+    {
+        if (fresh is null)
+        {
+            Assert.False(
+                File.Exists(committedPath),
+                $"{committedPath} is committed, but the emitter no longer produces it. Delete it or regenerate.");
+            return;
+        }
+
+        Assert.True(File.Exists(committedPath), $"Missing committed derived view: {committedPath}.");
+        AssertEqualWithRegenHint(
+            NormalizeLineEndings(File.ReadAllText(committedPath)),
+            NormalizeLineEndings(fresh),
+            committedPath,
+            regenInputArg,
+            regenOutputArg);
     }
 
     private static void AssertEqualWithRegenHint(

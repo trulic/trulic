@@ -6045,54 +6045,88 @@ To facilitate "Zero-Repro" debugging in production environments, the runtime sup
 
 ## 6.8 The `fulfills` Keyword (Requirement Traceability)
 
-The `fulfills` keyword links a `verify` block, `pure` function, or `transitions` declaration to one or more external specification references — such as issue tracker IDs, ticket numbers, or URLs. This creates a machine-readable chain from business requirement to executable proof.
+The `fulfills` keyword links a `verify` block, `pure` function, or transition arrow to one or more external specification references — such as issue tracker IDs, ticket numbers, or URLs. This creates a machine-readable chain from business requirement to executable proof.
 
 ### Syntax
 
-`fulfills` accepts one or more string literals as reference IDs. It attaches directly to the `verify` block header, a function signature, or a transition declaration:
+`fulfills` accepts one or more string literals as reference IDs. It attaches directly to the `verify` block header, a function signature, or a transition arrow:
 
 Alias construction blocks do not accept this clause (§6.1.4).
 
-```trulic ignore
-// Attached to a verify block
-pure CalculateShipping(zip: ZipCode, weight: WeightKg): Money
-  verify "Heavy Surcharge" fulfills("SPEC-104-B", "GH-123") {
-    ("10001", 60.0) == 100.00
+```trulic emit
+module Docs.Traceability
+
+// Attached to one verify block
+pure ShippingFee(weightKg: Integer): Integer
+  verify "Heavy surcharge" fulfills("SPEC-104", "GH-123") {
+    (60) == 100
+  }
+  verify "Standard rate" {
+    (10) == 20
   }
 {
-  // implementation
+  return if (weightKg > 50) { 100 } else { 20 };
 }
 
 // Attached to a function signature
-pure ApplyDiscount(amount: Money, tier: CustomerTier): Money
+pure IsFreeShipping(orderTotal: Integer): Boolean
   fulfills("SPEC-201")
-  verify "Discount tiers" {
-    (100.00, CustomerTier.VIP) == 80.00
+  verify "Free from 500" {
+    (500) == true
+    (499) == false
   }
 {
-  // implementation
+  return orderTotal >= 500;
 }
 
-// Attached to a transition
+union Status {
+  Draft
+  Confirmed
+}
+
+// Attached to a transition arrow
 shape Order {
+  Status: Status
   transitions on Status {
-    Draft => Confirmed fulfills("JIRA-42") { ... }
+    Confirm() {
+      Draft => Confirmed
+        fulfills("JIRA-42")
+    }
   }
 }
 ```
+
+`examples/Governance.trulic` uses both the function and the verify-block form.
 
 ### Semantics
 
 - **Multiple references**: `fulfills` accepts any number of string arguments. Each is treated as an opaque reference ID — an issue key, a URL, or any identifier meaningful to the project.
 - **Scope**: When attached to a `verify` block, only that specific proof is linked. When attached to a function or transition, the entire function/transition is linked.
-- **Documentation output**: Tooling extracts all `fulfills` annotations and includes them in generated documentation as clickable references, giving stakeholders a direct path from requirement to proof.
-- **Verification coupling**: If a linked `verify` block fails, tooling can report the failure alongside all associated requirement IDs, making it clear which requirements are unmet.
+- **Documentation output**: `compile docs` lists the IDs on each module page and groups every fulfilling site by ID on a `REQUIREMENTS.md` page.
+- **Verification coupling**: The module page shows the outcome of each `verify` block beside its IDs, so a failing block names the requirements it leaves unmet.
+
+### Linking IDs to a tracker
+
+The `trackers` map in `trulic.json` maps an ID prefix to a URL template with an `{id}` placeholder:
+
+```json
+{
+  "trackers": {
+    "JIRA": "https://jira.example.com/browse/JIRA-{id}"
+  }
+}
+```
+
+The generated docs then render `fulfills("JIRA-42")` as a link to `https://jira.example.com/browse/JIRA-42`, on the module page and on `REQUIREMENTS.md`. The same substitution links `JIRA-<n>` tokens in `rationale` blocks and `because` text. A template without `{id}` is a config error (`TRULIC4003`). On a module page, an ID shaped like `PREFIX-<n>` whose prefix has no entry stays an unlinked code span, with a warning (`TRULIC4007`).
+
+### Coming from Gherkin, SpecFlow, or Reqnroll
+
+A `.feature` file names a business rule, its scenarios name business outcomes, and its tags or links point at requirements. In Trulic, the function or transition is the rule, each `verify` block title is a scenario name, its rows are the examples, and `fulfills` carries the requirement links. Move the links when you move the scenarios; `REQUIREMENTS.md` then replaces the review path from requirement to scenario.
 
 ### Tooling Guarantees
 
 - The compiler extracts all `fulfills` references and includes them in the JSON documentation artifact.
-- CI tooling can cross-reference `fulfills` IDs against a project plan (e.g., SpecKit) and automatically reopen tasks whose linked verifications fail.
-- If a `fulfills` ID appears on a `pure` function or `transitions` declaration but no `verify` block is present for that function, the compiler emits a warning that the requirement link is unverified.
+- If a `pure` function carries `fulfills` but has no `verify` block, the compiler warns that the requirement link is unverified (`TRULIC2025`). Transition arrows are not checked this way.
 
 ## 6.9 The `proof` Block (Universal Claims)
 

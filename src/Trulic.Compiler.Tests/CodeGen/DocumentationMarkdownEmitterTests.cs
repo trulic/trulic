@@ -683,6 +683,36 @@ public class DocumentationMarkdownEmitterTests
     }
 
     [Fact]
+    public void EmitRequirements_LinksAConfiguredTrackerIdInItsHeading()
+    {
+        // The module page links a fulfills ID through the trackers map, so
+        // the page that groups by that ID links it too. An ID with no
+        // configured prefix stays plain.
+        var config = TrulicProjectConfig.Empty with
+        {
+            Trackers = new Dictionary<string, string> { ["PRIV"] = "https://example.com/privacy/{id}" },
+        };
+        var modules = ParseModules("""
+            module Demo.Req
+
+            pure Double(n: Integer): Integer
+              fulfills("PRIV-12", "REQ-7")
+              verify "doubles" {
+                (2) == 4
+              }
+            {
+              return n + n;
+            }
+            """);
+
+        var md = DocumentationMarkdownEmitter.EmitRequirements(modules, config);
+
+        Assert.NotNull(md);
+        var headings = md.Split('\n').Where(l => l.StartsWith("## ", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(["## [PRIV-12](https://example.com/privacy/12)", "## REQ-7"], headings);
+    }
+
+    [Fact]
     public void EmitRequirements_NamesTheOwnerOfEveryVerifyHeaderAnchor()
     {
         var modules = ParseModules("""
@@ -875,6 +905,50 @@ public class DocumentationMarkdownEmitterTests
         Assert.Equal(4, diagnostics.Count);
         Assert.All(diagnostics, d => Assert.Equal(DiagnosticCodes.FulfillsUnknownTracker, d.Code));
         Assert.Equal(["REQ-1", "REQ-2", "REQ-2", "REQ-3"], diagnostics.Select(d => d.Message[(d.Message.IndexOf('\'') + 1)..d.Message.IndexOf('\'', d.Message.IndexOf('\'') + 1)]).Order());
+    }
+
+    [Fact]
+    public void TransitionArrowFulfills_IsListedOnTheModulePage()
+    {
+        // The arrow owns its IDs, so the module page lists them beside the
+        // arrow and links or warns as it does for every other site.
+        var config = new TrulicProjectConfig(
+            new Dictionary<string, string> { ["JIRA"] = "https://example.com/jira/{id}" },
+            new Dictionary<string, ConfigSeverityOverride>());
+        var module = TrulicParser.Parse("""
+            module Test.ArrowTrackers
+
+            union Status {
+              Draft
+              Active
+              Closed
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                    fulfills("JIRA-42", "REQ-7")
+                }
+                Close() {
+                  Active => Closed
+                }
+              }
+            }
+            """);
+
+        var md = DocumentationMarkdownEmitter.Emit(module, config, out var diagnostics);
+
+        var start = md.IndexOf("**Transition requirements:**\n\n", StringComparison.Ordinal);
+        Assert.True(start >= 0, md);
+        var section = md[start..md.IndexOf("\n\n", start + "**Transition requirements:**\n\n".Length, StringComparison.Ordinal)];
+        Assert.Equal(
+            "**Transition requirements:**\n\n- **Activate: Draft -> Active** — fulfills [JIRA-42](https://example.com/jira/42), `REQ-7`",
+            section);
+        var warning = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.FulfillsUnknownTracker, warning.Code);
+        Assert.Contains("'REQ-7'", warning.Message);
     }
 
     // =========================================================================

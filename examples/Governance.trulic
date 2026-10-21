@@ -77,10 +77,14 @@ pure ExtractEmailDomain(email: @PII Email): String
 // Declassification — return-type tags are a checked contract (TRULIC2046):
 // every return path must actually be clean of the undeclared tags. PII may
 // reach a @Public field only through one of these checked declassifiers.
+//
+// `fulfills` links a function or one verify block to external requirement
+// IDs (§6.8). The `trackers` map in trulic.json turns each PRIV-<n> ID into a
+// link in the generated docs and their REQUIREMENTS.md page.
 // -----------------------------------------------------------------------------
 
 pure RedactEmail(email: @PII Email): @Public String
-  verify "Redaction declassifies" {
+  verify "Redaction declassifies" fulfills("PRIV-14") {
     ("alice@example.com") is "***" not tagged [@PII]
   }
 {
@@ -96,6 +100,7 @@ pure RedactName(name: @PII String): @Public String
 }
 
 pure SanitizeForPublic(user: User): PublicProfile
+  fulfills("PRIV-12")
   verify "Sanitize profile" {
     (User.Standard) is {
       DisplayName: "Member",

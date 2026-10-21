@@ -386,7 +386,7 @@ public class ProseSeverityClaimTests
     {
         string[] claimedCodes =
         [
-            "TRULIC1006", "TRULIC1007", "TRULIC2002", "TRULIC2003", "TRULIC2020", "TRULIC2026",
+            "TRULIC1006", "TRULIC1007", "TRULIC2002", "TRULIC2003", "TRULIC2020", "TRULIC2025", "TRULIC2026",
             "TRULIC2027", "TRULIC2028", "TRULIC2029", "TRULIC2030", "TRULIC2038", "TRULIC2041", "TRULIC2042",
             "TRULIC2043", "TRULIC2044", "TRULIC2045", "TRULIC2048", "TRULIC2049", "TRULIC2051",
             "TRULIC2052", "TRULIC2053", "TRULIC2064", "TRULIC2067", "TRULIC2070", "TRULIC2071",
@@ -395,7 +395,7 @@ public class ProseSeverityClaimTests
             "TRULIC2093", "TRULIC2094", "TRULIC2095", "TRULIC2097", "TRULIC2098", "TRULIC2099", "TRULIC2100",
             "TRULIC2101", "TRULIC2102", "TRULIC2103", "TRULIC2105", "TRULIC2106", "TRULIC2118",
             "TRULIC2119", "TRULIC2120", "TRULIC2122", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC2130", "TRULIC2131", "TRULIC2132", "TRULIC2133", "TRULIC2139", "TRULIC2140", "TRULIC2141", "TRULIC2143", "TRULIC2146", "TRULIC2147", "TRULIC3001", "TRULIC3002", "TRULIC3004", "TRULIC3014",
-            "TRULIC3017",
+            "TRULIC3017", "TRULIC4003", "TRULIC4007",
         ];
 
         var harvest = HarvestProse(Breakers, DeclaredSeverities());
@@ -421,8 +421,10 @@ public class ProseSeverityClaimTests
         // 115 is TRULIC2147's error severity for another declaration's slot (#1198).
         // 116 is TRULIC2099's error severity for a qualified variant at a
         // union, enum or error slot, stated beside it in §3.6.
-        Assert.Equal(116, harvest.Claims.Count());
-        Assert.Equal(11, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
+        // 117 to 119 are §6.8's TRULIC2025 warning, TRULIC4003 config error and
+        // TRULIC4007 warning for `fulfills` and its tracker links.
+        Assert.Equal(119, harvest.Claims.Count());
+        Assert.Equal(13, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 
     /// <summary>
