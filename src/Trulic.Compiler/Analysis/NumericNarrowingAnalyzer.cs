@@ -2734,6 +2734,17 @@ public static class NumericNarrowingAnalyzer
                     return "String";
                 case UnaryExpr { Operator: "-" } negated:
                     return Operand(negated.Operand) is "String" ? null : Operand(negated.Operand);
+                // A rounded operand is what the emitter writes for it (#749).
+                // A whole result is cast to the width of the slot, as a
+                // literal takes the slot's type. Otherwise it is a Decimal.
+                case RoundedExpr rounded:
+                    return Rounding.ResultIsWhole(rounded, leaf => Binding.ExpressionTypes.BoundBuiltInBase(
+                            leaf, scopes.Scope, scopes.Types, scopes.BoundTypes, ctx.Analysis!, scopes.Binders)) switch
+                    {
+                        true => Literal,
+                        false => "Decimal",
+                        null => null,
+                    };
                 case BinaryExpr { Operator: "+" or "-" or "*" } binary:
                 {
                     var left = Operand(binary.Left);

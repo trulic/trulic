@@ -446,6 +446,18 @@ public class EmittedCodeExecutionTests
             pure Mixed(n: Integer, k: Int32): Int32
               verify "a whole product" { (12, 13) == 160 }
             { return n * k rounded HalfUp by 10; }
+            pure Narrow(n: Int32): Int32
+              verify "identity" { (5) == 5 }
+            { return n; }
+            pure AtArgument(n: Integer): Boolean
+              verify "an Int32 argument takes an int" { (123) == true }
+            { return Narrow(n rounded HalfUp by 10) == 120; }
+            pure InSum(d: Decimal, k: Int32): Boolean
+              verify "a whole term in an Int32 sum" { (2.5, 1) == true }
+            { return Narrow(k + (d rounded HalfUp to 0)) == 4; }
+            pure DecimalTerm(n: Integer, d: Decimal): Decimal
+              verify "a Decimal term makes a Decimal sum" { (1, 2.345) == 3.35 }
+            { return n + (d rounded HalfUp to 2); }
             """);
         var t = asm.GetType("Test.Round749.Round749Functions")!;
         object Call(string name, params object[] args) => t.GetMethod(name)!.Invoke(null, args)!;
@@ -464,6 +476,9 @@ public class EmittedCodeExecutionTests
         Assert.Equal(100L, (long)Call("Twice", 123L));
         Assert.Equal(120L, (long)Call("WholeBand", 123.4m));
         Assert.Equal(160, (int)Call("Mixed", 12L, 13));
+        Assert.True((bool)Call("AtArgument", 123L));
+        Assert.True((bool)Call("InSum", 2.5m, 1));
+        Assert.Equal(3.35m, (decimal)Call("DecimalTerm", 1L, 2.345m));
     }
 
     /// <summary>

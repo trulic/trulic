@@ -72,6 +72,11 @@ public class RoundingAnalysisTests
     [InlineData("(n rounded HalfUp by 10) rounded HalfUp by 100", "n: Integer", "Integer")]
     [InlineData("(d rounded HalfUp to 0) rounded HalfUp by 10", "d: Decimal", "Integer")]
     [InlineData("n * k rounded HalfUp by 10", "n: Integer, k: Int32", "Int32")]
+    // A rounded operand of a sum is what the emitter writes: a Decimal, or a
+    // whole number cast to the slot's width.
+    [InlineData("n + (d rounded HalfUp to 2)", "n: Integer, d: Decimal", "Decimal")]
+    [InlineData("n + (d rounded HalfUp to 0)", "n: Integer, d: Decimal", "Integer")]
+    [InlineData("k + (d rounded HalfUp to 0)", "k: Int32, d: Decimal", "Int32")]
     // A Decimal value rounds to every target.
     [InlineData("d rounded HalfEven to 2", "d: Decimal", "Decimal")]
     [InlineData("d rounded Floor to 0", "d: Decimal", "Integer")]
@@ -105,6 +110,22 @@ public class RoundingAnalysisTests
         var error = Assert.Single(Errors(body, parameters, returnType));
         Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, error.Code);
         Assert.Equal($"a `Decimal` cannot fill the `{returnType}` slot required here: {remedy}.", error.Message);
+    }
+
+    /// <summary>
+    /// A rounded operand types the sum around it (#749). A Decimal term makes
+    /// a Decimal sum, and a whole term beside an <c>Integer</c> makes an
+    /// <c>Integer</c> sum, which an <c>Int32</c> does not hold.
+    /// </summary>
+    [Theory]
+    [InlineData("n + (d rounded HalfUp to 2)", "Integer", "Decimal")]
+    [InlineData("n * (d rounded HalfUp by 0.5)", "Integer", "Decimal")]
+    [InlineData("n + (d rounded HalfUp to 0)", "Int32", "Integer")]
+    public void ARoundedOperand_TypesTheSumAroundIt(string body, string returnType, string declared)
+    {
+        var error = Assert.Single(Errors(body, "n: Integer, d: Decimal", returnType));
+        Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, error.Code);
+        Assert.StartsWith($"{(declared == "Integer" ? "an" : "a")} `{declared}` cannot fill the `{returnType}` slot", error.Message);
     }
 
     /// <summary>

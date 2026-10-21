@@ -1978,6 +1978,25 @@ public static partial class ExpressionEmitter
         {
             return int32Minimum;
         }
+        // A whole rounded result takes the width of the slot it fills (#749),
+        // as it does at an annotated `let`: an `Int32` argument of a function
+        // that returns no integer needs `(int)`, not the default `(long)`.
+        if (targetType is { TypeArgs.Count: 0 }
+            && RoundsInItsChain(value)
+            && CommonEmitter.MapType(targetType.Name) is ("int" or "long") and var slotWidth
+            && slotWidth != _integerResultType)
+        {
+            var saved = _integerResultType;
+            _integerResultType = slotWidth;
+            try
+            {
+                return EmitCoercedCore(value, targetType, typeUntypedNone);
+            }
+            finally
+            {
+                _integerResultType = saved;
+            }
+        }
         if (WideDecimalConstant(value, targetType?.Name) is { } wideDecimal)
             return wideDecimal;
         if (ConstantArithmeticAt(value, targetType) is { } arithmetic)
@@ -5881,6 +5900,16 @@ public static partial class ExpressionEmitter
             ? $"({_integerResultType ?? CommonEmitter.MapType("Integer")}){result}"
             : result;
     }
+
+    /// <summary>Whether a rounded term is the value, or an operand of its
+    /// <c>+ - *</c> chain, so its whole result lands in the value's slot.</summary>
+    private static bool RoundsInItsChain(AstNode value) => value switch
+    {
+        RoundedExpr => true,
+        BinaryExpr { Operator: "+" or "-" or "*" } binary => RoundsInItsChain(binary.Left) || RoundsInItsChain(binary.Right),
+        UnaryExpr { Operator: "-" } negation => RoundsInItsChain(negation.Operand),
+        _ => false,
+    };
 
     /// <summary>
     /// A value's built-in base name, read from the binder's emission types.
