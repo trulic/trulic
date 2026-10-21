@@ -1243,15 +1243,20 @@ public static class DocumentationMarkdownEmitter
     }
 
     /// <summary>
-    /// The first sentence of already-flattened prose: text up to a
+    /// The first sentence of already-flattened prose: text up to an unescaped
     /// <c>.</c> / <c>?</c> / <c>!</c> followed by a space and then by a
     /// non-lowercase character. Text with no such boundary is returned whole.
     /// <para>
-    /// The lookahead is lowercase-follower only, and that is the whole rule:
+    /// The lookahead is lowercase-follower only and guesses at no English:
     /// it keeps "e.g. the parser" intact, and it cuts "U.S. GAAP" at "U.S.".
     /// A terminator inside a closing <c>"</c> or <c>)</c> has no space after
     /// it, so it never cuts. Both limits are pinned by
     /// <c>EmitIndex_TheSentenceRuleCutsUnlessTheFollowerIsLowercase</c>.
+    /// </para>
+    /// <para>
+    /// A backslash-escaped terminator never cuts: GFM renders <c>U.S\. GAAP</c>
+    /// as "U.S. GAAP", so the escape is the author's control for an
+    /// abbreviation, pinned by <c>EmitIndex_AnEscapedTerminator_IsNotASentenceBoundary</c>.
     /// </para>
     /// </summary>
     private static string FirstSentence(string flattened)
@@ -1261,6 +1266,7 @@ public static class DocumentationMarkdownEmitter
             if (flattened[i] is not ('.' or '?' or '!')) continue;
             if (flattened[i + 1] != ' ') continue;
             if (i + 2 < flattened.Length && char.IsLower(flattened[i + 2])) continue;
+            if (IsEscaped(flattened, i)) continue;
             if (InsideLink(flattened, i)) continue;
 
             return flattened[..(i + 1)];
