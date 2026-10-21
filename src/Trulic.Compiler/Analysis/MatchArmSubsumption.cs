@@ -74,7 +74,8 @@ internal static class MatchArmSubsumption
     /// <item>a pattern is <c>_</c>, an integer literal or a decimal literal
     /// of at most 28 plain digits over a numeric subject,
     /// or a variant of a union subject, bare or with payload slots that are
-    /// each <c>_</c> or a binding;</item>
+    /// each <c>_</c> or a binding of a built-in number or <c>Boolean</c>
+    /// field;</item>
     /// <item>a guard is built from <c>true</c>, <c>false</c>, integer
     /// literals, decimal literals of at most 28 plain digits, the numeric subject, the arm's own numeric or
     /// <c>Boolean</c> payload bindings, a negated literal, the comparisons,
@@ -160,13 +161,19 @@ internal static class MatchArmSubsumption
             if (field is null || slot is null) return false;
             if (slot is IdentifierExpr { Name: "_" }) continue;
             if (slot is not IdentifierExpr binder) return false;
+            // A binding reads its field through the field's declared type, and
+            // the proof asserts what that type implies, an alias's `check`
+            // among it. Only a built-in number or Boolean implies nothing the
+            // proof could refuse; any other field is matched with `_`.
             var declared = analysis.VariantNamedFieldTypeName(unionName, variant.Name, field);
-            bindings[binder.Name] = declared switch
+            var sort = declared switch
             {
                 "Integer" or "Int32" or "Int64" or "Decimal" => GuardSort.Number,
                 "Boolean" => GuardSort.Boolean,
                 _ => GuardSort.None,
             };
+            if (sort == GuardSort.None) return false;
+            bindings[binder.Name] = sort;
         }
         return true;
     }

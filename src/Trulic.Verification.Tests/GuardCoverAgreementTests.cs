@@ -262,6 +262,26 @@ public class GuardCoverAgreementTests : IDisposable
               };
             }
             """ },
+        { "refined-payload-binding", false, """
+            error CE { Bad }
+            type Code: String
+              check value == "x" rejects CE.Bad
+            union Tagged {
+              A(Label: Code)
+              B
+            }
+            pure F(t: Tagged): Integer
+              verify "b" {
+                (Tagged.B) == 0
+                (Tagged.A { Label: Code("x") }) == 1
+              }
+            {
+              return match t {
+                A(x) when true => 1
+                B => 0
+              };
+            }
+            """ },
         { "string-payload-binding", false, """
             union Label {
               Named(Text: String)
