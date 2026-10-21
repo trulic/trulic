@@ -1352,6 +1352,10 @@ public class DocumentationMarkdownEmitterTests
     // An escaped backslash leaves the terminator live.
     [InlineData(@"Ends at C:\\. Dropped.",
                 @"Ends at C:\\.")]
+    [InlineData(@"Asks C:\\? Dropped. Also dropped.",
+                @"Asks C:\\?")]
+    [InlineData(@"Stops C:\\! Dropped. Also dropped.",
+                @"Stops C:\\!")]
     public void EmitIndex_AnEscapedTerminator_IsNotASentenceBoundary(string rationale, string expected)
     {
         var md = DocumentationMarkdownEmitter.EmitIndex(
