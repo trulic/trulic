@@ -5,6 +5,24 @@ using Trulic.Runtime;
 
 namespace Trulic.Compiler.CodeGen.TypeMappingPolicy;
 
+/// <remarks>
+/// <para><strong>Rationale:</strong></para>
+/// <para>The ABI contract for scalar types: which C# type each Trulic scalar
+/// emits as. DayOfWeek and Zone state their namespace: System carries a
+/// type named DayOfWeek, and every emitted file uses both namespaces.
+/// Integer is the 64-bit default with Int64 its explicit-width
+/// spelling and Int32 the narrow option; Instant carries an offset by
+/// design (DateTimeOffset), and DateTime carries none (System.DateTime
+/// with Kind.Unspecified); Duration is a fixed number of ticks
+/// (TimeSpan), so it names a window and never a calendar span, and
+/// CalendarDuration is the other half of that pair; an
+/// unmapped name passes through unchanged —
+/// it names a user-declared shape, entity, union, or alias. Generic
+/// composition (Option, Result, List, Map) and trait-interface renaming
+/// stay in the emitter; this table decides only the scalar vocabulary.
+/// Compiled into Trulic.Compiler through the checked-in bootstrap
+/// snapshot (ADR-0018).</para>
+/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class TypeMappingPolicyFunctions
 {

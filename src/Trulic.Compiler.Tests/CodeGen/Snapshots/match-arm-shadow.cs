@@ -21,9 +21,22 @@ namespace Test.MatchArmShadow;
 /// </list>
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public readonly record struct Rating(
-    Shape Value) : global::System.IComparable<Rating>
+public readonly record struct Rating : global::System.IComparable<Rating>
 {
+    private readonly Shape __value;
+
+    public Rating(Shape Value)
+    {
+        __value = default!;
+        this.Value = Value;
+    }
+
+    private Rating(Shape value, bool __checked) => __value = value;
+
+    public Shape Value { get => __value; init => __value = Create(value).__value; }
+
+    public void Deconstruct(out Shape Value) => Value = __value;
+
     public static Rating Create(Shape value)
     {
         if (!(value switch
@@ -35,7 +48,7 @@ public readonly record struct Rating(
                 new global::Trulic.Runtime.ValidationError("value", "Custom:Unknown", null),
                 "Unknown", null, nameof(value),
                 $"Value '{value}' is not a valid Rating");
-        return new Rating(value);
+        return new Rating(value, __checked: true);
     }
 
     public static bool Validate(Shape value)
@@ -80,7 +93,7 @@ public readonly record struct Rating(
             Shape.Variants.Circle { Radius: var __arm0_errors } => (__arm0_errors >= 0),
             _ => true,
         })) errors.Add(new global::Trulic.Runtime.ParseError(path, "Custom:Unknown"));
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new Rating(value)) : global::Trulic.Runtime.ParseResult.Failure<Rating>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new Rating(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<Rating>(errors);
     }
 }
 

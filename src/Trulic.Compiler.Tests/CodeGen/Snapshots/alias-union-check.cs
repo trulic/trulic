@@ -22,9 +22,22 @@ namespace Test.AliasUnionCheck;
 /// </list>
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public readonly record struct Accepted(
-    Grade Value) : global::System.IComparable<Accepted>
+public readonly record struct Accepted : global::System.IComparable<Accepted>
 {
+    private readonly Grade __value;
+
+    public Accepted(Grade Value)
+    {
+        __value = default!;
+        this.Value = Value;
+    }
+
+    private Accepted(Grade value, bool __checked) => __value = value;
+
+    public Grade Value { get => __value; init => __value = Create(value).__value; }
+
+    public void Deconstruct(out Grade Value) => Value = __value;
+
     public static Accepted Create(Grade value)
     {
         if (!(value switch
@@ -38,7 +51,7 @@ public readonly record struct Accepted(
                 new global::Trulic.Runtime.ValidationError("value", "Custom:NotAccepted", "a failing grade is not accepted"),
                 "NotAccepted", null, nameof(value),
                 $"Value '{value}' is not a valid Accepted");
-        return new Accepted(value);
+        return new Accepted(value, __checked: true);
     }
 
     public static bool Validate(Grade value)
@@ -87,7 +100,7 @@ public readonly record struct Accepted(
             Grade.Variants.Fail => false,
             _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
         })) errors.Add(new global::Trulic.Runtime.ParseError(path, "Custom:NotAccepted", "a failing grade is not accepted"));
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new Accepted(value)) : global::Trulic.Runtime.ParseResult.Failure<Accepted>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new Accepted(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<Accepted>(errors);
     }
 }
 

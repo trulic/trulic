@@ -75,7 +75,11 @@ public class TypeEmitterTests
         Assert.Contains("Result.Error<Quantity, QuantityError>", code);
         Assert.Contains("Result.Ok<Quantity, QuantityError>", code);
         Assert.DoesNotContain("operator Quantity(long value) => Create(value)", code);
-        Assert.Contains("if (!Validate(value))", code);
+        Assert.Contains(
+            "    public long Value { get => __value; init => __value = Validate(value) ? value : "
+            + "throw new global::System.ArgumentException($\"Value '{value}' is not a valid Quantity\", nameof(value)); }\n",
+            code.ReplaceLineEndings("\n"));
+        Assert.Contains("public static implicit operator Quantity(long value) => new Quantity(value);", code);
     }
 
     [Fact]

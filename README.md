@@ -141,8 +141,9 @@ True
 `dotnet build` runs the source generator and emits one C# file per declaration into your project. Abridged, the surface for the module above is:
 
 ```csharp
-public readonly record struct Money(decimal Value)      // implicit from decimal; Create() runs the check
+public readonly record struct Money                     // implicit from decimal; each construction but default runs the check
 {
+    public Money(decimal Value);
     public static Money Create(decimal value);
 }
 
@@ -231,7 +232,7 @@ Manual and local Stryker measurements are separate from the per-change gates. Th
 
 - Every function terminates. Recursion is rejected.
 - Every function is deterministic. Time and identity arrive only as declared capabilities, never ambiently.
-- A value that exists is valid.
+- A value that exists is valid. The one exception is a host `default(T)` of a constrained alias, which runs no check ([§3.3](docs/language-reference.md#33-constrained-aliases-validated-types)).
 - A value never changes after it exists. What crosses the host boundary, in either direction, is copied or read-only.
 - A function exits only through the rejections it declares.
 - A forbidden transition is unreachable, directly and transitively.

@@ -467,9 +467,25 @@ pure CalculateDiscount(amount: MoneyValue, tier: Tier): MoneyValue
 - **Audit Trail**: Documents business policy evolution
 - **Product Owner Visibility**: Surfaces in generated documentation for non-technical stakeholders
 
-**Host Mapping (Illustrative):**
+**Host Mapping:**
 
-Rationale blocks are **not** included in executable host artifacts. They are preserved in the documentation JSON and Markdown artifacts (`trulic compile docs`), where the raw body is emitted with CR/LF normalized to LF and a common leading-whitespace prefix removed.
+The body is normalized once: CR/LF and a lone CR become LF, the common leading-whitespace prefix is removed, and outer whitespace is trimmed. The documentation JSON and Markdown artifacts (`trulic compile docs`) carry it. The C# emitter puts it in the `<remarks>` of the module's functions class, one `<para>` per blank-line-separated paragraph, XML-escaped (`CommonEmitter.EmitRationaleXmlDoc`):
+
+```csharp
+/// <remarks>
+/// <para><strong>Rationale:</strong></para>
+/// <para>Guest users have restricted discounts to prevent abuse
+/// of promotional codes without account verification.</para>
+/// <para>This policy was established after the Q3 2023 incident
+/// where automated bots exploited unlimited guest discounts.</para>
+/// <para>The 5% cap balances conversion optimization (allowing
+/// first-time buyers a small discount) with fraud prevention.</para>
+/// </remarks>
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+public static class DiscountsFunctions
+```
+
+The rationale appears once per module, not on each function. An empty `rationale { }` emits no remarks. A module without functions has no functions class, so its rationale reaches only the documentation artifacts. Tracker IDs stay plain text in the C# remarks; only the Markdown page links them.
 
 ### 2.2.3 Verification Injection (Usage Examples)
 
@@ -564,7 +580,7 @@ The injection is unconditional: every declared `verify` block on a function is e
 2. **Focused Verifications**: Create verifications that demonstrate distinct use cases of the function
 3. **Clear Assertions**: Write clear input/output assertions that serve as documentation
 4. **Balanced Coverage**: Include enough verifications to document behavior without overwhelming the reader
-5. **Integration with Rationale**: Use rationale blocks at the module level to provide business context in documentation artifacts
+5. **Integration with Rationale**: Use rationale blocks at the module level to provide business context; see §2.2.2 for where it surfaces
 
 ### 2.2.4 Documentation Semantics
 
@@ -572,7 +588,7 @@ The injection is unconditional: every declared `verify` block on a function is e
 
 - `///` comments are **always public** (visible in generated code and docs)
 - `//` comments are **always private** (stripped from generated code)
-- Rationale blocks are **public for documentation**, but not in executable host artifacts
+- Rationale blocks are **public**: they reach the documentation artifacts and the `<remarks>` of the module's functions class (§2.2.2)
 
 **Attachment Behavior:**
 
@@ -1877,8 +1893,12 @@ type ZipCode: String
 
 An alias can specify its construction boundary with attached `verify` blocks
 ([§6.1.4](#614-alias-construction-verification)). Generated C# exposes
-`Create(baseValue)` and a validating implicit conversion from the base type.
-Both use the same fail-fast construction path.
+`Create(baseValue)`, a validating implicit conversion from the base type, and
+the constructor `new Alias(baseValue)`. All three run the same checks, and so
+does a host `alias with { Value = … }`.
+`default(Alias)` and `new Alias()` run no code, so they hold the base type's
+default value without a check. This is the one unchecked construction, because
+every C# struct has it; host code must not treat it as a valid value.
 
 Trulic exposes that boundary as `Alias(value)`. The call accepts exactly one
 value of the alias's direct base type and lowers to `Alias.Create(value)`.
@@ -7067,11 +7087,9 @@ There is no ordering: `<` and friends over two `Bytes` are refused as
 **TRULIC2117**.
 
 **There is no length cap.** A domain that needs one states it as an alias, and
-the check runs at the boundary — the parser, and every conversion from the base
-type, which is how a Trulic program builds one. A host that names the generated
-positional constructor directly (`new Sha256Digest(…)`) steps around it, as it
-does for every constrained alias; that is the C# boundary the purity gate does
-not reach, not a property of these aliases.
+the check runs at every construction: the parser, the conversion from the base
+type, and the host constructor `new Sha256Digest(…)`. `default(Sha256Digest)`
+is the one unchecked value, as for every constrained alias (§3.3).
 
 ```trulic ignore
 type Sha256Digest: Bytes
