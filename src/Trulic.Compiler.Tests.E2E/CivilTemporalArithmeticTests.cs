@@ -326,7 +326,7 @@ public class CivilTemporalArithmeticTests
     }
 
     /// <summary>
-    /// The refusal reaches a <c>proof</c> row and an <c>example</c> value, not
+    /// The refusal reaches a <c>verify … forall</c> row and an <c>example</c> value, not
     /// only a function body. <c>TemporalArithmeticAnalyzer</c> rides
     /// <c>ExpressionRootEnumerator</c> — every expression a module carries — and
     /// a rule that only reached executable code would leave the claim tiers
@@ -343,7 +343,7 @@ public class CivilTemporalArithmeticTests
                   verify "concrete" {
                     ("09:00:00", "10:00:00") == true
                   }
-                  proof "the window is not defined" forall (t: Time) where (t - t) == (t - t) {
+                  verify "the window is not defined" forall (t: Time) where (t - t) == (t - t) {
                     (t, t) == true
                   }
                 { return a <= b; }

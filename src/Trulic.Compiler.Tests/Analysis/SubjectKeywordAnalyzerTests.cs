@@ -7,7 +7,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// <summary>
 /// Tests for <see cref="SubjectKeywordAnalyzer"/> (ADR-0012, TRULIC2069): the
 /// subject keyword <c>it</c> is valid only inside a function's own verify /
-/// proof / conjecture rows; anywhere else it is an unresolved reference and must
+/// forall rows; anywhere else it is an unresolved reference and must
 /// be a diagnostic, not a codegen crash.
 /// </summary>
 public class SubjectKeywordAnalyzerTests
@@ -55,7 +55,7 @@ public class SubjectKeywordAnalyzerTests
               verify "concrete" {
                 it(2, 3) == 5
               }
-              proof "commutes" forall (a, b) {
+              verify "commutes" forall (a, b) {
                 it(a, b) == it(b, a)
               }
             {

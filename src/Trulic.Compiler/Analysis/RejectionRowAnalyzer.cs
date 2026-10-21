@@ -9,7 +9,7 @@ namespace Trulic.Compiler.Analysis;
 
 /// <summary>
 /// Validates what a <c>rejects</c> EXPECTATION names, against the error channel
-/// its subject returns. A verify, proof or conjecture row is not a construction,
+/// its subject returns. A verify row is not a construction,
 /// so <see cref="VariantConstructionAnalyzer"/> declines the position and this
 /// rule answers it instead — with two differences that matter:
 /// <list type="bullet">
@@ -361,7 +361,7 @@ public static class RejectionRowAnalyzer
     /// its rows with a null channel, because a row there is refused rather than
     /// skipped.
     /// <para>
-    /// A function's PROOF and CONJECTURE blocks carry rejection rows too, and
+    /// A function's FORALL blocks carry rejection rows too, and
     /// they are read here for the same reason the verify blocks are:
     /// <see cref="VariantConstructionAnalyzer"/> withholds every rejection head
     /// it finds, over all three block kinds.

@@ -66,7 +66,7 @@ public class ConjectureSamplerMatchTests : IDisposable
     /// <c>Verified</c>: a fixture that does not compile produces no such row,
     /// so the assertion cannot pass over a program that does not build.</para>
     /// <para>Only the <c>verify</c> rows are judged. A fixture's
-    /// <c>conjecture</c> may be deliberately false, and judging it here would
+    /// forall claim may be deliberately false, and judging it here would
     /// make the gate contradict the case it gates.
     /// <see cref="TheGate_RejectsAFixtureTheEmitterCannotLower"/> drives both
     /// halves red.</para>
@@ -74,8 +74,8 @@ public class ConjectureSamplerMatchTests : IDisposable
     private ConjectureSampler.Result Sample(string source, ulong seed = 0xC0FFEE)
     {
         var module = Gate(source);
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ConjectureBlocks.Count > 0);
-        return ConjectureSampler.Sample(fn.ConjectureBlocks[0], fn, module, seed, caseCount: 50);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
+        return ConjectureSampler.Sample(fn.ForallBlocks[0], fn, module, seed, caseCount: 50);
     }
 
     /// <summary>The two-half gate above, on its own, so a case can drive it.</summary>
@@ -102,8 +102,8 @@ public class ConjectureSamplerMatchTests : IDisposable
         // matching a verify prefix keeps a NEW claim kind from reading as a
         // verify row that was never judged.
         var verifyRows = run.Results
-            .Where(r => !r.EntryName.StartsWith("proof_", StringComparison.Ordinal)
-                && !r.EntryName.StartsWith("conjecture_", StringComparison.Ordinal))
+            .Where(r => !r.EntryName.StartsWith("forall_", StringComparison.Ordinal)
+                && !r.EntryName.StartsWith("forall_", StringComparison.Ordinal))
             .ToList();
         Assert.True(verifyRows.Count > 0,
             "A sampler fixture must EMIT and COMPILE, evidenced by its happy-path verify row "
@@ -125,7 +125,7 @@ public class ConjectureSamplerMatchTests : IDisposable
 
             pure Bucket(n: Integer): Integer
               verify "the zero bucket" { (0) == 10 }
-              conjecture "the match agrees with the conditional" forall (n) {
+              verify "the match agrees with the conditional" forall (n) {
                 (n) == if (n == 0) { 10 } else { 20 }
               }
             {
@@ -151,7 +151,7 @@ public class ConjectureSamplerMatchTests : IDisposable
 
             pure Bucket(n: Integer): Integer
               verify "the zero bucket" { (0) == 10 }
-              conjecture "every input buckets to twenty" forall (n) where n > -10 && n < 10 {
+              verify "every input buckets to twenty" forall (n) where n > -10 && n < 10 {
                 (n) == 20
               }
             {
@@ -181,7 +181,7 @@ public class ConjectureSamplerMatchTests : IDisposable
 
             pure Sign(n: Integer): Integer
               verify "a positive input" { (1) == 1 }
-              conjecture "the guard selects the arm" forall (n) where n > -100 && n < 100 {
+              verify "the guard selects the arm" forall (n) where n > -100 && n < 100 {
                 (n) == if (n > 0) { 1 } else { 0 }
               }
             {
@@ -210,7 +210,7 @@ public class ConjectureSamplerMatchTests : IDisposable
 
             pure Step(n: Integer): Integer
               verify "the wildcard arm" { (3) == 4 }
-              conjecture "the arm body reads the subject" forall (n) where n > -100 && n < 100 {
+              verify "the arm body reads the subject" forall (n) where n > -100 && n < 100 {
                 (n) == if (n == 0) { 100 } else { n + 1 }
               }
             {
@@ -239,7 +239,7 @@ public class ConjectureSamplerMatchTests : IDisposable
 
             pure Route(n: Integer): Integer
               verify "the literal arm" { (1) == 10 }
-              conjecture "the block arms agree with the conditional" forall (n) where n > -100 && n < 100 {
+              verify "the block arms agree with the conditional" forall (n) where n > -100 && n < 100 {
                 (n) == if (n == 1) { 10 } else { 20 }
               }
             {
@@ -274,7 +274,7 @@ public class ConjectureSamplerMatchTests : IDisposable
 
             pure Rank(c: Colour): Integer
               verify "red" { (Colour.Red) == 1 }
-              conjecture "a union subject" forall (c) {
+              verify "a union subject" forall (c) {
                 (c) == 1
               }
             {
@@ -309,7 +309,7 @@ public class ConjectureSamplerMatchTests : IDisposable
 
             pure Bucket(n: Integer): Integer
               verify "the wildcard arm" { (0) == 7 }
-              conjecture "a negative literal pattern" forall (n) where n > -10 && n < 10 {
+              verify "a negative literal pattern" forall (n) where n > -10 && n < 10 {
                 (n) == if (n == 0) { 5 } else { 7 }
               }
             {
@@ -356,7 +356,7 @@ public class ConjectureSamplerMatchTests : IDisposable
               verify "the literal arm" { (4) == 30 }
               verify "the kind arm" { (0) == -1 }
               verify "the binding arm" { (2) == 1 }
-              conjecture "never below minus one" forall (n) where n > -10 && n < 10 {
+              verify "never below minus one" forall (n) where n > -10 && n < 10 {
                 (n) >= -1
               }
             {
@@ -388,7 +388,7 @@ public class ConjectureSamplerMatchTests : IDisposable
 
             pure Shifted(n: Integer): Integer
               verify "the skipped hour" { (5) == -1 }
-              conjecture "never below minus one" forall (n) where n > -10 && n < 10 {
+              verify "never below minus one" forall (n) where n > -10 && n < 10 {
                 (n) >= -1
               }
             {
@@ -444,7 +444,7 @@ public class ConjectureSamplerMatchTests : IDisposable
                 (-1) rejects MathError.Bad
                 (-200) rejects MathError.Bad
               }
-              conjecture "zero or one" forall (n) where n >= 0 && n < 10 {
+              verify "zero or one" forall (n) where n >= 0 && n < 10 {
                 (n) <= 1
               }
             {
@@ -478,7 +478,7 @@ public class ConjectureSamplerMatchTests : IDisposable
             pure Step(n: Integer): Integer
               verify "the zero arm" { (0) == 100 }
               verify "the one arm" { (1) == 2 }
-              conjecture "every input has an arm" forall (n) where n > -100 && n < 100 {
+              verify "every input has an arm" forall (n) where n > -100 && n < 100 {
                 (n) == if (n == 0) { 100 } else { 2 }
               }
             {
@@ -516,7 +516,7 @@ public class ConjectureSamplerMatchTests : IDisposable
             pure Sign(n: Integer, k: Integer): Integer
               verify "above the bound" { (1, 0) == 1 }
               verify "at the bound" { (0, 0) == 0 }
-              conjecture "the arm compares with the bound" forall (n, k) where n > -100 && n < 100 && k > -100 && k < 100 {
+              verify "the arm compares with the bound" forall (n, k) where n > -100 && n < 100 && k > -100 && k < 100 {
                 (n, k) == if (n > k) { 1 } else { 0 }
               }
             {

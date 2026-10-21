@@ -166,9 +166,8 @@ static readonly Trulic.Runtime.Verification.CanonicalCapabilityDefaults.Moment -
 const Trulic.Runtime.Verification.CanonicalCapabilityDefaults.Seed = 13897790337926033421 -> ulong
 Trulic.Runtime.Verification.ClaimKind
 Trulic.Runtime.Verification.ClaimKind.Verify = 0 -> Trulic.Runtime.Verification.ClaimKind
-Trulic.Runtime.Verification.ClaimKind.Proof = 1 -> Trulic.Runtime.Verification.ClaimKind
-Trulic.Runtime.Verification.ClaimKind.Conjecture = 2 -> Trulic.Runtime.Verification.ClaimKind
-Trulic.Runtime.Verification.ClaimKind.ModuleVc = 3 -> Trulic.Runtime.Verification.ClaimKind
+Trulic.Runtime.Verification.ClaimKind.Forall = 1 -> Trulic.Runtime.Verification.ClaimKind
+Trulic.Runtime.Verification.ClaimKind.ModuleVc = 2 -> Trulic.Runtime.Verification.ClaimKind
 Trulic.Runtime.Verification.ClaimDescriptor
 Trulic.Runtime.Verification.ClaimDescriptor.ClaimDescriptor(string! Name, string! SourceFile, int Line, int Column, string! Block, Trulic.Runtime.Verification.ClaimKind Kind, string! TargetFunction) -> void
 Trulic.Runtime.Verification.ClaimDescriptor.Block.get -> string!

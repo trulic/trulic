@@ -10,7 +10,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// <summary>
 /// Extern taint follows a call through EVERY spelling of its import.
 /// <para>
-/// The taint gate emits refusals — <c>TRULIC3013</c> on a <c>proof</c> over an
+/// The taint gate emits refusals — <c>TRULIC3013</c> on a <c>verify … forall</c> claim over an
 /// extern-reaching function, and the <c>reachesExtern</c> flag the docs carry —
 /// so a call edge the graph misses is a MISSED REFUSAL. That is the direction
 /// AGENTS.md says needs the over-approximate input, and it is why the call

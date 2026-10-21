@@ -44,7 +44,7 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
         public string? Target { get; init; }
 
         [CommandOption("--with-proofs")]
-        [Description("Opt-in proof tier: re-discharge baseline-verified proofs against otherwise-indistinguishable variants (full SMT cost)")]
+        [Description("Opt-in forall tier: re-discharge baseline-verified `verify … forall` claims, proven and sampled, against otherwise-indistinguishable variants (full SMT cost)")]
         public bool WithProofs { get; init; }
 
         [CommandOption("--no-prove-equivalence")]
@@ -453,7 +453,7 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
                 : "."));
         AnsiConsole.MarkupLine(
             $"[dim]Tiers not assessed: {string.Join(", ", MutationRunExporter.ExcludedTiers(settings.WithProofs))}" +
-            (settings.WithProofs ? "." : " (opt in to proofs with --with-proofs).")+ "[/]");
+            (settings.WithProofs ? "." : " (opt in to forall claims with --with-proofs).")+ "[/]");
         // A run that derived nothing has no ratio to state, and its loss line
         // names the branch instead. Every other run prints it, an empty
         // denominator included: `0/n` is the most informative line exactly
@@ -483,7 +483,7 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
         var parts = new List<string>(4);
         if (row > 0) parts.Add($"row {row}");
         if (defect > 0) parts.Add($"defect {defect}");
-        if (proof > 0) parts.Add($"proof {proof}");
+        if (proof > 0) parts.Add($"forall {proof}");
         if (analysis > 0) parts.Add($"analysis {analysis}");
         return $"[green]{total}[/] ({string.Join(", ", parts)})";
     }

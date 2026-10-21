@@ -1238,7 +1238,7 @@ public class FormatterPrecedenceGridTests
             ["BuildStatement"] = "match arm return",
             ["BuildDeclaration"] = NoCell + "it dispatches declarations, which no expression holds",
             ["BuildTopLevelItem"] = NoCell + "it dispatches top-level items, which no expression holds",
-            ["BuildQuantified"] = NoCell + "a `proof` or `conjecture` block is a declaration member",
+            ["BuildForall"] = NoCell + "a `verify … forall` block is a declaration member",
             ["FieldRelative"] = NoCell + "a colon-bound comparison lives in a `verify` expectation, which "
                 + "no expression holds; Snapshots/precedence-parens/bound-field-chain and the "
                 + "colon-bound rows of FormatterComparisonInverseGridTests cover it",

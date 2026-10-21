@@ -112,36 +112,40 @@ public static class DiagnosticCodes
     /// </summary>
     public const string InsufficientHappyPathDistinctTraces = "TRULIC3005";
 
-    // v0.2 — Property-based verification: proof / conjecture (#200, #268)
+    // v0.2 — Property-based verification: `verify … forall` claims (#200, #268, #922)
     /// <summary>
-    /// A <c>proof</c> body traverses an operation the SMT encoder cannot
+    /// A <c>verify … forall</c> claim traverses an operation the SMT encoder cannot
     /// soundly discharge under its current encoding — non-exact Decimal
     /// division, any <c>rounded</c> operator, or a transitive call into a
     /// function that does. Per #268, refusal is a deliberate soundness gate,
-    /// not a timeout or a missing tier. Emitted by
+    /// not a timeout or a missing tier. Z3's refusal sends the claim to the
+    /// sampler (#922): a sampled claim keeps this warning beside its
+    /// <c>sampled(N)</c> badge, so the reader sees why it is not proven. Emitted by
     /// <c>ProofConjectureDispatcher.Output.Diagnostics</c>
     /// alongside the result row. Default severity is <c>warning</c> across
-    /// verify / author-proof / module-VC contexts per ADR-0002 §Severity;
+    /// forall-claim and module-VC contexts per ADR-0002 §Severity;
     /// overridable per #194 via <c>trulic.json</c>.
     /// </summary>
     public const string ProofRefusedNonExactOperation = "TRULIC3006";
 
     /// <summary>
-    /// A <c>proof</c> the discharge engine reached but could not close — the
+    /// A <c>verify … forall</c> claim the discharge engine reached but could not close — the
     /// SMT solver returned <c>unknown</c> or timed out. Distinct from
     /// <c>refused</c> (deliberate decline) and <c>failed</c> (counter-example
     /// produced). Emitted by
     /// <c>ProofConjectureDispatcher.Output.Diagnostics</c>
     /// alongside the result row. Default severity per ADR-0002 §Severity:
-    /// <c>error</c> for verify and author <c>proof</c>, <c>warning</c> at
-    /// module-VC scope; reused for unverified conjectures because the
-    /// outcome is contractually identical.
+    /// <c>error</c> for a forall claim, <c>warning</c> at module-VC scope. An
+    /// undischarged claim is not sampled: only a refusal falls back to the
+    /// sampler, and a sample the interpreter cannot finish reuses this code
+    /// because the outcome is contractually identical.
     /// </summary>
     public const string ProofUndischarged = "TRULIC3007";
 
     /// <summary>
-    /// A <c>conjecture</c> binding targets a domain the day-1 generator set
-    /// cannot sample from soundly — chiefly raw <c>String</c> without a
+    /// Z3 refused a <c>verify … forall</c> claim and the sampler refused it
+    /// too: a binding targets a domain the day-1 generator set cannot sample
+    /// from soundly — chiefly raw <c>String</c> without a
     /// recognized constraint (<c>in</c>, <c>matches</c>, <c>length in</c>);
     /// see #279 for the day-1 generator scope. Refusal is by design, not a
     /// missing feature. Emitted by
@@ -149,10 +153,10 @@ public static class DiagnosticCodes
     /// alongside the result row. Default severity is <c>warning</c>;
     /// overridable per #194.
     /// </summary>
-    public const string ConjectureRefusedDomain = "TRULIC3008";
+    public const string ForallSamplingRefused = "TRULIC3008";
 
     /// <summary>
-    /// A <c>proof</c> or <c>conjecture</c> binding refers to a name that is
+    /// A <c>verify … forall</c> binding refers to a name that is
     /// not a parameter of the enclosing function and is missing the
     /// <c>:&lt;Type&gt;</c> annotation needed to infer its domain.
     /// </summary>
@@ -192,16 +196,15 @@ public static class DiagnosticCodes
     public const string ExternImplFileNotFound = "TRULIC3012";
 
     /// <summary>
-    /// A <c>proof</c> on a function whose call graph transitively reaches an
+    /// A <c>verify … forall</c> claim on a function whose call graph transitively reaches an
     /// <c>extern</c> declaration. The SMT encoder cannot see through any C#
-    /// body, so the proof can never be discharged symbolically — the outcome is
+    /// body, so the claim can never be discharged symbolically — the outcome is
     /// <c>Unverified</c> carrying <c>Reason.ExternTaint</c> (the locked
     /// four-state model is preserved; this is not a fifth state). Distinct from
     /// <see cref="ProofRefusedNonExactOperation"/> (TRULIC3006), which is a
     /// widenable "can't-yet" refusal; extern taint is a permanent "can't-ever".
     /// The message names the reached extern and points the author at
-    /// <c>verify</c> / <c>conjecture</c>, which execute against the bundled
-    /// impl. Default severity <c>error</c> (Unverified fails the build);
+    /// <c>verify</c> rows, which execute against the bundled impl. Default severity <c>error</c> (Unverified fails the build);
     /// overridable per #194.
     /// </summary>
     public const string ProofTaintedByExtern = "TRULIC3013";
@@ -217,27 +220,29 @@ public static class DiagnosticCodes
     public const string ExternMissingTestVectors = "TRULIC3014";
 
     /// <summary>
-    /// A <c>proof</c> / <c>conjecture</c> discharge aborted under Z3's
+    /// A <c>verify … forall</c> discharge aborted under Z3's
     /// resource / time bound rather than being decided — a transient,
     /// load-dependent <c>Unverified</c> (<c>Reason.TimeoutInDischarge</c>) that
     /// a retry on an idle machine may clear. Reported at <c>warning</c> severity
-    /// to distinguish it from a genuinely undischarged proof
+    /// to distinguish it from a genuinely undischarged claim
     /// (<see cref="ProofUndischarged"/>, TRULIC3007, error): a flaky timeout
     /// should not read as a hard "the encoder cannot decide this" failure.
     /// </summary>
     public const string ProofDischargeTimedOut = "TRULIC3015";
 
     /// <summary>
-    /// A <c>proof</c> holds over unbounded ℤ but the discharge engine cannot
+    /// A <c>verify … forall</c> claim holds over unbounded ℤ but the discharge engine cannot
     /// establish <em>defect-freedom</em> over the quantified domain: an integer
     /// <c>+ - *</c> intermediate can exceed its runtime width (arithmetic
     /// overflow), a divisor can be zero, or an index can fall out of bounds
     /// (ADR-0009's closed defect list). Because generated code checks these and
     /// <em>throws</em>, a bare <c>Verified</c> would over-claim — the runtime
-    /// traps for large inputs the proof silently accepted. The engine
+    /// traps for large inputs the claim silently accepted. The engine
     /// <c>Refuses</c> (widenable "can't-yet") carrying
     /// <c>Reason.DefectFreedomUnproven</c>, and the message points the author at
     /// bounding the input with a <c>where</c> clause or <c>check</c> precondition.
+    /// The refusal sends the claim to the sampler (#922), and a sampled claim
+    /// keeps this warning.
     /// Distinct from <see cref="ProofRefusedNonExactOperation"/> (TRULIC3006, a
     /// non-exact Decimal operation). Default severity <c>warning</c>;
     /// overridable per #194.
@@ -258,7 +263,7 @@ public static class DiagnosticCodes
     public const string IndistinguishableMutationVariant = "TRULIC3017";
 
     /// <summary>
-    /// A verified proof has per-obligation unsat-core evidence. The diagnostic
+    /// A forall claim Z3 proved has per-obligation unsat-core evidence. The diagnostic
     /// reports contradictory assumptions or assumptions absent from that core.
     /// Default severity <c>info</c>; overridable per #899.
     /// </summary>
@@ -338,10 +343,10 @@ public static class DiagnosticCodes
     // is not valid even-length hexadecimal.
     public const string InvalidBytesLiteral = "TRULIC2042";
 
-    // A `proof` clause was attached to an extern declaration. Externs are
-    // opaque to the SMT encoder; their executable obligations are `verify` /
-    // `conjecture`, not `proof`.
-    public const string ProofClauseOnExtern = "TRULIC2043";
+    // A `verify … forall` claim was attached to an extern declaration. An
+    // extern's body is opaque to Z3 and to the sampler; its executable
+    // obligations are `verify` rows.
+    public const string ForallClaimOnExtern = "TRULIC2043";
 
     // A non-extern function declares a `Result<T,E>` return type. Result
     // returns are the extern form: the host implementation constructs the
@@ -453,7 +458,7 @@ public static class DiagnosticCodes
     /// the host integer cannot represent (#1172), or a <c>check</c> contains a
     /// representable comparison that is dead for its operand's range (#372).
     /// The former is an error at the literal. The latter remains advisory.
-    /// Proof and conjecture rows keep the unbounded-integer model from ADR-0008.
+    /// forall rows keep the unbounded-integer model from ADR-0008.
     /// </summary>
     public const string IntegerCheckOutOfRange = "TRULIC2054";
 
@@ -599,12 +604,12 @@ public static class DiagnosticCodes
     public const string ColonlessFieldComparison = "TRULIC2068";
 
     /// <summary>
-    /// The subject keyword <c>it</c> (ADR-0012) appears outside a verify / proof
-    /// / conjecture subject row — in a function body, a <c>check</c>, a field
+    /// The subject keyword <c>it</c> (ADR-0012) appears outside a verify subject
+    /// row — in a function body, a <c>check</c>, a field
     /// default, a transition arrow, a projection handler, or a transition /
     /// projection verify row (whose subject is named explicitly, not <c>it</c>).
     /// <c>it</c> only denotes the attached function's subject inside its own
-    /// verify / proof / conjecture rows; anywhere else it is an unresolved
+    /// verify rows; anywhere else it is an unresolved
     /// reference (and would otherwise reach codegen as an internal error).
     /// </summary>
     public const string SubjectKeywordOutsideVerify = "TRULIC2069";

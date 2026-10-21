@@ -16,8 +16,7 @@ internal sealed partial class DocBuilder
         Fulfills,
         Check,
         Verify,
-        Proof,
-        Conjecture,
+        Forall,
     }
 
     // -------------------------------------------------------------------------
@@ -66,14 +65,10 @@ internal sealed partial class DocBuilder
             AddSpec(topLine, FunctionSpecCategory.Verify, v.Location.Line, false,
                 () => BuildVerifyBlock(v, VerifyInputStyle.Function));
         }
-        foreach (var p in f.ProofBlocks)
-            AddSpec(p.Location.Line, FunctionSpecCategory.Proof, p.Location.Line, true,
-                () => BuildQuantified("proof", p.Name, p.Bindings, p.Where, p.Assertions, p.Fulfills,
+        foreach (var p in f.ForallBlocks)
+            AddSpec(p.Location.Line, FunctionSpecCategory.Forall, p.Location.Line, true,
+                () => BuildForall(p.Name, p.Bindings, p.Where, p.Assertions, p.Fulfills,
                     p.OpeningBraceLocation?.Line ?? p.Location.Line, p.End?.Line ?? p.Location.Line));
-        foreach (var cj in f.ConjectureBlocks)
-            AddSpec(cj.Location.Line, FunctionSpecCategory.Conjecture, cj.Location.Line, true,
-                () => BuildQuantified("conjecture", cj.Name, cj.Bindings, cj.Where, cj.Assertions, cj.Fulfills,
-                    cj.OpeningBraceLocation?.Line ?? cj.Location.Line, cj.End?.Line ?? cj.Location.Line));
 
         var captured = new List<(FunctionSpecCategory Category, int Sequence, List<LeadingLine> Leading, Doc Content)>();
         foreach (var item in pending.OrderBy(item => item.SourceLine).ThenBy(item => item.Sequence))
@@ -317,11 +312,10 @@ internal sealed partial class DocBuilder
     }
 
     // -------------------------------------------------------------------------
-    // Proof / conjecture
+    // Forall
     // -------------------------------------------------------------------------
 
-    private Doc BuildQuantified(
-        string keyword,
+    private Doc BuildForall(
         string name,
         IReadOnlyList<ForallBinding> bindings,
         AstNode? where,
@@ -330,7 +324,7 @@ internal sealed partial class DocBuilder
         int headerLine,
         int closingLine)
     {
-        var sb = new StringBuilder(keyword + " " + Quote(name) + " ");
+        var sb = new StringBuilder("verify " + Quote(name) + " ");
         if (fulfills.Count > 0)
             sb.Append("fulfills(").Append(string.Join(", ", fulfills.Select(Quote))).Append(") ");
         sb.Append("forall (");

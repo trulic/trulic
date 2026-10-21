@@ -49,7 +49,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         public bool Deterministic { get; init; }
 
         [CommandOption("--no-verification-status")]
-        [Description("Skip verification when generating docs. By default `compile docs` runs verification and annotates each verify/proof/conjecture claim with its outcome (verified/failed/refused/unverified) so docs never present a refused or unverified claim as established behavior; pass this to generate AST-only docs without running verification")]
+        [Description("Skip verification when generating docs. By default `compile docs` runs verification and annotates each verify row and forall claim with its outcome (verified/proven/sampled/failed/refused/unverified) so docs never present a refused or unverified claim as established behavior; pass this to generate AST-only docs without running verification")]
         public bool NoVerificationStatus { get; init; }
 
         [CommandOption("-v|--verbose")]

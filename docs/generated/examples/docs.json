@@ -1,5 +1,5 @@
 {
-  "version": "0.20",
+  "version": "0.21",
   "modules": [
     {
       "name": "Examples.AdvancedPatterns",
@@ -3341,10 +3341,10 @@
               ]
             }
           ],
-          "proofs": [
+          "forallClaims": [
             {
               "name": "no discount leaves the total unchanged",
-              "status": "verified",
+              "status": "proven",
               "bindings": [
                 {
                   "name": "order"
@@ -3423,13 +3423,13 @@
     {
       "name": "Examples.PropertyVerification",
       "isExtern": false,
-      "rationale": "`proof` and `conjecture` are Trulic's two property-based\nverification surfaces. Both let you state a forall claim over a\nfunction's inputs; they differ in how the claim is discharged.\n\n- `proof` is dispatched to the SMT solver under the encoding\n  `Decimal` -> `Real`, `Integer` -> `Int`. A claim is either\n  verified, failed (with a counter-example model), or refused.\n  A refusal has two causes: the body holds a non-exact\n  operation (rounded division, division over Decimal, opaque\n  external call), or the engine cannot show the body reaches\n  no defect over the whole domain -- an arithmetic result that\n  leaves the runtime range of its type throws (ADR-0009), for\n  an `Integer` and a `Decimal` alike.\n- `conjecture` is dispatched to a randomised sampler with a\n  deterministic seed. A verified conjecture means \"no\n  counter-example in N seeded cases\", never \"proven\".\n\nTogether they extend `verify`'s by-row enumeration to whole\ninput domains without leaving the language.",
+      "rationale": "A `verify` block with `forall` is Trulic's property-based\nverification surface. It states a claim over a function's\ninputs, and two tiers answer it, in order.\n\n- Z3 tries it first, under the encoding `Decimal` -> `Real`,\n  `Integer` -> `Int`. The claim is proven, failed (with a\n  counter-example model), or refused. A refusal has two causes:\n  the body holds a non-exact operation (rounded division,\n  division over Decimal, opaque external call), or the engine\n  cannot show the body reaches no defect over the whole domain\n  -- an arithmetic result that leaves the runtime range of its\n  type throws (ADR-0009), for an `Integer` and a `Decimal` alike.\n- When Z3 refuses, a randomised sampler with a deterministic\n  seed tries it. A sampled claim means \"no counter-example in\n  N seeded cases\", never \"proven\", and the refusal still warns.\n\nTogether they extend `verify`'s by-row enumeration to whole\ninput domains without leaving the language.",
       "imports": [],
       "tags": [],
       "types": [
         {
           "name": "Amount",
-          "docs": "A ledger amount. The bound the proofs below need lives HERE, on the\ntype, and not in each claim: the engine assumes a refined alias's\n`check` clauses for every binding of that type, so one statement of\nthe domain answers every claim over it. That is the second of the\ntwo remedies a refusal names, and the one that belongs in a domain\nmodel -- a `where` clause narrows one claim, a `check` constrains\nthe values themselves.\n\nA `check` constrains the values ENTERING a claim, and not the ones\nleaving a body. `Sum` returns `Decimal` for that reason: the sum of\ntwo `Amount`s can leave the `Amount` range, and a function that\ndeclared it returned one would be rejected at the boundary for an\ninput pair no tier reports.",
+          "docs": "A ledger amount. The bound the claims below need lives HERE, on the\ntype, and not in each claim: the engine assumes a refined alias's\n`check` clauses for every binding of that type, so one statement of\nthe domain answers every claim over it. That is the second of the\ntwo remedies a refusal names, and the one that belongs in a domain\nmodel -- a `where` clause narrows one claim, a `check` constrains\nthe values themselves.\n\nA `check` constrains the values ENTERING a claim, and not the ones\nleaving a body. `Sum` returns `Decimal` for that reason: the sum of\ntwo `Amount`s can leave the `Amount` range, and a function that\ndeclared it returned one would be rejected at the boundary for an\ninput pair no tier reports.",
           "baseType": "Decimal",
           "checks": [
             {
@@ -3485,10 +3485,10 @@
               ]
             }
           ],
-          "proofs": [
+          "forallClaims": [
             {
               "name": "doubling equals self addition",
-              "status": "verified",
+              "status": "proven",
               "bindings": [
                 {
                   "name": "n"
@@ -3511,7 +3511,7 @@
         },
         {
           "name": "Sum",
-          "docs": "Decimal addition is commutative. Neither proof carries a `where`\nbound, and it is the `Amount` type that pays for the first one:\n`a + b` throws when the result leaves the `Decimal` range, so over a\nraw `Decimal` the claim is `Refused` for reachable overflow\n(ADR-0009 defect-freedom), exactly as the unbounded `Integer` claim\nabove would be.\n\nThe second proof is named for what it states, and not for the law it\ncannot state. `== a` would be the additive identity, but the return\nis the base type and `a` is an `Amount`: comparing an alias with its\nbase is `TRULIC2094`, since the base operand has not passed the\nalias's validation. Written as `== a + 0.0` the goal side inlines to\nitself, so what the claim measures is the OTHER side every proof\ncarries — that `Sum(a, 0.0)` reaches no defect for any `Amount`.\nThat is worth stating here, because the first proof needs the alias\nto say it and this one does not. A claim named for a law it does not\nhold would read as that law in the rendered docs.",
+          "docs": "Decimal addition is commutative. Neither claim carries a `where`\nbound, and it is the `Amount` type that pays for the first one:\n`a + b` throws when the result leaves the `Decimal` range, so over a\nraw `Decimal` the claim is `Refused` for reachable overflow\n(ADR-0009 defect-freedom), exactly as the unbounded `Integer` claim\nabove would be.\n\nThe second claim is named for what it states, and not for the law it\ncannot state. `== a` would be the additive identity, but the return\nis the base type and `a` is an `Amount`: comparing an alias with its\nbase is `TRULIC2094`, since the base operand has not passed the\nalias's validation. Written as `== a + 0.0` the goal side inlines to\nitself, so what the claim measures is the OTHER side every claim\ncarries — that `Sum(a, 0.0)` reaches no defect for any `Amount`.\nThat is worth stating here, because the first claim needs the alias\nto say it and this one does not. A claim named for a law it does not\nhold would read as that law in the rendered docs.",
           "kind": "pure",
           "returns": "Decimal",
           "params": [
@@ -3542,10 +3542,10 @@
               ]
             }
           ],
-          "proofs": [
+          "forallClaims": [
             {
               "name": "addition commutes",
-              "status": "verified",
+              "status": "proven",
               "bindings": [
                 {
                   "name": "a"
@@ -3569,7 +3569,7 @@
             },
             {
               "name": "adding zero reaches no defect",
-              "status": "verified",
+              "status": "proven",
               "bindings": [
                 {
                   "name": "a"
@@ -3618,10 +3618,10 @@
               ]
             }
           ],
-          "proofs": [
+          "forallClaims": [
             {
               "name": "non-negative input passes through unchanged",
-              "status": "verified",
+              "status": "proven",
               "bindings": [
                 {
                   "name": "n",
@@ -3645,7 +3645,7 @@
         },
         {
           "name": "ApplyDiscount",
-          "docs": "Conjecture sampling fits cases where the property is true but\noutside the SMT tier --- here, that a discount never inflates a\nnon-negative amount when the rate sits in `[0.0, 1.0]`. The\nseed is derived deterministically from the module, function,\nand block name so the same counter-example surfaces on reruns.",
+          "docs": "A discount never inflates a non-negative amount when the rate sits\nin `[0.0, 1.0]`. Z3 proves both claims here. Had it refused one,\nthe sampler would answer instead, with a seed derived from the\nmodule, function, and block name so the same counter-example\nsurfaces on reruns.",
           "kind": "pure",
           "returns": "Decimal",
           "params": [
@@ -3676,10 +3676,10 @@
               ]
             }
           ],
-          "proofs": [
+          "forallClaims": [
             {
               "name": "zero rate is the identity",
-              "status": "verified",
+              "status": "proven",
               "bindings": [
                 {
                   "name": "amount"
@@ -3697,12 +3697,10 @@
                   }
                 }
               ]
-            }
-          ],
-          "conjectures": [
+            },
             {
               "name": "non-negative rate never inflates a non-negative amount",
-              "status": "verified",
+              "status": "proven",
               "bindings": [
                 {
                   "name": "amount"

@@ -115,11 +115,11 @@ public class VerificationStatePolicyTests
         static VerificationResult Row(string entryName, ModuleVcClaim claim = ModuleVcClaim.None) =>
             new(entryName, "f.trulic", 1, 1, VerificationState.Verified, Claim: claim);
 
-        Assert.Equal(ClaimKind.Proof, VerificationStatePolicy.ClaimKindOf(Row("proof_F_p")));
-        Assert.Equal(ClaimKind.Conjecture, VerificationStatePolicy.ClaimKindOf(Row("conjecture_F_c")));
+        Assert.Equal(ClaimKind.Forall, VerificationStatePolicy.ClaimKindOf(Row("forall_F_p")));
+        Assert.Equal(ClaimKind.Forall, VerificationStatePolicy.ClaimKindOf(Row("forall_F_c")));
         Assert.Equal(ClaimKind.Verify, VerificationStatePolicy.ClaimKindOf(Row("F_basic")));
         // Module-VC rows win over any entry-name prefix.
         Assert.Equal(ClaimKind.ModuleVc,
-            VerificationStatePolicy.ClaimKindOf(Row("proof_F_p", ModuleVcClaim.RejectionCompleteness)));
+            VerificationStatePolicy.ClaimKindOf(Row("forall_F_p", ModuleVcClaim.RejectionCompleteness)));
     }
 }

@@ -57,9 +57,10 @@ public class TemporalDomainTests : IDisposable
 
     /// <summary>
     /// The domain is what makes the discharge possible, and this is the
-    /// differential that shows it. The same claim over two <c>Integer</c>
-    /// parameters refuses on reachable overflow. An <c>Integer</c> spans the
-    /// whole <c>Int64</c> range, and their difference does not.
+    /// differential that shows it. Z3 refuses the same claim over two
+    /// <c>Integer</c> parameters on reachable overflow, and the sampler then
+    /// reaches it. An <c>Integer</c> spans the whole <c>Int64</c> range, and
+    /// their difference does not.
     /// </summary>
     [Fact]
     public void TheDomain_IsWhatTurnsTheOverflowRefusalIntoADischarge()
@@ -71,7 +72,7 @@ public class TemporalDomainTests : IDisposable
               verify "one hour" {
                 ("2026-08-01T00:00:00Z", "2026-08-01T01:00:00Z") == "PT1H"
               }
-              proof "an ordered pair never gives a negative window" forall (a, b) where a <= b {
+              verify "an ordered pair never gives a negative window" forall (a, b) where a <= b {
                 (a, b) >= b - b
               }
             {
@@ -86,7 +87,7 @@ public class TemporalDomainTests : IDisposable
               verify "one" {
                 (1, 2) == 1
               }
-              proof "an ordered pair never gives a negative difference" forall (a, b) where a <= b {
+              verify "an ordered pair never gives a negative difference" forall (a, b) where a <= b {
                 (a, b) >= b - b
               }
             {
@@ -94,13 +95,16 @@ public class TemporalDomainTests : IDisposable
             }
             """);
 
-        Assert.Equal(
-            VerificationState.Verified,
-            Single(bounded, "an_ordered_pair_never_gives_a_negative_window").State);
+        var instants = Single(bounded, "an_ordered_pair_never_gives_a_negative_window");
+        Assert.Equal(VerificationState.Verified, instants.State);
+        Assert.Null(instants.SampledCases);
 
+        // Z3 refuses the integer claim on reachable overflow, so the sampler
+        // answers it (#922) and reaches the overflow itself.
         var integers = Single(unbounded, "an_ordered_pair_never_gives_a_negative_difference");
-        Assert.Equal(VerificationState.Refused, integers.State);
-        Assert.Contains("overflow is reachable", integers.Message!, StringComparison.Ordinal);
+        Assert.Equal(VerificationState.Failed, integers.State);
+        Assert.NotNull(integers.SampledCases);
+        Assert.Contains("arithmetic overflow", integers.Message!, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -119,7 +123,7 @@ public class TemporalDomainTests : IDisposable
               verify "twice the day count" {
                 ("2026-01-01", "2026-01-04") == 6
               }
-              proof "an ordered pair never counts backwards" forall (a, b) where a <= b {
+              verify "an ordered pair never counts backwards" forall (a, b) where a <= b {
                 (a, b) >= 0
               }
             {
@@ -210,7 +214,7 @@ public class TemporalDomainTests : IDisposable
           verify "a zero window leaves the instant alone" {
             ("2026-01-01T00:00:00Z", "2020-01-01T00:00:00Z", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z", "2030-01-01T00:00:00Z") == "2026-01-01T00:00:00Z"
           }
-          proof "a non negative window never moves the instant back" forall (at, other, a, b, cap)
+          verify "a non negative window never moves the instant back" forall (at, other, a, b, cap)
               where {{(capped ? CapWhere : "a <= b")}} {
             (at, other, a, b, cap) >= at
           }
@@ -235,7 +239,7 @@ public class TemporalDomainTests : IDisposable
               verify "one hour" {
                 ("2026-08-01T00:00:00Z", "2026-08-01T01:00:00Z") == "PT1H"
               }
-              proof "a window doubled stays a window" forall (a, b) where a <= b {
+              verify "a window doubled stays a window" forall (a, b) where a <= b {
                 (a, b) >= b - b
               }
             {
@@ -264,7 +268,7 @@ public class TemporalDomainTests : IDisposable
               verify "one day apart" {
                 ("2026-01-01", "2026-01-02") == 1
               }
-              proof "the day gap never exceeds the calendar span" forall (a, b) {
+              verify "the day gap never exceeds the calendar span" forall (a, b) {
                 (a, b) <= 3652058
               }
             {
@@ -292,7 +296,7 @@ public class TemporalDomainTests : IDisposable
               verify "one day apart" {
                 ("2026-01-01", "2026-01-02") == 1
               }
-              proof "the day gap never reaches the calendar span" forall (a, b) {
+              verify "the day gap never reaches the calendar span" forall (a, b) {
                 (a, b) <= 3652057
               }
             {
@@ -355,7 +359,7 @@ public class TemporalDomainTests : IDisposable
           verify "one day apart" {
             (Window { A: "2026-01-01", B: "2026-01-02" }) == 1
           }
-          proof "the day gap never exceeds the bound" forall (w) {
+          verify "the day gap never exceeds the bound" forall (w) {
             (w) <= {{bound}}
           }
         {
@@ -379,7 +383,7 @@ public class TemporalDomainTests : IDisposable
               verify "one day apart" {
                 ("2026-01-01", "2026-01-02") == 1
               }
-              proof "a day count is never negative" forall (a, b) {
+              verify "a day count is never negative" forall (a, b) {
                 (a, b) >= 0
               }
             {

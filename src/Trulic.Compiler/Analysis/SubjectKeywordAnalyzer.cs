@@ -7,7 +7,7 @@ namespace Trulic.Compiler.Analysis;
 
 /// <summary>
 /// Enforces where the subject keyword <c>it</c> (ADR-0012) may appear: only
-/// inside the verify / proof / conjecture rows of the function it is attached
+/// inside the verify rows of the function it is attached
 /// to, where it denotes that function's subject. Anywhere else — a function
 /// body, a <c>check</c>, a field default, a transition arrow, a projection
 /// handler, or a transition / projection verify row (which names its subject
@@ -29,8 +29,7 @@ public static class SubjectKeywordAnalyzer
                     if (fn.Body is not null) Flag(fn.Body, false, diagnostics);
                     // `it` is the subject inside the function's own rows.
                     foreach (var a in fn.VerifyBlocks.SelectMany(b => b.Assertions)) FlagAssertion(a, true, diagnostics);
-                    foreach (var p in fn.ProofBlocks) { Flag(p.Where, false, diagnostics); foreach (var a in p.Assertions) FlagAssertion(a, true, diagnostics); }
-                    foreach (var cj in fn.ConjectureBlocks) { Flag(cj.Where, false, diagnostics); foreach (var a in cj.Assertions) FlagAssertion(a, true, diagnostics); }
+                    foreach (var p in fn.ForallBlocks) { Flag(p.Where, false, diagnostics); foreach (var a in p.Assertions) FlagAssertion(a, true, diagnostics); }
                     break;
                 case ShapeDecl s:
                     FlagStructure(s.Fields, s.Checks, s.Transitions, s.Examples, diagnostics);
@@ -84,7 +83,7 @@ public static class SubjectKeywordAnalyzer
         {
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.SubjectKeywordOutsideVerify,
-                "The subject keyword 'it' is only valid inside a verify / proof / conjecture row of the function it is attached to; it has no meaning here.",
+                "The subject keyword 'it' is only valid inside a verify row of the function it is attached to; it has no meaning here.",
                 DiagnosticSeverity.Error,
                 assertion.Location));
         }
@@ -108,7 +107,7 @@ public static class SubjectKeywordAnalyzer
         {
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.SubjectKeywordOutsideVerify,
-                "The subject keyword 'it' is only valid inside a verify / proof / conjecture row of the "
+                "The subject keyword 'it' is only valid inside a verify row of the "
                 + "function it is attached to; it has no meaning here.",
                 DiagnosticSeverity.Error,
                 it.Location));

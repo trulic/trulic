@@ -37,13 +37,13 @@ public sealed class ProofConjectureDispatcherParallelTests : IDisposable
 
         pure Double(n: Integer): Integer
           verify "double" { (2) == 4 }
-          proof "p1" forall (n) where n >= -1000000000 && n <= 1000000000 {
+          verify "p1" forall (n) where n >= -1000000000 && n <= 1000000000 {
             (n) == n + n
           }
-          proof "p2" forall (n) where n >= -1000000000 && n <= 1000000000 {
+          verify "p2" forall (n) where n >= -1000000000 && n <= 1000000000 {
             (n) == n + n
           }
-          conjecture "sampled identity" forall (n) where n >= -10 && n <= 10 {
+          verify "sampled identity" forall (n) where n >= -10 && n <= 10 {
             (n) == n
           }
         {
@@ -52,7 +52,7 @@ public sealed class ProofConjectureDispatcherParallelTests : IDisposable
 
         pure Triple(n: Integer): Integer
           verify "triple" { (2) == 6 }
-          proof "times three" forall (n) where n >= -1000000000 && n <= 1000000000 {
+          verify "times three" forall (n) where n >= -1000000000 && n <= 1000000000 {
             (n) == n + n + n
           }
         {
@@ -61,7 +61,7 @@ public sealed class ProofConjectureDispatcherParallelTests : IDisposable
 
         pure Wrong(n: Integer): Integer
           verify "still doubles" { (2) == 4 }
-          proof "off by one" forall (n) where n >= -1000000000 && n <= 1000000000 {
+          verify "off by one" forall (n) where n >= -1000000000 && n <= 1000000000 {
             (n) == n + n + 1
           }
         {

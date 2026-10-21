@@ -364,8 +364,7 @@ internal static class OrderabilityAnalyzer
                     foreach (var parameter in function.Params) yield return parameter.Type;
                     yield return function.ReturnType;
                     if (function.Rejects is not null) yield return function.Rejects;
-                    foreach (var binding in function.ProofBlocks.SelectMany(block => block.Bindings)
-                                 .Concat(function.ConjectureBlocks.SelectMany(block => block.Bindings)))
+                    foreach (var binding in function.ForallBlocks.SelectMany(block => block.Bindings))
                         if (binding.Type is not null) yield return binding.Type;
                     break;
                 case ProjectionDecl projection:

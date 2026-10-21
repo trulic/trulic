@@ -13,7 +13,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// #853).
 /// <para>
 /// <c>TypeChecker.CheckVerifyRowInputs</c> walked <c>fn.VerifyBlocks</c> alone.
-/// A <c>proof</c> and a <c>conjecture</c> row bind the SAME slots through the
+/// A <c>verify … forall</c> row binds the SAME slots through the
 /// same owner — <c>RowInputSlots.Of</c>, which <c>SmtEncoder.EncodeAssertion</c>
 /// also binds from — so their inputs reached neither that walk nor
 /// <c>ScalarLiteralOperands.Collect</c>. Not the <c>where</c> clause: a
@@ -55,7 +55,7 @@ public class RowInputTextGateTests
         // parameter, so a binding of any other type would measure a slot
         // mismatch instead of the text rule.
         return $"  verify \"the required happy path\" {{\n    ({Sample(slotType)}) == {Sample(slotType)}\n  }}\n"
-            + $"  {kind} \"the row under test\" forall (at: {slotType}) {{\n"
+            + $"  {RowBearingBlocks.Opening(kind)} \"the row under test\" forall (at: {slotType}) {{\n"
             + $"    ({input}) == {input}\n  }}\n";
     }
 
@@ -74,7 +74,7 @@ public class RowInputTextGateTests
     /// and the docs-snippet census reads the same axis, so a fourth kind
     /// crosses these theories on the day <c>FunctionDecl</c> carries it.
     /// <para>
-    /// A <c>proof</c> and a <c>conjecture</c> bind their tuple positionally
+    /// A <c>verify … forall</c> claim binds their tuple positionally
     /// into the same parameters a <c>verify</c> row does.
     /// </para>
     /// </summary>
@@ -174,11 +174,11 @@ public class RowInputTextGateTests
     }
 
     /// <summary>
-    /// The sharpest silence row: a <c>proof</c> row whose input is the
+    /// The sharpest silence row: a <c>verify … forall</c> row whose input is the
     /// <c>forall</c> BINDING rather than a literal. The widened walk reads row
     /// inputs in an EMPTY scope, so an identifier resolves to nothing and the
     /// rule declines — which is the conservative direction. A walk that guessed
-    /// a type here would refuse the ordinary spelling of every proof row.
+    /// a type here would refuse the ordinary spelling of every forall row.
     /// </summary>
     [Theory]
     [MemberData(nameof(ClaimRowKinds))]
@@ -191,7 +191,7 @@ public class RowInputTextGateTests
               verify "the required happy path" {
                 ("2026-06-11T09:30:00Z") == "2026-06-11T09:30:00Z"
               }
-              {{kind}} "the binding fills its own slot" forall (at: Instant) {
+              {{RowBearingBlocks.Opening(kind)}} "the binding fills its own slot" forall (at: Instant) {
                 (at) == at
               }
             {
@@ -221,7 +221,7 @@ public class RowInputTextGateTests
                   verify "the required happy path" {
                     ("2026-06-11T09:30:00Z") == "2026-06-11T09:30:00Z"
                   }
-                  {{kind}} "the filter compares a text" forall (at: Instant) where (at >= "2026-06-11") {
+                  {{RowBearingBlocks.Opening(kind)}} "the filter compares a text" forall (at: Instant) where (at >= "2026-06-11") {
                     (at) == at
                   }
                 {
@@ -249,7 +249,7 @@ public class RowInputTextGateTests
                   verify "the required happy path" {
                     ("2026-06-11T09:30:00Z") == "2026-06-11T09:30:00Z"
                   }
-                  {{kind}} "the expectation names a bare date" forall (at: Instant) {
+                  {{RowBearingBlocks.Opening(kind)}} "the expectation names a bare date" forall (at: Instant) {
                     (at) == "2026-06-11"
                   }
                 {
@@ -266,14 +266,15 @@ public class RowInputTextGateTests
     /// <para>
     /// One side comes from reflection and the other from the pipeline, so this
     /// is not a claim about a claim. The keyword each kind is spelled with is
-    /// derived too (<c>ProofBlock</c> to <c>proof</c>), and a kind whose
-    /// keyword that guess gets wrong fails as a PARSE error, which
+    /// derived too (<c>ForallBlock</c> to <c>forall</c>), and a kind whose
+    /// keyword that guess gets wrong (<see cref="RowBearingBlocks.Opening"/>
+    /// names the one exception) fails as a PARSE error, which
     /// <c>InvariantClassifier</c> reports as a harness fault rather than a
     /// classification.
     /// </para>
     /// <para>
-    /// This is what makes the gate survive a fourth row kind. Enumerating the
-    /// three by hand would pass on the day one was added and gate nothing —
+    /// This is what makes the gate survive a third row kind. Enumerating the
+    /// two by hand would pass on the day one was added and gate nothing —
     /// which is the shape of the hole this test exists because of.
     /// </para>
     /// </summary>
@@ -282,9 +283,9 @@ public class RowInputTextGateTests
     {
         var kinds = RowKinds.ToList();
 
-        Assert.True(kinds.Count >= 3,
+        Assert.True(kinds.Count >= 2,
             "The reflection found " + kinds.Count + " row-bearing block kind(s) on FunctionDecl. "
-            + "It must find at least verify, proof and conjecture; a derivation that returns "
+            + "It must find at least verify, forall; a derivation that returns "
             + "less than the axis makes every assertion below vacuous.");
 
         var ungated = new List<string>();

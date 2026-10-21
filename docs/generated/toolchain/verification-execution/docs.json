@@ -1,5 +1,5 @@
 {
-  "version": "0.20",
+  "version": "0.21",
   "modules": [
     {
       "name": "Trulic.Verification.VerificationPolicy",
@@ -45,16 +45,13 @@
         },
         {
           "name": "ClaimKind",
-          "docs": "The claim kinds that produce verification result rows.",
+          "docs": "The claim kinds that produce verification result rows. A Forall claim is\na `verify … forall` block: Z3 proves it, or samples it when Z3 refuses.",
           "variants": [
             {
               "name": "Verify"
             },
             {
-              "name": "Proof"
-            },
-            {
-              "name": "Conjecture"
+              "name": "Forall"
             },
             {
               "name": "ModuleVc"
@@ -225,7 +222,7 @@
         },
         {
           "name": "DefectLabel",
-          "docs": "The name a verdict prints for a defect (ADR-0009). One phrase per kind, so\na reader of a row learns which partial operation the run reached, and every\ntier that names a defect reads the same phrase: the conjecture sampler's\nfailed row and the proof tier's refusal both render from here.",
+          "docs": "The name a verdict prints for a defect (ADR-0009). One phrase per kind, so\na reader of a row learns which partial operation the run reached, and every\ntier that names a defect reads the same phrase: the sampler's failed row\nand the Z3 tier's refusal both render from here.",
           "kind": "pure",
           "returns": "String",
           "params": [
@@ -607,6 +604,110 @@
           ]
         },
         {
+          "name": "ForallDocBadge",
+          "docs": "Documentation badge rendered for a forall claim. A Verified claim is\n\"proven\" when Z3 proved it and \"sampled\" when Z3 refused and the sampler\nheld; the renderer appends the case count to \"sampled\".",
+          "kind": "pure",
+          "returns": "String",
+          "params": [
+            {
+              "name": "state",
+              "type": "VerificationState"
+            },
+            {
+              "name": "sampled",
+              "type": "Boolean"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Forall badge per state",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "VerificationState.Verified",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"proven\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "VerificationState.Verified",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"sampled\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "VerificationState.Failed",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"failed\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "VerificationState.Failed",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"failed\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "VerificationState.Unverified",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"unverified\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "VerificationState.Unverified",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"unverified\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "VerificationState.Refused",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"refused\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "VerificationState.Refused",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"refused\""
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
           "name": "SeverityRank",
           "docs": "Badge precedence when folding several assertion outcomes into one\nblock-level status: failed > unverified > refused > verified.",
           "kind": "pure",
@@ -792,6 +893,62 @@
           ]
         },
         {
+          "name": "SampledForallState",
+          "docs": "The state of a forall claim Z3 refused, from the sampler's state (#922).\nThe sampler can only add evidence: a held sample makes the claim\nVerified (its badge reads sampled, not proven), and a counterexample\nmakes it Failed. A sampler that refuses or cannot finish leaves Z3's\nrefusal standing, so the claim stays Refused and still warns.",
+          "kind": "pure",
+          "returns": "VerificationState",
+          "params": [
+            {
+              "name": "sampled",
+              "type": "VerificationState"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Sampler outcome after a Z3 refusal",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "VerificationState.Verified"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "VerificationState.Verified"
+                  }
+                },
+                {
+                  "inputs": [
+                    "VerificationState.Failed"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "VerificationState.Failed"
+                  }
+                },
+                {
+                  "inputs": [
+                    "VerificationState.Refused"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "VerificationState.Refused"
+                  }
+                },
+                {
+                  "inputs": [
+                    "VerificationState.Unverified"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "VerificationState.Refused"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
           "name": "IsCacheable",
           "docs": "Whether a claim outcome may enter the proof cache. Unverified is\nexcluded: it can be transient (a Z3 timeout under load), and freezing\nit under the logic-hash key would stop an idle machine ever retrying\nuntil the logic changes (#392).",
           "kind": "pure",
@@ -849,7 +1006,7 @@
         },
         {
           "name": "DiagnosticFor",
-          "docs": "Which diagnostic a claim outcome surfaces (TRULIC3006/3007/3008/3010/3013/3015/3016/3018).\nA Verified proof with assumption evidence emits an informational diagnostic.\nOther Verified outcomes and module-VC rows surface nothing here.\nFailed proofs and conjectures render through the result-failure path.\n`transient` splits an Unverified caused by a Z3 resource/time abort\n(retriable — reported at warning as TRULIC3015) from a genuinely\nundischarged proof (error, TRULIC3007). Extern taint dominates both.\n`defectReachable` splits a proof Refused because defect-freedom could not\nbe established (ADR-0009 — TRULIC3016, bound-the-input hint) from an\nordinary non-exact-operation refusal (TRULIC3006).",
+          "docs": "Which diagnostic a claim outcome surfaces (TRULIC3006/3007/3008/3010/3013/3015/3016/3018).\n`sampled` marks a forall claim Z3 refused, which the sampler then ran. A\nrefusal still warns when the sampler held: TRULIC3006, or TRULIC3016 when\nZ3 refused because defect-freedom could not be established (ADR-0009). A\nclaim both tiers refused is TRULIC3008. A Verified claim Z3 proved with\nassumption evidence emits an informational diagnostic. Other Verified\noutcomes and module-VC rows surface nothing here; Failed forall claims\nrender through the result-failure path. `transient` splits an Unverified\ncaused by a Z3 resource/time abort (retriable — reported at warning as\nTRULIC3015) from a genuinely undischarged claim (error, TRULIC3007).\nExtern taint dominates both.",
           "kind": "pure",
           "returns": "DiagnosticChoice",
           "params": [
@@ -876,6 +1033,10 @@
             {
               "name": "assumptionEvidence",
               "type": "Boolean"
+            },
+            {
+              "name": "sampled",
+              "type": "Boolean"
             }
           ],
           "verifications": [
@@ -885,8 +1046,9 @@
               "assertions": [
                 {
                   "inputs": [
-                    "ClaimKind.Proof",
+                    "ClaimKind.Forall",
                     "VerificationState.Verified",
+                    "false",
                     "false",
                     "false",
                     "false",
@@ -899,8 +1061,24 @@
                 },
                 {
                   "inputs": [
-                    "ClaimKind.Proof",
+                    "ClaimKind.Forall",
                     "VerificationState.Verified",
+                    "false",
+                    "false",
+                    "false",
+                    "true",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "DiagnosticChoice.Emit { Code: \"TRULIC3018\", Severity: DiagnosticSeverity.Info }"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ClaimKind.Forall",
+                    "VerificationState.Verified",
+                    "false",
                     "false",
                     "false",
                     "false",
@@ -908,7 +1086,22 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "DiagnosticChoice.Emit { Code: \"TRULIC3018\", Severity: DiagnosticSeverity.Info }"
+                    "value": "DiagnosticChoice.Emit { Code: \"TRULIC3006\", Severity: DiagnosticSeverity.Warning }"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ClaimKind.Forall",
+                    "VerificationState.Verified",
+                    "false",
+                    "false",
+                    "true",
+                    "false",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "DiagnosticChoice.Emit { Code: \"TRULIC3016\", Severity: DiagnosticSeverity.Warning }"
                   }
                 },
                 {
@@ -918,6 +1111,7 @@
                     "false",
                     "false",
                     "false",
+                    "false",
                     "false"
                   ],
                   "expected": {
@@ -927,8 +1121,9 @@
                 },
                 {
                   "inputs": [
-                    "ClaimKind.Proof",
+                    "ClaimKind.Forall",
                     "VerificationState.Refused",
+                    "false",
                     "false",
                     "false",
                     "false",
@@ -941,11 +1136,12 @@
                 },
                 {
                   "inputs": [
-                    "ClaimKind.Proof",
+                    "ClaimKind.Forall",
                     "VerificationState.Refused",
                     "false",
                     "false",
                     "true",
+                    "false",
                     "false"
                   ],
                   "expected": {
@@ -955,12 +1151,13 @@
                 },
                 {
                   "inputs": [
-                    "ClaimKind.Conjecture",
+                    "ClaimKind.Forall",
                     "VerificationState.Refused",
                     "false",
                     "false",
                     "false",
-                    "false"
+                    "false",
+                    "true"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -969,9 +1166,10 @@
                 },
                 {
                   "inputs": [
-                    "ClaimKind.Proof",
+                    "ClaimKind.Forall",
                     "VerificationState.Unverified",
                     "true",
+                    "false",
                     "false",
                     "false",
                     "false"
@@ -983,8 +1181,9 @@
                 },
                 {
                   "inputs": [
-                    "ClaimKind.Proof",
+                    "ClaimKind.Forall",
                     "VerificationState.Unverified",
+                    "false",
                     "false",
                     "false",
                     "false",
@@ -997,10 +1196,11 @@
                 },
                 {
                   "inputs": [
-                    "ClaimKind.Proof",
+                    "ClaimKind.Forall",
                     "VerificationState.Unverified",
                     "false",
                     "true",
+                    "false",
                     "false",
                     "false"
                   ],
@@ -1011,22 +1211,24 @@
                 },
                 {
                   "inputs": [
-                    "ClaimKind.Conjecture",
+                    "ClaimKind.Forall",
                     "VerificationState.Unverified",
                     "false",
-                    "true",
                     "false",
-                    "false"
+                    "false",
+                    "false",
+                    "true"
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "DiagnosticChoice.Emit { Code: \"TRULIC3015\", Severity: DiagnosticSeverity.Warning }"
+                    "value": "DiagnosticChoice.Emit { Code: \"TRULIC3007\", Severity: DiagnosticSeverity.Error }"
                   }
                 },
                 {
                   "inputs": [
-                    "ClaimKind.Proof",
+                    "ClaimKind.Forall",
                     "VerificationState.Failed",
+                    "false",
                     "false",
                     "false",
                     "false",
@@ -1039,8 +1241,24 @@
                 },
                 {
                   "inputs": [
+                    "ClaimKind.Forall",
+                    "VerificationState.Failed",
+                    "false",
+                    "false",
+                    "false",
+                    "false",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "DiagnosticChoice.NoDiagnostic"
+                  }
+                },
+                {
+                  "inputs": [
                     "ClaimKind.Verify",
                     "VerificationState.Failed",
+                    "false",
                     "false",
                     "false",
                     "false",

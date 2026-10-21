@@ -35,10 +35,10 @@ public class VerifyDiagnosticsConverterTests
     }
 
     [Fact]
-    public void Convert_RefusedProof_ProducesTrulic3006Warning()
+    public void Convert_RefusedForallClaim_ProducesTrulic3006Warning()
     {
         var result = new VerificationResult(
-            "proof_F_p", "src.trulic", 7, 1, VerificationState.Refused,
+            "forall_F_p", "src.trulic", 7, 1, VerificationState.Refused,
             Message: "Decimal rounding refused");
 
         var diag = VerifyDiagnosticsConverter.Convert(result);
@@ -48,11 +48,32 @@ public class VerifyDiagnosticsConverterTests
         Assert.Equal(DiagnosticSeverity.Warning, diag.Severity);
     }
 
+    /// <summary>
+    /// Z3 refused and the sampler held the claim (#922): Verified, but a
+    /// sample is not a proof, so the refusal still warns in the Problems
+    /// panel exactly as it does in CI.
+    /// </summary>
     [Fact]
-    public void Convert_UnverifiedConjecture_ProducesTrulic3007Error()
+    public void Convert_SampledForallClaim_KeepsTheTrulic3006Warning()
     {
         var result = new VerificationResult(
-            "conjecture_F_c", "src.trulic", 9, 1, VerificationState.Unverified,
+            "forall_F_p", "src.trulic", 7, 1, VerificationState.Verified,
+            Message: "sampled 200 cases, no counter-example (Z3 refused to prove it: Decimal rounding refused)",
+            Reason: VerificationFailureReason.RefusedOperator,
+            SampledCases: 200);
+
+        var diag = VerifyDiagnosticsConverter.Convert(result);
+
+        Assert.NotNull(diag);
+        Assert.Equal("TRULIC3006", diag.Code);
+        Assert.Equal(DiagnosticSeverity.Warning, diag.Severity);
+    }
+
+    [Fact]
+    public void Convert_UnverifiedForallClaim_ProducesTrulic3007Error()
+    {
+        var result = new VerificationResult(
+            "forall_F_c", "src.trulic", 9, 1, VerificationState.Unverified,
             Message: "no counter-example sampled");
 
         var diag = VerifyDiagnosticsConverter.Convert(result);
@@ -62,12 +83,18 @@ public class VerifyDiagnosticsConverterTests
         Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
     }
 
+    /// <summary>
+    /// Z3 refused and the sampler could not answer either: the claim stays
+    /// Refused, and TRULIC3008 says both tiers refused.
+    /// </summary>
     [Fact]
-    public void Convert_RefusedConjecture_ProducesTrulic3008Warning()
+    public void Convert_ForallClaimNeitherTierAnswers_ProducesTrulic3008Warning()
     {
         var result = new VerificationResult(
-            "conjecture_F_c", "src.trulic", 9, 1, VerificationState.Refused,
-            Message: "raw String domain refused");
+            "forall_F_c", "src.trulic", 9, 1, VerificationState.Refused,
+            Message: "Decimal rounding refused; the sampler did not answer either: raw String domain refused",
+            Reason: VerificationFailureReason.RefusedOperator,
+            SampledCases: 0);
 
         var diag = VerifyDiagnosticsConverter.Convert(result);
 
@@ -77,10 +104,10 @@ public class VerifyDiagnosticsConverterTests
     }
 
     [Fact]
-    public void Convert_UnverifiedProof_ProducesTrulic3007Error()
+    public void Convert_UnverifiedForallClaim_FromZ3_ProducesTrulic3007Error()
     {
         var result = new VerificationResult(
-            "proof_F_p", "src.trulic", 7, 1, VerificationState.Unverified,
+            "forall_F_p", "src.trulic", 7, 1, VerificationState.Unverified,
             Message: "solver returned unknown");
 
         var diag = VerifyDiagnosticsConverter.Convert(result);
@@ -91,14 +118,14 @@ public class VerifyDiagnosticsConverterTests
     }
 
     [Fact]
-    public void Convert_ExternTaintedProof_ProducesTrulic3013Error()
+    public void Convert_ExternTaintedForallClaim_ProducesTrulic3013Error()
     {
         // Extern taint is a permanent can't-ever, reported distinctly from an
-        // ordinary undischarged proof (TRULIC3007). The code choice comes from
+        // ordinary undischarged claim (TRULIC3007). The code choice comes from
         // the shared VerificationPolicy.trulic, so the Problems panel shows the
         // same TRULIC3013 the dispatcher emits in CI.
         var result = new VerificationResult(
-            "proof_F_p", "src.trulic", 7, 1, VerificationState.Unverified,
+            "forall_F_p", "src.trulic", 7, 1, VerificationState.Unverified,
             Message: "reaches extern Standard.Security.Sha256",
             Reason: VerificationFailureReason.ExternTaint);
 
@@ -110,24 +137,24 @@ public class VerifyDiagnosticsConverterTests
     }
 
     [Fact]
-    public void Convert_FailedProof_ReturnsNull_RenderedViaResult()
+    public void Convert_FailedForallClaim_ReturnsNull_RenderedViaResult()
     {
-        // Mirrors ProofConjectureDispatcher.DiagnosticFor: a failed proof's
+        // Mirrors ProofConjectureDispatcher.DiagnosticFor: a failed claim's
         // counter-example renders through the result/decoration, not a
         // Problems-panel diagnostic.
         var result = new VerificationResult(
-            "proof_F_p", "src.trulic", 7, 1, VerificationState.Failed,
+            "forall_F_p", "src.trulic", 7, 1, VerificationState.Failed,
             Message: "counter-example: n = -1");
 
         Assert.Null(VerifyDiagnosticsConverter.Convert(result));
     }
 
     [Fact]
-    public void Convert_ModuleVcRow_ReturnsNull_NotConjectureRefusedCode()
+    public void Convert_ModuleVcRow_ReturnsNull_NotTheSamplingRefusedCode()
     {
         // Module-VC rows surface as decorations; their diagnostics (encoder
         // failures → TRULIC8001) come from ModuleVcGenerator. The converter
-        // must not remap them onto TRULIC3008 (ConjectureRefusedDomain).
+        // must not remap them onto TRULIC3008 (ForallSamplingRefused).
         var result = new VerificationResult(
             "F_RejCompleteness_FundsError",
             "src.trulic", 12, 1,
@@ -139,10 +166,10 @@ public class VerifyDiagnosticsConverterTests
     }
 
     [Fact]
-    public void Convert_VerifiedProofWithAssumptionEvidence_ReturnsInfoDiagnostic()
+    public void Convert_ProvenForallClaimWithAssumptionEvidence_ReturnsInfoDiagnostic()
     {
         var result = new VerificationResult(
-            "proof_F_domain",
+            "forall_F_domain",
             "src.trulic", 12, 1,
             VerificationState.Verified,
             Message: "obligation at line 13 is vacuously verified",
@@ -189,9 +216,9 @@ public class VerifyDiagnosticsConverterTests
     [Theory]
     [InlineData("F_basic", VerificationState.Failed)]      // hand-written verify
     [InlineData("F_basic", VerificationState.Unverified)]
-    [InlineData("proof_F_p", VerificationState.Unverified)]
-    [InlineData("proof_F_p", VerificationState.Refused)]
-    [InlineData("conjecture_F_c", VerificationState.Refused)]
+    [InlineData("forall_F_p", VerificationState.Unverified)]
+    [InlineData("forall_F_p", VerificationState.Refused)]
+    [InlineData("forall_F_c", VerificationState.Refused)]
     public void Convert_ExecutedOutcome_NeverUsesAStaticAnalysisCode(
         string entryName, VerificationState state)
     {

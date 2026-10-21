@@ -795,7 +795,7 @@ module Test.Orders
     [Fact]
     public void Function_ExternWithRejectsClause_Fails()
     {
-        // Externs may carry verify / conjecture / proof clauses, but not a
+        // Externs may carry verify / forall clauses, but not a
         // `rejects` clause — errors live in the return type. The clause has no
         // syntactic position on an extern, so it fails to parse.
         AssertParseFailure("""
@@ -1464,17 +1464,17 @@ module Test.Orders
     }
 
     // =========================================================================
-    // Proof / conjecture block errors (#200)
+    // `verify … forall` block errors (#200, #922)
     // =========================================================================
 
     [Fact]
-    public void Proof_MissingForall_Fails()
+    public void VerifyForall_MissingLabel_Fails()
     {
         AssertParseFailure("""
             module Test.PBad
 
             pure Identity(n: Integer): Integer
-              proof "missing-forall" {
+              verify forall (n) {
                 (n) == n
               }
             { return n; }
@@ -1482,28 +1482,14 @@ module Test.Orders
     }
 
     [Fact]
-    public void Proof_MissingLabel_Fails()
-    {
-        AssertParseFailure("""
-            module Test.PBad
-
-            pure Identity(n: Integer): Integer
-              proof forall (n) {
-                (n) == n
-              }
-            { return n; }
-            """);
-    }
-
-    [Fact]
-    public void Proof_MalformedBindingTypeAnnotation_Fails()
+    public void VerifyForall_MalformedBindingTypeAnnotation_Fails()
     {
         // `raw:` without a type after the colon must be rejected.
         AssertParseFailure("""
             module Test.PBad
 
             pure Identity(n: Integer): Integer
-              proof "bad-type" forall (raw:) {
+              verify "bad-type" forall (raw:) {
                 (raw) == raw
               }
             { return n; }
@@ -1511,13 +1497,13 @@ module Test.Orders
     }
 
     [Fact]
-    public void Proof_MissingOpeningBrace_Fails()
+    public void VerifyForall_MissingOpeningBrace_Fails()
     {
         AssertParseFailure("""
             module Test.PBad
 
             pure Identity(n: Integer): Integer
-              proof "no-open" forall (n)
+              verify "no-open" forall (n)
                 (n) == n
               }
             { return n; }
@@ -1525,20 +1511,20 @@ module Test.Orders
     }
 
     [Fact]
-    public void Proof_MissingClosingBrace_Fails()
+    public void VerifyForall_MissingClosingBrace_Fails()
     {
         AssertParseFailure("""
             module Test.PBad
 
             pure Identity(n: Integer): Integer
-              proof "no-close" forall (n) {
+              verify "no-close" forall (n) {
                 (n) == n
             { return n; }
             """);
     }
 
     [Fact]
-    public void Proof_WhereBeforeForall_Fails()
+    public void VerifyForall_WhereBeforeForall_Fails()
     {
         // `where` must follow the binding list — putting it before
         // `forall` reorders the structural clauses and must be rejected.
@@ -1546,7 +1532,7 @@ module Test.Orders
             module Test.PBad
 
             pure Identity(n: Integer): Integer
-              proof "misplaced-where" where n >= 0 forall (n) {
+              verify "misplaced-where" where n >= 0 forall (n) {
                 (n) == n
               }
             { return n; }
@@ -1554,28 +1540,14 @@ module Test.Orders
     }
 
     [Fact]
-    public void Conjecture_MissingForall_Fails()
-    {
-        AssertParseFailure("""
-            module Test.CBad
-
-            pure Identity(n: Integer): Integer
-              conjecture "missing-forall" {
-                (n) == n
-              }
-            { return n; }
-            """);
-    }
-
-    [Fact]
-    public void Conjecture_MalformedFulfillsClause_Fails()
+    public void VerifyForall_MalformedFulfillsClause_Fails()
     {
         // `fulfills(` without a closing paren and a string is malformed.
         AssertParseFailure("""
             module Test.CBad
 
             pure Identity(n: Integer): Integer
-              conjecture "bad-fulfills" fulfills( forall (n) {
+              verify "bad-fulfills" fulfills( forall (n) {
                 (n) == n
               }
             { return n; }

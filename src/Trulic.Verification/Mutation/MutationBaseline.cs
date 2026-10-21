@@ -76,13 +76,13 @@ internal sealed class MutationBaseline
     /// module set resolves the same identities the baseline did.</summary>
     public string? ConfigDirectory { get; }
 
-    /// <summary>Every baseline result row — verify, proof, conjecture, and
-    /// module-VC. The proof tier reads its baseline-Verified proofs here.</summary>
+    /// <summary>Every baseline result row — verify, forall, and module-VC.
+    /// The forall tier reads its baseline-Verified claims here.</summary>
     public IReadOnlyList<VerificationResult> Results { get; }
 
     /// <summary>The effective oracle: the baseline's Verified verify rows.
     /// Refused rows are excluded (they declined to judge the original and
-    /// cannot judge a variant); proofs, conjectures, and module VCs are
+    /// cannot judge a variant); forall claims and module VCs are
     /// different tiers and never enter a variant's row oracle.</summary>
     public IReadOnlyList<VerificationResult> OracleRows { get; }
 
@@ -114,7 +114,7 @@ internal sealed class MutationBaseline
     /// <summary>
     /// Gate an already-executed verify run. Green = zero error diagnostics
     /// and zero <c>Failed</c>/<c>Unverified</c> verify rows; anything else
-    /// refuses with the offenders named. Failed proofs or module VCs do not
+    /// refuses with the offenders named. Failed forall claims or module VCs do not
     /// block — they are not row oracles — but their diagnostics do when they
     /// carry error severity.
     /// </summary>

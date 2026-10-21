@@ -48,7 +48,7 @@ public class DateDaysUntilTests : IDisposable
             ("2026-03-01", "2026-02-01") == -28
             ("2026-03-01", "2026-03-01") == 0
           }
-          proof "a due date in the past never counts forward" forall (today, due) where due <= today {
+          verify "a due date in the past never counts forward" forall (today, due) where due <= today {
             (today, due) <= 0
           }
         {

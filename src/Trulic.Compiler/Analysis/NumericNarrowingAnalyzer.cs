@@ -42,8 +42,8 @@ namespace Trulic.Compiler.Analysis;
 ///   their required type on the field / parameter they resolve to, so they are
 ///   found by walking expressions with no context. That walk rides
 ///   <see cref="ExpressionRootEnumerator"/>, the owner of "every expression
-///   this module carries", so the unlowered <c>proof</c> / <c>conjecture</c>
-///   rows and their <c>where</c> filters are inherited rather than re-derived
+///   this module carries", so the unlowered <c>forall</c> rows and their
+///   <c>where</c> filters are inherited rather than re-derived
 ///   (#839). A field default is walked directly beside it: no emitter lowers
 ///   one, so it is legitimately not an enumerator root.</item>
 /// </list>
@@ -71,15 +71,11 @@ public static class NumericNarrowingAnalyzer
 
     /// <summary>
     /// What the offending slot is part of, which decides the REMEDY. An
-    /// executable slot runs, so decorated division fixes it. The two claim
-    /// kinds do not share a tier
-    /// (<c>ProofConjectureDispatcher</c>): a <c>proof</c> is encoded for the
-    /// solver, where <c>ProofRefusalPredicate</c> owns the narrow exact-integer
-    /// exception; a <c>conjecture</c> evaluates decorated division over sampled
-    /// inputs with the runtime rounding semantics. Advice must name the tier
-    /// that executes the row.
+    /// executable slot runs, so decorated division fixes it. A <c>forall</c>
+    /// row is not lowered: Z3 proves it, and the sampler evaluates it when Z3
+    /// refuses, so its advice names both.
     /// </summary>
-    private enum Surface { Executable, Proof, Conjecture }
+    private enum Surface { Executable, Forall }
 
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl>? allModules = null)
@@ -203,15 +199,15 @@ public static class NumericNarrowingAnalyzer
 
         // Construction-field and call-argument landing sites over every
         // expression the module carries. Riding the shared enumeration is what
-        // reaches the surfaces nothing lowers — a `proof` / `conjecture` row and
-        // its `where` filter — without this consumer knowing they exist (#839).
+        // reaches the surfaces nothing lowers — a `forall` row and its `where`
+        // filter — without this consumer knowing they exist (#839).
         // The claim roots are walked first and skipped in the module-wide pass:
         // the diagnostic is the same, the remedy is not.
         var claimNodes = new HashSet<AstNode>(ByReference.Instance);
-        foreach (var (root, kind) in ExpressionRootEnumerator.ClaimRoots(module))
+        foreach (var root in ExpressionRootEnumerator.ClaimRoots(module))
         {
             claimNodes.Add(root.Node);
-            var claimCtx = ctx with { Surface = SurfaceOf(kind), Scope = root.Scope };
+            var claimCtx = ctx with { Surface = Surface.Forall, Scope = root.Scope };
             WalkValueSites(root.Node, claimCtx);
             WalkPatternSites(root.Node, root.Scope, claimCtx);
         }
@@ -248,8 +244,8 @@ public static class NumericNarrowingAnalyzer
     /// <c>SmtEncoder.EncodeAssertion</c> encodes. A division written into an
     /// integer slot is therefore a narrowing on every row surface: a
     /// <c>verify</c> row is lowered, and Roslyn refuses a <c>decimal</c> in a
-    /// <c>long</c>; a <c>proof</c> / <c>conjecture</c> row is not lowered at
-    /// all, so the narrowing reached the encoder untyped (#838, #839).
+    /// <c>long</c>; a <c>forall</c> row is not lowered at all, so the
+    /// narrowing reached the encoder untyped (#838, #839).
     /// <para>
     /// The pairing itself is <see cref="RowInputSlots"/>'s, not re-derived
     /// here: it is not the raw index, and getting it wrong pairs a leading
@@ -273,11 +269,8 @@ public static class NumericNarrowingAnalyzer
                     TargetExpectedLists(expected, func.ReturnType, ctx);
             }
         }
-        foreach (var proof in func.ProofBlocks)
-            CheckAssertionInputs(proof.Assertions, func, ctx with { Surface = Surface.Proof });
-        foreach (var conjecture in func.ConjectureBlocks)
-            CheckAssertionInputs(
-                conjecture.Assertions, func, ctx with { Surface = Surface.Conjecture });
+        foreach (var block in func.ForallBlocks)
+            CheckAssertionInputs(block.Assertions, func, ctx with { Surface = Surface.Forall });
     }
 
     /// <summary>Names the slot the way the sibling rule names it
@@ -525,7 +518,7 @@ public static class NumericNarrowingAnalyzer
     /// <para>
     /// The roots come from <see cref="ExpressionRootEnumerator"/> — the owner of
     /// "every expression this module carries" — so the map covers the
-    /// <c>verify</c> / <c>proof</c> / <c>conjecture</c> rows, <c>example</c>
+    /// <c>verify</c> (with or without <c>forall</c>) rows, <c>example</c>
     /// values and <c>@Tag(…)</c> arguments as well as the executable roots, and
     /// each root arrives with the scope that root actually has. Asking
     /// <c>CodeRootEnumerator</c> instead would leave every claim row's value
@@ -910,7 +903,7 @@ public static class NumericNarrowingAnalyzer
     private static void ReportIfInferredLetConstantOutsideRange(LetStatement let, Context ctx)
     {
         // The width is the host's, so only the executable surface is
-        // refused: a `proof` or `conjecture` row is not lowered, and its
+        // refused: a `forall` row is not lowered, and its
         // whole numbers are unbounded (as ReportUntypedEmptyList declines).
         if (ctx.Surface != Surface.Executable)
             return;
@@ -2998,8 +2991,7 @@ public static class NumericNarrowingAnalyzer
         {
             Help = ctx.Surface switch
             {
-                Surface.Proof => ProofHelp,
-                Surface.Conjecture => ConjectureHelp,
+                Surface.Forall => ForallHelp,
                 _ => ExecutableHelp,
             },
         });
@@ -3011,34 +3003,16 @@ public static class NumericNarrowingAnalyzer
         "usable where an integer is required";
 
     /// <summary>
-    /// The remedy for a <c>proof</c> row. Decorated division is absent because
-    /// <c>ProofRefusalPredicate</c> accepts only the exact-integer shape owned
-    /// by <c>ExactIntegerDivision</c>; generic narrowing advice cannot promise
-    /// that shape. The word does not appear at all, and
-    /// <c>SlotObligationTests.TheRefusal_DoesNotPromiseAnOutcomeTheEngineCannotReach</c>
-    /// holds the same line one tier down.
+    /// The remedy for a <c>forall</c> row. Such a row is not lowered: Z3 proves
+    /// it, and refuses a rounding <c>ExactIntegerDivision</c> does not model, in
+    /// which case <c>ConjectureSampler</c> evaluates the row with the runtime
+    /// rounding semantics. The sentence names both, so it promises no outcome
+    /// the tiers cannot reach.
     /// </summary>
-    private const string ProofHelp =
-        "write the input at the slot's declared type, or state the claim as a `conjecture` or " +
-        "as concrete `verify` rows; a `proof` is discharged by the SMT tier, which models only " +
-        "what it can encode exactly (ADR-0009)";
-
-    /// <summary>
-    /// The remedy for a <c>conjecture</c> row, which is a different tier and so
-    /// a different sentence. A conjecture is never encoded for the solver —
-    /// <c>ProofConjectureDispatcher</c> routes it to <c>ConjectureSampler</c>,
-    /// which EVALUATES the row over sampled inputs — so naming SMT discharge
-    /// here would be false, and offering "state it as a conjecture" to the
-    /// author of a conjecture is circular. The sampler evaluates decorated
-    /// division through the same runtime helper as generated code.
-    /// </summary>
-    private const string ConjectureHelp =
+    private const string ForallHelp =
         "write the input at the slot's declared type, or use explicit decorated division such " +
-        "as `rounded Floor to 0`; a `conjecture` evaluates the runtime rounding semantics over " +
-        "sampled inputs";
-
-    private static Surface SurfaceOf(ClaimKind kind) =>
-        kind == ClaimKind.Conjecture ? Surface.Conjecture : Surface.Proof;
+        "as `rounded Floor to 0`; Z3 refuses a rounding it cannot model exactly, and the claim " +
+        "is then sampled with the runtime rounding semantics";
 
     /// <summary>The numeric class an arithmetic expression evaluates to.
     /// <c>/</c> is fixed to <see cref="NumericClass.Decimal"/> (Trulic division

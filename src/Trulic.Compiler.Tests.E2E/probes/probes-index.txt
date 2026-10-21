@@ -300,7 +300,6 @@
 838-real-term-in-an-integer-slot
 839-a-capability-label-in-any-casing
 839-a-claim-references-an-unquantified-parameter
-839-a-conjecture-references-an-unquantified-parameter
 839-a-drifting-field-type-does-not-retype-the-slot
 839-a-drifting-parameter-does-not-discard-its-siblings
 839-a-drifting-parameter-does-not-hand-the-node-to-another-door

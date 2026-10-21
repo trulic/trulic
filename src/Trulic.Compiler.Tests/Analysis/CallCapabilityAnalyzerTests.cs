@@ -1152,11 +1152,11 @@ public class CallCapabilityAnalyzerTests
     }
 
     /// <summary>
-    /// A <c>proof</c> or <c>conjecture</c> row is not lowered to C#: a proof is
-    /// encoded for the SMT solver and a conjecture is evaluated by the sampler,
+    /// A <c>verify … forall</c> row is not lowered to C#: it is encoded for
+    /// the SMT solver, and evaluated by the sampler when Z3 refuses it,
     /// neither through <c>ExpressionEmitter</c>. This rule holds the
     /// check-versus-emit invariant, so it says nothing about a row no emitter
-    /// lowers — the conjecture below emits and runs today.
+    /// lowers — the claim below emits and runs today.
     /// </summary>
     [Fact]
     public void ACallInAConjectureRow_IsSilent()
@@ -1171,7 +1171,7 @@ public class CallCapabilityAnalyzerTests
             }
 
             pure Id(n: Integer): Integer
-              conjecture "bumped" forall (n: Integer) {
+              verify "bumped" forall (n: Integer) {
                 (n) < Bump(n)
               }
             {

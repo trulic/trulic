@@ -358,14 +358,12 @@ public sealed class ColorColorCallTests
                 + "public extern FromHex(b: Bytes, s: String): Integer\n"));
     }
 
-    /// <summary>The UFCS rewrite reads the same answer in a <c>proof</c> and a
-    /// <c>conjecture</c> row, so the refusal reaches them too.</summary>
-    [Theory]
-    [InlineData("proof")]
-    [InlineData("conjecture")]
-    public void AClaim_IsRefusedToo(string claim)
+    /// <summary>The UFCS rewrite reads the same answer in a
+    /// <c>verify … forall</c> row, so the refusal reaches it too.</summary>
+    [Fact]
+    public void AClaim_IsRefusedToo()
     {
-        var errors = Errors($$"""
+        var errors = Errors("""
             module Test.App
 
             union Tier {
@@ -378,7 +376,7 @@ public sealed class ColorColorCallTests
             }
 
             pure Same(t: Tier): Tier
-              {{claim}} "stays" forall (Tier: Tier) {
+              verify "stays" forall (Tier: Tier) {
                 (Tier) == Tier.Gold(1)
               }
             {

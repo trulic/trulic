@@ -14,7 +14,20 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.20 — 2026-10 (current)
+## 0.21 — 2026-10 (current)
+
+A `verify … forall` block replaces the `proof` and `conjecture` blocks (#922).
+A function's `proofs` and `conjectures` arrays are gone. One `forallClaims`
+array of `forallClaim` objects (the former `propertyBlock` shape) takes their
+place. A forall claim's `status` is a `forallStatus`: `proven` when Z3 proved
+it, or `sampled` when Z3 refused and the sampler held. A `sampled` status
+carries `sampleCount`, the number of cases the sampler ran. `failed`,
+`refused` and `unverified` are unchanged. The example rows of a `verify`
+block without `forall` keep `verificationStatus`. A `requirementAnchor` loses
+the `proof` and `conjecture` kinds and fields: a forall block's `fulfills`
+anchor is a `verification` anchor that names the block.
+
+## 0.20 — 2026-10
 
 An `example` object gains an optional `type` string: the type written after
 the example's name, such as `Box<Integer>`. A generic shape's or entity's

@@ -1,0 +1,21 @@
+module Test.Forall
+
+union Status {
+  Draft
+  Paid
+}
+
+entity Order {
+  Id: Uuid
+  Status: Status
+
+  transitions on Status {
+    Pay() {
+      Draft => Paid
+    }
+
+    verify "pay" forall (order: Order) {
+      Pay(order) is { Status: Status.Paid }
+    }
+  }
+}

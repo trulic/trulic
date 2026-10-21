@@ -130,10 +130,10 @@ public static class CliApp
 
             compile.AddBranch(ProofBranch, proof =>
             {
-                proof.SetDescription("Inspect and export the proof/conjecture discharge cache (#207)");
+                proof.SetDescription("Inspect and export the `verify … forall` discharge cache (#207)");
 
                 AddUnder<CompileProofStatusCommand>(proof, proofPath, "status")
-                    .WithDescription("Show cached proof/conjecture state per claim (--stale for drifted entries)")
+                    .WithDescription("Show the cached state of each forall claim: proven, sampled(N), failed, refused (--stale for drifted entries)")
                     .WithExample("compile", "proof", "status", "--input", "./domain");
 
                 AddUnder<CompileProofExportCacheCommand>(proof, proofPath, "export-cache")

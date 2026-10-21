@@ -47,10 +47,10 @@ public class ClaimEntryNamingOwnershipTests
           verify "identity" {
             (3) == 3
           }
-          proof "stays non-negative, always" forall (n) {
+          verify "stays non-negative, always" forall (n) {
             (n) == (n)
           }
-          conjecture "grows - a lot!" forall (n) {
+          verify "grows - a lot!" forall (n) {
             (n) == (n)
           }
         {
@@ -68,8 +68,8 @@ public class ClaimEntryNamingOwnershipTests
 
         var expected = new[]
         {
-            VerifyEntryNaming.ClaimEntryName(RuntimeClaimKind.Proof, "F", "stays non-negative, always"),
-            VerifyEntryNaming.ClaimEntryName(RuntimeClaimKind.Conjecture, "F", "grows - a lot!"),
+            VerifyEntryNaming.ClaimEntryName(RuntimeClaimKind.Forall, "F", "stays non-negative, always"),
+            VerifyEntryNaming.ClaimEntryName(RuntimeClaimKind.Forall, "F", "grows - a lot!"),
         };
 
         // The expected side comes from the owner; the actual side comes from

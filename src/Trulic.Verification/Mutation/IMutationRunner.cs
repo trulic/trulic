@@ -16,11 +16,12 @@ internal sealed record MutationRunOptions
     public int MaxDegreeOfParallelism { get; init; } = Environment.ProcessorCount;
 
     /// <summary>
-    /// Opt-in proof tier (ADR-0019, off by default): per otherwise-
-    /// indistinguishable variant, re-discharge the baseline-Verified proofs
-    /// whose target is the mutated declaration (full SMT cost, no proof
-    /// cache). A Verified→Failed/Refused flip is Distinguished(ByProof).
-    /// Conjectures never participate.
+    /// Opt-in forall tier (ADR-0019, off by default): per otherwise-
+    /// indistinguishable variant, re-discharge the baseline-Verified
+    /// <c>verify … forall</c> claims whose target is the mutated declaration
+    /// (full SMT cost, no proof cache). Proven and sampled claims both
+    /// participate (#922). A Verified→Failed/Refused flip is
+    /// Distinguished(ByProof).
     /// </summary>
     public bool IncludeProofTier { get; init; }
 

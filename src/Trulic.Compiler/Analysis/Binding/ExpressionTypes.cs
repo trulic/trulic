@@ -1240,7 +1240,7 @@ internal static class ExpressionTypes
             case IdentifierExpr id:
                 // A binder the scope records with an EMPTY declared type is
                 // bound and not typed here. An empty string is not a type name.
-                // Reading it as one refused `.in(zone)` inside a proof row,
+                // Reading it as one refused `.in(zone)` inside a forall row,
                 // over a receiver whose type nothing had read.
                 return scope.TryGetValue(id.Name, out var t) && t.Length > 0 ? t : null;
             // The `.text` intrinsic yields String for EVERY receiver, so it is

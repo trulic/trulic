@@ -81,7 +81,7 @@ pure Submit(order: Order, actor: User): Order rejects OrderError
 - **`pure Submit`** — a pure function with an inline `verify` block proving both the success path and error path
 - **`with { Status: OrderStatus.Submitted }`** — immutable update syntax
 
-Beyond the row-by-row `verify` shown here, Trulic has two further verification tiers — `proof` (SMT-checked over a whole input domain) and `conjecture` (sampled) — with a refusal model that never reports a green proof it did not establish. See [Beyond `verify`: `proof` and `conjecture`](usage-guide.md#7a-beyond-verify-proof-and-conjecture) in the usage guide.
+Beyond the row-by-row `verify` shown here, a `verify` block with `forall` states a claim over a whole input domain. Z3 proves it, or samples it when Z3 refuses, and the badge — `proven` or `sampled(N)` — says which, so Trulic never reports a proof it did not establish. See [Beyond `verify`: `verify … forall`](usage-guide.md#7a-beyond-verify-verify--forall) in the usage guide.
 
 ## Source Generator (Recommended)
 
@@ -117,7 +117,7 @@ The source generator cannot read the filesystem, so `trulic.json` only reaches i
 
 3. Build your project — the generator parses each `.trulic` file, runs semantic analysis, and emits:
    - **Domain code** — C# classes implementing your types, shapes, and functions
-   - **Verification manifest** — the per-module metadata the verification runtime executes for your `verify`, `proof`, and `conjecture` blocks
+   - **Verification manifest** — the per-module metadata the verification runtime executes for your `verify` blocks, with and without `forall`
 
 `dotnet build` emits code and the manifest; it does **not** run your verifications (ADR-0016). Verification reaches you through two channels: the LSP as you edit (see [IDE Integration](#ide-integration)) and `trulic compile verify` in CI (see [Standalone CLI](#standalone-cli)).
 

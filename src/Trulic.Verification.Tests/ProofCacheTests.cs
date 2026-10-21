@@ -45,7 +45,7 @@ public sealed class ProofCacheTests : IDisposable
     public void ReleaseVersionAlone_DoesNotKeyTheCache()
     {
         var otherBuild = ProofCache.ForRoot(_root, TrulicVersion.Current);
-        otherBuild.PutClaim("M", 42UL, Claim("proof_M_p", VerificationState.Refused));
+        otherBuild.PutClaim("M", 42UL, Claim("forall_M_p", VerificationState.Refused));
         otherBuild.Flush();
 
         Assert.False(ProofCache.ForRoot(_root).TryGetClaim("M", 42UL, out _));
@@ -69,7 +69,7 @@ public sealed class ProofCacheTests : IDisposable
         Assert.Equal(expected, TrulicVersion.ProofCacheKey);
 
         var write = ProofCache.ForRoot(_root);
-        write.PutClaim("M", 42UL, Claim("proof_M_p"));
+        write.PutClaim("M", 42UL, Claim("forall_M_p"));
         write.Flush();
 
         Assert.True(ProofCache.ForRoot(_root).TryGetClaim("M", 42UL, out _));
@@ -109,17 +109,17 @@ public sealed class ProofCacheTests : IDisposable
     public void PutThenGet_Hits_InSameInstance()
     {
         var cache = ProofCache.ForRoot(_root, "1.0.0");
-        cache.PutClaim("M", 42UL, Claim("proof_M_p"));
+        cache.PutClaim("M", 42UL, Claim("forall_M_p"));
 
         Assert.True(cache.TryGetClaim("M", 42UL, out var got));
-        Assert.Equal("proof_M_p", got.EntryName);
+        Assert.Equal("forall_M_p", got.EntryName);
     }
 
     [Fact]
     public void Get_Misses_ForUnknownKey()
     {
         var cache = ProofCache.ForRoot(_root, "1.0.0");
-        cache.PutClaim("M", 42UL, Claim("proof_M_p"));
+        cache.PutClaim("M", 42UL, Claim("forall_M_p"));
 
         Assert.False(cache.TryGetClaim("M", 99UL, out _));
         Assert.False(cache.TryGetClaim("Other", 42UL, out _));
@@ -129,7 +129,7 @@ public sealed class ProofCacheTests : IDisposable
     public void Claims_PersistAcrossFlushAndReopen()
     {
         var write = ProofCache.ForRoot(_root, "1.0.0");
-        write.PutClaim("M", 7UL, Claim("proof_M_p", VerificationState.Refused));
+        write.PutClaim("M", 7UL, Claim("forall_M_p", VerificationState.Refused));
         write.Flush();
 
         var read = ProofCache.ForRoot(_root, "1.0.0");
@@ -144,7 +144,7 @@ public sealed class ProofCacheTests : IDisposable
         // proof-status` can render `tainted-by-extern` from a cache hit
         // without re-discharging.
         var write = ProofCache.ForRoot(_root, "1.0.0");
-        write.PutClaim("M", 9UL, Claim("proof_M_p", VerificationState.Unverified)
+        write.PutClaim("M", 9UL, Claim("forall_M_p", VerificationState.Unverified)
             with { Reason = VerificationFailureReason.ExternTaint });
         write.Flush();
 
@@ -158,7 +158,7 @@ public sealed class ProofCacheTests : IDisposable
     public void VersionMismatch_InvalidatesClaims()
     {
         var v1 = ProofCache.ForRoot(_root, "1.0.0");
-        v1.PutClaim("M", 7UL, Claim("proof_M_p"));
+        v1.PutClaim("M", 7UL, Claim("forall_M_p"));
         v1.Flush();
 
         var v2 = ProofCache.ForRoot(_root, "2.0.0");
@@ -166,7 +166,7 @@ public sealed class ProofCacheTests : IDisposable
 
         // Writing under the new version replaces the stale file rather than
         // merging the old entry.
-        v2.PutClaim("M", 8UL, Claim("proof_M_q"));
+        v2.PutClaim("M", 8UL, Claim("forall_M_q"));
         v2.Flush();
         var reopened = ProofCache.ForRoot(_root, "2.0.0");
         Assert.False(reopened.TryGetClaim("M", 7UL, out _));
@@ -177,14 +177,14 @@ public sealed class ProofCacheTests : IDisposable
     public void LoadAllClaims_ReturnsSortedEntries_RespectingVersion()
     {
         var cache = ProofCache.ForRoot(_root, "1.0.0");
-        cache.PutClaim("M", 1UL, new CachedClaim("proof_b", "b.trulic", 2, 1, VerificationState.Verified, null, "M.B"));
-        cache.PutClaim("M", 2UL, new CachedClaim("proof_a", "a.trulic", 1, 1, VerificationState.Failed, "bad", "M.A"));
+        cache.PutClaim("M", 1UL, new CachedClaim("forall_b", "b.trulic", 2, 1, VerificationState.Verified, null, "M.B"));
+        cache.PutClaim("M", 2UL, new CachedClaim("forall_a", "a.trulic", 1, 1, VerificationState.Failed, "bad", "M.A"));
         cache.Flush();
 
         var all = ProofCache.LoadAllEntries(_root, "1.0.0");
         Assert.Equal(2, all.Count);
         // Sorted by source file then line: a.trulic before b.trulic.
-        Assert.Equal("proof_a", all[0].Claim.EntryName);
+        Assert.Equal("forall_a", all[0].Claim.EntryName);
 
         // A different version sees nothing.
         Assert.Empty(ProofCache.LoadAllEntries(_root, "9.9.9"));
@@ -226,7 +226,7 @@ public sealed class ProofCacheTests : IDisposable
 
         // Writing into a file that deserialized with a null entries map still
         // works (the map was coalesced to empty).
-        cache.PutClaim("M", 7UL, Claim("proof_M_p"));
+        cache.PutClaim("M", 7UL, Claim("forall_M_p"));
         Assert.True(cache.TryGetClaim("M", 7UL, out _));
     }
 
@@ -235,8 +235,8 @@ public sealed class ProofCacheTests : IDisposable
     {
         var cache = ProofCache.ForRoot(_root, "1.0.0");
         // Same identity (EntryName + TargetFunction), different logic hash.
-        cache.PutClaim("M", 10UL, Claim("proof_M_p"));
-        cache.PutClaim("M", 20UL, Claim("proof_M_p"));
+        cache.PutClaim("M", 10UL, Claim("forall_M_p"));
+        cache.PutClaim("M", 20UL, Claim("forall_M_p"));
         cache.Flush();
 
         // The drifted (old-hash) entry is gone; only the latest survives, so
@@ -253,8 +253,8 @@ public sealed class ProofCacheTests : IDisposable
     {
         var cache = ProofCache.ForRoot(_root, "1.0.0");
         // Different EntryName: not superseded, both retained.
-        cache.PutClaim("M", 10UL, Claim("proof_M_p"));
-        cache.PutClaim("M", 20UL, Claim("proof_M_q"));
+        cache.PutClaim("M", 10UL, Claim("forall_M_p"));
+        cache.PutClaim("M", 20UL, Claim("forall_M_q"));
 
         Assert.True(cache.TryGetClaim("M", 10UL, out _));
         Assert.True(cache.TryGetClaim("M", 20UL, out _));
@@ -272,7 +272,7 @@ public sealed class ProofCacheTests : IDisposable
     public void ModuleNameWithSeparators_IsSanitizedAndRoundTrips()
     {
         var cache = ProofCache.ForRoot(_root, "1.0.0");
-        cache.PutClaim("A/B", 5UL, Claim("proof_AB"));
+        cache.PutClaim("A/B", 5UL, Claim("forall_AB"));
         cache.Flush();
 
         var reopen = ProofCache.ForRoot(_root, "1.0.0");
@@ -302,15 +302,15 @@ public sealed class ProofCacheTests : IDisposable
         // `.json` path and the second Flush silently discarded the first
         // module's entries every run (#482).
         var cache = ProofCache.ForRoot(_root, "1.0.0");
-        cache.PutClaim("A/B", 1UL, Claim("proof_slash"));
-        cache.PutClaim("A_B", 2UL, Claim("proof_underscore"));
+        cache.PutClaim("A/B", 1UL, Claim("forall_slash"));
+        cache.PutClaim("A_B", 2UL, Claim("forall_underscore"));
         cache.Flush();
 
         var reopen = ProofCache.ForRoot(_root, "1.0.0");
         Assert.True(reopen.TryGetClaim("A/B", 1UL, out var slash));
-        Assert.Equal("proof_slash", slash.EntryName);
+        Assert.Equal("forall_slash", slash.EntryName);
         Assert.True(reopen.TryGetClaim("A_B", 2UL, out var underscore));
-        Assert.Equal("proof_underscore", underscore.EntryName);
+        Assert.Equal("forall_underscore", underscore.EntryName);
 
         var files = Directory.GetFiles(Path.Combine(_root, ".trulic", "proof-cache"), "*.json");
         Assert.Equal(2, files.Length);
@@ -329,7 +329,7 @@ public sealed class ProofCacheTests : IDisposable
             """{ "version": "1.0.0", "entries": {} }""");
 
         var cache = ProofCache.ForRoot(_root, "1.0.0");
-        cache.PutClaim("Fresh", 1UL, Claim("proof_fresh"));
+        cache.PutClaim("Fresh", 1UL, Claim("forall_fresh"));
         cache.Flush();
 
         var names = Directory.GetFiles(dir, "*.json").Select(Path.GetFileName).ToList();
@@ -343,15 +343,15 @@ public sealed class ProofCacheTests : IDisposable
         // On a case-insensitive filesystem "Orders" and "orders" collide under
         // the old scheme; the case-sensitive hash suffix keeps them distinct.
         var cache = ProofCache.ForRoot(_root, "1.0.0");
-        cache.PutClaim("Orders", 1UL, Claim("proof_upper"));
-        cache.PutClaim("orders", 2UL, Claim("proof_lower"));
+        cache.PutClaim("Orders", 1UL, Claim("forall_upper"));
+        cache.PutClaim("orders", 2UL, Claim("forall_lower"));
         cache.Flush();
 
         var reopen = ProofCache.ForRoot(_root, "1.0.0");
         Assert.True(reopen.TryGetClaim("Orders", 1UL, out var upper));
-        Assert.Equal("proof_upper", upper.EntryName);
+        Assert.Equal("forall_upper", upper.EntryName);
         Assert.True(reopen.TryGetClaim("orders", 2UL, out var lower));
-        Assert.Equal("proof_lower", lower.EntryName);
+        Assert.Equal("forall_lower", lower.EntryName);
     }
 
     // ----- #427: cross-process superseded-entry pruning -----
@@ -360,9 +360,9 @@ public sealed class ProofCacheTests : IDisposable
     public void ReconcileModule_DropsEntriesNotInCurrentKeys_AndPersistsAcrossProcesses()
     {
         var write = ProofCache.ForRoot(_root, "1.0.0");
-        write.PutClaim("M", 10UL, Claim("proof_M_p")); // superseded (renamed away)
-        write.PutClaim("M", 20UL, Claim("proof_M_q")); // stale (logic drifted)
-        write.PutClaim("M", 30UL, Claim("proof_M_r")); // current
+        write.PutClaim("M", 10UL, Claim("forall_M_p")); // superseded (renamed away)
+        write.PutClaim("M", 20UL, Claim("forall_M_q")); // stale (logic drifted)
+        write.PutClaim("M", 30UL, Claim("forall_M_r")); // current
         write.Flush();
 
         // A separate process opens the same on-disk cache and reconciles M
@@ -376,15 +376,15 @@ public sealed class ProofCacheTests : IDisposable
         var seen = ProofCache.LoadAllEntries(_root, "1.0.0");
         var only = Assert.Single(seen);
         Assert.Equal(30UL, only.ClaimKey);
-        Assert.Equal("proof_M_r", only.Claim.EntryName);
+        Assert.Equal("forall_M_r", only.Claim.EntryName);
     }
 
     [Fact]
     public void ReconcileModule_KeepsEntriesWhoseKeyIsStillCurrent()
     {
         var write = ProofCache.ForRoot(_root, "1.0.0");
-        write.PutClaim("M", 10UL, Claim("proof_M_p"));
-        write.PutClaim("M", 20UL, Claim("proof_M_q"));
+        write.PutClaim("M", 10UL, Claim("forall_M_p"));
+        write.PutClaim("M", 20UL, Claim("forall_M_q"));
         write.Flush();
 
         var other = ProofCache.ForRoot(_root, "1.0.0");
@@ -398,7 +398,7 @@ public sealed class ProofCacheTests : IDisposable
     public void ReconcileModule_EmptyCurrentKeys_ClearsDeletedModuleClaims()
     {
         var write = ProofCache.ForRoot(_root, "1.0.0");
-        write.PutClaim("M", 10UL, Claim("proof_M_p"));
+        write.PutClaim("M", 10UL, Claim("forall_M_p"));
         write.Flush();
 
         var other = ProofCache.ForRoot(_root, "1.0.0");
@@ -412,7 +412,7 @@ public sealed class ProofCacheTests : IDisposable
     public void ReconcileModule_DifferentVersionFile_IsLeftUntouched()
     {
         var v1 = ProofCache.ForRoot(_root, "1.0.0");
-        v1.PutClaim("M", 10UL, Claim("proof_M_p"));
+        v1.PutClaim("M", 10UL, Claim("forall_M_p"));
         v1.Flush();
 
         // A newer-version instance reconciling against no current keys must not

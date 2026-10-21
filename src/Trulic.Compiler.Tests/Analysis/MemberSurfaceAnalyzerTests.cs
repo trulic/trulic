@@ -300,10 +300,10 @@ public class MemberSurfaceAnalyzerTests
             module Test.MemberClaims
 
             pure Read(): Integer
-              proof "proof" forall (x) {
+              verify "proof" forall (x) {
                 (x.ProofHost) == 0
               }
-              conjecture "conjecture" forall (x) {
+              verify "conjecture" forall (x) {
                 (x.ConjectureHost) == 0
               }
             {
@@ -473,7 +473,7 @@ public class MemberSurfaceAnalyzerTests
         var errors = Analyze("""
             module Test.MemberSurface
             pure Read(): Integer
-              proof "closed" forall (x) {
+              verify "closed" forall (x) {
                 (x.HostValue) == 0
               }
             {

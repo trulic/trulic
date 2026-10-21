@@ -8,7 +8,7 @@ namespace Trulic.Compiler.Tests.CodeGen;
 /// Pins the <c>ClaimDescriptors</c> field the manifest emits beside
 /// <c>VerifyEntries</c> (ADR-0024). A consumer that reads the manifest alone
 /// can discharge the <c>verify</c> tier and nothing else; without a descriptor
-/// per <c>proof</c> / <c>conjecture</c> claim it reports a green result that
+/// per <c>verify … forall</c> claim it reports a green result that
 /// silently omits a whole verification tier.
 /// <para>
 /// Every assertion here pins the WHOLE emitted field — the region from the
@@ -68,14 +68,14 @@ public class ManifestClaimDescriptorTests
     /// neither side is derived from the other.</summary>
     private static int DeclaredClaimCount(string source) =>
         TrulicParser.Parse(source).Declarations.OfType<FunctionDecl>()
-            .Sum(f => f.ProofBlocks.Count + f.ConjectureBlocks.Count);
+            .Sum(f => f.ForallBlocks.Count);
 
     // -----------------------------------------------------------------------
-    // proof
+    // verify … forall
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void ProofBlock_EmitsDescriptor_WithNameFileLineColumnBlockKindAndTarget()
+    public void ForallBlock_EmitsDescriptor_WithNameFileLineColumnBlockKindAndTarget()
     {
         const string Source = """
             module Test.Claims
@@ -84,7 +84,7 @@ public class ManifestClaimDescriptorTests
               verify "doubles" {
                 (2) == 4
               }
-              proof "doubling equals self addition" forall (n) where n >= 0 && n <= 100 {
+              verify "doubling equals self addition" forall (n) where n >= 0 && n <= 100 {
                 (n) == n + n
               }
             {
@@ -98,12 +98,12 @@ public class ManifestClaimDescriptorTests
             FieldHeader + "\n"
             + "    {\n"
             + "        " + ClaimDescriptorConstruction + "\n"
-            + "            Name: \"proof_Double_doubling_equals_self_addition\",\n"
+            + "            Name: \"forall_Double_doubling_equals_self_addition\",\n"
             + "            SourceFile: \"\",\n"
             + "            Line: 7,\n"
             + "            Column: 3,\n"
             + "            Block: \"doubling equals self addition\",\n"
-            + "            Kind: global::Trulic.Runtime.Verification.ClaimKind.Proof,\n"
+            + "            Kind: global::Trulic.Runtime.Verification.ClaimKind.Forall,\n"
             + "            TargetFunction: \"Test.Claims.Double\"),\n"
             + "    };",
             ClaimDescriptorsField(code));
@@ -114,13 +114,13 @@ public class ManifestClaimDescriptorTests
     /// every verify entry — a descriptor without one cannot be navigated to.
     /// </summary>
     [Fact]
-    public void ProofDescriptor_CarriesTheSourceFileTheEmitterWasGiven()
+    public void ForallDescriptor_CarriesTheSourceFileTheEmitterWasGiven()
     {
         var module = TrulicParser.Parse("""
             module Test.Claims
 
             pure Double(n: Integer): Integer
-              proof "doubles" forall (n) {
+              verify "doubles" forall (n) {
                 (n) == n + n
               }
             {
@@ -135,23 +135,19 @@ public class ManifestClaimDescriptorTests
             FieldHeader + "\n"
             + "    {\n"
             + "        " + ClaimDescriptorConstruction + "\n"
-            + "            Name: \"proof_Double_doubles\",\n"
+            + "            Name: \"forall_Double_doubles\",\n"
             + "            SourceFile: \"src/Claims.trulic\",\n"
             + "            Line: 4,\n"
             + "            Column: 3,\n"
             + "            Block: \"doubles\",\n"
-            + "            Kind: global::Trulic.Runtime.Verification.ClaimKind.Proof,\n"
+            + "            Kind: global::Trulic.Runtime.Verification.ClaimKind.Forall,\n"
             + "            TargetFunction: \"Test.Claims.Double\"),\n"
             + "    };",
             ClaimDescriptorsField(code));
     }
 
-    // -----------------------------------------------------------------------
-    // conjecture
-    // -----------------------------------------------------------------------
-
     [Fact]
-    public void ConjectureBlock_EmitsDescriptor_WithNameFileLineColumnBlockKindAndTarget()
+    public void ADecimalForallBlock_EmitsTheSameKindOfDescriptor()
     {
         const string Source = """
             module Test.Claims
@@ -160,7 +156,7 @@ public class ManifestClaimDescriptorTests
               verify "adds" {
                 (1.0, 2.0) == 3.0
               }
-              conjecture "addition commutes" forall (a, b) {
+              verify "addition commutes" forall (a, b) {
                 (a, b) == it(b, a)
               }
             {
@@ -174,12 +170,12 @@ public class ManifestClaimDescriptorTests
             FieldHeader + "\n"
             + "    {\n"
             + "        " + ClaimDescriptorConstruction + "\n"
-            + "            Name: \"conjecture_Add_addition_commutes\",\n"
+            + "            Name: \"forall_Add_addition_commutes\",\n"
             + "            SourceFile: \"\",\n"
             + "            Line: 7,\n"
             + "            Column: 3,\n"
             + "            Block: \"addition commutes\",\n"
-            + "            Kind: global::Trulic.Runtime.Verification.ClaimKind.Conjecture,\n"
+            + "            Kind: global::Trulic.Runtime.Verification.ClaimKind.Forall,\n"
             + "            TargetFunction: \"Test.Claims.Add\"),\n"
             + "    };",
             ClaimDescriptorsField(code));
@@ -202,7 +198,7 @@ public class ManifestClaimDescriptorTests
             module Test.Claims
 
             pure Add(a: Decimal, b: Decimal): Decimal
-              proof "algebra" forall (a, b) {
+              verify "algebra" forall (a, b) {
                 (a, b) == it(b, a)
                 (a, 0.0) == a
               }
@@ -219,33 +215,33 @@ public class ManifestClaimDescriptorTests
             FieldHeader + "\n"
             + "    {\n"
             + "        " + ClaimDescriptorConstruction + "\n"
-            + "            Name: \"proof_Add_algebra\",\n"
+            + "            Name: \"forall_Add_algebra\",\n"
             + "            SourceFile: \"\",\n"
             + "            Line: 4,\n"
             + "            Column: 3,\n"
             + "            Block: \"algebra\",\n"
-            + "            Kind: global::Trulic.Runtime.Verification.ClaimKind.Proof,\n"
+            + "            Kind: global::Trulic.Runtime.Verification.ClaimKind.Forall,\n"
             + "            TargetFunction: \"Test.Claims.Add\"),\n"
             + "    };",
             ClaimDescriptorsField(code));
     }
 
     /// <summary>
-    /// Descriptors follow declaration order, proofs before conjectures within
-    /// each function — the order <c>ProofConjectureDispatcher</c> walks, so the
-    /// descriptor list and the runtime's result list line up.
+    /// Descriptors follow declaration order — the order
+    /// <c>ProofConjectureDispatcher</c> walks, so the descriptor list and the
+    /// runtime's result list line up.
     /// </summary>
     [Fact]
-    public void SeveralClaimsAcrossFunctions_EmitInDeclarationOrder_ProofsBeforeConjectures()
+    public void SeveralClaimsAcrossFunctions_EmitInDeclarationOrder()
     {
         const string Source = """
             module Test.Claims
 
             pure Double(n: Integer): Integer
-              conjecture "grows" forall (n) where n > 0 {
+              verify "grows" forall (n) where n > 0 {
                 (n) > n
               }
-              proof "doubles" forall (n) {
+              verify "doubles" forall (n) {
                 (n) == n + n
               }
             {
@@ -253,7 +249,7 @@ public class ManifestClaimDescriptorTests
             }
 
             pure Negate(n: Integer): Integer
-              proof "involutive" forall (n) {
+              verify "involutive" forall (n) {
                 (n) == 0 - n
               }
             {
@@ -268,28 +264,28 @@ public class ManifestClaimDescriptorTests
             FieldHeader + "\n"
             + "    {\n"
             + "        " + ClaimDescriptorConstruction + "\n"
-            + "            Name: \"proof_Double_doubles\",\n"
-            + "            SourceFile: \"\",\n"
-            + "            Line: 7,\n"
-            + "            Column: 3,\n"
-            + "            Block: \"doubles\",\n"
-            + "            Kind: global::Trulic.Runtime.Verification.ClaimKind.Proof,\n"
-            + "            TargetFunction: \"Test.Claims.Double\"),\n"
-            + "        " + ClaimDescriptorConstruction + "\n"
-            + "            Name: \"conjecture_Double_grows\",\n"
+            + "            Name: \"forall_Double_grows\",\n"
             + "            SourceFile: \"\",\n"
             + "            Line: 4,\n"
             + "            Column: 3,\n"
             + "            Block: \"grows\",\n"
-            + "            Kind: global::Trulic.Runtime.Verification.ClaimKind.Conjecture,\n"
+            + "            Kind: global::Trulic.Runtime.Verification.ClaimKind.Forall,\n"
             + "            TargetFunction: \"Test.Claims.Double\"),\n"
             + "        " + ClaimDescriptorConstruction + "\n"
-            + "            Name: \"proof_Negate_involutive\",\n"
+            + "            Name: \"forall_Double_doubles\",\n"
+            + "            SourceFile: \"\",\n"
+            + "            Line: 7,\n"
+            + "            Column: 3,\n"
+            + "            Block: \"doubles\",\n"
+            + "            Kind: global::Trulic.Runtime.Verification.ClaimKind.Forall,\n"
+            + "            TargetFunction: \"Test.Claims.Double\"),\n"
+            + "        " + ClaimDescriptorConstruction + "\n"
+            + "            Name: \"forall_Negate_involutive\",\n"
             + "            SourceFile: \"\",\n"
             + "            Line: 15,\n"
             + "            Column: 3,\n"
             + "            Block: \"involutive\",\n"
-            + "            Kind: global::Trulic.Runtime.Verification.ClaimKind.Proof,\n"
+            + "            Kind: global::Trulic.Runtime.Verification.ClaimKind.Forall,\n"
             + "            TargetFunction: \"Test.Claims.Negate\"),\n"
             + "    };",
             ClaimDescriptorsField(code));
@@ -308,7 +304,7 @@ public class ManifestClaimDescriptorTests
             module Test.Claims
 
             pure Abs(n: Integer): Integer
-              proof "n >= 0 => f(n) == n" forall (n) where n >= 0 {
+              verify "n >= 0 => f(n) == n" forall (n) where n >= 0 {
                 (n) == n
               }
             {
@@ -322,12 +318,12 @@ public class ManifestClaimDescriptorTests
             FieldHeader + "\n"
             + "    {\n"
             + "        " + ClaimDescriptorConstruction + "\n"
-            + "            Name: \"proof_Abs_n____0____f_n_____n\",\n"
+            + "            Name: \"forall_Abs_n____0____f_n_____n\",\n"
             + "            SourceFile: \"\",\n"
             + "            Line: 4,\n"
             + "            Column: 3,\n"
             + "            Block: \"n >= 0 => f(n) == n\",\n"
-            + "            Kind: global::Trulic.Runtime.Verification.ClaimKind.Proof,\n"
+            + "            Kind: global::Trulic.Runtime.Verification.ClaimKind.Forall,\n"
             + "            TargetFunction: \"Test.Claims.Abs\"),\n"
             + "    };",
             ClaimDescriptorsField(code));
@@ -434,7 +430,7 @@ public class ManifestClaimDescriptorTests
 
     /// <summary>
     /// The module ADR-0024 exists for. A module whose only obligations are
-    /// <c>proof</c> / <c>conjecture</c> claims emitted no manifest at all
+    /// <c>verify … forall</c> claims emitted no manifest at all
     /// before this change, so a consumer reading the manifest saw nothing —
     /// the exact silent-omission the descriptors are meant to prevent, at its
     /// worst. The manifest is now emitted with an empty <c>VerifyEntries</c>
@@ -447,7 +443,7 @@ public class ManifestClaimDescriptorTests
             module Test.ProofOnly
 
             pure Double(n: Integer): Integer
-              proof "doubles" forall (n) {
+              verify "doubles" forall (n) {
                 (n) == n + n
               }
             {
@@ -466,12 +462,12 @@ public class ManifestClaimDescriptorTests
             FieldHeader + "\n"
             + "    {\n"
             + "        " + ClaimDescriptorConstruction + "\n"
-            + "            Name: \"proof_Double_doubles\",\n"
+            + "            Name: \"forall_Double_doubles\",\n"
             + "            SourceFile: \"\",\n"
             + "            Line: 4,\n"
             + "            Column: 3,\n"
             + "            Block: \"doubles\",\n"
-            + "            Kind: global::Trulic.Runtime.Verification.ClaimKind.Proof,\n"
+            + "            Kind: global::Trulic.Runtime.Verification.ClaimKind.Forall,\n"
             + "            TargetFunction: \"Test.ProofOnly.Double\"),\n"
             + "    };",
             ClaimDescriptorsField(code));
@@ -516,7 +512,7 @@ public class ManifestClaimDescriptorTests
             module Test.Ext
 
             extern Hash(n: Integer): Integer
-              proof "stable" forall (n) {
+              verify "stable" forall (n) {
                 (n) == it(n)
               }
             """;
@@ -528,12 +524,12 @@ public class ManifestClaimDescriptorTests
             FieldHeader + "\n"
             + "    {\n"
             + "        " + ClaimDescriptorConstruction + "\n"
-            + "            Name: \"proof_Hash_stable\",\n"
+            + "            Name: \"forall_Hash_stable\",\n"
             + "            SourceFile: \"\",\n"
             + "            Line: 4,\n"
             + "            Column: 3,\n"
             + "            Block: \"stable\",\n"
-            + "            Kind: global::Trulic.Runtime.Verification.ClaimKind.Proof,\n"
+            + "            Kind: global::Trulic.Runtime.Verification.ClaimKind.Forall,\n"
             + "            TargetFunction: \"Test.Ext.Hash\"),\n"
             + "    };",
             ClaimDescriptorsField(code));

@@ -34,7 +34,7 @@ public static class DocumentationMarkdownEmitter
         sb.Append("reference id (e.g. `REQ-*`, `SPEC-*`, `GH-*`, `JIRA-*`). ");
         sb.Append("Anchors point at the fulfilling function, verification ");
         sb.Append("(on a function, a transitions block, or a projection), ");
-        sb.Append("proof, conjecture, or transition arrow.\n\n");
+        sb.Append("or transition arrow.\n\n");
 
         foreach (var req in requirements)
         {
@@ -56,16 +56,6 @@ public static class DocumentationMarkdownEmitter
                             sb.Append(" on `").Append(anchor.Projection).Append('`');
                         if (anchor.Verification is not null)
                             sb.Append(" / verify `").Append(anchor.Verification).Append('`');
-                        break;
-                    case "proof":
-                        sb.Append(" `").Append(anchor.Function).Append('`');
-                        if (anchor.Proof is not null)
-                            sb.Append(" / proof `").Append(anchor.Proof).Append('`');
-                        break;
-                    case "conjecture":
-                        sb.Append(" `").Append(anchor.Function).Append('`');
-                        if (anchor.Conjecture is not null)
-                            sb.Append(" / conjecture `").Append(anchor.Conjecture).Append('`');
                         break;
                     case "transition":
                         if (anchor.Shape is not null)
@@ -642,7 +632,7 @@ public static class DocumentationMarkdownEmitter
         sb.Append("## Functions\n\n");
         foreach (var f in functions)
         {
-            // #406 / ADR-0017: verify/proof/conjecture literals supplied for a
+            // #406 / ADR-0017: verify-row literals supplied for a
             // `@Secret` (blocks-bearing) parameter are redacted; inputs are
             // positional, so a parameter's redaction maps to its index.
             var redactedInputIndexes = ComputeRedactedInputIndexes(f.Params, redactingTagNames);
@@ -662,10 +652,10 @@ public static class DocumentationMarkdownEmitter
             WriteDoc(sb, f.Doc);
 
             // #280: flag functions whose call graph reaches an extern — a
-            // `proof` here is undischargeable (TRULIC3013); verify/conjecture
+            // forall claim here is undischargeable (TRULIC3013); verify rows
             // are the executable obligations.
             if (externTaint is not null && externTaint.ReachesExtern(moduleName + "." + f.Name))
-                sb.Append("_Reaches an `extern`: a `proof` on this function cannot be discharged symbolically (TRULIC3013); use `verify`/`conjecture`._\n\n");
+                sb.Append("_Reaches an `extern`: a `verify … forall` claim on this function cannot be proven (TRULIC3013); use `verify` rows._\n\n");
 
             var effectiveRejects = ExternContracts.GetEffectiveRejects(f);
             if (effectiveRejects is not null)
@@ -686,8 +676,7 @@ public static class DocumentationMarkdownEmitter
 
             var allFulfills = f.Fulfills
                 .Concat(f.VerifyBlocks.SelectMany(v => v.Fulfills))
-                .Concat(f.ProofBlocks.SelectMany(p => p.Fulfills))
-                .Concat(f.ConjectureBlocks.SelectMany(c => c.Fulfills))
+                .Concat(f.ForallBlocks.SelectMany(p => p.Fulfills))
                 .Distinct()
                 .ToList();
             if (allFulfills.Count > 0)
@@ -717,59 +706,35 @@ public static class DocumentationMarkdownEmitter
                 sb.Append('\n');
             }
 
-            if (f.ProofBlocks.Count > 0)
-                WritePropertyBlockSection(sb, "Proofs", f.ProofBlocks
-                    .Select(p => new PropertyBlockView(p.Name, p.Bindings, p.Where, p.Assertions, p.Fulfills, p.Location)),
-                    config, diagnostics, verificationStatus, targetFunction, DocVerificationStatus.Proof, redactedInputIndexes);
-
-            if (f.ConjectureBlocks.Count > 0)
-                WritePropertyBlockSection(sb, "Conjectures", f.ConjectureBlocks
-                    .Select(c => new PropertyBlockView(c.Name, c.Bindings, c.Where, c.Assertions, c.Fulfills, c.Location)),
-                    config, diagnostics, verificationStatus, targetFunction, DocVerificationStatus.Conjecture, redactedInputIndexes);
+            if (f.ForallBlocks.Count > 0)
+                WriteForallSection(sb, f.ForallBlocks, config, diagnostics, verificationStatus, targetFunction, redactedInputIndexes);
         }
     }
 
     /// <summary>
-    /// Lightweight, format-agnostic view that lets the markdown emitter
-    /// render `proof` and `conjecture` blocks through one method. The two
-    /// AST records carry identical fields but are distinct types, so a
-    /// shared view keeps the rendering logic in a single place.
-    /// </summary>
-    private readonly record struct PropertyBlockView(
-        string Name,
-        IReadOnlyList<ForallBinding> Bindings,
-        AstNode? Where,
-        IReadOnlyList<VerifyAssertion> Assertions,
-        IReadOnlyList<string> Fulfills,
-        SourceLocation Location);
-
-    /// <summary>
-    /// Renders a "Proofs:" / "Conjectures:" section. Each block lists its
+    /// Renders the "Forall claims:" section. Each block lists its
     /// name, forall-binding list (with explicit type annotation when the
     /// source supplied one), optional `where` clause, optional `fulfills`,
     /// and each assertion through the shared verify formatter — the
     /// expectation formatter honours the assertion's comparison operator,
     /// so `&lt;= item` / `&gt;= 0` round-trip faithfully.
     /// </summary>
-    private static void WritePropertyBlockSection(
+    private static void WriteForallSection(
         StringBuilder sb,
-        string heading,
-        IEnumerable<PropertyBlockView> blocks,
+        IReadOnlyList<ForallBlock> blocks,
         TrulicProjectConfig config,
         List<Diagnostic> diagnostics,
-        IReadOnlyDictionary<string, string>? verificationStatus = null,
-        string? targetFunction = null,
-        string? claimKind = null,
-        IReadOnlyCollection<int>? redactedInputIndexes = null)
+        IReadOnlyDictionary<string, string>? verificationStatus,
+        string targetFunction,
+        IReadOnlyCollection<int>? redactedInputIndexes)
     {
-        sb.Append("**").Append(heading).Append(":**\n\n");
+        sb.Append("**Forall claims:**\n\n");
         foreach (var block in blocks)
         {
             var bindingList = string.Join(", ", block.Bindings.Select(b =>
                 b.Type is null ? b.Name : $"{b.Name}: {b.Type.Format()}"));
             sb.Append("- **").Append(block.Name).Append("**");
-            if (targetFunction is not null && claimKind is not null)
-                AppendStatus(sb, verificationStatus, targetFunction, claimKind, block.Location);
+            AppendStatus(sb, verificationStatus, targetFunction, DocVerificationStatus.Forall, block.Location);
             sb.Append(" — `forall (").Append(bindingList).Append(')');
             if (block.Where is not null)
                 sb.Append(" where ").Append(TrulicExpressionFormatter.Format(block.Where));
@@ -780,12 +745,10 @@ public static class DocumentationMarkdownEmitter
                 sb.Append(" — fulfills ").Append(string.Join(", ", rendered));
             }
             sb.Append('\n');
-            if (targetFunction is not null
-                && claimKind == DocVerificationStatus.Proof
-                && verificationStatus is not null
+            if (verificationStatus is not null
                 && verificationStatus.TryGetValue(
                     DocVerificationStatus.EvidenceKeyFor(
-                        targetFunction, claimKind, block.Location.Line, block.Location.Column),
+                        targetFunction, DocVerificationStatus.Forall, block.Location.Line, block.Location.Column),
                     out var evidence))
             {
                 sb.Append("  - Assumption evidence: ").Append(evidence).Append('\n');
@@ -1396,7 +1359,7 @@ public static class DocumentationMarkdownEmitter
     }
 
     /// <summary>
-    /// The set of positional verify/proof input indexes to redact because the
+    /// The set of positional verify-row input indexes to redact because the
     /// parameter at that position carries a redacting tag. <c>null</c> when no
     /// parameter is tagged, so the common case allocates nothing.
     /// </summary>

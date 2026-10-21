@@ -105,7 +105,7 @@ public class DogfoodAgreementTests
     }
 
     /// <summary>
-    /// A <c>proof</c> or <c>conjecture</c> row exists on both sides and lands
+    /// A <c>verify … forall</c> row exists on both sides and lands
     /// at the same place, and the two deliberately disagree on state: the CLI
     /// discharges the claim, the manifest cannot, so the framework skips it
     /// (ADR-0024). The location is therefore all that is comparable, and the
@@ -120,7 +120,7 @@ public class DogfoodAgreementTests
         Assert.NotEmpty(run.Claims);
         Assert.All(run.Claims, row => Assert.Equal("Skipped", row.State));
         AssertSameRows(
-            "proof and conjecture rows",
+            "forall claim rows",
             cli.Select(Position).ToList(),
             run.Claims.Select(Position).ToList());
     }

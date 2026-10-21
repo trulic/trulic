@@ -41,7 +41,7 @@ public class CalendarShiftRefusalTests : IDisposable
                 (Date("2026-01-31"), CalendarDuration.Months(1))
                   rejects CalendarShiftFault.NoSuchDayInMonth
               }
-              proof "a shifted day is on or after the day it shifted from" forall (a, s) {
+              verify "a shifted day is on or after the day it shifted from" forall (a, s) {
                 (a, s) >= a
               }
             {
@@ -57,7 +57,7 @@ public class CalendarShiftRefusalTests : IDisposable
               verify "a short month takes the last day it has" {
                 (Date("2026-01-31"), CalendarDuration.Months(1)) == Date("2026-02-28")
               }
-              proof "a shifted day is on or after the day it shifted from" forall (a, s) {
+              verify "a shifted day is on or after the day it shifted from" forall (a, s) {
                 (a, s) >= a
               }
             {
@@ -73,7 +73,7 @@ public class CalendarShiftRefusalTests : IDisposable
               verify "three days apart" {
                 (Date("2026-01-15"), Date("2026-01-18")) == Date("2026-01-15").calendarDurationUntil(Date("2026-01-18"))
               }
-              proof "a span is itself" forall (a, b) {
+              verify "a span is itself" forall (a, b) {
                 (a, b) == a.calendarDurationUntil(b)
               }
             {
@@ -127,7 +127,7 @@ public class CalendarShiftRefusalTests : IDisposable
               verify "a later day is ahead" {
                 (Date("2026-01-15"), Date("2026-01-18")) == true
               }
-              proof "a day count is ahead exactly when the count is positive" forall (a, b) {
+              verify "a day count is ahead exactly when the count is positive" forall (a, b) {
                 (a, b) == (a.daysUntil(b) > 0)
               }
             {
@@ -155,7 +155,7 @@ public class CalendarShiftRefusalTests : IDisposable
               verify "one hour" {
                 ("2026-08-01T00:00:00Z", "2026-08-01T01:00:00Z") == "PT1H"
               }
-              proof "a window never runs backwards" forall (a, b) where a <= b {
+              verify "a window never runs backwards" forall (a, b) where a <= b {
                 (a, b) >= b - b
               }
             {

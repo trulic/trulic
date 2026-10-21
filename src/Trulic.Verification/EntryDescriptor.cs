@@ -4,7 +4,7 @@ namespace Trulic.Verification;
 /// Kind of verification entry an <see cref="EntryDescriptor"/> represents.
 /// Distinct from <see cref="ModuleVcClaim"/> — the kind tells the LSP
 /// surface whether a row is a hand-written <c>verify</c>, a property-based
-/// <c>proof</c> / <c>conjecture</c>, or a synthesised whole-module VC; the
+/// <c>verify … forall</c>, or a synthesised whole-module VC; the
 /// claim further breaks down module VCs by family (ADR-0003).
 /// </summary>
 public enum EntryKind
@@ -12,11 +12,9 @@ public enum EntryKind
     /// <summary>Hand-written <c>verify</c> assertion.</summary>
     Verify,
 
-    /// <summary>Property-based <c>proof</c> discharged via SMT.</summary>
-    Proof,
-
-    /// <summary>Property-based <c>conjecture</c> discharged via sampling.</summary>
-    Conjecture,
+    /// <summary>A <c>verify … forall</c> claim: Z3 proves it, or samples it
+    /// when Z3 refuses (#922).</summary>
+    Forall,
 
     /// <summary>Whole-module VC synthesised under ADR-0003.</summary>
     ModuleVc,
@@ -31,10 +29,10 @@ public enum EntryKind
 /// </summary>
 /// <param name="Name">Stable identifier matching <see cref="VerificationResult.EntryName"/>.</param>
 /// <param name="SourceFile">Path to the originating <c>.trulic</c> file.</param>
-/// <param name="Line">Source line of the entry's anchor (verify block, proof block, etc.).</param>
+/// <param name="Line">Source line of the entry's anchor (verify block, forall block, etc.).</param>
 /// <param name="Column">Source column of the entry's anchor.</param>
 /// <param name="TargetFunction">Module-qualified FQN of the function under verification.</param>
-/// <param name="Kind">Distinguishes verify / proof / conjecture / module-VC rows for UI rendering.</param>
+/// <param name="Kind">Distinguishes verify / forall / module-VC rows for UI rendering.</param>
 /// <param name="Tier">
 /// Tier classification metadata (ADR-0003). The scheduler reads this; the
 /// driver itself does not branch on it.

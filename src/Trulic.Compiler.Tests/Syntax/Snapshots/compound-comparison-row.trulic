@@ -1,7 +1,7 @@
 module Test.CompoundRow
 
 pure Whole(n: Integer): Integer
-  proof "shape" forall (n) {
+  verify "shape" forall (n) {
     (n) >= 0 || (n) <= 0
   }
 { return n; }

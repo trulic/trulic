@@ -20,8 +20,8 @@ namespace Trulic.Compiler.Analysis;
 /// <para>
 /// This is the single hashing primitive: the source generator
 /// stamps <c>VerifyEntry.LogicHash</c> with it, and the verification runtime
-/// reuses it to key the proof / conjecture discharge cache and to seed the
-/// conjecture sampler. Living in <c>Trulic.Compiler</c> (netstandard2.0, no
+/// reuses it to key the forall-claim discharge cache and to seed the
+/// sampler. Living in <c>Trulic.Compiler</c> (netstandard2.0, no
 /// native dependency) keeps it usable from inside the source generator, whose
 /// analyzer package cannot ship <c>System.IO.Hashing</c>.
 /// </para>
@@ -180,7 +180,7 @@ public static class LogicHasher
 
     /// <summary>
     /// Mix two 64-bit hashes into one, order-sensitively. Used to combine a
-    /// function's transitive Logic Hash with a specific proof / conjecture
+    /// function's transitive Logic Hash with a specific forall
     /// block's content hash to form that claim's cache key.
     /// </summary>
     public static ulong Combine(ulong a, ulong b)
@@ -198,7 +198,7 @@ public static class LogicHasher
     // ---------------------------------------------------------------------
 
     // Properties skipped when normalizing logic: source spans and comments
-    // carry no logic; specification blocks (verify / proof / conjecture /
+    // carry no logic; specification blocks (verify, with or without forall, and
     // examples) and traceability (fulfills) are not part of a function's
     // executable logic and must not invalidate its cache when edited.
     // `MatchExpr.Handling` is derived from the callee, whose own hash the
@@ -208,16 +208,15 @@ public static class LogicHasher
         "EqualityContract",
         "Handling",
         "VerifyBlocks",
-        "ProofBlocks",
-        "ConjectureBlocks",
+        "ForallBlocks",
         "Examples",
         "Fulfills",
     };
 
     /// <summary>
     /// Content hash of an arbitrary AST node (locations / comments / spec
-    /// blocks stripped). Used to hash an individual <c>proof</c> /
-    /// <c>conjecture</c> block for its per-claim cache key.
+    /// blocks stripped). Used to hash an individual <c>verify … forall</c>
+    /// block for its per-claim cache key.
     /// </summary>
     public static ulong NodeHash(AstNode node)
     {
@@ -239,7 +238,7 @@ public static class LogicHasher
     /// token inside <paramref name="block"/>, combined in Ordinal name order.
     /// <para>
     /// A declaration's transitive Logic Hash deliberately excludes its
-    /// specification blocks (<c>verify</c> / <c>proof</c> / <c>conjecture</c>,
+    /// specification blocks (<c>verify</c> (with or without <c>forall</c>),
     /// see <see cref="SkippedPropertyNames"/>), so a helper referenced only
     /// from such a block is invisible to it. Editing that helper must still
     /// move the block's cache key / dirty-detection hash, or a stale result is
@@ -346,8 +345,7 @@ public static class LogicHasher
     private static readonly HashSet<string> SpecificationPropertyNames = new(StringComparer.Ordinal)
     {
         "VerifyBlocks",
-        "ProofBlocks",
-        "ConjectureBlocks",
+        "ForallBlocks",
         "Examples",
     };
 
@@ -392,7 +390,7 @@ public static class LogicHasher
 
     /// <summary>
     /// <see cref="ComputeTargetHashes"/> with the specification blocks
-    /// (<c>verify</c>, <c>proof</c>, <c>conjecture</c>, examples) of every
+    /// (<c>verify</c>, with or without <c>forall</c>, examples) of every
     /// declaration in the closure included, and the names they reference
     /// followed. The mutation outcome cache keys a row's subject by it, so an
     /// edit to a row, to an example a row reads, or to a helper only a row
@@ -435,7 +433,7 @@ public static class LogicHasher
 
         // Lower UFCS before walking, MODULE-LOCALLY: this is the one rewrite
         // caller that is not given the module set (#622). The hash is a cache key
-        // for proof and conjecture claims, the mutation ratchet and the emitted
+        // for forall claims, the mutation ratchet and the emitted
         // manifest, so widening the rewrite moves every recorded key.
         //
         // One route is covered. An edit to a directly imported declaration the

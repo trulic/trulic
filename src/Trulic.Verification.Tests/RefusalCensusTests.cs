@@ -26,10 +26,10 @@ namespace Trulic.Verification.Tests;
 /// leaving a stale table in prose.</para>
 /// <para><b>Two demand channels, because an encoder gap reaches the two tiers
 /// differently.</b> A module VC whose encoding fails is <c>Refused</c>. A
-/// <c>proof</c> whose encoding fails is <c>Unverified</c> with
+/// <c>verify … forall</c> claim whose encoding fails is <c>Unverified</c> with
 /// <see cref="VerificationFailureReason.EncoderError"/>, and it carries
 /// TRULIC3007 at <c>Error</c> severity. Counting only the first channel hid the
-/// tier a collection proof lives on. Both channels are counted, both are
+/// tier a universal claim over a collection lives on. Both channels are counted, both are
 /// classified from the same vocabulary, and every other
 /// <c>Unverified</c> reason is tallied so none of them grows unseen.</para>
 /// <para><b>The population is git's, not this class's.</b> The file list comes
@@ -462,20 +462,20 @@ public class RefusalCensusTests
     }
 
     /// <summary>
-    /// The second channel, end to end: a <c>proof</c> over a collection member
+    /// The second channel, end to end: a <c>verify … forall</c> claim over a collection member
     /// is <c>Unverified</c> with <see cref="VerificationFailureReason.EncoderError"/>
     /// and carries TRULIC3007 at <c>Error</c>. The unit stays measured and the
     /// row is classified, so the tier #891, #893 and #894 are written for is
     /// visible to the census.
     /// </summary>
     [Fact]
-    public void AProofOverACollectionMember_IsCountedAsEncoderDemand()
+    public void AForallClaimOverACollectionMember_IsCountedAsEncoderDemand()
     {
         const string source =
             "module CensusFixture.FoldProof\n\n"
             + "pure Total(xs: List<Integer>, k: Integer): Integer\n"
             + "  verify \"sums\" { ([1, 2], 0) == 3 }\n"
-            + "  proof \"adding zero changes nothing\" forall (xs) { (xs, 0) == Total(xs, 0) }\n"
+            + "  verify \"adding zero changes nothing\" forall (xs) { (xs, 0) == Total(xs, 0) }\n"
             + "{ return xs.fold(k, acc => x => acc + x); }\n";
 
         var rows = RunFixture("FoldProof", source);
@@ -487,13 +487,13 @@ public class RefusalCensusTests
     }
 
     /// <summary>
-    /// A <c>proof</c> over the handling form (a <c>match</c> over a rejecting
+    /// A <c>verify … forall</c> claim over the handling form (a <c>match</c> over a rejecting
     /// call) refuses with the form named, on the match cause. Read as an
     /// ordinary match, a kind arm would test the success value and the binding
     /// arm would refuse as an unknown pattern.
     /// </summary>
     [Fact]
-    public void AProofOverTheHandlingForm_RefusesWithTheFormNamed()
+    public void AForallClaimOverTheHandlingForm_RefusesWithTheFormNamed()
     {
         const string source =
             "module CensusFixture.HandlingForm\n\n"
@@ -505,7 +505,7 @@ public class RefusalCensusTests
             + "{\n  return n - 1;\n}\n\n"
             + "pure PredecessorOr(n: Integer): Integer\n"
             + "  verify \"handles\" {\n    (4) == 3\n    (0) == -1\n  }\n"
-            + "  proof \"never below minus one\" forall (n) {\n    (n) >= -1\n  }\n"
+            + "  verify \"never below minus one\" forall (n) {\n    (n) >= -1\n  }\n"
             + "{\n  return match Predecessor(n) {\n    DivideByZero => -1\n    previous => previous\n  };\n}\n";
 
         var rows = RunFixture("HandlingForm", source);
@@ -542,9 +542,9 @@ public class RefusalCensusTests
         var expected = new (string Cause, int Refused, int EncoderGap, int Modules)[]
         {
             ("UnencodedCollectionMember", 4, 0, 4),
-            ("DefectFreedomUnproven", 2, 0, 2),
             ("NonExactDecimalDivision", 2, 0, 1),
             ("CivilConversion", 1, 0, 1),
+            ("DefectFreedomUnproven", 1, 0, 1),
             ("OpaqueEquality", 1, 0, 1),
             ("UnencodableTableColumn", 1, 0, 1),
             ("StringRefinementBeyondEquality", 0, 0, 0),
@@ -577,6 +577,10 @@ public class RefusalCensusTests
     /// modules the next test pins. It moved ahead of `DefectFreedomUnproven`
     /// when <c>probes/961-parenless-hop-in-a-check-chain</c> began to compile
     /// (#1036) and its byte-string check joined the corpus.
+    /// <c>probes/716-unbounded-high-degree-polynomial</c> left the
+    /// `DefectFreedomUnproven` list when a claim Z3 refuses began to be
+    /// sampled (#922): the sampler answers its claim, so it is no longer a
+    /// refusal.
     /// </remarks>
     [Fact]
     public void TheTopCause_ReachesTheseModules()
@@ -589,7 +593,6 @@ public class RefusalCensusTests
         Assert.Equal(
             new[]
             {
-                "src/Trulic.Compiler.Tests.E2E/probes/716-unbounded-high-degree-polynomial/Probe.trulic",
                 "src/Trulic.Compiler.Tests.E2E/probes/796-instant-shift-past-the-host-range/Probe.trulic",
             },
             intended.Modules.ToArray());
@@ -638,7 +641,7 @@ public class RefusalCensusTests
 
         Assert.Equal(2, byOwnership.Count);
         Assert.Equal(6, byOwnership["EncoderOwned"]);
-        Assert.Equal(5, byOwnership["LanguageIntended"]);
+        Assert.Equal(4, byOwnership["LanguageIntended"]);
     }
 
     /// <summary>
@@ -660,7 +663,7 @@ public class RefusalCensusTests
             census.UnverifiedByReason.Keys.OrderBy(name => name, StringComparer.Ordinal).ToArray());
 
         Assert.Equal(
-            new (string Reason, int Count)[] { (NoReason, 2), ("DischargeDeferred", 1) },
+            new (string Reason, int Count)[] { (NoReason, 2) },
             census.UnverifiedByReason
                 .Where(kv => kv.Value > 0)
                 .OrderByDescending(kv => kv.Value)
@@ -669,7 +672,7 @@ public class RefusalCensusTests
                 .ToArray());
 
         // The second demand channel reads this reason, and the corpus reaches
-        // it nowhere. `AProofOverACollectionMember_IsCountedAsEncoderDemand`
+        // it nowhere. `AForallClaimOverACollectionMember_IsCountedAsEncoderDemand`
         // drives the channel from a fixture, so the zero is a measurement.
         Assert.Equal(0, census.UnverifiedByReason[nameof(VerificationFailureReason.EncoderError)]);
     }
@@ -681,9 +684,9 @@ public class RefusalCensusTests
     /// <c>Actual</c> / <c>Expected</c> instead.
     /// </summary>
     /// <remarks>
-    /// <para>The promise used to have three more exceptions. A proof the
+    /// <para>The promise used to have three more exceptions. A claim the
     /// refusal predicate declined carried no reason at all, and neither did any
-    /// conjecture the sampler did not verify (#897, deferred finding 1). Both
+    /// claim the sampler did not verify (#897, deferred finding 1). Both
     /// paths now name one, and this is the sweep that says so over the whole
     /// tracked corpus rather than over a fixture.</para>
     /// <para>The `verify` exception is named rather than closed. A failed
@@ -783,8 +786,8 @@ public class RefusalCensusTests
     /// <summary>
     /// The finding about the example corpus, not about the engine (#897): the
     /// shipped examples do reach refusals, and every one of them is a
-    /// whole-module VC. No <c>verify</c>, <c>proof</c> or <c>conjecture</c>
-    /// claim in <c>examples/</c> refuses, which is why
+    /// whole-module VC. No <c>verify</c> claim, with or without <c>forall</c>,
+    /// in <c>examples/</c> refuses, which is why
     /// <c>docs/generated/examples/docs.json</c> documents no refused claim and
     /// the documentation surface exercises no refusal at all.
     /// <para>One row is left, and it is the reason the render did not move when
@@ -801,8 +804,8 @@ public class RefusalCensusTests
 
         Assert.Single(fromExamples);
         Assert.DoesNotContain(fromExamples, r =>
-            r.Entry.StartsWith("proof_", StringComparison.Ordinal)
-            || r.Entry.StartsWith("conjecture_", StringComparison.Ordinal));
+            r.Entry.StartsWith("forall_", StringComparison.Ordinal)
+            || r.Entry.StartsWith("forall_", StringComparison.Ordinal));
         Assert.All(fromExamples, r => Assert.StartsWith("vc.", r.Entry, StringComparison.Ordinal));
     }
 
@@ -1106,7 +1109,7 @@ public class RefusalCensusTests
     /// The callee an unencodable-call message names, or null. The two tiers
     /// write two sentences for the one construct — the module-VC tier
     /// "call to `x` is not encoded" from <c>SmtExprEncoder</c>'s default arm,
-    /// the proof tier "member call `x` is not encoded" from
+    /// the Z3 claim tier "member call `x` is not encoded" from
     /// <c>SmtEncoder</c>'s — so both are read here.
     /// </summary>
     private static string? CalleeNamedIn(string message)
@@ -1306,7 +1309,7 @@ public class RefusalCensusTests
         Refused,
 
         /// <summary>
-        /// A proof or conjecture the encoder could not translate, reported
+        /// A <c>verify … forall</c> claim the encoder could not translate, reported
         /// <c>Unverified</c> with <see cref="VerificationFailureReason.EncoderError"/>.
         /// </summary>
         EncoderGapUnverified,

@@ -74,7 +74,7 @@ pure AmountDue(order: Order, discount: Decimal): Money
     (Order.Draft, 0.10) == 18.00
     (Order.Draft, 0.00) == 20.00
   }
-  proof "no discount leaves the total unchanged" forall (order) {
+  verify "no discount leaves the total unchanged" forall (order) {
     (order, 0.0) == order.Total
   }
 {
@@ -93,7 +93,7 @@ contextual IsOverdue(order: Order): Boolean
 }
 ```
 
-Every block runs. `trulic compile verify` executes each `verify` row, and the build fails when a public function lacks the verifications its contract requires. The `transitions` block is the only place that may change `Status`, and the `forbidden` path is checked against every route through the graph. `IsOverdue` never reads the system clock: the host supplies `Moment`, and each verify row supplies its own. The `proof` on `AmountDue` is not run: the SMT solver discharges it for every `Order`, where the two rows above it check two. When to reach for `proof`, or its sampled sibling `conjecture`, is in the [usage guide](docs/usage-guide.md#7a-beyond-verify-proof-and-conjecture).
+Every block runs. `trulic compile verify` executes each `verify` row, and the build fails when a public function lacks the verifications its contract requires. The `transitions` block is the only place that may change `Status`, and the `forbidden` path is checked against every route through the graph. `IsOverdue` never reads the system clock: the host supplies `Moment`, and each verify row supplies its own. The `verify … forall` claim on `AmountDue` is not run: the SMT solver proves it for every `Order`, where the two rows above it check two. When Z3 refuses a claim, the sampler answers it and the badge reads `sampled(N)`, never `proven`; when to reach for `forall` is in the [usage guide](docs/usage-guide.md#7a-beyond-verify-verify--forall).
 
 The module is [`examples/Orders.trulic`](examples/Orders.trulic), quoted here verbatim, and `ReadmeExampleTests` holds the two equal. The documentation Trulic renders from it is [`docs/generated/examples/Commerce.Orders.md`](docs/generated/examples/Commerce.Orders.md), with the state diagram in [`Commerce.Orders.Order.mmd`](docs/generated/examples/Commerce.Orders.Order.mmd). The same test compiles and runs the host program below and compares its output with the lines quoted under it.
 

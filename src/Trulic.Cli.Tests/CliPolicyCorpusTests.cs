@@ -153,17 +153,23 @@ public class CliPolicyAdapterTests
     public void StatusLabelOf_Maps_Every_Row_Shape()
     {
         static ProofStatus.StatusRow Row(
-            VerificationState? state, bool isStale = false, VerificationFailureReason? reason = null) =>
-            new("proof_F_p", "M.F", "f.trulic", state, isStale, reason);
+            VerificationState? state, bool isStale = false, VerificationFailureReason? reason = null,
+            int? sampledCases = null) =>
+            new("forall_F_p", "M.F", "f.trulic", state, isStale, reason, SampledCases: sampledCases);
 
         // Full mapping, exact labels: stale dominates, extern taint renders
-        // distinctly, then the four cached states plus uncached.
+        // distinctly, then the four cached states plus uncached. A Verified
+        // claim is proven or sampled, and a sampled one names its count.
         Assert.Equal("stale", CliPolicyAdapter.StatusLabelOf(Row(VerificationState.Verified, isStale: true)));
         Assert.Equal("stale", CliPolicyAdapter.StatusLabelOf(
             Row(VerificationState.Unverified, isStale: true, reason: VerificationFailureReason.ExternTaint)));
         Assert.Equal("tainted-by-extern", CliPolicyAdapter.StatusLabelOf(
             Row(VerificationState.Unverified, reason: VerificationFailureReason.ExternTaint)));
-        Assert.Equal("verified", CliPolicyAdapter.StatusLabelOf(Row(VerificationState.Verified)));
+        Assert.Equal("proven", CliPolicyAdapter.StatusLabelOf(Row(VerificationState.Verified)));
+        Assert.Equal("sampled(200)", CliPolicyAdapter.StatusLabelOf(Row(VerificationState.Verified, sampledCases: 200)));
+        Assert.Equal("sampled(0)", CliPolicyAdapter.StatusLabelOf(Row(VerificationState.Verified, sampledCases: 0)));
+        Assert.Equal("stale", CliPolicyAdapter.StatusLabelOf(Row(VerificationState.Verified, isStale: true, sampledCases: 200)));
+        Assert.Equal("refused", CliPolicyAdapter.StatusLabelOf(Row(VerificationState.Refused, sampledCases: 0)));
         Assert.Equal("failed", CliPolicyAdapter.StatusLabelOf(Row(VerificationState.Failed)));
         Assert.Equal("unverified", CliPolicyAdapter.StatusLabelOf(Row(VerificationState.Unverified)));
         Assert.Equal("refused", CliPolicyAdapter.StatusLabelOf(Row(VerificationState.Refused)));

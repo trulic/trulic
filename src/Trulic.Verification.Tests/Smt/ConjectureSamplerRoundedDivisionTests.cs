@@ -24,9 +24,9 @@ public class ConjectureSamplerRoundedDivisionTests
         }
 
         var function = module.Declarations.OfType<FunctionDecl>()
-            .Single(f => f.ConjectureBlocks.Count > 0);
+            .Single(f => f.ForallBlocks.Count > 0);
         return ConjectureSampler.Sample(
-            function.ConjectureBlocks[0], function, module, seed: 0xC0FFEE, caseCount);
+            function.ForallBlocks[0], function, module, seed: 0xC0FFEE, caseCount);
     }
 
     public static TheoryData<string, string> RoundingModes() => new()
@@ -59,7 +59,7 @@ public class ConjectureSamplerRoundedDivisionTests
             module Test.RoundedDivision
             pure Rounded(flag: Boolean): Decimal
               verify "known result" { (true) == {{expected}} }
-              conjecture "mode" forall (flag) { (flag) == {{expected}} }
+              verify "mode" forall (flag) { (flag) == {{expected}} }
             { return 2.005 rounded {{mode}} to 2; }
             """);
 
@@ -78,7 +78,7 @@ public class ConjectureSamplerRoundedDivisionTests
             module Test.RoundedDivisionScale
             pure Rounded(flag: Boolean): Decimal
               verify "known result" { (true) == {{expected}} }
-              conjecture "scale" forall (flag) { (flag) == {{expected}} }
+              verify "scale" forall (flag) { (flag) == {{expected}} }
             { return 2.555 rounded HalfEven to {{places}}; }
             """);
 
@@ -94,7 +94,7 @@ public class ConjectureSamplerRoundedDivisionTests
             module Test.RoundedDivisionIncrement
             pure Rounded(flag: Boolean): Decimal
               verify "known result" { (true) == {{expected}} }
-              conjecture "mode" forall (flag) { (flag) == {{expected}} }
+              verify "mode" forall (flag) { (flag) == {{expected}} }
             { return 2.025 rounded {{mode}} by 0.05; }
             """);
 
@@ -109,7 +109,7 @@ public class ConjectureSamplerRoundedDivisionTests
             module Test.RoundedDivisionCounterexample
             pure Rounded(flag: Boolean): Decimal
               verify "known result" { (true) == 2.01 }
-              conjecture "wrong result" forall (flag) { (flag) == 2.00 }
+              verify "wrong result" forall (flag) { (flag) == 2.00 }
             { return 2.005 rounded HalfUp to 2; }
             """);
 
@@ -124,7 +124,7 @@ public class ConjectureSamplerRoundedDivisionTests
             module Test.RoundedDivisionZero
             pure Rounded(a: Decimal, b: Decimal): Decimal
               verify "known result" { (1.0, 1.0) == 1.0 }
-              conjecture "defined" forall (a, b) { (a, b) >= 0.0 }
+              verify "defined" forall (a, b) { (a, b) >= 0.0 }
             { return a / b rounded HalfEven to 2; }
             """, requireClean: false, caseCount: 50);
 
@@ -139,7 +139,7 @@ public class ConjectureSamplerRoundedDivisionTests
             module Test.RoundedDivisionOverflow
             pure Rounded(a: Decimal): Decimal
               verify "known result" { (0.0) == 0.0 }
-              conjecture "bounded" forall (a) where a >= 1.0 { (a) >= 0.0 }
+              verify "bounded" forall (a) where a >= 1.0 { (a) >= 0.0 }
             { return a / 0.0000000000000000000000000001 rounded HalfEven to 2; }
             """, requireClean: false, caseCount: 50);
 
@@ -154,7 +154,7 @@ public class ConjectureSamplerRoundedDivisionTests
             module Test.RoundedDivisionIncrementOverflow
             pure Rounded(a: Decimal): Decimal
               verify "known result" { (0.0) == 0.0 }
-              conjecture "bounded" forall (a) where a >= 0.0 { (a) >= 0.0 }
+              verify "bounded" forall (a) where a >= 0.0 { (a) >= 0.0 }
             { return a rounded Away by 2.0; }
             """, caseCount: 50);
 
@@ -169,7 +169,7 @@ public class ConjectureSamplerRoundedDivisionTests
             module Test.RoundedDivisionIntegerOverflow
             pure Rounded(a: Decimal): Integer
               verify "known result" { (0.0) == 0 }
-              conjecture "bounded" forall (a) where a >= 0.0 { (a) >= 0 }
+              verify "bounded" forall (a) where a >= 0.0 { (a) >= 0 }
             { return a rounded Floor to 0; }
             """, caseCount: 50);
 
@@ -188,7 +188,7 @@ public class ConjectureSamplerRoundedDivisionTests
               check value >= 2147483648.0 && value <= 2147483648.0 rejects RangeError.Outside
             pure Rounded(a: Decimal): Int32
               verify "known result" { (0.0) == 0 }
-              conjecture "bounded" forall (a: AboveInt32) { (a) >= 0 }
+              verify "bounded" forall (a: AboveInt32) { (a) >= 0 }
             { return a rounded Floor to 0; }
             """, caseCount: 50);
 
@@ -204,7 +204,7 @@ public class ConjectureSamplerRoundedDivisionTests
             module Test.RoundedDivisionInt32Operand
             pure Rounded(n: Int32): Int32
               verify "known result" { (1) == 1 }
-              conjecture "non-negative" forall (n) where n >= 0 { (n) >= 0 }
+              verify "non-negative" forall (n) where n >= 0 { (n) >= 0 }
             { return (n + 1) / 2 rounded Floor to 0; }
             """, caseCount: 50);
 
@@ -223,7 +223,7 @@ public class ConjectureSamplerRoundedDivisionTests
               check value >= 2147483648.0 && value <= 2147483648.0 rejects RangeError.Outside
             pure Rounded(a: Decimal): Integer
               verify "known result" { (0.0) == 0 }
-              conjecture "bounded" forall (a: AboveInt32) { (a) >= 0 }
+              verify "bounded" forall (a: AboveInt32) { (a) >= 0 }
             {
               let whole: Int32 = a rounded Floor to 0;
               return whole;
@@ -242,7 +242,7 @@ public class ConjectureSamplerRoundedDivisionTests
             module Test.RoundedWholeGrid
             pure Banded(flag: Boolean): Integer
               verify "known result" { (true) == 120 }
-              conjecture "nearest ten" forall (flag) { (flag) == 120 }
+              verify "nearest ten" forall (flag) { (flag) == 120 }
             { return 123 rounded HalfUp by 10; }
             """);
 
@@ -262,7 +262,7 @@ public class ConjectureSamplerRoundedDivisionTests
             module Test.RoundedWholeGridOverflow
             pure Banded(n: Int32): Int32
               verify "known result" { (123) == 120 }
-              conjecture "non-negative" forall (n) where n >= 2147483640 { (n) >= 0 }
+              verify "non-negative" forall (n) where n >= 2147483640 { (n) >= 0 }
             { return n rounded HalfUp by 10; }
             """, caseCount: 50);
 
@@ -282,7 +282,7 @@ public class ConjectureSamplerRoundedDivisionTests
               check b != 0.0 rejects MathError.DivideByZero
               verify "v" { (10.0, 4.0) == 2.5 }
               verify "zero" { (10.0, 0.0) rejects MathError.DivideByZero }
-              conjecture "non-negative" forall (a,b) where a >= 0.0 && b >= 1.0 {
+              verify "non-negative" forall (a,b) where a >= 0.0 && b >= 1.0 {
                 (a,b) >= 0.0
               }
             { return a / b rounded HalfEven to 2; }

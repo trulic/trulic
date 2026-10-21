@@ -124,7 +124,7 @@ public sealed class CompileMutateCommandTests : IDisposable
             "  WRN TRULIC3017 MutationUnderConstrained.trulic(10,14): Indistinguishable mutation variant of 'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. The ",
             "verification surface under-constrains this logic; add a verify row that pins the edited behavior.",
             "Effective oracle: 2 verified verify row(s).",
-            "Tiers not assessed: Proofs, Conjectures, ModuleVerificationConditions (opt in to proofs with --with-proofs).",
+            "Tiers not assessed: ForallClaims, ModuleVerificationConditions (opt in to forall claims with --with-proofs).",
             "Context: 0/1 denominator variant(s) distinguished (analysis-rejected, no-oracle, unassessed, and equivalent variants excluded) — a ratio, never a gate.",
             "",
         });
@@ -151,7 +151,7 @@ public sealed class CompileMutateCommandTests : IDisposable
             "│ Examples.MutationStrengthened.ParcelFee │        1 │ 1 (row 1)     │                 0 │         0 │          0 │          0 │",
             "╰─────────────────────────────────────────┴──────────┴───────────────┴───────────────────┴───────────┴────────────┴────────────╯",
             "Effective oracle: 3 verified verify row(s).",
-            "Tiers not assessed: Proofs, Conjectures, ModuleVerificationConditions (opt in to proofs with --with-proofs).",
+            "Tiers not assessed: ForallClaims, ModuleVerificationConditions (opt in to forall claims with --with-proofs).",
             "Context: 1/1 denominator variant(s) distinguished (analysis-rejected, no-oracle, unassessed, and equivalent variants excluded) — a ratio, never a gate.",
             "",
         });
@@ -179,7 +179,7 @@ public sealed class CompileMutateCommandTests : IDisposable
             "  WRN TRULIC3017 EquivalenceRefusal.trulic(7,9): Indistinguishable mutation variant of 'Probe.EquivalenceRefusal.IsPositive': `>=` -> `>` — 2 oracle row(s) ran and passed. The equivalence check ",
             "refused: TRULIC3006 — the target function has a check clause; constrained subject equivalence is outside the supported fragment.",
             "Effective oracle: 2 verified verify row(s).",
-            "Tiers not assessed: Proofs, Conjectures, ModuleVerificationConditions (opt in to proofs with --with-proofs).",
+            "Tiers not assessed: ForallClaims, ModuleVerificationConditions (opt in to forall claims with --with-proofs).",
             "Context: 0/1 denominator variant(s) distinguished (analysis-rejected, no-oracle, unassessed, and equivalent variants excluded) — a ratio, never a gate.",
             "",
         });
@@ -227,7 +227,7 @@ public sealed class CompileMutateCommandTests : IDisposable
             "  WRN TRULIC3017 MutationUnderConstrained.trulic(10,14): Indistinguishable mutation variant of 'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. The ",
             "equivalence check did not run, so no distinguishing verify row is prescribed.",
             "Effective oracle: 2 verified verify row(s).",
-            "Tiers not assessed: Proofs, Conjectures, ModuleVerificationConditions (opt in to proofs with --with-proofs).",
+            "Tiers not assessed: ForallClaims, ModuleVerificationConditions (opt in to forall claims with --with-proofs).",
             "Context: 0/1 denominator variant(s) distinguished (analysis-rejected, no-oracle, unassessed, and equivalent variants excluded) — a ratio, never a gate.",
             "",
         });
@@ -286,7 +286,7 @@ public sealed class CompileMutateCommandTests : IDisposable
         // carries only the artifact.
         Assert.Equal(out1, out2);
         using var doc = JsonDocument.Parse(out1);
-        Assert.Equal("0.6", doc.RootElement.GetProperty("SchemaVersion").GetString());
+        Assert.Equal("0.7", doc.RootElement.GetProperty("SchemaVersion").GetString());
         Assert.Equal(1, doc.RootElement.GetProperty("IndistinguishableCount").GetInt32());
         Assert.Equal(0, doc.RootElement.GetProperty("DistinguishedCount").GetInt32());
         var variant = doc.RootElement.GetProperty("Declarations").EnumerateArray().Single()
@@ -535,8 +535,8 @@ public sealed class CompileMutateCommandTests : IDisposable
 
         Assert.Equal(0, exit);
         // The excluded-tiers line is honesty about the oracle: with the proof
-        // tier opted in, Proofs leaves the list and the hint disappears.
-        Assert.Contains("Tiers not assessed: Conjectures, ModuleVerificationConditions.", output, StringComparison.Ordinal);
+        // tier opted in, ForallClaims leaves the list and the hint disappears.
+        Assert.Contains("Tiers not assessed: ModuleVerificationConditions.", output, StringComparison.Ordinal);
         Assert.DoesNotContain("--with-proofs).", output, StringComparison.Ordinal);
     }
 
@@ -984,7 +984,7 @@ public sealed class CompileMutateCommandTests : IDisposable
         // zero bytes is not an artifact: exit 0 beside an unparseable stdout
         // would leave the two disagreeing about whether a run happened.
         using var doc = JsonDocument.Parse(stdout);
-        Assert.Equal("0.6", doc.RootElement.GetProperty("SchemaVersion").GetString());
+        Assert.Equal("0.7", doc.RootElement.GetProperty("SchemaVersion").GetString());
         Assert.Equal(0, doc.RootElement.GetProperty("DenominatorSize").GetInt32());
         Assert.Empty(doc.RootElement.GetProperty("Declarations").EnumerateArray());
     }

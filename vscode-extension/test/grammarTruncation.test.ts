@@ -21,30 +21,30 @@ beforeAll(async () => {
 
 /** Headers the quantified contract claims, including the ones the corpus writes. */
 const HEADERS = [
-  'proof "p" forall (a)',
-  'proof "p" fulfills("REQ-14") forall (amount)',
-  'proof "p" forall (n: Integer)',
-  'proof "p" forall (a, b: Money)',
-  'proof "p" forall (n: Integer) where n >= 0',
-  'proof "p" fulfills("REQ-1", "REQ-2") forall (a, b: Money) where a >= 0.0',
-  'conjecture "c" forall (amount, rate: Decimal) where rate >= 0.0',
-  'proof "no discount leaves the total unchanged" forall (order)',
-  'proof "doubling equals self addition" forall (n) where n >= -1000000000 && n <= 1000000000',
-  'conjecture "non-negative rate" forall (amount, rate) where amount >= 0.0 && rate <= 1.0',
+  'verify "p" forall (a)',
+  'verify "p" fulfills("REQ-14") forall (amount)',
+  'verify "p" forall (n: Integer)',
+  'verify "p" forall (a, b: Money)',
+  'verify "p" forall (n: Integer) where n >= 0',
+  'verify "p" fulfills("REQ-1", "REQ-2") forall (a, b: Money) where a >= 0.0',
+  'verify "c" forall (amount, rate: Decimal) where rate >= 0.0',
+  'verify "no discount leaves the total unchanged" forall (order)',
+  'verify "doubling equals self addition" forall (n) where n >= -1000000000 && n <= 1000000000',
+  'verify "non-negative rate" forall (amount, rate) where amount >= 0.0 && rate <= 1.0',
   // The three extra shapes, written over lines.
-  'proof "p" forall (n)\n  where n >= 0',
-  'proof "p" forall (n) where n >= 0\n',
-  'proof "p" forall (a,\n  b: Integer)',
+  'verify "p" forall (n)\n  where n >= 0',
+  'verify "p" forall (n) where n >= 0\n',
+  'verify "p" forall (a,\n  b: Integer)',
   // A header with the trivia the rule takes.
-  'proof "p" forall (a, // note\n  b: Integer) // note',
+  'verify "p" forall (a, // note\n  b: Integer) // note',
 ];
 
 /** Quantified blocks, so the sweep also covers every unfinished state of a body. */
 const BLOCKS = [
-  'proof "p" forall (a) {\n  (a) == a\n}',
-  'proof "p" forall (o) {\n  (o) is { Total < 50.00 }\n}',
-  'proof "p" forall (a) {\n  (a) == a\n  (a) != a\n}',
-  'conjecture "c" forall (a) {\n  (a) == a\n}',
+  'verify "p" forall (a) {\n  (a) == a\n}',
+  'verify "p" forall (o) {\n  (o) is { Total < 50.00 }\n}',
+  'verify "p" forall (a) {\n  (a) == a\n  (a) != a\n}',
+  'verify "c" forall (a) {\n  (a) == a\n}',
 ];
 
 // Every declaration kind that nests a braced body, written the way the

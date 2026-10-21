@@ -22,19 +22,23 @@ public class ExternModuleAnalyzerTests
     // =========================================================================
 
     [Fact]
-    public void ExternWithProofClause_IsRejected_WithTRULIC2043_NamingTheProof()
+    public void ExternWithForallClaim_IsRejected_WithTRULIC2043_NamingTheClaim()
     {
         var diagnostics = AnalyzeSource("""
             extern module Standard.Sample impl "Sample.impl.cs"
 
             public extern Hash(data: Bytes): Bytes
-              proof "idempotent" forall (d) {
-                (d) == d
+              verify "idempotent" forall (data) {
+                (data) == data
               }
             """);
-        var diag = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.ProofClauseOnExtern);
+        var diag = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.ForallClaimOnExtern);
         Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
-        Assert.Contains("idempotent", diag.Message);
+        Assert.Equal(
+            "extern 'Hash' cannot carry a 'verify … forall' claim ('idempotent'): an extern's body is opaque "
+            + "to Z3 and to the sampler, so the claim can never be answered. Use 'verify' rows, which execute "
+            + "against the bundled implementation.",
+            diag.Message);
     }
 
     [Fact]
@@ -83,7 +87,7 @@ public class ExternModuleAnalyzerTests
     }
 
     [Fact]
-    public void ExternWithVerifyOrConjecture_IsAccepted_NoProofDiagnostic()
+    public void ExternWithVerifyRows_IsAccepted_NoForallDiagnostic()
     {
         var diagnostics = AnalyzeSource("""
             extern module Standard.Sample impl "Sample.impl.cs"
@@ -92,11 +96,8 @@ public class ExternModuleAnalyzerTests
               verify "vector" {
                 (Bytes.Empty) == Bytes.Empty
               }
-              conjecture "deterministic" forall (d) {
-                (d) == d
-              }
             """);
-        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.ProofClauseOnExtern);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.ForallClaimOnExtern);
     }
 
     [Fact]

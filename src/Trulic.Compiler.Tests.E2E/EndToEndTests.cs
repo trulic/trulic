@@ -579,10 +579,10 @@ public class EndToEndTests
     }
 
     // =========================================================================
-    // PropertyVerification.trulic --- proof and conjecture blocks (#200, #268).
+    // PropertyVerification.trulic --- forall blocks (#200, #268).
     // The example exercises every property surface a Trulic source can carry
     // today, so the parser, semantic analyzer, and emitters all see real
-    // proof / conjecture / forall / where / typed-binding shapes from disk.
+    // forall / forall / where / typed-binding shapes from disk.
     // =========================================================================
 
     [Fact]
@@ -596,36 +596,37 @@ public class EndToEndTests
     }
 
     [Fact]
-    public void PropertyVerification_FunctionsCarryProofAndConjectureBlocks()
+    public void PropertyVerification_FunctionsCarryForallBlocks()
     {
         var module = TrulicParser.Parse(LoadExample("PropertyVerification.trulic"));
         var functions = module.Declarations.OfType<FunctionDecl>().ToDictionary(f => f.Name);
 
-        // Every function still carries at least one verify block --- proof
-        // and conjecture do not displace verify, they augment it.
+        // Every function still carries at least one verify block --- a forall
+        // block does not displace the example rows, it augments them.
         Assert.All(functions.Values, f => Assert.NotEmpty(f.VerifyBlocks));
 
-        // Double / Sum / Abs use proof; ApplyDiscount mixes proof + conjecture.
-        Assert.Single(functions["Double"].ProofBlocks);
-        Assert.Equal(2, functions["Sum"].ProofBlocks.Count);
-        Assert.Single(functions["Abs"].ProofBlocks);
-        Assert.Single(functions["ApplyDiscount"].ProofBlocks);
-        Assert.Single(functions["ApplyDiscount"].ConjectureBlocks);
+        // Double / Sum / Abs carry one or two claims; ApplyDiscount carries
+        // two, the second bounded by a where clause.
+        Assert.Single(functions["Double"].ForallBlocks);
+        Assert.Equal(2, functions["Sum"].ForallBlocks.Count);
+        Assert.Single(functions["Abs"].ForallBlocks);
+        Assert.Equal(2, functions["ApplyDiscount"].ForallBlocks.Count);
 
         // Spot-check the binding shapes that exercise the parser's three
         // surfaces: implicit single binding, two bindings, and an explicitly
         // typed binding (`n: Integer`).
-        Assert.Single(functions["Double"].ProofBlocks[0].Bindings);
-        Assert.Equal(2, functions["Sum"].ProofBlocks[0].Bindings.Count);
-        var typed = functions["Abs"].ProofBlocks[0].Bindings.Single();
+        Assert.Single(functions["Double"].ForallBlocks[0].Bindings);
+        Assert.Equal(2, functions["Sum"].ForallBlocks[0].Bindings.Count);
+        var typed = functions["Abs"].ForallBlocks[0].Bindings.Single();
         Assert.Equal("n", typed.Name);
         Assert.NotNull(typed.Type);
         Assert.Equal("Integer", typed.Type!.Name);
 
-        // The where-clause should reach the AST for both the proof on
-        // Abs and the conjecture on ApplyDiscount.
-        Assert.NotNull(functions["Abs"].ProofBlocks[0].Where);
-        Assert.NotNull(functions["ApplyDiscount"].ConjectureBlocks[0].Where);
+        // The where-clause should reach the AST on Abs and on ApplyDiscount's
+        // second claim.
+        Assert.NotNull(functions["Abs"].ForallBlocks[0].Where);
+        Assert.Null(functions["ApplyDiscount"].ForallBlocks[0].Where);
+        Assert.NotNull(functions["ApplyDiscount"].ForallBlocks[1].Where);
     }
 
     [Fact]
@@ -633,9 +634,9 @@ public class EndToEndTests
     {
         // The manifest is the verification runtime's entry table: every
         // function with a verify block must appear so the runner can
-        // dispatch it. ApplyDiscount, the function that carries proof and
-        // conjecture, must be present too --- the manifest path is the
-        // same for verify and proof / conjecture dispatch.
+        // dispatch it. ApplyDiscount, the function that carries two forall
+        // claims, must be present too --- the manifest path is the
+        // same for verify and forall dispatch.
         var module = TrulicParser.Parse(LoadExample("PropertyVerification.trulic"));
         var manifest = string.Join("\n", CodeGen.ManifestEmitter.Emit(module).Select(o => o.SourceText));
 
@@ -649,10 +650,10 @@ public class EndToEndTests
     [Fact]
     public void PropertyVerification_CodeGen_EmitsCompilableFunctionShells()
     {
-        // Proof / conjecture are not currently surfaced in C# codegen
+        // forall are not currently surfaced in C# codegen
         // (they are discharged at verify-time, not at runtime), so the
         // emitted code should still contain the four underlying function
-        // bodies and nothing about the proof blocks themselves.
+        // bodies and nothing about the forall blocks themselves.
         var module = TrulicParser.Parse(LoadExample("PropertyVerification.trulic"));
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 

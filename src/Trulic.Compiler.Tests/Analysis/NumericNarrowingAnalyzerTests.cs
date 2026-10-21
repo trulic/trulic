@@ -521,22 +521,22 @@ public class NumericNarrowingAnalyzerTests
             """));
     }
 
-    // --- The proof surface (#839) ---------------------------------------------
+    // --- The forall surface (#839) --------------------------------------------
 
     /// <summary>
     /// The narrowing is caught at `compile check`, where every other narrowing
     /// position is caught, rather than only at discharge time. #840's encoder
     /// guard refuses the same program at discharge, so what this rule moves is
     /// WHERE the author learns of it — the analyzer that owns narrowing, not a
-    /// proof refusal — and not whether the claim is sound.
+    /// Z3 refusal — and not whether the claim is sound.
     /// </summary>
     [Fact]
-    public void DivisionInAProofRowInput_IsError_NamingRequiredType()
+    public void DivisionInAForallRowInput_IsError_NamingRequiredType()
     {
         var diags = Analyze("""
             module Test.Narrow
             pure Twice(n: Integer): Integer
-              proof "twice is at or above n" forall (n: Integer) where n >= 0 {
+              verify "twice is at or above n" forall (n: Integer) where n >= 0 {
                 (n / 1) >= n
               }
             { return n + n; }
@@ -557,10 +557,11 @@ public class NumericNarrowingAnalyzerTests
 
     /// <summary>
     /// The remedy has to be reachable. `rounded … to 0` is the language's only
-    /// explicit integer narrowing and it fixes an executable slot. On a proof,
-    /// `ProofRefusalPredicate` accepts only `ExactIntegerDivision`'s narrow
-    /// shape, so generic advice cannot promise a proof. The encoder's own
-    /// refusal is held to the same line one tier down by
+    /// explicit integer narrowing and it fixes an executable slot. On a forall
+    /// claim, `ProofRefusalPredicate` accepts only `ExactIntegerDivision`'s
+    /// narrow shape, so generic advice cannot promise a proof: the help says
+    /// that Z3 refuses any other rounding and the claim is then sampled (#922).
+    /// The encoder's own refusal is held to the same line one tier down by
     /// `SlotObligationTests.TheRefusal_DoesNotPromiseAnOutcomeTheEngineCannotReach`.
     /// </summary>
     [Theory]
@@ -571,14 +572,6 @@ public class NumericNarrowingAnalyzerTests
         var narrowing = BuildCell(surface, site, narrowing: true, annotation);
         if (narrowing is null)
             return; // the inexpressible cells, named by the grid above
-
-        if (TheConjectureTierDeclines(surface, site, annotation))
-        {
-            // No diagnostic, so no remedy to word. The sibling theory holds
-            // that this is the tier declining rather than the fixture failing.
-            Assert.Empty(Analyze(narrowing));
-            return;
-        }
 
         var help = Assert.Single(Analyze(narrowing)).Help ?? "";
 
@@ -591,40 +584,30 @@ public class NumericNarrowingAnalyzerTests
             return;
         }
 
-        if (surface is RowSurface.ConjectureRow or RowSurface.ConjectureWhere)
-        {
-            // A conjecture is SAMPLED, not discharged. Naming the solver here
-            // would be false, and offering "state it as a `conjecture`" to the
-            // author of a conjecture is circular — it is the one remedy that
-            // cannot help on this surface.
-            Assert.DoesNotContain("SMT", help, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("as a `conjecture`", help, StringComparison.Ordinal);
-            Assert.Contains("sampled", help, StringComparison.Ordinal);
-            Assert.Contains("rounded Floor to 0", help, StringComparison.Ordinal);
-            return;
-        }
-
-        // A proof IS SMT-discharged, and downgrading to a conjecture is a real
-        // escape hatch there.
-        Assert.DoesNotContain("rounded", help, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("SMT", help, StringComparison.Ordinal);
-        Assert.Contains("conjecture", help, StringComparison.Ordinal);
-        Assert.Contains("ADR-0009", help, StringComparison.Ordinal);
+        // A forall claim is proven by Z3 or, when Z3 refuses, sampled. The
+        // rounded remedy reaches the sampler, so the help offers it and says
+        // what it costs: the claim is sampled, not proven. No removed keyword
+        // is offered as an escape hatch.
+        Assert.Contains("rounded Floor to 0", help, StringComparison.Ordinal);
+        Assert.Contains("Z3", help, StringComparison.Ordinal);
+        Assert.Contains("sampled", help, StringComparison.Ordinal);
+        Assert.DoesNotContain("conjecture", help, StringComparison.Ordinal);
+        Assert.DoesNotContain("proof", help, StringComparison.Ordinal);
     }
 
     /// <summary>
-    /// The two claim tiers must not share a sentence. A single help text can
-    /// satisfy every per-surface assertion above only by saying nothing
-    /// specific, so this pins that the two are actually different strings.
+    /// The forall remedy must not be the executable slot's sentence. A single
+    /// help text can satisfy every per-surface assertion above only by saying
+    /// nothing specific, so this pins that the two are different strings.
     /// </summary>
     [Fact]
-    public void TheProofAndConjectureRemedies_AreNotTheSameSentence()
+    public void TheForallRemedy_IsNotTheExecutableRemedy()
     {
         static string HelpOn(RowSurface surface) =>
             Assert.Single(Analyze(BuildCell(surface, NarrowingLandingSite.ImplicitInputTuple,
                 narrowing: true, BindingAnnotation.Spelled)!)).Help ?? "";
 
-        Assert.NotEqual(HelpOn(RowSurface.ProofRow), HelpOn(RowSurface.ConjectureRow));
+        Assert.NotEqual(HelpOn(RowSurface.VerifyRow), HelpOn(RowSurface.ForallRow));
     }
 
     [Fact]
@@ -647,10 +630,8 @@ public class NumericNarrowingAnalyzerTests
     public enum RowSurface
     {
         VerifyRow,
-        ProofRow,
-        ProofWhere,
-        ConjectureRow,
-        ConjectureWhere,
+        ForallRow,
+        ForallWhere,
     }
 
     /// <summary>The integer slot a division can land in on a specification
@@ -682,20 +663,14 @@ public class NumericNarrowingAnalyzerTests
     /// <summary>
     /// How a name a claim row USES got into the claim's scope.
     /// <para>
-    /// On the PROOF surface all three spellings describe one program:
+    /// All three spellings describe one program:
     /// <c>SmtEncoder.DischargeInternal</c> binds the quantifier first and then
     /// introduces every parameter the bindings did not claim, and an untyped
     /// binding takes its same-named parameter's type
-    /// (<c>SmtEncoder.ResolveBindingType</c>). So a proof cell that behaves
-    /// differently across this axis makes <c>compile check</c> depend on how the
-    /// author wrote the quantifier rather than on what is proved.
-    /// </para>
-    /// <para>
-    /// On the CONJECTURE surface they do not, and that is the tier speaking
-    /// rather than a gap: <c>ConjectureSampler</c> draws its assignment from the
-    /// bindings alone (§6.10), so an unquantified parameter is
-    /// <c>unbound</c> at discharge and the claim scope declines to type it.
-    /// <see cref="TheConjectureTierDeclines"/> derives those cells.
+    /// (<c>SmtEncoder.ResolveBindingType</c>). The sampler draws the same
+    /// names (<c>ConjectureSampler.DrawnBindings</c>, #922). So a cell that
+    /// behaves differently across this axis makes <c>compile check</c> depend on
+    /// how the author wrote the quantifier rather than on what is claimed.
     /// </para>
     /// </summary>
     public enum BindingAnnotation
@@ -711,29 +686,6 @@ public class NumericNarrowingAnalyzerTests
         /// the claim never quantified.</summary>
         Unquantified,
     }
-
-    /// <summary>
-    /// The cells the CONJECTURE tier declines, derived from the axes rather
-    /// than listed. A conjecture is sampled within each binding's domain
-    /// (§6.10), so a name it never quantified has no domain to draw from —
-    /// <c>ConjectureSampler</c> reports <c>unbound</c> — and the claim scope
-    /// does not type what the tier cannot bind. The only landing site whose
-    /// typing reads that scope is the pattern SUBJECT: every other site binds
-    /// positionally into a declared slot.
-    /// <c>ClaimScopeTierAgreementTests</c> (verification tests) derives both
-    /// sides of that correspondence, so teaching the sampler parameter
-    /// semantics reddens there before it reaches here.
-    /// </summary>
-    private static bool TheConjectureTierDeclines(
-        RowSurface surface, NarrowingLandingSite site, BindingAnnotation annotation) =>
-        surface is RowSurface.ConjectureRow or RowSurface.ConjectureWhere
-        && annotation == BindingAnnotation.Unquantified
-        && site == NarrowingLandingSite.IntegerPatternPosition;
-
-    /// <summary>The proof cell this conjecture cell mirrors — the same fixture
-    /// under the tier that DOES bind an unquantified parameter.</summary>
-    private static RowSurface ProofMirrorOf(RowSurface surface) =>
-        surface == RowSurface.ConjectureWhere ? RowSurface.ProofWhere : RowSurface.ProofRow;
 
     /// <summary>The full cross product, derived from the two enums rather than
     /// hand-listed, so a new surface crosses every landing site the day it is
@@ -798,37 +750,24 @@ public class NumericNarrowingAnalyzerTests
             (RowSurface.VerifyRow, NarrowingLandingSite.IntegerCallArgument) =>
                 $$"""verify "row" { {{Tuple(call)}} == 8 }""",
 
-            (RowSurface.ProofRow, NarrowingLandingSite.ImplicitInputTuple) =>
-                $$"""proof "row" forall ({{bind}}) where n >= 0 { {{Tuple(slot)}} >= n }""",
-            (RowSurface.ProofRow, NarrowingLandingSite.IntegerCallArgument) =>
-                $$"""proof "row" forall ({{bind}}) where n >= 0 { {{Tuple(call)}} >= n }""",
-            (RowSurface.ProofWhere, NarrowingLandingSite.IntegerCallArgument) =>
-                $$"""proof "row" forall ({{bind}}) where {{call}} >= 0 { {{Tuple("n")}} >= n }""",
-
-            (RowSurface.ConjectureRow, NarrowingLandingSite.ImplicitInputTuple) =>
-                $$"""conjecture "row" forall ({{bind}}) where n >= 0 { {{Tuple(slot)}} >= n }""",
-            (RowSurface.ConjectureRow, NarrowingLandingSite.IntegerCallArgument) =>
-                $$"""conjecture "row" forall ({{bind}}) where n >= 0 { {{Tuple(call)}} >= n }""",
-            (RowSurface.ConjectureWhere, NarrowingLandingSite.IntegerCallArgument) =>
-                $$"""conjecture "row" forall ({{bind}}) where {{call}} >= 0 { {{Tuple("n")}} >= n }""",
+            (RowSurface.ForallRow, NarrowingLandingSite.ImplicitInputTuple) =>
+                $$"""verify "row" forall ({{bind}}) where n >= 0 { {{Tuple(slot)}} >= n }""",
+            (RowSurface.ForallRow, NarrowingLandingSite.IntegerCallArgument) =>
+                $$"""verify "row" forall ({{bind}}) where n >= 0 { {{Tuple(call)}} >= n }""",
+            (RowSurface.ForallWhere, NarrowingLandingSite.IntegerCallArgument) =>
+                $$"""verify "row" forall ({{bind}}) where {{call}} >= 0 { {{Tuple("n")}} >= n }""",
 
             (RowSurface.VerifyRow, NarrowingLandingSite.IntegerCallArgumentInTheExpectation) =>
                 $$"""verify "row" { {{Tuple("4")}} == {{call}} }""",
-            (RowSurface.ProofRow, NarrowingLandingSite.IntegerCallArgumentInTheExpectation) =>
-                $$"""proof "row" forall ({{bind}}) where n >= 0 { {{Tuple("n")}} == {{call}} }""",
-            (RowSurface.ConjectureRow, NarrowingLandingSite.IntegerCallArgumentInTheExpectation) =>
-                $$"""conjecture "row" forall ({{bind}}) where n >= 0 { {{Tuple("n")}} == {{call}} }""",
+            (RowSurface.ForallRow, NarrowingLandingSite.IntegerCallArgumentInTheExpectation) =>
+                $$"""verify "row" forall ({{bind}}) where n >= 0 { {{Tuple("n")}} == {{call}} }""",
 
             (RowSurface.VerifyRow, NarrowingLandingSite.IntegerPatternPosition) =>
                 $$"""verify "row" { {{Tuple("4")}} == {{Match(subject, pat)}} }""",
-            (RowSurface.ProofRow, NarrowingLandingSite.IntegerPatternPosition) =>
-                $$"""proof "row" forall ({{bind}}) where n >= 0 { {{Tuple(Match(subject, pat))}} >= n }""",
-            (RowSurface.ProofWhere, NarrowingLandingSite.IntegerPatternPosition) =>
-                $$"""proof "row" forall ({{bind}}) where {{Match(subject, pat)}} >= 0 { {{Tuple("n")}} >= n }""",
-            (RowSurface.ConjectureRow, NarrowingLandingSite.IntegerPatternPosition) =>
-                $$"""conjecture "row" forall ({{bind}}) where n >= 0 { {{Tuple(Match(subject, pat))}} >= n }""",
-            (RowSurface.ConjectureWhere, NarrowingLandingSite.IntegerPatternPosition) =>
-                $$"""conjecture "row" forall ({{bind}}) where {{Match(subject, pat)}} >= 0 { {{Tuple("n")}} >= n }""",
+            (RowSurface.ForallRow, NarrowingLandingSite.IntegerPatternPosition) =>
+                $$"""verify "row" forall ({{bind}}) where n >= 0 { {{Tuple(Match(subject, pat))}} >= n }""",
+            (RowSurface.ForallWhere, NarrowingLandingSite.IntegerPatternPosition) =>
+                $$"""verify "row" forall ({{bind}}) where {{Match(subject, pat)}} >= 0 { {{Tuple("n")}} >= n }""",
 
             _ => null,
         };
@@ -892,7 +831,7 @@ public class NumericNarrowingAnalyzerTests
             }
 
             Assert.True(
-                surface is RowSurface.ProofWhere or RowSurface.ConjectureWhere,
+                surface is RowSurface.ForallWhere,
                 $"no fixture for {surface} / {site} — add one, or say why the cell cannot be spelled");
             Assert.True(
                 site is NarrowingLandingSite.ImplicitInputTuple
@@ -902,19 +841,6 @@ public class NumericNarrowingAnalyzerTests
         }
 
         Assert.Empty(Analyze(BuildCell(surface, site, narrowing: false, annotation)!));
-
-        if (TheConjectureTierDeclines(surface, site, annotation))
-        {
-            // The decline, stated as a TRUE claim rather than an absence: the
-            // identical fixture on the PROOF surface still reports, so what is
-            // silent here is the tier and not the fixture.
-            Assert.Empty(Analyze(narrowing));
-            Assert.Equal(
-                DiagnosticCodes.DivisionResultRequiresExplicitRounding,
-                Assert.Single(Analyze(
-                    BuildCell(ProofMirrorOf(surface), site, narrowing: true, annotation)!)).Code);
-            return;
-        }
 
         var d = Assert.Single(Analyze(narrowing));
         Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
@@ -949,7 +875,7 @@ public class NumericNarrowingAnalyzerTests
               Ready(Amount: Decimal)
             }
             pure Rate(s: Signal, n: Integer): Integer
-              proof "row" forall (s: {{quantifiedAs}}, n) {
+              verify "row" forall (s: {{quantifiedAs}}, n) {
                 (Signal.Idle, n) >= (match s {
                   Ready(4 / 2) => n
                   _ => 0
@@ -1198,7 +1124,7 @@ public class NumericNarrowingAnalyzerTests
             module Test.Narrow
             {{SinkDecl}}
             pure Twice(n: Integer): Integer
-              proof "row" forall (n: Integer) { (n) == Sink(n / 1) }
+              verify "row" forall (n: Integer) { (n) == Sink(n / 1) }
             { return n + n; }
             """,
 
@@ -1349,7 +1275,7 @@ public class NumericNarrowingAnalyzerTests
             module Test.Narrow
             {{PatternPreamble}}
             pure Classify(s: Signal): Integer
-              proof "classify is non-negative" forall (s: Signal) {
+              verify "classify is non-negative" forall (s: Signal) {
                 (s) >= match s { Ready(4 / 2) => 0
                   _ => 0 }
               }
@@ -1360,7 +1286,7 @@ public class NumericNarrowingAnalyzerTests
             module Test.Narrow
             {{PatternPreamble}}
             pure Classify(s: Signal): Integer
-              proof "classify is non-negative" forall (s: Signal)
+              verify "classify is non-negative" forall (s: Signal)
                 where (match s { Ready(4 / 2) => 0
                   _ => 0 }) == 0 {
                 (s) >= 0
@@ -1384,7 +1310,7 @@ public class NumericNarrowingAnalyzerTests
     /// name. Descending into one turned a same-named function's parameter into
     /// the required type of a pattern and reported a non-overridable TRULIC2076
     /// against legal code — on a function body before this rule ever reached the
-    /// specification surfaces, and on a `proof` row and a `where` filter after.
+    /// specification surfaces, and on a `verify … forall` row and a `where` filter after.
     /// </summary>
     [Theory]
     [MemberData(nameof(PatternPositions))]
@@ -2390,7 +2316,7 @@ public class NumericNarrowingAnalyzerTests
             module Test.Narrow
             type Quantity: Integer
             pure Twice(q: Quantity): Quantity
-              proof "twice is at or above q" forall (q: Quantity) where q >= 0 {
+              verify "twice is at or above q" forall (q: Quantity) where q >= 0 {
                 (q / 2 rounded Floor to 0) <= q
               }
             { return q + q; }
@@ -2406,7 +2332,7 @@ public class NumericNarrowingAnalyzerTests
             module Test.Narrow
             type Quantity: Integer
             pure Twice(q: Quantity): Quantity
-              proof "twice is at or above q" forall (q: Quantity) where q >= 0 {
+              verify "twice is at or above q" forall (q: Quantity) where q >= 0 {
                 (q / 1) >= q
               }
             { return q + q; }
@@ -2422,7 +2348,7 @@ public class NumericNarrowingAnalyzerTests
         Assert.Empty(Analyze("""
             module Test.Narrow
             pure Half(x: Decimal): Decimal
-              proof "half is at or below x" forall (x: Decimal) where x >= 0.0 {
+              verify "half is at or below x" forall (x: Decimal) where x >= 0.0 {
                 (x / 2) <= x
               }
             { return x / 2; }
@@ -2437,7 +2363,7 @@ public class NumericNarrowingAnalyzerTests
         Assert.Empty(Analyze("""
             module Test.Narrow
             pure Twice(n: Integer): Integer
-              proof "twice is at or above n" forall (n: Integer) where n >= 0 {
+              verify "twice is at or above n" forall (n: Integer) where n >= 0 {
                 (n / 2 rounded Floor to 0) <= n
               }
             { return n + n; }
@@ -2450,7 +2376,7 @@ public class NumericNarrowingAnalyzerTests
         Assert.Empty(Analyze("""
             module Test.Narrow
             pure Twice(n: Integer): Integer
-              proof "twice is at or above n" forall (n: Integer) where n >= 0 {
+              verify "twice is at or above n" forall (n: Integer) where n >= 0 {
                 (n + 1 - 1) >= n
               }
             { return n + n; }
@@ -2463,7 +2389,7 @@ public class NumericNarrowingAnalyzerTests
         Assert.Empty(Analyze("""
             module Test.Narrow
             pure Scale(x: Decimal): Decimal
-              proof "scaling keeps the sign" forall (x: Decimal) where x / 2 >= 0.0 {
+              verify "scaling keeps the sign" forall (x: Decimal) where x / 2 >= 0.0 {
                 (x) >= 0.0
               }
             { return x * 2; }
@@ -2476,10 +2402,10 @@ public class NumericNarrowingAnalyzerTests
         Assert.Empty(Analyze("""
             module Test.Narrow
             pure Twice(n: Integer): Integer
-              proof "twice is at or above n" forall (n: Integer) where n >= 0 {
+              verify "twice is at or above n" forall (n: Integer) where n >= 0 {
                 (n) >= n
               }
-              conjecture "twice is monotone" forall (n: Integer) where n >= 0 {
+              verify "twice is monotone" forall (n: Integer) where n >= 0 {
                 (n) >= 0
               }
             { return n + n; }
@@ -2495,7 +2421,7 @@ public class NumericNarrowingAnalyzerTests
             module Test.Narrow
             pure Wrap(x: Decimal): Decimal { return x; }
             pure Twice(n: Integer): Integer
-              proof "twice is at or above n" forall (n: Integer) where Wrap(n / 1) >= 0.0 {
+              verify "twice is at or above n" forall (n: Integer) where Wrap(n / 1) >= 0.0 {
                 (n) >= n
               }
             { return n + n; }

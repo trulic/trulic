@@ -70,7 +70,7 @@
 | TRULIC2040 | ExternModuleHasNonExternMember |
 | TRULIC2041 | ImplClauseOnNonExternModule |
 | TRULIC2042 | InvalidBytesLiteral |
-| TRULIC2043 | ProofClauseOnExtern |
+| TRULIC2043 | ForallClaimOnExtern |
 | TRULIC2044 | ResultReturnOnNonExtern |
 | TRULIC2045 | CrossModuleTypeCollision |
 | TRULIC2046 | TagDeclassificationViolation |
@@ -180,7 +180,7 @@
 | TRULIC2154 | AliasOverTrait |
 | TRULIC2155 | RoundedWholeNumberNoOp |
 
-## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
+## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 
 | Code | Name |
 | ---- | ---- |
@@ -191,7 +191,7 @@
 | TRULIC3005 | InsufficientHappyPathDistinctTraces |
 | TRULIC3006 | ProofRefusedNonExactOperation |
 | TRULIC3007 | ProofUndischarged |
-| TRULIC3008 | ConjectureRefusedDomain |
+| TRULIC3008 | ForallSamplingRefused |
 | TRULIC3009 | ForallBindingUnresolved |
 | TRULIC3010 | VerifyFailed |
 | TRULIC3011 | ImpureExternImplementation |

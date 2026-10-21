@@ -14,7 +14,7 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class DocumentationJsonEmitter
 {
-    internal const string ArtifactVersion = "0.20";
+    internal const string ArtifactVersion = "0.21";
 
     private static readonly JsonWriterOptions WriterOptions = new()
     {
@@ -58,7 +58,7 @@ public static class DocumentationJsonEmitter
                 w.WriteString("generatedAt", ts.ToString("O"));
 
             // Cross-module extern-taint, computed once: surfaces the
-            // per-function `reachesExtern` flag (a proof on such a function is
+            // per-function `reachesExtern` flag (a forall claim on such a function is
             // TRULIC3013, undischargeable symbolically — #280).
             var externTaint = ExternTaintAnalyzer.Analyze(modules);
 
@@ -142,10 +142,6 @@ public static class DocumentationJsonEmitter
                     w.WriteString("function", anchor.Function);
                 if (anchor.Verification is not null)
                     w.WriteString("verification", anchor.Verification);
-                if (anchor.Proof is not null)
-                    w.WriteString("proof", anchor.Proof);
-                if (anchor.Conjecture is not null)
-                    w.WriteString("conjecture", anchor.Conjecture);
                 if (anchor.Shape is not null)
                     w.WriteString("shape", anchor.Shape);
                 if (anchor.Transition is not null)
@@ -1004,8 +1000,8 @@ public static class DocumentationJsonEmitter
         if (func.Kind == FunctionKind.Extern)
             w.WriteString("visibility", func.IsPublic ? "public" : "internal");
         // #280: a function whose call graph transitively reaches an extern. A
-        // `proof` on it is TRULIC3013 (undischargeable symbolically); verify /
-        // conjecture remain the executable obligations. Omitted when false to
+        // forall claim on it is TRULIC3013 (undischargeable symbolically);
+        // verify rows remain the executable obligations. Omitted when false to
         // keep the common case quiet.
         if (reachesExtern)
             w.WriteBoolean("reachesExtern", true);
@@ -1058,14 +1054,13 @@ public static class DocumentationJsonEmitter
         if (func.Checks.Count > 0)
             WriteChecksArray(w, func.Checks, "/functions/" + func.Name);
 
-        // Fulfills from function, verify, proof, and conjecture blocks. All
-        // four sites round-trip into the function-level `fulfills` so a
+        // Fulfills from the function and its verify blocks, with or without
+        // forall. Every site round-trips into the function-level `fulfills` so a
         // single sweep over the artifact surfaces every claim the function
         // owns; the per-block arrays below still carry the original site.
         var allFulfills = func.Fulfills
             .Concat(func.VerifyBlocks.SelectMany(v => v.Fulfills))
-            .Concat(func.ProofBlocks.SelectMany(p => p.Fulfills))
-            .Concat(func.ConjectureBlocks.SelectMany(c => c.Fulfills))
+            .Concat(func.ForallBlocks.SelectMany(p => p.Fulfills))
             .Distinct()
             .ToList();
         if (allFulfills.Count > 0)
@@ -1102,26 +1097,15 @@ public static class DocumentationJsonEmitter
         }
         w.WriteEndArray();
 
-        // Universal claims (§6.9) and sampled claims (§6.10). Omitted when
-        // absent so existing artifacts stay byte-identical — these slots
-        // only materialize on functions that actually declare them.
-        if (func.ProofBlocks.Count > 0)
+        // Universal claims (§6.9). Omitted when absent, so the slot only
+        // materializes on functions that declare one.
+        if (func.ForallBlocks.Count > 0)
         {
-            w.WriteStartArray("proofs");
-            foreach (var p in func.ProofBlocks)
-                WritePropertyBlock(w, p.Name, p.Bindings, p.Where, p.Assertions, p.Fulfills,
-                    StatusFor(verificationStatus, targetFunction, DocVerificationStatus.Proof, p.Location),
-                    EvidenceFor(verificationStatus, targetFunction, DocVerificationStatus.Proof, p.Location),
-                    redactedInputIndexes);
-            w.WriteEndArray();
-        }
-        if (func.ConjectureBlocks.Count > 0)
-        {
-            w.WriteStartArray("conjectures");
-            foreach (var c in func.ConjectureBlocks)
-                WritePropertyBlock(w, c.Name, c.Bindings, c.Where, c.Assertions, c.Fulfills,
-                    StatusFor(verificationStatus, targetFunction, DocVerificationStatus.Conjecture, c.Location),
-                    null,
+            w.WriteStartArray("forallClaims");
+            foreach (var p in func.ForallBlocks)
+                WriteForallBlock(w, p,
+                    StatusFor(verificationStatus, targetFunction, DocVerificationStatus.Forall, p.Location),
+                    EvidenceFor(verificationStatus, targetFunction, DocVerificationStatus.Forall, p.Location),
                     redactedInputIndexes);
             w.WriteEndArray();
         }
@@ -1130,7 +1114,7 @@ public static class DocumentationJsonEmitter
     }
 
     /// <summary>
-    /// The set of positional verify/proof input indexes that must be redacted
+    /// The set of positional verify-row input indexes that must be redacted
     /// because the parameter at that position carries a redacting tag
     /// (<c>@Secret</c> / any <c>blocks [...]</c> tag). Returns <c>null</c> when
     /// no parameter is tagged, so the common case allocates nothing.
@@ -1146,28 +1130,33 @@ public static class DocumentationJsonEmitter
     }
 
     /// <summary>
-    /// Writes a <c>proof</c> or <c>conjecture</c> block — both share the
-    /// same forall-bindings + optional where-clause + assertions + fulfills
-    /// shape, so the JSON shape is shared too. Assertions reuse the
-    /// existing <c>verifyAssertion</c> shape, with the comparison operator
-    /// surfaced via the optional <c>comparisonOp</c> field on
-    /// <c>expected</c> (omitted when <c>==</c> for compactness).
+    /// Writes a <c>verify … forall</c> block: forall bindings, an optional
+    /// where-clause, assertions and fulfills. Assertions reuse the existing
+    /// <c>verifyAssertion</c> shape, with the comparison operator surfaced via
+    /// the optional <c>comparisonOp</c> field on <c>expected</c> (omitted when
+    /// <c>==</c> for compactness). A <c>sampled(N)</c> badge is written as
+    /// <c>status: "sampled"</c> with <c>sampleCount: N</c>.
     /// </summary>
-    private static void WritePropertyBlock(
+    private static void WriteForallBlock(
         Utf8JsonWriter w,
-        string name,
-        IReadOnlyList<ForallBinding> bindings,
-        AstNode? whereClause,
-        IReadOnlyList<VerifyAssertion> assertions,
-        IReadOnlyList<string> fulfills,
-        string? status = null,
-        string? assumptionEvidence = null,
-        IReadOnlyCollection<int>? redactedInputIndexes = null)
+        ForallBlock block,
+        string? status,
+        string? assumptionEvidence,
+        IReadOnlyCollection<int>? redactedInputIndexes)
     {
+        var (name, bindings, whereClause, assertions, fulfills) =
+            (block.Name, block.Bindings, block.Where, block.Assertions, block.Fulfills);
         w.WriteStartObject();
         w.WriteString("name", name);
-        if (status is not null)
+        if (status is not null && DocVerificationStatus.SampledCases(status) is { } cases)
+        {
+            w.WriteString("status", "sampled");
+            w.WriteNumber("sampleCount", cases);
+        }
+        else if (status is not null)
+        {
             w.WriteString("status", status);
+        }
         if (assumptionEvidence is not null)
             w.WriteString("assumptionEvidence", assumptionEvidence);
 
@@ -1283,10 +1272,7 @@ public static class DocumentationJsonEmitter
         {
             w.WriteString("kind", "equality");
             w.WriteString("value", TrulicExpressionFormatter.Format(expected.EqualityValue));
-            // Proof / conjecture rows carry ordering operators here; emit
-            // the operator only when it differs from the verify-row default
-            // so existing artifacts stay byte-identical for verify-only
-            // functions.
+            // Emit the operator only when it differs from the `==` default.
             if (!string.Equals(expected.ComparisonOp, "==", StringComparison.Ordinal))
                 w.WriteString("comparisonOp", expected.ComparisonOp);
         }

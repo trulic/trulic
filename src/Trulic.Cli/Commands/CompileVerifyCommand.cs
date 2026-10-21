@@ -44,7 +44,7 @@ public sealed class CompileVerifyCommand : AsyncCommand<CompileVerifyCommand.Set
         public string? LoggerFile { get; init; }
 
         [CommandOption("--no-cache")]
-        [Description("Discharge every proof/conjecture fresh, ignoring the .trulic/proof-cache")]
+        [Description("Discharge every forall claim fresh, ignoring the .trulic/proof-cache")]
         public bool NoCache { get; init; }
 
         [CommandOption("--fail-on <STATES>")]

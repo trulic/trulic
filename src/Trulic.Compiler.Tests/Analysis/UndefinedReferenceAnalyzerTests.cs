@@ -138,20 +138,13 @@ public class UndefinedReferenceAnalyzerTests
     }
 
     [Theory]
-    [InlineData("proof", "where", false)]
-    [InlineData("proof", "input", false)]
-    [InlineData("proof", "expected", false)]
-    [InlineData("conjecture", "where", false)]
-    [InlineData("conjecture", "input", false)]
-    [InlineData("conjecture", "expected", false)]
-    [InlineData("proof", "where", true)]
-    [InlineData("proof", "input", true)]
-    [InlineData("proof", "expected", true)]
-    [InlineData("conjecture", "where", true)]
-    [InlineData("conjecture", "input", true)]
-    [InlineData("conjecture", "expected", true)]
-    public void BareBuiltInCalls_ClaimsCrossTierPositionAndConstructorClassification(
-        string tier,
+    [InlineData("where", false)]
+    [InlineData("input", false)]
+    [InlineData("expected", false)]
+    [InlineData("where", true)]
+    [InlineData("input", true)]
+    [InlineData("expected", true)]
+    public void BareBuiltInCalls_ClaimsCrossPositionAndConstructorClassification(
         string position,
         bool supportedConstructor)
     {
@@ -165,7 +158,7 @@ public class UndefinedReferenceAnalyzerTests
         var source = $$"""
             module Test.Undef
             pure Identity({{parameter}}: {{type}}): {{type}}
-              {{tier}} "claim call" forall ({{parameter}}){{where}} {
+              verify "claim call" forall ({{parameter}}){{where}} {
                 ({{input}}) == {{expected}}
               }
             { return {{parameter}}; }
@@ -190,19 +183,22 @@ public class UndefinedReferenceAnalyzerTests
         Assert.Equal(offset - before.LastIndexOf('\n'), error.Location.Column);
     }
 
+    /// <summary>
+    /// A claim's scope is the function's parameters, then its bindings (#922):
+    /// a parameter named <c>Integer</c> is in scope whether the quantifier
+    /// binds it or not, so <c>Integer()</c> calls it either way.
+    /// </summary>
     [Theory]
-    [InlineData("proof", "forall (n)", 0)]
-    [InlineData("conjecture", "forall (n)", 1)]
-    [InlineData("conjecture", "forall (n, Integer)", 0)]
-    public void BareBuiltInCalls_ClaimsPreserveTierSpecificLexicalScope(
-        string tier,
+    [InlineData("forall (n)", 0)]
+    [InlineData("forall (n, Integer)", 0)]
+    public void BareBuiltInCalls_ClaimsPreserveTheParameterScope(
         string bindings,
         int expectedErrors)
     {
         var errors = Analyze($$"""
             module Test.Undef
             pure Use(Integer: Integer, n: Integer): Integer
-              {{tier}} "claim scope" {{bindings}} {
+              verify "claim scope" {{bindings}} {
                 (n) == Integer()
               }
             { return n; }
@@ -214,15 +210,13 @@ public class UndefinedReferenceAnalyzerTests
         Assert.Equal(expectedErrors, errors.Count);
     }
 
-    [Theory]
-    [InlineData("proof")]
-    [InlineData("conjecture")]
-    public void BuiltInShapedCallInClaimPattern_IsNotAnEvaluatedConstructor(string tier)
+    [Fact]
+    public void BuiltInShapedCallInClaimPattern_IsNotAnEvaluatedConstructor()
     {
-        var diags = Analyze($$"""
+        var diags = Analyze("""
             module Test.Undef
             pure Use(n: Integer): Integer
-              {{tier}} "claim pattern" forall (n) {
+              verify "claim pattern" forall (n) {
                 (n) == match n {
                   Integer(value) => value
                   _ => 0

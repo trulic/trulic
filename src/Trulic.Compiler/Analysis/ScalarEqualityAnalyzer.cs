@@ -18,7 +18,7 @@ namespace Trulic.Compiler.Analysis;
 /// apply here.</para>
 ///
 /// <para>Sites: expression <see cref="BinaryExpr"/> comparisons, and verify /
-/// conjecture / proof row equality expectations
+/// forall row equality expectations
 /// (<see cref="VerifyExpectation.EqualityValue"/> against the subject's success
 /// type). A row's <c>==</c> is never a <see cref="BinaryExpr"/>, so the walk
 /// over expression roots alone would miss it.</para>
@@ -74,19 +74,13 @@ public static class ScalarEqualityAnalyzer
             var subject = SubjectSite(successType);
             foreach (var block in fn.VerifyBlocks)
                 CheckAssertions(
-                    block.Assertions, ClaimRowComparison.Scope(success, [], fn, null), null,
+                    block.Assertions, ClaimRowComparison.Scope(success, [], fn, forall: false), forall: false,
                     analysis, diagnostics, subject);
-            foreach (var block in fn.ConjectureBlocks)
+            foreach (var block in fn.ForallBlocks)
                 CheckAssertions(
                     block.Assertions,
-                    ClaimRowComparison.Scope(success, block.Bindings, fn, ClaimKind.Conjecture),
-                    ClaimKind.Conjecture,
-                    analysis, diagnostics, subject);
-            foreach (var block in fn.ProofBlocks)
-                CheckAssertions(
-                    block.Assertions,
-                    ClaimRowComparison.Scope(success, block.Bindings, fn, ClaimKind.Proof),
-                    ClaimKind.Proof,
+                    ClaimRowComparison.Scope(success, block.Bindings, fn, forall: true),
+                    forall: true,
                     analysis, diagnostics, subject);
         }
 
@@ -98,7 +92,7 @@ public static class ScalarEqualityAnalyzer
             };
             foreach (var block in alias.VerifyBlocks)
                 CheckAssertions(
-                    block.Assertions, scope, null, analysis, diagnostics,
+                    block.Assertions, scope, forall: false, analysis, diagnostics,
                     SubjectSite(alias.BaseType));
         }
 
@@ -123,7 +117,7 @@ public static class ScalarEqualityAnalyzer
     private static void CheckAssertions(
         IReadOnlyList<VerifyAssertion> assertions,
         IReadOnlyDictionary<string, string> scope,
-        ClaimKind? kind,
+        bool forall,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics,
         ExpressionTypes.SiteTypes subject)
@@ -138,7 +132,7 @@ public static class ScalarEqualityAnalyzer
             CheckBinary(
                 ClaimRowComparison.Lower(assertion), scope, analysis, diagnostics, subject,
                 checkAliasOwner: ClaimRowComparison.DispatchesAliasOwner(
-                    assertion, kind, scope, analysis));
+                    assertion, forall, scope, analysis));
         }
     }
 

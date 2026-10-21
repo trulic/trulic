@@ -51,7 +51,7 @@ public class SamplerBoundaryTests
                   check value >= 0.0 && value < 1.0 rejects RangeError.Outside
                 pure Id(n: Narrow): Decimal
                   verify "inside" { (0.5) == 0.5 }
-                  conjecture "not the edge" forall (n) {
+                  verify "not the edge" forall (n) {
                     (n) != 0.9999999999999999999999999999
                   }
                 { return n; }
@@ -84,15 +84,15 @@ public class SamplerBoundaryTests
         string source, ulong seed = 0xC0FFEE, int caseCount = 50)
     {
         var module = Analysed(source);
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ConjectureBlocks.Count > 0);
-        return ConjectureSampler.Sample(fn.ConjectureBlocks[0], fn, module, seed, caseCount);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
+        return ConjectureSampler.Sample(fn.ForallBlocks[0], fn, module, seed, caseCount);
     }
 
     private static ProofDischargeEngine.Result Discharge(string source)
     {
         var module = Analysed(source);
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
-        return ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
+        return ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
     }
 
     /// <summary>The magnitudes a <c>Decimal</c> binding must reach. Each filter
@@ -117,7 +117,7 @@ module T
 
 pure Id(x: Decimal): Decimal
   verify ""concrete"" {{ (1.0) == 1.0 }}
-  conjecture ""identity"" forall (x) where {filter} {{
+  verify ""identity"" forall (x) where {filter} {{
     (x) == x
   }}
 {{
@@ -144,7 +144,7 @@ module T
 
 pure Id(n: {typeName}): {typeName}
   verify ""concrete"" {{ (0) == 0 }}
-  conjecture ""identity"" forall (n) where {filter} {{
+  verify ""identity"" forall (n) where {filter} {{
     (n) == n
   }}
 {{
@@ -180,10 +180,10 @@ type Money: Decimal
 
 pure Compute(a: {typeName}): {typeName}
   verify ""concrete"" {{ (0.0) == 0.0 }}
-  conjecture ""bounded"" forall (a) where {filter} {{
+  verify ""bounded"" forall (a) where {filter} {{
     (a) {claim}
   }}
-  proof ""bounded"" forall (a) where {filter} {{
+  verify ""bounded"" forall (a) where {filter} {{
     (a) {claim}
   }}
 {{
@@ -213,10 +213,10 @@ module T
 
 pure Square(a: Decimal): Decimal
   verify ""concrete"" { (2.0) == 4.0 }
-  conjecture ""non-negative"" forall (a) where a >= 0.0 && a <= 1000.0 {
+  verify ""non-negative"" forall (a) where a >= 0.0 && a <= 1000.0 {
     (a) >= 0.0
   }
-  proof ""non-negative"" forall (a) where a >= 0.0 && a <= 1000.0 {
+  verify ""non-negative"" forall (a) where a >= 0.0 && a <= 1000.0 {
     (a) >= 0.0
   }
 {
@@ -256,10 +256,10 @@ module T
 
 pure Compute(a: {typeName}, b: {typeName}): {typeName}
   verify ""concrete"" {{ (0, 0) == 0 }}
-  conjecture ""bounded"" forall (a, b) where {filter} {{
+  verify ""bounded"" forall (a, b) where {filter} {{
     {claim}
   }}
-  proof ""bounded"" forall (a, b) where {filter} {{
+  verify ""bounded"" forall (a, b) where {filter} {{
     {claim}
   }}
 {{
@@ -293,10 +293,10 @@ module T
 
 pure Compute(a: {typeName}, b: {typeName}, c: {typeName}): {typeName}
   verify ""concrete"" {{ (0, 0, 0) == 0 }}
-  conjecture ""identity"" forall (a, b, c) {{
+  verify ""identity"" forall (a, b, c) {{
     (a, b, c) == {body}
   }}
-  proof ""identity"" forall (a, b, c) {{
+  verify ""identity"" forall (a, b, c) {{
     (a, b, c) == {body}
   }}
 {{
@@ -335,10 +335,10 @@ type Amount: Decimal
 
 pure Sum(a: Amount, b: Amount): Decimal
   verify ""concrete"" { (1.0, 2.0) == 3.0 }
-  conjecture ""the sum stays inside the alias"" forall (a, b) {
+  verify ""the sum stays inside the alias"" forall (a, b) {
     (a, b) <= 1000000.0
   }
-  proof ""the sum stays inside the alias"" forall (a, b) {
+  verify ""the sum stays inside the alias"" forall (a, b) {
     (a, b) <= 1000000.0
   }
 {
@@ -453,10 +453,10 @@ module T
 
 pure Gap(p: Boolean, q: Boolean, r: Boolean, a: Integer, b: Integer): Integer
   verify ""concrete"" { (true, true, true, 1, 0) == 1 }
-  conjecture ""the difference is the difference"" forall (p, q, r, a, b) {
+  verify ""the difference is the difference"" forall (p, q, r, a, b) {
     (p, q, r, a, b) == a - b
   }
-  proof ""the difference is the difference"" forall (p, q, r, a, b) {
+  verify ""the difference is the difference"" forall (p, q, r, a, b) {
     (p, q, r, a, b) == a - b
   }
 {
@@ -535,7 +535,7 @@ module T
 
 pure Pick(a: {typeName}, p: Boolean): {typeName}
   verify ""concrete"" {{ ({zero}, true) == {zero} }}
-  conjecture ""below the extreme"" forall (a, p) {{
+  verify ""below the extreme"" forall (a, p) {{
     (a, p) < {extreme}
   }}
 {{
@@ -589,7 +589,7 @@ type Narrow: {baseType}
 
 pure Id(n: Narrow): {baseType}
   verify ""concrete"" {{ ({inside}) == {inside} }}
-  conjecture ""never the top edge"" forall (n) {{
+  verify ""never the top edge"" forall (n) {{
     (n) != {edge}
   }}
 {{
@@ -650,7 +650,7 @@ type Amount: Decimal
 
 pure Add(a: Amount, b: Amount): Decimal
   verify ""concrete"" { (1.0, 2.0) == 3.0 }
-  conjecture ""commutes"" forall (a, b) {
+  verify ""commutes"" forall (a, b) {
     (a, b) == b + a
   }
 {
@@ -683,7 +683,7 @@ type Amount: Decimal
 
 pure Id(a: Amount): Decimal
   verify ""concrete"" { (1.0) == 1.0 }
-  conjecture ""identity"" forall (a) {
+  verify ""identity"" forall (a) {
     (a) == a + 0.0
   }
 {

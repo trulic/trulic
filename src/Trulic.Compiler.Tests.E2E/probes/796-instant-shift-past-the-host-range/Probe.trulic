@@ -25,7 +25,7 @@ pure Shift(at: Instant, a: Instant, b: Instant): Instant
   verify "a zero window leaves the instant alone" {
     ("2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z") == "2026-01-01T00:00:00Z"
   }
-  proof "shifting by a non-negative window never moves back" forall (at, a, b) where a <= b {
+  verify "shifting by a non-negative window never moves back" forall (at, a, b) where a <= b {
     (at, a, b) >= at
   }
 {

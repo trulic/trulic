@@ -136,7 +136,7 @@ public class VerificationSchedulerConcurrencyTests
     public async Task RenamedEntry_WhileDischargeInFlight_IsNotSalvagedIntoTheNextCycle()
     {
         // A Fast-tier discharge for "F_proof_old" is in flight (gated). The
-        // user renames the proof block: the target function's hash is
+        // user renames the forall block: the target function's hash is
         // unchanged, but the entry list now carries "F_proof_new" instead.
         // The preempted "F_proof_old" descriptor must NOT be salvaged into the
         // next cycle — its entry no longer exists and re-executing it wastes a
@@ -177,7 +177,7 @@ public class VerificationSchedulerConcurrencyTests
     public async Task DeletedEntry_WhileDischargeInFlight_IsNotSalvagedIntoTheNextCycle()
     {
         // A Fast-tier discharge for "F_proof_doomed" is in flight (gated). The
-        // user deletes the proof block: the entry list is now empty, no
+        // user deletes the forall block: the entry list is now empty, no
         // target-level change. The edit must not dispatch any new cycle — the
         // preempted descriptor's entry no longer exists (#326).
         var fake = new GatedFakeDriver();
@@ -189,7 +189,7 @@ public class VerificationSchedulerConcurrencyTests
         var firstEdit = scheduler.ApplyEditAsync("a.trulic", Module("M.F"));
         Assert.True(await fake.WaitForExecuteEnteredAsync(), "First discharge never started.");
 
-        // The edit deletes the proof block.
+        // The edit deletes the forall block.
         fake.SetEntries();
         fake.SetAffected();
         var secondEdit = scheduler.ApplyEditAsync("a.trulic", Module("M.F"));

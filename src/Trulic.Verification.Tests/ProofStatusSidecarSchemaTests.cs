@@ -99,7 +99,7 @@ public class ProofStatusSidecarSchemaTests : IDisposable
             .Select(pair => pair.Key)
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToArray();
-        Assert.Equal(["claimHash", "proofEvidence", "state", "target"], declared);
+        Assert.Equal(["claimHash", "proofEvidence", "sampledCases", "state", "target"], declared);
 
         var required = claim["required"]!.AsArray()
             .Select(n => n!.GetValue<string>())
@@ -130,7 +130,7 @@ public class ProofStatusSidecarSchemaTests : IDisposable
     [Fact]
     public void TheSchemaVersion_IsPinned()
     {
-        Assert.Equal("0.4", Document()["schemaVersion"]!.GetValue<string>());
+        Assert.Equal("0.5", Document()["schemaVersion"]!.GetValue<string>());
     }
 
     /// <summary>Every sibling schema carries the bump-and-changelog clause, and
@@ -193,6 +193,7 @@ public class ProofStatusSidecarSchemaTests : IDisposable
     [InlineData("claimHash", "not-a-hash")]
     [InlineData("claimHash", "ABCDEF0123456789")]
     [InlineData("state", "Probably")]
+    [InlineData("sampledCases", "two hundred")]
     public void AClaimOutsideTheSchema_IsRefused(string property, string value)
     {
         var written = Write(Populated());
@@ -226,13 +227,16 @@ public class ProofStatusSidecarSchemaTests : IDisposable
                 "Test.Claims",
                 (ulong)(i + 1),
                 new CachedClaim(
-                    EntryName: $"proof_Rule_{states[i]}",
+                    EntryName: $"forall_Rule_{states[i]}",
                     SourceFile: "Claims.trulic",
                     Line: i + 1,
                     Column: 1,
                     State: states[i],
                     Message: null,
                     TargetFunction: "Test.Claims.Rule",
+                    // One sampled claim (#922), so the count's subschema is
+                    // exercised and not only its null.
+                    SampledCases: states[i] == VerificationState.Verified ? 200 : null,
                     ProofEvidence: i == 0
                         ? new ProofEvidenceReport(
                             ProofEvidenceAvailability.Available,

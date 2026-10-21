@@ -113,14 +113,14 @@ pure Ratio(numerator: Decimal, denominator: Decimal): Decimal
         (10.00, 5.00) <= 2.00
         (10.00, 5.00) != 3.00
     }
-    proof "scaling by one is the identity" forall (numerator) {
+    verify "scaling by one is the identity" forall (numerator) {
         (numerator, 1.0) == numerator
     }
-    proof "stated without rows" forall (numerator) { }
-    proof "commutes with its own inverse" fulfills("SPEC-RATIO-001") forall (numerator, denominator) where denominator >= 1.0 {
+    verify "stated without rows" forall (numerator) { }
+    verify "commutes with its own inverse" fulfills("SPEC-RATIO-001") forall (numerator, denominator) where denominator >= 1.0 {
         (numerator, denominator) == it(numerator, denominator)
     }
-    conjecture "never inflates" forall (numerator: Decimal, denominator: Decimal) where numerator >= 0.0 && denominator >= 1.0 {
+    verify "never inflates" forall (numerator: Decimal, denominator: Decimal) where numerator >= 0.0 && denominator >= 1.0 {
         (numerator, denominator) <= numerator
     }
 {
