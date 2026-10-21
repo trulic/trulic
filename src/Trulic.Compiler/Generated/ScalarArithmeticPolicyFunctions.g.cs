@@ -5,6 +5,17 @@ using Trulic.Runtime;
 
 namespace Trulic.Compiler.Analysis.ScalarArithmeticPolicy;
 
+/// <remarks>
+/// <para><strong>Rationale:</strong></para>
+/// <para>Which built-in scalar fills which slot, and what an operator over two
+/// built-in scalars denotes. ScalarSlotFit and ExpressionTypes keep the
+/// questions they share with the rest of the compiler (which names are
+/// governed, which are temporal, which are aggregates) and ask this policy
+/// for the answer once a pair is known to be its business. The prose of
+/// every refusal stays in C#; this module decides only whether a pair fits
+/// and which type it denotes. Compiled into Trulic.Compiler through the
+/// checked-in bootstrap snapshot (ADR-0018).</para>
+/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class ScalarArithmeticPolicyFunctions
 {

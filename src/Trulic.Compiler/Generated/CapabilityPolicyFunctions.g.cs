@@ -5,6 +5,18 @@ using Trulic.Runtime;
 
 namespace Trulic.Compiler.Analysis.CapabilityPolicy;
 
+/// <remarks>
+/// <para><strong>Rationale:</strong></para>
+/// <para>The contextual-capability vocabulary: which names a `using [...]` clause
+/// may declare, and what Trulic type each one&apos;s slot holds. The set is
+/// CLOSED, so a spelling outside it answers with the empty name — a decline
+/// the seam reads as &quot;no capability&quot; rather than as a slot named after
+/// whatever was written — `using [Seed]` reaches the unknown-capability
+/// diagnostic like any other typo (ADR-0017). A verify row labels its
+/// capability inputs freely, so a spelling is matched case-insensitively and
+/// every consumer reads the DECLARED name back. Compiled into
+/// Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).</para>
+/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class CapabilityPolicyFunctions
 {

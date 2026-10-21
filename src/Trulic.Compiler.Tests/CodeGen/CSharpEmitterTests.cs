@@ -122,6 +122,67 @@ public class CSharpEmitterTests
     }
 
     [Fact]
+    public void ModuleRationale_EmitsRemarksOnFunctionsClass()
+    {
+        var results = EmitAll("""
+            module Test.Funcs
+
+            rationale {
+              Totals stay below 100 & never
+              use List<T> scratch space.
+
+                Indented lines keep their relative indent.
+            }
+
+            pure Add(a: Integer, b: Integer): Integer {
+              return a + b;
+            }
+            """);
+
+        var source = Assert.Single(results).SourceText;
+        var expected = """
+            /// <remarks>
+            /// <para><strong>Rationale:</strong></para>
+            /// <para>Totals stay below 100 &amp; never
+            /// use List&lt;T&gt; scratch space.</para>
+            /// <para>  Indented lines keep their relative indent.</para>
+            /// </remarks>
+            [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+            public static class FuncsFunctions
+            """.ReplaceLineEndings("\n");
+        Assert.Contains(expected, source);
+        Assert.Equal(1, CountOccurrences(source, "<remarks>"));
+
+        // The doc block must be well-formed XML, or consuming projects with
+        // doc generation get CS1570 and IntelliSense drops the remarks.
+        var xml = string.Join("\n", expected.Split('\n')
+            .Where(l => l.StartsWith("/// ", StringComparison.Ordinal))
+            .Select(l => l["/// ".Length..]));
+        var remarks = System.Xml.Linq.XElement.Parse(xml);
+        Assert.Equal(
+            ["Rationale:", "Totals stay below 100 & never\nuse List<T> scratch space.",
+             "  Indented lines keep their relative indent."],
+            remarks.Elements("para").Select(p => p.Value));
+    }
+
+    [Fact]
+    public void ModuleWithoutRationale_FunctionsClassHasNoRemarks()
+    {
+        var source = Assert.Single(EmitAll("""
+            module Test.Funcs
+            pure Add(a: Integer, b: Integer): Integer {
+              return a + b;
+            }
+            """)).SourceText;
+
+        Assert.DoesNotContain("<remarks>", source);
+        Assert.DoesNotContain("///", source.Split("public static class FuncsFunctions")[0]);
+    }
+
+    private static int CountOccurrences(string text, string value) =>
+        (text.Length - text.Replace(value, "").Length) / value.Length;
+
+    [Fact]
     public void ModuleWithTag_EmitsTagAttributeFile()
     {
         var results = EmitAll("""

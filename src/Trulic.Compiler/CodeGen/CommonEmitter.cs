@@ -979,6 +979,33 @@ public static class CommonEmitter
     }
 
     /// <summary>
+    /// Emits a module's <c>rationale</c> block as the <c>&lt;remarks&gt;</c> of
+    /// the module's functions class, one <c>&lt;para&gt;</c> per blank-line
+    /// separated paragraph (#923).
+    /// </summary>
+    public static string EmitRationaleXmlDoc(RationaleBlock? rationale, string indent = "")
+    {
+        if (rationale is null) return "";
+        var sb = new StringBuilder();
+        sb.AppendLine($"{indent}/// <remarks>");
+        sb.AppendLine($"{indent}/// <para><strong>Rationale:</strong></para>");
+        var paragraph = new List<string>();
+        foreach (var line in rationale.Text.Split('\n').Append(""))
+        {
+            if (!string.IsNullOrWhiteSpace(line))
+            {
+                paragraph.Add(line.TrimEnd());
+                continue;
+            }
+            if (paragraph.Count == 0) continue;
+            AppendXmlDocText(sb, indent, "<para>", string.Join("\n", paragraph), "</para>");
+            paragraph.Clear();
+        }
+        sb.AppendLine($"{indent}/// </remarks>");
+        return sb.ToString();
+    }
+
+    /// <summary>
     /// Emits an XML doc block for a non-function declaration, combining its
     /// <c>///</c> summary (if any) with a <c>&lt;remarks&gt;</c> block of
     /// labelled sections. Mirrors the layout
