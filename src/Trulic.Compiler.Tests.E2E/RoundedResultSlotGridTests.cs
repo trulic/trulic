@@ -24,11 +24,12 @@ namespace Trulic.Compiler.Tests.E2E;
 public class RoundedResultSlotGridTests
 {
     /// <summary>The value axis: each kind of result the rounding and
-    /// division rules tell apart, alone and inside a sum. It is hand-kept,
-    /// read off <c>Rounding.ResultIsWhole</c> and
-    /// <c>ExpressionTypes.HostArithmeticType</c>, and nothing enumerates it:
-    /// a value form those rules type differently and that is missing here is
-    /// never compiled against the host. The position axis is hand-kept too.</summary>
+    /// division rules tell apart, alone, inside a sum and among the results
+    /// of a branch. It is hand-kept, read off <c>Rounding.ResultIsWhole</c>
+    /// and <c>ExpressionTypes.HostArithmeticType</c>, and nothing enumerates
+    /// it: a value form those rules type differently and that is missing here
+    /// is never compiled against the host. The position axis is hand-kept
+    /// too.</summary>
     private static readonly (string Id, string Value)[] Values =
     [
         ("whole-of-decimal", "d rounded HalfUp to 0"),
@@ -42,6 +43,9 @@ public class RoundedResultSlotGridTests
         ("whole-term-in-sum", "n + (d rounded HalfUp to 0)"),
         ("places-term-in-sum", "n + (d rounded HalfUp to 2)"),
         ("quotient-in-sum", "n + d / 2"),
+        ("whole-grid-of-mixed-branch", "(if (n > 0) { n } else { k }) rounded HalfUp by 10"),
+        ("mixed-branch-of-whole-term", "if (n > 0) { k } else { d rounded HalfUp to 0 }"),
+        ("mixed-branch-of-places-term", "if (n > 0) { k } else { d rounded HalfUp to 2 }"),
     ];
 
     private static readonly string[] Positions = ["return", "argument", "let"];

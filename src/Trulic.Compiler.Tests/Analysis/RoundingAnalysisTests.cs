@@ -131,26 +131,17 @@ public class RoundingAnalysisTests
     }
 
     /// <summary>
-    /// A whole grid over a value nothing types emits as a <c>decimal</c>, so
-    /// an integer slot refuses it rather than let the host refuse the C#. The
-    /// binder gives an <c>if</c> whose branches disagree no type.
+    /// An <c>if</c> is a whole number when every result is, whatever their
+    /// widths: the host joins an <c>Int32</c> and an <c>Integer</c> result at
+    /// a <c>long</c>. So a whole grid over one fills an integer slot, and a
+    /// rounding that changes nothing over one is refused.
     /// </summary>
     [Fact]
-    public void AWholeGridOverAnUntypedValue_AtAnIntegerSlot_IsRefused()
+    public void ABranchOfWholeNumbers_IsAWholeOperand()
     {
-        var error = Assert.Single(ErrorsIn("""
-            module Test.Rounding
-
-            pure F(n: Integer, k: Int32): Integer
-            {
-              return (if (n > 0) { n } else { k }) rounded HalfUp by 10;
-            }
-            """));
-        Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, error.Code);
-        Assert.Equal(
-            "a `Decimal` cannot fill the `Integer` slot required here: `rounded HalfUp by 10` over a value "
-            + "this module cannot type gives a `Decimal`. Give the operand a declared type.",
-            error.Message);
+        Assert.Empty(Errors("(if (n > 0) { n } else { k }) rounded HalfUp by 10", "n: Integer, k: Int32", "Integer"));
+        var error = Assert.Single(Errors("(if (n > 0) { n } else { k }) rounded HalfUp to 2", "n: Integer, k: Int32", "Decimal"));
+        Assert.Equal(DiagnosticCodes.RoundedWholeNumberNoOp, error.Code);
     }
 
     private static List<Diagnostic> LetErrors(string value, string result, string parameters, string returnType) =>
@@ -184,6 +175,10 @@ public class RoundingAnalysisTests
     // The branches agree on an Integer.
     [InlineData("if (n > 0) { x rounded HalfUp to 0 } else { x rounded Floor to 0 }", "m", "n: Integer, x: Decimal", "Integer")]
     [InlineData("if (n > 0) { n } else { x rounded HalfUp to 0 }", "m rounded HalfUp by 10", "n: Integer, x: Decimal", "Integer")]
+    // Results of other widths join as the host joins them: an Int32 beside an
+    // Integer at an Integer, and beside a Decimal at a Decimal.
+    [InlineData("if (n > 0) { k } else { x rounded HalfUp to 0 }", "m rounded HalfUp by 10", "n: Integer, k: Int32, x: Decimal", "Integer")]
+    [InlineData("if (n > 0) { k } else { x rounded HalfUp to 2 }", "m", "n: Integer, k: Int32, x: Decimal", "Decimal")]
     public void ALetOverARoundedOrDividedValue_HasTheHostsType(
         string value, string result, string parameters, string returnType)
     {
@@ -203,7 +198,7 @@ public class RoundingAnalysisTests
     [InlineData("n + (x rounded HalfUp to 2)", "n: Integer, x: Decimal", "Integer", "Decimal")]
     [InlineData("k + (x rounded HalfUp to 0)", "k: Int32, x: Decimal", "Int32", "Integer")]
     [InlineData("if (k > 0) { x rounded HalfUp to 0 } else { x rounded Floor to 0 }", "k: Int32, x: Decimal", "Int32", "Integer")]
-    // The branches disagree, so each one is judged at the slot.
+    // An Int32 beside a whole rounded result joins at an Integer.
     [InlineData("if (k > 0) { k } else { x rounded HalfUp to 0 }", "k: Int32, x: Decimal", "Int32", "Integer")]
     public void ALetOverARoundedOrDividedValue_AtANarrowerSlot_IsRefused(
         string value, string parameters, string returnType, string declared)

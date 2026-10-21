@@ -49,14 +49,18 @@ public static class Rounding
     /// <summary>
     /// Whether a value is a whole number, read from its shape: <c>/</c> is a
     /// <c>Decimal</c> whatever its operands (§4.8), <c>+ - *</c> and a
-    /// negation are whole when every operand is, a <c>rounded</c> term by
-    /// its result, and any other value by its base type. Null when a part
-    /// nothing types decides it. The binder leaves <c>/</c> untyped, so a
-    /// leaf-only reading guessed the other operand's type for
-    /// <c>done / total * 100</c>.
+    /// negation are whole when every operand is, an <c>if</c>, <c>match</c>
+    /// or <c>table</c> when every result is, a <c>rounded</c> term by its
+    /// result, and any other value by its base type. Null when a part nothing
+    /// types decides it. The binder leaves <c>/</c> untyped, so a leaf-only
+    /// reading guessed the other operand's type for <c>done / total * 100</c>.
     /// </summary>
     public static bool? IsWholeNumber(AstNode node, Func<AstNode, string?> baseOf) => node switch
     {
+        ExprStatement statement => IsWholeNumber(statement.Expression, baseOf),
+        IfExpr or MatchExpr or TableExpr or Block => Binding.ResultFlow.Leaves(node)
+            .Select(leaf => IsWholeNumber(leaf, baseOf))
+            .Aggregate((bool?)true, Both),
         LiteralExpr { Kind: LiteralKind.Integer } => true,
         LiteralExpr { Kind: LiteralKind.Decimal } => false,
         BinaryExpr { Operator: "/" } => false,

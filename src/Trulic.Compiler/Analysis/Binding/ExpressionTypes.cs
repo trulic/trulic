@@ -2550,8 +2550,9 @@ internal static class ExpressionTypes
     /// (<see cref="Rounding.ResultIsWhole"/>), as the emitter writes such a
     /// <c>let</c> as a <c>long</c>, and a <c>Decimal</c> otherwise, where the
     /// emitter adds no cast. <c>+ - *</c> and a negation combine as
-    /// <see cref="ResolveBoundType"/> combines them, and the branches of an
-    /// <c>if</c>, <c>match</c> or <c>table</c> agree on one type or give none.
+    /// <see cref="ResolveBoundType"/> combines them, and the results of an
+    /// <c>if</c>, <c>match</c> or <c>table</c> join as the host joins them
+    /// (<see cref="HostJoin"/>).
     /// Null where a part nothing types decides it, and over an operand that is
     /// no number, which other rules refuse (TRULIC2117, TRULIC2107).
     /// </summary>
@@ -2563,14 +2564,14 @@ internal static class ExpressionTypes
                 return HostArithmeticType(statement.Expression, baseOf);
             case IfExpr or MatchExpr or TableExpr or Block:
             {
-                string? joined = null;
+                var results = new List<string>();
                 foreach (var leaf in ResultFlow.Leaves(node))
                 {
-                    if (HostArithmeticType(leaf, baseOf) is not { } type || joined is not null && joined != type)
+                    if (HostArithmeticType(leaf, baseOf) is not { } type)
                         return null;
-                    joined = type;
+                    results.Add(type);
                 }
-                return joined;
+                return HostJoin(results);
             }
             case RoundedExpr rounded:
                 return HostArithmeticType(rounded.Operand, baseOf) is { } operand && !IsNumber(operand)
@@ -2598,8 +2599,30 @@ internal static class ExpressionTypes
                 return baseOf(node);
         }
 
-        static bool IsNumber(string? type) =>
-            type is not null && (ScalarSlotFit.IsNumeric(type) || Rounding.IsWholeNumberBase(type));
+    }
+
+    private static bool IsNumber(string? type) =>
+        type is not null && (ScalarSlotFit.IsNumeric(type) || Rounding.IsWholeNumberBase(type));
+
+    /// <summary>
+    /// The type the host gives a branch whose results have
+    /// <paramref name="types"/>: their one type, or for numbers the one type
+    /// every result widens to (§3.1), as C# joins an <c>int</c> and a
+    /// <c>long</c> at a <c>long</c>. A <c>Byte</c> beside another number is
+    /// an <c>Int32</c> to the host. Null where no one type takes them all,
+    /// and where two do (an <c>Integer</c> beside an <c>Int64</c>).
+    /// </summary>
+    private static string? HostJoin(List<string> types)
+    {
+        if (types.Count == 0)
+            return null;
+        if (types.All(type => type == types[0]))
+            return types[0];
+        if (!types.All(IsNumber))
+            return null;
+        var widened = types.Select(type => type == "Byte" ? "Int32" : type).Distinct().ToList();
+        var joins = widened.Where(candidate => widened.All(type => ScalarSlotFit.Accepts(type, candidate))).ToList();
+        return joins.Count == 1 ? joins[0] : null;
     }
 
     /// <summary>
