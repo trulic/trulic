@@ -409,6 +409,7 @@ public class EmittedCodeExecutionTests
     {
         var asm = LoadAssembly("""
             module Test.Round749
+            type Count: Integer
             pure Capped(d: Decimal): Decimal
               verify "two places, ties to even" { (2.345) == 2.34 }
             { return d rounded HalfEven to 2; }
@@ -496,6 +497,17 @@ public class EmittedCodeExecutionTests
               let m = b rounded HalfUp by 10;
               return m;
             }
+            pure AliasBranch(c: Count, d: Decimal, p: Boolean): Integer
+              verify "an alias beside a whole rounded result" { (Count(5), 2.5, false) == 3 }
+            {
+              let x = if (p) { c } else { d rounded HalfUp to 0 };
+              return x;
+            }
+            pure AliasBranchEquals(c: Count, d: Decimal, p: Boolean): Boolean
+              verify "joined with no slot" { (Count(5), 2.5, false) == true }
+            {
+              return (if (p) { c } else { d rounded HalfUp to 0 }) == 3;
+            }
             """);
         var t = asm.GetType("Test.Round749.Round749Functions")!;
         object Call(string name, params object[] args) => t.GetMethod(name)!.Invoke(null, args)!;
@@ -524,6 +536,16 @@ public class EmittedCodeExecutionTests
         Assert.Equal(130L, (long)Call("LetBranch", 125L, 0m));
         Assert.Equal(3, (int)Call("LetNarrow", 2.5m));
         Assert.Equal(120L, (long)Call("LetByte", (byte)123));
+        // An alias and a whole rounded result join at `Integer`, where the
+        // host refused `Count` beside `long` (CS0172).
+        var countType = asm.GetType("Test.Round749.Count")!;
+        var count = countType.GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Single(m => m.Name == "op_Implicit" && m.ReturnType == countType)
+            .Invoke(null, [5L])!;
+        Assert.Equal(5L, (long)Call("AliasBranch", count, 2.5m, true));
+        Assert.Equal(3L, (long)Call("AliasBranch", count, 2.5m, false));
+        Assert.True((bool)Call("AliasBranchEquals", count, 2.5m, false));
+        Assert.False((bool)Call("AliasBranchEquals", count, 2.5m, true));
     }
 
     /// <summary>

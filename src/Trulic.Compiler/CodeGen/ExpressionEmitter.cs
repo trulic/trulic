@@ -5317,9 +5317,25 @@ public static partial class ExpressionEmitter
         // (#1216).
         if (_typeAnalysis is not { } analysis || branching is not (IfExpr or MatchExpr or TableExpr))
             return null;
-        var join = Analysis.BranchResultAgreement.JoinOf(branching, SourceTypeOf, analysis);
+        var join = Analysis.BranchResultAgreement.JoinOf(branching, BranchResultType, analysis);
         return join is { Agrees: true, Unknown: false } ? join.Type : null;
     }
+
+    /// <summary>
+    /// A branch result's type for <see cref="UntargetedJoinOf"/>: its binder
+    /// type, or the built-in the host gives a result whose arithmetic holds a
+    /// <c>/</c> or a <c>rounded</c> term, which the binder does not type where
+    /// it stands (<see cref="Analysis.Binding.ExpressionTypes.HostArithmeticType"/>,
+    /// #749). Without it an alias beside a whole rounded result has no join,
+    /// and the host refuses <c>Count</c> beside <c>long</c> (CS0172).
+    /// </summary>
+    private static Analysis.BoundType? BranchResultType(AstNode result) =>
+        SourceTypeOf(result)
+        ?? (_typeAnalysis is { } analysis
+            && Analysis.Binding.ExpressionTypes.HoldsDivisionOrRounding(result)
+            && Analysis.Binding.ExpressionTypes.HostArithmeticType(result, EmittedBaseName) is { } builtIn
+                ? analysis.BuiltInType(builtIn, result.Location)
+                : null);
 
     /// <summary>A branch value, at the branch slot when there is one.</summary>
     private static string EmitBranchValue(AstNode body, Analysis.BoundType? slot)
@@ -5909,7 +5925,8 @@ public static partial class ExpressionEmitter
 
     /// <summary>
     /// A value's built-in base name, read from the binder's emission types.
-    /// Only a rounded term reads it, for <see cref="Analysis.Rounding.ResultIsWhole"/>.
+    /// Only a rounded term reads it, for <see cref="Analysis.Rounding.ResultIsWhole"/>,
+    /// and a branch result that holds one (<see cref="BranchResultType"/>).
     /// </summary>
     private static string? EmittedBaseName(AstNode node) =>
         _expressionTypes is { } types
