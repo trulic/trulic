@@ -22,7 +22,7 @@ public sealed class MultiFileDiagnosticAttributionTests : IDisposable
     public MultiFileDiagnosticAttributionTests()
     {
         _dir = Path.Combine(Path.GetTempPath(), "trulic-attr-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(_dir);
+        CliCommandHarness.MakeRoot(_dir);
     }
 
     public void Dispose()
@@ -68,7 +68,7 @@ public sealed class MultiFileDiagnosticAttributionTests : IDisposable
         Write("clean.trulic", CleanModule);
         Write("bad.trulic", BadModule);
 
-        var (exit, output) = CliCommandHarness.Run<CompileCheckCommand>("check", "--input", _dir);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCheckCommand>(_dir, "check");
 
         Assert.Equal(1, exit);
         var line = DiagnosticLine(output, "TRULIC2001");
@@ -82,8 +82,8 @@ public sealed class MultiFileDiagnosticAttributionTests : IDisposable
         Write("clean.trulic", CleanModule);
         Write("bad.trulic", BadModule);
 
-        var (exit, output) = CliCommandHarness.Run<CompileDocsCommand>(
-            "docs", "--input", _dir, "--output", Path.Combine(_dir, "out"), "--no-verification-status");
+        var (exit, output) = CliCommandHarness.RunIn<CompileDocsCommand>(
+            _dir, "docs", "--output", Path.Combine(_dir, "out"), "--no-verification-status");
 
         Assert.Equal(1, exit);
         var line = DiagnosticLine(output, "TRULIC2001");
@@ -97,8 +97,8 @@ public sealed class MultiFileDiagnosticAttributionTests : IDisposable
         Write("clean.trulic", CleanModule);
         Write("bad.trulic", BadModule);
 
-        var (exit, output) = CliCommandHarness.Run<CompileVerifyCommand>(
-            "verify", "--input", _dir, "--no-cache");
+        var (exit, output) = CliCommandHarness.RunIn<CompileVerifyCommand>(
+            _dir, "verify", "--no-cache");
 
         Assert.Equal(1, exit);
         var line = DiagnosticLine(output, "TRULIC2001");
@@ -115,8 +115,8 @@ public sealed class MultiFileDiagnosticAttributionTests : IDisposable
         Write("clean.trulic", CleanModule);
         Write("broken.trulic", "module Broken {{{ nope");
 
-        var (exit, output) = CliCommandHarness.Run<CompileVerifyCommand>(
-            "verify", "--input", _dir, "--no-cache");
+        var (exit, output) = CliCommandHarness.RunIn<CompileVerifyCommand>(
+            _dir, "verify", "--no-cache");
 
         Assert.Equal(1, exit);
         var parseErrorLines = output.Split('\n')
@@ -136,14 +136,14 @@ public sealed class MultiFileDiagnosticAttributionTests : IDisposable
     public void Check_NestedFilesWithSameLeafName_RenderDistinguishablePaths()
     {
         // #481: GetFileName collapses a/M.trulic and b/M.trulic to "M.trulic".
-        // Paths must render relative to --input so the two stay tellable apart.
+        // Paths must render relative to the root so the two stay tellable apart.
         Directory.CreateDirectory(Path.Combine(_dir, "a"));
         Directory.CreateDirectory(Path.Combine(_dir, "b"));
         Write(Path.Combine("a", "M.trulic"), CleanModule);
         Write(Path.Combine("b", "M.trulic"), BadModule);
 
-        var (exit, output) = CliCommandHarness.Run<CompileCheckCommand>(
-            "check", "--input", _dir);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCheckCommand>(
+            _dir, "check");
 
         Assert.Equal(1, exit);
         var line = DiagnosticLine(output, "TRULIC2001");
@@ -159,8 +159,8 @@ public sealed class MultiFileDiagnosticAttributionTests : IDisposable
         Write(Path.Combine("a", "M.trulic"), CleanModule);
         Write(Path.Combine("b", "M.trulic"), BadModule);
 
-        var (exit, output) = CliCommandHarness.Run<CompileVerifyCommand>(
-            "verify", "--input", _dir, "--no-cache");
+        var (exit, output) = CliCommandHarness.RunIn<CompileVerifyCommand>(
+            _dir, "verify", "--no-cache");
 
         Assert.Equal(1, exit);
         var line = DiagnosticLine(output, "TRULIC2001");

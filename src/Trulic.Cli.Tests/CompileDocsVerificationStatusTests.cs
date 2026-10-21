@@ -54,7 +54,7 @@ public sealed class CompileDocsVerificationStatusTests
         var root = Path.Combine(Path.GetTempPath(), "trulic-docs-" + Guid.NewGuid().ToString("N"));
         var input = Path.Combine(root, "src");
         var output = Path.Combine(root, "out");
-        Directory.CreateDirectory(input);
+        CliCommandHarness.MakeRoot(input);
         File.WriteAllText(Path.Combine(input, "Module.trulic"), RefusedProofModule);
         return (input, output);
     }
@@ -65,8 +65,8 @@ public sealed class CompileDocsVerificationStatusTests
         // Default-on (#407): verification runs and the refused proof is annotated
         // in both artifacts without any extra flag.
         var (input, output) = Workspace();
-        var (exit, _) = CliCommandHarness.Run<CompileDocsCommand>(
-            "docs", "--input", input, "--output", output, "--format", "all", "--deterministic");
+        var (exit, _) = CliCommandHarness.RunIn<CompileDocsCommand>(
+            input, "docs", "--output", output, "--format", "all", "--deterministic");
         Assert.Equal(0, exit);
 
         var md = File.ReadAllText(Path.Combine(output, "Test.Docs.Refused.md"));
@@ -88,8 +88,8 @@ public sealed class CompileDocsVerificationStatusTests
         File.WriteAllText(Path.Combine(input, "trulic.json"),
             """{ "verify": { "collectProofEvidence": true } }""");
 
-        var (exit, _) = CliCommandHarness.Run<CompileDocsCommand>(
-            "docs", "--input", input, "--output", output, "--format", "all", "--deterministic");
+        var (exit, _) = CliCommandHarness.RunIn<CompileDocsCommand>(
+            input, "docs", "--output", output, "--format", "all", "--deterministic");
         Assert.Equal(0, exit);
 
         var md = File.ReadAllText(Path.Combine(output, "Test.Docs.Vacuous.md"));
@@ -104,16 +104,16 @@ public sealed class CompileDocsVerificationStatusTests
         Assert.NotEmpty(Directory.GetFiles(
             Path.Combine(input, ".trulic", "proof-cache"), "*.json"));
 
-        var (cachedExit, _) = CliCommandHarness.Run<CompileDocsCommand>(
-            "docs", "--input", input, "--output", output, "--format", "all", "--deterministic");
+        var (cachedExit, _) = CliCommandHarness.RunIn<CompileDocsCommand>(
+            input, "docs", "--output", output, "--format", "all", "--deterministic");
         Assert.Equal(0, cachedExit);
         Assert.Equal(md, File.ReadAllText(Path.Combine(output, "Test.Docs.Vacuous.md")));
         Assert.Equal(json, File.ReadAllText(Path.Combine(output, "docs.json")));
 
         File.WriteAllText(Path.Combine(input, "trulic.json"),
             """{ "verify": { "collectProofEvidence": false } }""");
-        var (defaultExit, _) = CliCommandHarness.Run<CompileDocsCommand>(
-            "docs", "--input", input, "--output", output, "--format", "all", "--deterministic");
+        var (defaultExit, _) = CliCommandHarness.RunIn<CompileDocsCommand>(
+            input, "docs", "--output", output, "--format", "all", "--deterministic");
         Assert.Equal(0, defaultExit);
         Assert.DoesNotContain("Assumption evidence:",
             File.ReadAllText(Path.Combine(output, "Test.Docs.Vacuous.md")));
@@ -128,8 +128,8 @@ public sealed class CompileDocsVerificationStatusTests
     {
         // The opt-out generates AST-only docs: no Z3 run, no status badge/field.
         var (input, output) = Workspace();
-        var (exit, _) = CliCommandHarness.Run<CompileDocsCommand>(
-            "docs", "--input", input, "--output", output, "--format", "all",
+        var (exit, _) = CliCommandHarness.RunIn<CompileDocsCommand>(
+            input, "docs", "--output", output, "--format", "all",
             "--deterministic", "--no-verification-status");
         Assert.Equal(0, exit);
 

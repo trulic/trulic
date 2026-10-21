@@ -2,6 +2,9 @@
   <PropertyGroup>
     <AssemblyName>Dogfood.ExamplesCorpus</AssemblyName>
     <RootNamespace>Dogfood.ExamplesCorpus</RootNamespace>
+    <!-- The corpus lives outside this folder, so it is listed by hand; the
+         repository's trulic.json still applies. -->
+    <EnableDefaultTrulicItems>false</EnableDefaultTrulicItems>
   </PropertyGroup>
   <ItemGroup>
     <!-- The wiring every adopter uses: the source generator compiles the
@@ -22,4 +25,5 @@
          same directory (ADR-0025). -->
     <AdditionalFiles Include="..\..\..\..\examples\*.trulic" />
   </ItemGroup>
+  <Import Project="..\..\..\Trulic.SourceGenerator\build\Trulic.SourceGenerator.props" />
 </Project>

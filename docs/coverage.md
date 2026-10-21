@@ -6,7 +6,7 @@ generated C#. `compile verify` can emit the result as Cobertura XML, the
 interchange format existing .NET coverage pipelines already consume.
 
 ```bash
-trulic compile verify --input ./domain --coverage ./coverage/trulic.xml
+trulic compile verify --coverage ./coverage/trulic.xml
 ```
 
 **A report over nothing reports 100%.** A Cobertura report with

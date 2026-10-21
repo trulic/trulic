@@ -386,7 +386,12 @@ public partial class CodegenPathParityTests
         foreach (var generated in result.GeneratedSources)
             sources[generated.HintName] = generated.SourceText.ToString();
 
-        return (sources, result.Diagnostics.ToList());
+        // TRULIC4011 is the generator's own note that no trulic.json reached
+        // it; the CLI never builds without one, so it has no counterpart here.
+        // GeneratorRootTests pins it.
+        return (sources, result.Diagnostics
+            .Where(d => d.Id != Trulic.Compiler.Diagnostics.DiagnosticCodes.GeneratorNoProjectConfig)
+            .ToList());
     }
 
     // ---------------------------------------------------------------------

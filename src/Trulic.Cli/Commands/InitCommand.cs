@@ -114,7 +114,7 @@ public sealed class InitCommand : Command<InitCommand.Settings>
         rationale {
           Starter module scaffolded by trulic init. Replace the type and
           function below with your own domain rules, then run:
-          dotnet trulic compile verify --input domain
+          dotnet trulic compile verify
         }
 
         type Quantity: Integer
@@ -151,17 +151,12 @@ public sealed class InitCommand : Command<InitCommand.Settings>
           </PropertyGroup>
 
           <ItemGroup>
-            <!-- Compiles domain/*.trulic into C# during the build. Trulic.Runtime
-                 (Option/Result/TrulicList/TrulicMap) flows transitively for the
-                 generated code — no separate reference needed. -->
+            <!-- Compiles every .trulic file under this folder into C# during the
+                 build, with the settings of the trulic.json found above it.
+                 Trulic.Runtime (Option/Result/TrulicList/TrulicMap) flows
+                 transitively for the generated code — no separate reference
+                 needed. -->
             <PackageReference Include="Trulic.SourceGenerator" Version="{version}" />
-          </ItemGroup>
-
-          <ItemGroup>
-            <!-- The generator reads .trulic sources and trulic.json through Roslyn
-                 AdditionalFiles; they are not compiled as C# directly. -->
-            <AdditionalFiles Include="domain/**/*.trulic" />
-            <AdditionalFiles Include="trulic.json" Condition="Exists('trulic.json')" />
           </ItemGroup>
 
         </Project>
@@ -221,7 +216,7 @@ public sealed class InitCommand : Command<InitCommand.Settings>
               # verify/proof/conjecture does not hold. This is the enforcement
               # point — `dotnet build` never runs verification by default.
               - name: Verify domain logic
-                run: dotnet trulic compile verify --input domain
+                run: dotnet trulic compile verify
 
         """;
 
@@ -302,10 +297,10 @@ public sealed class InitCommand : Command<InitCommand.Settings>
         AnsiConsole.MarkupLine($"[green]Initialized Trulic project[/] [bold]{Markup.Escape(projectName)}[/] in {Markup.Escape(displayDir)}.");
         AnsiConsole.WriteLine();
         AnsiConsole.MarkupLine("[bold]Next steps:[/]");
-        AnsiConsole.MarkupLine("  [cyan]dotnet tool restore[/]                    restore the pinned trulic CLI");
-        AnsiConsole.MarkupLine("  [cyan]dotnet build[/]                           compile domain/*.trulic into C#");
-        AnsiConsole.MarkupLine("  [cyan]dotnet trulic compile check[/]            parse and analyze the domain");
-        AnsiConsole.MarkupLine("  [cyan]dotnet trulic compile verify[/] [dim]--input domain[/]  run verifications (the CI gate)");
-        AnsiConsole.MarkupLine("  [cyan]dotnet trulic compile docs[/] [dim]--input domain[/]    render living documentation");
+        AnsiConsole.MarkupLine("  [cyan]dotnet tool restore[/]             restore the pinned trulic CLI");
+        AnsiConsole.MarkupLine("  [cyan]dotnet build[/]                    compile every .trulic file into C#");
+        AnsiConsole.MarkupLine("  [cyan]dotnet trulic compile check[/]     parse and analyze the system");
+        AnsiConsole.MarkupLine("  [cyan]dotnet trulic compile verify[/]    run verifications (the CI gate)");
+        AnsiConsole.MarkupLine("  [cyan]dotnet trulic compile[/]           build the system and render its docs");
     }
 }

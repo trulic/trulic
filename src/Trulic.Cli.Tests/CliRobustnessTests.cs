@@ -7,9 +7,9 @@ using Xunit;
 namespace Trulic.Cli.Tests;
 
 /// <summary>
-/// CLI robustness defects from #481: omitting <c>--input</c> must be a clear
-/// hard error on every command (Spectre's reflection instantiation does not
-/// enforce the C# <c>required</c> modifier), an unknown <c>--logger</c> or a
+/// CLI robustness defects from #481: running outside a system (no
+/// <c>trulic.json</c> at or above the start folder, #922) must be a clear hard
+/// error on every command, an unknown <c>--logger</c> or a
 /// dangling <c>--logger-file</c> must exit non-zero instead of silently
 /// producing no CI artifact, <c>proof status</c> must not present an
 /// authoritative-but-shorter inventory when files fail to parse, and
@@ -23,7 +23,7 @@ public sealed class CliRobustnessTests : IDisposable
     public CliRobustnessTests()
     {
         _dir = Path.Combine(Path.GetTempPath(), "trulic-robust-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(_dir);
+        CliCommandHarness.MakeRoot(_dir);
     }
 
     public void Dispose()
@@ -49,49 +49,60 @@ public sealed class CliRobustnessTests : IDisposable
         File.WriteAllText(Path.Combine(_dir, name), content);
 
     // ---------------------------------------------------------------------
-    // Missing --input: every compile command maps to exit 1 + "required".
+    // No root: every compile command maps to exit 1 + a pointer to init.
     // Full-mapping test per AGENTS.md: each command is asserted individually
     // so a regression in any single command's front-door check fails here.
     // ---------------------------------------------------------------------
 
     public static TheoryData<string> CommandVerbs => new()
     {
-        "check", "verify", "docs", "format", "fix", "status", "export-cache",
+        "check", "verify", "docs", "format", "fix", "emit", "mutate", "status", "export-cache",
     };
 
-    private static (int ExitCode, string Out, string Error) RunWithoutInput(string verb) => verb switch
+    private static (int ExitCode, string Out, string Error) RunOutsideASystem(string directory, string verb) => verb switch
     {
-        "check" => CliCommandHarness.RunCapturingStreams<CompileCheckCommand>(verb),
-        "verify" => CliCommandHarness.RunCapturingStreams<CompileVerifyCommand>(verb),
-        "docs" => CliCommandHarness.RunCapturingStreams<CompileDocsCommand>(verb),
-        "format" => CliCommandHarness.RunCapturingStreams<CompileFormatCommand>(verb),
-        "fix" => CliCommandHarness.RunCapturingStreams<CompileFixCommand>(verb),
-        "status" => CliCommandHarness.RunCapturingStreams<CompileProofStatusCommand>(verb),
-        "export-cache" => CliCommandHarness.RunCapturingStreams<CompileProofExportCacheCommand>(verb),
+        "check" => CliCommandHarness.RunCapturingStreamsIn<CompileCheckCommand>(directory, verb),
+        "verify" => CliCommandHarness.RunCapturingStreamsIn<CompileVerifyCommand>(directory, verb),
+        "docs" => CliCommandHarness.RunCapturingStreamsIn<CompileDocsCommand>(directory, verb),
+        "format" => CliCommandHarness.RunCapturingStreamsIn<CompileFormatCommand>(directory, verb),
+        "fix" => CliCommandHarness.RunCapturingStreamsIn<CompileFixCommand>(directory, verb),
+        "emit" => CliCommandHarness.RunCapturingStreamsIn<CompileEmitCommand>(directory, verb, "--output", Path.Combine(directory, "gen")),
+        "mutate" => CliCommandHarness.RunCapturingStreamsIn<CompileMutateCommand>(directory, verb),
+        "status" => CliCommandHarness.RunCapturingStreamsIn<CompileProofStatusCommand>(directory, verb),
+        "export-cache" => CliCommandHarness.RunCapturingStreamsIn<CompileProofExportCacheCommand>(directory, verb),
         _ => throw new ArgumentOutOfRangeException(nameof(verb), verb, "unmapped verb"),
     };
 
     [Theory]
     [MemberData(nameof(CommandVerbs))]
-    public void MissingInput_ExitsOne_AndNamesTheOption(string verb)
+    public void NoRoot_ExitsOne_AndSuggestsInit(string verb)
     {
-        var (exit, output, error) = RunWithoutInput(verb);
+        // A .git folder stops the walk, so the temp folder's parents are never read.
+        var bare = Path.Combine(Path.GetTempPath(), "trulic-noroot-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(bare, ".git"));
+        File.WriteAllText(Path.Combine(bare, "clean.trulic"), CleanModule);
+        try
+        {
+            var (exit, output, error) = RunOutsideASystem(bare, verb);
 
-        Assert.Equal(1, exit);
-        // The message must name the option so the fix is obvious — not the old
-        // "Input directory not found: " with an empty path.
-        Assert.Contains("--input", output + error);
-        Assert.Contains("required", output + error);
-        Assert.DoesNotContain("Input directory not found", output + error);
+            Assert.Equal(1, exit);
+            Assert.Contains("no trulic.json in " + bare, output + error);
+            Assert.Contains("trulic init", output + error);
+        }
+        finally
+        {
+            Directory.Delete(bare, recursive: true);
+        }
     }
 
     [Fact]
-    public void CommandVerbs_CoverEveryInputTakingCommand()
+    public void CommandVerbs_CoverEveryCommandThatActsOnASystem()
     {
-        // Guard on the mapping itself: 7 commands take --input today (check,
-        // verify, docs, format, fix, proof status, proof export-cache). If a
-        // new command is added, this count forces the theory above to cover it.
-        Assert.Equal(7, CommandVerbs.Count);
+        // Guard on the mapping itself: 9 commands act on the system the root
+        // trulic.json holds (check, verify, docs, format, fix, emit, mutate,
+        // proof status, proof export-cache). If a new command is added, this
+        // count forces the theory above to cover it.
+        Assert.Equal(9, CommandVerbs.Count);
     }
 
     // ---------------------------------------------------------------------
@@ -103,8 +114,8 @@ public sealed class CliRobustnessTests : IDisposable
     {
         Write("clean.trulic", CleanModule);
         var loggerFile = Path.Combine(_dir, "results.xml");
-        var (exit, output) = CliCommandHarness.Run<CompileVerifyCommand>(
-            "verify", "--input", _dir, "--no-cache", "--logger", "nunit", "--logger-file", loggerFile);
+        var (exit, output) = CliCommandHarness.RunIn<CompileVerifyCommand>(
+            _dir, "verify", "--no-cache", "--logger", "nunit", "--logger-file", loggerFile);
 
         Assert.Equal(1, exit);
         Assert.Contains("Unknown --logger format 'nunit'", output);
@@ -117,8 +128,8 @@ public sealed class CliRobustnessTests : IDisposable
     public void LoggerFileWithoutLogger_ExitsOne()
     {
         Write("clean.trulic", CleanModule);
-        var (exit, output) = CliCommandHarness.Run<CompileVerifyCommand>(
-            "verify", "--input", _dir, "--no-cache", "--logger-file", Path.Combine(_dir, "out.trx"));
+        var (exit, output) = CliCommandHarness.RunIn<CompileVerifyCommand>(
+            _dir, "verify", "--no-cache", "--logger-file", Path.Combine(_dir, "out.trx"));
 
         Assert.Equal(1, exit);
         Assert.Contains("--logger-file requires --logger", output);
@@ -129,8 +140,8 @@ public sealed class CliRobustnessTests : IDisposable
     {
         Write("clean.trulic", CleanModule);
         var loggerFile = Path.Combine(_dir, "results.trx");
-        var (exit, _) = CliCommandHarness.Run<CompileVerifyCommand>(
-            "verify", "--input", _dir, "--no-cache", "--logger", "trx", "--logger-file", loggerFile);
+        var (exit, _) = CliCommandHarness.RunIn<CompileVerifyCommand>(
+            _dir, "verify", "--no-cache", "--logger", "trx", "--logger-file", loggerFile);
 
         Assert.Equal(0, exit);
         Assert.True(File.Exists(loggerFile), "trx artifact must be written");
@@ -141,8 +152,8 @@ public sealed class CliRobustnessTests : IDisposable
     {
         Write("clean.trulic", CleanModule);
         var loggerFile = Path.Combine(_dir, "results.xml");
-        var (exit, _) = CliCommandHarness.Run<CompileVerifyCommand>(
-            "verify", "--input", _dir, "--no-cache", "--logger", "junit", "--logger-file", loggerFile);
+        var (exit, _) = CliCommandHarness.RunIn<CompileVerifyCommand>(
+            _dir, "verify", "--no-cache", "--logger", "junit", "--logger-file", loggerFile);
 
         Assert.Equal(0, exit);
         Assert.True(File.Exists(loggerFile), "junit artifact must be written");
@@ -158,8 +169,8 @@ public sealed class CliRobustnessTests : IDisposable
         Write("clean.trulic", CleanModule);
         Write("broken.trulic", "module Broken {{{ this does not parse");
 
-        var (exit, _, error) = CliCommandHarness.RunCapturingStreams<CompileProofStatusCommand>(
-            "status", "--input", _dir);
+        var (exit, _, error) = CliCommandHarness.RunCapturingStreamsIn<CompileProofStatusCommand>(
+            _dir, "status");
 
         Assert.Equal(1, exit);
         Assert.Contains("broken.trulic", error);
@@ -173,8 +184,8 @@ public sealed class CliRobustnessTests : IDisposable
     {
         Write("clean.trulic", CleanModule);
 
-        var (exit, output, _) = CliCommandHarness.RunCapturingStreams<CompileProofStatusCommand>(
-            "status", "--input", _dir);
+        var (exit, output, _) = CliCommandHarness.RunCapturingStreamsIn<CompileProofStatusCommand>(
+            _dir, "status");
 
         Assert.Equal(0, exit);
         Assert.Contains("No proof/conjecture claims found", output);
@@ -193,8 +204,8 @@ public sealed class CliRobustnessTests : IDisposable
         File.WriteAllText(Path.Combine(_dir, "trulic.json"), """{ "unknown_field": 1 }""");
         Write("a.trulic", "module Test.A\n\ntype Email: String\n");
 
-        var (exit, output, error) = CliCommandHarness.RunCapturingStreams<CompileFormatCommand>(
-            "format", "--input", _dir, "--stdout");
+        var (exit, output, error) = CliCommandHarness.RunCapturingStreamsIn<CompileFormatCommand>(
+            _dir, "format", "--stdout");
 
         Assert.Equal(0, exit);
         Assert.Contains("TRULIC4002", error);
@@ -209,8 +220,8 @@ public sealed class CliRobustnessTests : IDisposable
     {
         // Exit 0 with an empty tree: the "No .trulic files found." notice must
         // not become the payload a consumer pipes back into a file.
-        var (exit, output, error) = CliCommandHarness.RunCapturingStreams<CompileFormatCommand>(
-            "format", "--input", _dir, "--stdout");
+        var (exit, output, error) = CliCommandHarness.RunCapturingStreamsIn<CompileFormatCommand>(
+            _dir, "format", "--stdout");
 
         Assert.Equal(0, exit);
         Assert.Equal("", output);

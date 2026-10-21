@@ -68,7 +68,8 @@ public class ProofDischargeBenchmarks : IDisposable
         File.WriteAllText(Path.Combine(pipelineDirectory, "proofs.trulic"), ExportedProofModuleSource);
         var capturedQueries = new List<VerifiedProofQuery>();
         var captureRun = VerifyRunner.RunWithProofQueries(
-            pipelineDirectory, config: null, capturedQueries.Add, CancellationToken.None);
+            Directory.GetFiles(pipelineDirectory, "*.trulic"), config: null, configDirectory: null,
+            capturedQueries.Add, CancellationToken.None);
         _queryCaptureDetails = "diagnostics="
             + string.Join(" | ", captureRun.Diagnostics.Select(diagnostic =>
                 $"{diagnostic.Code}: {diagnostic.Message}"))

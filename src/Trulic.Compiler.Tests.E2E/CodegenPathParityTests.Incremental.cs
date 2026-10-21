@@ -177,7 +177,10 @@ public partial class CodegenPathParityTests
 
         Assert.Contains(IncrementalResult(before).Diagnostics, diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
         Assert.Empty(IncrementalResult(before).GeneratedSources);
-        Assert.Empty(IncrementalResult(after).Diagnostics);
+        // No trulic.json reaches this project, so the one diagnostic left is that warning.
+        Assert.Equal(
+            [Trulic.Compiler.Diagnostics.DiagnosticCodes.GeneratorNoProjectConfig],
+            IncrementalResult(after).Diagnostics.Select(diagnostic => diagnostic.Id));
         AssertIncrementalOutputEqual(RunTracked([replacement, dependent]), after);
         Assert.Equal(new[] { "Choice.g.cs", "Demo.Dependent.__TrulicParseSupport.g.cs", "Demo.Shared.__TrulicParseSupport.g.cs", "Holder.g.cs" },
             IncrementalResult(after).GeneratedSources.Select(source => source.HintName).Order(StringComparer.Ordinal));

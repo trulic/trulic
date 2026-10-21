@@ -77,7 +77,12 @@ public static class TrulicLanguageServer
                     // leave the deprecated rootPath unset; resolve from all three
                     // so VS Code still picks up verify.maxParallelSmt and shares
                     // the proof cache under <root>/.trulic/proof-cache.
-                    var rootPath = ResolveWorkspaceRoot(request);
+                    // The system is the root trulic.json's folder, found by the
+                    // CLI's walk up from the open folder (#922); with none, the
+                    // open folder and the default settings.
+                    var workspaceFolder = ResolveWorkspaceRoot(request);
+                    var rootPath = ResolveSystemRoot(workspaceFolder);
+                    workspace.WorkspaceFolder = workspaceFolder;
                     // Feed trulic.json into workspace analysis (#306) so
                     // config-dependent diagnostics (namespace_prefix collisions,
                     // TRULIC2045) appear in the editor, not just in CI. Set
@@ -88,11 +93,18 @@ public static class TrulicLanguageServer
                     var projectConfig = TryLoadProjectConfig(rootPath, out initialConfigUri, out initialConfigDiagnostics);
                     workspace.ProjectConfig = projectConfig;
 
-                    // Load every .trulic file under the root as a disk document so
+                    // Load every source of the system as a disk document so
                     // workspace-wide operations (references, rename, move) see files
-                    // the user never opened in the editor.
+                    // the user never opened in the editor. The scan's own errors
+                    // join the loader's on the config file.
                     if (!string.IsNullOrEmpty(rootPath))
-                        workspace.InitializeRoot(rootPath);
+                    {
+                        var scanDiagnostics = workspace.InitializeRoot(
+                            rootPath,
+                            projectConfig?.Exclude,
+                            TrulicWorkspace.UriToPath(initialConfigUri ?? ""));
+                        initialConfigDiagnostics = [.. initialConfigDiagnostics, .. scanDiagnostics];
+                    }
 
                     var maxParallelSmt = projectConfig?.Verify?.MaxParallelSmt;
                     LiveVerificationCoordinator created = null!;
@@ -105,7 +117,8 @@ public static class TrulicLanguageServer
                         onResultsChanged: uri =>
                             PublishMergedDiagnostics(server, workspace, created, uri, capabilities.CodeLensRefreshSupported),
                         // Share the CLI's proof cache (ADR-0002, Cache) under
-                        // <root>/.trulic/proof-cache so live discharges hit it.
+                        // <root>/.trulic/proof-cache of the system root, where the
+                        // CLI keeps it, so live discharges hit it.
                         cacheRoot: string.IsNullOrEmpty(rootPath) ? null : rootPath,
                         collectProofEvidence: projectConfig?.Verify?.CollectProofEvidence ?? false);
                     coordinator = created;
@@ -260,33 +273,36 @@ public static class TrulicLanguageServer
     }
 
     /// <summary>
-    /// (Re)load <c>trulic.json</c> for the workspace root and apply it, surfacing
+    /// (Re)load <c>trulic.json</c> for the open folder and apply it, surfacing
     /// the loader's own diagnostics through <paramref name="publishConfigDiagnostics"/>
     /// (#479). The LSP loaded config once at initialize and never reloaded, and
     /// discarded loader diagnostics, so a malformed <c>trulic.json</c> produced
-    /// zero editor feedback while the CLI errored. This re-discovers from the
-    /// root (reusing the CLI's loader), sets <see cref="TrulicWorkspace.ProjectConfig"/>
-    /// — which re-analyzes loaded documents — and publishes the loader
-    /// diagnostics on the config file's URI. Returns the config file path, or
-    /// null when none is found.
+    /// zero editor feedback while the CLI errored. This walks up from
+    /// <paramref name="workspaceFolder"/> again (reusing the CLI's loader), sets
+    /// <see cref="TrulicWorkspace.ProjectConfig"/> — which re-analyzes loaded
+    /// documents — rescans the system's sources (#922), and publishes the
+    /// loader and scan diagnostics on the config file's URI. Returns the config
+    /// file path, or null when none is found.
     /// </summary>
     internal static string? ReloadProjectConfig(
         TrulicWorkspace workspace,
-        string? rootPath,
+        string? workspaceFolder,
         Action<string, IReadOnlyList<Trulic.Compiler.Diagnostics.Diagnostic>> publishConfigDiagnostics)
     {
-        if (string.IsNullOrEmpty(rootPath))
+        if (string.IsNullOrEmpty(workspaceFolder))
         {
             workspace.ProjectConfig = null;
             return null;
         }
 
-        var configPath = TrulicProjectConfigLoader.FindConfigFile(rootPath);
+        var configPath = TrulicProjectConfigLoader.FindConfigFile(workspaceFolder);
         if (configPath is null)
         {
-            // No file: fall back to defaults. Any config file that used to exist
-            // was cleared by the caller publishing an empty set on its URI.
+            // No file: fall back to the open folder and the defaults. Any config
+            // file that used to exist was cleared by the caller publishing an
+            // empty set on its URI.
             workspace.ProjectConfig = null;
+            workspace.InitializeRoot(workspaceFolder);
             return null;
         }
 
@@ -294,8 +310,24 @@ public static class TrulicLanguageServer
         // Even a malformed file yields TrulicProjectConfig.Empty (never null), so
         // the workspace analyzes with defaults while the loader errors surface.
         workspace.ProjectConfig = config;
-        publishConfigDiagnostics(TrulicWorkspace.PathToUri(configPath), diagnostics);
+        // A new exclude list or root changes which files are sources.
+        var scanDiagnostics = workspace.InitializeRoot(
+            Path.GetDirectoryName(configPath)!, config.Exclude, configPath);
+        publishConfigDiagnostics(TrulicWorkspace.PathToUri(configPath), [.. diagnostics, .. scanDiagnostics]);
         return configPath;
+    }
+
+    /// <summary>
+    /// The system root for an open folder: the folder of the first
+    /// <c>trulic.json</c> at or above it (the CLI's walk, stopping at a
+    /// <c>.git</c> directory), or the folder itself when there is none.
+    /// </summary>
+    internal static string? ResolveSystemRoot(string? workspaceFolder)
+    {
+        if (string.IsNullOrEmpty(workspaceFolder))
+            return workspaceFolder;
+        var configPath = TrulicProjectConfigLoader.FindConfigFile(workspaceFolder);
+        return configPath is null ? workspaceFolder : Path.GetDirectoryName(configPath);
     }
 
     private static string? ResolveWorkspaceRoot(InitializeParams request) =>
@@ -1651,6 +1683,10 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
             {
                 case FileChangeType.Created:
                 case FileChangeType.Changed:
+                    // A file the root excludes, or one in bin/ or obj/, is not
+                    // part of the system (#922).
+                    if (!_workspace.IsSourcePath(path))
+                        continue;
                     try
                     {
                         if (File.Exists(path))
@@ -1680,9 +1716,22 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
             // documents), and surface the loader's diagnostics; then refresh
             // every open document so config-dependent diagnostics update without
             // a manual edit.
+            var before = _workspace.GetAllDocumentUris();
             TrulicLanguageServer.ReloadProjectConfig(
-                _workspace, _workspace.RootPath,
+                _workspace, _workspace.WorkspaceFolder ?? _workspace.RootPath,
                 (uri, diags) => TrulicLanguageServer.PublishConfigDiagnostics(_server, uri, diags));
+
+            // The reload rescans the root, so the live-verification mirror
+            // follows the sources it added and dropped.
+            if (coordinator is not null)
+            {
+                var after = _workspace.GetAllDocumentUris();
+                foreach (var uri in before.Except(after, StringComparer.Ordinal))
+                    await coordinator.InvalidateFileAsync(uri).ConfigureAwait(false);
+                foreach (var uri in after.Except(before, StringComparer.Ordinal))
+                    await TrulicLanguageServer.SyncCoordinatorWithDiskChangeAsync(
+                        _workspace, coordinator, uri, FileChangeType.Created).ConfigureAwait(false);
+            }
 
             foreach (var uri in _workspace.GetAllDocumentUris())
             {

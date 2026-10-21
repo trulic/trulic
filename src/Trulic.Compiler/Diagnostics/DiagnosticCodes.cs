@@ -1972,13 +1972,31 @@ public static class DiagnosticCodes
     public const string ConfigInvalidModuleNames = "TRULIC4009";
 
     /// <summary>
-    /// The <c>docs</c> section of <c>trulic.json</c> is malformed (#922): a
-    /// field is missing or has the wrong JSON type, a path is absolute or
-    /// climbs out with <c>..</c>, or two runs' outputs are the same directory
-    /// or nest inside each other. Each run owns its output directory, so an
-    /// overlap would let one run delete or overwrite another's files.
+    /// The <c>exclude</c> list of <c>trulic.json</c> is invalid (#922): it is
+    /// not an array of strings, a glob breaks the dialect of
+    /// <see cref="Config.SourceGlob"/>, or a glob matches no <c>.trulic</c>
+    /// file and no <c>trulic.json</c> under the root. A glob that matches
+    /// nothing is stale or misspelled, and the files it was meant to drop would
+    /// stay in the system.
     /// </summary>
-    public const string ConfigInvalidDocs = "TRULIC4010";
+    public const string ConfigInvalidExclude = "TRULIC4010";
+
+    /// <summary>
+    /// The source generator found no <c>trulic.json</c> (#1186): the package
+    /// props walk up from the project file and stop at a directory that holds
+    /// <c>.git</c>. The build uses the default settings. <c>trulic init</c>
+    /// writes a root config; <c>NoWarn</c> silences the warning, which no
+    /// <c>trulic.json</c> can do, because there is none.
+    /// </summary>
+    public const string GeneratorNoProjectConfig = "TRULIC4011";
+
+    /// <summary>
+    /// A second <c>trulic.json</c> lies under the root, and no <c>exclude</c>
+    /// glob matches it (#922). A matched one is the root of a separate system
+    /// that the parent ignores; an unmatched one would leave it unclear which
+    /// settings govern the files around it.
+    /// </summary>
+    public const string ConfigNestedRoot = "TRULIC4013";
 
     // LSP refactoring refusals (TRULIC5xxx) — emitted by the rename / move /
     // extract engines when an edit cannot be applied safely. A refusal never

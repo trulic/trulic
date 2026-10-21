@@ -23,14 +23,6 @@ public sealed class CompileVerifyCommand : AsyncCommand<CompileVerifyCommand.Set
 {
     public sealed class Settings : CommandSettings
     {
-        [CommandOption("-i|--input <DIR>")]
-        [Description("Directory containing .trulic source files")]
-        public required string InputDir { get; init; }
-
-        [CommandOption("--config <PATH>")]
-        [Description("Path to trulic.json project config (default: auto-discovered from --input)")]
-        public string? ConfigPath { get; init; }
-
         [CommandOption("-v|--verbose")]
         [Description("Show every verify entry's status, not just failures")]
         public bool Verbose { get; init; }
@@ -56,7 +48,7 @@ public sealed class CompileVerifyCommand : AsyncCommand<CompileVerifyCommand.Set
         public string? FailOnOnly { get; init; }
 
         [CommandOption("--allow-empty")]
-        [Description("Exit 0 when the input directory holds no .trulic file; --logger then writes an empty passing suite and --coverage a 0-line report (without it, an empty tree fails the run)")]
+        [Description("Exit 0 when the system holds no .trulic file; --logger then writes an empty passing suite and --coverage a 0-line report (without it, an empty system fails the run)")]
         public bool AllowEmpty { get; init; }
 
         [CommandOption("--coverage <PATH>")]
@@ -97,54 +89,36 @@ public sealed class CompileVerifyCommand : AsyncCommand<CompileVerifyCommand.Set
             return 1;
         }
 
-        if (CommandInput.IsInvalid(settings.InputDir, out var badInput, out var directoryMissing))
+        // No root is a property of the workspace, like an empty one, so it
+        // writes the same failing suite.
+        if (CommandInput.FindSystem(out var noRoot) is not { } system)
         {
-            // A renamed or deleted directory is the other half of the accident
-            // the zero-input gate catches, so it writes the same failing suite
-            // the emptied half writes.
-            if (directoryMissing)
-                WriteAbortLoggerOutput(settings, "input directory not found", settings.InputDir, []);
-            return badInput;
+            WriteAbortLoggerOutput(settings, "no trulic.json found", CommandInput.StartDirectory, []);
+            return noRoot;
         }
-
-        // Discover or load trulic.json — same flow as `compile check` /
-        // `compile docs`. Without this, projects relying on per-diagnostic
-        // overrides (e.g. demoting TRULIC3005 to warning while a function
-        // is in flight) saw `compile verify` fail on diagnostics they had
-        // explicitly configured as non-errors.
-        var (config, configDiagnostics) = settings.ConfigPath is not null
-            ? TrulicProjectConfigLoader.Load(settings.ConfigPath)
-            : TrulicProjectConfigLoader.Discover(settings.InputDir);
 
         // Config error-diagnostics gate the exit code (#479): a malformed or
         // unreadable trulic.json means the project's severity overrides never
         // applied, so a verify run under it is not the run CI asked for. Fail
         // rather than render the error and exit 0.
-        var configHasError = false;
-        foreach (var diag in configDiagnostics)
-        {
+        var config = system.Config;
+        foreach (var diag in system.Diagnostics)
             DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
-            if (diag.Severity == DiagnosticSeverity.Error)
-                configHasError = true;
-        }
-        if (configHasError)
+        if (system.HasErrors)
         {
-            var configFile = settings.ConfigPath
-                ?? TrulicProjectConfigLoader.FindConfigFile(settings.InputDir)
-                ?? settings.InputDir;
             // A config diagnostic that reached a token carries its position
             // (TRULIC4001 names where the parse failed); one that failed
             // before any token carries line 0. The entry takes the first
             // error's location either way and lets the renderers decide
             // whether that is a position worth naming.
-            var firstConfigError = configDiagnostics.First(d => d.Severity == DiagnosticSeverity.Error);
+            var firstConfigError = system.Diagnostics.First(d => d.Severity == DiagnosticSeverity.Error);
             WriteAbortLoggerOutput(
                 settings,
                 "invalid trulic.json",
-                configFile,
+                system.ConfigPath,
                 // Each config diagnostic's message already names the file it
                 // was read from, so a second copy on the line says nothing.
-                AbortLines(configDiagnostics.Select(d => (Diagnostic: d, SourceFile: (string?)null))),
+                AbortLines(system.Diagnostics.Select(d => (Diagnostic: d, SourceFile: (string?)null))),
                 firstConfigError.Location.Line,
                 firstConfigError.Location.Column);
             AnsiConsole.MarkupLine("[red]Error:[/] invalid trulic.json; aborting verification.");
@@ -152,30 +126,33 @@ public sealed class CompileVerifyCommand : AsyncCommand<CompileVerifyCommand.Set
         }
 
         // CommandInput.SourcesVerdict states the zero-input rule. An allowed
-        // empty tree runs on from here, so --logger and --coverage still
+        // empty system runs on from here, so --logger and --coverage still
         // produce the artifact CI asked for.
-        var sources = Directory.GetFiles(settings.InputDir, "*.trulic", SearchOption.AllDirectories);
-        if (CommandInput.SourcesVerdict(sources.Length, settings.InputDir, settings.AllowEmpty)
+        var sources = system.Sources;
+        if (CommandInput.SourcesVerdict(sources.Count, system.Directory, settings.AllowEmpty)
             is CliPolicy.EmptyInputDecision.Variants.RejectEmpty)
         {
-            WriteAbortLoggerOutput(settings, "no .trulic files found", settings.InputDir, []);
+            WriteAbortLoggerOutput(settings, "no .trulic files found", system.Directory, []);
             return 1;
         }
 
         var sw = Stopwatch.StartNew();
         // Caching folds transparently into compile verify (#207): the cache
-        // root is the input tree unless --no-cache is set. The config carries
-        // namespace_prefix (#306) into emission.
+        // lives under the root, shared with the language server, unless
+        // --no-cache is set. The config carries namespace_prefix (#306) into
+        // emission.
         var proofQueries = settings.ProofArtifacts is null ? null : new List<VerifiedProofQuery>();
         var run = proofQueries is null
-            ? VerifyRunner.Run(
-                settings.InputDir,
-                cacheRoot: settings.NoCache ? null : settings.InputDir,
+            ? VerifyRunner.RunFiles(
+                sources,
+                cacheRoot: settings.NoCache ? null : system.Directory,
                 config: config,
+                configDirectory: system.Directory,
                 cancellationToken: cancellationToken)
             : VerifyRunner.RunWithProofQueries(
-                settings.InputDir,
+                sources,
                 config,
+                system.Directory,
                 proofQueries.Add,
                 cancellationToken);
         sw.Stop();
@@ -183,13 +160,13 @@ public sealed class CompileVerifyCommand : AsyncCommand<CompileVerifyCommand.Set
         var effectiveDiagnostics = TrulicProjectConfigLoader.ApplyOverrides(run.ModuleDiagnostics, config);
 
         // ModuleFiles stores absolute source paths; render them relative to the
-        // input dir so diagnostics read like the other commands and stay
+        // root so diagnostics read like the other commands and stay
         // distinguishable across same-leaf-name files (#481).
         var attributed = effectiveDiagnostics
             .Select(m => (
                 m.Diagnostic,
                 SourceFile: m.ModuleName is not null && run.ModuleFiles.TryGetValue(m.ModuleName, out var f)
-                    ? Path.GetRelativePath(settings.InputDir, f)
+                    ? Path.GetRelativePath(system.Directory, f)
                     : null))
             .ToList();
 
@@ -210,7 +187,7 @@ public sealed class CompileVerifyCommand : AsyncCommand<CompileVerifyCommand.Set
             WriteAbortLoggerOutput(
                 settings,
                 "compilation errors",
-                first.SourceFile ?? settings.InputDir,
+                first.SourceFile ?? system.Directory,
                 AbortLines(attributed),
                 first.Diagnostic.Location.Line,
                 first.Diagnostic.Location.Column);
@@ -260,7 +237,7 @@ public sealed class CompileVerifyCommand : AsyncCommand<CompileVerifyCommand.Set
             var coverage = Trulic.Verification.Coverage.TrulicCoverage.Compute(
                 run.Modules, run.ModulePaths, run.Results, run.BranchTables);
             var xml = Trulic.Verification.Coverage.CoberturaExporter.ToCoberturaXml(
-                coverage, Path.GetFullPath(settings.InputDir));
+                coverage, system.Directory);
             File.WriteAllText(settings.Coverage, xml);
             AnsiConsole.MarkupLine($"Coverage report written to [blue]{Markup.Escape(settings.Coverage)}[/].");
         }

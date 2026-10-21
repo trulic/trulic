@@ -835,7 +835,7 @@ public class TrulicProjectConfigLoaderTests
     [Fact]
     public void Discover_RelativeInputPath_FindsParentConfig()
     {
-        // #479: a relative `--input` must discover a trulic.json in a parent
+        // #479: a relative start path must discover a trulic.json in a parent
         // directory exactly like an absolute path does. Before the GetFullPath
         // normalization the walk-up died immediately for a relative start
         // (Path.GetDirectoryName of a bare relative segment is "" then null) and
@@ -982,6 +982,62 @@ public class TrulicProjectConfigLoaderTests
         Assert.Single(diags);
         Assert.Equal(DiagnosticCodes.ConfigUnknownField, diags[0].Code);
         Assert.Equal(DiagnosticSeverity.Warning, diags[0].Severity);
+    }
+
+    // -------------------------------------------------------------------------
+    // exclude (#922)
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void Load_Exclude_ParsesEveryGlobInOrder()
+    {
+        using var tmp = TempJson("""{ "exclude": ["samples/bad/**", "src/*.Tests/**"] }""");
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(diags);
+        Assert.Equal(["samples/bad/**", "src/*.Tests/**"], config.Exclude.Select(g => g.Pattern));
+    }
+
+    [Fact]
+    public void Load_NoExclude_IsEmpty()
+    {
+        using var tmp = TempJson("{}");
+
+        var (config, _) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(config.Exclude);
+    }
+
+    [Theory]
+    [InlineData("""{ "exclude": "samples/**" }""", "'exclude' must be an array of glob strings in '{0}'.")]
+    [InlineData("""{ "exclude": [42] }""", "Each 'exclude' entry must be a glob string in '{0}'.")]
+    [InlineData("""{ "exclude": ["!samples/**"] }""", "Exclude glob '!samples/**' starts with '!', and exclude globs have no negation in '{0}'.")]
+    public void Load_MalformedExclude_IsAnError(string json, string message)
+    {
+        using var tmp = TempJson(json);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        var diagnostic = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigInvalidExclude, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(string.Format(System.Globalization.CultureInfo.InvariantCulture, message, tmp.Path), diagnostic.Message);
+        Assert.Empty(config.Exclude);
+    }
+
+    [Fact]
+    public void Load_TheRemovedDocsSection_IsAnUnknownField()
+    {
+        // docs.runs and docs.root were removed (#922): the output is always
+        // docs/generated under the root.
+        using var tmp = TempJson("""{ "docs": { "root": "docs/generated", "runs": [] } }""");
+
+        var (_, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        var diagnostic = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigUnknownField, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
     }
 
     // -------------------------------------------------------------------------

@@ -1,68 +1,72 @@
 using Spectre.Console;
+using Trulic.Compiler.Config;
 using CliPolicyFunctions = Trulic.Cli.CliPolicy.CliPolicyFunctions;
 using EmptyInputDecision = Trulic.Cli.CliPolicy.EmptyInputDecision;
 
 namespace Trulic.Cli;
 
 /// <summary>
-/// Shared front-door validation for the <c>--input</c> directory every compile
-/// subcommand takes. Spectre instantiates settings by reflection, which does
-/// not enforce the C# <c>required</c> modifier, so an omitted <c>--input</c>
-/// arrives as an empty/null value rather than a parse error (#481). Centralizing
-/// the check keeps the "option is required" and "directory not found" messages
-/// identical across commands and guarantees both paths exit non-zero.
+/// The front door every command shares (#922): a command acts on the whole
+/// system whose root <c>trulic.json</c> it finds by walking up from the
+/// current directory (<see cref="TrulicRoot"/>). No option names a source
+/// tree or a config file.
 /// </summary>
 internal static class CommandInput
 {
-    /// <summary>
-    /// Validates <paramref name="inputDir"/>. When it is missing (omitted
-    /// <c>--input</c>) or names a directory that does not exist, writes the
-    /// matching error, sets <paramref name="exitCode"/> to 1, and returns
-    /// <see langword="true"/> so the caller can bail. Otherwise returns
-    /// <see langword="false"/>.
-    /// </summary>
-    public static bool IsInvalid(string? inputDir, out int exitCode) =>
-        IsInvalid(inputDir, out exitCode, out _);
+    private static readonly AsyncLocal<string?> StartDirectoryOverride = new();
 
     /// <summary>
-    /// <see cref="IsInvalid(string?, out int)"/> plus which of the two
-    /// failures occurred. A missing <c>--input</c> is a defect in the
-    /// command line; a directory that does not exist is a property of the
-    /// workspace — the renamed half of the accident the zero-input gate
-    /// catches — so <c>compile verify</c> reports it the way it reports
-    /// every other workspace abort.
+    /// Test seam: commands run in this call context start the walk at
+    /// <paramref name="directory"/> instead of the process's current
+    /// directory, which tests must not change. Dispose to restore.
     /// </summary>
-    public static bool IsInvalid(string? inputDir, out int exitCode, out bool directoryMissing)
+    internal static IDisposable StartIn(string directory)
     {
-        directoryMissing = false;
-        if (string.IsNullOrWhiteSpace(inputDir))
-        {
-            AnsiConsole.MarkupLine("[red]Error:[/] the [yellow]--input[/] option is required.");
-            exitCode = 1;
-            return true;
-        }
+        var previous = StartDirectoryOverride.Value;
+        StartDirectoryOverride.Value = directory;
+        return new Restore(previous);
+    }
 
-        if (!Directory.Exists(inputDir))
+    /// <summary>Where the walk to the root starts.</summary>
+    internal static string StartDirectory =>
+        StartDirectoryOverride.Value ?? Directory.GetCurrentDirectory();
+
+    /// <summary>
+    /// The system that holds <see cref="StartDirectory"/>. When there is no
+    /// root, writes the error through <paramref name="write"/>, sets
+    /// <paramref name="exitCode"/> to 1 and returns null. A returned system
+    /// can still carry config or scan errors
+    /// (<see cref="TrulicRoot.HasErrors"/>); each command renders them and
+    /// aborts in its own words.
+    /// </summary>
+    public static TrulicRoot? FindSystem(out int exitCode, Action<string>? write = null)
+    {
+        write ??= AnsiConsole.MarkupLine;
+        var start = Path.GetFullPath(StartDirectory);
+        var root = TrulicRoot.Find(start);
+        if (root is null)
         {
-            AnsiConsole.MarkupLine($"[red]Error:[/] Input directory not found: [yellow]{Markup.Escape(inputDir)}[/]");
+            write(
+                $"[red]Error:[/] no {TrulicProjectConfigLoader.FileName} in [yellow]{Markup.Escape(start)}[/] or a parent directory "
+                + "(the search stops at a directory that holds .git).");
+            write("Run [yellow]trulic init[/] to create one.");
             exitCode = 1;
-            directoryMissing = true;
-            return true;
+            return null;
         }
 
         exitCode = 0;
-        return false;
+        return root;
     }
 
     /// <summary>
     /// The zero-input gate the gate commands share: <c>compile verify</c>,
     /// <c>compile check</c>, <c>compile format --check</c> and <c>compile
-    /// mutate</c>. A gate that passes on a tree with no <c>.trulic</c> file
-    /// reports a green build for a renamed or emptied directory, so the run
-    /// refuses and the message names the directory; <c>--allow-empty</c> is
-    /// the explicit opt-in for a tree that may hold no module. Renders the
+    /// mutate</c>. A gate that passes on a system with no <c>.trulic</c> file
+    /// reports a green build for an emptied or wrongly excluded tree, so the
+    /// run refuses and the message names the root; <c>--allow-empty</c> is
+    /// the explicit opt-in for a system that may hold no module. Renders the
     /// refusal or the notice through <paramref name="write"/> and hands the
-    /// verdict back, because what follows an allowed empty tree differs per
+    /// verdict back, because what follows an allowed empty system differs per
     /// command: <c>compile verify</c> and <c>compile mutate</c> run on, so
     /// their report options still produce an artifact.
     /// <see cref="CliPolicy.CliPolicyFunctions.EmptyInputVerdict"/> owns the
@@ -74,7 +78,7 @@ internal static class CommandInput
     /// own writer, because a <c>--format json</c> run owns standard output.
     /// </param>
     public static EmptyInputDecision SourcesVerdict(
-        int sourceCount, string inputDir, bool allowEmpty, Action<string>? write = null)
+        int sourceCount, string rootDir, bool allowEmpty, Action<string>? write = null)
     {
         write ??= AnsiConsole.MarkupLine;
         var verdict = CliPolicyFunctions.EmptyInputVerdict(hasSources: sourceCount > 0, allowEmpty: allowEmpty);
@@ -83,12 +87,12 @@ internal static class CommandInput
             case EmptyInputDecision.Variants.Proceed:
                 break;
             case EmptyInputDecision.Variants.AllowEmpty:
-                write($"[yellow]No .trulic files found in {Markup.Escape(inputDir)} (--allow-empty).[/]");
+                write($"[yellow]No .trulic files found under the root {Markup.Escape(rootDir)} (--allow-empty).[/]");
                 break;
             case EmptyInputDecision.Variants.RejectEmpty:
                 write(
-                    $"[red]Error:[/] no .trulic files found in [yellow]{Markup.Escape(inputDir)}[/]. " +
-                    "Pass [yellow]--allow-empty[/] if an empty tree is expected.");
+                    $"[red]Error:[/] no .trulic files found under the root [yellow]{Markup.Escape(rootDir)}[/]. " +
+                    "Pass [yellow]--allow-empty[/] if an empty system is expected.");
                 break;
             default:
                 // A new verdict must state what a gate does with it. Falling
@@ -101,13 +105,18 @@ internal static class CommandInput
 
     /// <summary>
     /// <see cref="SourcesVerdict"/> for a command that has nothing left to
-    /// do on an allowed empty tree. Returns <see langword="true"/> when the
+    /// do on an allowed empty system. Returns <see langword="true"/> when the
     /// caller must stop, with <paramref name="exitCode"/> set.
     /// </summary>
-    public static bool StopsOnNoSources(int sourceCount, string inputDir, bool allowEmpty, out int exitCode)
+    public static bool StopsOnNoSources(int sourceCount, string rootDir, bool allowEmpty, out int exitCode)
     {
-        var verdict = SourcesVerdict(sourceCount, inputDir, allowEmpty);
+        var verdict = SourcesVerdict(sourceCount, rootDir, allowEmpty);
         exitCode = verdict is EmptyInputDecision.Variants.RejectEmpty ? 1 : 0;
         return verdict is not EmptyInputDecision.Variants.Proceed;
+    }
+
+    private sealed class Restore(string? previous) : IDisposable
+    {
+        public void Dispose() => StartDirectoryOverride.Value = previous;
     }
 }

@@ -65,13 +65,16 @@ jobs:
 
       # The analyzer ships inside the generator package, so "it builds" is not
       # the shipping claim. This step is the claim: the DLL is in the folder
-      # Roslyn loads analyzers from.
+      # Roslyn loads analyzers from, and the props that add the root
+      # trulic.json and the .trulic sources (#922) are where NuGet imports them.
       - name: Package contents
         run: |
           set -euo pipefail
           package=$(ls artifacts/pack/Trulic.SourceGenerator.*.nupkg | head -1)
           echo "inspecting $package"
-          unzip -l "$package" | tee /dev/stderr | grep -q 'analyzers/dotnet/cs/Trulic.Analyzers.dll'
+          contents=$(unzip -l "$package" | tee /dev/stderr)
+          grep -q 'analyzers/dotnet/cs/Trulic.Analyzers.dll' <<< "$contents"
+          grep -q 'build/Trulic.SourceGenerator.props' <<< "$contents"
 
       - name: Upload package
         uses: actions/upload-artifact@v4

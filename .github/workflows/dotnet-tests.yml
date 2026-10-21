@@ -99,19 +99,11 @@ jobs:
         run: dotnet build src/Trulic.sln --no-restore -c Release
 
       - name: Formatting gate
-        # Enforce Trulic's canonical format on the in-tree corpus (#219). The
-        # repo trulic.json pins indentStyle and escalates TRULIC9001 to Error,
-        # so an unformatted example/stdlib file fails the build here. Fix with
-        # `dotnet run --project src/Trulic.Cli -- compile format --input <dir>`.
-        run: |
-          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile format --input examples --check
-          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile format --input stdlib --check
-          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile format --input patterns --check
-          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile format --input src/Trulic.Verification --check
-          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile format --input src/Trulic.Verification.Execution --check
-          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile format --input src/Trulic.Cli --check
-          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile format --input src/Trulic.Compiler --check
-          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile format --input src/Trulic.Lsp --check
+        # Enforce Trulic's canonical format on the whole system the root
+        # trulic.json holds (#219, #922). That file pins indentStyle and
+        # escalates TRULIC9001 to Error, so an unformatted source fails the
+        # build here. Fix with `dotnet run --project src/Trulic.Cli -- compile format`.
+        run: dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile format --check
 
       - name: Unit Tests
         run: |
@@ -135,65 +127,53 @@ jobs:
           dotnet-coverage collect -f cobertura -o coverage/e2e.xml \
             "dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release"
 
-      - name: Trulic source coverage (dogfooded modules)
-        # Coverage of the .trulic policy module measured at the source level
+      - name: Trulic source coverage (whole system)
+        # Coverage of every .trulic source the root trulic.json holds, measured at the source level
         # by the verification runtime itself (docs/coverage.md), merged into
         # the same gate as the C# suites below. Generated C# is excluded from
         # IL coverage ([ExcludeFromCodeCoverage]); this report is the signal
         # that replaces it.
         run: |
-          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile verify --input src/Trulic.Verification --coverage coverage/trulic.xml
-          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile verify --input src/Trulic.Verification.Execution --coverage coverage/trulic-verification-execution.xml
-          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile verify --input src/Trulic.Cli --coverage coverage/trulic-cli.xml
-          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile verify --input src/Trulic.Compiler --coverage coverage/trulic-compiler.xml
-          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile verify --input src/Trulic.Lsp --coverage coverage/trulic-lsp.xml
+          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile verify --coverage coverage/trulic.xml
 
-      - name: Trulic mutation gate (dogfooded modules)
+      - name: Trulic mutation gate (whole system)
         # Native Trulic mutation ANALYSIS (`compile mutate`, ADR-0019, #82)
-        # over the toolchain's own dogfooded .trulic policy modules — the
-        # feature validating the very policy modules that implement it. NOT
-        # Stryker: mutation.yml is Stryker.NET over the C# compiler and Runtime
-        # sources (#337, #959); this gate perturbs the .trulic logic and asks whether its
-        # verify rows notice.
+        # over every source the root trulic.json holds (#922): the examples,
+        # the stdlib, the patterns and the toolchain's own dogfooded policy
+        # modules — the feature validating the very policy modules that
+        # implement it. NOT Stryker: mutation.yml is Stryker.NET over the C#
+        # compiler and Runtime sources (#337, #959); this gate perturbs the
+        # .trulic logic and asks whether its verify rows notice.
         #
-        # Gate mode per directory:
-        # - Trulic.Cli and Trulic.Lsp: strict (--fail-on indistinguishable).
-        #   Any indistinguishable denominator variant fails the build.
-        #   CliPolicyMutationBenchmarks and LspPolicyMutationBenchmarks
-        #   check their complete populations through benchmark smoke.
-        # - Trulic.Verification, Trulic.Verification.Execution and
-        #   Trulic.Compiler: Logic-Hash ratchet (--fail-on-new) against the
-        #   committed mutation-baseline.json. One baseline per project
-        #   directory; module identity is the declared dotted name (ADR-0014),
-        #   so the keys are the same ones the single file held. Two of the
-        #   three carry exactly one genuinely equivalent variant no verify row
-        #   can ever distinguish. The default SMT equivalence check refuses
-        #   both with their causes (a union-typed helper call and a rounded division):
+        # One Logic-Hash ratchet (--fail-on-new) against the root
+        # mutation-baseline.json. A declaration the baseline names may keep
+        # the indistinguishable variants it had; one whose Logic Hash changed,
+        # or one the baseline does not name, fails on any. The baseline names
+        # no Trulic.Cli or Trulic.Lsp declaration, so those two modules are
+        # strict (CliPolicyMutationBenchmarks and LspPolicyMutationBenchmarks
+        # check their complete populations through benchmark smoke). The
+        # toolchain's two accepted variants are genuinely equivalent, and the
+        # default SMT equivalence check refuses both with their causes (a
+        # union-typed helper call and a rounded division):
         #   - VerificationPolicy.trulic WorstOf, `>=` -> `>`:
         #     differs only when SeverityRank(a) == SeverityRank(b); ranks are
         #     injective over the four states, so a == b and both branches
         #     return the same value.
         #   - Analysis/ObligationPolicy.trulic RequiredTraces (57,9-57,33),
         #     `>` -> `>=`: the max() tie case — both sides equal.
-        #   The ratchet still fails on any indistinguishable variant of a
-        #   declaration whose Logic Hash changed; regenerate the baseline
-        #   with --write-baseline only when accepting a new proven-or-argued
-        #   equivalent variant, never to silence an under-constraint finding.
+        # The examples' accepted variants include the ones they show on
+        # purpose (MutationUnderConstrained.trulic). Regenerate the baseline
+        # with --write-baseline only when accepting a new proven-or-argued
+        # equivalent variant, never to silence an under-constraint finding.
         #
         # --with-proofs is included: proofs re-discharge only against
-        # otherwise-indistinguishable variants, so it costs ~nothing here
-        # (measured: 18s with vs 18s without on Trulic.Verification; the full
-        # sweep is ~35s). A non-green verify baseline refuses with exit 2 —
-        # a real failure, never a skip. A run reports what it lost as one
-        # MutationLoss value every output reads; a selected gate turns
-        # VariantsLost or NothingAssessed into exit 4 when it found nothing
-        # else, so silence reads apart from real findings (exit 3).
-        run: |
-          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile mutate --input src/Trulic.Verification --with-proofs --fail-on-new src/Trulic.Verification/mutation-baseline.json
-          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile mutate --input src/Trulic.Verification.Execution --with-proofs --fail-on-new src/Trulic.Verification.Execution/mutation-baseline.json
-          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile mutate --input src/Trulic.Compiler --with-proofs --fail-on-new src/Trulic.Compiler/mutation-baseline.json
-          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile mutate --input src/Trulic.Cli --with-proofs --fail-on indistinguishable
-          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile mutate --input src/Trulic.Lsp --with-proofs --fail-on indistinguishable
+        # otherwise-indistinguishable variants. A non-green verify baseline
+        # refuses with exit 2 — a real failure, never a skip. A run reports
+        # what it lost as one MutationLoss value every output reads; a
+        # selected gate turns VariantsLost or NothingAssessed into exit 4 when
+        # it found nothing else, so silence reads apart from real findings
+        # (exit 3).
+        run: dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile mutate --with-proofs --fail-on-new mutation-baseline.json
 
       - name: CLI Tests
         # Not coverage-collected: instrumenting the CLI would pull every

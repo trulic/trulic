@@ -10,9 +10,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// What the mutation catalog REACHES in a real dogfooded tree, asked of the
 /// tree itself rather than of a fixture. `SmtEncodingPolicy.trulic` writes every
 /// decision as a `match` whose arms return union variants, so the v1 catalog
-/// derived nothing from it at all: `compile mutate --input src/Trulic.Verification`
-/// listed `MutationPolicy.*` only, and its exit 0 was not evidence about that
-/// module (ship-plan-913 deferred §3, #755 gap 3).
+/// derived nothing from it at all: a `compile mutate` run over
+/// src/Trulic.Verification listed `MutationPolicy.*` only, and its exit 0 was
+/// not evidence about that module (ship-plan-913 deferred §3, #755 gap 3).
 /// <para>
 /// The counts are the run's own: a per-declaration map, exact in both
 /// directions, so a declaration that stops deriving is as visible as one that
@@ -66,7 +66,7 @@ public class MutationCatalogReachTests
     }
 
     /// <summary>The analysed `.trulic` modules of one dogfooded project — the
-    /// same population `compile mutate --input src/&lt;Project&gt;` reads.</summary>
+    /// project's share of the population `compile mutate` reads.</summary>
     private static List<ModuleDecl> DogfoodedModules(string project)
     {
         var root = Path.Combine(GoldenFile.RepoRoot(), "src", project);

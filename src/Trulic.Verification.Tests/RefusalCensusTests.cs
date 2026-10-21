@@ -785,7 +785,7 @@ public class RefusalCensusTests
     /// shipped examples do reach refusals, and every one of them is a
     /// whole-module VC. No <c>verify</c>, <c>proof</c> or <c>conjecture</c>
     /// claim in <c>examples/</c> refuses, which is why
-    /// <c>docs/generated/examples/docs.json</c> documents no refused claim and
+    /// <c>docs/generated/docs.json</c> documents no refused claim and
     /// the documentation surface exercises no refusal at all.
     /// <para>One row is left, and it is the reason the render did not move when
     /// the examples' decision tables started discharging: the file records
@@ -868,9 +868,8 @@ public class RefusalCensusTests
     /// Run the corpus and keep every demand row.
     /// </summary>
     /// <remarks>
-    /// The unit of a run is a DIRECTORY, because that is the unit
-    /// <c>compile verify --input</c> takes and the unit whose cross-file imports
-    /// resolve. A directory whose run produces no verdict is re-run one file at
+    /// The unit of a run is a DIRECTORY, because that is the unit whose
+    /// cross-file imports resolve. A directory whose run produces no verdict is re-run one file at
     /// a time, so a fixture that only shares a folder with a deliberately-broken
     /// one is still measured. A file is measured at most once: the per-file pass
     /// runs only where the directory pass kept nothing.

@@ -1,0 +1,37 @@
+<Project>
+  <!--
+    Wires a project's Trulic system into the build (#1186, #922), so a package
+    reference is all an adopter writes:
+
+    - the root trulic.json: the first one found walking up from this project's
+      folder. The walk stops at a folder that holds a .git directory, as the
+      CLI's does.
+    - every **/*.trulic file under this project's folder, marked
+      TrulicDefaultItem. The generator drops the ones in a skipped folder (bin,
+      obj, .git, node_modules) or matched by an exclude glob of the root, with
+      the matcher the CLI uses, so both build the same source set.
+
+    EnableDefaultTrulicItems=false keeps the root config and drops the glob;
+    the project then lists its .trulic files as AdditionalFiles itself. With
+    no root config the generator builds with default settings and warns
+    (TRULIC4011, which NoWarn silences).
+  -->
+  <PropertyGroup>
+    <EnableDefaultTrulicItems Condition="'$(EnableDefaultTrulicItems)' == ''">true</EnableDefaultTrulicItems>
+    <_TrulicConfigDirectory>$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildProjectDirectory)', 'trulic.json'))</_TrulicConfigDirectory>
+    <!-- A git work tree's .git directory always holds HEAD. Both folders lie
+         on the walk from this project upward, so the config is past the stop
+         exactly when its folder path is the shorter one. -->
+    <_TrulicGitDirectory>$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildProjectDirectory)', '.git/HEAD'))</_TrulicGitDirectory>
+    <_TrulicConfigDirectory Condition="'$(_TrulicConfigDirectory)' != '' and '$(_TrulicGitDirectory)' != '' and $(_TrulicConfigDirectory.Length) &lt; $(_TrulicGitDirectory.Length)"></_TrulicConfigDirectory>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="$(_TrulicConfigDirectory)/trulic.json" Condition="'$(_TrulicConfigDirectory)' != ''" />
+    <AdditionalFiles Include="**/*.trulic"
+                     Exclude="**/bin/**;**/obj/**;**/.git/**;**/node_modules/**"
+                     Condition="'$(EnableDefaultTrulicItems)' == 'true'"
+                     TrulicDefaultItem="true" />
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="TrulicDefaultItem" />
+  </ItemGroup>
+</Project>

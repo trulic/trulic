@@ -33,8 +33,9 @@ in** as a stage-0 snapshot, compiled as ordinary sources:
   `CodeGenPipeline.EmitProject` — the same orchestration the source
   generator uses — and fails on any drift between source and snapshot,
   including stale files from renamed modules. `UPDATE_GOLDENS=1`
-  regenerates; `trulic compile emit --input <dir> --output <dir>` is the
-  equivalent standalone tool. The regenerator is the toolchain built from
+  regenerates. `trulic compile emit --output <dir>` writes the same files
+  for a system that holds only these modules (a command acts on a whole
+  system, #922). The regenerator is the toolchain built from
   the same tree: the previous build's compiler emits the next build's
   stage-0, which is exactly the classic bootstrap loop with the snapshot as
   the committed intermediate.

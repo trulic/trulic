@@ -64,7 +64,7 @@ public sealed class InitCommandTests : IDisposable
     }
 
     [Fact]
-    public void Csproj_ReferencesSourceGenerator_AndWiresAdditionalFiles()
+    public void Csproj_ReferencesSourceGenerator_AndListsNoSources()
     {
         var (exit, _) = RunInit(_dir, "--name", "Acme.Domain");
         Assert.Equal(0, exit);
@@ -73,9 +73,8 @@ public sealed class InitCommandTests : IDisposable
         // The generator reference is what makes `dotnet build` emit domain code;
         // Trulic.Runtime flows transitively so no separate reference is needed.
         Assert.Contains("Trulic.SourceGenerator", csproj);
-        // .trulic sources and trulic.json reach the generator via AdditionalFiles.
-        Assert.Contains("<AdditionalFiles Include=\"domain/**/*.trulic\" />", csproj);
-        Assert.Contains("trulic.json", csproj);
+        // The package's props add trulic.json and every .trulic file (#1186).
+        Assert.DoesNotContain("AdditionalFiles", csproj);
     }
 
     [Fact]
@@ -101,7 +100,8 @@ public sealed class InitCommandTests : IDisposable
         // ADR-0016: CI is the gate-time channel; `trulic compile verify` is the
         // enforcement point, restored via the pinned local tool.
         Assert.Contains("dotnet tool restore", workflow);
-        Assert.Contains("dotnet trulic compile verify --input domain", workflow);
+        Assert.Contains("dotnet trulic compile verify", workflow);
+        Assert.DoesNotContain("--input", workflow);
     }
 
     [Fact]
@@ -143,8 +143,8 @@ public sealed class InitCommandTests : IDisposable
         var (initExit, _) = RunInit(_dir);
         Assert.Equal(0, initExit);
 
-        var (verifyExit, verifyOutput) = CliCommandHarness.Run<CompileVerifyCommand>(
-            "verify", "--input", Path.Combine(_dir, "domain"), "--no-cache");
+        var (verifyExit, verifyOutput) = CliCommandHarness.RunIn<CompileVerifyCommand>(
+            Path.Combine(_dir, "domain"), "verify", "--no-cache");
 
         Assert.Equal(0, verifyExit);
         Assert.Contains("All verifications passed", verifyOutput);
@@ -153,10 +153,10 @@ public sealed class InitCommandTests : IDisposable
     [Fact]
     public void ScaffoldedGate_CannotBeGreenOnAnEmptyDomain()
     {
-        // The scaffolded `trulic-verify.yml` gates on
-        // `compile verify --input domain`. An emptied or renamed domain
-        // directory must fail that gate, or the workflow reports a green
-        // build for a project with no rules at all.
+        // The scaffolded `trulic-verify.yml` gates on `compile verify` over
+        // the system. An emptied or renamed domain directory must fail that
+        // gate, or the workflow reports a green build for a project with no
+        // rules at all.
         var (initExit, _) = RunInit(_dir);
         Assert.Equal(0, initExit);
 
@@ -164,12 +164,12 @@ public sealed class InitCommandTests : IDisposable
         foreach (var module in Directory.GetFiles(domain, "*.trulic", SearchOption.AllDirectories))
             File.Delete(module);
 
-        var (verifyExit, verifyOutput) = CliCommandHarness.Run<CompileVerifyCommand>(
-            "verify", "--input", domain, "--no-cache");
+        var (verifyExit, verifyOutput) = CliCommandHarness.RunIn<CompileVerifyCommand>(
+            domain, "verify", "--no-cache");
 
         Assert.Equal(1, verifyExit);
         Assert.Contains(
-            $"Error: no .trulic files found in {domain}.", verifyOutput, StringComparison.Ordinal);
+            $"Error: no .trulic files found under the root {_dir}.", verifyOutput, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -181,8 +181,8 @@ public sealed class InitCommandTests : IDisposable
         var (initExit, _) = RunInit(_dir);
         Assert.Equal(0, initExit);
 
-        var (checkExit, checkOutput) = CliCommandHarness.Run<CompileCheckCommand>(
-            "check", "--input", Path.Combine(_dir, "domain"));
+        var (checkExit, checkOutput) = CliCommandHarness.RunIn<CompileCheckCommand>(
+            Path.Combine(_dir, "domain"), "check");
 
         Assert.Equal(0, checkExit);
         Assert.Contains("Check passed", checkOutput);
@@ -200,11 +200,12 @@ public sealed class InitCommandTests : IDisposable
 
         Assert.Equal(0, exit);
         // ADR-0002 removed `compile run`. The current surface is
-        // check/verify/docs.
+        // check/verify and a bare compile, over the whole system (#922).
         Assert.DoesNotContain("compile run", output);
+        Assert.DoesNotContain("--input", output);
         Assert.Contains("compile check", output);
         Assert.Contains("compile verify", output);
-        Assert.Contains("compile docs", output);
+        Assert.Contains("build the system and render its docs", output);
         Assert.Contains("dotnet tool restore", output);
         Assert.Contains("dotnet build", output);
     }

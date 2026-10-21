@@ -18,7 +18,7 @@ public sealed class CompileFormatCommandTests : IDisposable
     public CompileFormatCommandTests()
     {
         _dir = Path.Combine(Path.GetTempPath(), "trulic-fmt-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(_dir);
+        CliCommandHarness.MakeRoot(_dir);
     }
 
     public void Dispose()
@@ -42,7 +42,7 @@ public sealed class CompileFormatCommandTests : IDisposable
     }
 
     private (int ExitCode, string Output) RunFormat(params string[] args) =>
-        CliCommandHarness.Run<CompileFormatCommand>("format", args);
+        CliCommandHarness.RunIn<CompileFormatCommand>(_dir, "format", args);
 
     // An unformatted but valid source: extra blank lines and tight braces.
     private const string Unformatted = "module M\n\n\n\ntrait A { X: Integer }\n";
@@ -52,7 +52,7 @@ public sealed class CompileFormatCommandTests : IDisposable
     public void Check_OnUnformattedDir_ExitsOne_AndDoesNotWrite()
     {
         var path = Write("a.trulic", Unformatted);
-        var (exit, output) = RunFormat("--input", _dir, "--check");
+        var (exit, output) = RunFormat("--check");
 
         Assert.Equal(1, exit);
         Assert.Contains("would reformat", output);
@@ -63,7 +63,7 @@ public sealed class CompileFormatCommandTests : IDisposable
     public void Check_OnFormattedDir_ExitsZero()
     {
         Write("a.trulic", Formatted);
-        var (exit, _) = RunFormat("--input", _dir, "--check");
+        var (exit, _) = RunFormat("--check");
 
         Assert.Equal(0, exit);
     }
@@ -72,13 +72,13 @@ public sealed class CompileFormatCommandTests : IDisposable
     public void Default_RewritesInPlace_AndIsIdempotent()
     {
         var path = Write("a.trulic", Unformatted);
-        var (exit, _) = RunFormat("--input", _dir);
+        var (exit, _) = RunFormat();
 
         Assert.Equal(0, exit);
         var written = File.ReadAllText(path);
         Assert.Equal(Formatted, written);
 
-        var (exit2, _) = RunFormat("--input", _dir);
+        var (exit2, _) = RunFormat();
         Assert.Equal(0, exit2);
         Assert.Equal(written, File.ReadAllText(path));
     }
@@ -87,7 +87,7 @@ public sealed class CompileFormatCommandTests : IDisposable
     public void Stdout_WritesFormattedOutput_WithoutTouchingFile()
     {
         var path = Write("a.trulic", Unformatted);
-        var (exit, output) = RunFormat("--input", _dir, "--stdout");
+        var (exit, output) = RunFormat("--stdout");
 
         Assert.Equal(0, exit);
         Assert.Contains("trait A {", output);
@@ -98,7 +98,7 @@ public sealed class CompileFormatCommandTests : IDisposable
     public void ParseError_ExitsOne_AndDoesNotWrite()
     {
         var path = Write("bad.trulic", "module M\ntrait {{{ broken");
-        var (exit, _) = RunFormat("--input", _dir);
+        var (exit, _) = RunFormat();
 
         Assert.Equal(1, exit);
         Assert.Equal("module M\ntrait {{{ broken", File.ReadAllText(path)); // untouched
@@ -107,7 +107,7 @@ public sealed class CompileFormatCommandTests : IDisposable
     [Fact]
     public void EmptyDir_ExitsZero()
     {
-        var (exit, _) = RunFormat("--input", _dir);
+        var (exit, _) = RunFormat();
         Assert.Equal(0, exit);
     }
 
@@ -115,7 +115,7 @@ public sealed class CompileFormatCommandTests : IDisposable
     public void CheckAndStdout_Together_ExitsOne_AndDoesNotWrite()
     {
         var path = Write("a.trulic", Unformatted);
-        var (exit, output) = RunFormat("--input", _dir, "--check", "--stdout");
+        var (exit, output) = RunFormat("--check", "--stdout");
 
         Assert.Equal(1, exit);
         Assert.Contains("mutually exclusive", output);
@@ -127,7 +127,7 @@ public sealed class CompileFormatCommandTests : IDisposable
     {
         var a = Write("a.trulic", Unformatted);
         var b = Write("b.trulic", Unformatted);
-        var (exit, output) = RunFormat("--input", _dir, "--stdout");
+        var (exit, output) = RunFormat("--stdout");
 
         Assert.Equal(1, exit);
         Assert.Contains("single .trulic file", output);
@@ -140,7 +140,7 @@ public sealed class CompileFormatCommandTests : IDisposable
     {
         var path = Write("a.trulic", Unformatted);
         Write("trulic.json", "{ \"formatting\": { \"indentStyle\": \"Spaces3\" } }");
-        var (exit, output) = RunFormat("--input", _dir);
+        var (exit, output) = RunFormat();
 
         Assert.Equal(1, exit);
         Assert.Contains("indentStyle", output);

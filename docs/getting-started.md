@@ -104,16 +104,15 @@ The primary way to use Trulic is as a **.NET Source Generator**. Add it to your 
 </ItemGroup>
 ```
 
-2. Add your `.trulic` files — and your `trulic.json`, if you have one — as `AdditionalFiles`:
+2. Import the generator's props. A package reference to `Trulic.SourceGenerator` imports them for you; a project reference does not, so add the line yourself:
 
 ```xml
-<ItemGroup>
-  <AdditionalFiles Include="domain/**/*.trulic" />
-  <AdditionalFiles Include="trulic.json" />
-</ItemGroup>
+<Import Project="path/to/Trulic.SourceGenerator/build/Trulic.SourceGenerator.props" />
 ```
 
-The source generator cannot read the filesystem, so `trulic.json` only reaches it through this item — without it, project-wide settings like `namespace_prefix` apply to `compile verify`/`compile docs` but not to source-generated code.
+The props find the root `trulic.json`: the first one in the project folder or a folder above it, up to the folder that holds `.git`. They add that file and every `.trulic` file under the project folder as `AdditionalFiles`, and the generator leaves out the files the root's `exclude` globs match, by the same rule the CLI uses. The source generator cannot read the filesystem, so `trulic.json` reaches it only through these items. With no `trulic.json`, the sources build with the default settings and the build warns `TRULIC4011`; run `trulic init` to create one, or add `TRULIC4011` to `<NoWarn>`.
+
+To list the files yourself, set `<EnableDefaultTrulicItems>false</EnableDefaultTrulicItems>` and add them as `AdditionalFiles`. The props still add the root `trulic.json`, and the exclude globs do not apply to files you list.
 
 3. Build your project — the generator parses each `.trulic` file, runs semantic analysis, and emits:
    - **Domain code** — C# classes implementing your types, shapes, and functions
@@ -152,46 +151,49 @@ dotnet tool install --global Trulic.Cli --add-source trulic/artifacts/packages -
 
 `trulic` is then on your PATH. To run it without installing, replace `trulic <command>` below with `dotnet run --project trulic/src/Trulic.Cli -c Release -- <command>`.
 
+Every command acts on one **system**: the folder of the first `trulic.json` at or above the folder you run it in (the search stops at a folder that holds `.git`), and every `.trulic` file under that folder. Files inside `bin/`, `obj/`, `.git/` and `node_modules/` are not sources, and neither are the files an `exclude` glob in `trulic.json` matches (see [Where `trulic.json` fits](#where-trulicjson-fits)). With no `trulic.json`, a command exits 1 and asks you to run `trulic init`. No command takes a path to narrow the system.
+
 ```bash
 # Run all verifications through the unified runtime (ADR-0002)
-trulic compile verify --input ./domain
+trulic compile verify
 
 # Emit TRX / JUnit XML for CI integration
-trulic compile verify --input ./domain --logger trx
-trulic compile verify --input ./domain --logger junit
+trulic compile verify --logger trx
+trulic compile verify --logger junit
 
 # Choose the states that fail the build. --fail-on ADDS to the default set
 # failed,unverified; --fail-on-only REPLACES it, and carries the empty set.
-trulic compile verify --input ./domain --fail-on refused
-trulic compile verify --input ./domain --fail-on-only failed
-trulic compile verify --input ./domain --fail-on-only none
+trulic compile verify --fail-on refused
+trulic compile verify --fail-on-only failed
+trulic compile verify --fail-on-only none
 
-# Accept a directory that holds no .trulic file (without the flag it fails)
-trulic compile verify --input ./domain --allow-empty
+# Accept a system that holds no .trulic file (without the flag it fails)
+trulic compile verify --allow-empty
 
 # Emit a Cobertura coverage report over the .trulic sources (see docs/coverage.md)
-trulic compile verify --input ./domain --coverage ./coverage/trulic.xml
+trulic compile verify --coverage ./coverage/trulic.xml
 
 # Export checked Z3 proof artifacts for verified proof claims
-trulic compile verify --input ./domain --proof-artifacts ./proof-artifacts
+trulic compile verify --proof-artifacts ./proof-artifacts
 
 # Parse and analyze without executing verifications
-trulic compile check --input ./domain
+trulic compile check
 
 # Measure the verify surface's distinguishing power (mutation analysis,
 # see language-reference §6.12; ratchet mode is the intended CI gate)
-trulic compile mutate --input ./domain
-trulic compile mutate --input ./domain --fail-on-new mutation-baseline.json
+trulic compile mutate
+trulic compile mutate --fail-on-new mutation-baseline.json
 
 # Write the generated C# to a directory (source-based alternative to the
 # build-time source generator; byte-identical output)
-trulic compile emit --input ./domain --output ./Generated
+trulic compile emit --output ./Generated
 
 # Render living documentation (JSON + Markdown + Mermaid state diagrams)
-trulic compile docs --input ./domain --output ./docs-out
+# into docs/generated under the root
+trulic compile docs
 ```
 
-**The gate commands refuse an empty tree.** `compile verify`, `compile check`, `compile format --check` and `compile mutate` exit non-zero when the input directory holds no `.trulic` file, and the message names the directory. A directory that a rename emptied or removed is a defect in the pipeline, not a pass, so `compile verify` writes the same failing suite for both. Pass `--allow-empty` where a tree legitimately holds no module.
+**The gate commands refuse an empty system.** `compile verify`, `compile check`, `compile format --check` and `compile mutate` exit non-zero when the system holds no `.trulic` file, and the message names the root. A system that a rename emptied, or a `trulic.json` that is missing, is a defect in the pipeline, not a pass, so `compile verify` writes the same failing suite for both. Pass `--allow-empty` where a system legitimately holds no module.
 
 **Read what `--allow-empty` writes.** The flag says the empty tree is expected, so `compile verify` runs on and reports an empty run: `--logger` writes a suite of zero tests that a publisher reads as **passing**, and `--coverage` writes a report with zero lines and a 100% rate that a threshold reads as passing. The console names the empty tree first, but an artifact consumer sees only the artifact. Use `--allow-empty` where that reading is correct, and leave it off where the empty tree is the accident the gate exists to catch.
 
@@ -201,37 +203,17 @@ trulic compile docs --input ./domain --output ./docs-out
 
 **A run that evaluated no row says so.** A tree whose declarations carry no verification — a `domain/types/` folder of entities, or a tree a rename reduced to one — passes the empty-tree gate and then measures nothing. That is legal, so the exit code stays 0, but the verdict reads `All verifications passed (0 rows evaluated — no declaration in this tree carries a verification, so a passing suite is not evidence).` and the `--logger` artifact carries the same sentence beside its zero counters. Read it as an unmeasured tree, not a clean one.
 
-**An aborted run still writes its `--logger` file.** When the config, analysis, the host compile, an empty tree or a missing directory stops the run, the TRX or JUnit file holds one `unverified` entry that names the offending file and carries the aborting diagnostics. The entry is unverified rather than failed because no claim was attempted, and both formats still count it as a failure, so a CI publisher reports a failing suite instead of no suite. An invalid command line is the exception: it is validated before any workspace decision, so it reports itself and the run never chose a tree to report on.
+**An aborted run still writes its `--logger` file.** When the config, analysis, the host compile, an empty system or a missing `trulic.json` stops the run, the TRX or JUnit file holds one `unverified` entry that names the offending file and carries the aborting diagnostics. The entry is unverified rather than failed because no claim was attempted, and both formats still count it as a failure, so a CI publisher reports a failing suite instead of no suite. An invalid command line is the exception: it is validated before any workspace decision, so it reports itself and the run never chose a tree to report on.
 
 When a verification fails, `compile verify` re-runs that row and prints the parameter and `let` binding values that produced the failure inline beneath it — a value-level trace, no debugger or breakpoints (see language-reference §6.11). Runtime faults also resolve back to the `.trulic` line via emitted `#line` mapping.
 
 ## Solution-Wide Documentation Generation
 
-For teams running Trulic across multiple `.csproj` files in one solution, `trulic compile docs --input <dir>` walks `*.trulic` files recursively under the given directory. Point it at the solution root and every module across every project is picked up in **one merged doc set**.
+For teams running Trulic across multiple `.csproj` files in one solution, put one `trulic.json` at the solution root. Every module across every project is then one system, and `trulic compile docs` (or a bare `trulic compile`) renders it as **one merged doc set** in `docs/generated` under the root.
 
-Cross-module merge behaviour — requirements coverage, governance views, transition diagrams — only works when all modules are seen in a single invocation. Per-project invocations produce N disconnected outputs.
+Cross-module merge behaviour — requirements coverage, governance views, transition diagrams — only works when all modules are seen in a single invocation, which is why there is no option to render part of a system.
 
-### Several doc sets in one tree
-
-When you do want separate doc sets, say one per project, list them in the `docs` section of `trulic.json` and run a bare `trulic compile`:
-
-```json
-{
-  "docs": {
-    "root": "docs/generated",
-    "runs": [
-      { "input": "src/Billing", "output": "billing" },
-      { "input": "src/Shipping", "output": "shipping" }
-    ]
-  }
-}
-```
-
-```bash
-trulic compile --deterministic
-```
-
-Each run writes exactly what `--input src/Billing --output docs/generated/billing` would, and the runs stay separate doc sets. After the last run, the command writes `docs/generated/README.md`, which lists each directory, the source tree it renders, its module count, and the command to regenerate the tree. A single run cannot write that page, because no run knows about the others. `input` and `root` are relative to `trulic.json` and `output` is relative to `root`. A path may not be absolute or contain `..`, and no two outputs may be the same directory or nest inside each other, because each run owns its output directory. A section that breaks these rules is `TRULIC4010`. `--output` replaces `root` for one invocation, so CI can regenerate into a scratch directory and compare it with the committed tree using `diff -r`. The command deletes the tree's old `README.md` before the first run. It stops at the first run that fails, and at a run whose source tree holds no `.trulic` file, and then writes no new `README.md`. With `--format json` it writes no `README.md` at either level.
+`--output` writes the docs to another folder for one invocation, so CI can regenerate into a scratch directory and compare it with the committed tree using `diff -r`.
 
 ### What a run writes, and what it overwrites
 
@@ -239,7 +221,7 @@ A Markdown run writes one `.md` per module, `REQUIREMENTS.md` and `GOVERNANCE.md
 
 The index holds one row for each module. A row gives the module name, the first sentence of its rationale, and the worst verification outcome across the claims of that module. The first sentence ends at a `.`, `?` or `!` outside a link that a space and a non-lowercase character follow, so `U.S. GAAP` ends it at `U.S.`. Write `U.S\. GAAP` to keep the sentence whole: the escaped terminator does not end a sentence, and the page renders it as `U.S. GAAP`. A module without a rationale reads `_no rationale_`, and one that declares a `rationale` block and leaves it empty reads `_empty rationale_`. A module that makes no claim reads `_no claims_`. A module that makes a claim the run did not answer reads `_no result_`, which is a different fact from a module that claims nothing. The `--no-verification-status` flag removes the status column.
 
-**The output directory belongs to the tool.** Every run overwrites the files it generates there, `README.md` included, and deletes the ones a previous run generated and this one no longer does (a renamed module leaves no orphan page). Files the tool never generated are left alone. Point `--output` at a directory you keep generated docs in — the default `./docs-out` — not at a hand-maintained one.
+**The output directory belongs to the tool.** Every run overwrites the files it generates there, `README.md` included, and deletes the ones a previous run generated and this one no longer does (a renamed module leaves no orphan page). Files the tool never generated are left alone. Point `--output` at a directory you keep generated docs in — the default `docs/generated` under the root — not at a hand-maintained one.
 
 ### Pin the CLI version with `dotnet-tools.json`
 
@@ -285,11 +267,11 @@ CI builds the CLI from a checkout of this repository:
   run: dotnet build trulic/src/Trulic.Cli -c Release
 
 - name: Compile check on every push
-  run: dotnet run --project trulic/src/Trulic.Cli -c Release --no-build -- compile check --input src
+  run: dotnet run --project trulic/src/Trulic.Cli -c Release --no-build -- compile check
 
 - name: Generate merged documentation (release stage only)
   if: github.ref == 'refs/heads/main'
-  run: dotnet run --project trulic/src/Trulic.Cli -c Release --no-build -- compile docs --input src --output docs-out --deterministic
+  run: dotnet run --project trulic/src/Trulic.Cli -c Release --no-build -- compile docs --output docs-out --deterministic
 ```
 
 Notes:
@@ -299,7 +281,7 @@ Notes:
 
 ### Where `trulic.json` fits
 
-`trulic.json` (per-repo configuration) is auto-discovered by walking up from `--input`. Use its `trackers` map to declare issue-tracker URL templates (so the IDs in a `fulfills(...)` clause render as links in the generated docs; see [§6.8](language-reference.md#68-the-fulfills-keyword-requirement-traceability)), to adjust diagnostic severities, and to set a project-wide `namespace_prefix` that prepends your org's namespace to every module's generated C# (e.g. `"namespace_prefix": "Acme.Billing"` makes module `Refunds` emit into `Acme.Billing.Refunds`). Its `docs` section lists the runs of a docs tree that a bare `trulic compile` performs (see [Several doc sets in one tree](#several-doc-sets-in-one-tree)). The `trulic_lang` field declares which Trulic toolchain version the source was authored against — informational pre-1.0, but it's the natural anchor for future compatibility tooling.
+`trulic.json` (per-repo configuration) marks the root of the system: every command walks up from the folder it runs in to the first one. Use its `trackers` map to declare issue-tracker URL templates (so the IDs in a `fulfills(...)` clause render as links in the generated docs; see [§6.8](language-reference.md#68-the-fulfills-keyword-requirement-traceability)), to adjust diagnostic severities, and to set a project-wide `namespace_prefix` that prepends your org's namespace to every module's generated C# (e.g. `"namespace_prefix": "Acme.Billing"` makes module `Refunds` emit into `Acme.Billing.Refunds`). Its `exclude` list names the `.trulic` files under the root that are not part of the system, such as test fixtures: `"exclude": ["samples/bad/**", "tests/fixtures/**"]`. A glob is relative to the root with `/` separators; `**` matches any number of folders, `*` any characters within one name and `?` one character. Matching is case-sensitive on every operating system, and there is no negation. A glob that matches no file is an error (`TRULIC4010`), so a stale entry cannot hide. A second `trulic.json` below the root is an error (`TRULIC4013`) unless an `exclude` glob matches it; that folder is then a system of its own, which a command run inside it acts on. The `trulic_lang` field declares which Trulic toolchain version the source was authored against — informational pre-1.0, but it's the natural anchor for future compatibility tooling.
 
 ## Curated Examples
 

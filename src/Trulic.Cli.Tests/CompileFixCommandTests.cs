@@ -18,7 +18,7 @@ public sealed class CompileFixCommandTests : IDisposable
     public CompileFixCommandTests()
     {
         _dir = Path.Combine(Path.GetTempPath(), "trulic-fix-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(_dir);
+        CliCommandHarness.MakeRoot(_dir);
     }
 
     public void Dispose()
@@ -42,7 +42,7 @@ public sealed class CompileFixCommandTests : IDisposable
     }
 
     private (int ExitCode, string Output) RunFix(params string[] args) =>
-        CliCommandHarness.Run<CompileFixCommand>("fix", args);
+        CliCommandHarness.RunIn<CompileFixCommand>(_dir, "fix", args);
 
     private const string Guarded = """
         module M
@@ -61,7 +61,7 @@ public sealed class CompileFixCommandTests : IDisposable
     public void Check_OnGuardedSource_ExitsOne_AndDoesNotWrite()
     {
         var path = Write("a.trulic", Guarded);
-        var (exit, output) = RunFix("--input", _dir, "--check");
+        var (exit, output) = RunFix("--check");
 
         Assert.Equal(1, exit);
         Assert.Contains("would fix", output);
@@ -72,7 +72,7 @@ public sealed class CompileFixCommandTests : IDisposable
     public void Default_RewritesInPlace_AndIsIdempotent()
     {
         var path = Write("a.trulic", Guarded);
-        var (exit, output) = RunFix("--input", _dir);
+        var (exit, output) = RunFix();
 
         Assert.Equal(0, exit);
         Assert.Contains("fixed", output);
@@ -81,7 +81,7 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.DoesNotContain("if (", written);
 
         // Re-running finds nothing to fix and leaves the file byte-identical.
-        var (exit2, _) = RunFix("--input", _dir);
+        var (exit2, _) = RunFix();
         Assert.Equal(0, exit2);
         Assert.Equal(written, File.ReadAllText(path));
     }
@@ -100,7 +100,7 @@ public sealed class CompileFixCommandTests : IDisposable
             }
             """;
         var path = Write("a.trulic", clean);
-        var (exit, output) = RunFix("--input", _dir);
+        var (exit, output) = RunFix();
 
         Assert.Equal(0, exit);
         Assert.Contains("Nothing to fix", output);
@@ -111,7 +111,7 @@ public sealed class CompileFixCommandTests : IDisposable
     public void ParseError_ExitsOne_AndDoesNotWrite()
     {
         var path = Write("bad.trulic", "module M\ntrait {{{ broken");
-        var (exit, _) = RunFix("--input", _dir);
+        var (exit, _) = RunFix();
 
         Assert.Equal(1, exit);
         Assert.Equal("module M\ntrait {{{ broken", File.ReadAllText(path)); // untouched
@@ -120,7 +120,7 @@ public sealed class CompileFixCommandTests : IDisposable
     [Fact]
     public void EmptyDir_ExitsZero()
     {
-        var (exit, _) = RunFix("--input", _dir);
+        var (exit, _) = RunFix();
         Assert.Equal(0, exit);
     }
 
@@ -131,7 +131,7 @@ public sealed class CompileFixCommandTests : IDisposable
     public void StripsRemovedNamespaceClause_InPlace()
     {
         var path = Write("m.trulic", "module M\nnamespace Acme.Billing\n\nshape S {\n  Id: String\n}\n");
-        var (exit, output) = RunFix("--input", _dir);
+        var (exit, output) = RunFix();
 
         Assert.Equal(0, exit);
         Assert.Contains("fixed", output);
@@ -146,7 +146,7 @@ public sealed class CompileFixCommandTests : IDisposable
     {
         var original = "module M\nnamespace Acme\n\nshape S {\n  Id: String\n}\n";
         var path = Write("m.trulic", original);
-        var (exit, output) = RunFix("--input", _dir, "--check");
+        var (exit, output) = RunFix("--check");
 
         Assert.Equal(1, exit);
         Assert.Contains("would fix", output);
@@ -171,7 +171,7 @@ public sealed class CompileFixCommandTests : IDisposable
                 return a;
             }
             """);
-        var (exit, _) = RunFix("--input", _dir);
+        var (exit, _) = RunFix();
 
         Assert.Equal(0, exit);
         var result = File.ReadAllText(path);

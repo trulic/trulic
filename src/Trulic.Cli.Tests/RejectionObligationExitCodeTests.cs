@@ -68,7 +68,7 @@ public sealed class RejectionObligationExitCodeTests : IDisposable
     private string Workspace(string source)
     {
         var input = Path.Combine(_dir, Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(input);
+        CliCommandHarness.MakeRoot(input);
         File.WriteAllText(Path.Combine(input, "Module.trulic"), source);
         File.WriteAllText(Path.Combine(input, "trulic.json"), "{}");
         return input;
@@ -79,7 +79,7 @@ public sealed class RejectionObligationExitCodeTests : IDisposable
     {
         var input = Workspace(Undemonstrated);
 
-        var (exit, output) = CliCommandHarness.Run<CompileCheckCommand>("check", "--input", input);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCheckCommand>(input, "check");
 
         Assert.Equal(1, exit);
         Assert.Contains("TRULIC3002", output, StringComparison.Ordinal);
@@ -92,8 +92,8 @@ public sealed class RejectionObligationExitCodeTests : IDisposable
     {
         var input = Workspace(Undemonstrated);
 
-        var (exit, output) = CliCommandHarness.Run<CompileVerifyCommand>(
-            "verify", "--input", input, "--no-cache");
+        var (exit, output) = CliCommandHarness.RunIn<CompileVerifyCommand>(
+            input, "verify", "--no-cache");
 
         Assert.Equal(1, exit);
         Assert.Contains("TRULIC3002", output, StringComparison.Ordinal);
@@ -106,8 +106,8 @@ public sealed class RejectionObligationExitCodeTests : IDisposable
         var output = Path.Combine(_dir, "gen-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(output);
 
-        var (exit, text) = CliCommandHarness.Run<CompileEmitCommand>(
-            "emit", "--input", input, "--output", output);
+        var (exit, text) = CliCommandHarness.RunIn<CompileEmitCommand>(
+            input, "emit", "--output", output);
 
         Assert.Equal(1, exit);
         Assert.Contains("TRULIC3002", text, StringComparison.Ordinal);
@@ -127,16 +127,16 @@ public sealed class RejectionObligationExitCodeTests : IDisposable
         var output = Path.Combine(_dir, "gen-ok-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(output);
 
-        var (check, checkText) = CliCommandHarness.Run<CompileCheckCommand>("check", "--input", input);
+        var (check, checkText) = CliCommandHarness.RunIn<CompileCheckCommand>(input, "check");
         Assert.Equal(0, check);
         Assert.DoesNotContain("TRULIC3002", checkText, StringComparison.Ordinal);
 
-        var (verify, _) = CliCommandHarness.Run<CompileVerifyCommand>(
-            "verify", "--input", input, "--no-cache");
+        var (verify, _) = CliCommandHarness.RunIn<CompileVerifyCommand>(
+            input, "verify", "--no-cache");
         Assert.Equal(0, verify);
 
-        var (emit, _) = CliCommandHarness.Run<CompileEmitCommand>(
-            "emit", "--input", input, "--output", output);
+        var (emit, _) = CliCommandHarness.RunIn<CompileEmitCommand>(
+            input, "emit", "--output", output);
         Assert.Equal(0, emit);
         Assert.NotEmpty(Directory.GetFiles(output));
     }

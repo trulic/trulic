@@ -28,6 +28,43 @@ internal static class CliCommandHarness
     }
 
     /// <summary>
+    /// Runs a command as if from <paramref name="directory"/>: the command
+    /// walks up from there to the root <c>trulic.json</c> (#922). The process
+    /// working directory does not change.
+    /// </summary>
+    public static (int ExitCode, string Output) RunIn<TCommand>(string directory, string verb, params string[] args)
+        where TCommand : class, ICommand
+    {
+        using (CommandInput.StartIn(directory))
+            return Run<TCommand>(verb, args);
+    }
+
+    /// <summary>
+    /// <see cref="RunCapturingStreams{TCommand}"/> as if from
+    /// <paramref name="directory"/>; see <see cref="RunIn{TCommand}"/>.
+    /// </summary>
+    public static (int ExitCode, string Out, string Error) RunCapturingStreamsIn<TCommand>(
+        string directory, string verb, params string[] args)
+        where TCommand : class, ICommand
+    {
+        using (CommandInput.StartIn(directory))
+            return RunCapturingStreams<TCommand>(verb, args);
+    }
+
+    /// <summary>
+    /// Makes <paramref name="directory"/> the root of a system with an empty
+    /// <c>trulic.json</c>, unless it already holds one, and returns it.
+    /// </summary>
+    public static string MakeRoot(string directory)
+    {
+        Directory.CreateDirectory(directory);
+        var config = Path.Combine(directory, "trulic.json");
+        if (!File.Exists(config))
+            File.WriteAllText(config, "{}");
+        return directory;
+    }
+
+    /// <summary>
     /// Runs a command with the AnsiConsole, <see cref="Console.Out"/> and
     /// <see cref="Console.Error"/> streams captured separately. AnsiConsole
     /// output and direct <c>Console.Out</c> writes both land in

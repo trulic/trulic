@@ -95,7 +95,7 @@ contextual IsOverdue(order: Order): Boolean
 
 Every block runs. `trulic compile verify` executes each `verify` row, and the build fails when a public function lacks the verifications its contract requires. The `transitions` block is the only place that may change `Status`, and the `forbidden` path is checked against every route through the graph. `IsOverdue` never reads the system clock: the host supplies `Moment`, and each verify row supplies its own. The `proof` on `AmountDue` is not run: the SMT solver discharges it for every `Order`, where the two rows above it check two. When to reach for `proof`, or its sampled sibling `conjecture`, is in the [usage guide](docs/usage-guide.md#7a-beyond-verify-proof-and-conjecture).
 
-The module is [`examples/Orders.trulic`](examples/Orders.trulic), quoted here verbatim, and `ReadmeExampleTests` holds the two equal. The documentation Trulic renders from it is [`docs/generated/examples/Commerce.Orders.md`](docs/generated/examples/Commerce.Orders.md), with the state diagram in [`Commerce.Orders.Order.mmd`](docs/generated/examples/Commerce.Orders.Order.mmd). The same test compiles and runs the host program below and compares its output with the lines quoted under it.
+The module is [`examples/Orders.trulic`](examples/Orders.trulic), quoted here verbatim, and `ReadmeExampleTests` holds the two equal. The documentation Trulic renders from it is [`docs/generated/Commerce.Orders.md`](docs/generated/Commerce.Orders.md), with the state diagram in [`Commerce.Orders.Order.mmd`](docs/generated/Commerce.Orders.Order.mmd). The same test compiles and runs the host program below and compares its output with the lines quoted under it.
 
 ### From the host
 
@@ -209,7 +209,7 @@ Nothing is published to NuGet or the VS Code Marketplace yet. Build the toolchai
 git clone https://github.com/trulic/trulic.git
 cd trulic
 dotnet build src/Trulic.sln -c Release
-dotnet run --project src/Trulic.Cli -c Release --no-build -- compile verify --input examples
+dotnet run --project src/Trulic.Cli -c Release --no-build -- compile verify
 ```
 
 [Getting Started](docs/getting-started.md) covers the source generator setup for your own project, the CLI, and the VS Code extension.
@@ -269,7 +269,7 @@ The shell feeds validated data into the core and reacts to the explicit domain o
 | [Diagnostic Codes](docs/diagnostics.md) | `TRULICnnnn` code ranges and the no-renumber stability contract |
 | [Design Philosophy](docs/design-philosophy.md) | Core philosophy and design principles |
 | [Architecture & Tooling](docs/architecture.md) | Compiler pipeline, interoperability, and host integration |
-| [Generated Docs](docs/generated/README.md) | Living documentation rendered from `examples/`, `stdlib/`, and the toolchain's own policy modules |
+| [Generated Docs](docs/generated/README.md) | Living documentation rendered from every source the root `trulic.json` holds: `examples/`, `stdlib/`, `patterns/`, and the toolchain's own policy modules |
 | [Contributing](CONTRIBUTING.md) | Build from source, run tests, project structure |
 | [VS Code Extension](vscode-extension/README.md) | Syntax highlighting and language server client for `.trulic` files |
 

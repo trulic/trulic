@@ -15,54 +15,35 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
 {
     public sealed class Settings : CommandSettings
     {
-        [CommandOption("-i|--input <DIR>")]
-        [Description("Directory containing .trulic source files")]
-        public required string InputDir { get; init; }
-
-        [CommandOption("--config <PATH>")]
-        [Description("Path to trulic.json project config (default: auto-discovered from --input)")]
-        public string? ConfigPath { get; init; }
-
         [CommandOption("-v|--verbose")]
         [Description("Show detailed output including parsed module info")]
         public bool Verbose { get; init; }
 
         [CommandOption("--allow-empty")]
-        [Description("Exit 0 when the input directory holds no .trulic file (without it, an empty tree fails the run)")]
+        [Description("Exit 0 when the system holds no .trulic file (without it, an empty system fails the run)")]
         public bool AllowEmpty { get; init; }
     }
 
     protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        if (CommandInput.IsInvalid(settings.InputDir, out var badInput))
-            return badInput;
-
-        var files = Directory.GetFiles(settings.InputDir, "*.trulic", SearchOption.AllDirectories);
-        if (CommandInput.StopsOnNoSources(files.Length, settings.InputDir, settings.AllowEmpty, out var emptyExit))
-            return emptyExit;
-
-        // Load config
-        var (config, configDiagnostics) = settings.ConfigPath is not null
-            ? TrulicProjectConfigLoader.Load(settings.ConfigPath)
-            : TrulicProjectConfigLoader.Discover(settings.InputDir);
+        if (CommandInput.FindSystem(out var noRoot) is not { } system)
+            return noRoot;
 
         // Config error-diagnostics gate the exit code (#479): an unreadable or
         // malformed trulic.json means the requested severity overrides never
         // took effect, so proceeding would run CI without the project's rules.
-        // `compile format`/`fix` already hard-fail here; check/verify/docs must
-        // match rather than render the error and exit 0.
-        var configHasError = false;
-        foreach (var diag in configDiagnostics)
-        {
+        foreach (var diag in system.Diagnostics)
             DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
-            if (diag.Severity == DiagnosticSeverity.Error)
-                configHasError = true;
-        }
-        if (configHasError)
+        if (system.HasErrors)
         {
             AnsiConsole.MarkupLine("[red]Error:[/] invalid trulic.json; aborting check.");
             return 1;
         }
+
+        var config = system.Config;
+        var files = system.Sources;
+        if (CommandInput.StopsOnNoSources(files.Count, system.Directory, settings.AllowEmpty, out var emptyExit))
+            return emptyExit;
 
         var formattingOptions = config.Formatting ?? FormattingOptions.Default;
 
@@ -81,17 +62,16 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
         var warningCount = 0;
         var formatDiagnostics = new List<(string FileName, Diagnostic Diagnostic)>();
 
-        var configFilePath = settings.ConfigPath ?? TrulicProjectConfigLoader.FindConfigFile(settings.InputDir);
-        var configDirectory = configFilePath is not null ? Path.GetDirectoryName(Path.GetFullPath(configFilePath)) : null;
+        var configDirectory = system.Directory;
 
         // Parse
         foreach (var filePath in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            // Relative to the input dir so nested files with the same leaf name
+            // Relative to the root so nested files with the same leaf name
             // (a/M.trulic vs b/M.trulic) stay distinguishable in diagnostics
             // (#481) — matching `compile format`/`fix`.
-            var fileName = Path.GetRelativePath(settings.InputDir, filePath);
+            var fileName = Path.GetRelativePath(system.Directory, filePath);
             var source = File.ReadAllText(filePath);
             var (module, diagnostics, lex) = TrulicParser.TryParseWithLex(source);
 
@@ -116,7 +96,7 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
                     {
                         formatDiagnostics.Add((fileName, new Diagnostic(
                             DiagnosticCodes.FileNotFormatted,
-                            $"File is not formatted. Run `compile format --input {settings.InputDir}`.",
+                            "File is not formatted. Run `compile format`.",
                             DiagnosticSeverity.Warning,
                             new SourceLocation(1, 1))));
                     }
@@ -186,7 +166,7 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
             return 1;
         }
 
-        AnsiConsole.MarkupLine($"[green]Check passed:[/] {files.Length} file(s), {warningCount} warning(s) in {sw.ElapsedMilliseconds}ms.");
+        AnsiConsole.MarkupLine($"[green]Check passed:[/] {files.Count} file(s), {warningCount} warning(s) in {sw.ElapsedMilliseconds}ms.");
         return 0;
     }
 

@@ -18,7 +18,7 @@ public sealed class CompileCheckFormattingTests : IDisposable
     public CompileCheckFormattingTests()
     {
         _dir = Path.Combine(Path.GetTempPath(), "trulic-chk-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(_dir);
+        CliCommandHarness.MakeRoot(_dir);
     }
 
     public void Dispose()
@@ -38,7 +38,7 @@ public sealed class CompileCheckFormattingTests : IDisposable
         File.WriteAllText(Path.Combine(_dir, name), content);
 
     private (int ExitCode, string Output) RunCheck(params string[] args) =>
-        CliCommandHarness.Run<CompileCheckCommand>("check", args);
+        CliCommandHarness.RunIn<CompileCheckCommand>(_dir, "check", args);
 
     private const string Unformatted = "module M\n\n\n\ntrait A { X: Integer }\n";
     private const string Formatted = "module M\n\ntrait A {\n    X: Integer\n}\n";
@@ -47,7 +47,7 @@ public sealed class CompileCheckFormattingTests : IDisposable
     public void Check_UnformattedFile_EmitsTrulic9001Warning_ExitsZero()
     {
         Write("a.trulic", Unformatted);
-        var (exit, output) = RunCheck("--input", _dir);
+        var (exit, output) = RunCheck();
 
         Assert.Contains("TRULIC9001", output);
         Assert.Equal(0, exit); // warning does not fail the check
@@ -57,7 +57,7 @@ public sealed class CompileCheckFormattingTests : IDisposable
     public void Check_FormattedFile_EmitsNoFormattingDiagnostic()
     {
         Write("a.trulic", Formatted);
-        var (exit, output) = RunCheck("--input", _dir);
+        var (exit, output) = RunCheck();
 
         Assert.DoesNotContain("TRULIC9001", output);
         Assert.Equal(0, exit);
@@ -68,7 +68,7 @@ public sealed class CompileCheckFormattingTests : IDisposable
     {
         Write("a.trulic", Unformatted);
         Write("trulic.json", "{ \"diagnostics\": { \"TRULIC9001\": \"error\" } }");
-        var (exit, output) = RunCheck("--input", _dir);
+        var (exit, output) = RunCheck();
 
         Assert.Contains("TRULIC9001", output);
         Assert.Equal(1, exit);
@@ -79,7 +79,7 @@ public sealed class CompileCheckFormattingTests : IDisposable
     {
         Write("a.trulic", Unformatted);
         Write("trulic.json", "{ \"diagnostics\": { \"TRULIC9001\": \"none\" } }");
-        var (exit, output) = RunCheck("--input", _dir);
+        var (exit, output) = RunCheck();
 
         Assert.DoesNotContain("TRULIC9001", output);
         Assert.Equal(0, exit);

@@ -277,13 +277,13 @@ When adding a new fixture, also register it in `Trulic.Compiler.Tests.csproj` as
 
 ## Regenerating Generated Docs
 
-`docs/generated/` is committed to the repo and must stay in sync with its sources: `examples/`, `stdlib/`, and the dogfooded `.trulic` modules under `src/`. The `docs` section of the root `trulic.json` lists each source tree and the directory it renders to. CI runs a drift check (`docs-drift.yml`) that fails the PR when the committed output differs from a fresh regeneration. To resolve, run every listed run and the tree's `README.md` in one command:
+`docs/generated/` is committed to the repo and must stay in sync with its sources: every `.trulic` file the root `trulic.json` holds, which is `examples/`, `stdlib/`, `patterns/`, and the dogfooded modules under `src/`. Test fixtures and the samples are left out by the `exclude` globs in that file. CI runs a drift check (`docs-drift.yml`) that fails the PR when the committed output differs from a fresh regeneration. To resolve, regenerate the whole system in one command:
 
 ```bash
 dotnet run --project src/Trulic.Cli -c Release -- compile --deterministic --include-mermaid
 ```
 
-Then commit the resulting changes. The `--deterministic` flag omits `generatedAt` from the JSON output so regeneration produces identical bytes. To render a new source tree, add a run to the `docs` section; CI and `docs/generated/README.md` pick it up from there.
+Then commit the resulting changes. The `--deterministic` flag omits `generatedAt` from the JSON output so regeneration produces identical bytes. A new `.trulic` file anywhere under the root is part of the system, so CI and `docs/generated/README.md` pick it up without a config change; add an `exclude` glob for a file that is not.
 
 ## Running Benchmarks
 

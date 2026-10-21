@@ -43,7 +43,7 @@ public static class TrulicProjectConfigLoader
         if (string.IsNullOrEmpty(startPath))
             return null;
 
-        // Normalize to an absolute path first. A relative start (e.g. `--input .`)
+        // Normalize to an absolute path first. A relative start (e.g. `.`)
         // otherwise breaks the walk-up: Path.GetDirectoryName(".") is "" then
         // null, so discovery never leaves the input directory and a parent
         // trulic.json is silently missed. GetFullPath anchors the walk on the
@@ -164,7 +164,7 @@ public static class TrulicProjectConfigLoader
         string? namespacePrefix = null;
         FormattingOptions? formatting = null;
         ModuleNamesConfig? moduleNames = null;
-        DocsConfig? docs = null;
+        IReadOnlyList<SourceGlob> exclude = [];
 
         foreach (var prop in root.EnumerateObject())
         {
@@ -201,8 +201,8 @@ public static class TrulicProjectConfigLoader
                     moduleNames = ParseModuleNames(prop.Value, configPath, diagnostics);
                     break;
 
-                case "docs":
-                    docs = ParseDocs(prop.Value, configPath, diagnostics);
+                case "exclude":
+                    exclude = ParseExclude(prop.Value, configPath, diagnostics);
                     break;
 
                 default:
@@ -215,208 +215,52 @@ public static class TrulicProjectConfigLoader
             }
         }
 
-        return new TrulicProjectConfig(trackerMap, severityMap, trulicLang, verify, namespacePrefix, formatting, moduleNames, docs);
+        return new TrulicProjectConfig(trackerMap, severityMap, trulicLang, verify, namespacePrefix, formatting, moduleNames)
+        {
+            Exclude = exclude,
+        };
     }
 
     /// <summary>
-    /// Parses the <c>docs</c> section (#922): a required <c>root</c> string and
-    /// a non-empty <c>runs</c> array of <c>{ "input", "output" }</c> objects.
-    /// Paths are relative with <c>/</c> or <c>\</c> separators and are stored
-    /// normalized to <c>/</c>. Any malformation is a hard error (TRULIC4010)
-    /// and the section yields null, so a bare <c>compile docs</c> refuses
-    /// instead of rendering half a tree.
+    /// Parses <c>exclude</c> (#922): an array of <see cref="SourceGlob"/>
+    /// strings. A malformed list or glob is a hard error (TRULIC4010), because
+    /// a source set built without it would hold the files it was meant to drop.
     /// </summary>
-    private static DocsConfig? ParseDocs(
+    private static List<SourceGlob> ParseExclude(
         JsonElement element,
         string configPath,
         List<Diagnostic> diagnostics)
     {
         void Invalid(string message) => diagnostics.Add(new Diagnostic(
-            DiagnosticCodes.ConfigInvalidDocs,
+            DiagnosticCodes.ConfigInvalidExclude,
             $"{message} in '{configPath}'.",
             DiagnosticSeverity.Error,
             FileLocation));
 
-        if (element.ValueKind != JsonValueKind.Object)
+        if (element.ValueKind != JsonValueKind.Array)
         {
-            Invalid("'docs' must be an object with 'root' and 'runs'");
-            return null;
+            Invalid("'exclude' must be an array of glob strings");
+            return [];
         }
 
-        string? root = null;
-        List<DocsRun>? runs = null;
-
-        foreach (var prop in element.EnumerateObject())
+        var globs = new List<SourceGlob>();
+        foreach (var item in element.EnumerateArray())
         {
-            switch (prop.Name)
+            if (item.ValueKind != JsonValueKind.String)
             {
-                case "root":
-                    // Not the config directory itself: the index would
-                    // overwrite the project's own README.md.
-                    root = ParseDocsPath(prop.Value, "docs.root", allowEmpty: false, Invalid);
-                    if (root is null) return null;
-                    break;
-
-                case "runs":
-                    if (prop.Value.ValueKind != JsonValueKind.Array || prop.Value.GetArrayLength() == 0)
-                    {
-                        Invalid("'docs.runs' must be a non-empty array of { \"input\", \"output\" } objects");
-                        return null;
-                    }
-                    runs = [];
-                    var index = 0;
-                    foreach (var item in prop.Value.EnumerateArray())
-                    {
-                        var run = ParseDocsRun(item, $"docs.runs[{index}]", Invalid);
-                        if (run is null) return null;
-                        runs.Add(run);
-                        index++;
-                    }
-                    break;
-
-                default:
-                    Invalid($"Unknown field 'docs.{prop.Name}'");
-                    return null;
+                Invalid("Each 'exclude' entry must be a glob string");
+                continue;
             }
+
+            var pattern = item.GetString()!;
+            if (SourceGlob.TryParse(pattern, out var error) is { } glob)
+                globs.Add(glob);
+            else
+                Invalid($"Exclude glob '{pattern}' {error}");
         }
 
-        if (root is null)
-        {
-            Invalid("'docs' requires a 'root' string");
-            return null;
-        }
-
-        if (runs is null)
-        {
-            Invalid("'docs' requires a 'runs' array");
-            return null;
-        }
-
-        // Each run owns its output directory and deletes what its previous run
-        // wrote there, so two runs sharing a directory, or one nested in
-        // another, would delete or overwrite each other's files. Compared
-        // case-insensitively because `Docs` and `docs` are one directory on
-        // Windows and macOS.
-        for (var i = 0; i < runs.Count; i++)
-        {
-            for (var j = i + 1; j < runs.Count; j++)
-            {
-                var a = runs[i].Output;
-                var b = runs[j].Output;
-                if (string.Equals(a, b, StringComparison.OrdinalIgnoreCase))
-                {
-                    Invalid($"'docs.runs[{i}]' and 'docs.runs[{j}]' both write to '{a}'");
-                    return null;
-                }
-                if (IsPathPrefix(a, b) || IsPathPrefix(b, a))
-                {
-                    Invalid($"'docs.runs[{i}]' output '{a}' and 'docs.runs[{j}]' output '{b}' nest inside each other");
-                    return null;
-                }
-            }
-        }
-
-        return new DocsConfig(root, runs);
+        return globs;
     }
-
-    private static DocsRun? ParseDocsRun(JsonElement element, string name, Action<string> invalid)
-    {
-        if (element.ValueKind != JsonValueKind.Object)
-        {
-            invalid($"'{name}' must be an object with 'input' and 'output'");
-            return null;
-        }
-
-        string? input = null;
-        string? output = null;
-        foreach (var prop in element.EnumerateObject())
-        {
-            switch (prop.Name)
-            {
-                case "input":
-                    input = ParseDocsPath(prop.Value, $"{name}.input", allowEmpty: true, invalid);
-                    if (input is null) return null;
-                    break;
-
-                case "output":
-                    // Not the root itself: the root's README.md is the index.
-                    output = ParseDocsPath(prop.Value, $"{name}.output", allowEmpty: false, invalid);
-                    if (output is null) return null;
-                    if (output.Split('/')[0].Equals("README.md", StringComparison.OrdinalIgnoreCase))
-                    {
-                        invalid($"'{name}.output' must not be 'README.md', the index the root holds");
-                        return null;
-                    }
-                    break;
-
-                default:
-                    invalid($"Unknown field '{name}.{prop.Name}'");
-                    return null;
-            }
-        }
-
-        if (input is null || output is null)
-        {
-            invalid($"'{name}' requires both 'input' and 'output' strings");
-            return null;
-        }
-
-        return new DocsRun(input, output);
-    }
-
-    /// <summary>
-    /// A relative path that stays inside its anchor, normalized to <c>/</c>
-    /// separators with <c>.</c> and empty segments dropped. <c>""</c> or
-    /// <c>"."</c> names the anchor itself, which only
-    /// <paramref name="allowEmpty"/> accepts. Null (after reporting) when the
-    /// value is not a string, is rooted, contains <c>..</c>, or contains a
-    /// character the index cannot print.
-    /// </summary>
-    private static string? ParseDocsPath(JsonElement value, string name, bool allowEmpty, Action<string> invalid)
-    {
-        if (value.ValueKind != JsonValueKind.String)
-        {
-            invalid($"'{name}' must be a string");
-            return null;
-        }
-
-        var raw = value.GetString()!;
-        // A leading separator and a drive colon are checked by hand because
-        // Path.IsPathRooted differs by OS: `\docs` is rooted on Windows only,
-        // and a config must load the same on every machine.
-        if (Path.IsPathRooted(raw) || raw.StartsWith("/", StringComparison.Ordinal)
-            || raw.StartsWith("\\", StringComparison.Ordinal) || raw.IndexOf(':') >= 0)
-        {
-            invalid($"'{name}' must be a relative path, got '{raw}'");
-            return null;
-        }
-
-        // The index prints each path in a code span inside a table cell.
-        if (raw.IndexOf('`') >= 0 || raw.IndexOf('|') >= 0)
-        {
-            invalid($"'{name}' must not contain '`' or '|', which the index cannot print, got '{raw}'");
-            return null;
-        }
-
-        var segments = raw.Split('/', '\\').Where(s => s.Length > 0 && s != ".").ToList();
-        if (segments.Contains(".."))
-        {
-            invalid($"'{name}' must not climb out with '..', got '{raw}'");
-            return null;
-        }
-
-        var normalized = string.Join("/", segments);
-        if (normalized.Length == 0 && !allowEmpty)
-        {
-            invalid($"'{name}' must name a directory below the one it is relative to, got '{raw}'");
-            return null;
-        }
-
-        return normalized;
-    }
-
-    private static bool IsPathPrefix(string prefix, string path) =>
-        path.StartsWith(prefix + "/", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Parses the <c>module_names</c> section (ADR-0014). <c>mode</c> is

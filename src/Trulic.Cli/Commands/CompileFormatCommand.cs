@@ -17,14 +17,6 @@ public sealed class CompileFormatCommand : Command<CompileFormatCommand.Settings
 {
     public sealed class Settings : CommandSettings
     {
-        [CommandOption("-i|--input <DIR>")]
-        [Description("Directory containing .trulic source files")]
-        public required string InputDir { get; init; }
-
-        [CommandOption("--config <PATH>")]
-        [Description("Path to trulic.json project config (default: auto-discovered from --input)")]
-        public string? ConfigPath { get; init; }
-
         [CommandOption("--check")]
         [Description("Exit 1 if any file would change; print the list and write nothing")]
         public bool Check { get; init; }
@@ -34,7 +26,7 @@ public sealed class CompileFormatCommand : Command<CompileFormatCommand.Settings
         public bool Stdout { get; init; }
 
         [CommandOption("--allow-empty")]
-        [Description("With --check, exit 0 when the input directory holds no .trulic file (without it, an empty tree fails the check)")]
+        [Description("With --check, exit 0 when the system holds no .trulic file (without it, an empty system fails the check)")]
         public bool AllowEmpty { get; init; }
     }
 
@@ -46,69 +38,56 @@ public sealed class CompileFormatCommand : Command<CompileFormatCommand.Settings
             return 1;
         }
 
-        if (CommandInput.IsInvalid(settings.InputDir, out var badInput))
-            return badInput;
-
-        var files = Directory.GetFiles(settings.InputDir, "*.trulic", SearchOption.AllDirectories);
-        Array.Sort(files, StringComparer.Ordinal);
-        if (files.Length == 0)
+        // In --stdout mode stdout is the formatted payload, so every other
+        // line goes to stderr: a consumer piping stdout back into the file
+        // must not get `WRN TRULIC4002 …` injected into the source (#481).
+        void Notice(string markup)
         {
-            // --check is a gate, so an empty tree refuses there: a green
-            // format check over a renamed or emptied directory proves
+            if (settings.Stdout) Console.Error.WriteLine(Markup.Remove(markup));
+            else AnsiConsole.MarkupLine(markup);
+        }
+
+        if (CommandInput.FindSystem(out var noRoot, Notice) is not { } system)
+            return noRoot;
+
+        // Surface config-load problems rather than silently using fallback
+        // defaults — an invalid formatting value would otherwise rewrite files
+        // with the wrong line width / indent style without warning.
+        foreach (var diag in system.Diagnostics)
+        {
+            var tag = diag.Severity == DiagnosticSeverity.Error ? "ERR" : "WRN";
+            var color = diag.Severity == DiagnosticSeverity.Error ? "red" : "yellow";
+            Notice($"  [{color}]{tag} {diag.Code}[/]: {Markup.Escape(diag.Message)}");
+        }
+        if (system.HasErrors)
+        {
+            Notice("[red]Error:[/] invalid trulic.json; not formatting.");
+            return 1;
+        }
+
+        var config = system.Config;
+        var files = system.Sources;
+        if (files.Count == 0)
+        {
+            // --check is a gate, so an empty system refuses there: a green
+            // format check over an emptied or wrongly excluded tree proves
             // nothing. Rewriting nothing is not a gate result, so the other
             // two modes keep their notice and exit 0.
             if (settings.Check)
             {
-                CommandInput.StopsOnNoSources(0, settings.InputDir, settings.AllowEmpty, out var emptyExit);
+                CommandInput.StopsOnNoSources(0, system.Directory, settings.AllowEmpty, out var emptyExit);
                 return emptyExit;
             }
 
-            // In --stdout mode stdout is the formatted payload and this run
-            // exits 0, so the notice must not leak into a consumer's pipe.
-            if (settings.Stdout)
-                Console.Error.WriteLine("No .trulic files found.");
-            else
-                AnsiConsole.MarkupLine("[yellow]No .trulic files found.[/]");
+            Notice("[yellow]No .trulic files found.[/]");
             return 0;
         }
 
-        if (settings.Stdout && files.Length > 1)
+        if (settings.Stdout && files.Count > 1)
         {
             // Concatenating multiple files to stdout yields an ambiguous,
             // unparseable stream; --stdout is for piping a single file (LSP).
-            AnsiConsole.MarkupLine($"[red]Error:[/] [yellow]--stdout[/] needs a single .trulic file under [yellow]--input[/]; found {files.Length}. Point [yellow]--input[/] at one file's directory, or format in place.");
-            return 1;
-        }
-
-        var (config, configDiagnostics) = settings.ConfigPath is not null
-            ? TrulicProjectConfigLoader.Load(settings.ConfigPath)
-            : TrulicProjectConfigLoader.Discover(settings.InputDir);
-
-        // Surface config-load problems rather than silently using fallback
-        // defaults — an invalid formatting value would otherwise rewrite files
-        // with the wrong line width / indent style without warning. In --stdout
-        // mode the formatted source is the stdout payload, so diagnostics go to
-        // stderr instead: a consumer piping stdout back into the file must not
-        // get `WRN TRULIC4002 …` injected into the source (#481).
-        var configError = false;
-        foreach (var diag in configDiagnostics)
-        {
-            var tag = diag.Severity == DiagnosticSeverity.Error ? "ERR" : "WRN";
-            if (settings.Stdout)
-            {
-                Console.Error.WriteLine($"  {tag} {diag.Code}: {diag.Message}");
-            }
-            else
-            {
-                var color = diag.Severity == DiagnosticSeverity.Error ? "red" : "yellow";
-                AnsiConsole.MarkupLine($"  [{color}]{tag} {diag.Code}[/]: {Markup.Escape(diag.Message)}");
-            }
-            if (diag.Severity == DiagnosticSeverity.Error)
-                configError = true;
-        }
-        if (configError)
-        {
-            AnsiConsole.MarkupLine("[red]Error:[/] invalid trulic.json; not formatting.");
+            Notice($"[red]Error:[/] [yellow]--stdout[/] needs a system with a single .trulic file; found {files.Count}. Format in place instead.");
             return 1;
         }
 
@@ -120,9 +99,9 @@ public sealed class CompileFormatCommand : Command<CompileFormatCommand.Settings
         foreach (var filePath in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            // Relative to the input dir so nested files with the same leaf name
+            // Relative to the root so nested files with the same leaf name
             // (a/M.trulic vs b/M.trulic) stay distinguishable in the output.
-            var fileName = Path.GetRelativePath(settings.InputDir, filePath);
+            var fileName = Path.GetRelativePath(system.Directory, filePath);
             var source = File.ReadAllText(filePath);
 
             var result = Formatter.Format(source, options);
@@ -162,16 +141,16 @@ public sealed class CompileFormatCommand : Command<CompileFormatCommand.Settings
         {
             if (changed > 0)
             {
-                AnsiConsole.MarkupLine($"[red]{changed} file(s) need formatting.[/] Run [yellow]compile format --input {Markup.Escape(settings.InputDir)}[/].");
+                AnsiConsole.MarkupLine($"[red]{changed} file(s) need formatting.[/] Run [yellow]compile format[/].");
                 return 1;
             }
-            AnsiConsole.MarkupLine($"[green]All {files.Length} file(s) are formatted.[/]");
+            AnsiConsole.MarkupLine($"[green]All {files.Count} file(s) are formatted.[/]");
             return 0;
         }
 
         AnsiConsole.MarkupLine(rewritten == 0
-            ? $"[green]All {files.Length} file(s) already formatted.[/]"
-            : $"[green]Formatted {rewritten} of {files.Length} file(s).[/]");
+            ? $"[green]All {files.Count} file(s) already formatted.[/]"
+            : $"[green]Formatted {rewritten} of {files.Count} file(s).[/]");
         return 0;
     }
 }

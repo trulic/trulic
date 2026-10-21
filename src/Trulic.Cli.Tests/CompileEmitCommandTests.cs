@@ -45,8 +45,8 @@ public sealed class CompileEmitCommandTests : IDisposable
         File.WriteAllText(Path.Combine(input, "trulic.json"), "{}");
         File.WriteAllText(Path.Combine(output, "Stale.g.cs"), "// leftover from a renamed module");
 
-        var (exit, outputText) = CliCommandHarness.Run<CompileEmitCommand>(
-            "emit", "--input", input, "--output", output);
+        var (exit, outputText) = CliCommandHarness.RunIn<CompileEmitCommand>(
+            input, "emit", "--output", output);
 
         Assert.Equal(0, exit);
         Assert.Contains("Emitted", outputText);
@@ -60,29 +60,20 @@ public sealed class CompileEmitCommandTests : IDisposable
     }
 
     [Fact]
-    public void Emit_StampsSourceFile_RelativeToWorkingDirectory_WithForwardSlashes()
+    public void Emit_StampsSourceFile_RelativeToTheRoot_WithForwardSlashes()
     {
         // The manifest's SourceFile must not leak the machine's checkout
         // location or OS separator, or regenerated snapshots would churn
-        // across machines (ADR-0018).
+        // across machines (ADR-0018). The command starts in src/ and walks up
+        // to the trulic.json above it, so the path is relative to that root.
         var input = Path.Combine(_dir, "src");
         var output = Path.Combine(_dir, "gen");
         Directory.CreateDirectory(input);
         File.WriteAllText(Path.Combine(input, "Module.trulic"), Module);
-        File.WriteAllText(Path.Combine(input, "trulic.json"), "{}");
+        File.WriteAllText(Path.Combine(_dir, "trulic.json"), "{}");
 
-        var previousCwd = Directory.GetCurrentDirectory();
-        Directory.SetCurrentDirectory(_dir);
-        try
-        {
-            var (exit, _) = CliCommandHarness.Run<CompileEmitCommand>(
-                "emit", "--input", "src", "--output", "gen");
-            Assert.Equal(0, exit);
-        }
-        finally
-        {
-            Directory.SetCurrentDirectory(previousCwd);
-        }
+        var (exit, _) = CliCommandHarness.RunIn<CompileEmitCommand>(input, "emit", "--output", output);
+        Assert.Equal(0, exit);
 
         var manifest = File.ReadAllText(Path.Combine(output, "Test.Emit.__TrulicVerificationManifest.g.cs"));
         Assert.Contains("\"src/Module.trulic\"", manifest, StringComparison.Ordinal);
@@ -95,24 +86,31 @@ public sealed class CompileEmitCommandTests : IDisposable
     {
         // Git can convert the snapshot to CRLF at checkout; emitted output
         // must still match the complete snapshot with canonical LF newlines.
+        // emit acts on a whole system, so the compiler's own modules are
+        // copied into a system of their own at the same root-relative paths.
         var repoRoot = AppContext.BaseDirectory;
         while (repoRoot is not null && !Directory.Exists(Path.Combine(repoRoot, "src", "Trulic.Compiler", "Generated")))
             repoRoot = Path.GetDirectoryName(repoRoot);
         Assert.NotNull(repoRoot);
 
+        var system = Path.Combine(_dir, "system");
+        var compiler = Path.Combine(repoRoot!, "src", "Trulic.Compiler");
+        foreach (var source in Directory.GetFiles(compiler, "*.trulic", SearchOption.AllDirectories))
+        {
+            var relative = Path.GetRelativePath(repoRoot!, source);
+            if (relative.Split(Path.DirectorySeparatorChar).Any(segment => segment is "bin" or "obj"))
+                continue;
+            var copy = Path.Combine(system, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+            File.Copy(source, copy);
+        }
+        var config = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(repoRoot!, "trulic.json")))!.AsObject();
+        config.Remove("exclude");
+        File.WriteAllText(Path.Combine(system, "trulic.json"), config.ToJsonString());
+
         var output = Path.Combine(_dir, "snapshot-regen");
-        var previousCwd = Directory.GetCurrentDirectory();
-        Directory.SetCurrentDirectory(repoRoot!);
-        try
-        {
-            var (exit, _) = CliCommandHarness.Run<CompileEmitCommand>(
-                "emit", "--input", Path.Combine("src", "Trulic.Compiler"), "--output", output);
-            Assert.Equal(0, exit);
-        }
-        finally
-        {
-            Directory.SetCurrentDirectory(previousCwd);
-        }
+        var (exit, _) = CliCommandHarness.RunIn<CompileEmitCommand>(system, "emit", "--output", output);
+        Assert.Equal(0, exit);
 
         var snapshotDir = Path.Combine(repoRoot!, "src", "Trulic.Compiler", "Generated");
         var expected = Directory.GetFiles(snapshotDir, "*.g.cs").Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal).ToList();
@@ -138,8 +136,8 @@ public sealed class CompileEmitCommandTests : IDisposable
         File.WriteAllText(Path.Combine(input, "Module.trulic"), Module);
         File.WriteAllText(Path.Combine(input, "trulic.json"), "{ not valid json !");
 
-        var (exit, outputText) = CliCommandHarness.Run<CompileEmitCommand>(
-            "emit", "--input", input, "--output", output);
+        var (exit, outputText) = CliCommandHarness.RunIn<CompileEmitCommand>(
+            input, "emit", "--output", output);
 
         Assert.Equal(1, exit);
         Assert.Contains("invalid trulic.json; aborting emit", outputText);
@@ -155,8 +153,8 @@ public sealed class CompileEmitCommandTests : IDisposable
         File.WriteAllText(Path.Combine(input, "Broken.trulic"), "module Broken\n\npure X(: Integer\n");
         File.WriteAllText(Path.Combine(input, "trulic.json"), "{}");
 
-        var (exit, outputText) = CliCommandHarness.Run<CompileEmitCommand>(
-            "emit", "--input", input, "--output", output);
+        var (exit, outputText) = CliCommandHarness.RunIn<CompileEmitCommand>(
+            input, "emit", "--output", output);
 
         Assert.Equal(1, exit);
         Assert.Contains("Emit aborted", outputText);

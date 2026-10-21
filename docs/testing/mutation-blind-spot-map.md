@@ -246,11 +246,15 @@ What each one edits is stated once, on the member itself in
 `src/Trulic.Compiler/Analysis/Mutation/MutationOp.cs`, and the rationale for the
 union being closed is ADR-0019. Neither is restated here.
 
-The gate that consumes it runs per pull request, in two modes:
+The gate that consumes it runs per pull request, once over the whole system,
+with `--fail-on-new` against the root `mutation-baseline.json`. A project the
+baseline names a module of is ratcheted, and a module of it the baseline does not
+name is new to the ratchet and strict. A project the baseline names no module of
+is strict, so any indistinguishable variant fails:
 
 <!-- derived:mutate-gate begin -->
-- `--fail-on-new` → `Trulic.Compiler` `Trulic.Verification` `Trulic.Verification.Execution`
-- `--fail-on indistinguishable` → `Trulic.Cli` `Trulic.Lsp`
+- `ratcheted` → `Trulic.Compiler` `Trulic.Verification` `Trulic.Verification.Execution`
+- `strict` → `Trulic.Cli` `Trulic.Lsp`
 <!-- derived:mutate-gate end -->
 
 Its workflow answers to these triggers:

@@ -16,7 +16,7 @@
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false" />
   </ItemGroup>
-  <ItemGroup>
-    <AdditionalFiles Include="Ordering.trulic" />
-  </ItemGroup>
+  <!-- What NuGet imports for a package reference to the generator: the
+       trulic.json above this folder and every .trulic file in it. -->
+  <Import Project="..\..\..\Trulic.SourceGenerator\build\Trulic.SourceGenerator.props" />
 </Project>

@@ -22,14 +22,6 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
 {
     public sealed class Settings : CommandSettings
     {
-        [CommandOption("-i|--input <DIR>")]
-        [Description("Directory containing .trulic source files")]
-        public required string InputDir { get; init; }
-
-        [CommandOption("--config <PATH>")]
-        [Description("Path to trulic.json project config (default: auto-discovered from --input)")]
-        public string? ConfigPath { get; init; }
-
         [CommandOption("--check")]
         [Description("Exit 1 if any file would change; print the list and write nothing")]
         public bool Check { get; init; }
@@ -37,34 +29,27 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
 
     protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        if (CommandInput.IsInvalid(settings.InputDir, out var badInput))
-            return badInput;
+        if (CommandInput.FindSystem(out var noRoot) is not { } system)
+            return noRoot;
 
-        var files = Directory.GetFiles(settings.InputDir, "*.trulic", SearchOption.AllDirectories);
-        Array.Sort(files, StringComparer.Ordinal);
-        if (files.Length == 0)
-        {
-            AnsiConsole.MarkupLine("[yellow]No .trulic files found.[/]");
-            return 0;
-        }
-
-        var (config, configDiagnostics) = settings.ConfigPath is not null
-            ? TrulicProjectConfigLoader.Load(settings.ConfigPath)
-            : TrulicProjectConfigLoader.Discover(settings.InputDir);
-
-        var configError = false;
-        foreach (var diag in configDiagnostics)
+        foreach (var diag in system.Diagnostics)
         {
             var color = diag.Severity == DiagnosticSeverity.Error ? "red" : "yellow";
             var tag = diag.Severity == DiagnosticSeverity.Error ? "ERR" : "WRN";
             AnsiConsole.MarkupLine($"  [{color}]{tag} {diag.Code}[/]: {Markup.Escape(diag.Message)}");
-            if (diag.Severity == DiagnosticSeverity.Error)
-                configError = true;
         }
-        if (configError)
+        if (system.HasErrors)
         {
             AnsiConsole.MarkupLine("[red]Error:[/] invalid trulic.json; not fixing.");
             return 1;
+        }
+
+        var config = system.Config;
+        var files = system.Sources;
+        if (files.Count == 0)
+        {
+            AnsiConsole.MarkupLine("[yellow]No .trulic files found.[/]");
+            return 0;
         }
 
         var options = config.Formatting ?? FormattingOptions.Default;
@@ -75,7 +60,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         foreach (var filePath in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var fileName = Path.GetRelativePath(settings.InputDir, filePath);
+            var fileName = Path.GetRelativePath(system.Directory, filePath);
             var source = File.ReadAllText(filePath);
 
             // Strip any removed `namespace` clause first (ADR-0014). It is a
@@ -141,15 +126,15 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         {
             if (filesChanged > 0)
             {
-                AnsiConsole.MarkupLine($"[red]{totalApplied} change(s) in {filesChanged} file(s) can be applied.[/] Run [yellow]compile fix --input {Markup.Escape(settings.InputDir)}[/].");
+                AnsiConsole.MarkupLine($"[red]{totalApplied} change(s) in {filesChanged} file(s) can be applied.[/] Run [yellow]compile fix[/].");
                 return 1;
             }
-            AnsiConsole.MarkupLine($"[green]Nothing to fix across {files.Length} file(s).[/]");
+            AnsiConsole.MarkupLine($"[green]Nothing to fix across {files.Count} file(s).[/]");
             return 0;
         }
 
         AnsiConsole.MarkupLine(totalApplied == 0
-            ? $"[green]Nothing to fix across {files.Length} file(s).[/]"
+            ? $"[green]Nothing to fix across {files.Count} file(s).[/]"
             : $"[green]Applied {totalApplied} change(s) across {filesChanged} file(s).[/]");
         return 0;
     }

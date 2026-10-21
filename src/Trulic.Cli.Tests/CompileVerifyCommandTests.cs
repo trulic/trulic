@@ -137,7 +137,7 @@ public sealed class CompileVerifyCommandTests
     private static string WorkspaceWith(string? moduleSource)
     {
         var dir = Path.Combine(Path.GetTempPath(), "trulic-verify-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
+        CliCommandHarness.MakeRoot(dir);
         if (moduleSource is not null)
             File.WriteAllText(Path.Combine(dir, "Module.trulic"), moduleSource);
         return dir;
@@ -151,8 +151,8 @@ public sealed class CompileVerifyCommandTests
     {
         // --no-cache keeps each run hermetic (no .trulic/proof-cache written into
         // the fixture dir between cases).
-        var args = new[] { "--input", dir, "--no-cache" }.Concat(extra).ToArray();
-        return CliCommandHarness.Run<CompileVerifyCommand>("verify", args);
+        var args = new[] { "--no-cache" }.Concat(extra).ToArray();
+        return CliCommandHarness.RunIn<CompileVerifyCommand>(dir, "verify", args);
     }
 
     private static void InTempWorkspace(string? source, Action<string> body)
@@ -315,7 +315,7 @@ public sealed class CompileVerifyCommandTests
             var (exit, output) = RunVerify(dir);
             Assert.Equal(1, exit);
             Assert.Contains(
-                $"Error: no .trulic files found in {dir}. Pass --allow-empty if an empty tree is expected.",
+                $"Error: no .trulic files found under the root {dir}. Pass --allow-empty if an empty system is expected.",
                 output,
                 StringComparison.Ordinal);
         });
@@ -329,7 +329,7 @@ public sealed class CompileVerifyCommandTests
             var (exit, output) = RunVerify(dir, "--allow-empty");
             Assert.Equal(0, exit);
             Assert.Contains(
-                $"No .trulic files found in {dir} (--allow-empty).", output, StringComparison.Ordinal);
+                $"No .trulic files found under the root {dir} (--allow-empty).", output, StringComparison.Ordinal);
         });
     }
 
@@ -747,13 +747,13 @@ public sealed class CompileVerifyCommandTests
         // the missing-directory abort, which does write one.
         var missing = Path.Combine(Path.GetTempPath(), "trulic-absent-" + Guid.NewGuid().ToString("N"));
         var dir = Path.Combine(Path.GetTempPath(), "trulic-artifacts-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
+        CliCommandHarness.MakeRoot(dir);
         try
         {
             var trx = Path.Combine(dir, "results.trx");
 
-            var (exit, output) = CliCommandHarness.Run<CompileVerifyCommand>(
-                "verify", "--input", missing, "--no-cache",
+            var (exit, output) = CliCommandHarness.RunIn<CompileVerifyCommand>(
+                missing, "verify", "--no-cache",
                 "--fail-on", "bogus", "--logger", "trx", "--logger-file", trx);
 
             Assert.Equal(1, exit);
@@ -785,28 +785,27 @@ public sealed class CompileVerifyCommandTests
     }
 
     [Fact]
-    public void MissingInputDirectory_WritesTheAbortArtifact()
+    public void NoRoot_WritesTheAbortArtifact()
     {
-        // A renamed or deleted directory is the other half of the accident the
-        // zero-input gate catches, so it must not be the half that leaves a
-        // publisher with no suite at all.
-        var missing = Path.Combine(Path.GetTempPath(), "trulic-absent-" + Guid.NewGuid().ToString("N"));
+        // A deleted or misplaced trulic.json is the other half of the accident
+        // the zero-input gate catches, so it must not be the half that leaves a
+        // publisher with no suite at all. The .git folder stops the walk.
         var dir = Path.Combine(Path.GetTempPath(), "trulic-artifacts-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
+        Directory.CreateDirectory(Path.Combine(dir, ".git"));
         try
         {
             var trx = Path.Combine(dir, "results.trx");
             var junit = Path.Combine(dir, "results.xml");
 
-            var (trxExit, _) = CliCommandHarness.Run<CompileVerifyCommand>(
-                "verify", "--input", missing, "--no-cache", "--logger", "trx", "--logger-file", trx);
-            var (junitExit, _) = CliCommandHarness.Run<CompileVerifyCommand>(
-                "verify", "--input", missing, "--no-cache", "--logger", "junit", "--logger-file", junit);
+            var (trxExit, _) = CliCommandHarness.RunIn<CompileVerifyCommand>(
+                dir, "verify", "--no-cache", "--logger", "trx", "--logger-file", trx);
+            var (junitExit, _) = CliCommandHarness.RunIn<CompileVerifyCommand>(
+                dir, "verify", "--no-cache", "--logger", "junit", "--logger-file", junit);
 
             Assert.Equal(1, trxExit);
             Assert.Equal(1, junitExit);
-            AssertSingleFailedTrxEntry(trx, "input directory not found", positioned: false);
-            AssertSingleFailedJUnitEntry(junit, "input directory not found", positioned: false);
+            AssertSingleFailedTrxEntry(trx, "no trulic.json found", positioned: false);
+            AssertSingleFailedJUnitEntry(junit, "no trulic.json found", positioned: false);
         }
         finally
         {
@@ -1076,12 +1075,26 @@ public sealed class CompileVerifyCommandTests
     }
 
     [Fact]
-    public void MissingInputDirectory_ExitsOne()
+    public void StartBelowTheRoot_VerifiesTheWholeSystem()
     {
-        var missing = Path.Combine(Path.GetTempPath(), "trulic-absent-" + Guid.NewGuid().ToString("N"));
-        var (exit, output) = CliCommandHarness.Run<CompileVerifyCommand>(
-            "verify", "--input", missing, "--no-cache");
-        Assert.Equal(1, exit);
-        Assert.Contains("Input directory not found", output);
+        // The walk up finds the root, and the run covers every source under
+        // it, not only the folder it started in (#922).
+        var dir = Path.Combine(Path.GetTempPath(), "trulic-walk-" + Guid.NewGuid().ToString("N"));
+        CliCommandHarness.MakeRoot(dir);
+        Directory.CreateDirectory(Path.Combine(dir, ".git"));
+        Directory.CreateDirectory(Path.Combine(dir, "a"));
+        Directory.CreateDirectory(Path.Combine(dir, "b"));
+        File.WriteAllText(Path.Combine(dir, "a", "A.trulic"), "module Walk.A\n\npure One(): Integer\n  verify \"one\" {\n    () == 1\n  }\n{\n  return 1;\n}\n");
+        File.WriteAllText(Path.Combine(dir, "b", "B.trulic"), "module Walk.B\n\npure Two(): Integer\n  verify \"two\" {\n    () == 3\n  }\n{\n  return 2;\n}\n");
+        try
+        {
+            var (exit, output) = RunVerify(Path.Combine(dir, "a"));
+            Assert.Equal(1, exit);
+            Assert.Contains(Path.Combine("b", "B.trulic"), output, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
     }
 }

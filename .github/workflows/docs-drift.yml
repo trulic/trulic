@@ -10,14 +10,12 @@ name: Docs Drift Check
 # reflect real outcomes. The example/stdlib corpus discharges deterministically,
 # so the committed artifacts are stable.
 #
-# docs/generated/toolchain/ documents the toolchain's own dogfooded policy
+# The system is every .trulic source the root trulic.json holds (#922): the
+# examples, the stdlib, the patterns, and the toolchain's own dogfooded policy
 # modules (the .trulic sources inside src/), so the rules the compiler, CLI,
 # LSP, and verification runtime run on are readable without opening the code.
-#
-# The runs, and the source tree each one renders, are listed once in the
-# `docs` section of trulic.json (#922). A bare `trulic compile` performs them all
-# and writes docs/generated/README.md indexing them, so this job and that page
-# cannot drift from each other.
+# A bare `trulic compile` renders all of it into docs/generated, so this job
+# and that folder cannot drift from each other.
 #
 # To resolve a failure locally:
 #   dotnet run --project src/Trulic.Cli -c Release -- compile --deterministic --include-mermaid
@@ -78,9 +76,9 @@ jobs:
       - name: Verify docs/generated matches source
         run: |
           if ! diff -ruN docs/generated /tmp/docs-check; then
-            echo "::error::docs/generated is out of sync with its sources (the docs section of trulic.json)."
+            echo "::error::docs/generated is out of sync with the sources the root trulic.json holds."
             echo "::error::Run: trulic compile --deterministic --include-mermaid"
-            echo "::error::Then commit the result, and delete the directory of any run you removed from trulic.json."
+            echo "::error::Then commit the result."
             exit 1
           fi
           echo "✅ docs/generated/ matches source"

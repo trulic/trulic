@@ -24,7 +24,7 @@ public sealed class CompileMutateCommandTests : IDisposable
     public CompileMutateCommandTests()
     {
         _dir = Path.Combine(Path.GetTempPath(), "trulic-mutate-cli-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(_dir);
+        CliCommandHarness.MakeRoot(_dir);
     }
 
     public void Dispose()
@@ -106,8 +106,8 @@ public sealed class CompileMutateCommandTests : IDisposable
     {
         WriteFixture("MutationUnderConstrained.trulic", WeakSource);
 
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir);
+        var (exit, output) = CliCommandHarness.RunIn<CompileMutateCommand>(
+            _dir, "mutate");
 
         Assert.Equal(0, exit);
         var expected = string.Join("\n", new[]
@@ -136,8 +136,8 @@ public sealed class CompileMutateCommandTests : IDisposable
     {
         WriteFixture("MutationStrengthened.trulic", StrengthenedSource);
 
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir);
+        var (exit, output) = CliCommandHarness.RunIn<CompileMutateCommand>(
+            _dir, "mutate");
 
         // The strengthened twin is the diagnostic's silence corpus: same
         // declaration, boundary pinned — zero findings, zero TRULIC3017
@@ -163,8 +163,8 @@ public sealed class CompileMutateCommandTests : IDisposable
     {
         WriteFixture("EquivalenceRefusal.trulic", EquivalenceRefusalSource);
 
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir);
+        var (exit, output) = CliCommandHarness.RunIn<CompileMutateCommand>(
+            _dir, "mutate");
         Assert.Equal(0, exit);
         var expected = string.Join("\n", new[]
         {
@@ -192,16 +192,16 @@ public sealed class CompileMutateCommandTests : IDisposable
         WriteFixture("MutationUnderConstrained.trulic", WeakSource);
         var cache = Path.Combine(_dir, ".trulic", "mutation-cache");
 
-        var (freshExit, fresh) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--no-cache");
+        var (freshExit, fresh) = CliCommandHarness.RunIn<CompileMutateCommand>(
+            _dir, "mutate", "--no-cache");
         Assert.Equal(0, freshExit);
         Assert.False(Directory.Exists(cache));
 
-        var (coldExit, cold) = CliCommandHarness.Run<CompileMutateCommand>("mutate", "--input", _dir);
+        var (coldExit, cold) = CliCommandHarness.RunIn<CompileMutateCommand>(_dir, "mutate");
         Assert.Equal(0, coldExit);
         Assert.Single(Directory.GetFiles(cache, "*.json"));
 
-        var (warmExit, warm) = CliCommandHarness.Run<CompileMutateCommand>("mutate", "--input", _dir);
+        var (warmExit, warm) = CliCommandHarness.RunIn<CompileMutateCommand>(_dir, "mutate");
         Assert.Equal(0, warmExit);
         Assert.Equal(fresh, cold);
         Assert.Equal(fresh, warm);
@@ -212,8 +212,8 @@ public sealed class CompileMutateCommandTests : IDisposable
     {
         WriteFixture("MutationUnderConstrained.trulic", WeakSource);
 
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--no-prove-equivalence");
+        var (exit, output) = CliCommandHarness.RunIn<CompileMutateCommand>(
+            _dir, "mutate", "--no-prove-equivalence");
         Assert.Equal(0, exit);
         var expected = string.Join("\n", new[]
         {
@@ -250,8 +250,8 @@ public sealed class CompileMutateCommandTests : IDisposable
             }
             """);
 
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir);
+        var (exit, output) = CliCommandHarness.RunIn<CompileMutateCommand>(
+            _dir, "mutate");
 
         // The refusal is its own failure mode with its own exit code (2, not
         // the gate's 3): the run never measured anything. Rendered on the
@@ -274,10 +274,10 @@ public sealed class CompileMutateCommandTests : IDisposable
     {
         WriteFixture("MutationUnderConstrained.trulic", WeakSource);
 
-        var (exit1, out1, err1) = CliCommandHarness.RunCapturingStreams<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--format", "json");
-        var (exit2, out2, _) = CliCommandHarness.RunCapturingStreams<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--format", "json");
+        var (exit1, out1, err1) = CliCommandHarness.RunCapturingStreamsIn<CompileMutateCommand>(
+            _dir, "mutate", "--format", "json");
+        var (exit2, out2, _) = CliCommandHarness.RunCapturingStreamsIn<CompileMutateCommand>(
+            _dir, "mutate", "--format", "json");
 
         Assert.Equal(0, exit1);
         Assert.Equal(0, exit2);
@@ -301,8 +301,8 @@ public sealed class CompileMutateCommandTests : IDisposable
     {
         WriteFixture("MutationUnderConstrained.trulic", WeakSource);
 
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--max-parallel", "0");
+        var (exit, output) = CliCommandHarness.RunIn<CompileMutateCommand>(
+            _dir, "mutate", "--max-parallel", "0");
 
         Assert.Equal(1, exit);
         Assert.Contains("--max-parallel must be a positive integer.", output, StringComparison.Ordinal);
@@ -313,10 +313,10 @@ public sealed class CompileMutateCommandTests : IDisposable
     {
         WriteFixture("MutationUnderConstrained.trulic", WeakSource);
 
-        var (exit1, out1, err1) = CliCommandHarness.RunCapturingStreams<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--format", "json", "--max-parallel", "1");
-        var (exit4, out4, _) = CliCommandHarness.RunCapturingStreams<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--format", "json", "--max-parallel", "4");
+        var (exit1, out1, err1) = CliCommandHarness.RunCapturingStreamsIn<CompileMutateCommand>(
+            _dir, "mutate", "--format", "json", "--max-parallel", "1");
+        var (exit4, out4, _) = CliCommandHarness.RunCapturingStreamsIn<CompileMutateCommand>(
+            _dir, "mutate", "--format", "json", "--max-parallel", "4");
 
         Assert.Equal(0, exit1);
         Assert.Equal(0, exit4);
@@ -331,8 +331,8 @@ public sealed class CompileMutateCommandTests : IDisposable
     {
         WriteFixture("MutationUnderConstrained.trulic", WeakSource);
 
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--fail-on", "indistinguishable");
+        var (exit, output) = CliCommandHarness.RunIn<CompileMutateCommand>(
+            _dir, "mutate", "--fail-on", "indistinguishable");
 
         Assert.Equal(3, exit);
         Assert.Contains("Mutation gate failed: 1 gated finding(s).", output, StringComparison.Ordinal);
@@ -345,14 +345,14 @@ public sealed class CompileMutateCommandTests : IDisposable
         var baselinePath = Path.Combine(_dir, "mutation-baseline.json");
 
         // 1. Accept the existing debt into the stored baseline.
-        var (writeExit, _) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--write-baseline", baselinePath);
+        var (writeExit, _) = CliCommandHarness.RunIn<CompileMutateCommand>(
+            _dir, "mutate", "--write-baseline", baselinePath);
         Assert.Equal(0, writeExit);
 
         // 2. Unchanged Logic Hash: the same indistinguishable variant is
         // tolerated debt — the ratchet passes.
-        var (unchangedExit, _) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--fail-on-new", baselinePath);
+        var (unchangedExit, _) = CliCommandHarness.RunIn<CompileMutateCommand>(
+            _dir, "mutate", "--fail-on-new", baselinePath);
         Assert.Equal(0, unchangedExit);
 
         // 3. Edit the declaration's logic (bulk fee 12 → 13): its Logic Hash
@@ -361,8 +361,8 @@ public sealed class CompileMutateCommandTests : IDisposable
         WriteFixture("MutationUnderConstrained.trulic", WeakSource
             .Replace("{ 12 }", "{ 13 }", StringComparison.Ordinal)
             .Replace("== 12", "== 13", StringComparison.Ordinal));
-        var (changedExit, changedOutput) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--fail-on-new", baselinePath);
+        var (changedExit, changedOutput) = CliCommandHarness.RunIn<CompileMutateCommand>(
+            _dir, "mutate", "--fail-on-new", baselinePath);
         Assert.Equal(3, changedExit);
         Assert.Contains("Mutation gate failed: 1 gated finding(s).", changedOutput, StringComparison.Ordinal);
     }
@@ -372,8 +372,8 @@ public sealed class CompileMutateCommandTests : IDisposable
     {
         WriteFixture("MutationUnderConstrained.trulic", WeakSource);
 
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--fail-on-new", Path.Combine(_dir, "absent.json"));
+        var (exit, output) = CliCommandHarness.RunIn<CompileMutateCommand>(
+            _dir, "mutate", "--fail-on-new", Path.Combine(_dir, "absent.json"));
 
         Assert.Equal(1, exit);
         Assert.Contains("baseline file not found", output, StringComparison.Ordinal);
@@ -386,8 +386,8 @@ public sealed class CompileMutateCommandTests : IDisposable
         WriteFixture("MutationUnderConstrained.trulic", WeakSource);
         var baselinePath = WriteFixture("garbage.json", "not a baseline");
 
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--fail-on-new", baselinePath);
+        var (exit, output) = CliCommandHarness.RunIn<CompileMutateCommand>(
+            _dir, "mutate", "--fail-on-new", baselinePath);
 
         Assert.Equal(1, exit);
         Assert.Contains("not a readable mutation baseline", output, StringComparison.Ordinal);
@@ -405,8 +405,8 @@ public sealed class CompileMutateCommandTests : IDisposable
             { "SchemaVersion": "0.1", "Declarations": { "Examples.MutationUnderConstrained.ParcelFee": "not-a-hash" } }
             """);
 
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--fail-on-new", baselinePath);
+        var (exit, output) = CliCommandHarness.RunIn<CompileMutateCommand>(
+            _dir, "mutate", "--fail-on-new", baselinePath);
 
         Assert.Equal(1, exit);
         Assert.Contains("not a readable mutation baseline", output, StringComparison.Ordinal);
@@ -425,8 +425,8 @@ public sealed class CompileMutateCommandTests : IDisposable
             { "diagnostics": { "TRULIC9999": "error" } }
             """);
 
-        var (exit, stdout, stderr) = CliCommandHarness.RunCapturingStreams<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--format", "json");
+        var (exit, stdout, stderr) = CliCommandHarness.RunCapturingStreamsIn<CompileMutateCommand>(
+            _dir, "mutate", "--format", "json");
 
         Assert.Equal(0, exit);
         using var doc = JsonDocument.Parse(stdout);
@@ -444,8 +444,8 @@ public sealed class CompileMutateCommandTests : IDisposable
     {
         WriteFixture("MutationUnderConstrained.trulic", WeakSource);
 
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--fail-on", "survived");
+        var (exit, output) = CliCommandHarness.RunIn<CompileMutateCommand>(
+            _dir, "mutate", "--fail-on", "survived");
 
         // Stryker vocabulary is confined to export seams (ADR-0019): the
         // native gate rejects it like any unknown outcome, naming the token.
@@ -458,80 +458,22 @@ public sealed class CompileMutateCommandTests : IDisposable
     {
         WriteFixture("MutationUnderConstrained.trulic", WeakSource);
 
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--format", "xml");
+        var (exit, output) = CliCommandHarness.RunIn<CompileMutateCommand>(
+            _dir, "mutate", "--format", "xml");
 
         Assert.Equal(1, exit);
         Assert.Contains("Unknown --format 'xml'. Expected one of: table, json.", output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void Mutate_UnknownTarget_ExitsOne_NamingIt()
-    {
-        WriteFixture("MutationUnderConstrained.trulic", WeakSource);
-
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--target", "Examples.MutationUnderConstrained.Nope");
-
-        Assert.Equal(1, exit);
-        Assert.Contains("'Examples.MutationUnderConstrained.Nope' names no declaration", output, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Mutate_MissingInput_ExitsOne()
-    {
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", Path.Combine(_dir, "absent"));
-
-        Assert.Equal(1, exit);
-        Assert.Contains("Input directory not found", output, StringComparison.Ordinal);
-    }
-
     // ---- scoping and tiers -----------------------------------------------------
-
-    [Fact]
-    public void Mutate_TargetScopesTheRun()
-    {
-        WriteFixture("Scope.trulic", """
-            module Probe.MutationScope
-
-            /// Bulk-rate threshold.
-            pure IsBulk(weightKg: Integer): Boolean
-              verify "bulk threshold" {
-                (30) == true
-                (10) == false
-              }
-            {
-              return weightKg > 20;
-            }
-
-            /// Express surcharge threshold.
-            pure IsExpress(hours: Integer): Boolean
-              verify "express threshold" {
-                (1) == true
-                (72) == false
-              }
-            {
-              return hours < 24;
-            }
-            """);
-
-        var (exit, output, _) = CliCommandHarness.RunCapturingStreams<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--target", "Probe.MutationScope.IsExpress", "--format", "json");
-
-        Assert.Equal(0, exit);
-        using var doc = JsonDocument.Parse(output);
-        var declaration = doc.RootElement.GetProperty("Declarations").EnumerateArray().Single();
-        Assert.Equal("Probe.MutationScope.IsExpress", declaration.GetProperty("Target").GetString());
-    }
 
     [Fact]
     public void Mutate_WithProofs_ReportsTheProofTierAsAssessed()
     {
         WriteFixture("MutationStrengthened.trulic", StrengthenedSource);
 
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--with-proofs");
+        var (exit, output) = CliCommandHarness.RunIn<CompileMutateCommand>(
+            _dir, "mutate", "--with-proofs");
 
         Assert.Equal(0, exit);
         // The excluded-tiers line is honesty about the oracle: with the proof
@@ -554,8 +496,8 @@ public sealed class CompileMutateCommandTests : IDisposable
             }
             """);
 
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir);
+        var (exit, output) = CliCommandHarness.RunIn<CompileMutateCommand>(
+            _dir, "mutate");
 
         // TRULIC3017 is warning-band and overridable: `none` drops the
         // diagnostic line. The finding itself still renders — suppressing the
@@ -577,8 +519,8 @@ public sealed class CompileMutateCommandTests : IDisposable
             }
             """);
 
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir);
+        var (exit, output) = CliCommandHarness.RunIn<CompileMutateCommand>(
+            _dir, "mutate");
 
         // Escalation adjusts the rendered severity; the exit-code decision
         // stays with the --fail-on gates (the policy separates the two).
@@ -594,8 +536,8 @@ public sealed class CompileMutateCommandTests : IDisposable
         var repoRoot = RepoRoot();
         var weakDir = Path.Combine(_dir, "weak");
         var strongDir = Path.Combine(_dir, "strong");
-        Directory.CreateDirectory(weakDir);
-        Directory.CreateDirectory(strongDir);
+        CliCommandHarness.MakeRoot(weakDir);
+        CliCommandHarness.MakeRoot(strongDir);
         File.Copy(
             Path.Combine(repoRoot, "examples", "MutationUnderConstrained.trulic"),
             Path.Combine(weakDir, "MutationUnderConstrained.trulic"));
@@ -603,10 +545,10 @@ public sealed class CompileMutateCommandTests : IDisposable
             Path.Combine(repoRoot, "examples", "MutationStrengthened.trulic"),
             Path.Combine(strongDir, "MutationStrengthened.trulic"));
 
-        var (weakExit, weakOut, _) = CliCommandHarness.RunCapturingStreams<CompileMutateCommand>(
-            "mutate", "--input", weakDir, "--format", "json");
-        var (strongExit, strongOut, _) = CliCommandHarness.RunCapturingStreams<CompileMutateCommand>(
-            "mutate", "--input", strongDir, "--format", "json");
+        var (weakExit, weakOut, _) = CliCommandHarness.RunCapturingStreamsIn<CompileMutateCommand>(
+            weakDir, "mutate", "--format", "json");
+        var (strongExit, strongOut, _) = CliCommandHarness.RunCapturingStreamsIn<CompileMutateCommand>(
+            strongDir, "mutate", "--format", "json");
 
         Assert.Equal(0, weakExit);
         Assert.Equal(0, strongExit);
@@ -668,8 +610,8 @@ public sealed class CompileMutateCommandTests : IDisposable
     {
         WriteFixture("AllAnalysis.trulic", AnalysisRejectedSource);
 
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--fail-on", "indistinguishable");
+        var (exit, output) = CliCommandHarness.RunIn<CompileMutateCommand>(
+            _dir, "mutate", "--fail-on", "indistinguishable");
 
         // An empty denominator is not a loss. The type system caught every
         // variant, which is the strongest evidence a variant can produce, so
@@ -684,11 +626,11 @@ public sealed class CompileMutateCommandTests : IDisposable
     {
         WriteFixture("AllAnalysis.trulic", AnalysisRejectedSource);
         var baselinePath = Path.Combine(_dir, "mutation-baseline.json");
-        CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--write-baseline", baselinePath);
+        CliCommandHarness.RunIn<CompileMutateCommand>(
+            _dir, "mutate", "--write-baseline", baselinePath);
 
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--fail-on-new", baselinePath);
+        var (exit, output) = CliCommandHarness.RunIn<CompileMutateCommand>(
+            _dir, "mutate", "--fail-on-new", baselinePath);
 
         Assert.Equal(0, exit);
         Assert.DoesNotContain("lost", output, StringComparison.Ordinal);
@@ -701,8 +643,8 @@ public sealed class CompileMutateCommandTests : IDisposable
         // by a row. The lost-variant rule must stay silent here.
         WriteFixture("MutationStrengthened.trulic", StrengthenedSource);
 
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--fail-on", "indistinguishable");
+        var (exit, output) = CliCommandHarness.RunIn<CompileMutateCommand>(
+            _dir, "mutate", "--fail-on", "indistinguishable");
 
         Assert.Equal(0, exit);
         Assert.DoesNotContain("lost", output, StringComparison.Ordinal);
@@ -734,8 +676,8 @@ public sealed class CompileMutateCommandTests : IDisposable
     {
         WriteFixture("Entangled.trulic", NoOracleSource);
 
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--fail-on", "indistinguishable");
+        var (exit, output) = CliCommandHarness.RunIn<CompileMutateCommand>(
+            _dir, "mutate", "--fail-on", "indistinguishable");
 
         // The gate assessed nothing: entanglement emptied every candidate row,
         // so a green run would be the tautology passing itself.
@@ -756,8 +698,8 @@ public sealed class CompileMutateCommandTests : IDisposable
         var baselinePath = WriteFixture(
             "mutation-baseline.json", """{ "SchemaVersion": "0.1", "Declarations": { } }""");
 
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--fail-on-new", baselinePath);
+        var (exit, output) = CliCommandHarness.RunIn<CompileMutateCommand>(
+            _dir, "mutate", "--fail-on-new", baselinePath);
 
         Assert.Equal(4, exit);
         Assert.Contains("assessed nothing", output, StringComparison.Ordinal);
@@ -771,8 +713,8 @@ public sealed class CompileMutateCommandTests : IDisposable
         WriteFixture("Entangled.trulic", NoOracleSource);
         WriteFixture("MutationStrengthened.trulic", StrengthenedSource);
 
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--fail-on", "indistinguishable");
+        var (exit, output) = CliCommandHarness.RunIn<CompileMutateCommand>(
+            _dir, "mutate", "--fail-on", "indistinguishable");
 
         Assert.Equal(0, exit);
         Assert.DoesNotContain("assessed nothing", output, StringComparison.Ordinal);
@@ -790,8 +732,8 @@ public sealed class CompileMutateCommandTests : IDisposable
         WriteFixture("Entangled.trulic", NoOracleSource);
         WriteFixture("AllAnalysis.trulic", AnalysisRejectedSource);
 
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--fail-on", "indistinguishable");
+        var (exit, output) = CliCommandHarness.RunIn<CompileMutateCommand>(
+            _dir, "mutate", "--fail-on", "indistinguishable");
 
         Assert.Equal(4, exit);
         Assert.Contains(
@@ -814,8 +756,8 @@ public sealed class CompileMutateCommandTests : IDisposable
         WriteFixture("Entangled.trulic", NoOracleSource);
         var baselinePath = Path.Combine(_dir, "new-baseline.json");
 
-        var (exit, _, stderr) = CliCommandHarness.RunCapturingStreams<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--fail-on", "indistinguishable",
+        var (exit, _, stderr) = CliCommandHarness.RunCapturingStreamsIn<CompileMutateCommand>(
+            _dir, "mutate", "--fail-on", "indistinguishable",
             "--write-baseline", baselinePath, "--format", "json");
 
         Assert.Equal(4, exit);
@@ -836,15 +778,15 @@ public sealed class CompileMutateCommandTests : IDisposable
         // in the output pointing at it.
         var baselinePath = Path.Combine(_dir, "bl.json");
 
-        var (exit, _, stderr) = CliCommandHarness.RunCapturingStreams<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--allow-empty", "--write-baseline", baselinePath, "--format", "json");
+        var (exit, _, stderr) = CliCommandHarness.RunCapturingStreamsIn<CompileMutateCommand>(
+            _dir, "mutate", "--allow-empty", "--write-baseline", baselinePath, "--format", "json");
 
         Assert.Equal(0, exit);
         Assert.False(File.Exists(baselinePath), $"empty run wrote a baseline: {baselinePath}");
         // The message names the path, not only the reason: the scripted case
         // above needs to know WHICH file is missing.
         Assert.Equal(
-            $"No .trulic files found in {_dir} (--allow-empty)." + Environment.NewLine
+            $"No .trulic files found under the root {_dir} (--allow-empty)." + Environment.NewLine
             + $"Mutation baseline not written to {baselinePath}: this run derived no variant, "
             + "so its Logic Hashes would ratchet on no measurement." + Environment.NewLine
             + "Mutation run derived no variant: this measures the catalog's reach, not the verify surface."
@@ -861,8 +803,8 @@ public sealed class CompileMutateCommandTests : IDisposable
         WriteFixture("Entangled.trulic", NoOracleSource);
         var baselinePath = Path.Combine(_dir, "new-baseline.json");
 
-        var (exit, _, stderr) = CliCommandHarness.RunCapturingStreams<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--write-baseline", baselinePath, "--format", "json");
+        var (exit, _, stderr) = CliCommandHarness.RunCapturingStreamsIn<CompileMutateCommand>(
+            _dir, "mutate", "--write-baseline", baselinePath, "--format", "json");
 
         Assert.Equal(0, exit);
         Assert.False(File.Exists(baselinePath), $"baseline written from an unmeasured run: {baselinePath}");
@@ -881,8 +823,8 @@ public sealed class CompileMutateCommandTests : IDisposable
         WriteFixture("MutationStrengthened.trulic", StrengthenedSource);
         var baselinePath = Path.Combine(_dir, "new-baseline.json");
 
-        var (exit, _) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--fail-on", "indistinguishable",
+        var (exit, _) = CliCommandHarness.RunIn<CompileMutateCommand>(
+            _dir, "mutate", "--fail-on", "indistinguishable",
             "--write-baseline", baselinePath);
 
         Assert.Equal(0, exit);
@@ -894,8 +836,8 @@ public sealed class CompileMutateCommandTests : IDisposable
     {
         WriteFixture("Entangled.trulic", NoOracleSource);
 
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir);
+        var (exit, output) = CliCommandHarness.RunIn<CompileMutateCommand>(
+            _dir, "mutate");
 
         // What the run lost is a property of the run, so an informational run
         // reports it in the same words. Only the exit code asks which gate the
@@ -909,52 +851,17 @@ public sealed class CompileMutateCommandTests : IDisposable
     }
 
     [Fact]
-    public void Mutate_WriteBaseline_WithTarget_IsRefused_AndLeavesTheGateRed()
-    {
-        // A baseline records every declaration the hasher covers, so a scoped
-        // run would file hashes for declarations it never mutated — and the
-        // ratchet would then read that under-constrained declaration as
-        // accounted-for debt. The full gate must stay red across the attempt.
-        WriteFixture("MutationUnderConstrained.trulic", WeakSource);
-        WriteFixture("MutationStrengthened.trulic", StrengthenedSource);
-        var baselinePath = Path.Combine(_dir, "bl.json");
-
-        var (beforeExit, _) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--fail-on", "indistinguishable");
-
-        var (refusedExit, refusedOutput) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir,
-            "--target", "Examples.MutationStrengthened.ParcelFee",
-            "--write-baseline", baselinePath);
-
-        var (afterExit, _) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--fail-on", "indistinguishable");
-
-        Assert.Equal(3, beforeExit);
-        // The refusal shares the non-green baseline's code: nothing was
-        // measured, which is not the same claim as a gate failure.
-        Assert.Equal(2, refusedExit);
-        Assert.Contains(
-            "Mutation analysis refused — --write-baseline records every declaration, "
-            + "so it needs a full run.",
-            refusedOutput,
-            StringComparison.Ordinal);
-        Assert.False(File.Exists(baselinePath), $"scoped run wrote a whole-tree baseline: {baselinePath}");
-        Assert.Equal(3, afterExit);
-    }
-
-    [Fact]
     public void Mutate_EmptyTree_ExitsOne_AndNamesTheDirectory()
     {
         // The sibling gate commands refuse an empty tree; a mutation gate over
         // a tree with no module derives no variant and would pass whatever the
         // project says.
-        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--fail-on", "indistinguishable");
+        var (exit, output) = CliCommandHarness.RunIn<CompileMutateCommand>(
+            _dir, "mutate", "--fail-on", "indistinguishable");
 
         Assert.Equal(1, exit);
         Assert.Contains(
-            $"Error: no .trulic files found in {_dir}. Pass --allow-empty if an empty tree is expected.",
+            $"Error: no .trulic files found under the root {_dir}. Pass --allow-empty if an empty system is expected.",
             output,
             StringComparison.Ordinal);
     }
@@ -965,12 +872,12 @@ public sealed class CompileMutateCommandTests : IDisposable
         // There is no baseline to mutate, so the allowed empty tree ends the
         // run rather than reaching the baseline's own refusal (exit 2), which
         // reads like a red baseline instead of an empty one.
-        var (exit, stdout, stderr) = CliCommandHarness.RunCapturingStreams<CompileMutateCommand>(
-            "mutate", "--input", _dir, "--allow-empty", "--format", "json");
+        var (exit, stdout, stderr) = CliCommandHarness.RunCapturingStreamsIn<CompileMutateCommand>(
+            _dir, "mutate", "--allow-empty", "--format", "json");
 
         Assert.Equal(0, exit);
         Assert.Contains(
-            $"No .trulic files found in {_dir} (--allow-empty).", stderr, StringComparison.Ordinal);
+            $"No .trulic files found under the root {_dir} (--allow-empty).", stderr, StringComparison.Ordinal);
         Assert.DoesNotContain("refused", stderr, StringComparison.OrdinalIgnoreCase);
         // The empty run reads the same loss fact every other run reads, so it
         // names the branch it took rather than ending in silence.

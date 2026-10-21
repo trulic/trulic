@@ -60,8 +60,8 @@ The host keeps its public signatures. The adapter translates representations and
 ### 3. Prove it
 
 ```
-compile format --input <domain>
-compile verify --input <domain>
+compile format
+compile verify
 ```
 
 `compile check` is the fast analyzer gate and catches plenty on its own. What it does **not** do is emit: it stops before code generation, so it cannot establish that the generated code compiles. `compile verify` emits, compiles and executes, so a wave's claim rests on it and never on `check` alone.
@@ -71,7 +71,7 @@ Then build the host and run its suite. Record both counts — verifications and 
 ### 4. Mutate
 
 ```
-compile mutate --input <domain>
+compile mutate
 ```
 
 Standing rule: no wave is complete until this has run and every **addressable** surviving variant carries a pinning row. A green suite hides gaps — eight waves of green tests once hid 28 of 72 indistinguishable variants, including a `/` → `*` edit that survived because a money rule's entire capped branch had no row at all.
@@ -89,8 +89,8 @@ Compute a pinning row's expected value **from the rule**, never by running the c
 Finish by refreshing the baseline when the wave changed logic:
 
 ```
-compile mutate --input <domain> --write-baseline mutation-baseline.json
-compile mutate --input <domain> --fail-on-new mutation-baseline.json
+compile mutate --write-baseline mutation-baseline.json
+compile mutate --fail-on-new mutation-baseline.json
 ```
 
 **Never re-baseline on a red gate without first checking the ratio and the survivor list.** A red gate has two possible causes and the one-line remedy looks identical for both: the rule's logic changed, or the toolchain underneath it did. Regenerating restores green either way. Confirm the distinguished ratio and the survivor list are unchanged first; then it is a version artifact and the refresh is safe. This has fired on an upgrade with byte-identical sources, so treat it as expected rather than as evidence of a real gap.
@@ -98,7 +98,7 @@ compile mutate --input <domain> --fail-on-new mutation-baseline.json
 ### 5. Document
 
 ```
-compile docs --input <domain> --output <docs-dir> --deterministic --include-mermaid
+compile docs --output <docs-dir> --deterministic --include-mermaid
 ```
 
 Run this last, so the page renders the wave's final state — pinning rows included — and commit the output. Regenerating every wave makes the diff the doc review: a rule whose logic changed and whose page did not is a finding. Keep the flags identical from wave to wave; a run deletes what an earlier run emitted and no longer produces, so dropping one quietly removes committed pages.

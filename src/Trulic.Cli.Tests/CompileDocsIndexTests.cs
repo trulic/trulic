@@ -157,6 +157,7 @@ public sealed class CompileDocsIndexTests : IDisposable
         var input = Path.Combine(root, "src");
         var output = Path.Combine(root, "out");
         Directory.CreateDirectory(input);
+        CliCommandHarness.MakeRoot(input);
         for (var i = 0; i < modules.Length; i++)
             File.WriteAllText(Path.Combine(input, $"M{i}.trulic"), modules[i]);
         return (input, output);
@@ -164,9 +165,9 @@ public sealed class CompileDocsIndexTests : IDisposable
 
     private static int RunDocs(string input, string output, params string[] extra)
     {
-        var args = new[] { "--input", input, "--output", output, "--deterministic" }
+        var args = new[] { "--output", output, "--deterministic" }
             .Concat(extra).ToArray();
-        var (exit, _) = CliCommandHarness.Run<CompileDocsCommand>("docs", args);
+        var (exit, _) = CliCommandHarness.RunIn<CompileDocsCommand>(input, "docs", args);
         return exit;
     }
 

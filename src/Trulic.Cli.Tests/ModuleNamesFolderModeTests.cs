@@ -52,8 +52,8 @@ public sealed class ModuleNamesFolderModeTests : IDisposable
         WriteFile(Path.Combine("domain", "billing", "Orders.trulic"), LeafModule);
 
         var output = Path.Combine(_dir, "gen");
-        var (exit, _) = CliCommandHarness.Run<CompileEmitCommand>(
-            "emit", "--input", _dir, "--output", output);
+        var (exit, _) = CliCommandHarness.RunIn<CompileEmitCommand>(
+            _dir, "emit", "--output", output);
 
         Assert.Equal(0, exit);
         // prefix (Acme) + folder segments (billing, verbatim) + leaf (Orders).
@@ -69,8 +69,8 @@ public sealed class ModuleNamesFolderModeTests : IDisposable
             "module Sales.Orders\n\npure Total(n: Integer): Integer\n  verify \"identity\" {\n    (1) == 1\n  }\n{\n  return n;\n}\n");
 
         var output = Path.Combine(_dir, "gen");
-        var (exit, _) = CliCommandHarness.Run<CompileEmitCommand>(
-            "emit", "--input", _dir, "--output", output);
+        var (exit, _) = CliCommandHarness.RunIn<CompileEmitCommand>(
+            _dir, "emit", "--output", output);
 
         Assert.Equal(0, exit);
         var functions = File.ReadAllText(Path.Combine(output, "OrdersFunctions.g.cs"));
@@ -83,36 +83,26 @@ public sealed class ModuleNamesFolderModeTests : IDisposable
     [InlineData("emit")]
     [InlineData("docs")]
     [InlineData("mutate")]
-    public void FolderMode_HoldsUnderABareConfigFileName(string verb)
+    public void FolderMode_HoldsWhenTheCommandStartsBelowTheRoot(string verb)
     {
-        // `--config trulic.json` from the config's own directory has no
-        // directory part. An empty config directory turns folder mode off, so
-        // the file outside `root` passed where the discovered config refuses
-        // it. Each command derives the directory itself, so each is run.
+        // The command starts in domain/ and walks up to the trulic.json above
+        // it (#922). Folder mode reads paths relative to that root, not to the
+        // start folder, so the file outside `root` is still refused. Each
+        // command derives the root itself, so each is run.
         WriteFile("trulic.json",
             """{ "module_names": { "mode": "folders", "root": "domain" } }""");
         WriteFile(Path.Combine("domain", "Orders.trulic"), LeafModule);
         WriteFile("Stray.trulic", "module Stray\n");
 
-        var previousCwd = Directory.GetCurrentDirectory();
-        Directory.SetCurrentDirectory(_dir);
-        int exit;
-        string output;
-        try
+        var start = Path.Combine(_dir, "domain");
+        var (exit, output) = verb switch
         {
-            (exit, output) = verb switch
-            {
-                "check" => CliCommandHarness.Run<CompileCheckCommand>("check", "--input", ".", "--config", "trulic.json"),
-                "emit" => CliCommandHarness.Run<CompileEmitCommand>("emit", "--input", ".", "--output", "gen", "--config", "trulic.json"),
-                "docs" => CliCommandHarness.Run<CompileDocsCommand>("docs", "--input", ".", "--output", "out", "--config", "trulic.json"),
-                "mutate" => CliCommandHarness.Run<CompileMutateCommand>("mutate", "--input", ".", "--config", "trulic.json"),
-                _ => throw new ArgumentOutOfRangeException(nameof(verb), verb, "unmapped verb"),
-            };
-        }
-        finally
-        {
-            Directory.SetCurrentDirectory(previousCwd);
-        }
+            "check" => CliCommandHarness.RunIn<CompileCheckCommand>(start, "check"),
+            "emit" => CliCommandHarness.RunIn<CompileEmitCommand>(start, "emit", "--output", Path.Combine(_dir, "gen")),
+            "docs" => CliCommandHarness.RunIn<CompileDocsCommand>(start, "docs", "--output", Path.Combine(_dir, "out")),
+            "mutate" => CliCommandHarness.RunIn<CompileMutateCommand>(start, "mutate"),
+            _ => throw new ArgumentOutOfRangeException(nameof(verb), verb, "unmapped verb"),
+        };
 
         // `compile mutate` reports an aborted analysis as 2 (MutateExitCode).
         Assert.Equal(verb == "mutate" ? 2 : 1, exit);
@@ -129,7 +119,7 @@ public sealed class ModuleNamesFolderModeTests : IDisposable
         // Outside root — hard error.
         WriteFile("Stray.trulic", "module Stray\n");
 
-        var (exit, output) = CliCommandHarness.Run<CompileCheckCommand>("check", "--input", _dir);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCheckCommand>(_dir, "check");
 
         Assert.Equal(1, exit);
         Assert.Contains("TRULIC2071", output, StringComparison.Ordinal);
@@ -143,7 +133,7 @@ public sealed class ModuleNamesFolderModeTests : IDisposable
         // A folder segment beginning with a digit is not a legal identifier.
         WriteFile(Path.Combine("domain", "9bad", "Orders.trulic"), LeafModule);
 
-        var (exit, output) = CliCommandHarness.Run<CompileCheckCommand>("check", "--input", _dir);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCheckCommand>(_dir, "check");
 
         Assert.Equal(1, exit);
         Assert.Contains("TRULIC2072", output, StringComparison.Ordinal);
@@ -161,7 +151,7 @@ public sealed class ModuleNamesFolderModeTests : IDisposable
         WriteFile(Path.Combine("domain", second, "Refunds.trulic"),
             "module Refunds\n\npure Total(n: Integer): Integer\n  verify \"identity\" {\n    (1) == 1\n  }\n{\n  return n;\n}\n");
 
-        var (exit, output) = CliCommandHarness.Run<CompileCheckCommand>("check", "--input", _dir);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCheckCommand>(_dir, "check");
 
         var domain = Path.Combine(_dir, "domain");
         Assert.Equal(distinctDirectories ? 2 : 1, Directory.GetDirectories(domain).Length);
@@ -183,7 +173,7 @@ public sealed class ModuleNamesFolderModeTests : IDisposable
         // Filename stem 'invoice' does not match the declared leaf 'Orders'.
         WriteFile(Path.Combine("domain", "invoice.trulic"), LeafModule);
 
-        var (exit, output) = CliCommandHarness.Run<CompileCheckCommand>("check", "--input", _dir);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCheckCommand>(_dir, "check");
 
         // A lint (warning), so the check still passes.
         Assert.Equal(0, exit);
@@ -197,7 +187,7 @@ public sealed class ModuleNamesFolderModeTests : IDisposable
             """{ "module_names": { "mode": "sideways" } }""");
         WriteFile("Orders.trulic", LeafModule);
 
-        var (exit, output) = CliCommandHarness.Run<CompileCheckCommand>("check", "--input", _dir);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCheckCommand>(_dir, "check");
 
         Assert.Equal(1, exit);
         Assert.Contains("TRULIC4009", output, StringComparison.Ordinal);

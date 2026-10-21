@@ -53,19 +53,17 @@ public static class VerifyRunner
     }
 
     internal static VerifyRun RunWithProofQueries(
-        string inputDir,
+        IReadOnlyList<string> filePaths,
         Trulic.Compiler.Config.TrulicProjectConfig? config,
+        string? configDirectory,
         Action<VerifiedProofQuery> verifiedProofQuerySink,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(inputDir);
+        ArgumentNullException.ThrowIfNull(filePaths);
         ArgumentNullException.ThrowIfNull(verifiedProofQuerySink);
 
-        var files = Directory.GetFiles(inputDir, "*.trulic", SearchOption.AllDirectories);
-        var configPath = Trulic.Compiler.Config.TrulicProjectConfigLoader.FindConfigFile(inputDir);
-        var configDirectory = configPath is not null ? Path.GetDirectoryName(configPath) : null;
         return RunFilesCore(
-            files, cacheRoot: null, config, configDirectory, verifiedProofQuerySink, cancellationToken);
+            filePaths, cacheRoot: null, config, configDirectory, verifiedProofQuerySink, cancellationToken);
     }
 
     /// <summary>

@@ -31,7 +31,7 @@ public sealed class AuditTrxAbortPinTests : IDisposable
     public AuditTrxAbortPinTests()
     {
         _dir = Path.Combine(Path.GetTempPath(), "trulic-trx-pin-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(_dir);
+        CliCommandHarness.MakeRoot(_dir);
     }
 
     public void Dispose()
@@ -71,8 +71,8 @@ public sealed class AuditTrxAbortPinTests : IDisposable
         File.WriteAllText(Path.Combine(_dir, "abort.trulic"), AnalysisFails);
         var loggerFile = Path.Combine(_dir, "results.trx");
 
-        var (exit, _) = CliCommandHarness.Run<CompileVerifyCommand>(
-            "verify", "--input", _dir, "--no-cache", "--logger", "trx", "--logger-file", loggerFile);
+        var (exit, _) = CliCommandHarness.RunIn<CompileVerifyCommand>(
+            _dir, "verify", "--no-cache", "--logger", "trx", "--logger-file", loggerFile);
 
         Assert.NotEqual(0, exit);
         Assert.True(File.Exists(loggerFile), $"no TRX written to {loggerFile}");
@@ -110,8 +110,8 @@ public sealed class AuditTrxAbortPinTests : IDisposable
         File.WriteAllText(Path.Combine(_dir, "clean.trulic"), Analysable);
         var loggerFile = Path.Combine(_dir, "results.trx");
 
-        var (exit, _) = CliCommandHarness.Run<CompileVerifyCommand>(
-            "verify", "--input", _dir, "--no-cache", "--logger", "trx", "--logger-file", loggerFile);
+        var (exit, _) = CliCommandHarness.RunIn<CompileVerifyCommand>(
+            _dir, "verify", "--no-cache", "--logger", "trx", "--logger-file", loggerFile);
 
         Assert.Equal(0, exit);
         Assert.True(File.Exists(loggerFile));

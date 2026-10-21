@@ -33,10 +33,9 @@
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false" />
   </ItemGroup>
-  <ItemGroup>
-    <AdditionalFiles Include="SmtEncodingPolicy.trulic" />
-    <AdditionalFiles Include="MutationPolicy.trulic" />
-  </ItemGroup>
+  <!-- What NuGet imports for a package reference to the generator: the root
+       trulic.json and every .trulic file in this folder (#1186). -->
+  <Import Project="..\Trulic.SourceGenerator\build\Trulic.SourceGenerator.props" />
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <PackageReference Include="System.IO.Hashing" />

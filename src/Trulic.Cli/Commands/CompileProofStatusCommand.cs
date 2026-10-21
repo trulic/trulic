@@ -26,10 +26,6 @@ public sealed class CompileProofStatusCommand : Command<CompileProofStatusComman
 {
     public sealed class Settings : CommandSettings
     {
-        [CommandOption("-i|--input <DIR>")]
-        [Description("Directory containing .trulic source files")]
-        public required string InputDir { get; init; }
-
         [CommandOption("--stale")]
         [Description("Show only entries whose cached logic has drifted from the current source")]
         public bool StaleOnly { get; init; }
@@ -37,13 +33,21 @@ public sealed class CompileProofStatusCommand : Command<CompileProofStatusComman
 
     protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        if (Trulic.Cli.CommandInput.IsInvalid(settings.InputDir, out var badInput))
-            return badInput;
+        if (Trulic.Cli.CommandInput.FindSystem(out var noRoot) is not { } system)
+            return noRoot;
+
+        foreach (var diag in system.Diagnostics)
+            Console.Error.WriteLine($"  {diag.Code}: {diag.Message}");
+        if (system.HasErrors)
+        {
+            Console.Error.WriteLine("Error: invalid trulic.json; no proof status.");
+            return 1;
+        }
 
         var modules = new System.Collections.Generic.List<ModuleDecl>();
         var paths = new System.Collections.Generic.List<string>();
         var unparseable = new System.Collections.Generic.List<string>();
-        foreach (var file in Directory.GetFiles(settings.InputDir, "*.trulic", SearchOption.AllDirectories))
+        foreach (var file in system.Sources)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var (module, _) = TrulicParser.TryParse(File.ReadAllText(file));
@@ -58,7 +62,7 @@ public sealed class CompileProofStatusCommand : Command<CompileProofStatusComman
                 // stayed silent (exit 0) a broken key file would make the proof
                 // status read complete and authoritative when it is neither, so
                 // name each skipped file and fail the command (#481).
-                unparseable.Add(Path.GetRelativePath(settings.InputDir, file));
+                unparseable.Add(Path.GetRelativePath(system.Directory, file));
             }
         }
 
@@ -72,7 +76,7 @@ public sealed class CompileProofStatusCommand : Command<CompileProofStatusComman
             return 1;
         }
 
-        var rows = ProofStatus.Compute(settings.InputDir, modules, paths);
+        var rows = ProofStatus.Compute(system.Directory, modules, paths);
         if (settings.StaleOnly)
             rows = rows.Where(r => r.IsStale).ToList();
 

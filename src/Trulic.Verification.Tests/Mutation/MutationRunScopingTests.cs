@@ -9,9 +9,9 @@ using Xunit;
 namespace Trulic.Verification.Tests.Mutation;
 
 /// <summary>
-/// Two runner contracts the CLI surfaces:
-/// <c>MutationRunOptions.TargetFqn</c> scopes a run to one declaration
-/// (`--target`), and variant re-analysis runs under the SAME module-identity
+/// Two runner contracts:
+/// <c>MutationRunOptions.TargetFqn</c> scopes a run to one declaration, and
+/// variant re-analysis runs under the SAME module-identity
 /// regime as the baseline (ADR-0014). The identity fixture is a folder-mode
 /// project whose declared leaf differs from its derived FQN: the baseline
 /// resolves <c>module Fee</c> to <c>Acme.Fee</c>, so a re-analysis that

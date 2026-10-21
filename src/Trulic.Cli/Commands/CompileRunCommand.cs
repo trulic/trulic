@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
@@ -14,9 +13,6 @@ public sealed class CompileRunCommand : Command<CompileRunCommand.Settings>
 {
     public sealed class Settings : CommandSettings
     {
-        [CommandOption("-i|--input <DIR>")]
-        [Description("Directory containing .trulic source files")]
-        public string? InputDir { get; init; }
     }
 
     protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
@@ -24,10 +20,6 @@ public sealed class CompileRunCommand : Command<CompileRunCommand.Settings>
         AnsiConsole.MarkupLine("[yellow]`compile run` was removed in v0.2 — the unified verification runtime replaces it.[/]");
         AnsiConsole.WriteLine();
         AnsiConsole.MarkupLine("Run [green]trulic compile verify[/] instead. See ADR-0002 for the rationale.");
-        if (settings.InputDir is not null)
-        {
-            AnsiConsole.MarkupLine($"  [dim]equivalent:[/] [green]trulic compile verify --input {settings.InputDir}[/]");
-        }
         return 2;
     }
 }

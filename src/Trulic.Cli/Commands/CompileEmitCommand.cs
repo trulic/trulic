@@ -11,82 +11,58 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Cli.Commands;
 
 /// <summary>
-/// Emits the generated C# for a .trulic source tree to a directory — the
-/// source-based alternative to the build-time source generator, and the
-/// regeneration tool for checked-in bootstrap snapshots (ADR-0018). Both
+/// Emits the generated C# for the whole system to a directory — the
+/// source-based alternative to the build-time source generator. Both
 /// paths go through
 /// <see cref="CodeGenPipeline.EmitProject(System.Collections.Generic.IReadOnlyList{ModuleDecl}, System.Collections.Generic.IReadOnlyList{string}, TrulicProjectConfig?)"/>,
 /// so the emitted code is the same modulo the input-dependent stamped
 /// <c>SourceFile</c> strings (this command normalizes them to
-/// working-directory-relative forward-slash form for machine-independent
-/// snapshots; the generator stamps the paths MSBuild hands it) and this
-/// command's golden-writer newline normalization.
+/// root-relative forward-slash form for machine-independent output; the
+/// generator stamps the paths MSBuild hands it) and this command's
+/// golden-writer newline normalization.
 /// </summary>
 public sealed class CompileEmitCommand : Command<CompileEmitCommand.Settings>
 {
     public sealed class Settings : CommandSettings
     {
-        [CommandOption("-i|--input <DIR>")]
-        [Description("Directory containing .trulic source files")]
-        public required string InputDir { get; init; }
-
         [CommandOption("-o|--output <DIR>")]
         [Description("Directory to write the generated .g.cs files to (existing *.g.cs in it are replaced)")]
         public required string OutputDir { get; init; }
-
-        [CommandOption("--config <PATH>")]
-        [Description("Path to trulic.json project config (default: auto-discovered from --input)")]
-        public string? ConfigPath { get; init; }
     }
 
     protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        if (!Directory.Exists(settings.InputDir))
-        {
-            AnsiConsole.MarkupLine($"[red]Error:[/] Input directory not found: [yellow]{Markup.Escape(settings.InputDir)}[/]");
-            return 1;
-        }
-
-        // Ordinal-sorted so module order — which the emitter folds over (e.g.
-        // effective error-decl assembly) — is machine-independent and matches
-        // the BootstrapSnapshotTests convention; raw GetFiles order is
-        // filesystem-dependent.
-        var files = Directory.GetFiles(settings.InputDir, "*.trulic", SearchOption.AllDirectories)
-            .OrderBy(p => p, StringComparer.Ordinal)
-            .ToArray();
-        if (files.Length == 0)
-        {
-            // Deliberately does NOT delete existing *.g.cs: an empty input is
-            // more often a mistyped --input than a project that removed its
-            // last module, and wiping the output on a typo would be
-            // destructive. Warn that stale output remains instead.
-            AnsiConsole.MarkupLine("[yellow]No .trulic files found; output directory left untouched.[/]");
-            return 0;
-        }
-
-        var (config, configDiagnostics) = settings.ConfigPath is not null
-            ? TrulicProjectConfigLoader.Load(settings.ConfigPath)
-            : TrulicProjectConfigLoader.Discover(settings.InputDir);
+        if (CommandInput.FindSystem(out var noRoot) is not { } system)
+            return noRoot;
 
         // Config error-diagnostics gate the exit code (#479), matching every
         // other compile command: an unreadable or malformed trulic.json means
-        // overrides/namespace_prefix never took effect, and a snapshot emitted
+        // overrides/namespace_prefix never took effect, and code emitted
         // under default settings would silently differ from the project's.
-        var configHasError = false;
-        foreach (var diag in configDiagnostics)
-        {
+        foreach (var diag in system.Diagnostics)
             DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
-            if (diag.Severity == DiagnosticSeverity.Error)
-                configHasError = true;
-        }
-        if (configHasError)
+        if (system.HasErrors)
         {
             AnsiConsole.MarkupLine("[red]Error:[/] invalid trulic.json; aborting emit.");
             return 1;
         }
 
-        var configFilePath = settings.ConfigPath ?? TrulicProjectConfigLoader.FindConfigFile(settings.InputDir);
-        var configDirectory = configFilePath is not null ? Path.GetDirectoryName(Path.GetFullPath(configFilePath)) : null;
+        // The sources come in ordinal order, so module order — which the
+        // emitter folds over (e.g. effective error-decl assembly) — is
+        // machine-independent.
+        var files = system.Sources;
+        if (files.Count == 0)
+        {
+            // Deliberately does NOT delete existing *.g.cs: an empty system is
+            // more often a misplaced exclude glob than a project that removed
+            // its last module, and wiping the output on that would be
+            // destructive. Warn that stale output remains instead.
+            AnsiConsole.MarkupLine("[yellow]No .trulic files found; output directory left untouched.[/]");
+            return 0;
+        }
+
+        var config = system.Config;
+        var configDirectory = system.Directory;
         var modules = new List<ModuleDecl>();
         var modulePaths = new List<string>();
         // Absolute paths anchor folder-mode identity derivation (ADR-0014),
@@ -106,7 +82,7 @@ public sealed class CompileEmitCommand : Command<CompileEmitCommand.Settings>
             if (module is not null)
             {
                 modules.Add(module);
-                modulePaths.Add(NormalizeSourcePath(path));
+                modulePaths.Add(Path.GetRelativePath(system.Directory, path).Replace('\\', '/'));
                 absolutePaths.Add(Path.GetFullPath(path));
             }
         }
@@ -151,27 +127,5 @@ public sealed class CompileEmitCommand : Command<CompileEmitCommand.Settings>
 
         AnsiConsole.MarkupLine($"Emitted [green]{count}[/] file(s) to [blue]{Markup.Escape(settings.OutputDir)}[/].");
         return 0;
-    }
-
-    /// <summary>
-    /// The emitted manifest stamps each module's SourceFile, so the path must
-    /// not depend on where the repo is checked out or the OS separator:
-    /// working-directory-relative with forward slashes (falling back to the
-    /// forward-slashed absolute path when the input lies outside the working
-    /// directory). Matches the convention of the checked-in bootstrap
-    /// snapshots gated by BootstrapSnapshotTests.
-    /// </summary>
-    private static string NormalizeSourcePath(string path)
-    {
-        var full = Path.GetFullPath(path);
-        var relative = Path.GetRelativePath(Directory.GetCurrentDirectory(), full);
-        // A first segment that merely begins with two dots (a directory named
-        // `..cache`) is still inside the working directory — only `..` itself
-        // or `../…` means outside.
-        var outsideCwd = relative == ".."
-            || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
-            || relative.StartsWith("../", StringComparison.Ordinal)
-            || Path.IsPathRooted(relative);
-        return (outsideCwd ? full : relative).Replace('\\', '/');
     }
 }

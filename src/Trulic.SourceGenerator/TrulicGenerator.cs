@@ -83,11 +83,25 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             lineSpan: new Microsoft.CodeAnalysis.Text.LinePositionSpan(pos, pos));
     }
 
+    private static readonly DiagnosticDescriptor NoProjectConfig = new(
+        id: Trulic.Compiler.Diagnostics.DiagnosticCodes.GeneratorNoProjectConfig,
+        title: "No trulic.json",
+        messageFormat: "No trulic.json was found above this project, up to the folder that holds .git, so the Trulic sources build with the default settings. Run 'trulic init' to create one, or add TRULIC4011 to NoWarn.",
+        category: "Trulic",
+        defaultSeverity: Microsoft.CodeAnalysis.DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
+
+    private static bool IsDefaultItem(Microsoft.CodeAnalysis.Diagnostics.AnalyzerConfigOptions options) =>
+        options.TryGetValue("build_metadata.AdditionalFiles.TrulicDefaultItem", out var value)
+        && string.Equals(value, "true", System.StringComparison.OrdinalIgnoreCase);
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var trulicFiles = context.AdditionalTextsProvider
             .Where(static file => file.Path.EndsWith(".trulic", System.StringComparison.OrdinalIgnoreCase))
-            .Select(static (file, ct) => AdditionalFileSnapshot.Read(file, ct))
+            .Combine(context.AnalyzerConfigOptionsProvider)
+            .Select(static (pair, ct) => AdditionalFileSnapshot.Read(
+                pair.Left, ct, IsDefaultItem(pair.Right.GetOptions(pair.Left))))
             .WithComparer(AdditionalFileSnapshotComparer.Instance);
 
         var parsed = trulicFiles.Select(static (file, ct) =>
@@ -95,10 +109,10 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             ct.ThrowIfCancellationRequested();
             var sourceText = file.Text;
             if (sourceText == null)
-                return (Module: (ModuleDecl?)null, Diagnostics: (System.Collections.Generic.IReadOnlyList<CompilerDiagnostic>)System.Array.Empty<CompilerDiagnostic>(), Path: file.Path, Text: (Microsoft.CodeAnalysis.Text.SourceText?)null);
+                return (Module: (ModuleDecl?)null, Diagnostics: (System.Collections.Generic.IReadOnlyList<CompilerDiagnostic>)System.Array.Empty<CompilerDiagnostic>(), Path: file.Path, Text: (Microsoft.CodeAnalysis.Text.SourceText?)null, IsDefaultItem: file.IsDefaultItem);
 
             var (module, diagnostics) = TrulicParser.TryParse(file.Content!);
-            return (Module: module, Diagnostics: (System.Collections.Generic.IReadOnlyList<CompilerDiagnostic>)diagnostics, Path: file.Path, Text: (Microsoft.CodeAnalysis.Text.SourceText?)sourceText);
+            return (Module: module, Diagnostics: (System.Collections.Generic.IReadOnlyList<CompilerDiagnostic>)diagnostics, Path: file.Path, Text: (Microsoft.CodeAnalysis.Text.SourceText?)sourceText, IsDefaultItem: file.IsDefaultItem);
         });
 
         parsed = parsed.WithTrackingName("TrulicParse");
@@ -165,8 +179,25 @@ public sealed class TrulicGenerator : IIncrementalGenerator
                 }
             }
 
+            if (configEntries.IsEmpty && !modules.IsEmpty)
+            {
+                spc.ReportDiagnostic(Microsoft.CodeAnalysis.Diagnostic.Create(
+                    NoProjectConfig, Location.None));
+            }
+
             foreach (var entry in modules)
             {
+                // The root's exclude list applies to the files the default
+                // glob added, through the CLI's own rule (#922). A file the
+                // project lists by hand is its author's choice.
+                if (entry.IsDefaultItem
+                    && configDirectory is not null
+                    && Trulic.Compiler.Config.TrulicSources.RelativeToRoot(configDirectory, entry.Path) is { } relative
+                    && !Trulic.Compiler.Config.TrulicSources.IsSource(relative, config!.Exclude))
+                {
+                    continue;
+                }
+
                 foreach (var diag in entry.Diagnostics)
                     allDiagnostics.Add((diag, entry.Path, entry.Text));
                 if (entry.Module != null)

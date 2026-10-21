@@ -94,42 +94,15 @@
         }
       }
     },
-    "docs": {
-      "type": "object",
-      "description": "The `compile docs` runs that together render one generated-docs tree (#922). A bare `trulic compile` performs every run and writes the tree's README.md indexing them. Paths are relative and may not climb out with '..'; no two outputs may be the same directory or nest inside each other (TRULIC4010).",
-      "additionalProperties": false,
-      "required": ["root", "runs"],
-      "properties": {
-        "root": {
-          "type": "string",
-          "minLength": 1,
-          "description": "The generated-docs tree, relative to this trulic.json and below it. Its README.md indexes every run.",
-          "examples": ["docs/generated"]
-        },
-        "runs": {
-          "type": "array",
-          "minItems": 1,
-          "description": "One entry per `compile docs` run, in the order the index lists them.",
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["input", "output"],
-            "properties": {
-              "input": {
-                "type": "string",
-                "description": "The source tree, relative to this trulic.json.",
-                "examples": ["examples"]
-              },
-              "output": {
-                "type": "string",
-                "minLength": 1,
-                "description": "The run's output directory, relative to root.",
-                "examples": ["examples"]
-              }
-            }
-          }
-        }
-      }
+    "exclude": {
+      "type": "array",
+      "description": "Globs, relative to this trulic.json with '/' separators, for .trulic files that are not part of the system (#922). The system is every **/*.trulic file below this folder, except files in bin/, obj/, .git/ and node_modules/ and the files these globs match. '**' matches any number of folders, '*' any characters in one name and '?' one character; matching is case-sensitive and there is no negation. A glob that matches no file is an error (TRULIC4010). A trulic.json below this folder must be matched by a glob; it is then the root of a system of its own (TRULIC4013).",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^(?!!)(?!/)[^\\\\]*$"
+      },
+      "examples": [["samples/bad/**", "src/*.Tests/**"]]
     },
     "verify": {
       "type": "object",

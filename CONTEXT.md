@@ -240,7 +240,7 @@ The canonical CLI command that emits domain code (if stale) and executes every v
 _Note_: `compile mutate --fail-on <outcomes>` SELECTS outcomes and defaults to none, so the two commands spell one flag with two grammars.
 
 **Gate command**:
-A CLI command a pipeline gates on, so its exit code must report what the run measured: `compile verify`, `compile check`, `compile format --check` and `compile mutate`. A gate command refuses an input directory that holds no `.trulic` file, because a renamed or emptied directory would otherwise read as a pass; `--allow-empty` is the opt-in. `compile docs`, `compile emit`, `compile fix` and `compile format` in place are not gate commands — they produce output rather than a verdict, and an empty tree leaves them with nothing to do.
+A CLI command a pipeline gates on, so its exit code must report what the run measured: `compile verify`, `compile check`, `compile format --check` and `compile mutate`. A gate command refuses a system that holds no `.trulic` file, because a renamed or emptied tree would otherwise read as a pass; `--allow-empty` is the opt-in. `compile docs`, `compile emit`, `compile fix` and `compile format` in place are not gate commands — they produce output rather than a verdict, and an empty system leaves them with nothing to do.
 _Avoid_: check command, CI command.
 
 **Measurement loss**:
@@ -248,15 +248,15 @@ What a `compile mutate` run lost, as one value every output reads — the consol
 _Avoid_: lost tier, missed variant, skipped variant, lost measurement.
 
 **Variant outcome cache**:
-The executed rows of each mutation variant, stored in `.trulic/mutation-cache/` under the `compile mutate` input directory and keyed by the toolchain, the process globalization (ICU version and invariant mode), the mutated declaration's Logic Hash, the selected rows, and each row subject's logic with its spec blocks. A project with extern host C# is not cached, because host state can make an outcome depend on the order of the rows. It replaces only the execution of the rows; the classification runs every time. Distinct from the proof cache, which stays out of variant runs. See [ADR-0037](docs/adr/0037-mutation-variants-share-one-load-and-a-cache.md).
+The executed rows of each mutation variant, stored in `.trulic/mutation-cache/` under the system root and keyed by the toolchain, the process globalization (ICU version and invariant mode), the mutated declaration's Logic Hash, the selected rows, and each row subject's logic with its spec blocks. A project with extern host C# is not cached, because host state can make an outcome depend on the order of the rows. It replaces only the execution of the rows; the classification runs every time. Distinct from the proof cache, which stays out of variant runs. See [ADR-0037](docs/adr/0037-mutation-variants-share-one-load-and-a-cache.md).
 _Avoid_: mutation cache (ambiguous with the baseline file of `--fail-on-new`).
 
 **`trulic compile docs`**:
-The CLI command that emits the JSON + Markdown documentation artifacts. The JSON shape is pinned to `docs/spec/doc-artifact.schema.json` for stable downstream consumption. One run; a bare `trulic compile` performs every run of the docs tree.
+The CLI command that emits the JSON + Markdown documentation artifacts of the whole system into `docs/generated` under the root. The JSON shape is pinned to `docs/spec/doc-artifact.schema.json` for stable downstream consumption. A bare `trulic compile` does the same.
 
-**Docs tree**:
-The runs listed in the `docs` section of `trulic.json`: one `root` directory and, under it, one output directory per `compile docs` run with the source tree it renders. A bare `trulic compile` performs every run, each exactly as its `--input`/`--output` pair would, then writes the root's `README.md` listing them, the one page no single run can write (#922). Malformed sections, and two runs whose outputs are one directory or nest, are `TRULIC4010`. This repository's `docs/generated/` is one.
-_Avoid_: docs manifest (the `.trulic-docs-manifest` file is the per-run record of written files).
+**System**:
+Everything one root `trulic.json` holds (#922): the folder of the first `trulic.json` at or above the folder a command runs in (the search stops at a folder that holds `.git`), and every `.trulic` file under it except files in `bin/`, `obj/`, `.git/` and `node_modules/` and the files its `exclude` globs match. Every CLI command acts on one whole system, the source generator compiles the system's files in each project, and the language server opens the system of its folder. An `exclude` glob that matches no file is `TRULIC4010`; a second `trulic.json` below the root is `TRULIC4013` unless an `exclude` glob matches it, which makes that folder a system of its own. `.gitignore` is not read.
+_Avoid_: project (a .NET project is one `.csproj`), workspace (the editor's open folder), input directory.
 
 **Emit namespace**:
 The C# namespace a module's generated code lands in. Resolved per module as: `trulic.json` `namespace_prefix`, else the resolved module name unchanged. Always `{prefix}.{ModuleName}` — the module name is the immutable suffix, never replaced. A host-binding concern only: imports, `fulfills`, doc-artifact identity, and verification grouping keep using the Trulic module name. There is no file-level `namespace` clause — it was removed (ADR-0014). See [ADR-0006](docs/adr/0006-emit-namespace-prefix-not-replacement.md).

@@ -46,7 +46,8 @@ public sealed class VerifiedProofQueryTests : IDisposable
         var queries = new List<VerifiedProofQuery>();
 
         var run = VerifyRunner.RunWithProofQueries(
-            _directory, config: null, queries.Add, CancellationToken.None);
+            Directory.GetFiles(_directory, "*.trulic"), config: null, configDirectory: null,
+            queries.Add, CancellationToken.None);
 
         var proofs = run.Results
             .Where(result => result.EntryName.StartsWith("proof_", StringComparison.Ordinal))

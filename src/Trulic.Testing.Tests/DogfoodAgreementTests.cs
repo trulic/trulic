@@ -46,11 +46,15 @@ public class DogfoodAgreementTests
     }
 
     /// <summary>The repository's own corpus, all of which discharges.</summary>
-    public sealed class Examples() : DogfoodCorpus("Examples", "ExamplesCorpus.csproj", "examples");
+    public sealed class Examples() : DogfoodCorpus("Examples", "ExamplesCorpus.csproj", ".", "examples");
 
     /// <summary>The negative corpus: one row of it is false on purpose.</summary>
     public sealed class Broken()
-        : DogfoodCorpus("Broken", "BrokenCorpus.csproj", "src/Trulic.Testing.Tests/Dogfood/Broken");
+        : DogfoodCorpus(
+            "Broken",
+            "BrokenCorpus.csproj",
+            "src/Trulic.Testing.Tests/Dogfood/Broken",
+            "src/Trulic.Testing.Tests/Dogfood/Broken");
 
     [Fact]
     public Task The_Examples_Corpus_Reports_Every_Row_The_Cli_Names() =>

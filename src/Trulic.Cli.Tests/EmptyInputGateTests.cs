@@ -22,7 +22,7 @@ public sealed class EmptyInputGateTests : IDisposable
     public EmptyInputGateTests()
     {
         _dir = Path.Combine(Path.GetTempPath(), "trulic-empty-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(_dir);
+        CliCommandHarness.MakeRoot(_dir);
     }
 
     public void Dispose()
@@ -39,14 +39,14 @@ public sealed class EmptyInputGateTests : IDisposable
     }
 
     private string ExpectedRefusal =>
-        $"Error: no .trulic files found in {_dir}. Pass --allow-empty if an empty tree is expected.";
+        $"Error: no .trulic files found under the root {_dir}. Pass --allow-empty if an empty system is expected.";
 
-    private string ExpectedNotice => $"No .trulic files found in {_dir} (--allow-empty).";
+    private string ExpectedNotice => $"No .trulic files found under the root {_dir} (--allow-empty).";
 
     [Fact]
     public void Check_EmptyTree_ExitsOne_AndNamesTheDirectory()
     {
-        var (exit, output) = CliCommandHarness.Run<CompileCheckCommand>("check", "--input", _dir);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCheckCommand>(_dir, "check");
 
         Assert.Equal(1, exit);
         Assert.Contains(ExpectedRefusal, output, StringComparison.Ordinal);
@@ -55,8 +55,8 @@ public sealed class EmptyInputGateTests : IDisposable
     [Fact]
     public void Check_EmptyTree_AllowEmpty_ExitsZero()
     {
-        var (exit, output) = CliCommandHarness.Run<CompileCheckCommand>(
-            "check", "--input", _dir, "--allow-empty");
+        var (exit, output) = CliCommandHarness.RunIn<CompileCheckCommand>(
+            _dir, "check", "--allow-empty");
 
         Assert.Equal(0, exit);
         Assert.Contains(ExpectedNotice, output, StringComparison.Ordinal);
@@ -65,8 +65,8 @@ public sealed class EmptyInputGateTests : IDisposable
     [Fact]
     public void FormatCheck_EmptyTree_ExitsOne_AndNamesTheDirectory()
     {
-        var (exit, output) = CliCommandHarness.Run<CompileFormatCommand>(
-            "format", "--input", _dir, "--check");
+        var (exit, output) = CliCommandHarness.RunIn<CompileFormatCommand>(
+            _dir, "format", "--check");
 
         Assert.Equal(1, exit);
         Assert.Contains(ExpectedRefusal, output, StringComparison.Ordinal);
@@ -75,8 +75,8 @@ public sealed class EmptyInputGateTests : IDisposable
     [Fact]
     public void FormatCheck_EmptyTree_AllowEmpty_ExitsZero()
     {
-        var (exit, output) = CliCommandHarness.Run<CompileFormatCommand>(
-            "format", "--input", _dir, "--check", "--allow-empty");
+        var (exit, output) = CliCommandHarness.RunIn<CompileFormatCommand>(
+            _dir, "format", "--check", "--allow-empty");
 
         Assert.Equal(0, exit);
         Assert.Contains(ExpectedNotice, output, StringComparison.Ordinal);
@@ -94,11 +94,11 @@ public sealed class EmptyInputGateTests : IDisposable
         // its own test below. The claim is prose until something runs it.
         var (exit, output) = verb switch
         {
-            "docs" => CliCommandHarness.Run<CompileDocsCommand>(
-                "docs", "--input", _dir, "--output", Path.Combine(_dir, "out")),
-            "emit" => CliCommandHarness.Run<CompileEmitCommand>(
-                "emit", "--input", _dir, "--output", Path.Combine(_dir, "gen")),
-            _ => CliCommandHarness.Run<CompileFixCommand>("fix", "--input", _dir),
+            "docs" => CliCommandHarness.RunIn<CompileDocsCommand>(
+                _dir, "docs", "--output", Path.Combine(_dir, "out")),
+            "emit" => CliCommandHarness.RunIn<CompileEmitCommand>(
+                _dir, "emit", "--output", Path.Combine(_dir, "gen")),
+            _ => CliCommandHarness.RunIn<CompileFixCommand>(_dir, "fix"),
         };
 
         Assert.Equal(0, exit);
@@ -112,8 +112,8 @@ public sealed class EmptyInputGateTests : IDisposable
         // Rewriting nothing is not a gate result: the in-place mode keeps its
         // notice and exit 0, so the refusal above cannot be read as "format
         // refuses on an empty tree".
-        var (exit, output) = CliCommandHarness.Run<CompileFormatCommand>(
-            "format", "--input", _dir);
+        var (exit, output) = CliCommandHarness.RunIn<CompileFormatCommand>(
+            _dir, "format");
 
         Assert.Equal(0, exit);
         Assert.Contains("No .trulic files found", output, StringComparison.Ordinal);

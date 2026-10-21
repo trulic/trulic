@@ -81,43 +81,43 @@ public static class CliApp
 
         config.AddBranch(CompileBranch, compile =>
         {
-            compile.SetDescription("Compile and verify .trulic source files");
+            compile.SetDescription("Compile and verify the system the root trulic.json holds");
 
-            // A bare `trulic compile` builds the project in trulic.json's
-            // `docs` section, docs included (#922).
+            // A bare `trulic compile` builds the whole system, docs included
+            // (#922).
             registrations?.Add(new CommandRegistration(compilePath, typeof(CompileCommand)));
             compile.SetDefaultCommand<CompileCommand>();
             compile.AddExample("compile");
             compile.AddExample("compile", "--output", "/tmp/docs-check", "--deterministic");
 
             AddUnder<CompileVerifyCommand>(compile, compilePath, "verify")
-                .WithDescription("Run the unified verification runtime over the .trulic source tree (ADR-0002)")
-                .WithExample("compile", "verify", "--input", "./domain");
+                .WithDescription("Run the unified verification runtime over the whole system (ADR-0002)")
+                .WithExample("compile", "verify");
 
             AddUnder<CompileMutateCommand>(compile, compilePath, "mutate")
                 .WithDescription("Measure the verify surface's distinguishing power: derive variants of the executable logic and report which ones no oracle row separates from the original (ADR-0019)")
-                .WithExample("compile", "mutate", "--input", "./domain")
-                .WithExample("compile", "mutate", "--input", "./domain", "--fail-on-new", "mutation-baseline.json");
+                .WithExample("compile", "mutate")
+                .WithExample("compile", "mutate", "--fail-on-new", "mutation-baseline.json");
 
             AddUnder<CompileCheckCommand>(compile, compilePath, "check")
                 .WithDescription("Parse and analyze without executing verifications")
-                .WithExample("compile", "check", "--input", "./domain");
+                .WithExample("compile", "check");
 
             AddUnder<CompileEmitCommand>(compile, compilePath, "emit")
-                .WithDescription("Write the generated C# for a .trulic source tree to a directory (source-based codegen, ADR-0018)")
-                .WithExample("compile", "emit", "--input", "./domain", "--output", "./Generated");
+                .WithDescription("Write the generated C# for the whole system to a directory (source-based codegen)")
+                .WithExample("compile", "emit", "--output", "./Generated");
 
             AddUnder<CompileDocsCommand>(compile, compilePath, "docs")
                 .WithDescription("Render living documentation (JSON + Markdown + Mermaid) from .trulic sources")
-                .WithExample("compile", "docs", "--input", "./domain", "--output", "./docs-out");
+                .WithExample("compile", "docs", "--output", "./docs-out");
 
             AddUnder<CompileFormatCommand>(compile, compilePath, "format")
                 .WithDescription("Rewrite .trulic sources into Trulic's canonical format")
-                .WithExample("compile", "format", "--input", "./domain");
+                .WithExample("compile", "format");
 
             AddUnder<CompileFixCommand>(compile, compilePath, "fix")
                 .WithDescription("Apply auto-applicable refactoring suggestions (if-reject -> check preconditions, #209)")
-                .WithExample("compile", "fix", "--input", "./domain");
+                .WithExample("compile", "fix");
 
             // `compile run` was removed in v0.2; keep the slot wired to a
             // stub command that prints a friendly redirect so users running
@@ -141,11 +141,11 @@ public static class CliApp
 
                 AddUnder<CompileProofStatusCommand>(proof, proofPath, "status")
                     .WithDescription("Show cached proof/conjecture state per claim (--stale for drifted entries)")
-                    .WithExample("compile", "proof", "status", "--input", "./domain");
+                    .WithExample("compile", "proof", "status");
 
                 AddUnder<CompileProofExportCacheCommand>(proof, proofPath, "export-cache")
                     .WithDescription("Write the committable proof-status.json sidecar for CI gating")
-                    .WithExample("compile", "proof", "export-cache", "--input", "./domain");
+                    .WithExample("compile", "proof", "export-cache");
             });
         });
 

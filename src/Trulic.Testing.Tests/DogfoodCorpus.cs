@@ -45,8 +45,15 @@ public abstract class DogfoodCorpus
 
     /// <param name="fixtureFolder">Folder under <c>Dogfood/</c>.</param>
     /// <param name="projectFile">The domain project an adopter would build.</param>
-    /// <param name="corpusPath">The corpus, relative to the repository root.</param>
-    protected DogfoodCorpus(string fixtureFolder, string projectFile, string corpusPath)
+    /// <param name="systemRoot">
+    /// The folder that holds the corpus's <c>trulic.json</c>, relative to the
+    /// repository root. The CLI runs there and verifies that whole system.
+    /// </param>
+    /// <param name="corpusPath">
+    /// The corpus, relative to the repository root. Only the CLI rows from
+    /// files in it are compared.
+    /// </param>
+    protected DogfoodCorpus(string fixtureFolder, string projectFile, string systemRoot, string corpusPath)
     {
         var configuration = DotnetCli.Configuration;
         RepositoryRoot = Path.GetFullPath(DotnetCli.Recorded("TrulicRepositoryRoot"));
@@ -64,18 +71,22 @@ public abstract class DogfoodCorpus
             Path.GetTempPath(), "trulic-dogfood-" + Guid.NewGuid().ToString("N") + ".trx");
         try
         {
-            // Run from the repository root with a root-relative --input, so the
-            // paths the CLI reports resolve against one known directory.
+            // The CLI reports paths relative to the system root it ran in.
             // --no-cache keeps a proof cache out of the corpus directory and
             // makes a re-run report what this run proved.
+            var root = Path.GetFullPath(Path.Combine(RepositoryRoot, systemRoot));
+            var corpus = Path.GetFullPath(Path.Combine(RepositoryRoot, corpusPath))
+                + Path.DirectorySeparatorChar;
             var verify = DotnetCli.Run(
                 $"\"{Path.GetFullPath(DotnetCli.Recorded("TrulicCliAssembly"))}\" compile verify "
-                + $"--input \"{corpusPath}\" --no-cache --logger trx --logger-file \"{report}\"",
-                RepositoryRoot);
+                + $"--no-cache --logger trx --logger-file \"{report}\"",
+                root);
             CliExitCode = verify.ExitCode;
             CliLog = verify.Output;
             CliRows = File.Exists(report)
-                ? ReadTrx(report, RepositoryRoot)
+                ? ReadTrx(report, root)
+                    .Where(row => row.SourceFile.StartsWith(corpus, StringComparison.Ordinal))
+                    .ToList()
                 : Array.Empty<CorpusRow>();
         }
         finally

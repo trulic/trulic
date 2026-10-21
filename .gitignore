@@ -79,8 +79,8 @@ BenchmarkDotNet.Artifacts/
 artifacts/
 
 # Trulic proof-cache (#207) — discharge cache, never committed.
-# Recursive so caches under a subproject input dir (compile verify --input
-# ./domain writes domain/.trulic/proof-cache/) are ignored too, not just the
+# Recursive so the cache of a nested system (a folder with its own
+# trulic.json writes its own .trulic/proof-cache/) is ignored too, not just the
 # repository-root cache.
 **/.trulic/proof-cache/
 # Trulic mutation outcome cache (ADR-0037) — never committed.

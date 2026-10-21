@@ -91,7 +91,7 @@ owed that answer, which is why the Decision states it.
 **The rule has to be explicable, and a stakeholder reads it.** "Sorts by code
 point" can be stated to a domain expert. "😀 sorts below ￿ because surrogates
 were retrofitted under the BMP tail" cannot. The rendered surface carries it:
-`docs/generated/examples/Examples.GroupAndRank.md` and its `docs.json` say
+`docs/generated/Examples.GroupAndRank.md` and its `docs.json` say
 `keys` is "ascending by code point", because the rule that decides a tie
 between two media belongs in the rule's own documentation.
 

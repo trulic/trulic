@@ -4,18 +4,18 @@ using Spectre.Console.Cli;
 namespace Trulic.Cli.Commands;
 
 /// <summary>
-/// A bare <c>trulic compile</c> (#922): builds the project that the
-/// <c>docs</c> section of <c>trulic.json</c> describes. Each run parses,
-/// analyzes and verifies its source tree and renders its docs, exactly as
-/// <c>compile docs --input</c> would, and the tree's <c>README.md</c> indexes
-/// the runs. Documentation is part of the build, not a separate step.
+/// A bare <c>trulic compile</c> (#922): builds the whole system the root
+/// <c>trulic.json</c> holds. It parses, analyzes and verifies every source and
+/// renders the docs into <c>docs/generated</c> under the root, exactly as
+/// <see cref="CompileDocsCommand"/> does. Documentation is part of the build,
+/// not a separate step.
 /// </summary>
 public sealed class CompileCommand : Command<CompileCommand.Settings>
 {
     public sealed class Settings : CommandSettings
     {
         [CommandOption("-o|--output <DIR>")]
-        [Description("Write the docs tree here instead of `docs.root` (CI regenerates into a scratch directory and diffs it)")]
+        [Description("Write the docs here instead of docs/generated under the root (CI regenerates into a scratch directory and diffs it)")]
         public string? OutputDir { get; init; }
 
         [CommandOption("-f|--format <FORMAT>")]
@@ -25,10 +25,6 @@ public sealed class CompileCommand : Command<CompileCommand.Settings>
         [CommandOption("--include-mermaid")]
         [Description("Also emit standalone .mmd state diagrams alongside the primary format(s)")]
         public bool IncludeMermaid { get; init; }
-
-        [CommandOption("--config <PATH>")]
-        [Description("Path to trulic.json project config (default: auto-discovered from the current directory)")]
-        public string? ConfigPath { get; init; }
 
         [CommandOption("--deterministic")]
         [Description("Emit reproducible output: omit `generatedAt` from docs.json so regeneration produces identical bytes")]
@@ -44,13 +40,12 @@ public sealed class CompileCommand : Command<CompileCommand.Settings>
     }
 
     protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken) =>
-        CompileDocsCommand.RunTree(
+        CompileDocsCommand.Run(
             new CompileDocsCommand.Settings
             {
                 OutputDir = settings.OutputDir,
                 Format = settings.Format,
                 IncludeMermaid = settings.IncludeMermaid,
-                ConfigPath = settings.ConfigPath,
                 Deterministic = settings.Deterministic,
                 NoVerificationStatus = settings.NoVerificationStatus,
                 Verbose = settings.Verbose,
