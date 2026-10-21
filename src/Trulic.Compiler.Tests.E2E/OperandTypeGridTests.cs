@@ -1081,12 +1081,14 @@ public class OperandTypeGridTests
         // cannot. The fallback is one route whatever the kind, and the entry
         // field grid crosses it, with a conditional receiver among its
         // receivers, against every rule that reads the base.
+        ["Block"] = BoundFallback,
         ["ExprStatement"] = BoundFallback,
         ["IfExpr"] = BoundFallback,
         ["IndexExpr"] = BoundFallback,
         ["LambdaExpr"] = BoundFallback,
         ["ListExpr"] = BoundFallback,
         ["MatchExpr"] = BoundFallback,
+        ["RoundedExpr"] = BoundFallback,
         ["SomeExpr"] = BoundFallback,
         ["TableExpr"] = BoundFallback,
         ["WithExpr"] = BoundFallback,

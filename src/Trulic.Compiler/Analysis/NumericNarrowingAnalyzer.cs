@@ -780,8 +780,8 @@ public static class NumericNarrowingAnalyzer
                     }
                     return;
                 }
-                ReportIfNarrowing(fold, requiredType, ctx, source);
-                ReportIfSlotMismatch(fold, requiredType, ctx, source);
+                if (!ReportIfNarrowing(fold, requiredType, ctx, source))
+                    ReportIfSlotMismatch(fold, requiredType, ctx, source);
                 return;
             case SomeExpr some when OptionPayloadOf(requiredType, ctx) is { } containerPayload
                                     && (ListElementTarget(containerPayload, ctx) is not null
@@ -814,8 +814,10 @@ public static class NumericNarrowingAnalyzer
         ctx.Diagnostics.AddRange(literalRange);
         if (literalRange.Count == 0)
             ReportIfConstantOutsideRange(unwrapped, requiredType, ctx, source);
-        ReportIfNarrowing(unwrapped, requiredType, ctx, source);
-        ReportIfSlotMismatch(unwrapped, requiredType, ctx, source);
+        // A quotient is a `Decimal` to both rules (#749); the division
+        // rule names its remedy, so the slot rule stays silent after it.
+        if (!ReportIfNarrowing(unwrapped, requiredType, ctx, source))
+            ReportIfSlotMismatch(unwrapped, requiredType, ctx, source);
     }
 
     /// <summary>
@@ -2101,8 +2103,8 @@ public static class NumericNarrowingAnalyzer
         // (`ScalarSlotFitTests.AComparisonOrLogicalValue_IsJudgedHere`).
         var baseOf = BaseOfParts(Scopes.At(value, ctx), ctx);
         // A slot that holds no number refuses a rounded result or a quotient
-        // as it refuses any other number (#749). The binder types neither
-        // where it stands, so the type is the one the emitter writes
+        // as it refuses any other number (#749). The name-keyed reading types
+        // neither, so the type is the one the emitter writes
         // (`ExpressionTypes.HostArithmeticType`): an `Integer` for a whole
         // rounded result, else a `Decimal`.
         if (!IsTheByte(slotName, ctx) && !ScalarSlotFit.IsNumeric(slotName)
@@ -2777,6 +2779,9 @@ public static class NumericNarrowingAnalyzer
                         "Decimal" => "Decimal",
                         _ => Literal,
                     };
+                // A quotient is the `Decimal` the emitter writes for it (#749).
+                case BinaryExpr { Operator: "/" } quotient:
+                    return Binding.ExpressionTypes.HostArithmeticType(quotient, BaseOfParts(scopes, ctx));
                 case BinaryExpr { Operator: "+" or "-" or "*" } binary:
                 {
                     var left = Operand(binary.Left);
@@ -2972,17 +2977,19 @@ public static class NumericNarrowingAnalyzer
         }
     }
 
-    private static void ReportIfNarrowing(
+    /// <summary>Reports TRULIC2076 for a division at an integer slot, and
+    /// says whether it did.</summary>
+    private static bool ReportIfNarrowing(
         AstNode value, TypeRef requiredType, Context ctx, string? source)
     {
         if (ClassifyType(requiredType, ctx.Symbols) != NumericClass.Integer)
-            return;
+            return false;
         if (ClassifyExpr(value) != NumericClass.Decimal)
-            return;
+            return false;
         // Require an actual `/` on the value path so the diagnostic is precisely
         // about division, never a bare Decimal.
         if (!ContainsPlainDivision(value))
-            return;
+            return false;
 
         // A row's implicit tuple binds positionally, so the author never wrote
         // the call the requirement comes from — naming the slot is what makes
@@ -3003,6 +3010,7 @@ public static class NumericNarrowingAnalyzer
                 _ => ExecutableHelp,
             },
         });
+        return true;
     }
 
     private const string ExecutableHelp =

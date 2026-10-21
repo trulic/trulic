@@ -55,7 +55,9 @@ public static class ScalarEqualityAnalyzer
         {
             foreach (var site in BoundSites.Collect(root, analysis, IsCandidate))
             {
-                if (site.Node is BinaryExpr binary)
+                if (site.Node is BinaryExpr binary
+                    && !NumberBesideARoundedOrDividedValue(
+                        binary, site.Scope, ExpressionTypes.SiteTypes.Of(site), analysis))
                 {
                     var before = diagnostics.Count;
                     CheckBinary(
@@ -142,6 +144,30 @@ public static class ScalarEqualityAnalyzer
         }
     }
 
+    /// <summary>
+    /// A rounded term or a quotient compared with a number is compared as it
+    /// was before the binder typed both terms where they stand (#749). The
+    /// host compares a <c>long</c> or a <c>decimal</c> with any number, and
+    /// the decision on #749 keeps such an equality as lenient as it was. A
+    /// list or an option built from one is compared by its type.
+    /// </summary>
+    private static bool NumberBesideARoundedOrDividedValue(
+        BinaryExpr node,
+        IReadOnlyDictionary<string, string> scope,
+        ExpressionTypes.SiteTypes site,
+        ModuleAnalysis analysis)
+    {
+        return Beside(node.Left, node.Right) || Beside(node.Right, node.Left);
+
+        bool Beside(AstNode rounded, AstNode other) =>
+            ExpressionTypes.HoldsDivisionOrRounding(rounded)
+            && IsNumberOrUntyped(ExpressionTypes.BoundBuiltInBase(
+                other, scope, site.Types, site.BoundTypes, analysis, site.Binders));
+
+        static bool IsNumberOrUntyped(string? baseType) =>
+            baseType is null or "Byte" || ScalarSlotFit.IsNumeric(baseType);
+    }
+
     private static void CheckBinary(
         BinaryExpr node,
         IReadOnlyDictionary<string, string> scope,
@@ -150,6 +176,8 @@ public static class ScalarEqualityAnalyzer
         ExpressionTypes.SiteTypes site,
         bool checkAliasOwner = false)
     {
+        if (NumberBesideARoundedOrDividedValue(node, scope, site, analysis))
+            return;
         // The bound types a `Some(<literal>)` payload is read against (#970):
         // a body site carries its own, and a lowered row carries its subject.
         var (left, right) = ExpressionTypes.OperandBaseTypes(

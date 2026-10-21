@@ -147,7 +147,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rounded value or a `/` now has a type: an `Integer` for a rounded whole
   result, a `Decimal` otherwise. `let half = n / 2; return half;` at an
   `Integer` return is now `TRULIC2115`, where the C# compiler refused it
-  before; a `let` that must stay an `Int32` takes an annotation.
+  before; a `let` that must stay an `Int32` takes an annotation. A rounded
+  value and a quotient have that type where they stand too, so a list, an
+  option, a callback result and a `fold` accumulator built from one have a
+  type. `let xs = [d rounded HalfUp to 0]; return xs.map(x => x rounded
+  HalfUp by 10);` at a `List<Integer>` return now compiles, and
+  `[1].fold(0, acc => z => acc + n / 4)` at an `Integer` return is now
+  `TRULIC2115`; the C# compiler refused both before. A number compared with a
+  rounded value or a quotient is still compared as a number. A whole rounded
+  result takes the width of the slot it fills, not of the function's return,
+  so a list of whole rounded results in a function that returns an `Int32` is
+  a `List<Integer>`, and the step of a `fold` or `reduce` that accumulates an
+  `Int32` compiles at any argument.
 - **A host constructor and `with` run a constrained alias's checks (#974).** `new Money(-1m)` and `money with { Value = -1m }` in host C# throw the same `AliasValidationException` as the conversion `(Money)(-1m)`; before, both built an invalid `Money`. The generated alias is no longer a positional record struct: it declares `Value` with a checking `init`, the public constructor, and `Deconstruct`, so valid host code compiles as before. `Create`, `Parse` and the conversion check once, as before. `default(Money)` and `new Money()` run no code and hold the base type's default value; §3.3 states this one exception, and `ConstrainedAlias_Default_HoldsTheBaseDefaultForEveryBaseType` pins it for every base type. A check of an alias over `Instant` reads the stored UTC value in `Create` and the conversion as well, as `Validate` already did; before, a `+02:00` input could fail a check that `Validate` passed.
 - **Two `Option` values order (#1148).** `<`, `<=`, `>` and `>=` over two
   `Option` values of one payload type that orders are defined: `None` is below

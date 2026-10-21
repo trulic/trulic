@@ -640,6 +640,32 @@ public class EmittedCodeExecutionTests
             {
               return (if (p) { c } else { d rounded HalfUp to 0 }) == 3;
             }
+            pure Size(xs: List<Integer>): Integer
+              verify "v" { ([1, 2]) == 2 }
+            {
+              return xs.length();
+            }
+            pure Thin(x: Int32): Int32
+              verify "v" { (4) == 4 }
+            {
+              return x;
+            }
+            pure ListInInt32(d: Decimal, xs: List<Decimal>): Int32
+              verify "a list of whole results is a List<Integer>" { (2.5, [1.5]) == 2 }
+            {
+              let ys = [d rounded HalfUp to 0];
+              return if (Size(ys) + Size(xs.map(x => x rounded HalfUp to 0)) > 1) { 2 } else { 0 };
+            }
+            pure FoldAtInt32(xs: List<Decimal>): Decimal
+              verify "the step accumulates at the argument's width" { ([2.5, 1.2]) == 6.0 }
+            {
+              return Thin(xs.fold(0, acc => x => acc + (x rounded HalfUp to 0))) * 1.5;
+            }
+            pure ReduceAtInt32(ks: List<Int32>): Decimal
+              verify "the step accumulates at the element's width" { ([12, 3]) == 18.0 }
+            {
+              return Thin(ks.reduce(acc => k => acc + (k rounded HalfUp by 10))) * 1.5;
+            }
             """);
         var t = asm.GetType("Test.Round749.Round749Functions")!;
         object Call(string name, params object[] args) => t.GetMethod(name)!.Invoke(null, args)!;
@@ -680,6 +706,12 @@ public class EmittedCodeExecutionTests
         Assert.Equal(3L, (long)Call("AliasBranch", count, 2.5m, false));
         Assert.True((bool)Call("AliasBranchEquals", count, 2.5m, false));
         Assert.False((bool)Call("AliasBranchEquals", count, 2.5m, true));
+        // A whole rounded result takes the width of the slot it fills, not of
+        // the function's `Int32` return: the list and the callback result
+        // are `List<Integer>`, and a step takes its accumulator's width.
+        Assert.Equal(2, (int)Call("ListInInt32", 2.5m, TrulicList.Of(1.5m)));
+        Assert.Equal(6.0m, (decimal)Call("FoldAtInt32", TrulicList.Of(2.5m, 1.2m)));
+        Assert.Equal(18.0m, (decimal)Call("ReduceAtInt32", TrulicList.Of(12, 3)));
     }
 
     /// <summary>
