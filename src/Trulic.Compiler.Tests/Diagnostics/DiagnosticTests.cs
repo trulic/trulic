@@ -22,12 +22,12 @@ public class DiagnosticTests
     public void Diagnostic_ToString_Warning()
     {
         var diag = new Diagnostic(
-            "TRULIC2011",
-            "Transition not exhaustive",
+            "TRULIC2022",
+            "Dead end state",
             DiagnosticSeverity.Warning,
             new SourceLocation(1, 1));
 
-        Assert.Equal("Warning TRULIC2011 (1,1): Transition not exhaustive", diag.ToString());
+        Assert.Equal("Warning TRULIC2022 (1,1): Dead end state", diag.ToString());
     }
 
     [Fact]
