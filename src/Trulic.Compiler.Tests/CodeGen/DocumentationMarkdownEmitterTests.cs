@@ -1340,6 +1340,37 @@ public class DocumentationMarkdownEmitterTests
         Assert.Equal($"| [`Limit.Case`](Limit.Case.md) | {expected} |", row);
     }
 
+    [Theory]
+    // The author's control for an abbreviation: GFM renders `\.` as a literal
+    // `.`, so an escaped terminator is not a boundary.
+    [InlineData(@"Rounds per U.S\. GAAP with banker's rounding. The ledger must not lose a cent.",
+                @"Rounds per U.S\. GAAP with banker's rounding.")]
+    [InlineData(@"Asks why\? Because. Dropped.",
+                @"Asks why\? Because.")]
+    [InlineData(@"Stops here\! Then. Dropped.",
+                @"Stops here\! Then.")]
+    // An escaped backslash leaves the terminator live.
+    [InlineData(@"Ends at C:\\. Dropped.",
+                @"Ends at C:\\.")]
+    [InlineData(@"Asks C:\\? Dropped. Also dropped.",
+                @"Asks C:\\?")]
+    [InlineData(@"Stops C:\\! Dropped. Also dropped.",
+                @"Stops C:\\!")]
+    public void EmitIndex_AnEscapedTerminator_IsNotASentenceBoundary(string rationale, string expected)
+    {
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules($$"""
+                module Escape.Case
+
+                rationale {
+                  {{rationale}}
+                }
+                """), false, false);
+
+        var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
+        Assert.Equal($"| [`Escape.Case`](Escape.Case.md) | {expected} |", row);
+    }
+
     [Fact]
     public void EmitIndex_ACutIsRefusedInsideALink_BecauseItWouldDropTheTarget()
     {
