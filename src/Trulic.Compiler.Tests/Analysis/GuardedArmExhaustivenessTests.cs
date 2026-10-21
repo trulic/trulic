@@ -784,6 +784,45 @@ public class GuardedArmExhaustivenessTests
         Assert.Equal(DiagnosticCodes.GuardedArmCannotCloseMatch, diag.Code);
     }
 
+    private const string QualifiedLib = """
+        module Alpha.Lib
+        union Ev {
+          Payload(Value: Integer)
+          Empty
+        }
+        type EvAlias: Ev
+        """;
+
+    /// <summary>
+    /// #605: a variant arm qualified by the module, the import's alias or an
+    /// alias of the union names the subject's union declaration, so the match
+    /// is left to the guard-cover proof as the bare arm is. A same-named local
+    /// union's spelling does not name it, so TRULIC2097 keeps that match.
+    /// </summary>
+    [Theory]
+    [InlineData("import Alpha.Lib as L { Ev }", "Ev", "L.Ev.Payload", "L.Ev.Empty", "", false)]
+    [InlineData("import Alpha.Lib", "Ev", "Alpha.Lib.Ev.Payload", "Alpha.Lib.Ev.Empty", "", false)]
+    [InlineData("import Alpha.Lib", "EvAlias", "EvAlias.Payload", "EvAlias.Empty", "", false)]
+    [InlineData("import Alpha.Lib { EvAlias }", "EvAlias", "Ev.Payload", "Alpha.Lib.Ev.Empty",
+        "union Ev {\n  Payload(Value: Integer)\n  Empty\n}", true)]
+    public void GuardedArm_QualifiedVariant_IsLeftToTheProof_WhereItNamesTheSubjectsUnion(
+        string importLine, string subjectType, string payload, string empty, string local, bool kept)
+    {
+        var errors = GuardedArmErrorsTwoModules($$"""
+            module Beta.App
+            {{importLine}}
+            {{local}}
+            pure F(e: {{subjectType}}): Integer {
+              return match e {
+                {{payload}}(v) when v > 0 => 1
+                {{payload}}(v) when v <= 0 => 2
+                {{empty}} => 0
+              };
+            }
+            """, QualifiedLib);
+        Assert.Equal(kept, errors.Count > 0);
+    }
+
     [Fact]
     public void GuardedArm_AliasSubject_HiddenBase_TotalCover_StaysSilent()
     {

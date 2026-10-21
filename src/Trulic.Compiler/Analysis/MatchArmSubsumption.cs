@@ -101,7 +101,9 @@ internal static class MatchArmSubsumption
     /// <list type="bullet">
     /// <item>a pattern is <c>_</c>, an integer literal or a decimal literal
     /// of at most 28 plain digits over a numeric subject,
-    /// or a variant of a union subject, bare or with payload slots that are
+    /// or a variant of a union subject, unqualified or qualified by any
+    /// spelling that names the subject's union declaration (<c>Ev.Payload</c>,
+    /// <c>L.Ev.Payload</c>, <c>Alpha.Lib.Ev.Payload</c>), bare or with payload slots that are
     /// each <c>_</c> or a binding of a built-in number or <c>Boolean</c>
     /// field;</item>
     /// <item>a guard is built from <c>true</c>, <c>false</c>, integer
@@ -153,11 +155,14 @@ internal static class MatchArmSubsumption
                     return $"a `check` clause of `{declared}` is not a form this tier states";
             }
         }
+        // The module that declares the subject's union, so a qualified arm is
+        // read against that declaration and not a same-named one.
+        var unionModule = union is null ? null : analysis.DeclaringModuleOfTypeName(subject.TypeName);
         foreach (var arm in match.Arms)
         {
             var bindings = new Dictionary<string, GuardSort>(inScope, System.StringComparer.Ordinal);
             bindings[subject.Name] = numericSubject ? GuardSort.Number : GuardSort.None;
-            if (!StatedPattern(arm.Pattern, numericSubject, union, subject.TypeName, analysis, bindings))
+            if (!StatedPattern(arm.Pattern, numericSubject, union, subject.TypeName, unionModule, analysis, bindings))
                 return $"the arm pattern `{arm.Pattern.GetType().Name}` is not a form this tier states";
             if (arm.Guard is not null && SortOf(arm.Guard, bindings) != GuardSort.Boolean)
                 return "a guard reads a name or an operator this tier does not state";
@@ -180,6 +185,7 @@ internal static class MatchArmSubsumption
         bool numericSubject,
         IReadOnlyList<EffectiveVariant>? union,
         string unionName,
+        string? unionModule,
         ModuleAnalysis analysis,
         Dictionary<string, GuardSort> bindings)
     {
@@ -198,14 +204,20 @@ internal static class MatchArmSubsumption
                 (IReadOnlyList<AstNode>)construct.Assignments),
             _ => (pattern, (IReadOnlyList<AstNode>)System.Array.Empty<AstNode>()),
         };
-        var variantName = head switch
-        {
-            IdentifierExpr id => id.Name,
-            QualifiedIdentifierExpr { Parts.Count: 2 } q when q.Parts[0] == unionName => q.Parts[1],
-            _ => null,
-        };
-        if (variantName?.Split('.') is { Length: 2 } split && split[0] == unionName)
-            variantName = split[1];
+        // A qualified head, `Ev.Payload`, `L.Ev.Payload` or
+        // `Alpha.Lib.Ev.Payload`, must name the subject's union declaration;
+        // the binder answers that for every spelling, through any alias the
+        // qualifier spells.
+        var variantName = ExpressionTypes.PatternUnionOwner(pattern) is null
+            ? head is IdentifierExpr { Name: var bare } && !bare.Contains('.') ? bare : null
+            : analysis.PatternQualifierNames(pattern, unionName, unionModule)
+                ? head switch
+                {
+                    QualifiedIdentifierExpr q => q.Parts[^1],
+                    IdentifierExpr id => id.Name.Split('.')[^1],
+                    _ => null,
+                }
+                : null;
         var variant = union.FirstOrDefault(v => v.Name == variantName);
         if (variant is null || slots.Count > variant.PayloadFields.Count) return false;
 

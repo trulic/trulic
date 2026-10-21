@@ -565,6 +565,49 @@ public class GuardCoverAgreementTests : IDisposable
         Assert.Equal(total ? VerificationState.Verified : VerificationState.Failed, TheProofsAnswer(name, source));
     }
 
+    /// <summary>
+    /// A variant arm qualified by the module, by the import's alias or by an
+    /// alias of the union names the subject's union declaration, so the proof
+    /// answers it as it answers the bare arm.
+    /// </summary>
+    [Theory]
+    [InlineData("import Alpha.Lib as L { Ev }", "Ev", "L.Ev.Payload", "L.Ev.Empty")]
+    [InlineData("import Alpha.Lib", "Ev", "Alpha.Lib.Ev.Payload", "Alpha.Lib.Ev.Empty")]
+    [InlineData("import Alpha.Lib", "EvAlias", "EvAlias.Payload", "EvAlias.Empty")]
+    public void AQualifiedVariantArm_GetsTheProofsAnswer(
+        string importLine, string subjectType, string payload, string empty)
+    {
+        File.WriteAllText(Path.Combine(_tempDir, "lib.trulic"), """
+            module Alpha.Lib
+
+            union Ev {
+              Payload(Value: Integer)
+              Empty
+            }
+
+            type EvAlias: Ev
+            """);
+        var source = $$"""
+            module Beta.App
+
+            {{importLine}}
+
+            pure F(e: {{subjectType}}): Integer
+              verify "rows" {
+                (Ev.Payload(2)) == 1
+                (Ev.Empty) == 0
+              }
+            {
+              return match e {
+                {{payload}}(v) when v > 0 => 1
+                {{payload}}(v) when v <= 0 => 2
+                {{empty}} => 0
+              };
+            }
+            """;
+        Assert.Equal(VerificationState.Verified, TheProofsAnswer("app", source));
+    }
+
     private VerificationState TheProofsAnswer(string name, string source)
     {
         File.WriteAllText(Path.Combine(_tempDir, name + ".trulic"), source);

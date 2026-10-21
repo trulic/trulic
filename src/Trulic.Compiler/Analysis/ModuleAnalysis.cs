@@ -2428,6 +2428,12 @@ internal sealed class ModuleAnalysis
             .OfType<EnumDecl>()
             .Any(e => string.Equals(e.Name, name, StringComparison.Ordinal));
 
+    /// <summary>The module whose declaration the bare type name
+    /// <paramref name="name"/> binds in this module, or null for a built-in or
+    /// a name that binds nothing.</summary>
+    internal string? DeclaringModuleOfTypeName(string name) =>
+        VariantDomains.TypeDeclaringModule(_module, name, _moduleLookup)?.Name;
+
     /// <summary>Whether the alias chain from <paramref name="aliasName"/> ends
     /// at the declaration its base's bare name binds in this module. The
     /// name-keyed lookups (<see cref="EffectiveVariantsOf"/>) read the bare
