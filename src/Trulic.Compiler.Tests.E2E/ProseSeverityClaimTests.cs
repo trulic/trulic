@@ -425,8 +425,8 @@ public class ProseSeverityClaimTests
         // TRULIC4007 warning for `fulfills` and its tracker links.
         // 120 is TRULIC2155's error severity for a whole-number rounding that
         // changes nothing, listed in §4.8.5 (#749).
-        // 121 is TRULIC2156's error severity for a verify label a function
-        // declares twice, stated in §6.9.1 (#922).
+        // 121 is TRULIC2156's error severity for a verify label one
+        // declaration carries twice, stated in §6.9.1 (#922).
         Assert.Equal(121, harvest.Claims.Count());
         Assert.Equal(13, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }

@@ -172,6 +172,47 @@ public sealed class CompileVerifyCommandTests
         });
     }
 
+    /// <summary>
+    /// Two verify blocks on one type alias with one label once ran as two rows
+    /// under one entry name, `type_Small_bounds`, and both printed PASS. The
+    /// label scope is the declaration (TRULIC2156, #922), so the run now stops
+    /// at analysis and names both blocks.
+    /// </summary>
+    [Fact]
+    public void DuplicateAliasVerifyLabels_StopAtAnalysis()
+    {
+        InTempWorkspace("""
+            module Repro.AliasDup
+
+            error SmallError {
+              TooBig
+            }
+
+            type Small: Integer
+              check "small" value < 10 rejects SmallError.TooBig
+                because "small values only"
+              verify "bounds" {
+                (3) == 3
+              }
+              verify "bounds" {
+                (30) rejects SmallError.TooBig
+              }
+            """, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(1, exit);
+            // The harness console is 200 columns wide, so each line wraps.
+            static string Duplicate(int line) =>
+                $"  ERR TRULIC2156 Module.trulic({line},3): verify label 'bounds' is declared more than once "
+                + "on type alias `Small`; the verify labels of one declaration, with or without `forall`, "
+                + "must be unique because \neach names one verification entry — rename one";
+            Assert.Equal(
+                string.Join("\n", Duplicate(10), Duplicate(13), "Verification aborted due to compilation errors.", ""),
+                output);
+        });
+    }
+
     [Fact]
     public void OptedInVacuousProof_ReportsInformationalEvidenceAndExitsZero()
     {

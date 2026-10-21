@@ -6223,10 +6223,10 @@ verify "<label>" [ fulfills("<req>", ...) ] forall (<binding>, ...) [ where <con
 - A parameter the `forall` list omits is still universally quantified — Z3 introduces every parameter the bindings did not claim, and the sampler draws every parameter a row reads, so a row may reference it, and a binding that names a parameter shadows it.
 - The optional `where` clause restricts the domain to inputs satisfying the predicate.
 - Comparison rows use the syntax and semantics in §6.1.1.
-- The optional `fulfills(...)` clause links the claim to one or more external requirement IDs; references surface in the Requirements Coverage view (§6.8) under `kind: "forall"`.
+- The optional `fulfills(...)` clause links the claim to one or more external requirement IDs; references surface in the Requirements Coverage view (§6.8) under `kind: "verification"`, as a `verify` block's do.
 - `<op>` is one of `==`, `!=`, `<`, `<=`, `>`, `>=`. The ordering forms are also accepted in `verify` rows without `forall` (§6.1.1); a `forall` block additionally accepts `forall`-bound names in `<args>` so the same row is answered over a domain rather than a single tuple.
 - A `rejects` row inside a `forall` block is a parse error: a universal claim states a value, not a rejection. A rejection belongs in a `verify` block without `forall` (§6.1.3).
-- A function's `verify` labels are unique, with or without `forall`: each label names one verification entry, so a second block on the same function with the same label is an error, **`TRULIC2156`**.
+- A `verify` label is unique within its declaration: a function (with or without `forall`), a type alias, a shape's or entity's transitions, or a projection. Each label names one verification entry, so a second block on the same declaration with the same label is an error, **`TRULIC2156`**. The same label on two declarations is fine.
 
 ### 6.9.2 Discharge
 

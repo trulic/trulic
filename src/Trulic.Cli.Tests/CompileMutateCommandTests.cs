@@ -296,10 +296,10 @@ public sealed class CompileMutateCommandTests : IDisposable
 
         Assert.Equal(2, exit);
         const string Duplicate =
-            "  TRULIC2156: verify label 'bounded' is declared more than once on function `Clamp`; a function's "
-            + "verify labels, with or without `forall`, must be unique because each names one verification "
+            "  TRULIC2156: verify label 'bounded' is declared more than once on function `Clamp`; the verify "
+            + "labels of one declaration, with or without `forall`, must be unique because each names one "
             // The harness console is 200 columns wide, so the line wraps.
-            + "entry — \nrename one";
+            + "verification \nentry — rename one";
         var expected = string.Join("\n", new[]
         {
             "Mutation analysis refused — baseline run has error diagnostics.",

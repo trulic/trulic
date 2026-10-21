@@ -1951,13 +1951,15 @@ public static class DiagnosticCodes
     public const string RoundedWholeNumberNoOp = "TRULIC2155";
 
     /// <summary>
-    /// Two or more <c>verify</c> blocks on one function carry the same label
-    /// (#922). With or without <c>forall</c>, a function's verify labels are
-    /// one namespace: a label names the block's verification entry, and two
-    /// blocks of one kind with one label get one entry name, so a report, the
+    /// Two or more <c>verify</c> blocks on one declaration carry the same label
+    /// (#922). The scope is the declaration: a function (with or without
+    /// <c>forall</c>), a type alias, a shape's or entity's transitions, or a
+    /// projection. A label names the block's verification entry, and two
+    /// blocks with one label get one entry name, so a report, the
     /// proof-status sidecar, the editor's state store and <c>compile
-    /// mutate</c> would merge or drop one of them. Reported on each colliding
-    /// block so every location is named; rename one. Modeled on
+    /// mutate</c> would merge or drop one of them. One label on two
+    /// declarations is fine. Reported on each colliding block so every
+    /// location is named; rename one. Modeled on
     /// <see cref="DuplicateCheckLabel"/>.
     /// </summary>
     public const string DuplicateVerifyLabel = "TRULIC2156";
