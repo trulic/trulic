@@ -148,8 +148,11 @@ public static class ScalarEqualityAnalyzer
     /// A rounded term or a quotient compared with a number is compared as it
     /// was before the binder typed both terms where they stand (#749). The
     /// host compares a <c>long</c> or a <c>decimal</c> with any number, and
-    /// the decision on #749 keeps such an equality as lenient as it was. A
-    /// list or an option built from one is compared by its type.
+    /// the decision on #749 keeps such an equality as lenient as it was. Each
+    /// result of both operands, read at its own site, must be a number or
+    /// type as nothing, so a branch with a result of another kind is judged
+    /// (<see cref="CheckDeclaredPair"/>). A list or an option built from one
+    /// is compared by its type.
     /// </summary>
     private static bool NumberBesideARoundedOrDividedValue(
         BinaryExpr node,
@@ -157,16 +160,20 @@ public static class ScalarEqualityAnalyzer
         ExpressionTypes.SiteTypes site,
         ModuleAnalysis analysis)
     {
-        return Beside(node.Left, node.Right) || Beside(node.Right, node.Left);
+        return (ExpressionTypes.HoldsDivisionOrRounding(node.Left) || ExpressionTypes.HoldsDivisionOrRounding(node.Right))
+            && EachResultIsANumber(node.Left) && EachResultIsANumber(node.Right);
 
-        bool Beside(AstNode rounded, AstNode other) =>
-            ExpressionTypes.HoldsDivisionOrRounding(rounded)
-            && IsNumberOrUntyped(ExpressionTypes.BoundBuiltInBase(
-                other, scope, site.Types, site.BoundTypes, analysis, site.Binders));
-
-        static bool IsNumberOrUntyped(string? baseType) =>
-            baseType is null or "Byte" || ScalarSlotFit.IsNumeric(baseType);
+        bool EachResultIsANumber(AstNode operand)
+        {
+            var baseOf = ExpressionTypes.BuiltInBaseOfParts(
+                operand, scope, site.Types, site.BoundTypes, analysis, site.Binders);
+            return ResultFlow.Leaves(operand).All(leaf =>
+                baseOf(leaf is ExprStatement { Expression: var inner } ? inner : leaf) is not { } baseType
+                || IsNumber(baseType));
+        }
     }
+
+    private static bool IsNumber(string baseType) => baseType == "Byte" || ScalarSlotFit.IsNumeric(baseType);
 
     private static void CheckBinary(
         BinaryExpr node,
@@ -285,11 +292,31 @@ public static class ScalarEqualityAnalyzer
         {
             if (result.Type is not { } resultType || ReferenceEquals(result.Node, operand))
                 continue;
-            if (left is null)
-                ReportIfDeclarationsDiffer(resultType, result.Slot, node.Operator, result.Node.Location, analysis, diagnostics);
-            else
-                ReportIfDeclarationsDiffer(result.Slot, resultType, node.Operator, result.Node.Location, analysis, diagnostics);
+            var (resultSide, slotSide) = (resultType, result.Slot);
+            var (leftType, rightType) = left is null ? (resultSide, slotSide) : (slotSide, resultSide);
+            var before = diagnostics.Count;
+            ReportIfDeclarationsDiffer(leftType, rightType, node.Operator, result.Node.Location, analysis, diagnostics);
+            if (diagnostics.Count == before)
+                ReportIfScalarKindsDiffer(leftType, rightType, node.Operator, result.Node.Location, analysis, diagnostics);
         }
+    }
+
+    /// <summary>
+    /// A built-in result beside a built-in of another kind: a text, a
+    /// <c>Boolean</c> or another scalar beside a number, or two scalars that
+    /// are not numbers. The host lands the result at the typed operand and
+    /// converts neither to the other. Two numbers of other widths are the
+    /// host's join, as before.
+    /// </summary>
+    private static void ReportIfScalarKindsDiffer(
+        BoundType left, BoundType right, string op, SourceLocation location,
+        ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+    {
+        var (leftBase, rightBase) =
+            (ExpressionTypes.BuiltInBaseName(left, analysis), ExpressionTypes.BuiltInBaseName(right, analysis));
+        if (leftBase is null || rightBase is null || (IsNumber(leftBase) && IsNumber(rightBase)))
+            return;
+        CheckPair(leftBase, rightBase, op, location, null, null, analysis, diagnostics);
     }
 
     private static void ReportIfDeclarationsDiffer(

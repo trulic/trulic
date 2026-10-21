@@ -1118,7 +1118,13 @@ collection or a map's entry against a governed scalar is `TRULIC2116` too
 (#1143): `xs == 1` over a `List<Integer>`, `kv == 1` over an entry, and
 `xs.head == 1`, because `head` gives an `Option<Integer>`. Write
 `xs.head == Some(1)`. A comparison or a logical operand is a `Boolean`, so
-`xs == (a && b)` is `TRULIC2116` as well. Two
+`xs == (a && b)` is `TRULIC2116` as well. An operand that branches, beside
+one that types, is each of its results, read in its own scope:
+`n == (if (p) { n } else { label })` over an `Integer` and a `String` is
+`TRULIC2116` at `label`, because the host lands each result at the typed
+operand. Numbers of two widths among the results are the host's join and are
+not judged here, and a rounded value or a quotient beside a number compares as
+a number (§4.8.5). Two
 sibling aliases keep `TRULIC2093`, which already says the sharper thing about
 them.
 

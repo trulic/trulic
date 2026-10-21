@@ -1361,6 +1361,41 @@ public class DeclaredTypeSlotE2ETests
         AssertRefused($"{BuiltIns}  {body}\n  return 0;\n}}\n", DiagnosticCodes.ScalarSlotTypeMismatch,
             BuiltInMessage(kind, first, other, left, right, numeric), (line, column));
 
+    /// <summary>An operand of <c>==</c> or <c>!=</c> that types as nothing
+    /// as a whole, beside one that types, is each of its built-in results
+    /// against that operand: a result of another kind, such as a
+    /// <c>String</c> beside an <c>Integer</c>, is refused where it stands.
+    /// The host lands each result at the typed operand and converts no text
+    /// to a number. A rounded result or a quotient among the results, or as
+    /// the typed operand, changes nothing (#749). Each passed check and
+    /// failed in the host.</summary>
+    [Theory]
+    [InlineData("n == (if (p) { n } else { s1 })", "`Integer == String`", "An `Integer` is not a `String`", 40)]
+    [InlineData("(if (p) { n } else { s1 }) != n", "`String != Integer`", "A `String` is not an `Integer`", 35)]
+    [InlineData("flag == (if (p) { flag } else { n })", "`Boolean == Integer`", "A `Boolean` is not an `Integer`", 46)]
+    [InlineData("oi == Some(if (p) { n } else { s1 })", "`Integer == String`", "An `Integer` is not a `String`", 45)]
+    [InlineData("n == (if (p) { n / 2 } else { s1 })", "`Integer == String`", "An `Integer` is not a `String`", 44)]
+    [InlineData("n == (match n {\n    0 => n / 2\n    _ => s1\n  })", "`Integer == String`", "An `Integer` is not a `String`", 10)]
+    [InlineData("(if (p) { n } else { s1 }) == d rounded HalfUp to 0", "`String == Integer`", "A `String` is not an `Integer`", 35)]
+    [InlineData("d == (if (p) { n rounded HalfUp by 10 } else { s1 })", "`Decimal == String`", "A `Decimal` is not a `String`", 61)]
+    public void ABuiltInResultOfAnEqualityOperandOfAnotherKind_IsRefused(
+        string comparison, string pair, string reason, int column) =>
+        AssertRefused($"{BuiltIns}  return if ({comparison}) {{ 0 }} else {{ 0 }};\n}}\n",
+            DiagnosticCodes.MismatchedScalarEquality,
+            $"{pair} is not an equality this language defines. {reason}, and this language defines no conversion between them.",
+            (comparison.Contains('\n') ? 35 : 33, column));
+
+    /// <summary>Numbers of other widths among the results beside a number
+    /// still run, as each did before: the host joins the results and
+    /// compares the join.</summary>
+    [Theory]
+    [InlineData("n == (if (p) { n } else { i32 })")]
+    [InlineData("d == (if (p) { d } else { n / 2 })")]
+    [InlineData("n == (if (p) { n / 2 rounded Floor to 0 } else { d rounded HalfUp to 0 })")]
+    [InlineData("(if (p) { i32 } else { n / 2 }) != d")]
+    public void NumberResultsOfAnEqualityOperandBesideANumber_Run(string comparison) =>
+        AssertRowsPass($"{BuiltIns}  return if ({comparison}) {{ 0 }} else {{ 0 }};\n}}\n");
+
     /// <summary>Each branching operand of <c>==</c> whose built-in results
     /// have no common type is refused at its own disagreeing result.</summary>
     [Fact]

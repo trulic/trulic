@@ -180,6 +180,21 @@ public class RoundedResultSlotGridTests
         });
     }
 
+    /// <summary>Each family is the whole cross of its axes, every cell once:
+    /// 16 values at 6 positions, and 16 values in 5 containers at the 5
+    /// positions other than the banded <c>let</c>, each at the 16 governed
+    /// scalar slots. A shorter axis or a wider filter fails here rather than
+    /// running fewer cells.</summary>
+    [Fact]
+    public void EachFamily_IsTheWholeCrossOfItsAxes()
+    {
+        Assert.Equal(1_536, Distinct(Cells()));
+        Assert.Equal(6_400, Distinct(ContainerCells()));
+
+        static int Distinct(IEnumerable<object[]> cells) =>
+            cells.Select(cell => string.Join("|", cell)).Distinct(StringComparer.Ordinal).Count();
+    }
+
     public static TheoryData<string, string, string, string> ContainerCells()
     {
         var data = new TheoryData<string, string, string, string>();
