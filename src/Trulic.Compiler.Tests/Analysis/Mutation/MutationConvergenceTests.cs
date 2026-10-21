@@ -54,13 +54,13 @@ public class MutationConvergenceTests
         // operator carriers the catalog exists for.
         Assert.Contains(typeof(BinaryExpr), axis);
         Assert.Contains(typeof(UnaryExpr), axis);
-        Assert.Contains(typeof(RoundedDivisionExpr), axis);
+        Assert.Contains(typeof(RoundedExpr), axis);
         Assert.Contains(typeof(LiteralExpr), axis);
 
         var claimed = TypeTestedAstTypes(typeof(MutationVariantGenerator));
         // Non-vacuity of the IL read: the generator demonstrably dispatches.
         Assert.Contains(typeof(BinaryExpr), claimed);
-        Assert.Contains(typeof(RoundedDivisionExpr), claimed);
+        Assert.Contains(typeof(RoundedExpr), claimed);
         Assert.Contains(typeof(LiteralExpr), claimed);
 
         var unaccounted = axis
@@ -137,7 +137,7 @@ public class MutationConvergenceTests
     /// enum-typed property (<c>LiteralExpr.Kind</c>,
     /// <c>FunctionDecl.Kind</c>), or a string-typed property whose name marks
     /// it as an operator or mode (<c>BinaryExpr.Operator</c>,
-    /// <c>RoundedDivisionExpr.RoundingMode</c>, <c>VerifyExpectation.ComparisonOp</c>).
+    /// <c>RoundedExpr.RoundingMode</c>, <c>VerifyExpectation.ComparisonOp</c>).
     /// Derived from the AST assembly so a NEW discriminator-bearing node kind
     /// enters the axis without anyone predicting it.
     /// </summary>

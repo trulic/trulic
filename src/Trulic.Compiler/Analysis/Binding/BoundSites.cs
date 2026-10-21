@@ -791,15 +791,14 @@ internal static class BoundSites
                     guards, select, binders, inScope, untypedCallbacks);
                 break;
             }
-            case RoundedDivisionExpr rde:
-                Visit(rde.Left, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks);
-                Visit(rde.Right, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks);
+            case RoundedExpr rounded:
+                Visit(rounded.Operand, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks);
                 // The `by <increment>` grid is lowered by
-                // `ExpressionEmitter.EmitRoundedDivision`, so it is emitted code
+                // `ExpressionEmitter.EmitRounded`, so it is emitted code
                 // and must be walked — even though the parser currently admits
                 // only a numeric literal there.
-                if (rde.Increment is not null)
-                    Visit(rde.Increment, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks);
+                if (rounded.Increment is not null)
+                    Visit(rounded.Increment, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks);
                 break;
         }
     }

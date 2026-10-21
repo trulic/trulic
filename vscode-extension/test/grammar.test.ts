@@ -143,7 +143,7 @@ describe("keyword highlighting", () => {
   });
 
   it("highlights the increment ('by') rounding target", () => {
-    const lines = tokenize("  return rawPrice / 1 rounded HalfUp by 0.05;");
+    const lines = tokenize("  return rawPrice rounded HalfUp by 0.05;");
     const flat = lines.flat();
     const roundingKeywords = flat
       .filter((t) => t.scopes.some((s) => s.startsWith("keyword.operator.rounding")))

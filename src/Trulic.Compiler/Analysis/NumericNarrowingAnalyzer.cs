@@ -2099,9 +2099,27 @@ public static class NumericNarrowingAnalyzer
         // operand alone and declines a guess. A comparison, a logical
         // connective and `!` are `Boolean` for every operand
         // (`ScalarSlotFitTests.AComparisonOrLogicalValue_IsJudgedHere`).
-        string? declared;
-        if (Unwrap(value) is RoundedDivisionExpr)
+        if (Unwrap(value) is RoundedExpr rounded)
+        {
+            // The rounding says what the value is (#749). A whole-number
+            // result fits an integer slot, as the emitter's checked cast does;
+            // a value rounded to places or to a fractional grid is a Decimal.
+            // A whole grid over an operand nothing types declines.
+            var operand = Binding.ExpressionTypes.BaseTypeOf(rounded.Operand, ctx.ScopeAt(value), ctx.Analysis);
+            if (Rounding.YieldsWholeNumber(rounded, Rounding.IsWholeNumberBase(operand)))
+                return;
+            if (operand is null && Rounding.YieldsWholeNumber(rounded, wholeOperand: true)
+                && ClassifyExpr(rounded.Operand) != NumericClass.Decimal)
+                return;
+            if (IsTheByte(slotName, ctx)
+                || ScalarSlotFit.Governs("Decimal", slotName) && !ScalarSlotFit.Accepts("Decimal", slotName))
+            {
+                ReportSlotMismatch(value, "Decimal", slotName, source, ctx,
+                    $"`{Rounding.Suffix(rounded)}` gives a `Decimal`. Round with `to 0` for a whole number");
+            }
             return;
+        }
+        string? declared;
         if (ScalarSlotFit.IsNumeric(slotName)
             && Binding.ExpressionTypes.FoldCallbackAtSlot(
                 Unwrap(value), slotName, ctx.ScopeAt(value), ctx.TypesAt(value),
@@ -2388,7 +2406,8 @@ public static class NumericNarrowingAnalyzer
     }
 
     private static void ReportSlotMismatch(
-        AstNode value, string declared, string slotName, string? source, Context ctx)
+        AstNode value, string declared, string slotName, string? source, Context ctx,
+        string? remedy = null)
     {
         var where = source is null ? "here" : $"here by {source}";
 
@@ -2396,7 +2415,7 @@ public static class NumericNarrowingAnalyzer
             DiagnosticCodes.ScalarSlotTypeMismatch,
             $"{ScalarSlotFit.Describe(declared)} cannot fill the `{slotName}` "
             + $"slot required {where}: "
-            + ScalarSlotFit.Remedy(declared, slotName) + ".",
+            + (remedy ?? ScalarSlotFit.Remedy(declared, slotName)) + ".",
             DiagnosticSeverity.Error,
             value.Location));
     }
@@ -2958,7 +2977,8 @@ public static class NumericNarrowingAnalyzer
     /// <summary>The numeric class an arithmetic expression evaluates to.
     /// <c>/</c> is fixed to <see cref="NumericClass.Decimal"/> (Trulic division
     /// never truncates); <c>+ - *</c> widen to Decimal if either operand is
-    /// Decimal; decorated `… to 0` division is a whole number (Integer).</summary>
+    /// Decimal; `… rounded … to 0` is a whole number (Integer), and so is a
+    /// whole increment over a whole number (<see cref="Rounding.YieldsWholeNumber"/>).</summary>
     private static NumericClass ClassifyExpr(AstNode node) => node switch
     {
         LiteralExpr { Kind: LiteralKind.Integer } => NumericClass.Integer,
@@ -2967,10 +2987,24 @@ public static class NumericNarrowingAnalyzer
         BinaryExpr { Operator: "+" or "-" or "*" } bin => CombineArithmetic(
             ClassifyExpr(bin.Left), ClassifyExpr(bin.Right)),
         UnaryExpr { Operator: "-" } neg => ClassifyExpr(neg.Operand),
-        RoundedDivisionExpr rd =>
-            rd.Increment is null && rd.DecimalPlaces == 0 ? NumericClass.Integer : NumericClass.Decimal,
+        RoundedExpr rounded => ClassifyRounded(rounded),
         _ => NumericClass.Unknown,
     };
+
+    private static NumericClass ClassifyRounded(RoundedExpr rounded)
+    {
+        if (Rounding.YieldsWholeNumber(rounded, wholeOperand: false))
+            return NumericClass.Integer;
+        if (!Rounding.YieldsWholeNumber(rounded, wholeOperand: true))
+            return NumericClass.Decimal;
+        // A whole increment: the operand decides.
+        return ClassifyExpr(rounded.Operand) switch
+        {
+            NumericClass.Integer => NumericClass.Integer,
+            NumericClass.Decimal => NumericClass.Decimal,
+            _ => NumericClass.Unknown,
+        };
+    }
 
     private static NumericClass CombineArithmetic(NumericClass left, NumericClass right)
     {

@@ -46,12 +46,11 @@ internal static class SelfFieldNormalizer
                 return m2 with { Object = Normalize(m2.Object) };
             case IndexExpr ix:
                 return ix with { Collection = Normalize(ix.Collection), Index = Normalize(ix.Index) };
-            case RoundedDivisionExpr rde:
-                return rde with
+            case RoundedExpr rounded:
+                return rounded with
                 {
-                    Left = Normalize(rde.Left),
-                    Right = Normalize(rde.Right),
-                    Increment = rde.Increment is null ? null : Normalize(rde.Increment),
+                    Operand = Normalize(rounded.Operand),
+                    Increment = rounded.Increment is null ? null : Normalize(rounded.Increment),
                 };
             case CallExpr c:
                 return c with { Target = Normalize(c.Target), Arguments = NormalizeList(c.Arguments) };

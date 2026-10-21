@@ -141,6 +141,43 @@ public class ExactIntegerDivisionTests : IDisposable
     }
 
     /// <summary>
+    /// A <c>rounded</c> over a value that is not a division refuses (#749),
+    /// with a reason true of its operand. Over a whole number the one legal
+    /// form is a whole <c>by</c> grid, and this tier does not encode it.
+    /// </summary>
+    [Theory]
+    [InlineData("n: Decimal", "Decimal", "n rounded HalfUp to 2", "0.0",
+        "`rounded HalfUp to 2` over `Decimal` is not exact under the Decimal→Real encoding")]
+    [InlineData("n: Decimal", "Integer", "n rounded Floor to 0", "0",
+        "`rounded Floor to 0` over `Decimal` is not exact under the Decimal→Real encoding")]
+    [InlineData("n: Integer", "Integer", "n rounded Floor by 10", "0",
+        "`rounded Floor by <increment>` over `Integer` is not encoded. This tier encodes the whole-number "
+        + "`n / k rounded Floor to 0` alone")]
+    public void AStandaloneRounding_RefusesForItsOwnReason(
+        string parameter, string result, string body, string zero, string reason)
+    {
+        var run = Run($$"""
+            module Test.Standalone
+
+            pure Round({{parameter}}): {{result}}
+              verify "the shape of the signature, not its value" {
+                (0) == {{zero}}
+              }
+              proof "the rounded value is bounded for a bounded input" forall (n)
+                  where n >= 0 && n <= 1000 {
+                (n) >= {{zero}}
+              }
+            {
+              return {{body}};
+            }
+            """);
+
+        var proof = Single(run, "the_rounded_value_is_bounded_for_a_bounded_input");
+        Assert.Equal(VerificationState.Refused, proof.State);
+        Assert.Contains(reason, proof.Message!, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// The accepted cell, exercised where the floor and the truncation DISAGREE.
     /// The whole soundness argument is that Z3's <c>div</c> is the floor for a
     /// positive divisor, and that the runtime computes the same thing. Floor and

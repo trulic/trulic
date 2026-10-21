@@ -827,7 +827,7 @@ internal static class ExpressionTypes
         LiteralExpr or IdentifierExpr or QualifiedIdentifierExpr or BinaryExpr
         or UnaryExpr or CallExpr or MemberAccessExpr or IndexExpr or WithExpr
         or MatchExpr or TableExpr or ConstructExpr or SomeExpr or NoneExpr
-        or IfExpr or ListExpr or RoundedDivisionExpr or LambdaExpr or ExprStatement;
+        or IfExpr or ListExpr or RoundedExpr or LambdaExpr or ExprStatement;
 
     private static BoundType? CollectionIntrinsicBoundResult(
         AstNode node,

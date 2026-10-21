@@ -37,7 +37,7 @@ public class SubjectApplicationLowererTests
     [InlineData("base with { Field: it(1) }")]   // WithExpr + FieldAssignment
     [InlineData("Rec { Field: it(1) }")]         // ConstructExpr
     [InlineData("match it(1) { _ => it(2) }")]   // MatchExpr
-    [InlineData("it(1) / 2 rounded HalfUp to 0")] // RoundedDivisionExpr
+    [InlineData("it(1) / 2 rounded HalfUp to 0")] // RoundedExpr
     [InlineData("it")]                            // bare ItExpr (zero-arg subject)
     [InlineData("it(it(1))")]                     // nested it application
     [InlineData("table (x) { (_) => it(2) }")] // TableExpr (result position)

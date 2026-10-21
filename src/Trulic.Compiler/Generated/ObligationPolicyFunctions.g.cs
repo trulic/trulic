@@ -28,7 +28,7 @@ public static class ObligationPolicyFunctions
         #line default
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "tcc", tcc);
         #line 34 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-        var extra = (long)global::Trulic.Runtime.TrulicMath.Round((decimal)(checked(tcc - 1)) / (4), 0, global::Trulic.Runtime.TrulicRounding.Floor);
+        var extra = (long)global::Trulic.Runtime.TrulicMath.Round(((decimal)(checked(tcc - 1)) / (4)), 0, global::Trulic.Runtime.TrulicRounding.Floor);
         #line default
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "extra", extra);
         #line 35 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"

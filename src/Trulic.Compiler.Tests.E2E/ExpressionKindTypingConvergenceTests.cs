@@ -277,7 +277,7 @@ public class ExpressionKindTypingConvergenceTests
                 "invariant-violation CS8716",
                 Binding: null,
                 BindingNote: "a nullary literal: no sub-expression, and therefore no binder position"),
-            ["RoundedDivisionExpr"] = new("declined",
+            ["RoundedExpr"] = new("declined",
                 "a Decimal result. No pair of literal patterns exhausts a C# decimal, so an "
                 + "undetermined rounded division cannot reach the appended fallback; its probe "
                 + "fails as #642 does",

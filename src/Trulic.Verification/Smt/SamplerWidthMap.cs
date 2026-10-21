@@ -131,15 +131,11 @@ internal sealed class SamplerWidthMap
                 }
                 // `/` yields Decimal, comparisons/booleans are non-integer.
                 return SmtExprEncoder.IntWidth.Unset;
-            case RoundedDivisionExpr rounded:
-                Compute(rounded.Left, env, integerResultWidth);
-                Compute(rounded.Right, env, integerResultWidth);
+            case RoundedExpr rounded:
+                var operandWidth = Compute(rounded.Operand, env, integerResultWidth);
                 if (rounded.Increment is not null)
-                {
                     Compute(rounded.Increment, env, integerResultWidth);
-                    return SmtExprEncoder.IntWidth.Unset;
-                }
-                if (rounded.DecimalPlaces != 0)
+                if (!Rounding.YieldsWholeNumber(rounded, operandWidth != SmtExprEncoder.IntWidth.Unset))
                     return SmtExprEncoder.IntWidth.Unset;
                 var roundedWidth = integerResultWidth == SmtExprEncoder.IntWidth.Unset
                     ? SmtExprEncoder.IntWidth.Bits64

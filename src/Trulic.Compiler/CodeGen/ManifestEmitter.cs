@@ -1774,12 +1774,8 @@ public static class ManifestEmitter
                 var bodyCtx = ShadowBindings(ctx, new[] { lambda.Parameter });
                 return lambda with { Body = RootSubjectMembers(lambda.Body, bodyCtx) };
 
-            case RoundedDivisionExpr div:
-                return div with
-                {
-                    Left = RootSubjectMembers(div.Left, ctx),
-                    Right = RootSubjectMembers(div.Right, ctx),
-                };
+            case RoundedExpr rounded:
+                return rounded with { Operand = RootSubjectMembers(rounded.Operand, ctx) };
 
             case WithExpr withExpr:
                 return withExpr with

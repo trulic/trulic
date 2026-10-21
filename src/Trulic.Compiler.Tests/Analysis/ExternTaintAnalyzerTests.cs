@@ -285,7 +285,7 @@ public class ExternTaintAnalyzerTests
             new MatchExpr(Hash(), new[] { new MatchArm(id, Hash(), Hash(), loc) }, loc),
             new TableExpr(new AstNode[] { Hash() }, new[] { new TableRow(new AstNode[] { id }, Hash(), loc) }, loc),
             new LambdaExpr("z", Hash(), loc),
-            new RoundedDivisionExpr(Hash(), Hash(), "HalfUp", 2, loc),
+            new RoundedExpr(new BinaryExpr(Hash(), "/", Hash(), loc), "HalfUp", 2, loc),
             new CallExpr(new QualifiedIdentifierExpr(new[] { "Hash" }, loc), new AstNode[] { id }, loc),
             new CallExpr(Hash(), System.Array.Empty<AstNode>(), loc),
         };

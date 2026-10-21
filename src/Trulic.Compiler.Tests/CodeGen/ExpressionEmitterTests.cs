@@ -237,7 +237,7 @@ public class ExpressionEmitterTests
         // An unmapped mode would emit a `/* Mode */` comment in place of the
         // rounding argument, producing C# that does not compile. Every mode
         // must route through the runtime helper.
-        Assert.Contains($"global::Trulic.Runtime.TrulicMath.Round((decimal)(x) / (y), 2, global::Trulic.Runtime.TrulicRounding.{mode})", code);
+        Assert.Contains($"global::Trulic.Runtime.TrulicMath.Round(((decimal)(x) / (y)), 2, global::Trulic.Runtime.TrulicRounding.{mode})", code);
         Assert.DoesNotContain("/*", code);
     }
 
@@ -247,7 +247,7 @@ public class ExpressionEmitterTests
         // `to 0` yields a whole number usable where an Integer is expected.
         var code = EmitRoundedBody("Integer", "return x / y rounded Ceiling to 0;");
 
-        Assert.Contains("(long)global::Trulic.Runtime.TrulicMath.Round((decimal)(x) / (y), 0, global::Trulic.Runtime.TrulicRounding.Ceiling)", code);
+        Assert.Contains("(long)global::Trulic.Runtime.TrulicMath.Round(((decimal)(x) / (y)), 0, global::Trulic.Runtime.TrulicRounding.Ceiling)", code);
     }
 
     [Fact]
@@ -257,7 +257,7 @@ public class ExpressionEmitterTests
         // width, so an Int32 result emits `(int)`, not a hard-coded `(long)`.
         var code = EmitRoundedBody("Int32", "return x / y rounded Ceiling to 0;");
 
-        Assert.Contains("(int)global::Trulic.Runtime.TrulicMath.Round((decimal)(x) / (y), 0, global::Trulic.Runtime.TrulicRounding.Ceiling)", code);
+        Assert.Contains("(int)global::Trulic.Runtime.TrulicMath.Round(((decimal)(x) / (y)), 0, global::Trulic.Runtime.TrulicRounding.Ceiling)", code);
         Assert.DoesNotContain("(long)TrulicMath.Round", code);
     }
 
@@ -267,7 +267,7 @@ public class ExpressionEmitterTests
         // `to N` (N > 0) is a Decimal: no integer cast, scale preserved.
         var code = EmitRoundedBody("Decimal", "return x / y rounded HalfUp to 4;");
 
-        Assert.Contains("global::Trulic.Runtime.TrulicMath.Round((decimal)(x) / (y), 4, global::Trulic.Runtime.TrulicRounding.HalfUp)", code);
+        Assert.Contains("global::Trulic.Runtime.TrulicMath.Round(((decimal)(x) / (y)), 4, global::Trulic.Runtime.TrulicRounding.HalfUp)", code);
         Assert.DoesNotContain("(long)TrulicMath.Round", code);
     }
 
@@ -277,7 +277,7 @@ public class ExpressionEmitterTests
         // `by <increment>` snaps to the nearest multiple and stays Decimal.
         var code = EmitRoundedBody("Decimal", "return x / y rounded HalfUp by 0.05;");
 
-        Assert.Contains("global::Trulic.Runtime.TrulicMath.RoundToIncrement((decimal)(x) / (y), 0.05m, global::Trulic.Runtime.TrulicRounding.HalfUp)", code);
+        Assert.Contains("global::Trulic.Runtime.TrulicMath.RoundToIncrement(((decimal)(x) / (y)), 0.05m, global::Trulic.Runtime.TrulicRounding.HalfUp)", code);
         Assert.DoesNotContain("TrulicMath.Round(", code);
     }
 
@@ -1036,7 +1036,7 @@ public class ExpressionEmitterTests
         new NoneExpr(Loc),
         new IfExpr(new IdentifierExpr("c", Loc), new LiteralExpr(LiteralKind.Integer, "1", Loc), new LiteralExpr(LiteralKind.Integer, "2", Loc), Loc),
         new ListExpr(Array.Empty<AstNode>(), Loc),
-        new RoundedDivisionExpr(new IdentifierExpr("x", Loc), new IdentifierExpr("y", Loc), "HalfUp", 2, Loc),
+        new RoundedExpr(new IdentifierExpr("x", Loc), "HalfUp", 2, Loc),
         new FieldAssignment(new[] { "F" }, new LiteralExpr(LiteralKind.Integer, "1", Loc), Loc),
         new LambdaExpr("p", new IdentifierExpr("p", Loc), Loc),
         // ExprStatement wrapping an expression is transparently emittable.

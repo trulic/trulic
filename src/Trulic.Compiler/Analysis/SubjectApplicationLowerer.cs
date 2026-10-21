@@ -206,12 +206,11 @@ public static class SubjectApplicationLowerer
             case SomeExpr some:
                 return some with { Value = Rewrite(some.Value, mk) };
 
-            case RoundedDivisionExpr div:
-                return div with
+            case RoundedExpr rounded:
+                return rounded with
                 {
-                    Left = Rewrite(div.Left, mk),
-                    Right = Rewrite(div.Right, mk),
-                    Increment = div.Increment is null ? null : Rewrite(div.Increment, mk),
+                    Operand = Rewrite(rounded.Operand, mk),
+                    Increment = rounded.Increment is null ? null : Rewrite(rounded.Increment, mk),
                 };
 
             case LambdaExpr lambda:

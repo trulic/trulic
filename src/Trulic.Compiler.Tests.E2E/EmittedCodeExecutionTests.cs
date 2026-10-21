@@ -398,6 +398,59 @@ public class EmittedCodeExecutionTests
     }
 
     /// <summary>
+    /// #749: a standalone <c>rounded</c> term compiles through Roslyn and
+    /// executes to the runtime helper's value, and a whole grid over a whole
+    /// number lands in the integer width its slot declares.
+    /// </summary>
+    [Fact]
+    public void StandaloneRounding_CompilesAndExecutes()
+    {
+        var asm = LoadAssembly("""
+            module Test.Round749
+            pure Capped(d: Decimal): Decimal
+              verify "two places, ties to even" { (2.345) == 2.34 }
+            { return d rounded HalfEven to 2; }
+            pure Percent(share: Decimal): Decimal
+              verify "rounds the product" { (0.12345) == 12.3 }
+            { return share * 100.0 rounded HalfEven to 1; }
+            pure Sum(a: Decimal, b: Decimal): Decimal
+              verify "rounds the sum" { (1.004, 1.004) == 2.01 }
+            { return (a + b) rounded HalfUp to 2; }
+            pure Term(a: Decimal, b: Decimal): Decimal
+              verify "rounds one term" { (1.004, 1.004) == 2.004 }
+            { return a + (b rounded HalfUp to 2); }
+            pure Whole(d: Decimal): Integer
+              verify "nearest whole" { (2.5) == 3 }
+            { return d rounded HalfUp to 0; }
+            pure Band(n: Integer): Integer
+              verify "nearest ten" { (125) == 130 }
+            { return n rounded HalfUp by 10; }
+            pure Band32(n: Int32): Int32
+              verify "nearest ten" { (-125) == -130 }
+            { return n rounded HalfUp by 10; }
+            pure Grid(n: Integer): Decimal
+              verify "a step that does not divide 1" { (1) == 0.9 }
+            { return n rounded HalfUp by 0.3; }
+            pure Nickel(price: Decimal): Decimal
+              verify "nearest nickel" { (1.02) == 1.00 }
+            { return price rounded HalfUp by 0.05; }
+            """);
+        var t = asm.GetType("Test.Round749.Round749Functions")!;
+        object Call(string name, params object[] args) => t.GetMethod(name)!.Invoke(null, args)!;
+
+        Assert.Equal(2.34m, (decimal)Call("Capped", 2.345m));
+        Assert.Equal(12.3m, (decimal)Call("Percent", 0.12345m));
+        Assert.Equal(2.01m, (decimal)Call("Sum", 1.004m, 1.004m));
+        Assert.Equal(2.004m, (decimal)Call("Term", 1.004m, 1.004m));
+        Assert.Equal(3L, (long)Call("Whole", 2.5m));
+        Assert.Equal(130L, (long)Call("Band", 125L));
+        Assert.Equal(-130, (int)Call("Band32", -125));
+        Assert.Equal(typeof(int), t.GetMethod("Band32")!.ReturnType);
+        Assert.Equal(0.9m, (decimal)Call("Grid", 1L));
+        Assert.Equal(1.00m, (decimal)Call("Nickel", 1.02m));
+    }
+
+    /// <summary>
     /// #531: <c>Integer / Integer</c> narrowed to an <c>Integer</c> return via the
     /// explicit <c>rounded Floor to 0</c> conversion compiles through Roslyn and
     /// executes to the truncating-toward-negative-infinity result — the shape that

@@ -1119,9 +1119,8 @@ public sealed partial class TypeChecker
                     CheckWithExpressionsInNode(row.Result);
                 }
                 break;
-            case RoundedDivisionExpr rounded:
-                CheckWithExpressionsInNode(rounded.Left);
-                CheckWithExpressionsInNode(rounded.Right);
+            case RoundedExpr rounded:
+                CheckWithExpressionsInNode(rounded.Operand);
                 break;
             case LambdaExpr lambda:
                 CheckWithExpressionsInNode(lambda.Body);

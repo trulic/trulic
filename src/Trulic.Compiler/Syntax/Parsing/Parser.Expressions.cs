@@ -1,11 +1,13 @@
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Syntax.Parsing;
 
 /// <summary>
 /// Expression productions: literals, identifiers, operators with precedence,
 /// calls, member access, indexing, constructors, match, table, if, with,
-/// lambdas, and rounded division.
+/// lambdas, and rounding.
 /// </summary>
 public sealed partial class Parser
 {
@@ -93,66 +95,104 @@ public sealed partial class Parser
 
     private AstNode ParseAddSub()
     {
-        var left = ParseMulDivRounded();
+        var left = ParseMulDivRounded(out var leftRounded);
         while (Kind is TokenKind.Plus or TokenKind.Minus)
         {
             var op = Advance();
-            var right = ParseMulDivRounded();
+            if (leftRounded is not null)
+            {
+                throw AmbiguousRoundedOperand(leftRounded, op,
+                    $"write `({TrulicExpressionFormatter.Format(left)}) {op.Value} …`");
+            }
+            var right = ParseMulDivRounded(out var rightRounded);
+            if (rightRounded is not null && right is RoundedExpr r)
+            {
+                var whole = op.Value == "+" ? "sum" : "difference";
+                var head = TrulicExpressionFormatter.Format(left);
+                throw AmbiguousRoundedOperand(rightRounded, op,
+                    $"write `({head} {op.Value} {TrulicExpressionFormatter.Format(r.Operand)}) {Analysis.Rounding.Suffix(r)}` "
+                    + $"to round the {whole}, or `{head} {op.Value} ({TrulicExpressionFormatter.Format(r)})` "
+                    + "to round one term");
+            }
             left = Spanned(new BinaryExpr(left, op.Value, right, left.Location));
+            leftRounded = null;
         }
         return left;
     }
 
-    private AstNode ParseMulDivRounded()
+    /// <summary>
+    /// A <c>rounded</c> term written as an operand of <c>+</c> or <c>-</c>.
+    /// It binds at the <c>*</c> <c>/</c> level, so <c>a + b rounded …</c>
+    /// rounds only <c>b</c>; a reader cannot tell which part the author meant.
+    /// </summary>
+    private ParseFailureException AmbiguousRoundedOperand(Token rounded, Token op, string help) =>
+        Error(
+            $"a `rounded` term cannot be an operand of `{op.Value}`; parenthesise the part you round",
+            rounded,
+            help: help,
+            code: DiagnosticCodes.AmbiguousRoundedOperand);
+
+    /// <summary>
+    /// A multiplicative term with an optional rounding suffix:
+    /// <c>term rounded &lt;Mode&gt; to &lt;places&gt;</c> (scale) or
+    /// <c>term rounded &lt;Mode&gt; by &lt;increment&gt;</c> (nearest multiple).
+    /// <paramref name="roundedToken"/> is the <c>rounded</c> token when the
+    /// suffix is present, so the caller can refuse it beside <c>+</c> or <c>-</c>.
+    /// </summary>
+    private AstNode ParseMulDivRounded(out Token? roundedToken)
     {
+        roundedToken = null;
+        var start = Loc;
         var expr = ParseMulDiv();
+        if (Kind != TokenKind.Rounded)
+            return expr;
 
-        // rounded-division suffix: `a / b rounded <Mode> to <places>` (scale)
-        // or `a / b rounded <Mode> by <increment>` (nearest multiple).
-        if (Kind == TokenKind.Rounded)
+        var rounded = Advance();
+        if (expr is BinaryExpr { Operator: "/", Right: LiteralExpr divisor } division && IsLiteralOne(divisor))
         {
-            var rounded = Advance();
-            var mode = ParseRoundingMode();
-
-            var placesValue = 0;
-            AstNode? increment = null;
-
-            if (Kind == TokenKind.By)
-            {
-                Advance();
-                increment = ParseRoundingIncrement();
-            }
-            else
-            {
-                Expect(TokenKind.To, "after the rounding mode (`rounded <Mode> to <places>` or `rounded <Mode> by <increment>`)");
-                var places = Expect(TokenKind.IntegerLiteral, "for the number of decimal places");
-
-                // Decimal supports at most 28 fractional digits; this also rejects
-                // literals too large for Int32 instead of crashing on overflow.
-                if (!int.TryParse(places.Value, out placesValue) || placesValue > 28)
-                {
-                    throw Error(
-                        $"the number of decimal places must be between 0 and 28, found `{places.Value}`",
-                        places,
-                        help: "use at most 28 decimal places, e.g. `rounded HalfUp to 2`");
-                }
-            }
-
-            if (expr is BinaryExpr { Operator: "/" } division)
-            {
-                return Spanned(new RoundedDivisionExpr(
-                    division.Left, division.Right, mode,
-                    placesValue, expr.Location, increment));
-            }
-
             throw Error(
-                "`rounded` applies only to a division expression",
+                "dividing by 1 changes nothing; round the value directly",
                 rounded,
-                help: "write the division as `a / b rounded HalfUp to 2`");
+                help: $"write `{TrulicExpressionFormatter.Format(division.Left)} rounded …`",
+                code: DiagnosticCodes.RoundedDivisionByOne,
+                location: divisor.Location);
         }
 
-        return expr;
+        var mode = ParseRoundingMode();
+
+        var placesValue = 0;
+        AstNode? increment = null;
+
+        if (Kind == TokenKind.By)
+        {
+            Advance();
+            increment = ParseRoundingIncrement();
+        }
+        else
+        {
+            Expect(TokenKind.To, "after the rounding mode (`rounded <Mode> to <places>` or `rounded <Mode> by <increment>`)");
+            var places = Expect(TokenKind.IntegerLiteral, "for the number of decimal places");
+
+            // Decimal supports at most 28 fractional digits; this also rejects
+            // literals too large for Int32 instead of crashing on overflow.
+            if (!int.TryParse(places.Value, out placesValue) || placesValue > 28)
+            {
+                throw Error(
+                    $"the number of decimal places must be between 0 and 28, found `{places.Value}`",
+                    places,
+                    help: "use at most 28 decimal places, e.g. `rounded HalfUp to 2`");
+            }
+        }
+
+        roundedToken = rounded;
+        return Spanned(new RoundedExpr(expr, mode, placesValue, start, increment));
     }
+
+    private static bool IsLiteralOne(LiteralExpr literal) =>
+        literal.Kind is LiteralKind.Integer or LiteralKind.Decimal
+        && decimal.TryParse(literal.RawValue, System.Globalization.NumberStyles.Number,
+            System.Globalization.CultureInfo.InvariantCulture, out var value)
+        && value == 1m;
 
     private string ParseRoundingMode()
     {

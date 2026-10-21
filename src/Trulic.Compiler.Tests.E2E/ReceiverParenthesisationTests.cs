@@ -49,7 +49,7 @@ public class ReceiverParenthesisationTests
         // sweep below: `it` is lowered away by SubjectApplicationLowerer, and
         // ExpressionEmitter throws rather than guessing if one survives.
         [typeof(ItExpr)] = new ItExpr(Loc),
-        [typeof(RoundedDivisionExpr)] = new RoundedDivisionExpr(Id("a"), Id("b"), "HalfUp", 2, Loc),
+        [typeof(RoundedExpr)] = new RoundedExpr(new BinaryExpr(Id("a"), "/", Id("b"), Loc), "HalfUp", 2, Loc),
         [typeof(BinaryExpr)] = new BinaryExpr(Id("a"), "+", Id("b"), Loc),
         [typeof(UnaryExpr)] = new UnaryExpr("-", Id("a"), Loc),
         [typeof(LambdaExpr)] = new LambdaExpr("x", Id("x"), Loc),

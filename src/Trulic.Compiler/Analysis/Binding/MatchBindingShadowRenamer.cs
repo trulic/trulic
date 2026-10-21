@@ -476,12 +476,11 @@ internal static class MatchBindingShadowRenamer
                     Collection = Rewrite(ix.Collection, bound, renames, counter),
                     Index = Rewrite(ix.Index, bound, renames, counter),
                 };
-            case RoundedDivisionExpr rde:
-                return rde with
+            case RoundedExpr rounded:
+                return rounded with
                 {
-                    Left = Rewrite(rde.Left, bound, renames, counter),
-                    Right = Rewrite(rde.Right, bound, renames, counter),
-                    Increment = rde.Increment is null ? null : Rewrite(rde.Increment, bound, renames, counter),
+                    Operand = Rewrite(rounded.Operand, bound, renames, counter),
+                    Increment = rounded.Increment is null ? null : Rewrite(rounded.Increment, bound, renames, counter),
                 };
             case CallExpr c:
                 return c with

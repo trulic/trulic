@@ -69,7 +69,7 @@ internal sealed partial class DocBuilder
         QualifiedIdentifierExpr q => T(string.Join(".", q.Parts)),
         BinaryExpr b => BuildBinary(b),
         UnaryExpr u => Doc.Concat(T(u.Operator), ParenIf(u.Operand, NeedsParenthesesAsPostfixTarget(u.Operand))),
-        RoundedDivisionExpr r => BuildRoundedDivision(r),
+        RoundedExpr r => BuildRounded(r),
         CallExpr c => Doc.Concat(ParenIf(c.Target, Prec(c.Target) < PostfixLevel), ArgList(c.Arguments)),
         MemberAccessExpr m => Doc.Concat(ParenIf(m.Object, NeedsParenthesesAsPostfixTarget(m.Object) || AbsorbsAFollowingDot(m.Object)), T("." + m.MemberName)),
         IndexExpr ix => Doc.Concat(ParenIf(ix.Collection, NeedsParenthesesAsPostfixTarget(ix.Collection)), T("["), Expr(ix.Index), T("]")),
@@ -97,19 +97,18 @@ internal sealed partial class DocBuilder
     private Doc BuildBinary(BinaryExpr b)
     {
         var p = OpPrec(b.Operator);
-        var left = ParenIf(b.Left, Prec(b.Left) < p || IsBlockBodied(b.Left));
-        var right = ParenIf(b.Right, Prec(b.Right) <= p || IsBlockBodied(b.Right));
+        var left = ParenIf(b.Left, Prec(b.Left) < p || IsBlockBodied(b.Left) || IsAdditiveRoundedOperand(b, b.Left));
+        var right = ParenIf(b.Right, Prec(b.Right) <= p || IsBlockBodied(b.Right) || IsAdditiveRoundedOperand(b, b.Right));
         return Doc.Concat(left, T(" " + b.Operator + " "), right);
     }
 
-    private Doc BuildRoundedDivision(RoundedDivisionExpr r)
+    private Doc BuildRounded(RoundedExpr r)
     {
-        var left = ParenIf(r.Left, Prec(r.Left) < 6 || IsBlockBodied(r.Left));
-        var right = ParenIf(r.Right, Prec(r.Right) <= 6 || IsBlockBodied(r.Right));
+        var operand = ParenIf(r.Operand, Prec(r.Operand) < 6 || IsBlockBodied(r.Operand));
         var target = r.Increment is not null
             ? Doc.Concat(T($" rounded {r.RoundingMode} by "), Expr(r.Increment))
             : T($" rounded {r.RoundingMode} to {r.DecimalPlaces}");
-        return Doc.Concat(left, T(" / "), right, target);
+        return Doc.Concat(operand, target);
     }
 
     private Doc BuildList(ListExpr list)
@@ -375,18 +374,26 @@ internal sealed partial class DocBuilder
         BinaryExpr b => OpPrec(b.Operator),
         UnaryExpr => 7,
         // `rounded` is a suffix the parser reads one level ABOVE `*` and `/`
-        // (ParseMulDivRounded). A rounded division is thus legal
-        // unparenthesized exactly where an additive operand is.
+        // (ParseMulDivRounded). A rounded term is thus legal unparenthesized
+        // where an additive operand is, except beside `+` and `-` themselves
+        // (TRULIC1012, IsAdditiveRoundedOperand).
         // FormatterPrecedenceGridTests
         //   .ParenthesisGrid_MatchesGolden_AndEveryCellReParsesToTheSameTree
         // pins each position.
-        RoundedDivisionExpr => 5,
+        RoundedExpr => 5,
         // `ParseExpr` reads the base of a `with` with `ParseLogicalOr`, and then
         // accepts ONE `with` suffix. A lambda is not in the chain at all:
         // `ParseCallArg` builds one. An `if`, `match` or `table` is an ATOM.
         WithExpr or LambdaExpr => 0,
         _ => PostfixLevel,
     };
+
+    /// <summary>
+    /// A <c>rounded</c> term beside <c>+</c> or <c>-</c> parses only inside
+    /// parentheses (TRULIC1012), though its level admits it there.
+    /// </summary>
+    private static bool IsAdditiveRoundedOperand(BinaryExpr parent, AstNode operand) =>
+        operand is RoundedExpr && parent.Operator is "+" or "-";
 
     private static int OpPrec(string op) => op switch
     {

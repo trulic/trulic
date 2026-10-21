@@ -13,6 +13,8 @@ TRULIC1008	DoubleUnderscoreIdentifier
 TRULIC1009	UnterminatedBlockComment
 TRULIC1010	NamespaceClauseRemoved
 TRULIC1011	EnumMemberPayload
+TRULIC1012	AmbiguousRoundedOperand
+TRULIC1013	RoundedDivisionByOne
 TRULIC2001	UndefinedType
 TRULIC2002	UndefinedSymbol
 TRULIC2003	DuplicateDeclaration
@@ -159,6 +161,7 @@ TRULIC2151	ImplementsNonTrait
 TRULIC2152	ConstructionOfNonRecord
 TRULIC2153	ConstructionMissingField
 TRULIC2154	AliasOverTrait
+TRULIC2155	RoundedWholeNumberNoOp
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

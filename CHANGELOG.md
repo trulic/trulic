@@ -132,6 +132,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`rounded` stands on its own (#749).** `chosen rounded HalfEven to 2`
+  rounds a value without a division, and `share * 100.0 rounded HalfEven to 1`
+  rounds the product. `a / b rounded …` keeps its meaning: it rounds the
+  quotient. Three spellings are now compile errors: a `rounded` term beside
+  `+` or `-` (`TRULIC1012`, parenthesise the part you round), a rounded
+  division by a literal `1` (`TRULIC1013`, round the value directly), and a
+  rounding over a whole number that changes nothing, `to N` or a `by` step
+  that divides 1 (`TRULIC2155`). `headcount rounded HalfUp by 10` is legal and
+  typed `Integer`. A `proof` refuses every standalone `rounded`; the exact
+  `n / k rounded Floor to 0` still discharges.
 - **Two `Option` values order (#1148).** `<`, `<=`, `>` and `>=` over two
   `Option` values of one payload type that orders are defined: `None` is below
   every `Some`, and two `Some` values order by their payloads, also through

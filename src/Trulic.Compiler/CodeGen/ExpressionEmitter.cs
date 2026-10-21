@@ -2224,7 +2224,7 @@ public static partial class ExpressionEmitter
         LiteralExpr or IdentifierExpr or QualifiedIdentifierExpr or BinaryExpr
             or UnaryExpr or CallExpr or MemberAccessExpr or IndexExpr or WithExpr
             or MatchExpr or TableExpr or ConstructExpr or SomeExpr or NoneExpr
-            or IfExpr or ListExpr or RoundedDivisionExpr or FieldAssignment
+            or IfExpr or ListExpr or RoundedExpr or FieldAssignment
             or LambdaExpr => true,
         ExprStatement es => CanEmit(es.Expression),
         _ => false,
@@ -2310,7 +2310,7 @@ public static partial class ExpressionEmitter
         NoneExpr => "default",
         IfExpr ife => EmitIfExpr(ife),
         ListExpr list => EmitList(list),
-        RoundedDivisionExpr rd => EmitRoundedDivision(rd),
+        RoundedExpr rounded => EmitRounded(rounded),
         FieldAssignment fa => EmitFieldAssignment(fa),
         LambdaExpr lambda => $"{CommonEmitter.EscapeCSharpIdentifier(lambda.Parameter)} => {Emit(lambda.Body)}",
         // The match-arm parser fallbacks (StatementParser.Statement.Try())
@@ -4852,7 +4852,7 @@ public static partial class ExpressionEmitter
     internal static bool ReceiverStaysBare(AstNode receiver) => receiver is
         IdentifierExpr or QualifiedIdentifierExpr or MemberAccessExpr or CallExpr
         or IndexExpr or LiteralExpr or ConstructExpr or WithExpr or ListExpr
-        or SomeExpr or NoneExpr or RoundedDivisionExpr;
+        or SomeExpr or NoneExpr or RoundedExpr;
 
     private static string EmitWith(WithExpr with)
     {
@@ -5854,37 +5854,43 @@ public static partial class ExpressionEmitter
         _ => throw new InvalidOperationException($"Unknown rounding mode '{mode}'."),
     };
 
-    private static string EmitRoundedDivision(RoundedDivisionExpr rd)
+    private static string EmitRounded(RoundedExpr rounded)
     {
-        var left = Emit(rd.Left);
-        var right = Emit(rd.Right);
-        var mode = MapRoundingMode(rd.RoundingMode);
+        var mode = MapRoundingMode(rounded.RoundingMode);
 
-        // Trulic `/` is real division, so divide in decimal regardless of the
-        // operand types (mirrors EmitBinary's `/` handling), then round through
-        // the single runtime implementation so every mode behaves identically
-        // to its documented semantics.
-        var quotient = $"(decimal)({left}) / ({right})";
+        // Round in decimal through the single runtime implementation, so every
+        // mode behaves identically to its documented semantics. A `/` operand
+        // already divides in decimal (EmitBinary).
+        var value = rounded.Operand is BinaryExpr { Operator: "/" }
+            ? Emit(rounded.Operand)
+            : $"(decimal)({Emit(rounded.Operand)})";
+        var result = rounded.Increment is not null
+            ? $"{EmittedTypeNames.TrulicMath}.RoundToIncrement({value}, {Emit(rounded.Increment)}, {mode})"
+            : $"{EmittedTypeNames.TrulicMath}.Round({value}, {rounded.DecimalPlaces}, {mode})";
 
-        // `by <increment>` snaps to the nearest multiple and is always a
-        // Decimal (a point on the increment grid), so no integer cast applies.
-        if (rd.Increment is not null)
-            return $"{EmittedTypeNames.TrulicMath}.RoundToIncrement({quotient}, {Emit(rd.Increment)}, {mode})";
-
-        var rounded = $"{EmittedTypeNames.TrulicMath}.Round({quotient}, {rd.DecimalPlaces}, {mode})";
-
-        // For the `to <places>` form the scale decides the result type: `to 0`
-        // yields a whole number (usable where an Integer is expected, e.g. a
-        // page count), `to N` a Decimal at N places. The cast targets the
-        // enclosing function's integer return width (#359) so an `Int32` result
-        // context gets `(int)` rather than a hard-coded `(long)`; it defaults to
-        // the 64-bit `Integer` type otherwise. The decimal -> integer cast is
-        // checked by the runtime, so an out-of-range result throws rather than
-        // wrapping.
-        return rd.DecimalPlaces == 0
-            ? $"({_integerResultType ?? CommonEmitter.MapType("Integer")}){rounded}"
-            : rounded;
+        // A whole-number result (`to 0`, or a whole increment over a whole
+        // number) is usable where an Integer is expected, such as a page
+        // count. The cast targets the enclosing integer width (#359) so an
+        // `Int32` result context gets `(int)` rather than a hard-coded
+        // `(long)`; it defaults to the 64-bit `Integer` type otherwise. The
+        // decimal -> integer cast is checked by the runtime, so an
+        // out-of-range result throws rather than wrapping.
+        return Analysis.Rounding.YieldsWholeNumber(rounded, rounded.Increment is not null && OperandIsWholeNumber(rounded.Operand))
+            ? $"({_integerResultType ?? CommonEmitter.MapType("Integer")}){result}"
+            : result;
     }
+
+    /// <summary>
+    /// Whether a rounded operand is a whole number, read from the binder's
+    /// emission types. Only the <c>by</c> form asks, so only a rounded term
+    /// reads it.
+    /// </summary>
+    private static bool OperandIsWholeNumber(AstNode operand) =>
+        _expressionTypes is { } types
+        && types.TryGetValue(
+            new Analysis.Binding.ExpressionTypes.ExpressionSite(operand.Location, operand.End), out var type)
+        && _typeAnalysis?.ResolveBaseType(type)?.Base is { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: var name } }
+        && Analysis.Rounding.IsWholeNumberBase(name);
 
     private static string EmitFieldAssignment(FieldAssignment fa)
     {
