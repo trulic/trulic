@@ -116,7 +116,7 @@ public class GuardCoverAgreementTests : IDisposable
             {
               return match d {
                 _ when d > 0.5 => 1
-                _ when -d >= -0.5 => 0
+                _ when d <= 0.5 => 0
               };
             }
             """ },
@@ -127,6 +127,16 @@ public class GuardCoverAgreementTests : IDisposable
               return match d {
                 _ when d > 0.00000000000000000000000000001 => 1
                 _ when d <= 0.0 => 0
+              };
+            }
+            """ },
+        { "integer-arithmetic", false, """
+            pure F(k: Int32): Integer
+              verify "five" { (5) == 1 }
+            {
+              return match k {
+                _ when k + 1 > k => 1
+                _ when k < 0 => 0
               };
             }
             """ },
@@ -148,7 +158,7 @@ public class GuardCoverAgreementTests : IDisposable
               }
             {
               return match k {
-                _ when k + 1 > 0 && !(k == 3) => 1
+                _ when k > -1 && !(k == 3) => 1
                 _ when k <= 0 || k == 3 => 0
               };
             }
@@ -394,6 +404,11 @@ public class GuardCoverAgreementTests : IDisposable
         Assert.Equal(leftToTheProof, refusals == 0);
         if (!leftToTheProof)
             return;
+
+        // The residual TRULIC2102 would repeat the proof's answer. TRULIC2077
+        // stays: it names a variant only guarded arms cover, as it does
+        // wherever a guard closes nothing.
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveValueMatch);
 
         var answers = run.Results
             .Where(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards)

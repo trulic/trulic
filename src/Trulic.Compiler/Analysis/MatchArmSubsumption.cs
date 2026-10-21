@@ -77,11 +77,11 @@ internal static class MatchArmSubsumption
     /// each <c>_</c> or a binding;</item>
     /// <item>a guard is built from <c>true</c>, <c>false</c>, integer
     /// literals, decimal literals of at most 28 plain digits, the numeric subject, the arm's own numeric or
-    /// <c>Boolean</c> payload bindings, unary <c>-</c>, the comparisons, and
-    /// <c>&amp;&amp; || !</c>, with <c>+ - *</c> over integers only. The
-    /// proof reads a <c>Decimal</c> as exact, while the run time rounds a
-    /// product or sum at 28 digits, so arithmetic over one could prove a guard
-    /// that fails at run time.</item>
+    /// <c>Boolean</c> payload bindings, a negated literal, the comparisons,
+    /// and <c>&amp;&amp; || !</c>. No arithmetic: the proof reads numbers as
+    /// unbounded and exact, while the run time overflows an integer and
+    /// rounds a <c>Decimal</c>, so a guard over a sum could be proved and then
+    /// throw.</item>
     /// </list>
     /// <c>GuardCoverAgreementTests</c> holds every form on the list, and one
     /// form past each, to the proof's answer.
@@ -93,11 +93,10 @@ internal static class MatchArmSubsumption
         var union = !numericSubject && subject.Variants is { } variants && !analysis.IsVisibleEnum(subject.TypeName)
             ? variants
             : null;
-        var subjectSort = subject.TypeName == "Decimal" ? GuardSort.Decimal : GuardSort.Integer;
         foreach (var arm in match.Arms)
         {
             var bindings = new Dictionary<string, GuardSort>(System.StringComparer.Ordinal);
-            if (numericSubject) bindings[subject.Name] = subjectSort;
+            if (numericSubject) bindings[subject.Name] = GuardSort.Number;
             if (!StatedPattern(arm.Pattern, numericSubject, union, subject.TypeName, analysis, bindings))
                 return $"the arm pattern `{arm.Pattern.GetType().Name}` is not a form this tier states";
             if (arm.Guard is not null && SortOf(arm.Guard, bindings) != GuardSort.Boolean)
@@ -106,9 +105,7 @@ internal static class MatchArmSubsumption
         return null;
     }
 
-    private enum GuardSort { None, Integer, Decimal, Boolean }
-
-    private static bool IsNumber(GuardSort sort) => sort is GuardSort.Integer or GuardSort.Decimal;
+    private enum GuardSort { None, Number, Boolean }
 
     /// <summary>Whether a decimal literal is the value the run time holds: plain
     /// digits around one point, at most 28 of them. The run time rounds a
@@ -166,8 +163,7 @@ internal static class MatchArmSubsumption
             var declared = analysis.VariantNamedFieldTypeName(unionName, variant.Name, field);
             bindings[binder.Name] = declared switch
             {
-                "Integer" or "Int32" or "Int64" => GuardSort.Integer,
-                "Decimal" => GuardSort.Decimal,
+                "Integer" or "Int32" or "Int64" or "Decimal" => GuardSort.Number,
                 "Boolean" => GuardSort.Boolean,
                 _ => GuardSort.None,
             };
@@ -178,20 +174,17 @@ internal static class MatchArmSubsumption
     private static GuardSort SortOf(AstNode node, IReadOnlyDictionary<string, GuardSort> names) => node switch
     {
         LiteralExpr { Kind: LiteralKind.Boolean } => GuardSort.Boolean,
-        LiteralExpr { Kind: LiteralKind.Integer } => GuardSort.Integer,
-        LiteralExpr { Kind: LiteralKind.Decimal } literal => ExactDecimal(literal.RawValue) ? GuardSort.Decimal : GuardSort.None,
+        LiteralExpr { Kind: LiteralKind.Integer } => GuardSort.Number,
+        LiteralExpr { Kind: LiteralKind.Decimal } literal => ExactDecimal(literal.RawValue) ? GuardSort.Number : GuardSort.None,
         IdentifierExpr id => names.TryGetValue(id.Name, out var sort) ? sort : GuardSort.None,
         UnaryExpr { Operator: "!" } not => SortOf(not.Operand, names) == GuardSort.Boolean ? GuardSort.Boolean : GuardSort.None,
-        UnaryExpr { Operator: "-" } neg => SortOf(neg.Operand, names) is var operand && IsNumber(operand) ? operand : GuardSort.None,
+        UnaryExpr { Operator: "-", Operand: LiteralExpr } neg => SortOf(neg.Operand, names),
         BinaryExpr { Operator: "&&" or "||" } b =>
             SortOf(b.Left, names) == GuardSort.Boolean && SortOf(b.Right, names) == GuardSort.Boolean
                 ? GuardSort.Boolean : GuardSort.None,
         BinaryExpr { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" } b =>
-            IsNumber(SortOf(b.Left, names)) && IsNumber(SortOf(b.Right, names))
+            SortOf(b.Left, names) == GuardSort.Number && SortOf(b.Right, names) == GuardSort.Number
                 ? GuardSort.Boolean : GuardSort.None,
-        BinaryExpr { Operator: "+" or "-" or "*" } b =>
-            SortOf(b.Left, names) == GuardSort.Integer && SortOf(b.Right, names) == GuardSort.Integer
-                ? GuardSort.Integer : GuardSort.None,
         _ => GuardSort.None,
     };
 
