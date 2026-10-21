@@ -177,6 +177,10 @@ public class GuardedArmExhaustivenessTests
     [InlineData("", "n: Integer", "let m = n + 1;", "_ when n > 9 => 9")]
     // another mention of a name the guard reads
     [InlineData("", "n: Integer, p: Boolean", "let q = !p;", "1 => 1\n    _ when p => 9")]
+    // an alias subject whose `check` the proof cannot state
+    [InlineData("type Half: Integer\n  check value / 2 >= 0 rejects RE.Bad\n", "n: Half", "", "1 => 1\n    _ when n > 2 => 9")]
+    // a guard name whose alias `check` the proof cannot state
+    [InlineData("type Half: Integer\n  check value / 2 >= 0 rejects RE.Bad\n", "n: Integer, h: Half", "", "1 => 1\n    _ when h > 2 => 9")]
     // a `let`-bound name the guard reads
     [InlineData("", "n: Integer", "let p = n > 3;", "1 => 1\n    _ when p => 9")]
     public void GuardedMatch_TheProofDeclines_KeepsTRULIC2097(

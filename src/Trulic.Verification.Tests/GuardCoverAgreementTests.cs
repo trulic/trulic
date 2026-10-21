@@ -374,6 +374,36 @@ public class GuardCoverAgreementTests : IDisposable
               };
             }
             """ },
+        { "guard-name-alias", true, """
+            error RE { Bad }
+            type Small: Integer
+              check value >= 1 && value <= 3 rejects RE.Bad
+            pure F(n: Integer, m: Small): Integer
+              verify "rows" {
+                (1, Small(1)) == 1
+                (5, Small(2)) == 9
+              }
+            {
+              return match n {
+                1 => 1
+                _ when m > 1 => 9
+                _ when m <= 1 => 0
+              };
+            }
+            """ },
+        { "alias-check-the-proof-cannot-state", false, """
+            error RE { Bad }
+            type Half: Integer
+              check value / 2 >= 0 rejects RE.Bad
+            pure F(n: Half, p: Boolean): Integer
+              verify "one" { (Half(1), true) == 1 }
+            {
+              return match n {
+                1 => 1
+                _ when p => 9
+              };
+            }
+            """ },
         { "path-guard", false, """
             pure F(n: Integer): Integer
               verify "big" { (9) == 1 }

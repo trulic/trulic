@@ -112,6 +112,9 @@ internal static class MatchArmSubsumption
     /// unbounded and exact, while the run time overflows an integer and
     /// rounds a <c>Decimal</c>, so a guard over a sum could be proved and then
     /// throw.</item>
+    /// <item>each <c>check</c> clause the subject's type and each other
+    /// name's type inherit is in the guard forms, read over <c>value</c>,
+    /// because the proof asserts it.</item>
     /// </list>
     /// <c>GuardCoverAgreementTests</c> holds every form on the list, and one
     /// form past each, to the proof's answer.
@@ -135,6 +138,21 @@ internal static class MatchArmSubsumption
         var union = !numericSubject && subject.Variants is { } variants && !analysis.IsVisibleEnum(subject.TypeName)
             ? variants
             : null;
+        // The proof asserts the `check` clauses of the subject's type and of
+        // each other guard name's type, so each must be a form it states too.
+        foreach (var name in GuardCoverOtherNames(match, subject, site).Prepend(subject.Name))
+        {
+            var declared = name == subject.Name ? subject.DeclaredTypeName : site.Scope[name];
+            var value = new Dictionary<string, GuardSort>(System.StringComparer.Ordinal)
+            {
+                ["value"] = inScope.TryGetValue(name, out var sort) ? sort : GuardSort.None,
+            };
+            foreach (var clause in analysis.CollectInheritedChecks(declared))
+            {
+                if (SortOf(clause.Condition, value) != GuardSort.Boolean)
+                    return $"a `check` clause of `{declared}` is not a form this tier states";
+            }
+        }
         foreach (var arm in match.Arms)
         {
             var bindings = new Dictionary<string, GuardSort>(inScope, System.StringComparer.Ordinal);
