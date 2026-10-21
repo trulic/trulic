@@ -109,22 +109,36 @@ public sealed class CompileDocsTreeTests : IDisposable
     {
         // The tree mode is a loop over the single run, not a second
         // implementation of it, and this is what holds it to that: the same
-        // bytes, manifest included, for both spellings of each run.
+        // bytes, manifest included, for both spellings of each run. Neither
+        // spelling names a config, and `app` carries its own, so a tree run
+        // that handed every run the root config would differ in docs.json's
+        // emit namespace.
         TwoSourceTrees();
-        var config = Config(TwoRuns);
+        Config(TwoRuns);
+        File.WriteAllText(Path.Combine(_root, "app", "trulic.json"), """{ "namespace_prefix": "Nested" }""");
 
-        var (exit, output) = Docs("--config", config, "--deterministic");
-        Assert.True(exit == 0, output);
-
-        var single = Path.Combine(_root, "single");
-        foreach (var (input, outDir) in new[] { ("lib", "lib"), ("app", "nested/app") })
+        var previousCwd = Directory.GetCurrentDirectory();
+        Directory.SetCurrentDirectory(_root);
+        try
         {
-            var (singleExit, singleOutput) = Docs(
-                "--input", Path.Combine(_root, input), "--output", Path.Combine(single, outDir),
-                "--config", config, "--deterministic");
-            Assert.True(singleExit == 0, singleOutput);
-            Assert.Equal(Tree(Path.Combine(single, outDir)), Tree(Path.Combine(_root, "out", outDir)));
+            var (exit, output) = Docs("--deterministic");
+            Assert.True(exit == 0, output);
+
+            foreach (var (input, outDir) in new[] { ("lib", "lib"), ("app", "nested/app") })
+            {
+                var singleOut = Path.Combine(_root, "single", outDir);
+                var (singleExit, singleOutput) = Docs(
+                    "--input", Path.Combine(_root, input), "--output", singleOut, "--deterministic");
+                Assert.True(singleExit == 0, singleOutput);
+                Assert.Equal(Tree(singleOut), Tree(Path.Combine(_root, "out", outDir)));
+            }
         }
+        finally
+        {
+            Directory.SetCurrentDirectory(previousCwd);
+        }
+
+        Assert.Contains("Nested.Tree.Beta", File.ReadAllText(Path.Combine(_root, "out", "nested", "app", "docs.json")), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -199,6 +213,79 @@ public sealed class CompileDocsTreeTests : IDisposable
         // claim the second one exists is not written.
         Assert.True(File.Exists(Path.Combine(_root, "out", "lib", "README.md")));
         Assert.False(File.Exists(Path.Combine(_root, "out", "README.md")));
+    }
+
+    [Fact]
+    public void AFailingRun_RemovesTheTreeIndexAPreviousPassWrote()
+    {
+        // The earlier runs have rewritten their directories by the time a
+        // later one fails, so the previous page would describe a tree that
+        // is no longer there.
+        TwoSourceTrees();
+        var config = Config(TwoRuns);
+        Assert.Equal(0, Docs("--config", config, "--deterministic").Exit);
+        Assert.True(File.Exists(Path.Combine(_root, "out", "README.md")));
+
+        Source("app", "Broken.trulic", "module Tree.Broken\n\ntype Email String\n");
+        Assert.Equal(1, Docs("--config", config, "--deterministic").Exit);
+        Assert.False(File.Exists(Path.Combine(_root, "out", "README.md")));
+    }
+
+    [Fact]
+    public void AJsonOnlyPass_RemovesTheTreeIndexAMarkdownPassWrote()
+    {
+        // The JSON-only runs delete their own README.md through their
+        // manifests, so the tree index would link pages that are gone.
+        TwoSourceTrees();
+        var config = Config(TwoRuns);
+        Assert.Equal(0, Docs("--config", config, "--deterministic").Exit);
+
+        var (exit, output) = Docs("--config", config, "--deterministic", "--format", "json");
+        Assert.True(exit == 0, output);
+        Assert.False(File.Exists(Path.Combine(_root, "out", "lib", "README.md")));
+        Assert.False(File.Exists(Path.Combine(_root, "out", "README.md")));
+    }
+
+    [Fact]
+    public void ARunOverAnEmptySourceTree_ExitsOne_AndLeavesNoTreeIndex()
+    {
+        // A single run over an empty tree exits 0 and writes nothing. Listed
+        // in the tree, the same run would get a row linking a page that does
+        // not exist.
+        Source("lib", "Alpha.trulic", AlphaModule);
+        Directory.CreateDirectory(Path.Combine(_root, "app"));
+        var (exit, output) = Docs("--config", Config(TwoRuns), "--deterministic");
+
+        Assert.Equal(1, exit);
+        Assert.Contains("found no .trulic files", output, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(_root, "out", "README.md")));
+    }
+
+    [Fact]
+    public void WithoutConfig_TheRunFindsTrulicJsonFromTheWorkingDirectory()
+    {
+        // The command a contributor types and the CI step both rely on this
+        // walk; every other test here names the file with --config.
+        TwoSourceTrees();
+        Config(TwoRuns);
+        Directory.CreateDirectory(Path.Combine(_root, "lib", "deeper"));
+
+        var previousCwd = Directory.GetCurrentDirectory();
+        Directory.SetCurrentDirectory(Path.Combine(_root, "lib", "deeper"));
+        int exit;
+        string output;
+        try
+        {
+            (exit, output) = Docs("--deterministic");
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(previousCwd);
+        }
+
+        Assert.True(exit == 0, output);
+        Assert.True(File.Exists(Path.Combine(_root, "out", "README.md")));
+        Assert.True(File.Exists(Path.Combine(_root, "out", "nested", "app", "README.md")));
     }
 
     [Fact]

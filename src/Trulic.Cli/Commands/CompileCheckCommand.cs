@@ -82,7 +82,7 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
         var formatDiagnostics = new List<(string FileName, Diagnostic Diagnostic)>();
 
         var configFilePath = settings.ConfigPath ?? TrulicProjectConfigLoader.FindConfigFile(settings.InputDir);
-        var configDirectory = configFilePath is not null ? Path.GetDirectoryName(configFilePath) : null;
+        var configDirectory = configFilePath is not null ? Path.GetDirectoryName(Path.GetFullPath(configFilePath)) : null;
 
         // Parse
         foreach (var filePath in files)

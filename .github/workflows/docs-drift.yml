@@ -80,7 +80,7 @@ jobs:
           if ! diff -ruN docs/generated /tmp/docs-check; then
             echo "::error::docs/generated is out of sync with its sources (the docs section of trulic.json)."
             echo "::error::Run: trulic compile docs --deterministic --include-mermaid"
-            echo "::error::Then commit the result."
+            echo "::error::Then commit the result, and delete the directory of any run you removed from trulic.json."
             exit 1
           fi
           echo "✅ docs/generated/ matches source"

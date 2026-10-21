@@ -112,16 +112,35 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
 
         var configDir = Path.GetDirectoryName(Path.GetFullPath(configPath))!;
         var root = settings.OutputDir ?? Path.Combine(configDir, docs.Root);
+        // The previous index goes first: from here on the runs rewrite the
+        // tree, and a run that fails, or a JSON-only pass, must not leave a
+        // page describing the tree as it was.
+        var indexPath = Path.Combine(root, "README.md");
+        if (File.Exists(indexPath))
+            File.Delete(indexPath);
+
         var summaries = new List<DocumentationTreeIndex.Run>();
         foreach (var run in docs.Runs)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var input = Path.Combine(configDir, run.Input);
             var output = Path.Combine(root, run.Output);
-            AnsiConsole.MarkupLine($"[bold]{Markup.Escape(run.Input.Length == 0 ? "." : run.Input)}[/] -> {Markup.Escape(output)}");
+            var shownInput = run.Input.Length == 0 ? "." : run.Input;
+            AnsiConsole.MarkupLine($"[bold]{Markup.Escape(shownInput)}[/] -> {Markup.Escape(output)}");
             var exit = RunOne(input, output, settings, out var moduleCount, cancellationToken);
             if (exit != 0)
                 return exit;
+
+            // A single run over an empty tree writes nothing and exits 0. A
+            // listed run that renders nothing is a renamed or emptied source
+            // tree, and the index would link a page that is not there.
+            if (moduleCount == 0)
+            {
+                AnsiConsole.MarkupLine(
+                    $"[red]Error:[/] the docs run for [yellow]{Markup.Escape(shownInput)}[/] found no .trulic files; remove it from trulic.json or restore its sources.");
+                return 1;
+            }
+
             summaries.Add(new DocumentationTreeIndex.Run(run.Input, run.Output, moduleCount));
         }
 
@@ -131,7 +150,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         {
             Directory.CreateDirectory(root);
             File.WriteAllText(
-                Path.Combine(root, "README.md"),
+                indexPath,
                 DocumentationTreeIndex.Emit(summaries, RegenerationCommand(settings)));
         }
 
@@ -227,7 +246,10 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         var hasErrors = false;
 
         var configFilePath = settings.ConfigPath ?? TrulicProjectConfigLoader.FindConfigFile(inputDir);
-        var configDirectory = configFilePath is not null ? Path.GetDirectoryName(configFilePath) : null;
+        // Full path first: a bare `--config trulic.json` has no directory
+        // part, and an empty config directory turns folder-mode module names
+        // off (ModuleIdentityResolver).
+        var configDirectory = configFilePath is not null ? Path.GetDirectoryName(Path.GetFullPath(configFilePath)) : null;
 
         // Phase 1 — Parse
         foreach (var filePath in files)

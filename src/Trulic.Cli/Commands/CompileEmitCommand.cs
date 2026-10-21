@@ -86,7 +86,7 @@ public sealed class CompileEmitCommand : Command<CompileEmitCommand.Settings>
         }
 
         var configFilePath = settings.ConfigPath ?? TrulicProjectConfigLoader.FindConfigFile(settings.InputDir);
-        var configDirectory = configFilePath is not null ? Path.GetDirectoryName(configFilePath) : null;
+        var configDirectory = configFilePath is not null ? Path.GetDirectoryName(Path.GetFullPath(configFilePath)) : null;
         var modules = new List<ModuleDecl>();
         var modulePaths = new List<string>();
         // Absolute paths anchor folder-mode identity derivation (ADR-0014),

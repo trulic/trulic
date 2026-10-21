@@ -78,6 +78,47 @@ public sealed class ModuleNamesFolderModeTests : IDisposable
         Assert.Contains("namespace Sales.Orders;", functions, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("check")]
+    [InlineData("emit")]
+    [InlineData("docs")]
+    [InlineData("mutate")]
+    public void FolderMode_HoldsUnderABareConfigFileName(string verb)
+    {
+        // `--config trulic.json` from the config's own directory has no
+        // directory part. An empty config directory turns folder mode off, so
+        // the file outside `root` passed where the discovered config refuses
+        // it. Each command derives the directory itself, so each is run.
+        WriteFile("trulic.json",
+            """{ "module_names": { "mode": "folders", "root": "domain" } }""");
+        WriteFile(Path.Combine("domain", "Orders.trulic"), LeafModule);
+        WriteFile("Stray.trulic", "module Stray\n");
+
+        var previousCwd = Directory.GetCurrentDirectory();
+        Directory.SetCurrentDirectory(_dir);
+        int exit;
+        string output;
+        try
+        {
+            (exit, output) = verb switch
+            {
+                "check" => CliCommandHarness.Run<CompileCheckCommand>("check", "--input", ".", "--config", "trulic.json"),
+                "emit" => CliCommandHarness.Run<CompileEmitCommand>("emit", "--input", ".", "--output", "gen", "--config", "trulic.json"),
+                "docs" => CliCommandHarness.Run<CompileDocsCommand>("docs", "--input", ".", "--output", "out", "--config", "trulic.json"),
+                "mutate" => CliCommandHarness.Run<CompileMutateCommand>("mutate", "--input", ".", "--config", "trulic.json"),
+                _ => throw new ArgumentOutOfRangeException(nameof(verb), verb, "unmapped verb"),
+            };
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(previousCwd);
+        }
+
+        // `compile mutate` reports an aborted analysis as 2 (MutateExitCode).
+        Assert.Equal(verb == "mutate" ? 2 : 1, exit);
+        Assert.Contains("TRULIC2071", output, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void FolderMode_FileOutsideRoot_IsHardError()
     {

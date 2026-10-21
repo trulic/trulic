@@ -196,7 +196,7 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
             return 1;
         }
         var configPath = settings.ConfigPath ?? TrulicProjectConfigLoader.FindConfigFile(settings.InputDir);
-        var configDirectory = configPath is not null ? Path.GetDirectoryName(configPath) : null;
+        var configDirectory = configPath is not null ? Path.GetDirectoryName(Path.GetFullPath(configPath)) : null;
 
         // Deterministic module order regardless of filesystem enumeration:
         // the report, the artifact, and the ratchet all promise stable order.

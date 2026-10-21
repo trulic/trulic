@@ -50,7 +50,15 @@ public static class DocumentationTreeIndex
         return sb.ToString();
     }
 
-    // A space ends a Markdown link target; every other character the loader
-    // admits into an output path is literal there.
-    private static string LinkTarget(string path) => path.Replace(" ", "%20");
+    // Percent-encodes the characters that end or change a Markdown link
+    // target. The loader refuses '`' and '|', which no encoding fixes in the
+    // code span and the table cell.
+    private static string LinkTarget(string path) => path
+        .Replace("%", "%25")
+        .Replace(" ", "%20")
+        .Replace("#", "%23")
+        .Replace("(", "%28")
+        .Replace(")", "%29")
+        .Replace("<", "%3C")
+        .Replace(">", "%3E");
 }

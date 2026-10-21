@@ -64,6 +64,17 @@ public class DocsConfigTests
     [InlineData("""{ "docs": { "root": "../up", "runs": [ { "input": "a", "output": "a" } ] } }""")]
     [InlineData("""{ "docs": { "root": "d", "runs": [ { "input": "a/../../b", "output": "a" } ] } }""")]
     [InlineData("""{ "docs": { "root": "d", "runs": [ { "input": "a", "output": "../a" } ] } }""")]
+    // The config directory as the root would overwrite the project's README.md.
+    [InlineData("""{ "docs": { "root": ".", "runs": [ { "input": "a", "output": "a" } ] } }""")]
+    [InlineData("""{ "docs": { "root": "", "runs": [ { "input": "a", "output": "a" } ] } }""")]
+    // A leading separator is rooted on Windows only; refused on every OS.
+    [InlineData("""{ "docs": { "root": "\\docs", "runs": [ { "input": "a", "output": "a" } ] } }""")]
+    [InlineData("""{ "docs": { "root": "d", "runs": [ { "input": "/a", "output": "a" } ] } }""")]
+    // Characters the index cannot print in a code span inside a table.
+    [InlineData("""{ "docs": { "root": "d", "runs": [ { "input": "a`b", "output": "a" } ] } }""")]
+    [InlineData("""{ "docs": { "root": "d", "runs": [ { "input": "a", "output": "a|b" } ] } }""")]
+    // An output named like the index collides with the file.
+    [InlineData("""{ "docs": { "root": "d", "runs": [ { "input": "a", "output": "readme.md/x" } ] } }""")]
     // The root itself holds the index, so no run may write there.
     [InlineData("""{ "docs": { "root": "d", "runs": [ { "input": "a", "output": "" } ] } }""")]
     [InlineData("""{ "docs": { "root": "d", "runs": [ { "input": "a", "output": "./" } ] } }""")]

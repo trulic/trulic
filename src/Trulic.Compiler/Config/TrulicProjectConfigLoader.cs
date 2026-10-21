@@ -251,7 +251,9 @@ public static class TrulicProjectConfigLoader
             switch (prop.Name)
             {
                 case "root":
-                    root = ParseDocsPath(prop.Value, "docs.root", allowEmpty: true, Invalid);
+                    // Not the config directory itself: the index would
+                    // overwrite the project's own README.md.
+                    root = ParseDocsPath(prop.Value, "docs.root", allowEmpty: false, Invalid);
                     if (root is null) return null;
                     break;
 
@@ -340,6 +342,11 @@ public static class TrulicProjectConfigLoader
                     // Not the root itself: the root's README.md is the index.
                     output = ParseDocsPath(prop.Value, $"{name}.output", allowEmpty: false, invalid);
                     if (output is null) return null;
+                    if (output.Split('/')[0].Equals("README.md", StringComparison.OrdinalIgnoreCase))
+                    {
+                        invalid($"'{name}.output' must not be 'README.md', the index the root holds");
+                        return null;
+                    }
                     break;
 
                 default:
@@ -362,7 +369,8 @@ public static class TrulicProjectConfigLoader
     /// separators with <c>.</c> and empty segments dropped. <c>""</c> or
     /// <c>"."</c> names the anchor itself, which only
     /// <paramref name="allowEmpty"/> accepts. Null (after reporting) when the
-    /// value is not a string, is rooted, or contains <c>..</c>.
+    /// value is not a string, is rooted, contains <c>..</c>, or contains a
+    /// character the index cannot print.
     /// </summary>
     private static string? ParseDocsPath(JsonElement value, string name, bool allowEmpty, Action<string> invalid)
     {
@@ -373,9 +381,20 @@ public static class TrulicProjectConfigLoader
         }
 
         var raw = value.GetString()!;
-        if (Path.IsPathRooted(raw) || raw.IndexOf(':') >= 0)
+        // A leading separator and a drive colon are checked by hand because
+        // Path.IsPathRooted differs by OS: `\docs` is rooted on Windows only,
+        // and a config must load the same on every machine.
+        if (Path.IsPathRooted(raw) || raw.StartsWith("/", StringComparison.Ordinal)
+            || raw.StartsWith("\\", StringComparison.Ordinal) || raw.IndexOf(':') >= 0)
         {
             invalid($"'{name}' must be a relative path, got '{raw}'");
+            return null;
+        }
+
+        // The index prints each path in a code span inside a table cell.
+        if (raw.IndexOf('`') >= 0 || raw.IndexOf('|') >= 0)
+        {
+            invalid($"'{name}' must not contain '`' or '|', which the index cannot print, got '{raw}'");
             return null;
         }
 

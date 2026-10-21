@@ -17,6 +17,7 @@ public class DocumentationTreeIndexTests
                 new DocumentationTreeIndex.Run("stdlib", "stdlib", 3),
                 new DocumentationTreeIndex.Run("", "all", 0),
                 new DocumentationTreeIndex.Run("src/My Tool", "toolchain/my tool", 1),
+                new DocumentationTreeIndex.Run("c#", "c# (50%)", 2),
             ],
             "trulic compile docs --deterministic");
 
@@ -31,6 +32,7 @@ public class DocumentationTreeIndexTests
             | [`stdlib/`](stdlib/README.md) | `stdlib/` | 3 |
             | [`all/`](all/README.md) | `./` | 0 |
             | [`toolchain/my tool/`](toolchain/my%20tool/README.md) | `src/My Tool/` | 1 |
+            | [`c# (50%)/`](c%23%20%2850%25%29/README.md) | `c#/` | 2 |
 
             ## Regenerating
 
