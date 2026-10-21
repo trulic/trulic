@@ -5,6 +5,13 @@ using Trulic.Runtime;
 
 namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 
+/// <remarks>
+/// <para><strong>Rationale:</strong></para>
+/// <para>One policy owns each intrinsic member&apos;s receiver shape, argument roles,
+/// result shape, call form, equality requirement, and collection-lambda binding.
+/// The C# seam translates these domain rows to TypeRef operations and diagnostics.
+/// The compiler uses the checked-in bootstrap snapshot from ADR-0018.</para>
+/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class IntrinsicCallPolicyFunctions
 {

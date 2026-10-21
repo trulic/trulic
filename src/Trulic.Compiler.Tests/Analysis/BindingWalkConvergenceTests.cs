@@ -595,7 +595,7 @@ public class BindingWalkConvergenceTests
     }
 
     private static bool IsDivision(AstNode node) =>
-        node is BinaryExpr { Operator: "/" } or RoundedDivisionExpr;
+        node is BinaryExpr { Operator: "/" };
 
     /// <summary>
     /// <see cref="Descend"/> minus the pattern edges — the walk that answers
@@ -899,7 +899,7 @@ public class BindingWalkConvergenceTests
     [InlineData("ShapeDecl", "Examples", true)]
     [InlineData("ShapeDecl", "Fields", true)]
     [InlineData("TagApplication", "Args", true)]
-    [InlineData("RoundedDivisionExpr", "Increment", true)]
+    [InlineData("RoundedExpr", "Increment", true)]
     [InlineData("ShapeDecl", "TraitImpls", false)]
     [InlineData("ShapeDecl", "Doc", false)]
     [InlineData("TypeRef", "TypeArgs", false)]

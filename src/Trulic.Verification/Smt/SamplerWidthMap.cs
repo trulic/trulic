@@ -131,15 +131,11 @@ internal sealed class SamplerWidthMap
                 }
                 // `/` yields Decimal, comparisons/booleans are non-integer.
                 return SmtExprEncoder.IntWidth.Unset;
-            case RoundedDivisionExpr rounded:
-                Compute(rounded.Left, env, integerResultWidth);
-                Compute(rounded.Right, env, integerResultWidth);
+            case RoundedExpr rounded:
+                var operandWidth = Compute(rounded.Operand, env, integerResultWidth);
                 if (rounded.Increment is not null)
-                {
                     Compute(rounded.Increment, env, integerResultWidth);
-                    return SmtExprEncoder.IntWidth.Unset;
-                }
-                if (rounded.DecimalPlaces != 0)
+                if (!Rounding.YieldsWholeNumber(rounded, operandWidth != SmtExprEncoder.IntWidth.Unset))
                     return SmtExprEncoder.IntWidth.Unset;
                 var roundedWidth = integerResultWidth == SmtExprEncoder.IntWidth.Unset
                     ? SmtExprEncoder.IntWidth.Bits64
@@ -203,12 +199,15 @@ internal sealed class SamplerWidthMap
             {
                 case LetStatement let:
                     var declared = DeclaredWidth(let.TypeAnnotation);
+                    // An unannotated `let` over a rounded term infers
+                    // `Integer` for a whole result (#749), and the emitter
+                    // writes it as a `long` whatever the function returns.
                     var valueWidth = Compute(
                         let.Value,
                         local,
-                        declared == SmtExprEncoder.IntWidth.Unset
-                            ? integerResultWidth
-                            : declared);
+                        declared != SmtExprEncoder.IntWidth.Unset ? declared
+                        : Rounding.InAnyResult(let.Value) ? SmtExprEncoder.IntWidth.Bits64
+                        : integerResultWidth);
                     local[let.Name] = let.TypeAnnotation is null ? valueWidth : declared;
                     break;
                 case ReturnStatement ret:

@@ -5,6 +5,12 @@ using Trulic.Runtime;
 
 namespace Trulic.Compiler.Analysis.IntegerRangePolicy;
 
+/// <remarks>
+/// <para><strong>Rationale:</strong></para>
+/// <para>IntegerRangeAnalyzer supplies range facts from the bound operand and the
+/// literal. This policy refuses a literal the runtime cannot represent and
+/// retains advisory diagnostics for representable dead constraints.</para>
+/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class IntegerRangePolicyFunctions
 {

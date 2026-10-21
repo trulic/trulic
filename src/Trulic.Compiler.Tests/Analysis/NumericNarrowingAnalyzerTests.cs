@@ -2391,7 +2391,7 @@ public class NumericNarrowingAnalyzerTests
             type Quantity: Integer
             pure Twice(q: Quantity): Quantity
               proof "twice is at or above q" forall (q: Quantity) where q >= 0 {
-                (q / 1 rounded Floor to 0) >= q
+                (q / 2 rounded Floor to 0) <= q
               }
             { return q + q; }
             """));
@@ -2438,7 +2438,7 @@ public class NumericNarrowingAnalyzerTests
             module Test.Narrow
             pure Twice(n: Integer): Integer
               proof "twice is at or above n" forall (n: Integer) where n >= 0 {
-                (n / 1 rounded Floor to 0) >= n
+                (n / 2 rounded Floor to 0) <= n
               }
             { return n + n; }
             """));

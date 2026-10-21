@@ -1223,7 +1223,7 @@ public class OperandTypeGridTests
             nameof(TemporalArithmeticGridTests)),
         ["UnaryExpr"] = new("a computed value; the operator cells cross these pairs",
             nameof(TemporalArithmeticGridTests)),
-        ["RoundedDivisionExpr"] = new("a computed value; `/` is on this grid's operator axis",
+        ["RoundedExpr"] = new("a computed value; a rounded division's `/` is on this grid's operator axis",
             nameof(TemporalArithmeticGridTests)),
     };
 

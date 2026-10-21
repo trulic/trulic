@@ -329,9 +329,9 @@ public class FormatterTests
     [Fact]
     public void DecoratedDivision_IncrementTarget_IsFormatted()
     {
-        var output = Fmt("module M\npure Price(raw: Decimal): Decimal\n{ return raw / 1 rounded HalfUp by 0.05; }\n");
+        var output = Fmt("module M\npure Price(raw: Decimal): Decimal\n{ return raw rounded HalfUp by 0.05; }\n");
         Assert.Equal(
-            "module M\n\npure Price(raw: Decimal): Decimal\n{\n  return raw / 1 rounded HalfUp by 0.05;\n}\n",
+            "module M\n\npure Price(raw: Decimal): Decimal\n{\n  return raw rounded HalfUp by 0.05;\n}\n",
             output,
             StringComparer.Ordinal);
     }

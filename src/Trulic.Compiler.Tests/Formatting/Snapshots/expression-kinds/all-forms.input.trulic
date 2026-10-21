@@ -43,7 +43,7 @@ pure Operators(a: Integer, b: Integer): Boolean {
 
 pure Rounding(total: Decimal, parts: Integer): Decimal {
   let scaled = total / parts rounded HalfUp to 2;
-  let snapped = total / 1 rounded Ceiling by 0.05;
+  let snapped = total rounded Ceiling by 0.05;
   return scaled + snapped;
 }
 

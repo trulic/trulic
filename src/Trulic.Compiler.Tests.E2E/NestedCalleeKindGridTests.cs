@@ -118,7 +118,7 @@ public class NestedCalleeKindGridTests
             new("let xs = [LogB(n)];\n  return xs[0];", "true", "false", Wrapped),
         ["SomeExpr — Some(Log(n))"] =
             new("let o = Some(LogB(n));\n  return n > 0;", "true", "false", Wrapped),
-        ["RoundedDivisionExpr — rounded operand"] =
+        ["RoundedExpr — rounded operand"] =
             new("return (LogD(n) / 2.00 rounded HalfUp to 2) > 0.00;", "true", "true", Wrapped),
         ["TableExpr — row result"] =
             new("return table (n) {\n    (> 0) => LogB(n)\n    (_) => false\n  };", "true", "false", Wrapped)

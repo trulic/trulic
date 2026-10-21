@@ -25,6 +25,8 @@
 | TRULIC1009 | UnterminatedBlockComment |
 | TRULIC1010 | NamespaceClauseRemoved |
 | TRULIC1011 | EnumMemberPayload |
+| TRULIC1012 | AmbiguousRoundedOperand |
+| TRULIC1013 | RoundedDivisionByOne |
 
 ## 2xxx — Semantic analysis (types, traits, transitions, entities)
 
@@ -176,6 +178,7 @@
 | TRULIC2152 | ConstructionOfNonRecord |
 | TRULIC2153 | ConstructionMissingField |
 | TRULIC2154 | AliasOverTrait |
+| TRULIC2155 | RoundedWholeNumberNoOp |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

@@ -68,3 +68,8 @@ pure Decisions(box: Box): Integer {
 pure RoundedDivision(total: Integer, count: Integer): Integer {
   return total / count rounded HalfUp to 2;
 }
+
+pure Rounded(share: Decimal, price: Decimal): Decimal {
+  let percent = share * 100.0 rounded HalfEven to 1;
+  return (percent + price) rounded HalfUp by 0.05;
+}

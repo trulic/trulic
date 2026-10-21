@@ -46,7 +46,7 @@ pure Operators(a: Integer, b: Integer): Boolean
 pure Rounding(total: Decimal, parts: Integer): Decimal
 {
     let scaled = total / parts rounded HalfUp to 2;
-    let snapped = total / 1 rounded Ceiling by 0.05;
+    let snapped = total rounded Ceiling by 0.05;
     return scaled + snapped;
 }
 
@@ -87,7 +87,7 @@ pure Constructions(box: Box, cart: Cart, width: Integer): Cart
         (_) => 2
     }) + 4;
     let scaled = (box.Width / 2 rounded HalfUp to 2) * 2;
-    let shifted = box.Width / 2 rounded HalfUp to 2 + 1;
+    let shifted = (box.Width / 2 rounded HalfUp to 2) + 1;
     return cart with { Owner: box };
 }
 

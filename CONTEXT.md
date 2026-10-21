@@ -81,7 +81,7 @@ A string-literal clause attached to a `check` or transition that records the *wh
 _Avoid_: comment, annotation, note.
 
 **Rationale block**:
-A free-text block at the module level that captures high-level business context. Surfaced in generated docs, not in executable host artifacts.
+A free-text block at the module level that captures high-level business context. Surfaced in generated docs and in the `<remarks>` of the module's emitted functions class.
 _Avoid_: docstring, header comment.
 
 **Closed rejection set**:

@@ -180,12 +180,6 @@ public static class DivisionGuardAnalyzer
                 WalkExpr(div.Right, facts, diagnostics, divisors);
                 CheckDivisor(div, div.Right, facts, diagnostics, divisors);
                 break;
-            case RoundedDivisionExpr rd:
-                WalkExpr(rd.Left, facts, diagnostics, divisors);
-                WalkExpr(rd.Right, facts, diagnostics, divisors);
-                if (rd.Increment is { } inc) WalkExpr(inc, facts, diagnostics, divisors);
-                CheckDivisor(rd, rd.Right, facts, diagnostics, divisors);
-                break;
             case IfExpr ife:
                 WalkExpr(ife.Condition, facts, diagnostics, divisors);
                 WalkExpr(ife.ThenBranch, Concat(facts, FactsOf(ife.Condition)), diagnostics, divisors);
@@ -235,7 +229,6 @@ public static class DivisionGuardAnalyzer
             var divisor = node switch
             {
                 BinaryExpr { Operator: "/" } div => div.Right,
-                RoundedDivisionExpr rounded => rounded.Right,
                 _ => null,
             };
             if (divisor is null) continue;
@@ -378,7 +371,7 @@ public static class DivisionGuardAnalyzer
         }
 
         private static bool IsDivision(AstNode node) =>
-            node is BinaryExpr { Operator: "/" } or RoundedDivisionExpr;
+            node is BinaryExpr { Operator: "/" };
 
         /// <summary>
         /// A divisor whose declared type at THIS division is a governed

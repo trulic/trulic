@@ -1230,7 +1230,7 @@ internal sealed class SmtEncoder : IDisposable
         {
             CallExpr call => EncodeCall(call, env),
             ReturnStatement ret => Encode(ret.Value, env),
-            RoundedDivisionExpr rd => EncodeExactIntegerDivision(rd, env),
+            RoundedExpr rounded => EncodeExactIntegerDivision(rounded, env),
             _ => throw new EncoderUnknownException(
                 $"expression form `{node.GetType().Name}` is not encoded"),
         };
@@ -1248,19 +1248,20 @@ internal sealed class SmtEncoder : IDisposable
     /// alone keeps a Real division out, whatever the gate lets through.
     /// </para>
     /// </summary>
-    private ArithExpr EncodeExactIntegerDivision(RoundedDivisionExpr rd, Environment env)
+    private ArithExpr EncodeExactIntegerDivision(RoundedExpr rounded, Environment env)
     {
-        if (!ExactIntegerDivision.HasExactShape(rd))
+        if (!ExactIntegerDivision.HasExactShape(rounded))
         {
             throw new EncoderUnknownException(
-                $"`rounded {rd.RoundingMode} to {rd.DecimalPlaces}` is not encoded");
+                $"`{Rounding.Suffix(rounded)}` is not encoded");
         }
-        if (Encode(rd.Left, env) is not IntExpr dividend)
+        var division = ExactIntegerDivision.DivisionOf(rounded)!;
+        if (Encode(division.Left, env) is not IntExpr dividend)
         {
             throw new EncoderUnknownException(
                 "`rounded Floor to 0` is encoded over whole numbers only");
         }
-        return _ctx.MkDiv(dividend, (IntExpr)_ctx.MkInt(ExactIntegerDivision.PositiveDivisor(rd.Right)!.Value));
+        return _ctx.MkDiv(dividend, (IntExpr)_ctx.MkInt(ExactIntegerDivision.PositiveDivisor(division.Right)!.Value));
     }
 
     /// <summary>

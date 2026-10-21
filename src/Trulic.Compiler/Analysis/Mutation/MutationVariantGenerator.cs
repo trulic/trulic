@@ -79,7 +79,7 @@ internal static class MutationVariantGenerator
     }
 
     private static bool IsCandidate(AstNode node) =>
-        node is BinaryExpr or UnaryExpr or RoundedDivisionExpr or TableExpr or MatchExpr
+        node is BinaryExpr or UnaryExpr or RoundedExpr or TableExpr or MatchExpr
             or RejectStatement
             or MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 }
             or CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 } };
@@ -105,7 +105,7 @@ internal static class MutationVariantGenerator
                         TrulicExpressionFormatter.Format(una.Operand));
                 }
                 break;
-            case RoundedDivisionExpr rounded:
+            case RoundedExpr rounded:
                 if (MutationOperatorSeam.Rewrite(MutationOp.RoundingModeFlip, rounded.RoundingMode)
                     is { } flippedMode)
                 {

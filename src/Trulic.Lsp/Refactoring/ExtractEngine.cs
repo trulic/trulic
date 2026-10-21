@@ -512,9 +512,8 @@ public static class ExtractEngine
                 foreach (var element in list.Elements)
                     CollectIdentifiers(element, into);
                 break;
-            case RoundedDivisionExpr rounded:
-                CollectIdentifiers(rounded.Left, into);
-                CollectIdentifiers(rounded.Right, into);
+            case RoundedExpr rounded:
+                CollectIdentifiers(rounded.Operand, into);
                 break;
             case MatchExpr match:
                 CollectIdentifiers(match.Subject, into);

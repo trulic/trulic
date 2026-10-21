@@ -123,6 +123,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.OptionOrder",
         "docs/language-reference.md#Docs.OptionPayload",
         "docs/language-reference.md#Docs.RejectsRows",
+        "docs/language-reference.md#Docs.Rounding",
         "docs/language-reference.md#Docs.SynthesizedChannel",
         "docs/language-reference.md#Docs.Traceability",
     ];
@@ -334,6 +335,7 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.OptionOrder", 3),
         ("docs/language-reference.md#Docs.OptionPayload", 1),
         ("docs/language-reference.md#Docs.RejectsRows", 7),
+        ("docs/language-reference.md#Docs.Rounding", 5),
         ("docs/language-reference.md#Docs.SynthesizedChannel", 2),
         ("docs/language-reference.md#Docs.Traceability", 4),
     ];

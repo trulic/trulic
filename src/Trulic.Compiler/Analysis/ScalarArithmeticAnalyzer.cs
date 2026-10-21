@@ -80,10 +80,8 @@ public static class ScalarArithmeticAnalyzer
                     case UnaryExpr unary:
                         CheckNegation(unary, site, analysis, diagnostics);
                         break;
-                    case RoundedDivisionExpr rounded:
-                        Check("/", ExpressionTypes.ArithmeticOperand(rounded.Left, site, analysis),
-                            ExpressionTypes.ArithmeticOperand(rounded.Right, site, analysis),
-                            rounded.Location, diagnostics);
+                    case RoundedExpr rounded:
+                        CheckRounded(rounded, site, analysis, diagnostics);
                         break;
                 }
             }
@@ -95,7 +93,7 @@ public static class ScalarArithmeticAnalyzer
     private static bool IsCandidate(AstNode node) =>
         node is BinaryExpr binary && Operators.Contains(binary.Operator)
         || node is UnaryExpr { Operator: "-" }
-        || node is RoundedDivisionExpr;
+        || node is RoundedExpr;
 
     /// <summary>
     /// One binary comparison, from this rule's table. Reachable so a row can be
@@ -181,6 +179,52 @@ public static class ScalarArithmeticAnalyzer
                 ? $"`-` takes a scalar operand, and {MapEntry.SpellName(operand!)} is not one"
                 : $"{ScalarSlotFit.DescribeCapitalised(operand!)} is not a quantity, so it has no sign to flip",
             node.Location));
+    }
+
+    /// <summary>
+    /// A <c>rounded</c> term over a governed non-numeric operand has no value
+    /// to round (TRULIC2117). Over a whole number, a rounding that changes
+    /// nothing is refused too (TRULIC2155, #749): it reads as if it did work.
+    /// </summary>
+    private static void CheckRounded(
+        RoundedExpr node, BoundSite site, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+    {
+        var operand = ExpressionTypes.ArithmeticOperand(node.Operand, site, analysis);
+        // A governed non-number, an aggregate, or a declared type that is no
+        // number (an enum, a union, a record) has no value to round. The host
+        // would round an enum's ordinal. A `Byte` is a whole number. A
+        // temporal operand is TemporalArithmeticAnalyzer's (TRULIC2107).
+        if (ExpressionTypes.IsGovernedNonNumeric(operand)
+            || operand is not null && !ScalarSlotFit.IsNumeric(operand) && !Rounding.IsWholeNumberBase(operand)
+               && !ExpressionTypes.IsTemporalBase(operand))
+        {
+            diagnostics.Add(Refuse(
+                $"`{Rounding.Suffix(node)}` over {ScalarSlotFit.Describe(operand!)}",
+                ExpressionTypes.IsAggregateName(operand)
+                    ? $"`rounded` takes a scalar operand, and {MapEntry.SpellName(operand!)} is not one"
+                    : $"{ScalarSlotFit.DescribeCapitalised(operand!)} is not a quantity, so it has no value to round",
+                node.Location));
+            return;
+        }
+
+        // Whole is read as the emitter reads it, by shape and bound type: the
+        // name-keyed reading guesses `Integer` for `done / total * 100`.
+        if (Rounding.IsWholeNumber(node.Operand, ExpressionTypes.BuiltInBaseOfParts(
+                node.Operand, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders)) != true
+            || Rounding.WholeNumberNoOp(node) is not { } reason)
+        {
+            return;
+        }
+
+        var described = Rounding.IsWholeNumberBase(operand) ? ScalarSlotFit.Describe(operand!) : "a whole number";
+        diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.RoundedWholeNumberNoOp,
+            $"`{Rounding.Suffix(node)}` over {described} changes nothing: {reason}",
+            DiagnosticSeverity.Error,
+            node.Location)
+        {
+            Help = "remove the rounding, or round to a whole grid such as `rounded HalfUp by 10`",
+        });
     }
 
     private static Diagnostic Refuse(string operation, string remedy, SourceLocation location) =>

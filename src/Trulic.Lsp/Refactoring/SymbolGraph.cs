@@ -839,9 +839,8 @@ internal sealed class DocumentSymbolWalker
                     WalkExpr(lambda.Body));
                 break;
 
-            case RoundedDivisionExpr rounded:
-                WalkExpr(rounded.Left);
-                WalkExpr(rounded.Right);
+            case RoundedExpr rounded:
+                WalkExpr(rounded.Operand);
                 break;
 
             // Statements can appear in expression position (match arm bodies)

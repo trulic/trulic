@@ -1887,11 +1887,10 @@ internal static class UfcsRewriter
             case LetStatement or ReturnStatement or RejectStatement
                 or EmitStatement or ExprStatement or IfStatement:
                 return RewriteStatement(expr, CopyScope(scope), functionsByName, typeFieldsByName);
-            case RoundedDivisionExpr rounded:
+            case RoundedExpr rounded:
                 return rounded with
                 {
-                    Left = RewriteExpr(rounded.Left, scope, functionsByName, typeFieldsByName),
-                    Right = RewriteExpr(rounded.Right, scope, functionsByName, typeFieldsByName),
+                    Operand = RewriteExpr(rounded.Operand, scope, functionsByName, typeFieldsByName),
                 };
             default:
                 return expr;

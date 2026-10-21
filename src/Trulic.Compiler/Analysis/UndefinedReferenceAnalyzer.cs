@@ -1051,9 +1051,8 @@ public static class UndefinedReferenceAnalyzer
             case SomeExpr some:
                 Walk(some.Value, scope, context);
                 break;
-            case RoundedDivisionExpr rounded:
-                Walk(rounded.Left, scope, context);
-                Walk(rounded.Right, scope, context);
+            case RoundedExpr rounded:
+                Walk(rounded.Operand, scope, context);
                 break;
 
             // A match arm's body is a block OR a statement (`ParseMatchArmBody`),
