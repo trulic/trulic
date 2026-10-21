@@ -11,7 +11,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>
 /// A value whose arithmetic holds a <c>rounded</c> term or a <c>/</c> (#749),
 /// at every governed scalar slot (<see cref="ScalarSlotFit.GovernedNames"/>),
-/// at a return, a call argument and a <c>let</c> that is returned. The binder
+/// at a return, a call argument, a <c>let</c> that is returned and a
+/// <c>let</c> that is rounded again. The binder
 /// types neither term where it stands, so the slot rules read the type the
 /// emitter writes (<c>ExpressionTypes.HostArithmeticType</c>).
 /// <para>
@@ -25,10 +26,11 @@ public class RoundedResultSlotGridTests
 {
     /// <summary>The value axis: each kind of result the rounding and
     /// division rules tell apart, alone, inside a sum and among the results
-    /// of a branch. It is hand-kept, read off <c>Rounding.ResultIsWhole</c>
-    /// and <c>ExpressionTypes.HostArithmeticType</c>, and nothing enumerates
-    /// it: a value form those rules type differently and that is missing here
-    /// is never compiled against the host. The position axis is hand-kept
+    /// of a branch, a <c>match</c> arm's own binder among them. It is
+    /// hand-kept, read off <c>Rounding.ResultIsWhole</c> and
+    /// <c>ExpressionTypes.HostArithmeticType</c>, and nothing enumerates it: a
+    /// value form those rules type differently and that is missing here is
+    /// never compiled against the host. The position axis is hand-kept
     /// too.</summary>
     private static readonly (string Id, string Value)[] Values =
     [
@@ -46,9 +48,13 @@ public class RoundedResultSlotGridTests
         ("whole-grid-of-mixed-branch", "(if (n > 0) { n } else { k }) rounded HalfUp by 10"),
         ("mixed-branch-of-whole-term", "if (n > 0) { k } else { d rounded HalfUp to 0 }"),
         ("mixed-branch-of-places-term", "if (n > 0) { k } else { d rounded HalfUp to 2 }"),
+        ("arm-binder-branch-of-whole-term", "match o { Some(j) => j, None => d rounded HalfUp to 0 }"),
+        ("whole-grid-of-arm-binder-branch", "(match o { Some(j) => j, None => n }) rounded HalfUp by 10"),
     ];
 
-    private static readonly string[] Positions = ["return", "argument", "let"];
+    /// <summary>The position axis. A banded <c>let</c> rounds the name again,
+    /// so the type the <c>let</c> infers decides the outer result.</summary>
+    private static readonly string[] Positions = ["return", "argument", "let", "banded-let"];
 
     private static readonly HashSet<string> SlotCodes =
         new(StringComparer.Ordinal) { DiagnosticCodes.ScalarSlotTypeMismatch, DiagnosticCodes.DivisionResultRequiresExplicitRounding };
@@ -63,6 +69,7 @@ public class RoundedResultSlotGridTests
             "return" => $"return {expression};",
             "argument" => $"return Echo({expression});",
             "let" => $"let m = {expression};\n  return m;",
+            "banded-let" => $"let m = {expression};\n  return m rounded HalfUp by 10;",
             _ => throw new ArgumentOutOfRangeException(nameof(position)),
         };
         var module = TrulicParser.Parse($$"""
@@ -72,7 +79,7 @@ public class RoundedResultSlotGridTests
               return v;
             }
 
-            pure F(n: Integer, k: Int32, d: Decimal): {{slot}} {
+            pure F(n: Integer, k: Int32, d: Decimal, o: Option<Int32>): {{slot}} {
               {{body}}
             }
             """);

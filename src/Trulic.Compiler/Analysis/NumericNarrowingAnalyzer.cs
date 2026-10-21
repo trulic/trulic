@@ -2099,9 +2099,7 @@ public static class NumericNarrowingAnalyzer
         // operand alone and declines a guess. A comparison, a logical
         // connective and `!` are `Boolean` for every operand
         // (`ScalarSlotFitTests.AComparisonOrLogicalValue_IsJudgedHere`).
-        string? Leaf(AstNode node) => Binding.ExpressionTypes.BoundBuiltInBase(
-            node, ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value), ctx.Analysis,
-            ctx.BindersAt(value));
+        var baseOf = BaseOfParts(Scopes.At(value, ctx), ctx);
         // A slot that holds no number refuses a rounded result or a quotient
         // as it refuses any other number (#749). The binder types neither
         // where it stands, so the type is the one the emitter writes
@@ -2111,7 +2109,7 @@ public static class NumericNarrowingAnalyzer
             && !Binding.ResultFlow.Branches(Unwrap(value))
             && Binding.ExpressionTypes.HoldsDivisionOrRounding(value))
         {
-            if (Binding.ExpressionTypes.HostArithmeticType(value, Leaf) is { } given
+            if (Binding.ExpressionTypes.HostArithmeticType(value, baseOf) is { } given
                 && ScalarSlotFit.Governs(given, slotName) && !ScalarSlotFit.Accepts(given, slotName))
             {
                 ReportSlotMismatch(value, given, slotName, source, ctx);
@@ -2127,9 +2125,9 @@ public static class NumericNarrowingAnalyzer
             // a `Byte`. A value rounded to places or to a fractional grid is a
             // Decimal, and so is a whole grid over an operand nothing types.
             // An operand that is no number is TRULIC2117's or TRULIC2107's.
-            if (Binding.ExpressionTypes.HostArithmeticType(rounded, Leaf) is null)
+            if (Binding.ExpressionTypes.HostArithmeticType(rounded, baseOf) is null)
                 return;
-            var whole = Rounding.ResultIsWhole(rounded, Leaf);
+            var whole = Rounding.ResultIsWhole(rounded, baseOf);
             var suffix = Rounding.Suffix(rounded);
             if (whole == true)
             {
@@ -2716,6 +2714,21 @@ public static class NumericNarrowingAnalyzer
     }
 
     /// <summary>
+    /// The built-in base of each part of a value, read in the binder's scope
+    /// at that part, for <c>ExpressionTypes.HostArithmeticType</c> and
+    /// <c>Rounding.ResultIsWhole</c>. A <c>match</c> arm or a <c>table</c>
+    /// row binds payload names that the scope at the value does not hold
+    /// (#749). A part the walk did not reach is read in
+    /// <paramref name="outer"/>.
+    /// </summary>
+    private static Func<AstNode, string?> BaseOfParts(Scopes outer, Context ctx) => part =>
+    {
+        var scopes = ctx.Scopes.ContainsKey(part) ? Scopes.At(part, ctx) : outer;
+        return Binding.ExpressionTypes.BoundBuiltInBase(
+            part, scopes.Scope, scopes.Types, scopes.BoundTypes, ctx.Analysis!, scopes.Binders);
+    };
+
+    /// <summary>
     /// The type a value gives at a slot. Arithmetic is
     /// <see cref="ArithmeticType"/>'s; any other value is its declared type, or
     /// the binder's for an intrinsic result.
@@ -2758,8 +2771,7 @@ public static class NumericNarrowingAnalyzer
                 // A whole result is cast to the width of the slot, as a
                 // literal takes the slot's type. Otherwise it is a Decimal.
                 case RoundedExpr rounded:
-                    return Binding.ExpressionTypes.HostArithmeticType(rounded, leaf => Binding.ExpressionTypes.BoundBuiltInBase(
-                            leaf, scopes.Scope, scopes.Types, scopes.BoundTypes, ctx.Analysis!, scopes.Binders)) switch
+                    return Binding.ExpressionTypes.HostArithmeticType(rounded, BaseOfParts(scopes, ctx)) switch
                     {
                         null => null,
                         "Decimal" => "Decimal",
@@ -2954,9 +2966,7 @@ public static class NumericNarrowingAnalyzer
             // (#749): a Decimal, or a whole rounded result as an Integer.
             if (Binding.ExpressionTypes.HoldsDivisionOrRounding(leaf))
             {
-                var scopes = Scopes.At(leaf, ctx);
-                return Binding.ExpressionTypes.HostArithmeticType(leaf, node => Binding.ExpressionTypes.BoundBuiltInBase(
-                    node, scopes.Scope, scopes.Types, scopes.BoundTypes, ctx.Analysis!, scopes.Binders));
+                return Binding.ExpressionTypes.HostArithmeticType(leaf, BaseOfParts(Scopes.At(leaf, ctx), ctx));
             }
             return ValueType(leaf, Scopes.At(leaf, ctx), ctx);
         }

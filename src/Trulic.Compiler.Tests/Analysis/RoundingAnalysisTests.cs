@@ -131,16 +131,21 @@ public class RoundingAnalysisTests
     }
 
     /// <summary>
-    /// An <c>if</c> is a whole number when every result is, whatever their
-    /// widths: the host joins an <c>Int32</c> and an <c>Integer</c> result at
-    /// a <c>long</c>. So a whole grid over one fills an integer slot, and a
-    /// rounding that changes nothing over one is refused.
+    /// An <c>if</c>, <c>match</c> or <c>table</c> is a whole number when
+    /// every result is, whatever their widths: the host joins an
+    /// <c>Int32</c> and an <c>Integer</c> result at a <c>long</c>. A name a
+    /// <c>match</c> arm binds is read in that arm. So a whole grid over one
+    /// fills an integer slot, and a rounding that changes nothing over one is
+    /// refused.
     /// </summary>
-    [Fact]
-    public void ABranchOfWholeNumbers_IsAWholeOperand()
+    [Theory]
+    [InlineData("if (n > 0) { n } else { k }")]
+    [InlineData("match o { Some(j) => j, None => n }")]
+    public void ABranchOfWholeNumbers_IsAWholeOperand(string branch)
     {
-        Assert.Empty(Errors("(if (n > 0) { n } else { k }) rounded HalfUp by 10", "n: Integer, k: Int32", "Integer"));
-        var error = Assert.Single(Errors("(if (n > 0) { n } else { k }) rounded HalfUp to 2", "n: Integer, k: Int32", "Decimal"));
+        const string parameters = "n: Integer, k: Int32, o: Option<Int32>";
+        Assert.Empty(Errors($"({branch}) rounded HalfUp by 10", parameters, "Integer"));
+        var error = Assert.Single(Errors($"({branch}) rounded HalfUp to 2", parameters, "Decimal"));
         Assert.Equal(DiagnosticCodes.RoundedWholeNumberNoOp, error.Code);
     }
 
@@ -179,6 +184,9 @@ public class RoundingAnalysisTests
     // Integer at an Integer, and beside a Decimal at a Decimal.
     [InlineData("if (n > 0) { k } else { x rounded HalfUp to 0 }", "m rounded HalfUp by 10", "n: Integer, k: Int32, x: Decimal", "Integer")]
     [InlineData("if (n > 0) { k } else { x rounded HalfUp to 2 }", "m", "n: Integer, k: Int32, x: Decimal", "Decimal")]
+    // A name a match arm binds is read in that arm, as its payload's type.
+    [InlineData("match o { Some(j) => j, None => x rounded HalfUp to 0 }", "m rounded HalfUp by 10", "o: Option<Int32>, x: Decimal", "Integer")]
+    [InlineData("match o { Some(j) => j / 2, None => x }", "m", "o: Option<Int32>, x: Decimal", "Decimal")]
     public void ALetOverARoundedOrDividedValue_HasTheHostsType(
         string value, string result, string parameters, string returnType)
     {

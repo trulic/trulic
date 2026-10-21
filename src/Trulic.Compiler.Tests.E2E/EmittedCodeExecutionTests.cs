@@ -611,6 +611,12 @@ public class EmittedCodeExecutionTests
               let m = if (n > 0) { n } else { d rounded HalfUp to 0 };
               return m rounded HalfUp by 10;
             }
+            pure LetArm(o: Option<Int32>, d: Decimal): Integer
+              verify "an arm's binder beside a whole rounded result" { (None, 123.4) == 120 }
+            {
+              let m = match o { Some(j) => j, None => d rounded HalfUp to 0 };
+              return m rounded HalfUp by 10;
+            }
             pure LetNarrow(d: Decimal): Int32
               verify "an annotated let narrows" { (2.5) == 3 }
             {
@@ -660,6 +666,8 @@ public class EmittedCodeExecutionTests
         Assert.Equal(4L, (long)Call("LetSum", 1L, 2.5m));
         Assert.Equal(120L, (long)Call("LetBranch", 0L, 123.4m));
         Assert.Equal(130L, (long)Call("LetBranch", 125L, 0m));
+        Assert.Equal(130L, (long)Call("LetArm", Option.Some(125), 0m));
+        Assert.Equal(120L, (long)Call("LetArm", Option.None<int>(), 123.4m));
         Assert.Equal(3, (int)Call("LetNarrow", 2.5m));
         Assert.Equal(120L, (long)Call("LetByte", (byte)123));
         // An alias and a whole rounded result join at `Integer`, where the

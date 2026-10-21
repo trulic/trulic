@@ -2501,7 +2501,12 @@ internal static class ExpressionTypes
     {
         if (let.TypeAnnotation is not null) return let.TypeAnnotation.Name;
         if (HoldsDivisionOrRounding(let.Value))
-            return Synthesised(HostArithmeticType(let.Value, leaf => BaseTypeOf(leaf, scope, analysis)), analysis);
+        {
+            var sites = BoundSites.SitesUnder(
+                let.Value, scope, new Dictionary<string, TypeRef>(StringComparer.Ordinal), null, analysis);
+            return Synthesised(HostArithmeticType(let.Value, leaf => BaseTypeOf(
+                leaf, sites.TryGetValue(leaf, out var site) ? site.Scope : scope, analysis)), analysis);
+        }
         return ResolveDeclaredType(PeelValueAccess(let.Value, scope, analysis), scope, analysis);
     }
 
@@ -2514,13 +2519,36 @@ internal static class ExpressionTypes
         if (let.TypeAnnotation is not null) return let.TypeAnnotation;
         if (HoldsDivisionOrRounding(let.Value))
         {
-            return HostArithmeticType(let.Value, leaf => BuiltInBaseName(
-                    ResolveBoundType(leaf, scope, types, null, analysis), analysis)) is { } builtIn
+            return HostArithmeticType(let.Value, BuiltInBaseOfParts(let.Value, scope, types, null, analysis, null))
+                is { } builtIn
                 ? analysis.BuiltInType(builtIn, let.Value.Location)?.Type
                 : null;
         }
         return ResolveBoundType(
             PeelValueAccess(let.Value, scope, analysis), scope, types, null, analysis)?.Type;
+    }
+
+    /// <summary>
+    /// The built-in base of each part of <paramref name="value"/>, each read
+    /// at its own binder site, for <see cref="HostArithmeticType"/> and
+    /// <see cref="Rounding.IsWholeNumber"/>. A <c>match</c> arm or a
+    /// <c>table</c> row binds payload names that the scope at the value does
+    /// not hold, so <c>Small(k) =&gt; k</c> reads <c>k</c> as its payload's
+    /// type (#749). A part the walk does not reach is read in the value's
+    /// scope.
+    /// </summary>
+    internal static Func<AstNode, string?> BuiltInBaseOfParts(
+        AstNode value,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders)
+    {
+        var sites = BoundSites.SitesUnder(value, scope, types, boundTypes, analysis);
+        return part => sites.TryGetValue(part, out var site)
+            ? BoundBuiltInBase(part, site, analysis)
+            : BoundBuiltInBase(part, scope, types, boundTypes, analysis, binders);
     }
 
     /// <summary>

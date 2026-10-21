@@ -297,6 +297,29 @@ internal static class BoundSites
         return kept;
     }
 
+    /// <summary>
+    /// Every site under <paramref name="node"/> by node identity, entered with
+    /// a scope as <see cref="CollectUnder"/> enters it. A reader that types the
+    /// parts of a value reads each part at its own site, where a match arm or
+    /// a table row has bound its payload names
+    /// (<see cref="ExpressionTypes.BuiltInBaseOfParts"/>).
+    /// </summary>
+    public static IReadOnlyDictionary<AstNode, BoundSite> SitesUnder(
+        AstNode node,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, TypeRef> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis)
+    {
+        var sites = new Dictionary<AstNode, BoundSite>(ByReference.Instance);
+        foreach (var site in CollectUnder(node, scope, types, boundTypes, analysis, static _ => true))
+        {
+            if (!sites.ContainsKey(site.Node))
+                sites[site.Node] = site;
+        }
+        return sites;
+    }
+
     public static IReadOnlyList<BoundSite> Collect(
         AstNode root, IReadOnlyDictionary<string, string> baseScope, ModuleAnalysis analysis,
         IReadOnlyList<PathGuard> initialGuards, Func<AstNode, bool> select,

@@ -209,7 +209,8 @@ public static class ScalarArithmeticAnalyzer
 
         // Whole is read as the emitter reads it, by shape and bound type: the
         // name-keyed reading guesses `Integer` for `done / total * 100`.
-        if (Rounding.IsWholeNumber(node.Operand, leaf => ExpressionTypes.BoundBuiltInBase(leaf, site, analysis)) != true
+        if (Rounding.IsWholeNumber(node.Operand, ExpressionTypes.BuiltInBaseOfParts(
+                node.Operand, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders)) != true
             || Rounding.WholeNumberNoOp(node) is not { } reason)
         {
             return;
