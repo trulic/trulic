@@ -42,7 +42,7 @@ public class ProofSurfaceNarrowingE2ETests
             pure Twice(n: Integer): Integer
               verify "doubles" { (5) == 10 }
               proof "twice is at or above n" forall (n: Integer) where n >= 0 {
-                (n / 1 rounded Floor to 0) >= n
+                (n / 2 rounded Floor to 0) <= n
               }
             { return n + n; }
             """

@@ -293,9 +293,8 @@ internal static class InvariantPreservationGenerator
                 case LambdaExpr la:
                     Walk(la.Body, sink, ref hasCall);
                     break;
-                case RoundedDivisionExpr rde:
-                    Walk(rde.Left, sink, ref hasCall);
-                    Walk(rde.Right, sink, ref hasCall);
+                case RoundedExpr rounded:
+                    Walk(rounded.Operand, sink, ref hasCall);
                     break;
                 case TableExpr te:
                     foreach (var iv in te.InputVars) Walk(iv, sink, ref hasCall);

@@ -134,8 +134,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`rounded` stands on its own (#749).** `chosen rounded HalfEven to 2`
+  rounds a value without a division, and `share * 100.0 rounded HalfEven to 1`
+  rounds the product. `a / b rounded …` keeps its meaning: it rounds the
+  quotient. Three spellings are now compile errors: a `rounded` term beside
+  `+` or `-` (`TRULIC1012`, parenthesise the part you round), a rounded
+  division by a literal `1` (`TRULIC1013`, round the value directly), and a
+  rounding over a whole number that changes nothing, `to N` or a `by` step
+  that divides 1 (`TRULIC2155`). `headcount rounded HalfUp by 10` is legal and
+  typed `Integer`. A `proof` refuses every standalone `rounded`; the exact
+  `n / k rounded Floor to 0` still discharges. An unannotated `let` over a
+  rounded value or a `/` now has a type: an `Integer` for a rounded whole
+  result, a `Decimal` otherwise. `let half = n / 2; return half;` at an
+  `Integer` return is now `TRULIC2115`, where the C# compiler refused it
+  before; a `let` that must stay an `Int32` takes an annotation.
 - **A host constructor and `with` run a constrained alias's checks (#974).** `new Money(-1m)` and `money with { Value = -1m }` in host C# throw the same `AliasValidationException` as the conversion `(Money)(-1m)`; before, both built an invalid `Money`. The generated alias is no longer a positional record struct: it declares `Value` with a checking `init`, the public constructor, and `Deconstruct`, so valid host code compiles as before. `Create`, `Parse` and the conversion check once, as before. `default(Money)` and `new Money()` run no code and hold the base type's default value; §3.3 states this one exception, and `ConstrainedAlias_Default_HoldsTheBaseDefaultForEveryBaseType` pins it for every base type. A check of an alias over `Instant` reads the stored UTC value in `Create` and the conversion as well, as `Validate` already did; before, a `+02:00` input could fail a check that `Validate` passed.
-
 - **Two `Option` values order (#1148).** `<`, `<=`, `>` and `>=` over two
   `Option` values of one payload type that orders are defined: `None` is below
   every `Some`, and two `Some` values order by their payloads, also through

@@ -755,8 +755,8 @@ public sealed class BytesReceiverGridTests
                 Refusal: (DiagnosticCodes.ScalarSlotTypeMismatch,
                     "a `String` cannot fill the `Bytes` slot required here: a `String` is not a "
                     + "`Bytes`, and this language defines no conversion between them.")),
-            ["RoundedDivisionExpr"] = new("not-a-byte-string",
-                "a rounded division answers a `Decimal`, so the receiver is a number. Spelled "
+            ["RoundedExpr"] = new("not-a-byte-string",
+                "a rounded term answers a number, so the receiver is a number. Spelled "
                 + "`a / b rounded HalfUp to n`, as `ExpressionKindTypingConvergenceTests.Kinds` "
                 + "carries it.",
                 """
@@ -853,7 +853,7 @@ public sealed class BytesReceiverGridTests
     /// </summary>
     private static readonly (string Kind, string Spelling)[] SiblingReceiverSpellings =
     [
-        ("RoundedDivisionExpr", "rounded HalfUp to"),
+        ("RoundedExpr", "rounded HalfUp to"),
         ("MatchExpr", "=> b None =>"),
         ("TableExpr", "(_) => d"),
         ("LambdaExpr", "b => b"),

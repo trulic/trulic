@@ -53,6 +53,21 @@ public static class DiagnosticCodes
     /// </summary>
     public const string EnumMemberPayload = "TRULIC1011";
 
+    /// <summary>
+    /// A <c>rounded</c> term is an operand of <c>+</c> or <c>-</c> (#749).
+    /// <c>rounded</c> binds at the <c>*</c> <c>/</c> level, so
+    /// <c>subtotal + tax rounded HalfUp to 2</c> rounds only <c>tax</c>. The
+    /// author parenthesises the part they round.
+    /// </summary>
+    public const string AmbiguousRoundedOperand = "TRULIC1012";
+
+    /// <summary>
+    /// A rounded division by a literal <c>1</c> (#749). The division changes
+    /// nothing, so the author rounds the value directly:
+    /// <c>x rounded HalfEven to 2</c>.
+    /// </summary>
+    public const string RoundedDivisionByOne = "TRULIC1013";
+
     // Semantic errors (TRULIC2xxx)
     public const string UndefinedType = "TRULIC2001";
     public const string UndefinedSymbol = "TRULIC2002";
@@ -1918,6 +1933,15 @@ public static class DiagnosticCodes
     /// interface (CS0552).
     /// </summary>
     public const string AliasOverTrait = "TRULIC2154";
+
+    /// <summary>
+    /// A <c>rounded</c> over a whole-number operand that changes nothing
+    /// (#749): <c>to N</c>, or <c>by</c> an increment that divides 1, such as
+    /// <c>0.05</c> or <c>1</c>. A whole number has no fraction to round, and
+    /// every whole number is already on such a grid.
+    /// <c>n rounded HalfUp by 10</c> stays legal.
+    /// </summary>
+    public const string RoundedWholeNumberNoOp = "TRULIC2155";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

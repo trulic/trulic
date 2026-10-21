@@ -1091,10 +1091,8 @@ pure Fee(zip: String): Decimal
         return (proof, fn, module);
     }
 
-    private static RoundedDivisionExpr Rounded() => new RoundedDivisionExpr(
-        new IdentifierExpr("n", Loc),
-        new LiteralExpr(LiteralKind.Integer, "1", Loc),
-        "HalfUp", 2, Loc);
+    private static RoundedExpr Rounded() => new RoundedExpr(
+        new IdentifierExpr("n", Loc), "HalfUp", 2, Loc);
 
     [Fact]
     public void DirectWalk_RefusesRoundedHiddenInMatchSubject()

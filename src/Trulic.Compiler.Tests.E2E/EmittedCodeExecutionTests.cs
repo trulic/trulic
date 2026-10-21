@@ -524,6 +524,165 @@ public class EmittedCodeExecutionTests
     }
 
     /// <summary>
+    /// #749: a standalone <c>rounded</c> term compiles through Roslyn and
+    /// executes to the runtime helper's value, and a whole grid over a whole
+    /// number lands in the integer width its slot declares. An unannotated
+    /// <c>let</c> over a rounded term or a <c>/</c> holds the type the checker
+    /// infers for it.
+    /// </summary>
+    [Fact]
+    public void StandaloneRounding_CompilesAndExecutes()
+    {
+        var asm = LoadAssembly("""
+            module Test.Round749
+            type Count: Integer
+            pure Capped(d: Decimal): Decimal
+              verify "two places, ties to even" { (2.345) == 2.34 }
+            { return d rounded HalfEven to 2; }
+            pure Percent(share: Decimal): Decimal
+              verify "rounds the product" { (0.12345) == 12.3 }
+            { return share * 100.0 rounded HalfEven to 1; }
+            pure Sum(a: Decimal, b: Decimal): Decimal
+              verify "rounds the sum" { (1.004, 1.004) == 2.01 }
+            { return (a + b) rounded HalfUp to 2; }
+            pure Term(a: Decimal, b: Decimal): Decimal
+              verify "rounds one term" { (1.004, 1.004) == 2.004 }
+            { return a + (b rounded HalfUp to 2); }
+            pure Whole(d: Decimal): Integer
+              verify "nearest whole" { (2.5) == 3 }
+            { return d rounded HalfUp to 0; }
+            pure Band(n: Integer): Integer
+              verify "nearest ten" { (125) == 130 }
+            { return n rounded HalfUp by 10; }
+            pure Band32(n: Int32): Int32
+              verify "nearest ten" { (-125) == -130 }
+            { return n rounded HalfUp by 10; }
+            pure Grid(n: Integer): Decimal
+              verify "a step that does not divide 1" { (1) == 0.9 }
+            { return n rounded HalfUp by 0.3; }
+            pure Nickel(price: Decimal): Decimal
+              verify "nearest nickel" { (1.02) == 1.00 }
+            { return price rounded HalfUp by 0.05; }
+            pure Share(done: Integer): Decimal
+              verify "a quotient in the chain is a Decimal" { (1) == 33.3 }
+            { return done / 3 * 100 rounded HalfUp to 1; }
+            pure Twice(n: Integer): Integer
+              verify "a band of a band" { (123) == 100 }
+            { return (n rounded HalfUp by 10) rounded HalfUp by 100; }
+            pure WholeBand(d: Decimal): Integer
+              verify "whole, then a band" { (123.4) == 120 }
+            { return (d rounded HalfUp to 0) rounded HalfUp by 10; }
+            pure Mixed(n: Integer, k: Int32): Int32
+              verify "a whole product" { (12, 13) == 160 }
+            { return n * k rounded HalfUp by 10; }
+            pure Narrow(n: Int32): Int32
+              verify "identity" { (5) == 5 }
+            { return n; }
+            pure AtArgument(n: Integer): Boolean
+              verify "an Int32 argument takes an int" { (123) == true }
+            { return Narrow(n rounded HalfUp by 10) == 120; }
+            pure InSum(d: Decimal, k: Int32): Boolean
+              verify "a whole term in an Int32 sum" { (2.5, 1) == true }
+            { return Narrow(k + (d rounded HalfUp to 0)) == 4; }
+            pure DecimalTerm(n: Integer, d: Decimal): Decimal
+              verify "a Decimal term makes a Decimal sum" { (1, 2.345) == 3.35 }
+            { return n + (d rounded HalfUp to 2); }
+            pure LetBand(d: Decimal): Integer
+              verify "a band over a whole let" { (123.4) == 120 }
+            {
+              let m = d rounded HalfUp to 0;
+              return m rounded HalfUp by 10;
+            }
+            pure LetQuotient(n: Integer): Decimal
+              verify "a quotient let is a Decimal" { (1) == 0.25 }
+            {
+              let s = n / 4;
+              return s;
+            }
+            pure LetSum(n: Integer, d: Decimal): Integer
+              verify "a whole term in a sum let" { (1, 2.5) == 4 }
+            {
+              let s = n + (d rounded HalfUp to 0);
+              return s;
+            }
+            pure LetBranch(n: Integer, d: Decimal): Integer
+              verify "branches agree on an Integer" { (0, 123.4) == 120 }
+            {
+              let m = if (n > 0) { n } else { d rounded HalfUp to 0 };
+              return m rounded HalfUp by 10;
+            }
+            pure LetArm(o: Option<Int32>, d: Decimal): Integer
+              verify "an arm's binder beside a whole rounded result" { (None, 123.4) == 120 }
+            {
+              let m = match o { Some(j) => j, None => d rounded HalfUp to 0 };
+              return m rounded HalfUp by 10;
+            }
+            pure LetNarrow(d: Decimal): Int32
+              verify "an annotated let narrows" { (2.5) == 3 }
+            {
+              let m: Int32 = d rounded HalfUp to 0;
+              return m;
+            }
+            pure LetByte(b: Byte): Integer
+              verify "a band over a Byte" { (0x7B) == 120 }
+            {
+              let m = b rounded HalfUp by 10;
+              return m;
+            }
+            pure AliasBranch(c: Count, d: Decimal, p: Boolean): Integer
+              verify "an alias beside a whole rounded result" { (Count(5), 2.5, false) == 3 }
+            {
+              let x = if (p) { c } else { d rounded HalfUp to 0 };
+              return x;
+            }
+            pure AliasBranchEquals(c: Count, d: Decimal, p: Boolean): Boolean
+              verify "joined with no slot" { (Count(5), 2.5, false) == true }
+            {
+              return (if (p) { c } else { d rounded HalfUp to 0 }) == 3;
+            }
+            """);
+        var t = asm.GetType("Test.Round749.Round749Functions")!;
+        object Call(string name, params object[] args) => t.GetMethod(name)!.Invoke(null, args)!;
+
+        Assert.Equal(2.34m, (decimal)Call("Capped", 2.345m));
+        Assert.Equal(12.3m, (decimal)Call("Percent", 0.12345m));
+        Assert.Equal(2.01m, (decimal)Call("Sum", 1.004m, 1.004m));
+        Assert.Equal(2.004m, (decimal)Call("Term", 1.004m, 1.004m));
+        Assert.Equal(3L, (long)Call("Whole", 2.5m));
+        Assert.Equal(130L, (long)Call("Band", 125L));
+        Assert.Equal(-130, (int)Call("Band32", -125));
+        Assert.Equal(typeof(int), t.GetMethod("Band32")!.ReturnType);
+        Assert.Equal(0.9m, (decimal)Call("Grid", 1L));
+        Assert.Equal(1.00m, (decimal)Call("Nickel", 1.02m));
+        Assert.Equal(33.3m, (decimal)Call("Share", 1L));
+        Assert.Equal(100L, (long)Call("Twice", 123L));
+        Assert.Equal(120L, (long)Call("WholeBand", 123.4m));
+        Assert.Equal(160, (int)Call("Mixed", 12L, 13));
+        Assert.True((bool)Call("AtArgument", 123L));
+        Assert.True((bool)Call("InSum", 2.5m, 1));
+        Assert.Equal(3.35m, (decimal)Call("DecimalTerm", 1L, 2.345m));
+        Assert.Equal(120L, (long)Call("LetBand", 123.4m));
+        Assert.Equal(0.25m, (decimal)Call("LetQuotient", 1L));
+        Assert.Equal(4L, (long)Call("LetSum", 1L, 2.5m));
+        Assert.Equal(120L, (long)Call("LetBranch", 0L, 123.4m));
+        Assert.Equal(130L, (long)Call("LetBranch", 125L, 0m));
+        Assert.Equal(130L, (long)Call("LetArm", Option.Some(125), 0m));
+        Assert.Equal(120L, (long)Call("LetArm", Option.None<int>(), 123.4m));
+        Assert.Equal(3, (int)Call("LetNarrow", 2.5m));
+        Assert.Equal(120L, (long)Call("LetByte", (byte)123));
+        // An alias and a whole rounded result join at `Integer`, where the
+        // host refused `Count` beside `long` (CS0172).
+        var countType = asm.GetType("Test.Round749.Count")!;
+        var count = countType.GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Single(m => m.Name == "op_Implicit" && m.ReturnType == countType)
+            .Invoke(null, [5L])!;
+        Assert.Equal(5L, (long)Call("AliasBranch", count, 2.5m, true));
+        Assert.Equal(3L, (long)Call("AliasBranch", count, 2.5m, false));
+        Assert.True((bool)Call("AliasBranchEquals", count, 2.5m, false));
+        Assert.False((bool)Call("AliasBranchEquals", count, 2.5m, true));
+    }
+
+    /// <summary>
     /// #531: <c>Integer / Integer</c> narrowed to an <c>Integer</c> return via the
     /// explicit <c>rounded Floor to 0</c> conversion compiles through Roslyn and
     /// executes to the truncating-toward-negative-infinity result — the shape that

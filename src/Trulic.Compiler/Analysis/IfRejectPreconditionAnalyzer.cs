@@ -322,8 +322,8 @@ public static class IfRejectPreconditionAnalyzer
                     Target = Substitute(c.Target, bindings),
                     Arguments = c.Arguments.Select(a => Substitute(a, bindings)).ToList(),
                 };
-            case RoundedDivisionExpr rd:
-                return rd with { Left = Substitute(rd.Left, bindings), Right = Substitute(rd.Right, bindings) };
+            case RoundedExpr rounded:
+                return rounded with { Operand = Substitute(rounded.Operand, bindings) };
             case SomeExpr some:
                 return some with { Value = Substitute(some.Value, bindings) };
             case ListExpr list:

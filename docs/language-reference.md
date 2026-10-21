@@ -34,7 +34,7 @@ A pure, contract-driven specification language designed for narrative readabilit
   - [4.4 Capability Access](#44-capability-access-in-contextual-functions)
   - [4.6 Implicit Input Binding (The Facade)](#46-implicit-input-binding-the-facade)
   - [4.7 Decision Tables](#47-decision-tables-combinatorial-logic)
-  - [4.8 Arithmetic Division](#48-arithmetic-division-safe--decorated-strategies)
+  - [4.8 Arithmetic Division and Rounding](#48-arithmetic-division-and-rounding)
 - [5. With Expressions & Immutable Updates](#5-with-expressions--immutable-updates)
 - [6. Verification & Attached Verification Blocks](#6-verification--attached-verification-blocks)
   - [6.9 The `proof` Block](#69-the-proof-block-universal-claims)
@@ -4803,13 +4803,13 @@ Like its pattern twin it fires only where **both sides pin positively**. The tar
 
 **Predicate arms vs. `when` guards.** Reach for a predicate arm when the input *is* the thing being compared (`>= 1000.00`). Reach for a `when` guard when the arm first pattern-matches structure and the condition is an *additional* constraint on the bound values (`Confirmed(at, _) when at > cutoff`). Use a `table` instead when two or more inputs jointly determine the outcome — `match` is single-input.
 
-## 4.8 Arithmetic Division (Safe & Decorated Strategies)
+## 4.8 Arithmetic Division and Rounding
 
-Trulic's `/` is always **real division**: it carries the fractional result to `Decimal` precision and **never truncates it to a fixed scale**. It is not exact, and the difference is the type's own limit rather than the operator's: a quotient needing more than 28 fractional digits rounds there, as every `Decimal` operation does — the rule §3.1.4 marks inherited and open under [#910](https://github.com/trulic/trulic/issues/910). §4.8.7 states both values as rows a run produces. What `/` never does is drop the fraction to the operands' scale, or to an integer. Two rules keep it safe, and a decorated form gives explicit control over rounding:
+Trulic's `/` is always **real division**: it carries the fractional result to `Decimal` precision and **never truncates it to a fixed scale**. It is not exact, and the difference is the type's own limit rather than the operator's: a quotient needing more than 28 fractional digits rounds there, as every `Decimal` operation does — the rule §3.1.4 marks inherited and open under [#910](https://github.com/trulic/trulic/issues/910). §4.8.7 states both values as rows a run produces. What `/` never does is drop the fraction to the operands' scale, or to an integer. Two rules keep it safe, and the `rounded` operator gives explicit control over rounding:
 
 1. A divisor must be **provably non-zero** — division by zero is a *defect*, not a domain outcome (§4.8.3).
 2. Narrowing a division result to an **integer** must be **explicit** (§4.8.4).
-3. To land the result on a specific grid (cents, N places, an increment), use **Decorated Division** (§4.8.5).
+3. To land any value on a specific grid (cents, N places, an increment), **round** it (§4.8.5).
 
 ### 4.8.1 Single Division Rule
 
@@ -4884,7 +4884,7 @@ pure SplitEvenly(total: Money, parts: Integer): Money
 
 ### 4.8.4 Narrowing to an Integer is explicit
 
-`/` never truncates, so a `Decimal` division result used where an integer is required — an `Integer`/`Int64`/`Int32` return, an integer-annotated `let`, an integer-typed construction field, `example` assignment or transition `with` update, or an integer payload slot named by a call — is a compile-time error (`TRULIC2076`). Convert explicitly with Decorated Division (`rounded <Mode> to 0`), whose `to 0` whole-number result is usable as an integer:
+`/` never truncates, so a `Decimal` division result used where an integer is required — an `Integer`/`Int64`/`Int32` return, an integer-annotated `let`, an integer-typed construction field, `example` assignment or transition `with` update, or an integer payload slot named by a call — is a compile-time error (`TRULIC2076`). Convert explicitly with `rounded <Mode> to 0` (§4.8.5), whose whole-number result is usable as an integer:
 
 ```trulic ignore
 // ❌ Compile error (TRULIC2076): a Decimal division result is not an Integer
@@ -4934,45 +4934,78 @@ pure Twice(n: Integer): Integer
 }
 ```
 
-**The remedy differs by claim tier, and there are three.** Decorated division fixes an executable slot and a sampled conjecture. The SMT proof tier refuses it, so `TRULIC2076` names the tier in its suggested fix.
+**The remedy differs by claim tier, and there are three.** A rounded division fixes an executable slot and a sampled conjecture. The SMT proof tier refuses it, so `TRULIC2076` names the tier in its suggested fix.
 
 | position | tier | narrowing with `rounded … to 0` | remedy |
 | :--- | :--- | :--- | :--- |
-| executable code, `verify` row | runs | works | decorated division |
+| executable code, `verify` row | runs | works | a rounded division |
 | `proof` row, its `where` filter | SMT discharge (§4.8.8) | usually `TRULIC3006`; §4.8.8 defines the exact whole-number `Floor to 0` exception | write the input at the slot's declared type, downgrade to a `conjecture`, or state concrete `verify` rows |
-| `conjecture` row, its `where` filter | sampled (§6.10) | works with the generated runtime's rounding semantics | decorated division |
+| `conjecture` row, its `where` filter | sampled (§6.10) | works with the generated runtime's rounding semantics | a rounded division |
 
-A `conjecture` is **not** SMT-discharged: `ProofConjectureDispatcher` routes it to the sampler. Downgrading from a `proof` lets the sampler evaluate decorated division, but the result remains sampled rather than proven.
+A `conjecture` is **not** SMT-discharged: `ProofConjectureDispatcher` routes it to the sampler. Downgrading from a `proof` lets the sampler evaluate a rounded division, but the result remains sampled rather than proven.
 
-### 4.8.5 Decorated Division (Explicit Rounding)
+### 4.8.5 Rounding (`rounded`)
 
-For operations where the result must fit into a specific grid, use **Decorated Division** with an explicit rounding strategy.
+To land a value on a specific grid, round it with an explicit rounding mode.
 
-**Syntax:** `Left / Right rounded <Mode> <Target>`
+**Syntax:** `Value rounded <Mode> <Target>`
 
 The **Target** defines the rounding grid:
 
-- **Scale:** `to <Places>` — round to N fractional digits, from `0` to `28` (the `Decimal` limit). The result type follows the scale: `to 0` yields a whole number (usable where an `Integer` is expected, such as a page count); `to N` for `N > 0` yields a `Decimal` at `N` places.
-- **Increment:** `by <number-literal>` — round to the nearest multiple of a positive numeric literal (e.g. `0.05`). The increment is a literal, not an arbitrary expression, and must be greater than zero. Always yields a `Decimal` on that grid.
+- **Scale:** `to <Places>` — round to N fractional digits, from `0` to `28` (the `Decimal` limit). `to 0` yields a whole number, usable where an `Integer` is expected (such as a page count). `to N` for `N > 0` yields a `Decimal` at `N` places.
+- **Increment:** `by <number-literal>` — round to the nearest multiple of a positive numeric literal (e.g. `0.05`). The increment is a literal, not an arbitrary expression, and must be greater than zero. The result is a `Decimal` on that grid, except that a whole increment over a whole number stays whole (below).
 
-```trulic ignore
-// Decimal division with rounding to 4 decimal places
-let ratio = width / height rounded HalfUp to 4
+`rounded` is a postfix on a multiplicative term. It rounds the whole `*` and `/` chain before it, so `a / b rounded …` rounds the quotient and `share * 100.0 rounded …` rounds the product.
 
-// Integer division with ceiling (page count)
-// 105 items / 10 per page = 11 pages
-let pages = totalItems / itemsPerPage rounded Ceiling to 0
+```trulic emit
+module Docs.Rounding
 
-// Money allocation with rounding
-let perPerson = totalBill / guestCount rounded HalfUp to 2
+pure Capped(chosen: Decimal): Decimal
+  verify "two places, ties to even" { (2.345) == 2.34 }
+{
+  return chosen rounded HalfEven to 2;
+}
 
-// Rounding to the nearest increment (e.g., nearest nickel)
-let roundedPrice = rawPrice / 1 rounded HalfUp by 0.05
+pure Percent(share: Decimal): Decimal
+  verify "rounds the product" { (0.12345) == 12.3 }
+{
+  return share * 100.0 rounded HalfEven to 1;
+}
+
+pure Pages(items: Integer): Integer
+  verify "105 items at 10 per page" { (105) == 11 }
+{
+  return items / 10 rounded Ceiling to 0;
+}
+
+pure Nickel(price: Decimal): Decimal
+  verify "nearest nickel" { (1.02) == 1.00 }
+{
+  return price rounded HalfUp by 0.05;
+}
+
+pure Band(headcount: Integer): Integer
+  verify "nearest ten" { (123) == 120 }
+{
+  return headcount rounded HalfUp by 10;
+}
 ```
+
+Three spellings are compile errors:
+
+- **A `rounded` term beside `+` or `-` (`TRULIC1012`).** `subtotal + tax rounded HalfUp to 2` rounds only `tax`, and a reader cannot tell whether the author meant that. Parenthesise the part you round: `(subtotal + tax) rounded HalfUp to 2` or `subtotal + (tax rounded HalfUp to 2)`.
+- **A rounded division by a literal `1` (`TRULIC1013`).** `chosen / 1.0 rounded HalfEven to 2` divides by nothing. Write `chosen rounded HalfEven to 2`. A bare `n / 1` is still a division (§4.8.8).
+- **A rounding over a whole number that changes nothing (`TRULIC2155`).** An `Integer`, `Int32`, `Int64` or `Byte` operand has no fraction, so `to N` refuses for every `N`. It already sits on every grid whose step divides 1, so `by 0.05` and `by 1` refuse too. `headcount rounded HalfUp by 10` is legal and typed `Integer`, because a whole grid over a whole number stays whole.
+
+A `rounded` over a value that is not a number, such as a `String`, an enum or a `Duration`, is refused like any other arithmetic over it (`TRULIC2117`, `TRULIC2107`).
+
+Whether the operand is a whole number is read from its shape: a `/` among its terms makes a `Decimal` (`done / total * 100` is a `Decimal`), a rounded whole result is whole, an `if`, `match` or `table` is whole when each result is, and any other part counts by its declared type. A value rounded to a `Decimal` cannot fill an `Integer` or `Int32` slot, a whole result cannot fill a `Byte` slot, and neither fills a slot that holds no number, such as a `Boolean` (`TRULIC2115`). To round a `Decimal` to a whole grid, round it to a whole number first: `(price rounded HalfUp to 0) rounded HalfUp by 10`.
+
+An unannotated `let` takes the type of its value, by the same reading. A `let` bound to a rounded whole result is an `Integer`, and a `let` bound to another rounded value or to a `/` is a `Decimal`. So `let whole = price rounded HalfUp to 0` can be banded later with `whole rounded HalfUp by 10`, and `let half = n / 2` cannot fill an `Integer` slot. A `let` over an `if`, `match` or `table` joins the results as the host joins numbers: `let m = if (p) { count } else { price rounded HalfUp to 0 }` with `count: Int32` is an `Integer`, and a `Decimal` result makes the `let` a `Decimal`. To keep a narrower type, annotate the `let`: `let whole: Int32 = price rounded HalfUp to 0`.
 
 ### 4.8.6 Rounding Modes
 
-Trulic supports the following rounding modes for Decorated Division. Each maps to one verified implementation, so behavior is identical across every place the mode is used:
+Trulic supports the following rounding modes, for every `rounded` term. Each maps to one verified implementation, so behavior is identical across every place the mode is used:
 
 | Mode         | Behavior                                  | Use Case                         |
 | ------------ | ----------------------------------------- | -------------------------------- |
@@ -5009,7 +5042,7 @@ pure ThreeThirds(a: Decimal): Decimal
 }
 ```
 
-When the result must sit on a fixed grid, use Decorated Division:
+When the result must sit on a fixed grid, round it:
 
 ```trulic ignore
 let ratio = 1.0 / 3.0                          // 0.333… to Decimal precision
@@ -5017,23 +5050,23 @@ let rounded = 1.0 / 3.0 rounded HalfUp to 4    // 0.3333
 ```
 
 **No implicit integer truncation.**
-Unlike many languages, `5 / 2` does **not** equal `2` — it equals `2.5` (a `Decimal`). A whole-number result is opt-in through Decorated Division (§4.8.4); assigning a division to an integer without it is the compile error `TRULIC2076`.
+Unlike many languages, `5 / 2` does **not** equal `2` — it equals `2.5` (a `Decimal`). A whole-number result is opt-in through `rounded … to 0` (§4.8.4); assigning a division to an integer without it is the compile error `TRULIC2076`.
 
 ```trulic ignore
 // ❌ Compile error (TRULIC2076): cannot narrow a Decimal division to Integer
 let result: Integer = 5 / 2
 
-// ✅ Use Decorated Division to get an Integer result
+// ✅ Round the division to get an Integer result
 let result = 5 / 2 rounded Floor to 0  // = 2
 ```
 
 **Scale vs. Precision:**
-`to 2` refers to decimal places (scale), not significant figures. `0.001 / 1 rounded HalfUp to 2` becomes `0.00`.
+`to 2` refers to decimal places (scale), not significant figures. `0.001 rounded HalfUp to 2` becomes `0.00`.
 
 **Sign at the boundary:**
 
-- `(-0.001) / 1 rounded Truncate to 2` results in `0.00` (truncates toward zero)
-- `(-0.001) / 1 rounded Away to 2` results in `-0.01` (rounds away from zero)
+- `(-0.001) rounded Truncate to 2` results in `0.00` (truncates toward zero)
+- `(-0.001) rounded Away to 2` results in `-0.01` (rounds away from zero)
 
 ### 4.8.8 SMT Discharge Boundary (Decimal in `proof`)
 
@@ -5043,7 +5076,7 @@ The `Real` sort is also unbounded, and §3.1.4's range is not. So the tier state
 
 The input assumption is the TIMELINE's modality, not the integer width's, and the difference is worth knowing. A magnitude outside §3.1.4's range is a value no run can hold, so it restricts the quantified domain on the goal side as well as the defect-freedom side, exactly as ADR-0029's host domains do. An out-of-width `Integer` is a value a run reaches and throws on, so its width bound stays on the defect-freedom side alone. A `Decimal` parameter therefore narrows a goal where an `Integer` parameter does not. The refusal reads the body of the proof, the enclosing function body, and every function they reach.
 
-**Whole-number division is the exception, and it is exact.** `n / k rounded Floor to 0` over `Integer`, `Int32` or `Int64` operands encodes to Z3's `Int` division. That division rounds toward negative infinity, exactly as the runtime does. The divisor must be a positive whole literal, because Z3's `div` agrees with the floor for a positive divisor only. There is no `%` token; the remainder is `n - (n / k rounded Floor to 0) * k`, and it discharges through the same encoding. Every other rounding mode over a whole number refuses, and so does a scale other than `to 0`.
+**Whole-number division is the exception, and it is exact.** `n / k rounded Floor to 0` over `Integer`, `Int32` or `Int64` operands encodes to Z3's `Int` division. That division rounds toward negative infinity, exactly as the runtime does. The divisor must be a positive whole literal, because Z3's `div` agrees with the floor for a positive divisor only. There is no `%` token; the remainder is `n - (n / k rounded Floor to 0) * k`, and it discharges through the same encoding. Every other rounding mode over a whole number refuses, and so does a scale other than `to 0`. A `rounded` over a value that is not a division refuses too: over a `Decimal` it is not exact under the `Real` encoding, and over a whole number its one legal form, a whole `by` grid, is not encoded.
 
 A refused proof reports `TRULIC3006` and produces the `refused` verification outcome (ADR-0002, §6.9.3). Refusal is by design, not a missing tier. The soundness gate runs before any solver invocation, and it reads the source rather than a model. Options when a proof is refused:
 

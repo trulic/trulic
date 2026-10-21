@@ -1113,8 +1113,8 @@ public sealed class ConjectureSampler
                     return v;
                 case BinaryExpr b:
                     return EvalBinary(b, env);
-                case RoundedDivisionExpr rounded:
-                    return EvalRoundedDivision(rounded, env);
+                case RoundedExpr rounded:
+                    return EvalRounded(rounded, env);
                 case UnaryExpr u:
                     return EvalUnary(u, env);
                 case IfExpr ife:
@@ -1355,8 +1355,8 @@ public sealed class ConjectureSampler
             }
         }
 
-        private object EvalRoundedDivision(
-            RoundedDivisionExpr rounded,
+        private object EvalRounded(
+            RoundedExpr rounded,
             Dictionary<string, object> env)
         {
             if (!Enum.TryParse<Trulic.Runtime.TrulicRounding>(
@@ -1367,13 +1367,16 @@ public sealed class ConjectureSampler
                     $"rounding mode `{rounded.RoundingMode}`");
             }
 
-            var quotient = Div(Eval(rounded.Left, env), Eval(rounded.Right, env));
+            var operand = Eval(rounded.Operand, env);
+            var whole = Rounding.YieldsWholeNumber(rounded, wholeOperand: operand is BigInteger or long or int);
+            var quotient = ToDecimal(operand);
             if (rounded.Increment is not null)
             {
                 try
                 {
-                    return Trulic.Runtime.TrulicMath.RoundToIncrement(
+                    var snapped = Trulic.Runtime.TrulicMath.RoundToIncrement(
                         quotient, ToDecimal(Eval(rounded.Increment, env)), mode);
+                    return whole ? GuardOverflow(rounded, new BigInteger(snapped)) : snapped;
                 }
                 catch (ArgumentOutOfRangeException escaped)
                     when (escaped.ParamName == "value")
@@ -1386,7 +1389,7 @@ public sealed class ConjectureSampler
 
             var value = Trulic.Runtime.TrulicMath.Round(
                 quotient, rounded.DecimalPlaces, mode);
-            return rounded.DecimalPlaces == 0
+            return whole
                 ? GuardOverflow(rounded, new BigInteger(value))
                 : value;
         }

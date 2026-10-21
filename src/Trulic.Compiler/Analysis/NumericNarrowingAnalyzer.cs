@@ -2099,9 +2099,62 @@ public static class NumericNarrowingAnalyzer
         // operand alone and declines a guess. A comparison, a logical
         // connective and `!` are `Boolean` for every operand
         // (`ScalarSlotFitTests.AComparisonOrLogicalValue_IsJudgedHere`).
-        string? declared;
-        if (Unwrap(value) is RoundedDivisionExpr)
+        var baseOf = BaseOfParts(Scopes.At(value, ctx), ctx);
+        // A slot that holds no number refuses a rounded result or a quotient
+        // as it refuses any other number (#749). The binder types neither
+        // where it stands, so the type is the one the emitter writes
+        // (`ExpressionTypes.HostArithmeticType`): an `Integer` for a whole
+        // rounded result, else a `Decimal`.
+        if (!IsTheByte(slotName, ctx) && !ScalarSlotFit.IsNumeric(slotName)
+            && !Binding.ResultFlow.Branches(Unwrap(value))
+            && Binding.ExpressionTypes.HoldsDivisionOrRounding(value))
+        {
+            if (Binding.ExpressionTypes.HostArithmeticType(value, baseOf) is { } given
+                && ScalarSlotFit.Governs(given, slotName) && !ScalarSlotFit.Accepts(given, slotName))
+            {
+                ReportSlotMismatch(value, given, slotName, source, ctx);
+            }
             return;
+        }
+        if (Unwrap(value) is RoundedExpr rounded)
+        {
+            // The rounding says what the value is (#749), read as the emitter
+            // reads it (`Rounding.ResultIsWhole`), so an accepted value is the
+            // C# type the emitter writes. A whole result fits an Integer or
+            // Int32 slot through the emitter's checked cast. It has no cast to
+            // a `Byte`. A value rounded to places or to a fractional grid is a
+            // Decimal, and so is a whole grid over an operand nothing types.
+            // An operand that is no number is TRULIC2117's or TRULIC2107's.
+            if (Binding.ExpressionTypes.HostArithmeticType(rounded, baseOf) is null)
+                return;
+            var whole = Rounding.ResultIsWhole(rounded, baseOf);
+            var suffix = Rounding.Suffix(rounded);
+            if (whole == true)
+            {
+                if (IsTheByte(slotName, ctx))
+                {
+                    ReportSlotMismatch(value, "Integer", slotName, source, ctx,
+                        $"`{suffix}` gives an `Integer`, which a `Byte` does not hold");
+                }
+                return;
+            }
+            if (IsTheByte(slotName, ctx)
+                || ScalarSlotFit.Governs("Decimal", slotName) && !ScalarSlotFit.Accepts("Decimal", slotName))
+            {
+                var remedy = whole is null
+                    ? $"`{suffix}` over a value this module cannot type gives a `Decimal`. "
+                        + "Give the operand a declared type"
+                    : rounded.Increment is null
+                        ? $"`{suffix}` gives a `Decimal`. Round with `to 0` for a whole number"
+                        : Rounding.YieldsWholeNumber(rounded, wholeOperand: true)
+                            ? $"`{suffix}` over a `Decimal` gives a `Decimal`. Round to a whole number "
+                                + $"first: `(… rounded {rounded.RoundingMode} to 0) {suffix}`"
+                            : $"`{suffix}` gives a `Decimal`. Round with `to 0` for a whole number";
+                ReportSlotMismatch(value, "Decimal", slotName, source, ctx, remedy);
+            }
+            return;
+        }
+        string? declared;
         if (ScalarSlotFit.IsNumeric(slotName)
             && Binding.ExpressionTypes.FoldCallbackAtSlot(
                 Unwrap(value), slotName, ctx.ScopeAt(value), ctx.TypesAt(value),
@@ -2388,7 +2441,8 @@ public static class NumericNarrowingAnalyzer
     }
 
     private static void ReportSlotMismatch(
-        AstNode value, string declared, string slotName, string? source, Context ctx)
+        AstNode value, string declared, string slotName, string? source, Context ctx,
+        string? remedy = null)
     {
         var where = source is null ? "here" : $"here by {source}";
 
@@ -2396,7 +2450,7 @@ public static class NumericNarrowingAnalyzer
             DiagnosticCodes.ScalarSlotTypeMismatch,
             $"{ScalarSlotFit.Describe(declared)} cannot fill the `{slotName}` "
             + $"slot required {where}: "
-            + ScalarSlotFit.Remedy(declared, slotName) + ".",
+            + (remedy ?? ScalarSlotFit.Remedy(declared, slotName)) + ".",
             DiagnosticSeverity.Error,
             value.Location));
     }
@@ -2660,6 +2714,21 @@ public static class NumericNarrowingAnalyzer
     }
 
     /// <summary>
+    /// The built-in base of each part of a value, read in the binder's scope
+    /// at that part, for <c>ExpressionTypes.HostArithmeticType</c> and
+    /// <c>Rounding.ResultIsWhole</c>. A <c>match</c> arm or a <c>table</c>
+    /// row binds payload names that the scope at the value does not hold
+    /// (#749). A part the walk did not reach is read in
+    /// <paramref name="outer"/>.
+    /// </summary>
+    private static Func<AstNode, string?> BaseOfParts(Scopes outer, Context ctx) => part =>
+    {
+        var scopes = ctx.Scopes.ContainsKey(part) ? Scopes.At(part, ctx) : outer;
+        return Binding.ExpressionTypes.BoundBuiltInBase(
+            part, scopes.Scope, scopes.Types, scopes.BoundTypes, ctx.Analysis!, scopes.Binders);
+    };
+
+    /// <summary>
     /// The type a value gives at a slot. Arithmetic is
     /// <see cref="ArithmeticType"/>'s; any other value is its declared type, or
     /// the binder's for an intrinsic result.
@@ -2698,6 +2767,16 @@ public static class NumericNarrowingAnalyzer
                     return "String";
                 case UnaryExpr { Operator: "-" } negated:
                     return Operand(negated.Operand) is "String" ? null : Operand(negated.Operand);
+                // A rounded operand is what the emitter writes for it (#749).
+                // A whole result is cast to the width of the slot, as a
+                // literal takes the slot's type. Otherwise it is a Decimal.
+                case RoundedExpr rounded:
+                    return Binding.ExpressionTypes.HostArithmeticType(rounded, BaseOfParts(scopes, ctx)) switch
+                    {
+                        null => null,
+                        "Decimal" => "Decimal",
+                        _ => Literal,
+                    };
                 case BinaryExpr { Operator: "+" or "-" or "*" } binary:
                 {
                     var left = Operand(binary.Left);
@@ -2883,6 +2962,12 @@ public static class NumericNarrowingAnalyzer
         {
             if (WholeNumberConstants.Fold(leaf) is not null)
                 return WholeNumberConstants.SpelledAsLong(leaf) ? "Integer" : "Int32";
+            // A `/` or a rounded term is what the emitter writes in a `let`
+            // (#749): a Decimal, or a whole rounded result as an Integer.
+            if (Binding.ExpressionTypes.HoldsDivisionOrRounding(leaf))
+            {
+                return Binding.ExpressionTypes.HostArithmeticType(leaf, BaseOfParts(Scopes.At(leaf, ctx), ctx));
+            }
             return ValueType(leaf, Scopes.At(leaf, ctx), ctx);
         }
     }
@@ -2958,7 +3043,8 @@ public static class NumericNarrowingAnalyzer
     /// <summary>The numeric class an arithmetic expression evaluates to.
     /// <c>/</c> is fixed to <see cref="NumericClass.Decimal"/> (Trulic division
     /// never truncates); <c>+ - *</c> widen to Decimal if either operand is
-    /// Decimal; decorated `… to 0` division is a whole number (Integer).</summary>
+    /// Decimal; `… rounded … to 0` is a whole number (Integer), and so is a
+    /// whole increment over a whole number (<see cref="Rounding.YieldsWholeNumber"/>).</summary>
     private static NumericClass ClassifyExpr(AstNode node) => node switch
     {
         LiteralExpr { Kind: LiteralKind.Integer } => NumericClass.Integer,
@@ -2967,10 +3053,24 @@ public static class NumericNarrowingAnalyzer
         BinaryExpr { Operator: "+" or "-" or "*" } bin => CombineArithmetic(
             ClassifyExpr(bin.Left), ClassifyExpr(bin.Right)),
         UnaryExpr { Operator: "-" } neg => ClassifyExpr(neg.Operand),
-        RoundedDivisionExpr rd =>
-            rd.Increment is null && rd.DecimalPlaces == 0 ? NumericClass.Integer : NumericClass.Decimal,
+        RoundedExpr rounded => ClassifyRounded(rounded),
         _ => NumericClass.Unknown,
     };
+
+    private static NumericClass ClassifyRounded(RoundedExpr rounded)
+    {
+        if (Rounding.YieldsWholeNumber(rounded, wholeOperand: false))
+            return NumericClass.Integer;
+        if (!Rounding.YieldsWholeNumber(rounded, wholeOperand: true))
+            return NumericClass.Decimal;
+        // A whole increment: the operand decides.
+        return ClassifyExpr(rounded.Operand) switch
+        {
+            NumericClass.Integer => NumericClass.Integer,
+            NumericClass.Decimal => NumericClass.Decimal,
+            _ => NumericClass.Unknown,
+        };
+    }
 
     private static NumericClass CombineArithmetic(NumericClass left, NumericClass right)
     {

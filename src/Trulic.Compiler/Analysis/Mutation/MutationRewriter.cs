@@ -217,14 +217,12 @@ internal static class MutationRewriter
                 return ReferenceEquals(collection, ix.Collection) && ReferenceEquals(index, ix.Index)
                     ? ix : ix with { Collection = collection, Index = index };
             }
-            case RoundedDivisionExpr rde:
+            case RoundedExpr rounded:
             {
-                var left = Replace(rde.Left, target, replacement);
-                var right = Replace(rde.Right, target, replacement);
-                var increment = rde.Increment is null ? null : Replace(rde.Increment, target, replacement);
-                return ReferenceEquals(left, rde.Left) && ReferenceEquals(right, rde.Right)
-                    && ReferenceEquals(increment, rde.Increment)
-                    ? rde : rde with { Left = left, Right = right, Increment = increment };
+                var operand = Replace(rounded.Operand, target, replacement);
+                var increment = rounded.Increment is null ? null : Replace(rounded.Increment, target, replacement);
+                return ReferenceEquals(operand, rounded.Operand) && ReferenceEquals(increment, rounded.Increment)
+                    ? rounded : rounded with { Operand = operand, Increment = increment };
             }
             case CallExpr c:
             {

@@ -449,12 +449,12 @@ pure Bump(n: Int32): Int32
         // divisor. So the two tiers disagree on the spellings OUTSIDE that
         // accept set, and this cell carries one of them. `Ceiling` is refused
         // by mode, and the reason names the mode.
-        new("roundedInteger", "n: Integer", "n / 1 rounded Ceiling to 0", IsRounded: true),
+        new("roundedInteger", "n: Integer", "n / 2 rounded Ceiling to 0", IsRounded: true),
         // The other side of the same axis: the one rounded spelling the SMT
         // tier DOES discharge (#807). It is Int-sorted, so it carries a slot's
         // width obligation and follows the ordinary rule rather than the
         // rounded exception.
-        new("roundedFloorInteger", "n: Integer", "n / 1 rounded Floor to 0"),
+        new("roundedFloorInteger", "n: Integer", "n / 2 rounded Floor to 0"),
     };
 
     /// <summary>Slot types, one per sort family the encoder maps a scalar to.</summary>

@@ -408,13 +408,10 @@ internal static class SiblingCallQualifier
                     : ifa with { Segments = segments ?? ifa.Segments, Value = ifaValue };
             }
 
-            case RoundedDivisionExpr rd:
+            case RoundedExpr rounded:
             {
-                var left = Rewrite(rd.Left, ctx, shadowed);
-                var right = Rewrite(rd.Right, ctx, shadowed);
-                return ReferenceEquals(left, rd.Left) && ReferenceEquals(right, rd.Right)
-                    ? rd
-                    : rd with { Left = left, Right = right };
+                var operand = Rewrite(rounded.Operand, ctx, shadowed);
+                return ReferenceEquals(operand, rounded.Operand) ? rounded : rounded with { Operand = operand };
             }
 
             case LambdaExpr lambda:

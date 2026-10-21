@@ -72,6 +72,14 @@ public class MutationVariantGoldenTests
         {
           return total / parts rounded HalfUp to 2;
         }
+
+        pure Capped(amount: Decimal): Decimal
+          verify "capped" {
+            (2.345) == 2.35
+          }
+        {
+          return amount rounded HalfUp to 2;
+        }
         """;
 
     private const string RejectsFixture = """

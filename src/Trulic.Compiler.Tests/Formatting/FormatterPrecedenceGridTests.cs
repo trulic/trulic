@@ -324,7 +324,7 @@ public class FormatterPrecedenceGridTests
                 nameof(IdentifierExpr), nameof(IfExpr), nameof(IndexExpr), nameof(IndexedFieldAssignment),
                 nameof(ItExpr), nameof(LambdaExpr), nameof(ListExpr), nameof(LiteralExpr),
                 nameof(MatchExpr), nameof(MemberAccessExpr), nameof(NoneExpr),
-                nameof(QualifiedIdentifierExpr), nameof(RoundedDivisionExpr), nameof(SomeExpr),
+                nameof(QualifiedIdentifierExpr), nameof(RoundedExpr), nameof(SomeExpr),
                 nameof(TableExpr), nameof(UnaryExpr), nameof(WithExpr),
             },
             ExpressionKinds().ToArray());
@@ -356,7 +356,7 @@ public class FormatterPrecedenceGridTests
         Assert.Equal(
             new[]
             {
-                nameof(BinaryExpr), nameof(LambdaExpr), nameof(RoundedDivisionExpr),
+                nameof(BinaryExpr), nameof(LambdaExpr), nameof(RoundedExpr),
                 nameof(UnaryExpr), nameof(WithExpr),
             },
             named.ToArray());
@@ -402,12 +402,9 @@ public class FormatterPrecedenceGridTests
                 ["-a", "!flag"],
                 [new Position("operand of -", $"-{Hole}"), new Position("operand of !", $"!{Hole}")]),
 
-            [nameof(RoundedDivisionExpr)] = new(
-                ["a / b rounded HalfUp to 2"],
-                [
-                    new Position("rounded dividend", $"{Hole} / c rounded HalfUp to 2"),
-                    new Position("rounded divisor", $"a / {Hole} rounded HalfUp by 0.05"),
-                ]),
+            [nameof(RoundedExpr)] = new(
+                ["a rounded HalfUp to 2", "a / b rounded HalfUp by 0.05"],
+                [new Position("rounded operand", $"{Hole} rounded HalfUp to 2")]),
 
             [nameof(CallExpr)] = new(
                 ["f(1)"],
@@ -557,7 +554,7 @@ public class FormatterPrecedenceGridTests
         {
             ["TableExpr.InputVars"] = "a table's inputs are the names its rows bind; the parser reads "
                 + "identifiers there and nothing else",
-            ["RoundedDivisionExpr.Increment"] = "the parser reads a positive numeric literal after `by`, "
+            ["RoundedExpr.Increment"] = "the parser reads a positive numeric literal after `by`, "
                 + "and rejects every other form at the token",
             ["ConstructExpr.Type"] = "a constructor names a TYPE, which the parser reads with "
                 + "ParseTypeRef; no expression production reads that slot",
@@ -890,7 +887,7 @@ public class FormatterPrecedenceGridTests
         "operand of !", "operand of -",
         "right of !=", "right of &&", "right of *", "right of +", "right of -", "right of /",
         "right of <", "right of <=", "right of ==", "right of >", "right of >=", "right of ||",
-        "rounded dividend", "rounded divisor",
+        "rounded operand",
     ];
 
     /// <summary>
@@ -901,8 +898,7 @@ public class FormatterPrecedenceGridTests
     /// <para>
     /// The three block-bodied shapes share one position set exactly. That is
     /// the printer's <c>IsBlockBodied</c> clause, which wraps an operand
-    /// whatever its precedence. <c>RoundedDivisionExpr</c> reaches only two
-    /// positions of its own.
+    /// whatever its precedence.
     /// </para>
     /// </summary>
     private static readonly ReadOnlyDictionary<string, IReadOnlyList<string>> RedundantParentheses =
@@ -911,7 +907,6 @@ public class FormatterPrecedenceGridTests
             ["IfExpr"] = WrappedOperandPositions,
             ["MatchExpr"] = WrappedOperandPositions,
             ["TableExpr"] = WrappedOperandPositions,
-            ["RoundedDivisionExpr"] = ["right of +", "right of -"],
         }.AsReadOnly();
 
     private static HashSet<string> KnownRedundantCells() =>
@@ -1231,7 +1226,7 @@ public class FormatterPrecedenceGridTests
             ["Expr"] = NoCell + "every position renders through it",
             ["ParenIf"] = NoCell + "it writes the parentheses this whole grid measures",
             ["BuildBinary"] = "left of +",
-            ["BuildRoundedDivision"] = "rounded dividend",
+            ["BuildRounded"] = "rounded operand",
             ["BuildList"] = "list element",
             ["BuildMatch"] = "match subject",
             ["BuildMatchArm"] = "match arm body",

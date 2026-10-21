@@ -351,9 +351,9 @@ public class VerifyPredicateEmitGridTests
                 "if (Total == 5) { true } else { false },",
                 "if (Total == 6) { true } else { false },"),
             ["ListExpr"] = new("[Total].contains(5),", "[Total].contains(6),"),
-            ["RoundedDivisionExpr"] = new(
-                "(Total / 1 rounded HalfUp to 0) == 5,",
-                "(Total / 1 rounded HalfUp to 0) == 6,"),
+            ["RoundedExpr"] = new(
+                "(Total / 2 rounded HalfUp to 0) == 3,",
+                "(Total / 2 rounded HalfUp to 0) == 2,"),
             ["FieldAssignment"] = new(
                 "(Box { Value: Total }).Value == 5,",
                 "(Box { Value: Total }).Value == 6,"),
