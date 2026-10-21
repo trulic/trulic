@@ -404,6 +404,19 @@ public class GuardCoverAgreementTests : IDisposable
               };
             }
             """ },
+        { "hexadecimal-literal-guard", false, """
+            pure F(n: Integer): Integer
+              verify "rows" {
+                (255) == 1
+                (3) == 0
+              }
+            {
+              return match n {
+                _ when n == 0xFF => 1
+                _ when n != 0xFF => 0
+              };
+            }
+            """ },
         { "path-guard", false, """
             pure F(n: Integer): Integer
               verify "big" { (9) == 1 }

@@ -99,7 +99,7 @@ internal static class MatchArmSubsumption
     /// writes (#605). An allow-list, so a form added to the language is
     /// declined until the encoder states it:
     /// <list type="bullet">
-    /// <item>a pattern is <c>_</c>, an integer literal or a decimal literal
+    /// <item>a pattern is <c>_</c>, an integer literal in decimal digits or a decimal literal
     /// of at most 28 plain digits over a numeric subject,
     /// or a variant of a union subject, unqualified or qualified by any
     /// spelling that names the subject's union declaration (<c>Ev.Payload</c>,
@@ -107,7 +107,7 @@ internal static class MatchArmSubsumption
     /// each <c>_</c> or a binding of a built-in number or <c>Boolean</c>
     /// field;</item>
     /// <item>a guard is built from <c>true</c>, <c>false</c>, integer
-    /// literals, decimal literals of at most 28 plain digits, the numeric subject, the arm's own numeric or
+    /// literals in decimal digits (not hexadecimal, which the encoder does not state), decimal literals of at most 28 plain digits, the numeric subject, the arm's own numeric or
     /// <c>Boolean</c> payload bindings, any other name in scope of a number or
     /// <c>Boolean</c> type, a negated literal, the comparisons,
     /// and <c>&amp;&amp; || !</c>. No arithmetic: the proof reads numbers as
