@@ -267,6 +267,50 @@ public sealed class CompileMutateCommandTests : IDisposable
         Assert.Equal(expected, output);
     }
 
+    /// <summary>
+    /// Two forall blocks with one label once reached the proof tier as one
+    /// entry name, and `--with-proofs` threw building its baseline index
+    /// (#922). Analysis now refuses the duplicate (TRULIC2156), so the run
+    /// stops at the red baseline instead of crashing.
+    /// </summary>
+    [Fact]
+    public void Mutate_DuplicateForallLabels_RefusesAtAnalysis_InsteadOfThrowing()
+    {
+        WriteFixture("Dup.trulic", """
+            module Repro.Dup
+
+            pure Clamp(n: Integer): Integer
+              verify "row" { (5) == 5 }
+              verify "bounded" forall (n) where n >= 0 && n <= 100 { (n) >= 0 }
+              verify "bounded" forall (n) where n >= 0 && n <= 100 { (n) <= 100 }
+            {
+              if (n > 50) {
+                return n;
+              }
+              return n;
+            }
+            """);
+
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--with-proofs");
+
+        Assert.Equal(2, exit);
+        const string Duplicate =
+            "  TRULIC2156: verify label 'bounded' is declared more than once on function `Clamp`; a function's "
+            + "verify labels, with or without `forall`, must be unique because each names one verification "
+            // The harness console is 200 columns wide, so the line wraps.
+            + "entry — \nrename one";
+        var expected = string.Join("\n", new[]
+        {
+            "Mutation analysis refused — baseline run has error diagnostics.",
+            Duplicate,
+            Duplicate,
+            "Make `compile verify` green, then re-run mutation analysis.",
+            "",
+        });
+        Assert.Equal(expected, output);
+    }
+
     // ---- machine output --------------------------------------------------------
 
     [Fact]

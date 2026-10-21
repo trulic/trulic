@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Runtime;
@@ -57,7 +58,17 @@ internal sealed class MutationBaseline
         OracleRows = oracleRows;
         RefusedVerifyRowCount = refusedVerifyRowCount;
         BranchTables = branchTables;
+        _targetHashes = new Lazy<IReadOnlyDictionary<string, ulong>>(
+            () => LogicHasher.ComputeTargetHashes(Modules));
     }
+
+    private readonly Lazy<IReadOnlyDictionary<string, ulong>> _targetHashes;
+
+    /// <summary>The baseline's transitive Logic Hash per target, as the
+    /// baseline run computed it. The forall tier re-samples a variant's
+    /// claims under these, so each claim keeps the seed it was sampled with
+    /// at baseline (ADR-0019) and the variant is judged on the same cases.</summary>
+    public IReadOnlyDictionary<string, ulong> TargetHashes => _targetHashes.Value;
 
     /// <summary>The analyzed modules of the green run (resolved identities).</summary>
     public IReadOnlyList<ModuleDecl> Modules { get; }

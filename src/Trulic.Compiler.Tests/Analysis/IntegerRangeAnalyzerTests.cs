@@ -502,7 +502,7 @@ type Price: Decimal
               verify "claim" forall (v: Integer) where v < 9223372036854775808 {
                 (v) == v < 9223372036854775808
               }
-              verify "claim" forall (v: Integer) where v < 9223372036854775808 {
+              verify "second claim" forall (v: Integer) where v < 9223372036854775808 {
                 (v) == v < 9223372036854775808
               }
             {

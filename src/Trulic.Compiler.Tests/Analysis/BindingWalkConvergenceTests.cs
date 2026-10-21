@@ -1297,7 +1297,7 @@ public class BindingWalkConvergenceTests
     }
 
     // A node HOLDS a specification block iff one of its properties is a
-    // collection of VerifyBlock / ForallBlock / ForallBlock.
+    // collection of VerifyBlock / ForallBlock.
     private static bool HoldsSpecificationBlock(Type type)
     {
         foreach (var prop in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))

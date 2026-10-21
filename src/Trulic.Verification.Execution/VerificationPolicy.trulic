@@ -388,10 +388,6 @@ pure DiagnosticFor(
       Code: "TRULIC3015",
       Severity: DiagnosticSeverity.Warning,
     }
-    (ClaimKind.Forall, VerificationState.Unverified, false, false, false, false, true) == DiagnosticChoice.Emit {
-      Code: "TRULIC3007",
-      Severity: DiagnosticSeverity.Error,
-    }
     (ClaimKind.Forall, VerificationState.Failed, false, false, false, false, false) == DiagnosticChoice.NoDiagnostic
     (ClaimKind.Forall, VerificationState.Failed, false, false, false, false, true) == DiagnosticChoice.NoDiagnostic
     (ClaimKind.Verify, VerificationState.Failed, false, false, false, false, false) == DiagnosticChoice.Emit {

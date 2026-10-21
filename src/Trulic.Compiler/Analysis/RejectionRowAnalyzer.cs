@@ -361,10 +361,11 @@ public static class RejectionRowAnalyzer
     /// its rows with a null channel, because a row there is refused rather than
     /// skipped.
     /// <para>
-    /// A function's FORALL blocks carry rejection rows too, and
-    /// they are read here for the same reason the verify blocks are:
-    /// <see cref="VariantConstructionAnalyzer"/> withholds every rejection head
-    /// it finds, over all three block kinds.
+    /// A function's rows come from <see cref="VariantConstructionAnalyzer.AssertionsOf"/>,
+    /// which reads its <c>forall</c> blocks too, but only a <c>verify</c> block
+    /// without <c>forall</c> yields a rejection row: the parser refuses a
+    /// <c>rejects</c> row inside <c>forall</c> (#922), because a universal claim
+    /// states a value, not a rejection.
     /// </para>
     /// </summary>
     private static IEnumerable<Row> Rows(

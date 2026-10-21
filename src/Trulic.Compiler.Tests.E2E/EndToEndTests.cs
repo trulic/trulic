@@ -582,7 +582,7 @@ public class EndToEndTests
     // PropertyVerification.trulic --- forall blocks (#200, #268).
     // The example exercises every property surface a Trulic source can carry
     // today, so the parser, semantic analyzer, and emitters all see real
-    // forall / forall / where / typed-binding shapes from disk.
+    // forall / where / typed-binding shapes from disk.
     // =========================================================================
 
     [Fact]

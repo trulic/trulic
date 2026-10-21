@@ -1212,21 +1212,6 @@
                 {
                   "inputs": [
                     "ClaimKind.Forall",
-                    "VerificationState.Unverified",
-                    "false",
-                    "false",
-                    "false",
-                    "false",
-                    "true"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "DiagnosticChoice.Emit { Code: \"TRULIC3007\", Severity: DiagnosticSeverity.Error }"
-                  }
-                },
-                {
-                  "inputs": [
-                    "ClaimKind.Forall",
                     "VerificationState.Failed",
                     "false",
                     "false",

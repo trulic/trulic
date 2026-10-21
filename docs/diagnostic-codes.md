@@ -179,6 +179,7 @@
 | TRULIC2153 | ConstructionMissingField |
 | TRULIC2154 | AliasOverTrait |
 | TRULIC2155 | RoundedWholeNumberNoOp |
+| TRULIC2156 | DuplicateVerifyLabel |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

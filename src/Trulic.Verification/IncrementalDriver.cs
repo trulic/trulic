@@ -366,7 +366,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
                 // The verified-proof index is built from this run's proof
                 // results so axioms admit only currently-Verified proofs
                 // (ADR-0003 §Proofs as axioms).
-                var verifiedProofs = BuildVerifiedProofIndex(propOutput.Results);
+                var verifiedProofs = VerifyRunner.BuildVerifiedProofIndex(propOutput.Results);
                 // ADR-0010: witness-first rejection completeness. A passing
                 // `(args) rejects Err.V` verify row witnesses V, letting the VC
                 // discharge without the solver. Phase C only executed the rows
@@ -416,19 +416,6 @@ public sealed class IncrementalDriver : IIncrementalDriver
     {
         var lastDot = targetFunction.LastIndexOf('.');
         return lastDot > 0 ? targetFunction.Substring(0, lastDot) : targetFunction;
-    }
-
-    private static Dictionary<string, VerificationResult> BuildVerifiedProofIndex(
-        IReadOnlyList<VerificationResult> propertyResults)
-    {
-        var map = new Dictionary<string, VerificationResult>(StringComparer.Ordinal);
-        foreach (var r in propertyResults)
-        {
-            // Only a claim Z3 proved is an axiom; a sampled claim is not.
-            if (!VerificationStatePolicy.IsProven(r)) continue;
-            map[$"{r.TargetFunction}::{r.EntryName}"] = r;
-        }
-        return map;
     }
 
     private static List<EntryDescriptor> BuildEntries(

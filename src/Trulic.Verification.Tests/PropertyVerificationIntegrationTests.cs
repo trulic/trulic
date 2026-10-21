@@ -232,12 +232,64 @@ public class PropertyVerificationIntegrationTests : IDisposable
         Assert.Contains("halve identity", diag.Message);
         // The warning names Z3's refusal and the case count; the sampler's
         // own detail stays on the result row, so a domain note prints once.
-        Assert.StartsWith(
-            "Forall claim 'halve identity' on `Test.PR.Halve` is sampled, not proven: Z3 refused to prove it: ",
-            diag.Message, StringComparison.Ordinal);
-        Assert.EndsWith(
-            $"; it held on {sampled.SampledCases} sampled case(s)", diag.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("(Z3 refused", diag.Message, StringComparison.Ordinal);
+        Assert.Equal(200, sampled.SampledCases);
+        Assert.Equal(
+            "Forall claim 'halve identity' on `Test.PR.Halve` is sampled, not proven: "
+                + "Z3 refused to prove it: `/` over Decimal is refused unless the operands are statically exact; "
+                + "it held on 200 sampled case(s)",
+            diag.Message);
+    }
+
+    /// <summary>
+    /// Only a claim Z3 proved is an axiom for the module VCs (ADR-0003). A
+    /// sampled claim is Verified too, but it held on finitely many cases, so
+    /// the index both drivers build leaves it out.
+    /// </summary>
+    [Fact]
+    public void ASampledClaim_IsNotAnAxiom_ForTheModuleVcs()
+    {
+        WriteSource("test.trulic", """
+            module Test.AX
+
+            pure Halve(n: Decimal): Decimal
+              verify "concrete" { (4.0) == 2.0 }
+              verify "halve identity" forall (n) {
+                (n) == n / 2.0
+              }
+              verify "never more than itself plus one" forall (n) where n >= 0.0 && n <= 100.0 {
+                (n) <= n + 1.0
+              }
+            { return n / 2.0; }
+
+            pure Double(n: Integer): Integer
+              verify "concrete" { (3) == 6 }
+              verify "double is plus self" forall (n) where n >= -1000 && n <= 1000 {
+                (n) == n + n
+              }
+            { return n * 2; }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+        var foralls = run.Results
+            .Where(r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal))
+            .ToList();
+        Assert.Equal(
+            new[]
+            {
+                ("forall_Double_double_is_plus_self", VerificationState.Verified, false),
+                ("forall_Halve_halve_identity", VerificationState.Verified, true),
+                ("forall_Halve_never_more_than_itself_plus_one", VerificationState.Verified, true),
+            },
+            foralls
+                .Select(r => (r.EntryName, r.State, r.SampledCases is not null))
+                .OrderBy(t => t.EntryName, StringComparer.Ordinal)
+                .ToArray());
+
+        var axioms = VerifyRunner.BuildVerifiedProofIndex(foralls);
+
+        Assert.Equal(
+            new[] { "Test.AX.Double::forall_Double_double_is_plus_self" },
+            axioms.Keys.ToArray());
     }
 
     /// <summary>
@@ -475,14 +527,47 @@ public class PropertyVerificationIntegrationTests : IDisposable
         Assert.Equal(VerificationState.Verified, claim.State);
     }
 
+    /// <summary>
+    /// Z3's refusal detail can itself end in a parenthesis, `(ADR-0009)`. The
+    /// warning removes only the one parenthesis the sampled message wraps the
+    /// refusal in, so the detail reaches the reader whole.
+    /// </summary>
     [Fact]
-    public void AVerifyAndAForallWithTheSameLabel_GetDistinctEntryNames()
+    public void ASampledWarning_KeepsAParenthesisTheRefusalEndsWith()
     {
-        // The same function carries a verify block and a `verify … forall`
-        // block, both labelled `"shared"`. Without the claim-kind prefix on
-        // the dispatcher's EntryName both would slot to the same key, and
-        // TRX/JUnit/CLI consumers would collapse them or report ambiguous
-        // outcomes. The prefix discriminates them upstream.
+        WriteSource("test.trulic", """
+            module Repro.Defect
+
+            pure Spike(n: Integer): Integer
+              verify "row" { (1) == 1 }
+              verify "never negative" forall (n) where n >= 0 && n <= 100000000000 { (n) >= 0 }
+            {
+              if (n == 77777777777) {
+                return n * n * n;
+              }
+              return n;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var sampled = run.Results.Single(r => r.EntryName == "forall_Spike_never_negative");
+        var diag = Assert.Single(run.Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ProofRefusedDefectReachable);
+        Assert.Equal(
+            "Forall claim 'never negative' on `Repro.Defect.Spike` is sampled, not proven: Z3 refused to prove it: "
+            + "arithmetic overflow is reachable — a `+`/`-`/`*` intermediate can exceed the Int64 range over the "
+            + "quantified domain; bound the input with a `where` clause on the claim or a `check` precondition so "
+            + $"`Verified` can promise defect-freedom (ADR-0009); it held on {sampled.SampledCases} sampled case(s)",
+            diag.Message);
+    }
+
+    [Fact]
+    public void AVerifyAndAForallWithTheSameLabel_AreRefusedAtAnalysis()
+    {
+        // A function's verify labels, with or without `forall`, are one
+        // namespace (TRULIC2156, #922): the run stops at analysis rather than
+        // reporting two claims under one label.
         WriteSource("test.trulic", """
             module Test.NameCollision
 
@@ -500,12 +585,11 @@ public class PropertyVerificationIntegrationTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        Assert.False(run.HasFailures);
-        var entryNames = run.Results.Select(r => r.EntryName).ToList();
-        Assert.Equal(2, entryNames.Count);
-        Assert.Contains("forall_Double_shared", entryNames);
-        // The verify entry keeps the unprefixed naming so existing consumers
-        // (and the regenerated docs / snapshots) see the same identifier.
-        Assert.Contains(entryNames, n => !n.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal(
+            [(4, 3), (7, 3)],
+            run.Diagnostics
+                .Where(d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.DuplicateVerifyLabel)
+                .Select(d => (d.Location.Line, d.Location.Column)));
+        Assert.DoesNotContain(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
     }
 }

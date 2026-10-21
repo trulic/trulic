@@ -292,8 +292,10 @@ public static class VerifyRunner
     /// <para>The key is qualified by <c>TargetFunction</c> (module-qualified
     /// <c>Module.Function</c>) so multi-module runs with same-named proofs
     /// in different modules don't collide and overwrite each other.</para>
+    /// <para>The cold runner and <see cref="IncrementalDriver"/> both build
+    /// the index here, so the two cannot disagree about what is an axiom.</para>
     /// </summary>
-    private static Dictionary<string, VerificationResult> BuildVerifiedProofIndex(
+    internal static Dictionary<string, VerificationResult> BuildVerifiedProofIndex(
         IReadOnlyList<VerificationResult> propertyResults)
     {
         var map = new Dictionary<string, VerificationResult>(StringComparer.Ordinal);

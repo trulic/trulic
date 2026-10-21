@@ -207,7 +207,7 @@ pure Twice(n: {slot}): {slot}
 }}
 
 pure Caller(m: {slot}): {slot}
-  verify ""identity"" {{ (0) == 0 }}
+  verify ""concrete"" {{ (0) == 0 }}
   verify ""caller is at or above m"" forall (m: {slot}) where (m >= 0) {{
     (m) <= Twice({term})
   }}
@@ -311,7 +311,7 @@ pure Caller(m: {slot}): {slot}
 module T
 
 pure F(p: Integer): Integer
-  verify ""identity"" {{ (3) == 3 }}
+  verify ""concrete"" {{ (3) == 3 }}
   verify ""identity"" forall ({binding}) {{
     ({term}) == 3
   }}
@@ -344,7 +344,7 @@ pure F(p: Integer): Integer
 module T
 
 pure F(p: Integer): Integer
-  verify ""identity"" {{ (3) == 3 }}
+  verify ""concrete"" {{ (3) == 3 }}
   verify ""identity"" forall ({binding}) {{
     ({term}) == 3
   }}
@@ -491,7 +491,7 @@ pure Bump(n: Int32): Int32
 module T
 
 pure F(p: {slot}): {slot}
-  verify ""identity"" {{ ({Lit(slot)}) == {Lit(slot)} }}
+  verify ""concrete"" {{ ({Lit(slot)}) == {Lit(slot)} }}
   verify ""identity"" forall ({binding}) {{
     ({term}) == {Lit(slot)}
   }}
@@ -514,13 +514,13 @@ pure F(p: {slot}): {slot}
 module T
 
 pure Callee(p: {slot}): {slot}
-  verify ""identity"" {{ ({Lit(slot)}) == {Lit(slot)} }}
+  verify ""concrete"" {{ ({Lit(slot)}) == {Lit(slot)} }}
 {{
   return p;
 }}
 
 pure Caller(m: Integer): Integer
-  verify ""identity"" {{ (3) == 3 }}
+  verify ""concrete"" {{ (3) == 3 }}
   verify ""identity"" forall ({binding}, m: Integer) where Callee({term}) == Callee({term}) {{
     (m) == m
   }}
@@ -586,7 +586,7 @@ pure Caller(m: Integer): Integer
 module T
 
 pure F(p: {slot}): {slot}
-  verify ""identity"" {{ ({Lit(slot)}) == {Lit(slot)} }}
+  verify ""concrete"" {{ ({Lit(slot)}) == {Lit(slot)} }}
   verify ""identity"" forall ({term.Binding}) {{
     ({term.Spelling}) == ({term.Spelling})
   }}
@@ -628,7 +628,7 @@ pure F(p: {slot}): {slot}
 module T
 
 pure F(q: {slot}, extra: {slot}): {slot}
-  verify ""identity"" {{ ({Lit(slot)}, {Lit(slot)}) == {Lit(slot)} }}
+  verify ""concrete"" {{ ({Lit(slot)}, {Lit(slot)}) == {Lit(slot)} }}
   verify ""identity"" forall (q: {slot}) {{
     (q, q) == q
   }}
@@ -787,7 +787,7 @@ pure F(q: {slot}, extra: {slot}): {slot}
 module T
 
 pure F(p: Decimal): Decimal
-  verify ""identity"" { (3.0) == 3.0 }
+  verify ""concrete"" { (3.0) == 3.0 }
   verify ""identity"" forall (n: Integer, p: Decimal) where (if (n > 0) { n } else { p }) >= 0 {
     (p) == p
   }
@@ -831,7 +831,7 @@ pure Pick(flag: Boolean, n: Int32, d: Decimal): Decimal
 module T
 
 pure F(n: Integer): Integer
-  verify ""identity"" { (3) == 3 }
+  verify ""concrete"" { (3) == 3 }
   verify ""twice is at or above n"" forall (n: Integer) {
     (n) <= (n / 1) + (n / 1)
   }
@@ -855,7 +855,7 @@ pure F(n: Integer): Integer
 module T
 
 pure F(n: Integer): Integer
-  verify ""identity"" { (3) == 3 }
+  verify ""concrete"" { (3) == 3 }
   verify ""identity"" forall (n: Integer) where (((n / 1) + (n / 1)) >= 0) {
     (n) == n
   }

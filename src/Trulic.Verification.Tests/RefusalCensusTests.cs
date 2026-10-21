@@ -487,6 +487,57 @@ public class RefusalCensusTests
     }
 
     /// <summary>
+    /// A claim Z3 refuses and the sampler answers is still Z3's refusal. The
+    /// row is <c>Verified</c> with a case count, and it keeps Z3's reason
+    /// (#922), so the census counts it on the refused channel: the encoder
+    /// work it names is the same whether or not a sample later held.
+    /// </summary>
+    [Fact]
+    public void ASampledClaim_StillCountsZ3sRefusal_OnTheRefusedChannel()
+    {
+        const string source =
+            "module CensusFixture.SampledHalve\n\n"
+            + "pure Halve(n: Decimal): Decimal\n"
+            + "  verify \"concrete\" { (4.0) == 2.0 }\n"
+            + "  verify \"halve identity\" forall (n) { (n) == n / 2.0 }\n"
+            + "{ return n / 2.0; }\n";
+
+        var rows = RunFixture("SampledHalve", source);
+
+        var row = Assert.Single(rows);
+        Assert.Equal(DemandChannel.Refused, row.Channel);
+        Assert.Equal("forall_Halve_halve_identity", row.Entry);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, row.Reason);
+        Assert.Equal("NonExactDecimalDivision", NameOf(Assert.Single(CausesMatching(row.Reason, row.Message))));
+    }
+
+    /// <summary>
+    /// The census's known blind spot, recorded rather than hidden: a claim Z3
+    /// refuses and the sampler DISPROVES reports the sampler's reason,
+    /// <see cref="VerificationFailureReason.ProofDisproven"/>, so Z3's reason is
+    /// lost and the row is no demand. Its message is the counterexample alone.
+    /// </summary>
+    [Fact]
+    public void ASampledFailedClaim_LosesZ3sReason_AndIsNotCounted()
+    {
+        const string source =
+            "module CensusFixture.SampledThird\n\n"
+            + "pure Halve(n: Decimal): Decimal\n"
+            + "  verify \"concrete\" { (4.0) == 2.0 }\n"
+            + "  verify \"a third\" forall (n) where n > 1.0 { (n) == n / 3.0 }\n"
+            + "{ return n / 2.0; }\n";
+
+        var results = RunFixtureResults("SampledThird", source);
+
+        var failed = Assert.Single(results, r => r.EntryName == "forall_Halve_a_third");
+        Assert.Equal(VerificationState.Failed, failed.State);
+        Assert.NotNull(failed.SampledCases);
+        Assert.Equal(VerificationFailureReason.ProofDisproven, failed.Reason);
+        Assert.DoesNotContain("Z3 refused", failed.Message ?? string.Empty, StringComparison.Ordinal);
+        Assert.Null(ChannelOf(failed));
+    }
+
+    /// <summary>
     /// A <c>verify … forall</c> claim over the handling form (a <c>match</c> over a rejecting
     /// call) refuses with the form named, on the match cause. Read as an
     /// ordinary match, a kind arm would test the success value and the binding
@@ -579,8 +630,9 @@ public class RefusalCensusTests
     /// (#1036) and its byte-string check joined the corpus.
     /// <c>probes/716-unbounded-high-degree-polynomial</c> left the
     /// `DefectFreedomUnproven` list when a claim Z3 refuses began to be
-    /// sampled (#922): the sampler answers its claim, so it is no longer a
-    /// refusal.
+    /// sampled (#922): the sampler finds an overflow defect, and a sampled
+    /// Failed row reports the sampler's reason, not Z3's
+    /// (<see cref="EverySampledClaim_IsListedWithItsChannel"/>).
     /// </remarks>
     [Fact]
     public void TheTopCause_ReachesTheseModules()
@@ -784,6 +836,37 @@ public class RefusalCensusTests
     }
 
     /// <summary>
+    /// Every claim the corpus reaches that Z3 refused and the sampler then ran
+    /// (#922), with where it ended. A sampled <c>Verified</c> row keeps Z3's
+    /// reason and counts on the refused channel; a sampled <c>Failed</c> row
+    /// reports the sampler's <c>ProofDisproven</c>, loses Z3's reason, and is
+    /// on no channel. Probe 716 is that second kind: the sampler finds an
+    /// overflow defect, so its Z3 refusal no longer reaches the ranking.
+    /// </summary>
+    [Fact]
+    public void EverySampledClaim_IsListedWithItsChannel()
+    {
+        var census = Taken.Value;
+
+        // The corpus holds no sampled Verified row today.
+        // `ASampledClaim_StillCountsZ3sRefusal_OnTheRefusedChannel` drives that
+        // arm from a fixture, so its absence here is a measurement.
+        Assert.Equal(
+            new[]
+            {
+                "src/Trulic.Compiler.Tests.E2E/probes/716-unbounded-high-degree-polynomial/Probe.trulic forall_PowN_no_integer_in_the_band_hits_that_value Failed ProofDisproven none",
+                "src/Trulic.Compiler.Tests.E2E/probes/796-instant-shift-past-the-host-range/Probe.trulic forall_Shift_shifting_by_a_non_negative_window_never_moves_back Refused DefectFreedomUnproven Refused",
+                "src/Trulic.Compiler.Tests.E2E/probes/827-civil-component-of-a-date/Probe.trulic forall_YearOf_a_year_is_positive Refused RefusedOperator Refused",
+                "src/Trulic.Compiler.Tests.E2E/probes/839-pattern-edge-in-the-value-site-walk/PatternEdge.trulic forall_ClassifyUnderAProof_classify_is_non_negative Refused RefusedOperator Refused",
+                "src/Trulic.Compiler.Tests.E2E/probes/839-pattern-edge-in-the-value-site-walk/PatternEdge.trulic forall_ClassifyUnderAWhere_classify_is_non_negative Refused RefusedOperator Refused",
+            },
+            census.SampledRows
+                .Select(r => $"{r.Module} {r.Entry} {r.State} {r.Reason?.ToString() ?? NoReason} "
+                    + (r.Channel?.ToString() ?? "none"))
+                .ToArray());
+    }
+
+    /// <summary>
     /// The finding about the example corpus, not about the engine (#897): the
     /// shipped examples do reach refusals, and every one of them is a
     /// whole-module VC. No <c>verify</c> claim, with or without <c>forall</c>,
@@ -804,8 +887,7 @@ public class RefusalCensusTests
 
         Assert.Single(fromExamples);
         Assert.DoesNotContain(fromExamples, r =>
-            r.Entry.StartsWith("forall_", StringComparison.Ordinal)
-            || r.Entry.StartsWith("forall_", StringComparison.Ordinal));
+            r.Entry.StartsWith("forall_", StringComparison.Ordinal));
         Assert.All(fromExamples, r => Assert.StartsWith("vc.", r.Entry, StringComparison.Ordinal));
     }
 
@@ -918,6 +1000,10 @@ public class RefusalCensusTests
         // nowhere; the names say which two, so a substitution that keeps the
         // count is visible (#897 recheck, N8).
         var failedModuleVcs = new SortedSet<string>(StringComparer.Ordinal);
+        // Every claim Z3 refused and the sampler then ran (#922), with the state
+        // and reason it ended in. Only a sampled Verified row keeps Z3's reason;
+        // the list is what shows which rows the refused channel cannot see.
+        var sampled = new List<SampledRow>();
 
         void Keep(VerifyRun run)
         {
@@ -950,13 +1036,14 @@ public class RefusalCensusTests
                     reasonless[claim] = reasonless.GetValueOrDefault(claim) + 1;
                 }
 
-                var channel = result switch
+                if (result.SampledCases is not null)
                 {
-                    { State: VerificationState.Refused } => DemandChannel.Refused,
-                    { State: VerificationState.Unverified, Reason: VerificationFailureReason.EncoderError }
-                        => DemandChannel.EncoderGapUnverified,
-                    _ => (DemandChannel?)null,
-                };
+                    sampled.Add(new SampledRow(
+                        Relative(repositoryRoot, result.SourceFile), result.EntryName,
+                        result.State, result.Reason, ChannelOf(result)));
+                }
+
+                var channel = ChannelOf(result);
                 if (channel is null) continue;
 
                 rows.Add(new DemandRow(
@@ -995,7 +1082,8 @@ public class RefusalCensusTests
         }
 
         return new CorpusCensus(
-            population, units, rows, unverified, reasonless, moduleVcStates, failedModuleVcs.ToList());
+            population, units, rows, unverified, reasonless, moduleVcStates, failedModuleVcs.ToList(),
+            sampled.OrderBy(r => r.Module, StringComparer.Ordinal).ThenBy(r => r.Entry, StringComparer.Ordinal).ToList());
     }
 
     /// <summary>
@@ -1200,10 +1288,46 @@ public class RefusalCensusTests
             .ToList();
 
     /// <summary>
+    /// The demand channel a result belongs to, or null when it is no demand.
+    /// The corpus run and the fixtures read this one switch, so a fixture
+    /// measures the census's own classification.
+    /// </summary>
+    /// <remarks>
+    /// A sampled <c>Verified</c> row is Z3's refusal answered by the sampler
+    /// (#922): it keeps Z3's reason, and it counts on the refused channel. A
+    /// sampled <c>Failed</c> row reports the sampler's
+    /// <see cref="VerificationFailureReason.ProofDisproven"/> instead, so Z3's
+    /// reason is lost and it is not counted;
+    /// <see cref="ASampledFailedClaim_LosesZ3sReason_AndIsNotCounted"/> pins
+    /// that gap.
+    /// </remarks>
+    internal static DemandChannel? ChannelOf(VerificationResult result) => result switch
+    {
+        { State: VerificationState.Refused } => DemandChannel.Refused,
+        { State: VerificationState.Verified, SampledCases: not null, Reason: not null } => DemandChannel.Refused,
+        { State: VerificationState.Unverified, Reason: VerificationFailureReason.EncoderError }
+            => DemandChannel.EncoderGapUnverified,
+        _ => null,
+    };
+
+    /// <summary>
     /// Run one fixture module through the real engine, outside the tracked
     /// population, and return its demand rows.
     /// </summary>
-    private static List<DemandRow> RunFixture(string name, string source)
+    private static List<DemandRow> RunFixture(string name, string source) =>
+        RunFixtureResults(name, source)
+            .Select(r => (Result: r, Channel: ChannelOf(r)))
+            .Where(pair => pair.Channel is not null)
+            .Select(pair => new DemandRow(
+                pair.Channel!.Value, name, pair.Result.EntryName, pair.Result.Reason,
+                pair.Result.Message ?? string.Empty))
+            .ToList();
+
+    /// <summary>
+    /// Run one fixture module through the real engine, outside the tracked
+    /// population, and return every result row.
+    /// </summary>
+    private static IReadOnlyList<VerificationResult> RunFixtureResults(string name, string source)
     {
         var directory = Path.Combine(
             Path.GetTempPath(), "trulic-census-fixture-" + name + "-" + Guid.NewGuid().ToString("N"));
@@ -1218,16 +1342,7 @@ public class RefusalCensusTests
                 $"the {name} fixture produced no verdict, so it pins nothing:\n  "
                 + string.Join("\n  ", run.Diagnostics.Select(d => d.Code + " " + d.Message)));
 
-            return run.Results
-                .Where(r => r.State == VerificationState.Refused
-                    || (r.State == VerificationState.Unverified
-                        && r.Reason == VerificationFailureReason.EncoderError))
-                .Select(r => new DemandRow(
-                    r.State == VerificationState.Refused
-                        ? DemandChannel.Refused
-                        : DemandChannel.EncoderGapUnverified,
-                    name, r.EntryName, r.Reason, r.Message ?? string.Empty))
-                .ToList();
+            return run.Results;
         }
         finally
         {
@@ -1342,6 +1457,11 @@ public class RefusalCensusTests
         int EncoderGapCount,
         IReadOnlyList<string> Modules);
 
+    /// <summary>A claim the sampler ran after Z3 refused it (#922).</summary>
+    internal sealed record SampledRow(
+        string Module, string Entry, VerificationState State, VerificationFailureReason? Reason,
+        DemandChannel? Channel);
+
     /// <summary>What the corpus was refused, and over which population.</summary>
     internal sealed record CorpusCensus(
         IReadOnlyList<string> Population,
@@ -1350,7 +1470,8 @@ public class RefusalCensusTests
         IReadOnlyDictionary<string, int> UnverifiedByReason,
         IReadOnlyDictionary<string, int> ReasonlessByClaim,
         IReadOnlyDictionary<string, int> ModuleVcStates,
-        IReadOnlyList<string> FailedModuleVcs)
+        IReadOnlyList<string> FailedModuleVcs,
+        IReadOnlyList<SampledRow> SampledRows)
     {
         public int Measured => Units.Count(u => u.Measured);
 

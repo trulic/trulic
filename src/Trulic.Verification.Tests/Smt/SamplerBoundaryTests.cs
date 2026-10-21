@@ -183,9 +183,6 @@ pure Compute(a: {typeName}): {typeName}
   verify ""bounded"" forall (a) where {filter} {{
     (a) {claim}
   }}
-  verify ""bounded"" forall (a) where {filter} {{
-    (a) {claim}
-  }}
 {{
   return {body};
 }}
@@ -213,9 +210,6 @@ module T
 
 pure Square(a: Decimal): Decimal
   verify ""concrete"" { (2.0) == 4.0 }
-  verify ""non-negative"" forall (a) where a >= 0.0 && a <= 1000.0 {
-    (a) >= 0.0
-  }
   verify ""non-negative"" forall (a) where a >= 0.0 && a <= 1000.0 {
     (a) >= 0.0
   }
@@ -259,9 +253,6 @@ pure Compute(a: {typeName}, b: {typeName}): {typeName}
   verify ""bounded"" forall (a, b) where {filter} {{
     {claim}
   }}
-  verify ""bounded"" forall (a, b) where {filter} {{
-    {claim}
-  }}
 {{
   return {body};
 }}
@@ -293,9 +284,6 @@ module T
 
 pure Compute(a: {typeName}, b: {typeName}, c: {typeName}): {typeName}
   verify ""concrete"" {{ (0, 0, 0) == 0 }}
-  verify ""identity"" forall (a, b, c) {{
-    (a, b, c) == {body}
-  }}
   verify ""identity"" forall (a, b, c) {{
     (a, b, c) == {body}
   }}
@@ -335,9 +323,6 @@ type Amount: Decimal
 
 pure Sum(a: Amount, b: Amount): Decimal
   verify ""concrete"" { (1.0, 2.0) == 3.0 }
-  verify ""the sum stays inside the alias"" forall (a, b) {
-    (a, b) <= 1000000.0
-  }
   verify ""the sum stays inside the alias"" forall (a, b) {
     (a, b) <= 1000000.0
   }
@@ -453,9 +438,6 @@ module T
 
 pure Gap(p: Boolean, q: Boolean, r: Boolean, a: Integer, b: Integer): Integer
   verify ""concrete"" { (true, true, true, 1, 0) == 1 }
-  verify ""the difference is the difference"" forall (p, q, r, a, b) {
-    (p, q, r, a, b) == a - b
-  }
   verify ""the difference is the difference"" forall (p, q, r, a, b) {
     (p, q, r, a, b) == a - b
   }

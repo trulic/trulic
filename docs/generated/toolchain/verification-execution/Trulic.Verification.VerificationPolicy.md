@@ -335,7 +335,6 @@ Extern taint dominates both.
   - `(ClaimKind.Forall, VerificationState.Unverified, true, false, false, false, false)` == DiagnosticChoice.Emit { Code: "TRULIC3013", Severity: DiagnosticSeverity.Error }
   - `(ClaimKind.Forall, VerificationState.Unverified, false, false, false, false, false)` == DiagnosticChoice.Emit { Code: "TRULIC3007", Severity: DiagnosticSeverity.Error }
   - `(ClaimKind.Forall, VerificationState.Unverified, false, true, false, false, false)` == DiagnosticChoice.Emit { Code: "TRULIC3015", Severity: DiagnosticSeverity.Warning }
-  - `(ClaimKind.Forall, VerificationState.Unverified, false, false, false, false, true)` == DiagnosticChoice.Emit { Code: "TRULIC3007", Severity: DiagnosticSeverity.Error }
   - `(ClaimKind.Forall, VerificationState.Failed, false, false, false, false, false)` == DiagnosticChoice.NoDiagnostic
   - `(ClaimKind.Forall, VerificationState.Failed, false, false, false, false, true)` == DiagnosticChoice.NoDiagnostic
   - `(ClaimKind.Verify, VerificationState.Failed, false, false, false, false, false)` == DiagnosticChoice.Emit { Code: "TRULIC3010", Severity: DiagnosticSeverity.Error }

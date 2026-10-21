@@ -162,6 +162,7 @@ TRULIC2152	ConstructionOfNonRecord
 TRULIC2153	ConstructionMissingField
 TRULIC2154	AliasOverTrait
 TRULIC2155	RoundedWholeNumberNoOp
+TRULIC2156	DuplicateVerifyLabel
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

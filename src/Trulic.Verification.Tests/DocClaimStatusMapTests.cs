@@ -83,6 +83,40 @@ public class DocClaimStatusMapTests
         Assert.Equal("refused", map[key]);
     }
 
+    /// <summary>
+    /// A forall claim's badge reads its state AND whether the sampler answered
+    /// it (#922): a Verified row with a case count is <c>sampled(N)</c>, one
+    /// without is <c>proven</c>, and a case count changes no other badge.
+    /// </summary>
+    [Theory]
+    [InlineData(VerificationState.Verified, null, "proven")]
+    [InlineData(VerificationState.Verified, 37, "sampled(37)")]
+    [InlineData(VerificationState.Verified, 0, "sampled(0)")]
+    [InlineData(VerificationState.Failed, 12, "failed")]
+    [InlineData(VerificationState.Refused, 200, "refused")]
+    [InlineData(VerificationState.Unverified, 5, "unverified")]
+    public void Forall_Badge_NamesTheSampleCount_OnlyWhenTheSamplerHeld(
+        VerificationState state, int? sampledCases, string expected)
+    {
+        var module = ParseAnalyzed("""
+            module T
+            pure F(n: Integer): Integer
+              verify "happy" { (1) == 1 }
+              verify "identity" forall (n) { (n) == n }
+            { return n; }
+            """);
+        var claim = Fn(module).ForallBlocks.Single();
+        var row = new VerificationResult(
+            "forall_F_identity", "T.trulic", claim.Location.Line, claim.Location.Column,
+            state, TargetFunction: "T.F", SampledCases: sampledCases);
+
+        var map = DocClaimStatusMap.Build(new[] { module }, new[] { row });
+
+        var key = DocVerificationStatus.KeyFor("T.F", DocVerificationStatus.Forall,
+            claim.Location.Line, claim.Location.Column);
+        Assert.Equal(expected, map[key]);
+    }
+
     [Fact]
     public void ModuleVcRow_IsExcluded()
     {

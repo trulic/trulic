@@ -546,6 +546,11 @@ public static class ProofConjectureDispatcher
     /// </summary>
     internal const string Z3RefusalMarker = " (Z3 refused to prove it: ";
 
+    // The sampled message closes the marker's parenthesis once. Z3's own
+    // detail may end in one too, `(ADR-0009)`, so exactly one is removed.
+    private static string RefusalOf(string tail) =>
+        tail.EndsWith(')') ? tail[..^1] : tail;
+
     /// <summary>
     /// Build the TRULIC3006/3007/3008 diagnostic for a forall row Z3 did not
     /// prove. Derived from the result alone so a cache hit and a
@@ -595,7 +600,7 @@ public static class ProofConjectureDispatcher
             && r.SampledCases is { } cases
             && r.Message is { } message
             && message.IndexOf(Z3RefusalMarker, StringComparison.Ordinal) is var at and >= 0
-                ? $"Z3 refused to prove it: {message[(at + Z3RefusalMarker.Length)..].TrimEnd(')')}; it held on {cases} sampled case(s)"
+                ? $"Z3 refused to prove it: {RefusalOf(message[(at + Z3RefusalMarker.Length)..])}; it held on {cases} sampled case(s)"
                 : r.Message;
         return new Diagnostic(
             emit.Code,

@@ -116,6 +116,11 @@ public sealed class SemanticAnalyzer
         foreach (var module in modules)
             AddModuleDiagnostics(module.Name, CheckLabelAnalyzer.Analyze(module));
 
+        // Phase 0.26: a function's verify labels, with or without `forall`,
+        // are one namespace (#922, TRULIC2156) — each names one entry.
+        foreach (var module in modules)
+            AddModuleDiagnostics(module.Name, VerifyLabelAnalyzer.Analyze(module));
+
         // Phase 0.3: reject duplicate module names (TRULIC2060). Module name is
         // the identity every later pass keys on — the symbol-table map, import
         // resolution, and the emit namespace — so two modules sharing a name

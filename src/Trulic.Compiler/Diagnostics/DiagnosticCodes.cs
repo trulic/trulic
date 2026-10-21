@@ -137,17 +137,19 @@ public static class DiagnosticCodes
     /// alongside the result row. Default severity per ADR-0002 §Severity:
     /// <c>error</c> for a forall claim, <c>warning</c> at module-VC scope. An
     /// undischarged claim is not sampled: only a refusal falls back to the
-    /// sampler, and a sample the interpreter cannot finish reuses this code
-    /// because the outcome is contractually identical.
+    /// sampler. A sampler that cannot finish leaves Z3's refusal standing, so
+    /// that claim is TRULIC3008, not this code.
     /// </summary>
     public const string ProofUndischarged = "TRULIC3007";
 
     /// <summary>
-    /// Z3 refused a <c>verify … forall</c> claim and the sampler refused it
-    /// too: a binding targets a domain the day-1 generator set cannot sample
-    /// from soundly — chiefly raw <c>String</c> without a
-    /// recognized constraint (<c>in</c>, <c>matches</c>, <c>length in</c>);
-    /// see #279 for the day-1 generator scope. Refusal is by design, not a
+    /// Z3 refused a <c>verify … forall</c> claim and the sampler could not
+    /// answer it either: a binding targets a domain the day-1 generator set
+    /// cannot sample from soundly — chiefly raw <c>String</c> without a
+    /// recognized constraint (<c>in</c>, <c>matches</c>, <c>length in</c>;
+    /// see #279 for the day-1 generator scope) — no sample reached the
+    /// assertions, or the sampler could not finish (a sample raised an
+    /// exception naming no defect). Refusal is by design, not a
     /// missing feature. Emitted by
     /// <c>ProofConjectureDispatcher.Output.Diagnostics</c>
     /// alongside the result row. Default severity is <c>warning</c>;
@@ -1947,6 +1949,18 @@ public static class DiagnosticCodes
     /// <c>n rounded HalfUp by 10</c> stays legal.
     /// </summary>
     public const string RoundedWholeNumberNoOp = "TRULIC2155";
+
+    /// <summary>
+    /// Two or more <c>verify</c> blocks on one function carry the same label
+    /// (#922). With or without <c>forall</c>, a function's verify labels are
+    /// one namespace: a label names the block's verification entry, and two
+    /// blocks of one kind with one label get one entry name, so a report, the
+    /// proof-status sidecar, the editor's state store and <c>compile
+    /// mutate</c> would merge or drop one of them. Reported on each colliding
+    /// block so every location is named; rename one. Modeled on
+    /// <see cref="DuplicateCheckLabel"/>.
+    /// </summary>
+    public const string DuplicateVerifyLabel = "TRULIC2156";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

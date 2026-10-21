@@ -442,9 +442,10 @@ internal sealed class MutationRunner : IMutationRunner
     /// no cache (<c>cache: null</c>; every variant Logic Hash is fresh, so a
     /// cache entry would be permanent garbage). A Verified→Failed/Refused
     /// flip distinguishes; solver loss (Unverified) is evidence of nothing. A
-    /// sampled claim re-samples with a seed derived from the claim's names
-    /// (no target hashes are passed), so the variant's run is reproducible,
-    /// and a Failed rerun carries the counterexample that separates it.
+    /// sampled claim re-samples under the seed the baseline drew it with (the
+    /// baseline's target hashes are passed, ADR-0019), so the variant is
+    /// judged on the same cases, and a Failed rerun carries the
+    /// counterexample that separates it.
     /// </summary>
     private bool ProofTierDistinguishes(
         MutationBaseline baseline,
@@ -462,24 +463,10 @@ internal sealed class MutationRunner : IMutationRunner
             .ToList();
         if (baselineProofs.Count == 0) return false;
 
-        var scoped = new List<ModuleDecl>(substituted.Count);
-        for (var i = 0; i < substituted.Count; i++)
-        {
-            scoped.Add(i == moduleIndex
-                ? ScopeForallClaimsToTarget(substituted[i], targetName)
-                : substituted[i]);
-        }
-
         ProofConjectureDispatcher.Output output;
         lock (_smtGate)
         {
-            output = ProofConjectureDispatcher.Run(
-                scoped, baseline.ModulePaths, cache: null, targetHashes: null,
-                limitToModules: new HashSet<string>(StringComparer.Ordinal)
-                {
-                    substituted[moduleIndex].Name,
-                },
-                cancellationToken: cancellationToken);
+            output = RerunForallClaims(baseline, substituted, moduleIndex, targetName, cancellationToken);
         }
 
         var byEntry = output.Results.ToDictionary(r => r.EntryName, r => r, StringComparer.Ordinal);
@@ -492,6 +479,38 @@ internal sealed class MutationRunner : IMutationRunner
             }
         }
         return false;
+    }
+
+    /// <summary>
+    /// Re-discharge the target function's <c>verify … forall</c> claims
+    /// against <paramref name="substituted"/>, discharging only the mutated
+    /// module. The caller holds the SMT gate.
+    /// </summary>
+    internal static ProofConjectureDispatcher.Output RerunForallClaims(
+        MutationBaseline baseline,
+        IReadOnlyList<ModuleDecl> substituted,
+        int moduleIndex,
+        string targetName,
+        CancellationToken cancellationToken)
+    {
+        var scoped = new List<ModuleDecl>(substituted.Count);
+        for (var i = 0; i < substituted.Count; i++)
+        {
+            scoped.Add(i == moduleIndex
+                ? ScopeForallClaimsToTarget(substituted[i], targetName)
+                : substituted[i]);
+        }
+
+        // The BASELINE's hashes, not the variant's: with no cache the hashes
+        // only seed the sampler, and the baseline's give each claim the seed
+        // it held under, so the variant is judged on the same case set.
+        return ProofConjectureDispatcher.Run(
+            scoped, baseline.ModulePaths, cache: null, targetHashes: baseline.TargetHashes,
+            limitToModules: new HashSet<string>(StringComparer.Ordinal)
+            {
+                substituted[moduleIndex].Name,
+            },
+            cancellationToken: cancellationToken);
     }
 
     /// <summary>

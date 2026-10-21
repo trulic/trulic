@@ -102,8 +102,7 @@ public class ConjectureSamplerMatchTests : IDisposable
         // matching a verify prefix keeps a NEW claim kind from reading as a
         // verify row that was never judged.
         var verifyRows = run.Results
-            .Where(r => !r.EntryName.StartsWith("forall_", StringComparison.Ordinal)
-                && !r.EntryName.StartsWith("forall_", StringComparison.Ordinal))
+            .Where(r => !r.EntryName.StartsWith("forall_", StringComparison.Ordinal))
             .ToList();
         Assert.True(verifyRows.Count > 0,
             "A sampler fixture must EMIT and COMPILE, evidenced by its happy-path verify row "

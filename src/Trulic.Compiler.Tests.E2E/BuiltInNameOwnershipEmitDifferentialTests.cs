@@ -178,12 +178,14 @@ public class BuiltInNameOwnershipEmitDifferentialTests
     }
 
     /// <summary>
-    /// Two rows may legally share a name. The harness must refuse that rather
-    /// than fold them. An index assignment keeps the last row. An assertion on
-    /// the other one then reads the wrong outcome, and still passes.
+    /// Two rows sharing a name would let the harness fold them: an index
+    /// assignment keeps the last row, and an assertion on the other one reads
+    /// the wrong outcome and still passes. Two blocks with one label are the
+    /// only way to write that, and analysis refuses them (TRULIC2156, #922),
+    /// so no fixture this harness admits can reach the fold.
     /// </summary>
     [Fact]
-    public void TwoRowsSharingAName_AreRefusedRatherThanFolded()
+    public void TwoBlocksSharingALabel_AreRefusedBeforeTheHarnessCanFoldThem()
     {
         var source = """
             module Test.Collision
@@ -198,7 +200,19 @@ public class BuiltInNameOwnershipEmitDifferentialTests
             { return true; }
             """;
 
-        Assert.Throws<ArgumentException>(() => Run(source));
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => (d.Code, d.Location.Line, d.Location.Column))
+            .ToArray();
+
+        Assert.Equal(
+            new[]
+            {
+                (Trulic.Compiler.Diagnostics.DiagnosticCodes.DuplicateVerifyLabel, 4, 3),
+                (Trulic.Compiler.Diagnostics.DiagnosticCodes.DuplicateVerifyLabel, 7, 3),
+            },
+            errors);
+        Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => Run(source));
     }
 
     /// <summary>

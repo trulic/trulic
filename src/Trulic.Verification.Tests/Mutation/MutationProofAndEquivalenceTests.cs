@@ -148,6 +148,31 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         Assert.Equal(MutationVariantOutcome.Indistinguishable, withoutTier.Outcome);
     }
 
+    /// <summary>
+    /// The forall tier re-samples a variant under the BASELINE's seed
+    /// (ADR-0019: the seed is pinned to the original program), so the variant
+    /// is judged on the case set the baseline held on. Rerun against the
+    /// unmutated modules, the sampled claim reproduces the baseline row
+    /// exactly — its message names the seed and the case count. A seed
+    /// derived from anything else would draw other cases.
+    /// </summary>
+    [Fact]
+    public void ForallTier_ReSamplesUnderTheBaselineSeed()
+    {
+        var baseline = Baseline(RoundingTierSource("Ceiling", "(n) >= 1"));
+        var claim = Assert.Single(baseline.Results, r => r.EntryName == "forall_Third_the_claim");
+        Assert.NotNull(claim.SampledCases);
+        Assert.Contains("seed 0x", claim.Message, StringComparison.Ordinal);
+
+        var rerun = MutationRunner.RerunForallClaims(
+            baseline, baseline.Modules, moduleIndex: 0, "Third", System.Threading.CancellationToken.None);
+
+        var again = Assert.Single(rerun.Results, r => r.EntryName == "forall_Third_the_claim");
+        Assert.Equal(claim.State, again.State);
+        Assert.Equal(claim.SampledCases, again.SampledCases);
+        Assert.Equal(claim.Message, again.Message);
+    }
+
     [Fact]
     public void ForallTier_AProvenClaimThatZ3NoLongerProves_JudgesTheVariant()
     {
