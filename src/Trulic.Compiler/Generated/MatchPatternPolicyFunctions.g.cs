@@ -5,6 +5,18 @@ using Trulic.Runtime;
 
 namespace Trulic.Compiler.Analysis.MatchPatternPolicy;
 
+/// <remarks>
+/// <para><strong>Rationale:</strong></para>
+/// <para>Whether a match arm&apos;s literal pattern can ever match its subject. Both
+/// sides reduce to a scalar class first — the literal by its lexed kind,
+/// the subject by the type name its alias chain terminates at — and the
+/// cross of the two classes decides. Anything outside the closed scalar
+/// vocabulary reduces to Unclassified, which yields Undetermined so the
+/// analyzer declines instead of guessing: a subject whose terminal is a
+/// union, a shape, or a type this table does not name is not refused, and
+/// neither is a literal kind that has no scalar class. Compiled into
+/// Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).</para>
+/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class MatchPatternPolicyFunctions
 {

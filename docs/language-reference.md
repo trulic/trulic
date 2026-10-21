@@ -467,9 +467,25 @@ pure CalculateDiscount(amount: MoneyValue, tier: Tier): MoneyValue
 - **Audit Trail**: Documents business policy evolution
 - **Product Owner Visibility**: Surfaces in generated documentation for non-technical stakeholders
 
-**Host Mapping (Illustrative):**
+**Host Mapping:**
 
-Rationale blocks are **not** included in executable host artifacts. They are preserved in the documentation JSON and Markdown artifacts (`trulic compile docs`), where the raw body is emitted with CR/LF normalized to LF and a common leading-whitespace prefix removed.
+The body is normalized once: CR/LF and a lone CR become LF, the common leading-whitespace prefix is removed, and outer whitespace is trimmed. The documentation JSON and Markdown artifacts (`trulic compile docs`) carry it. The C# emitter puts it in the `<remarks>` of the module's functions class, one `<para>` per blank-line-separated paragraph, XML-escaped (`CommonEmitter.EmitRationaleXmlDoc`):
+
+```csharp
+/// <remarks>
+/// <para><strong>Rationale:</strong></para>
+/// <para>Guest users have restricted discounts to prevent abuse
+/// of promotional codes without account verification.</para>
+/// <para>This policy was established after the Q3 2023 incident
+/// where automated bots exploited unlimited guest discounts.</para>
+/// <para>The 5% cap balances conversion optimization (allowing
+/// first-time buyers a small discount) with fraud prevention.</para>
+/// </remarks>
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+public static class DiscountsFunctions
+```
+
+The rationale appears once per module, not on each function. An empty `rationale { }` emits no remarks. A module without functions has no functions class, so its rationale reaches only the documentation artifacts. Tracker IDs stay plain text in the C# remarks; only the Markdown page links them.
 
 ### 2.2.3 Verification Injection (Usage Examples)
 
@@ -564,7 +580,7 @@ The injection is unconditional: every declared `verify` block on a function is e
 2. **Focused Verifications**: Create verifications that demonstrate distinct use cases of the function
 3. **Clear Assertions**: Write clear input/output assertions that serve as documentation
 4. **Balanced Coverage**: Include enough verifications to document behavior without overwhelming the reader
-5. **Integration with Rationale**: Use rationale blocks at the module level to provide business context in documentation artifacts
+5. **Integration with Rationale**: Use rationale blocks at the module level to provide business context; see §2.2.2 for where it surfaces
 
 ### 2.2.4 Documentation Semantics
 
@@ -572,7 +588,7 @@ The injection is unconditional: every declared `verify` block on a function is e
 
 - `///` comments are **always public** (visible in generated code and docs)
 - `//` comments are **always private** (stripped from generated code)
-- Rationale blocks are **public for documentation**, but not in executable host artifacts
+- Rationale blocks are **public**: they reach the documentation artifacts and the `<remarks>` of the module's functions class (§2.2.2)
 
 **Attachment Behavior:**
 
