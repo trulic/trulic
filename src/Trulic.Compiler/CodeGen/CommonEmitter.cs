@@ -981,14 +981,14 @@ public static class CommonEmitter
     /// <summary>
     /// Emits a module's <c>rationale</c> block as the <c>&lt;remarks&gt;</c> of
     /// the module's functions class, one <c>&lt;para&gt;</c> per blank-line
-    /// separated paragraph (#923).
+    /// separated paragraph (#923). An empty block emits nothing.
     /// </summary>
-    public static string EmitRationaleXmlDoc(RationaleBlock? rationale, string indent = "")
+    public static string EmitRationaleXmlDoc(RationaleBlock? rationale)
     {
-        if (rationale is null) return "";
+        if (rationale is null || string.IsNullOrWhiteSpace(rationale.Text)) return "";
         var sb = new StringBuilder();
-        sb.AppendLine($"{indent}/// <remarks>");
-        sb.AppendLine($"{indent}/// <para><strong>Rationale:</strong></para>");
+        sb.AppendLine("/// <remarks>");
+        sb.AppendLine("/// <para><strong>Rationale:</strong></para>");
         var paragraph = new List<string>();
         foreach (var line in rationale.Text.Split('\n').Append(""))
         {
@@ -998,10 +998,10 @@ public static class CommonEmitter
                 continue;
             }
             if (paragraph.Count == 0) continue;
-            AppendXmlDocText(sb, indent, "<para>", string.Join("\n", paragraph), "</para>");
+            AppendXmlDocText(sb, "", "<para>", string.Join("\n", paragraph), "</para>");
             paragraph.Clear();
         }
-        sb.AppendLine($"{indent}/// </remarks>");
+        sb.AppendLine("/// </remarks>");
         return sb.ToString();
     }
 
@@ -1122,7 +1122,12 @@ public static class CommonEmitter
     /// </para>
     /// </summary>
     internal static string EscapeXmlText(string text) =>
-        System.Security.SecurityElement.Escape(text);
+        // C# ends a `///` line at U+2028, U+2029 and U+0085 too, so a raw one
+        // turns the rest of the line into code; a character reference keeps it.
+        System.Security.SecurityElement.Escape(text)
+            .Replace("\u2028", "&#x2028;")
+            .Replace("\u2029", "&#x2029;")
+            .Replace("\u0085", "&#x85;");
 
     /// <summary>
     /// Resolves a transition target expression to its variant name.

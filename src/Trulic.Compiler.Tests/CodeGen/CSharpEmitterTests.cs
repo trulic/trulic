@@ -1,3 +1,5 @@
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
 
@@ -124,14 +126,19 @@ public class CSharpEmitterTests
     [Fact]
     public void ModuleRationale_EmitsRemarksOnFunctionsClass()
     {
+        // A whitespace-only line and a double blank line both separate
+        // paragraphs; neither emits an empty <para>.
         var results = EmitAll("""
             module Test.Funcs
 
             rationale {
               Totals stay below 100 & never
               use List<T> scratch space.
-
+            """ + "\n   \n" + """
                 Indented lines keep their relative indent.
+
+
+              See JIRA-42.
             }
 
             pure Add(a: Integer, b: Integer): Integer {
@@ -146,6 +153,7 @@ public class CSharpEmitterTests
             /// <para>Totals stay below 100 &amp; never
             /// use List&lt;T&gt; scratch space.</para>
             /// <para>  Indented lines keep their relative indent.</para>
+            /// <para>See JIRA-42.</para>
             /// </remarks>
             [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
             public static class FuncsFunctions
@@ -161,8 +169,59 @@ public class CSharpEmitterTests
         var remarks = System.Xml.Linq.XElement.Parse(xml);
         Assert.Equal(
             ["Rationale:", "Totals stay below 100 & never\nuse List<T> scratch space.",
-             "  Indented lines keep their relative indent."],
+             "  Indented lines keep their relative indent.", "See JIRA-42."],
             remarks.Elements("para").Select(p => p.Value));
+    }
+
+    [Fact]
+    public void ModuleRationale_EmptyBlock_EmitsNoRemarks()
+    {
+        var source = Assert.Single(EmitAll("""
+            module Test.Funcs
+            rationale {
+            }
+            pure Add(a: Integer, b: Integer): Integer {
+              return a + b;
+            }
+            """)).SourceText;
+
+        Assert.DoesNotContain("///", source.Split("public static class FuncsFunctions")[0]);
+    }
+
+    [Fact]
+    public void ModuleRationale_WithoutFunctions_StaysOutOfTheCSharp()
+    {
+        var results = EmitAll("""
+            module Test.Types
+            rationale {
+              Money is never negative.
+            }
+            type Money: Decimal
+            """);
+
+        Assert.NotEmpty(results);
+        Assert.All(results, r => Assert.DoesNotContain("never negative", r.SourceText));
+    }
+
+    [Fact]
+    public void XmlDocText_WithCSharpLineSeparators_StaysInsideTheComment()
+    {
+        // C# ends a line at U+2028, U+2029 and U+0085. Raw in a `///` line,
+        // the rest of the line compiles as code: here, an extra field.
+        var source = Assert.Single(EmitAll(
+            "module Test.Funcs\n" +
+            "rationale {\n  Keep\u2028int Leak1; it\u0085int Leak2;\n}\n" +
+            "/// Adds\u2029int Leak3;\n" +
+            "pure Add(a: Integer, b: Integer): Integer {\n  return a + b;\n}\n")).SourceText;
+
+        var tree = CSharpSyntaxTree.ParseText(source);
+        Assert.Empty(tree.GetDiagnostics());
+        var cls = tree.GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>()
+            .Single(c => c.Identifier.Text == "FuncsFunctions");
+        var member = Assert.Single(cls.Members);
+        Assert.Equal("Add", Assert.IsType<MethodDeclarationSyntax>(member).Identifier.Text);
+        Assert.Contains("Keep&#x2028;int Leak1; it&#x85;int Leak2;", source);
+        Assert.Contains("Adds&#x2029;int Leak3;", source);
     }
 
     [Fact]

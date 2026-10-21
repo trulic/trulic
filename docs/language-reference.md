@@ -469,7 +469,7 @@ pure CalculateDiscount(amount: MoneyValue, tier: Tier): MoneyValue
 
 **Host Mapping:**
 
-The body is normalized once: CR/LF becomes LF and the common leading-whitespace prefix is removed. The documentation JSON and Markdown artifacts (`trulic compile docs`) carry it. The C# emitter puts it in the `<remarks>` of the module's functions class, one `<para>` per blank-line-separated paragraph, XML-escaped (`CommonEmitter.EmitRationaleXmlDoc`):
+The body is normalized once: CR/LF and a lone CR become LF, the common leading-whitespace prefix is removed, and outer whitespace is trimmed. The documentation JSON and Markdown artifacts (`trulic compile docs`) carry it. The C# emitter puts it in the `<remarks>` of the module's functions class, one `<para>` per blank-line-separated paragraph, XML-escaped (`CommonEmitter.EmitRationaleXmlDoc`):
 
 ```csharp
 /// <remarks>
@@ -481,10 +481,11 @@ The body is normalized once: CR/LF becomes LF and the common leading-whitespace 
 /// <para>The 5% cap balances conversion optimization (allowing
 /// first-time buyers a small discount) with fraud prevention.</para>
 /// </remarks>
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class DiscountsFunctions
 ```
 
-The rationale appears once per module, not on each function. A module without functions has no functions class, so its rationale reaches only the documentation artifacts. Tracker IDs stay plain text in the C# remarks; only the Markdown page links them.
+The rationale appears once per module, not on each function. An empty `rationale { }` emits no remarks. A module without functions has no functions class, so its rationale reaches only the documentation artifacts. Tracker IDs stay plain text in the C# remarks; only the Markdown page links them.
 
 ### 2.2.3 Verification Injection (Usage Examples)
 
