@@ -30,40 +30,68 @@ internal static class MatchArmSubsumption
     /// <c>MatchExhaustivenessUnderGuards</c> claim models it, or null when the
     /// claim does not: a name the binder types at <paramref name="site"/>,
     /// whose base type is an integer width, <c>Decimal</c>, or a union with an
-    /// effective variant list. The claim's generator gates on this, and
+    /// effective variant list (through an alias, only one whose chain ends at
+    /// the union its base name binds in the module). The claim's generator gates on this, and
     /// TRULIC2097 leaves a guarded match over such a subject to it (#605), so
-    /// the two cannot disagree about who answers.
+    /// the two cannot disagree about who answers. The analyzer reads the source
+    /// and the generator the rewritten module, where a refined-alias subject is
+    /// unwrapped to <c>.Value</c>; peeling that unwrap gives both one name.
     /// </summary>
     public static GuardCoverSubject? GuardCoverSubjectOf(
         MatchExpr match, BoundSite site, ModuleAnalysis analysis)
     {
-        if (match.Subject is not IdentifierExpr subject) return null;
+        if (ExpressionTypes.PeelValueAccess(match.Subject, site.Scope, analysis) is not IdentifierExpr subject)
+            return null;
         if (!site.Scope.TryGetValue(subject.Name, out var declaredTypeName)) return null;
         var typeName = analysis.ResolveBaseTypeName(declaredTypeName);
         var variants = analysis.EffectiveVariantsOf(typeName);
+        // A union reached through an alias is read by its bare name, so the
+        // chain must end at the union that name binds here.
+        if (variants is not null && declaredTypeName != typeName && !analysis.AliasBaseBindsHere(declaredTypeName))
+            return null;
         return typeName is "Integer" or "Int32" or "Int64" or "Decimal" || variants is not null
             ? new GuardCoverSubject(subject.Name, declaredTypeName, typeName, variants)
             : null;
     }
 
     /// <summary>
+    /// The names in scope other than the subject that the guards of
+    /// <paramref name="match"/> read, in ordinal order. The proof reads each as
+    /// a free value of its declared type.
+    /// </summary>
+    public static IReadOnlyList<string> GuardCoverOtherNames(
+        MatchExpr match, GuardCoverSubject subject, BoundSite site)
+    {
+        var heads = new SortedSet<string>(System.StringComparer.Ordinal);
+        foreach (var arm in match.Arms)
+            FreeIdentifiers.CollectHeads(arm.Guard, heads);
+        return heads.Where(name => name != subject.Name && site.Scope.ContainsKey(name)).ToList();
+    }
+
+    /// <summary>
     /// Why the guard-cover claim declines a match whose subject it models, or
-    /// null when it answers. Each reason is context that narrows the subject's
-    /// domain and that the claim does not encode: a path guard or entry
-    /// precondition in <paramref name="site"/>, a <c>let</c>-bound subject, or
-    /// another mention of the subject in the root, which control flow the
-    /// binder does not record may have narrowed.
+    /// null when it answers. Each reason is context that narrows a value the
+    /// guards read and that the claim does not encode: a path guard or entry
+    /// precondition in <paramref name="site"/>, a <c>let</c>-bound subject or
+    /// guard name, or another mention of one in the root, which control flow
+    /// the binder does not record may have narrowed.
     /// </summary>
     public static string? GuardCoverContextDecline(
-        MatchExpr match, GuardCoverSubject subject, BoundSite site, string contextName) =>
-        site.Guards.Count > 0
-            ? "the site is under a path guard this tier does not encode"
-            : site.Lets.ContainsKey(subject.Name)
-                ? $"the subject `{subject.Name}` is `let`-bound and its defining equality is not encoded"
-                : FreeIdentifiers.ReferencesNameOutside(site.Root, match, subject.Name)
-                    ? $"the subject `{subject.Name}` is referenced elsewhere in `{contextName}`, "
-                      + "so it may be narrowed by control flow this tier cannot see"
-                    : null;
+        MatchExpr match, GuardCoverSubject subject, BoundSite site, string contextName)
+    {
+        if (site.Guards.Count > 0)
+            return "the site is under a path guard this tier does not encode";
+        foreach (var name in GuardCoverOtherNames(match, subject, site).Prepend(subject.Name))
+        {
+            var role = name == subject.Name ? "the subject" : "the guard name";
+            if (site.Lets.ContainsKey(name))
+                return $"{role} `{name}` is `let`-bound and its defining equality is not encoded";
+            if (FreeIdentifiers.ReferencesNameOutside(site.Root, match, name))
+                return $"{role} `{name}` is referenced elsewhere in `{contextName}`, "
+                    + "so it may be narrowed by control flow this tier cannot see";
+        }
+        return null;
+    }
 
     /// <summary>
     /// Why the guard-cover claim cannot STATE a match whose subject and
@@ -78,7 +106,8 @@ internal static class MatchArmSubsumption
     /// field;</item>
     /// <item>a guard is built from <c>true</c>, <c>false</c>, integer
     /// literals, decimal literals of at most 28 plain digits, the numeric subject, the arm's own numeric or
-    /// <c>Boolean</c> payload bindings, a negated literal, the comparisons,
+    /// <c>Boolean</c> payload bindings, any other name in scope of a number or
+    /// <c>Boolean</c> type, a negated literal, the comparisons,
     /// and <c>&amp;&amp; || !</c>. No arithmetic: the proof reads numbers as
     /// unbounded and exact, while the run time overflows an integer and
     /// rounds a <c>Decimal</c>, so a guard over a sum could be proved and then
@@ -88,16 +117,28 @@ internal static class MatchArmSubsumption
     /// form past each, to the proof's answer.
     /// </summary>
     public static string? GuardCoverFormDecline(
-        MatchExpr match, GuardCoverSubject subject, ModuleAnalysis analysis)
+        MatchExpr match, GuardCoverSubject subject, BoundSite site, ModuleAnalysis analysis)
     {
+        // Another name in scope is a free value of its type to the proof,
+        // which is sound: leaving it unconstrained only widens the search.
+        var inScope = new Dictionary<string, GuardSort>(System.StringComparer.Ordinal);
+        foreach (var entry in site.Scope)
+        {
+            inScope[entry.Key] = analysis.ResolveBaseTypeName(entry.Value) switch
+            {
+                "Integer" or "Int32" or "Int64" or "Decimal" => GuardSort.Number,
+                "Boolean" => GuardSort.Boolean,
+                _ => GuardSort.None,
+            };
+        }
         var numericSubject = subject.TypeName is "Integer" or "Int32" or "Int64" or "Decimal";
         var union = !numericSubject && subject.Variants is { } variants && !analysis.IsVisibleEnum(subject.TypeName)
             ? variants
             : null;
         foreach (var arm in match.Arms)
         {
-            var bindings = new Dictionary<string, GuardSort>(System.StringComparer.Ordinal);
-            if (numericSubject) bindings[subject.Name] = GuardSort.Number;
+            var bindings = new Dictionary<string, GuardSort>(inScope, System.StringComparer.Ordinal);
+            bindings[subject.Name] = numericSubject ? GuardSort.Number : GuardSort.None;
             if (!StatedPattern(arm.Pattern, numericSubject, union, subject.TypeName, analysis, bindings))
                 return $"the arm pattern `{arm.Pattern.GetType().Name}` is not a form this tier states";
             if (arm.Guard is not null && SortOf(arm.Guard, bindings) != GuardSort.Boolean)

@@ -2428,6 +2428,22 @@ internal sealed class ModuleAnalysis
             .OfType<EnumDecl>()
             .Any(e => string.Equals(e.Name, name, StringComparison.Ordinal));
 
+    /// <summary>Whether the alias chain from <paramref name="aliasName"/> ends
+    /// at the declaration its base's bare name binds in this module. The
+    /// name-keyed lookups (<see cref="EffectiveVariantsOf"/>) read the bare
+    /// name, so where a chain reaches a union this module does not see, and a
+    /// different union of that name is visible, they answer for the wrong one
+    /// (#644).</summary>
+    internal bool AliasBaseBindsHere(string aliasName)
+    {
+        var chain = VariantDomains.AliasBaseChain(aliasName, _module, _moduleLookup);
+        if (chain.Count == 0) return false;
+        var (last, scope) = chain[^1];
+        var reached = VariantDomains.TypeDeclaringModule(scope, last.Name, _moduleLookup);
+        return reached is not null
+            && ReferenceEquals(reached, VariantDomains.TypeDeclaringModule(_module, last.Name, _moduleLookup));
+    }
+
     // One line per variant, so two domains claiming a name are compared by what
     // they DECLARE rather than by list identity.
     private static IEnumerable<string> RenderVariants(IEnumerable<EffectiveVariant> variants) =>

@@ -195,6 +195,13 @@ internal static class MatchExhaustivenessGenerator
         var unmodelledContext = MatchArmSubsumption.GuardCoverContextDecline(
             match, modeled, site, root.ContextName);
 
+        // The other names a guard reads, each a free value of its declared
+        // type. Leaving one unconstrained beyond what its type implies widens
+        // the search, so it can only report a gap, never hide one (#605).
+        var otherNames = MatchArmSubsumption.GuardCoverOtherNames(match, modeled, site)
+            .Select(name => (Name: name, DeclaredTypeName: site.Scope[name]))
+            .ToList();
+
         subjects.Add(new ModuleVcSubject(
             EntryName: $"vc.match.{root.ContextName}.{match.Location.Line}_{match.Location.Column}",
             SourceFile: sourceFile,
@@ -205,7 +212,7 @@ internal static class MatchExhaustivenessGenerator
             Tier: VcTier.Fast,
             Discharge: (s, ctx) => DischargeMatch(
                 s, analysis, root.ContextName, match, modeled.Name, subjectType,
-                declaredTypeName, subjectVariants, unmodelledContext, ctx.Diagnostics)));
+                declaredTypeName, subjectVariants, otherNames, unmodelledContext, ctx.Diagnostics)));
     }
 
     private static VerificationResult DischargeMatch(
@@ -217,6 +224,7 @@ internal static class MatchExhaustivenessGenerator
         string subjectType,
         string declaredTypeName,
         IReadOnlyList<EffectiveVariant>? subjectVariants,
+        IReadOnlyList<(string Name, string DeclaredTypeName)> otherNames,
         string? unmodelledContext,
         List<Diagnostic> diagnostics)
     {
@@ -250,6 +258,14 @@ internal static class MatchExhaustivenessGenerator
             // reference §4.7.6) — so a guard reads the subject by the name the
             // enclosing declaration gave it, not by an arm-local alias (#601).
             var env = new Dictionary<string, Expr> { [subjectName] = subjectConst };
+            var otherConsts = new List<(Expr Const, string DeclaredTypeName)>();
+            foreach (var (name, otherDeclared) in otherNames)
+            {
+                var otherConst = ctx.MkConst(
+                    $"__guard_{name}", SmtTypeMapping.SortFor(ctx, analysis.ResolveBaseTypeName(otherDeclared)));
+                env[name] = otherConst;
+                otherConsts.Add((otherConst, otherDeclared));
+            }
 
             // One owner for "what does an arm cover". The shared encoder's
             // `PatternPredicate` answers it for the value-producing tier too,
@@ -273,10 +289,16 @@ internal static class MatchExhaustivenessGenerator
             // its inherited `check` clauses admit. Assert them alongside the
             // negated coverage so an "uncovered input" the type excludes
             // (e.g. n = 0 for `PositiveInt`) is not reported as a gap.
-            var valueEnv = new Dictionary<string, Expr> { ["value"] = subjectConst };
-            foreach (var clause in analysis.CollectInheritedChecks(declaredTypeName))
+            // Every value a guard reads ranges over what its type admits: the
+            // inherited `check` clauses, and the width or magnitude a run can
+            // hold, so a guard only a value past `Int32` fails is not a gap.
+            foreach (var (term, typeName) in otherConsts.Prepend((subjectConst, declaredTypeName)))
             {
-                solver.Assert(encoder.EncodeBool(clause.Condition, valueEnv));
+                var valueEnv = new Dictionary<string, Expr> { ["value"] = term };
+                foreach (var clause in analysis.CollectInheritedChecks(typeName))
+                    solver.Assert(encoder.EncodeBool(clause.Condition, valueEnv));
+                if (encoder.RepresentableRange(term, analysis.ResolveBaseTypeName(typeName)) is { } range)
+                    solver.Assert(range);
             }
             // #500 — domain axioms recorded while encoding the guards (e.g.
             // `length >= 0` for a heuristic-fallback size projection) restrict

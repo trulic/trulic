@@ -14,6 +14,12 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// the statement form via a <c>default:</c> label — so neither quietly falls out
 /// of the block; both throw the same defined host exception with no Trulic
 /// diagnostic behind it. TRULIC2097 makes that shape a compile error.
+/// <para>
+/// Where a test pins TRULIC2097 itself, its guard reads a <c>String</c>
+/// (<c>p == "y"</c>). The guard-cover proof cannot state a String, so
+/// TRULIC2097 keeps the match; a guard over numbers or Booleans goes to the
+/// proof instead (#605).
+/// </para>
 /// </summary>
 public class GuardedArmExhaustivenessTests
 {
@@ -43,13 +49,13 @@ public class GuardedArmExhaustivenessTests
     public void GuardedWildcardFinalArm_BooleanSubject_ProducesTRULIC2097()
     {
         // The exact shape from #587. `compile check` accepted it; the emitted
-        // switch expression threw at runtime when `p` was false.
+        // switch expression threw at runtime when `p` was not "y".
         var diag = Assert.Single(GuardedArmErrors("""
             module Test.Guarded
-            pure Pick(n: Boolean, p: Boolean): Integer {
+            pure Pick(n: Boolean, p: String): Integer {
               return match n {
                 true => 1
-                _ when p => 0
+                _ when p == "y" => 0
               };
             }
             """));
@@ -70,10 +76,10 @@ public class GuardedArmExhaustivenessTests
     {
         var module = TrulicParser.Parse("""
             module Test.Guarded
-            pure Pick(n: Boolean, p: Boolean): Integer {
+            pure Pick(n: Boolean, p: String): Integer {
               return match n {
                 true => 1
-                _ when p => 0
+                _ when p == "y" => 0
               };
             }
             """);
@@ -89,13 +95,13 @@ public class GuardedArmExhaustivenessTests
 
     [Theory]
     // wildcard
-    [InlineData("_ when p => Shape.Circle")]
+    [InlineData("_ when p == \"y\" => Shape.Circle")]
     // bare variant
-    [InlineData("Square when p => Shape.Circle")]
+    [InlineData("Square when p == \"y\" => Shape.Circle")]
     // positional destructuring
-    [InlineData("Square(w) when p => Shape.Circle")]
+    [InlineData("Square(w) when p == \"y\" => Shape.Circle")]
     // named-record destructuring
-    [InlineData("Square { Width: w } when p => Shape.Circle")]
+    [InlineData("Square { Width: w } when p == \"y\" => Shape.Circle")]
     public void GuardedFinalArm_EveryPatternKind_ProducesTRULIC2097(string finalArm)
     {
         var diags = Analyze($$"""
@@ -104,7 +110,7 @@ public class GuardedArmExhaustivenessTests
               Circle
               Square(Width: Integer)
             }
-            pure Flip(s: Shape, p: Boolean): Shape {
+            pure Flip(s: Shape, p: String): Shape {
               return match s {
                 Circle => Shape.Square(1)
                 {{finalArm}}
@@ -134,15 +140,21 @@ public class GuardedArmExhaustivenessTests
     /// the proof to answering every match left to it.
     /// </summary>
     [Theory]
-    [InlineData("n: Integer", "_ when n >= 0 => 1\n    _ when n < 0 => 0")]
-    [InlineData("n: Int32", "_ when n > 0 => 1\n    _ when n <= 0 => 0")]
-    [InlineData("n: Decimal", "_ when n >= 0.0 => 1\n    _ when n < 0.0 => 0")]
-    [InlineData("n: Integer", "1 => 1\n    _ when n > 5 => 9")]
-    public void GuardedMatch_TheProofAnswers_IsLeftToIt(string parameter, string arms)
+    [InlineData("", "n: Integer", "_ when n >= 0 => 1\n    _ when n < 0 => 0")]
+    [InlineData("", "n: Int32", "_ when n > 0 => 1\n    _ when n <= 0 => 0")]
+    [InlineData("", "n: Decimal", "_ when n >= 0.0 => 1\n    _ when n < 0.0 => 0")]
+    [InlineData("", "n: Integer", "1 => 1\n    _ when n > 5 => 9")]
+    // a guard that reads another name of number or Boolean type
+    [InlineData("", "n: Integer, p: Boolean", "1 => 1\n    _ when p => 9")]
+    // an alias, which the code-gen rewriter unwraps to `.Value`
+    [InlineData("type Small: Integer\n  check value >= 1 && value <= 3 rejects RE.Bad\n", "n: Small", "1 => 1\n    _ when n > 2 => 9")]
+    public void GuardedMatch_TheProofAnswers_IsLeftToIt(string declarations, string parameters, string arms)
     {
         Assert.Empty(Analyze($$"""
             module Test.Guarded
-            pure Pick({{parameter}}): Integer {
+            error RE { Bad }
+            {{declarations}}
+            pure Pick({{parameters}}): Integer {
               return match n {
                 {{arms}}
               };
@@ -155,16 +167,18 @@ public class GuardedArmExhaustivenessTests
     /// non-total match goes unanswered by both tiers.
     /// </summary>
     [Theory]
-    // a guard that reads another name
-    [InlineData("", "n: Integer, p: Boolean", "", "1 => 1\n    _ when p => 9")]
+    // a guard that reads a name the proof cannot state
+    [InlineData("", "n: Integer, p: String", "", "1 => 1\n    _ when p == \"y\" => 9")]
     // a path guard
     [InlineData("", "n: Integer", "if (n > 5) { return match n { _ when n > 7 => 1 }; }", "_ when n > 9 => 9")]
     // a `let`-bound subject
     [InlineData("", "k: Integer", "let n = k;", "_ when n > 9 => 9")]
-    // an alias, which the code-gen rewriter unwraps to `.Value`
-    [InlineData("type Small: Integer\n  check value >= 1 && value <= 3 rejects RE.Bad\n", "n: Small", "", "1 => 1\n    _ when n > 2 => 9")]
     // another mention of the subject in the root
     [InlineData("", "n: Integer", "let m = n + 1;", "_ when n > 9 => 9")]
+    // another mention of a name the guard reads
+    [InlineData("", "n: Integer, p: Boolean", "let q = !p;", "1 => 1\n    _ when p => 9")]
+    // a `let`-bound name the guard reads
+    [InlineData("", "n: Integer", "let p = n > 3;", "1 => 1\n    _ when p => 9")]
     public void GuardedMatch_TheProofDeclines_KeepsTRULIC2097(
         string declarations, string parameters, string prelude, string arms)
     {
@@ -204,10 +218,10 @@ public class GuardedArmExhaustivenessTests
     {
         var diag = Assert.Single(GuardedArmErrors("""
             module Test.Guarded
-            pure Name(n: Integer, p: Boolean): String {
+            pure Name(n: Integer, p: String): String {
               return match n {
                 1 => "one"
-                2 when p => "two"
+                2 when p == "y" => "two"
               };
             }
             """));
@@ -250,16 +264,16 @@ public class GuardedArmExhaustivenessTests
     {
         var module = TrulicParser.Parse("""
             module Test.Guarded
-            pure First(n: Boolean, p: Boolean): Integer {
+            pure First(n: Boolean, p: String): Integer {
               return match n {
                 true => 1
-                _ when p => 0
+                _ when p == "y" => 0
               };
             }
-            pure Second(n: Boolean, p: Boolean): Integer {
+            pure Second(n: Boolean, p: String): Integer {
               return match n {
                 false => 1
-                _ when p => 0
+                _ when p == "y" => 0
               };
             }
             """);
@@ -405,10 +419,10 @@ public class GuardedArmExhaustivenessTests
     {
         Assert.Empty(GuardedArmErrors("""
             module Test.Guarded
-            pure Pick(n: Boolean, p: Boolean): Integer {
+            pure Pick(n: Boolean, p: String): Integer {
               return match n {
                 true => 1
-                _ when p => 0
+                _ when p == "y" => 0
                 _ => 2
               };
             }
@@ -421,9 +435,9 @@ public class GuardedArmExhaustivenessTests
         Assert.Empty(GuardedArmErrors("""
             module Test.Guarded
             union Status { Draft, Active }
-            pure Describe(s: Status, p: Boolean): String {
+            pure Describe(s: Status, p: String): String {
               return match s {
-                Draft when p => "urgent draft"
+                Draft when p == "y" => "urgent draft"
                 Draft => "draft"
                 Active => "active"
               };
@@ -453,9 +467,9 @@ public class GuardedArmExhaustivenessTests
         // guarded arm cannot make the match fall through.
         Assert.Empty(GuardedArmErrors("""
             module Test.Guarded
-            pure Pick(n: Boolean, p: Boolean): Integer {
+            pure Pick(n: Boolean, p: String): Integer {
               return match n {
-                _ when p => 9
+                _ when p == "y" => 9
                 true => 1
                 false => 0
               };
@@ -473,13 +487,13 @@ public class GuardedArmExhaustivenessTests
     [Theory]
     // Control: a plain Boolean parameter; pins that the computed cases
     // below pass for the right reason.
-    [InlineData("b: Boolean, p: Boolean", "b")]
+    [InlineData("b: Boolean, p: String", "b")]
     // Computed subjects — no declared type to look up anywhere.
-    [InlineData("x: Integer, p: Boolean", "(x > 0)")]
-    [InlineData("x: Integer, p: Boolean", "(x == 0)")]
-    [InlineData("a: Boolean, b: Boolean, p: Boolean", "(a && b)")]
-    [InlineData("a: Boolean, p: Boolean", "(!a)")]
-    [InlineData("x: Integer, p: Boolean", "((x > 0))")]
+    [InlineData("x: Integer, p: String", "(x > 0)")]
+    [InlineData("x: Integer, p: String", "(x == 0)")]
+    [InlineData("a: Boolean, b: Boolean, p: String", "(a && b)")]
+    [InlineData("a: Boolean, p: String", "(!a)")]
+    [InlineData("x: Integer, p: String", "((x > 0))")]
     public void GuardedArm_BooleanSubjectHoweverSpelled_ClosedByBothLiterals_Passes(
         string parameters, string subject)
     {
@@ -489,7 +503,7 @@ public class GuardedArmExhaustivenessTests
               return match {{subject}} {
                 true => 1
                 false => 2
-                _ when p => 3
+                _ when p == "y" => 3
               };
             }
             """));
@@ -503,11 +517,11 @@ public class GuardedArmExhaustivenessTests
             pure Positive(x: Integer): Boolean {
               return x > 0;
             }
-            pure Pick(x: Integer, p: Boolean): Integer {
+            pure Pick(x: Integer, p: String): Integer {
               return match Positive(x) {
                 true => 1
                 false => 2
-                _ when p => 3
+                _ when p == "y" => 3
               };
             }
             """));
@@ -520,12 +534,12 @@ public class GuardedArmExhaustivenessTests
         // subject types as unknown — which must not manufacture a hard error.
         Assert.Empty(GuardedArmErrors("""
             module Test.Guarded
-            pure Pick(x: Integer, p: Boolean): Integer {
+            pure Pick(x: Integer, p: String): Integer {
               let b = x > 0;
               return match b {
                 true => 1
                 false => 2
-                _ when p => 3
+                _ when p == "y" => 3
               };
             }
             """));
@@ -539,11 +553,11 @@ public class GuardedArmExhaustivenessTests
         Assert.Empty(GuardedArmErrors("""
             module Test.Guarded
             type Flag: Boolean
-            pure Pick(f: Flag, p: Boolean): Integer {
+            pure Pick(f: Flag, p: String): Integer {
               return match f {
                 true => 1
                 false => 2
-                _ when p => 3
+                _ when p == "y" => 3
               };
             }
             """));
@@ -557,11 +571,11 @@ public class GuardedArmExhaustivenessTests
             shape S {
               Flag: Boolean
             }
-            pure Pick(s: S, p: Boolean): Integer {
+            pure Pick(s: S, p: String): Integer {
               return match s.Flag {
                 true => 1
                 false => 2
-                _ when p => 3
+                _ when p == "y" => 3
               };
             }
             """));
@@ -571,15 +585,15 @@ public class GuardedArmExhaustivenessTests
     public void GuardedArm_ComputedSubject_IsDiagnosed_WhenGenuinelyNonTotal()
     {
         // #603 repro 2. This match really is
-        // non-total — `x > 0` false with `p` false reaches no arm and throws at
+        // non-total — `x > 0` false with `p` not "y" reaches no arm and throws at
         // run time. The subject is positively typed: a comparison yields
         // Boolean whatever its operands are, so `true` alone does not close it.
         var diag = Assert.Single(GuardedArmErrors("""
             module Test.Guarded
-            pure Pick(x: Integer, p: Boolean): Integer {
+            pure Pick(x: Integer, p: String): Integer {
               return match (x > 0) {
                 true => 1
-                _ when p => 3
+                _ when p == "y" => 3
               };
             }
             """));
@@ -596,18 +610,18 @@ public class GuardedArmExhaustivenessTests
     [Theory]
     // Every operator family that yields Boolean, each with only one of the pair
     // covered so the match is genuinely non-total.
-    [InlineData("x: Integer, p: Boolean", "(x > 0)")]
-    [InlineData("x: Integer, p: Boolean", "(x >= 0)")]
-    [InlineData("x: Integer, p: Boolean", "(x < 0)")]
-    [InlineData("x: Integer, p: Boolean", "(x <= 0)")]
-    [InlineData("x: Integer, p: Boolean", "(x == 0)")]
-    [InlineData("x: Integer, p: Boolean", "(x != 0)")]
-    [InlineData("a: Boolean, b: Boolean, p: Boolean", "(a && b)")]
-    [InlineData("a: Boolean, b: Boolean, p: Boolean", "(a || b)")]
-    [InlineData("a: Boolean, p: Boolean", "(!a)")]
+    [InlineData("x: Integer, p: String", "(x > 0)")]
+    [InlineData("x: Integer, p: String", "(x >= 0)")]
+    [InlineData("x: Integer, p: String", "(x < 0)")]
+    [InlineData("x: Integer, p: String", "(x <= 0)")]
+    [InlineData("x: Integer, p: String", "(x == 0)")]
+    [InlineData("x: Integer, p: String", "(x != 0)")]
+    [InlineData("a: Boolean, b: Boolean, p: String", "(a && b)")]
+    [InlineData("a: Boolean, b: Boolean, p: String", "(a || b)")]
+    [InlineData("a: Boolean, p: String", "(!a)")]
     // A comparison over STRINGS is Boolean too — the result type does not
     // depend on the operand type.
-    [InlineData("s: String, p: Boolean", "(s == \"a\")")]
+    [InlineData("s: String, p: String", "(s == \"a\")")]
     public void GuardedArm_EveryBooleanYieldingOperator_IsDiagnosed_WhenNonTotal(
         string parameters, string subject)
     {
@@ -616,7 +630,7 @@ public class GuardedArmExhaustivenessTests
             pure Pick({{parameters}}): Integer {
               return match {{subject}} {
                 true => 1
-                _ when p => 3
+                _ when p == "y" => 3
               };
             }
             """));
@@ -624,8 +638,8 @@ public class GuardedArmExhaustivenessTests
     }
 
     [Theory]
-    [InlineData("n: Integer, p: Boolean", "n")]
-    [InlineData("s: String, p: Boolean", "s")]
+    [InlineData("n: Integer, p: String", "n")]
+    [InlineData("s: String, p: String", "s")]
     public void GuardedArm_PositivelyNonBooleanSubject_BooleanLiteralArms_StillProducesTRULIC2097(
         string parameters, string subject)
     {
@@ -639,7 +653,7 @@ public class GuardedArmExhaustivenessTests
               return match {{subject}} {
                 true => 1
                 false => 2
-                _ when p => 3
+                _ when p == "y" => 3
               };
             }
             """));
@@ -756,9 +770,9 @@ public class GuardedArmExhaustivenessTests
         var diag = Assert.Single(GuardedArmErrorsTwoModules($$"""
             module Z.Consumer
             {{importLine}}
-            pure Weigh(s: SA, n: Integer): Integer {
+            pure Weigh(s: SA, n: String): Integer {
               return match s {
-                Draft when n > 0 => 0
+                Draft when n == "y" => 0
                 Active(k) => k
               };
             }
@@ -816,10 +830,10 @@ public class GuardedArmExhaustivenessTests
               Active
             }
             type Doc: DocStatus
-            pure Describe(d: Doc, urgent: Boolean): String {
+            pure Describe(d: Doc, urgent: String): String {
               return match d {
                 Draft => "draft"
-                Active when urgent => "urgent"
+                Active when urgent == "y" => "urgent"
               };
             }
             """));
@@ -857,10 +871,10 @@ public class GuardedArmExhaustivenessTests
                 }
               }
             }
-            pure Describe(e: AliasE, p: Boolean): String {
+            pure Describe(e: AliasE, p: String): String {
               return match e {
                 Bad => "bad"
-                _ when p => "u"
+                _ when p == "y" => "u"
               };
             }
             """));
@@ -894,11 +908,11 @@ public class GuardedArmExhaustivenessTests
                 }
               }
             }
-            pure Describe(e: AliasE, p: Boolean): String {
+            pure Describe(e: AliasE, p: String): String {
               return match e {
                 Bad => "bad"
                 InvalidState => "invalid"
-                _ when p => "u"
+                _ when p == "y" => "u"
               };
             }
             """));
@@ -931,10 +945,10 @@ public class GuardedArmExhaustivenessTests
                 }
               }
             }
-            pure Describe(e: RejE, p: Boolean): String {
+            pure Describe(e: RejE, p: String): String {
               return match e {
                 Bad => "bad"
-                _ when p => "u"
+                _ when p == "y" => "u"
               };
             }
             """));
@@ -951,11 +965,11 @@ public class GuardedArmExhaustivenessTests
         Assert.Empty(GuardedArmErrors("""
             module Test.Guarded
             type Flag: Boolean
-            pure Pick(f: Flag, p: Boolean): Integer {
+            pure Pick(f: Flag, p: String): Integer {
               return match f {
                 true => 1
                 false => 2
-                _ when p => 3
+                _ when p == "y" => 3
               };
             }
             """));
@@ -965,10 +979,10 @@ public class GuardedArmExhaustivenessTests
         Assert.NotEmpty(GuardedArmErrors("""
             module Test.Guarded
             type Flag: Boolean
-            pure Pick(f: Flag, p: Boolean): Integer {
+            pure Pick(f: Flag, p: String): Integer {
               return match f {
                 true => 1
-                _ when p => 3
+                _ when p == "y" => 3
               };
             }
             """));
@@ -985,10 +999,10 @@ public class GuardedArmExhaustivenessTests
               Draft
               Active
             }
-            pure Describe(s: Status, urgent: Boolean): String {
+            pure Describe(s: Status, urgent: String): String {
               return match s {
                 Draft => "draft"
-                Active when urgent => "urgent"
+                Active when urgent == "y" => "urgent"
               };
             }
             """));
@@ -1013,11 +1027,11 @@ public class GuardedArmExhaustivenessTests
               Circle
               Square(Width: Integer)
             }
-            pure Flip(s: Shape, p: Boolean): Integer {
+            pure Flip(s: Shape, p: String): Integer {
               return match s {
                 Circle => 0
                 Square { Width: 1 } => 1
-                _ when p => 2
+                _ when p == "y" => 2
               };
             }
             """));
@@ -1035,11 +1049,11 @@ public class GuardedArmExhaustivenessTests
               Circle
               Square(Width: Integer)
             }
-            pure Flip(s: Shape, p: Boolean): Integer {
+            pure Flip(s: Shape, p: String): Integer {
               return match s {
                 Circle => 0
                 Square { Width: w } => w
-                _ when p => 2
+                _ when p == "y" => 2
               };
             }
             """));
@@ -1052,9 +1066,9 @@ public class GuardedArmExhaustivenessTests
     /// unguarded `_`. Literal arms cannot cover it however many there are.
     /// </summary>
     [Theory]
-    [InlineData("n: Integer, p: Boolean", "n", "1 => 1\n    2 => 2")]
-    [InlineData("s: String, p: Boolean", "s", "\"a\" => 1\n    \"b\" => 2")]
-    [InlineData("d: Decimal, p: Boolean", "d", "1.00 => 1\n    2.00 => 2")]
+    [InlineData("n: Integer, p: String", "n", "1 => 1\n    2 => 2")]
+    [InlineData("s: String, p: String", "s", "\"a\" => 1\n    \"b\" => 2")]
+    [InlineData("d: Decimal, p: String", "d", "1.00 => 1\n    2.00 => 2")]
     public void OpenDomainSubject_IsChecked_AndOnlyAWildcardCloses(
         string parameters, string subject, string arms)
     {
@@ -1063,7 +1077,7 @@ public class GuardedArmExhaustivenessTests
             pure Pick({{parameters}}): Integer {
               return match {{subject}} {
                 {{arms}}
-                _ when p => 9
+                _ when p == "y" => 9
               };
             }
             """));
@@ -1074,7 +1088,7 @@ public class GuardedArmExhaustivenessTests
             pure Pick({{parameters}}): Integer {
               return match {{subject}} {
                 {{arms}}
-                _ when p => 9
+                _ when p == "y" => 9
                 _ => 0
               };
             }
@@ -1089,10 +1103,10 @@ public class GuardedArmExhaustivenessTests
             shape Order {
               Total: Integer
             }
-            pure Pick(o: Order, p: Boolean): Integer {
+            pure Pick(o: Order, p: String): Integer {
               return match o.Total {
                 1 => 1
-                _ when p => 9
+                _ when p == "y" => 9
               };
             }
             """));
@@ -1240,19 +1254,19 @@ public class GuardedArmExhaustivenessTests
     /// </summary>
     [Theory]
     // parameter — the case that always worked
-    [InlineData("s: Status, p: Boolean", "s", "")]
+    [InlineData("s: Status, p: String", "s", "")]
     // shape field
-    [InlineData("h: Holder, p: Boolean", "h.S", "")]
+    [InlineData("h: Holder, p: String", "h.S", "")]
     // call result
-    [InlineData("n: Integer, p: Boolean", "StatusOf(n)", "")]
+    [InlineData("n: Integer, p: String", "StatusOf(n)", "")]
     // let bound from a parameter
-    [InlineData("s: Status, p: Boolean", "t", "let t = s;")]
+    [InlineData("s: Status, p: String", "t", "let t = s;")]
     // let bound from a call
-    [InlineData("n: Integer, p: Boolean", "t", "let t = StatusOf(n);")]
+    [InlineData("n: Integer, p: String", "t", "let t = StatusOf(n);")]
     // let bound from a let (two hops)
-    [InlineData("s: Status, p: Boolean", "u", "let t = s; let u = t;")]
+    [InlineData("s: Status, p: String", "u", "let t = s; let u = t;")]
     // annotated let over an otherwise untypeable initializer
-    [InlineData("s: Status, p: Boolean", "t", "let t: Status = s;")]
+    [InlineData("s: Status, p: String", "t", "let t: Status = s;")]
     public void SubjectKindMatrix_EverySpellingOfTheSameHole_IsDiagnosed(
         string parameters, string subject, string prelude)
     {
@@ -1273,7 +1287,7 @@ public class GuardedArmExhaustivenessTests
               {{prelude}}
               return match {{subject}} {
                 Draft => "d"
-                Active when p => "a"
+                Active when p == "y" => "a"
               };
             }
             """));
@@ -1287,13 +1301,13 @@ public class GuardedArmExhaustivenessTests
     /// cases are written explicitly.
     /// </summary>
     [Theory]
-    [InlineData("s: Status, p: Boolean", "s", "")]
-    [InlineData("h: Holder, p: Boolean", "h.S", "")]
-    [InlineData("n: Integer, p: Boolean", "StatusOf(n)", "")]
-    [InlineData("s: Status, p: Boolean", "t", "let t = s;")]
-    [InlineData("n: Integer, p: Boolean", "t", "let t = StatusOf(n);")]
-    [InlineData("s: Status, p: Boolean", "u", "let t = s; let u = t;")]
-    [InlineData("s: Status, p: Boolean", "t", "let t: Status = s;")]
+    [InlineData("s: Status, p: String", "s", "")]
+    [InlineData("h: Holder, p: String", "h.S", "")]
+    [InlineData("n: Integer, p: String", "StatusOf(n)", "")]
+    [InlineData("s: Status, p: String", "t", "let t = s;")]
+    [InlineData("n: Integer, p: String", "t", "let t = StatusOf(n);")]
+    [InlineData("s: Status, p: String", "u", "let t = s; let u = t;")]
+    [InlineData("s: Status, p: String", "t", "let t: Status = s;")]
     public void SubjectKindMatrix_EverySpellingOfATotalMatch_StaysSilent(
         string parameters, string subject, string prelude)
     {
@@ -1313,7 +1327,7 @@ public class GuardedArmExhaustivenessTests
             pure Describe({{parameters}}): String {
               {{prelude}}
               return match {{subject}} {
-                Draft when p => "urgent draft"
+                Draft when p == "y" => "urgent draft"
                 Draft => "d"
                 Active => "a"
                 Cancelled => "c"
@@ -1339,10 +1353,10 @@ public class GuardedArmExhaustivenessTests
               Active
               Cancelled
             }
-            pure Describe(n: Integer, p: Boolean): String {
+            pure Describe(n: Integer, p: String): String {
               return match Nowhere(n) {
                 Draft => "d"
-                Active when p => "a"
+                Active when p == "y" => "a"
               };
             }
             """));
@@ -1356,10 +1370,10 @@ public class GuardedArmExhaustivenessTests
             pure Maybe(n: Integer): Option<Integer> {
               return Some(n);
             }
-            pure Describe(n: Integer, p: Boolean): String {
+            pure Describe(n: Integer, p: String): String {
               return match Maybe(n) {
                 Some(v) => "s"
-                None when p => "n"
+                None when p == "y" => "n"
               };
             }
             """));
@@ -1372,7 +1386,7 @@ public class GuardedArmExhaustivenessTests
             pure Maybe(n: Integer): Option<Integer> {
               return Some(n);
             }
-            pure Describe(n: Integer, p: Boolean): String {
+            pure Describe(n: Integer, p: String): String {
               return match Maybe(n) {
                 Some(v) => "s"
                 None => "n"
@@ -1394,11 +1408,11 @@ public class GuardedArmExhaustivenessTests
               Active
               Cancelled
             }
-            pure Describe(t: Status, n: Integer, p: Boolean): String {
+            pure Describe(t: Status, n: Integer, p: String): String {
               let t = Nowhere(n);
               return match t {
                 Draft => "d"
-                Active when p => "a"
+                Active when p == "y" => "a"
               };
             }
             """));
@@ -1424,10 +1438,10 @@ public class GuardedArmExhaustivenessTests
             pure SmallOf(n: Integer): Small {
               return Small.Draft;
             }
-            pure Describe(t: Status, n: Integer, p: Boolean): String {
+            pure Describe(t: Status, n: Integer, p: String): String {
               let t = SmallOf(n);
               return match t {
-                Draft when p => "urgent"
+                Draft when p == "y" => "urgent"
                 Draft => "d"
                 Active => "a"
               };
@@ -1450,11 +1464,11 @@ public class GuardedArmExhaustivenessTests
             pure SmallOf(n: Integer): Small {
               return Small.Draft;
             }
-            pure Describe(t: Status, n: Integer, p: Boolean): String {
+            pure Describe(t: Status, n: Integer, p: String): String {
               let t = SmallOf(n);
               return match t {
                 Draft => "d"
-                Active when p => "a"
+                Active when p == "y" => "a"
               };
             }
             """));
@@ -1568,9 +1582,9 @@ public class GuardedArmExhaustivenessTests
         // written in an arm pattern is not a match the emitter runs.
         Assert.Empty(GuardedArmErrors("""
             module Test.Guarded
-            pure Pick(x: Integer, p: Boolean): Integer {
+            pure Pick(x: Integer, p: String): Integer {
               return match x {
-                match x { _ when p => 1 } => 1
+                match x { _ when p == "y" => 1 } => 1
                 _ => 0
               };
             }
@@ -1581,7 +1595,7 @@ public class GuardedArmExhaustivenessTests
     public void LambdaParameterSubject_IsTRULIC2097()
     {
         // `s` takes the receiver's element type, so the rule reads the union.
-        // The guard reads `p`, which the guard-cover proof does not bind.
+        // The guard reads `p`, a String the guard-cover proof cannot state.
         Assert.Single(GuardedArmErrors("""
             module Test.Guarded
             union Status {
@@ -1589,10 +1603,10 @@ public class GuardedArmExhaustivenessTests
               Active
               Cancelled
             }
-            pure Describe(items: List<Status>, p: Boolean): List<String> {
+            pure Describe(items: List<Status>, p: String): List<String> {
               return items.map(s => match s {
                 Draft => "d"
-                Active when p => "a"
+                Active when p == "y" => "a"
               });
             }
             """));
@@ -1625,10 +1639,10 @@ public class GuardedArmExhaustivenessTests
             pure StatusOf(n: Integer): Status {
               return Status.Draft;
             }
-            pure Describe(n: Integer, p: Boolean): String {
+            pure Describe(n: Integer, p: String): String {
               return match StatusOf(n) {
                 Draft => "d"
-                Active when p => "a"
+                Active when p == "y" => "a"
               };
             }
             """);
@@ -1652,10 +1666,10 @@ public class GuardedArmExhaustivenessTests
         Assert.Empty(GuardedArmErrorsTwoModules("""
             module Test.Guarded
             import Other.Lib
-            pure Describe(n: Integer, p: Boolean): String {
+            pure Describe(n: Integer, p: String): String {
               return match Parse(n) {
                 Bad(code) => "err"
-                status when p => "guarded"
+                status when p == "y" => "guarded"
                 status => "ok"
               };
             }
@@ -1794,9 +1808,9 @@ public class GuardedArmExhaustivenessTests
         Assert.Empty(GuardedArmErrors("""
             module Test.Guarded
             type Flag: Boolean
-            pure Judge(a: Flag, b: Flag, p: Boolean): Integer {
+            pure Judge(a: Flag, b: Flag, p: String): Integer {
               return match (a && b) {
-                true when p => 1
+                true when p == "y" => 1
                 true => 2
                 false => 3
               };
@@ -1822,9 +1836,9 @@ public class GuardedArmExhaustivenessTests
         Assert.Empty(GuardedArmErrors($$"""
             module Z.Shadow
             union Boolean { Yes, No }
-            pure Describe(n: Integer, p: Boolean): String {
+            pure Describe(n: Integer, p: String): String {
               return {{subject}} {
-                _ when p => "g"
+                _ when p == "y" => "g"
                 true => "t"
                 false => "f"
               };
@@ -1853,10 +1867,10 @@ public class GuardedArmExhaustivenessTests
             Analyze($$"""
                 module Z.ShadowInt
                 union Integer { Zero, More }
-                pure Describe(a: Integer, b: Integer, p: Boolean): String {
+                pure Describe(a: Integer, b: Integer, p: String): String {
                   return {{subject}} {
                     Zero => "z"
-                    _ when p => "g"
+                    _ when p == "y" => "g"
                   };
                 }
                 """),
@@ -1869,10 +1883,10 @@ public class GuardedArmExhaustivenessTests
         var source = """
             module Z.ShadowInt
             union Integer { Zero, More }
-            pure Describe(p: Boolean): String {
+            pure Describe(p: String): String {
               return match 1 {
                 Zero => "z"
-                _ when p => "g"
+                _ when p == "y" => "g"
               };
             }
             """;
@@ -1883,7 +1897,7 @@ public class GuardedArmExhaustivenessTests
         Assert.Equal(new SourceLocation(6, 5), error.Location);
 
         Assert.DoesNotContain(
-            Analyze(source.Replace("_ when p => \"g\"", "_ => \"g\"", StringComparison.Ordinal)),
+            Analyze(source.Replace("_ when p == \"y\" => \"g\"", "_ => \"g\"", StringComparison.Ordinal)),
             d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
     }
 
@@ -1900,9 +1914,9 @@ public class GuardedArmExhaustivenessTests
         // which are exactly the fixtures that depend on this typing.
         Assert.Empty(GuardedArmErrors("""
             module Z.Plain
-            pure Describe(n: Integer, p: Boolean): String {
+            pure Describe(n: Integer, p: String): String {
               return match (n > 0) {
-                _ when p => "g"
+                _ when p == "y" => "g"
                 true => "t"
                 false => "f"
               };
@@ -1922,9 +1936,9 @@ public class GuardedArmExhaustivenessTests
             module Z.Consumer
             import Other.Lib { IsReady }
             union Boolean { Yes, No }
-            pure Describe(n: Integer, p: Boolean): String {
+            pure Describe(n: Integer, p: String): String {
               return match IsReady(n) {
-                _ when p => "g"
+                _ when p == "y" => "g"
                 true => "t"
                 false => "f"
               };
@@ -1950,11 +1964,11 @@ public class GuardedArmExhaustivenessTests
             module Z.Consumer
             import Other.Lib { StatusOf }
             union Status { Draft, Active, Cancelled }
-            pure Describe(n: Integer, p: Boolean): String {
+            pure Describe(n: Integer, p: String): String {
               return match StatusOf(n) {
                 Draft => "d"
                 Active => "a"
-                _ when p => "g"
+                _ when p == "y" => "g"
               };
             }
             """, """
@@ -1980,17 +1994,17 @@ public class GuardedArmExhaustivenessTests
         var diags = GuardedArmErrorsTwoModules("""
             module Test.Guarded
             import Other.Lib
-            pure DescribeDirect(n: Integer, p: Boolean): String {
+            pure DescribeDirect(n: Integer, p: String): String {
               return match Send(n) {
                 Draft => "d"
-                Active when p => "a"
+                Active when p == "y" => "a"
               };
             }
-            pure DescribeTransitive(n: Integer, p: Boolean): String {
+            pure DescribeTransitive(n: Integer, p: String): String {
               let s = Relay(n);
               return match s {
                 Draft => "d"
-                Active when p => "a"
+                Active when p == "y" => "a"
               };
             }
             """, """
@@ -2036,10 +2050,10 @@ public class GuardedArmExhaustivenessTests
             pure StatusOf(n: Integer): Status {
               return Status.Draft;
             }
-            pure Describe(n: Integer, p: Boolean): String {
+            pure Describe(n: Integer, p: String): String {
               return match StatusOf(n) {
                 Draft => "d"
-                Active when p => "a"
+                Active when p == "y" => "a"
               };
             }
             """, """
@@ -2077,10 +2091,10 @@ public class GuardedArmExhaustivenessTests
             var consumer = TrulicParser.Parse($$"""
                 module Test.Guarded
                 import Other.Lib
-                pure Describe(n: Integer, p: Boolean): String {
+                pure Describe(n: Integer, p: String): String {
                   return match {{spelling}} {
                     Draft => "d"
-                    Active when p => "a"
+                    Active when p == "y" => "a"
                   };
                 }
                 """);
@@ -2112,10 +2126,10 @@ public class GuardedArmExhaustivenessTests
               Active
               Cancelled
             }
-            pure Describe(p: Boolean): String {
+            pure Describe(p: String): String {
               return match Status.Draft(1) {
                 Draft(n) => "d"
-                Active when p => "a"
+                Active when p == "y" => "a"
               };
             }
             """);
@@ -2132,10 +2146,10 @@ public class GuardedArmExhaustivenessTests
         // variants happened to be a superset of the arm names silenced the error,
         // and deleting it brought the error back.
         const string body = """
-            pure Describe(s: Status, urgent: Boolean): String {
+            pure Describe(s: Status, urgent: String): String {
               return match s {
                 Draft => "d"
-                Active when urgent => "a"
+                Active when urgent == "y" => "a"
               };
             }
             """;
@@ -2177,10 +2191,10 @@ public class GuardedArmExhaustivenessTests
             shape Order {
               Total: Integer
             }
-            pure Pick(o: Order, p: Boolean): Integer {
+            pure Pick(o: Order, p: String): Integer {
               return match o.Total {
                 1 => 1
-                _ when p => 3
+                _ when p == "y" => 3
               };
             }
             """));
@@ -2223,10 +2237,10 @@ public class GuardedArmExhaustivenessTests
         // already reported by TRULIC2049. TRULIC2097 must stay silent.
         var diags = Analyze("""
             module Test.Guarded
-            pure Pick(n: Boolean, p: Boolean): Integer {
+            pure Pick(n: Boolean, p: String): Integer {
               return match n {
                 _ => 1
-                _ when p => 0
+                _ when p == "y" => 0
               };
             }
             """);

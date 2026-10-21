@@ -226,10 +226,10 @@ public class ValueMatchExhaustivenessTests
     {
         const string source = """
             module Test.Value
-            pure Pick(n: Integer, p: Boolean): Integer {
+            pure Pick(n: Integer, p: String): Integer {
               return match n {
                 1 => 1
-                _ when p => 2
+                _ when p == "y" => 2
               };
             }
             """;

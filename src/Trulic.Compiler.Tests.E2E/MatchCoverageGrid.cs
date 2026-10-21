@@ -258,12 +258,15 @@ internal static class MatchCoverageGrid
                 + string.Join(", ", variant.Fields.Select(f => $"{f.Name}: {f.Name.ToLowerInvariant()}"))
                 + $" }} => {body.ToString(CultureInfo.InvariantCulture)}";
 
-    /// <summary>The module for one shape cell, subject <c>s</c> and guard input <c>k</c>.</summary>
+    /// <summary>The module for one shape cell, subject <c>s</c> and guard input
+    /// <c>k</c>. The guard reads a <c>String</c>, which the guard-cover proof of
+    /// <c>compile verify</c> cannot state, so a guarded cell stays with the
+    /// coverage tables TRULIC2097 reads (#605).</summary>
     public static string Source(Cell cell)
     {
         var arms = new List<string>
         {
-            "    " + PatternText(cell) + (cell.Guard == GuardForm.None ? "" : " when k > 0") + " => 7",
+            "    " + PatternText(cell) + (cell.Guard == GuardForm.None ? "" : " when k == \"y\"") + " => 7",
         };
         if (cell.Guard == GuardForm.GuardedBesideATotalArm)
             arms.Add("    " + TotalArm(cell.Variant, 8));
@@ -277,7 +280,7 @@ internal static class MatchCoverageGrid
                 ? $"  {v.Name}\n"
                 : $"  {v.Name}({string.Join(", ", v.Fields.Select(f => f.Name + ": " + f.Type))})\n"))
             + "}\n\n"
-            + "pure Area(s: Shape, k: Integer): Integer {\n"
+            + "pure Area(s: Shape, k: String): Integer {\n"
             + "  return match s {\n"
             + string.Join("\n", arms) + "\n"
             + "  };\n"

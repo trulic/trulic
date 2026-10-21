@@ -1265,8 +1265,7 @@ public static class TransitionAnalyzer
     /// Where the proof would decline, the rule keeps the match: the context
     /// declines it shares with the proof, an entry precondition
     /// (<paramref name="root"/>'s initial guards, which this binder site does
-    /// not carry), a subject the code-gen rewriter unwraps to <c>.Value</c>
-    /// because its type is an alias, and an arm pattern or guard outside the
+    /// not carry), and an arm pattern or guard outside the
     /// forms the proof's encoder states
     /// (<see cref="MatchArmSubsumption.GuardCoverFormDecline"/>).
     /// </summary>
@@ -1275,9 +1274,8 @@ public static class TransitionAnalyzer
         => root.InitialGuards.Count == 0
            && match.Arms.Any(arm => arm.Guard is not null)
            && MatchArmSubsumption.GuardCoverSubjectOf(match, site, analysis) is { } subject
-           && subject.DeclaredTypeName == subject.TypeName
            && MatchArmSubsumption.GuardCoverContextDecline(match, subject, site, root.ContextName) is null
-           && MatchArmSubsumption.GuardCoverFormDecline(match, subject, analysis) is null;
+           && MatchArmSubsumption.GuardCoverFormDecline(match, subject, site, analysis) is null;
 
     /// <summary>Reference identity for AST match nodes. <see cref="MatchExpr"/>
     /// is a record, so the default comparer is deep structural equality: it

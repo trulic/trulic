@@ -315,12 +315,61 @@ public class GuardCoverAgreementTests : IDisposable
               };
             }
             """ },
-        { "guard-reads-another-name", false, """
+        { "guard-reads-another-name", true, """
             pure F(n: Integer, p: Boolean): Integer
               verify "one" { (1, false) == 1 }
             {
               return match n {
                 1 => 1
+                _ when p => 9
+              };
+            }
+            """ },
+        { "guard-reads-a-string-name", false, """
+            pure F(n: Integer, p: String): Integer
+              verify "one" { (1, "n") == 1 }
+            {
+              return match n {
+                1 => 1
+                _ when p == "y" => 9
+              };
+            }
+            """ },
+        { "int32-width", true, """
+            pure F(k: Int32): Integer
+              verify "one" { (1) == 1 }
+            {
+              return match k {
+                _ when k < 3000000000 => 1
+              };
+            }
+            """ },
+        { "union-alias-number-guard", true, """
+            union DocStatus {
+              Draft
+              Active
+            }
+            type Doc: DocStatus
+            pure F(d: Doc, n: Integer): Integer
+              verify "draft" {
+                (DocStatus.Draft, 1) == 0
+                (DocStatus.Active, 1) == 1
+              }
+            {
+              return match d {
+                Draft => 0
+                Active when n > 0 => 1
+                Active when n <= 0 => 2
+              };
+            }
+            """ },
+        { "guard-name-read-elsewhere", false, """
+            pure F(n: Integer, p: Boolean): Integer
+              verify "one" { (1, false) == 2 }
+            {
+              let q = if (p) { 1 } else { 2 };
+              return q + match n {
+                1 => 0
                 _ when p => 9
               };
             }
@@ -348,7 +397,7 @@ public class GuardCoverAgreementTests : IDisposable
               };
             }
             """ },
-        { "alias-subject", false, """
+        { "alias-subject", true, """
             error RE { Bad }
             type Small: Integer
               check value >= 1 && value <= 3 rejects RE.Bad
@@ -436,6 +485,64 @@ public class GuardCoverAgreementTests : IDisposable
             .ToList();
         Assert.Equal(guardedMatches, answers.Count);
         Assert.All(answers, state => Assert.Contains(state, new[] { VerificationState.Verified, VerificationState.Failed }));
+    }
+
+    /// <summary>
+    /// The proof reads what bounds the guarded names, so its answer is the run's
+    /// answer. The #605 repro is total because the alias check holds the subject
+    /// to 1 or 2; widen the check to 3 and the same arms miss 3 when <c>p</c> is
+    /// false. An <c>Int32</c> is always below 3000000000, and an <c>Int64</c>
+    /// is not.
+    /// </summary>
+    [Theory]
+    [InlineData("issue-605", "type Small: Integer\n  check value >= 1 && value <= 2 rejects RE.Bad", "Small", true)]
+    [InlineData("issue-605-wider", "type Small: Integer\n  check value >= 1 && value <= 3 rejects RE.Bad", "Small", false)]
+    public void TheProofReadsTheAliasCheck(string name, string alias, string subjectType, bool total)
+    {
+        var source = $$"""
+            module Agree.Bounds
+            error RE { Bad }
+            {{alias}}
+            pure F(s: {{subjectType}}, p: Boolean): String
+              verify "one" { (1, true) == "one" }
+              verify "two" { (2, true) == "two" }
+            {
+              return match s {
+                1 => "one"
+                2 => "two"
+                _ when p => "other"
+              };
+            }
+            """;
+        Assert.Equal(total ? VerificationState.Verified : VerificationState.Failed, TheProofsAnswer(name, source));
+    }
+
+    [Theory]
+    [InlineData("int32-width", "Int32", true)]
+    [InlineData("int64-width", "Int64", false)]
+    public void TheProofReadsTheIntegerWidth(string name, string subjectType, bool total)
+    {
+        var source = $$"""
+            module Agree.Width
+            pure F(k: {{subjectType}}): Integer
+              verify "one" { (1) == 1 }
+            {
+              return match k {
+                _ when k < 3000000000 => 1
+              };
+            }
+            """;
+        Assert.Equal(total ? VerificationState.Verified : VerificationState.Failed, TheProofsAnswer(name, source));
+    }
+
+    private VerificationState TheProofsAnswer(string name, string source)
+    {
+        File.WriteAllText(Path.Combine(_tempDir, name + ".trulic"), source);
+        var run = VerifyRunner.Run(_tempDir);
+        Assert.Empty(run.Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code}: {d.Message}"));
+        return Assert.Single(run.Results, r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards).State;
     }
 
     /// <summary>The fixtures hold code only in function bodies and alias
