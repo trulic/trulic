@@ -141,8 +141,9 @@ True
 `dotnet build` runs the source generator and emits one C# file per declaration into your project. Abridged, the surface for the module above is:
 
 ```csharp
-public readonly record struct Money(decimal Value)      // implicit from decimal; Create() runs the check
+public readonly record struct Money                     // implicit from decimal; each construction but default runs the check
 {
+    public Money(decimal Value);
     public static Money Create(decimal value);
 }
 

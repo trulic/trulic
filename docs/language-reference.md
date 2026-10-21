@@ -1878,8 +1878,8 @@ type ZipCode: String
 An alias can specify its construction boundary with attached `verify` blocks
 ([§6.1.4](#614-alias-construction-verification)). Generated C# exposes
 `Create(baseValue)`, a validating implicit conversion from the base type, and
-the constructor `new Alias(baseValue)`. All three use the same fail-fast
-construction path, and so does a host `alias with { Value = … }`.
+the constructor `new Alias(baseValue)`. All three run the same checks, and so
+does a host `alias with { Value = … }`.
 `default(Alias)` and `new Alias()` run no code, so they hold the base type's
 default value without a check. This is the one unchecked construction, because
 every C# struct has it; host code must not treat it as a valid value.

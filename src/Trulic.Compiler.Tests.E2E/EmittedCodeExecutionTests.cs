@@ -149,6 +149,8 @@ public class EmittedCodeExecutionTests
             type Money: Decimal
               check value >= 0.0 rejects InvalidMoney("Money cannot be negative")
             type Stamp: Instant
+            type Recent: Instant
+              check value >= Instant("2000-01-01T00:00:00Z") rejects TooOld("Recent starts in 2000")
             """);
         var host = """
             using Test.HostAlias;
@@ -170,6 +172,8 @@ public class EmittedCodeExecutionTests
                         "deconstruct: " + payload,
                         "instant ctor: " + stamp.Value.Offset,
                         "instant with: " + (stamp with { Value = stamp.Value.ToOffset(global::System.TimeSpan.FromHours(5)) }).Value.Offset,
+                        "checked instant ctor: " + Try(() => new Recent(stamp.Value).Value.Offset.ToString()),
+                        "checked instant invalid: " + Try(() => new Recent(new global::System.DateTimeOffset(1999, 12, 31, 0, 0, 0, global::System.TimeSpan.Zero)).Value.ToString()),
                         "default: " + Try(() => default(Money).Value.ToString()),
                         "parameterless: " + Try(() => new Money().Value.ToString()),
                     });
@@ -195,6 +199,8 @@ public class EmittedCodeExecutionTests
             deconstruct: 5
             instant ctor: 00:00:00
             instant with: 00:00:00
+            checked instant ctor: ok 00:00:00
+            checked instant invalid: refused OutOfRange
             default: ok 0
             parameterless: ok 0
             """.ReplaceLineEndings("\n"),

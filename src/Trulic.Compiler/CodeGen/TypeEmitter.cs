@@ -150,11 +150,15 @@ public static class TypeEmitter
         string baseType,
         Func<AstNode, string?>? rejectionIdentity)
     {
+        // The checks see the value the struct stores, as in Validate.
+        var normalization = CommonEmitter.EmitInstantParameterNormalization(
+            [new ParamDecl("value", decl.BaseType, [], decl.Location)], "        ");
         if (decl.RejectsType is not null)
         {
             var rejectsType = CommonEmitter.ResolveType(decl.RejectsType);
             sb.AppendLine($"    public static {EmittedTypeNames.Result}<{name}, {rejectsType}> Create({baseType} value)");
             sb.AppendLine("    {");
+            sb.Append(normalization);
             foreach (var check in decl.Checks)
             {
                 var condition = ExpressionEmitter.Emit(check.Condition);
@@ -169,6 +173,7 @@ public static class TypeEmitter
         {
             sb.AppendLine($"    public static {name} Create({baseType} value)");
             sb.AppendLine("    {");
+            sb.Append(normalization);
             foreach (var check in decl.Checks)
             {
                 var condition = ExpressionEmitter.Emit(check.Condition);
