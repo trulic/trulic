@@ -96,7 +96,7 @@
     },
     "docs": {
       "type": "object",
-      "description": "The `compile docs` runs that together render one generated-docs tree (#922). Without --input, `trulic compile docs` performs every run and writes the tree's README.md indexing them. Paths are relative and may not climb out with '..'; no two outputs may be the same directory or nest inside each other (TRULIC4010).",
+      "description": "The `compile docs` runs that together render one generated-docs tree (#922). A bare `trulic compile` performs every run and writes the tree's README.md indexing them. Paths are relative and may not climb out with '..'; no two outputs may be the same directory or nest inside each other (TRULIC4010).",
       "additionalProperties": false,
       "required": ["root", "runs"],
       "properties": {

@@ -19,7 +19,7 @@ public class DocumentationTreeIndexTests
                 new DocumentationTreeIndex.Run("src/My Tool", "toolchain/my tool", 1),
                 new DocumentationTreeIndex.Run("c#", "c# (50%)", 2),
             ],
-            "trulic compile docs --deterministic");
+            "trulic compile --deterministic");
 
         Assert.Equal(
             """
@@ -39,7 +39,7 @@ public class DocumentationTreeIndexTests
             From the directory that holds `trulic.json`:
 
             ```bash
-            trulic compile docs --deterministic
+            trulic compile --deterministic
             ```
 
             """.ReplaceLineEndings("\n"),

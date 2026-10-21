@@ -408,7 +408,7 @@ public static class TrulicProjectConfigLoader
         var normalized = string.Join("/", segments);
         if (normalized.Length == 0 && !allowEmpty)
         {
-            invalid($"'{name}' must name a directory below 'docs.root', got '{raw}'");
+            invalid($"'{name}' must name a directory below the one it is relative to, got '{raw}'");
             return null;
         }
 

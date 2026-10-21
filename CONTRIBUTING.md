@@ -280,7 +280,7 @@ When adding a new fixture, also register it in `Trulic.Compiler.Tests.csproj` as
 `docs/generated/` is committed to the repo and must stay in sync with its sources: `examples/`, `stdlib/`, and the dogfooded `.trulic` modules under `src/`. The `docs` section of the root `trulic.json` lists each source tree and the directory it renders to. CI runs a drift check (`docs-drift.yml`) that fails the PR when the committed output differs from a fresh regeneration. To resolve, run every listed run and the tree's `README.md` in one command:
 
 ```bash
-dotnet run --project src/Trulic.Cli -c Release -- compile docs --deterministic --include-mermaid
+dotnet run --project src/Trulic.Cli -c Release -- compile --deterministic --include-mermaid
 ```
 
 Then commit the resulting changes. The `--deterministic` flag omits `generatedAt` from the JSON output so regeneration produces identical bytes. To render a new source tree, add a run to the `docs` section; CI and `docs/generated/README.md` pick it up from there.

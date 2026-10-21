@@ -9,7 +9,7 @@ using Xunit;
 namespace Trulic.Cli.Tests;
 
 /// <summary>
-/// <c>trulic compile docs</c> without <c>--input</c> (#922): every run in the
+/// A bare <c>trulic compile</c> (#922): every run in the
 /// <c>docs</c> section of <c>trulic.json</c>, then the tree's own
 /// <c>README.md</c>. The page's text is pinned by
 /// <c>DocumentationTreeIndexTests</c>; these tests measure what only a real
@@ -97,6 +97,10 @@ public sealed class CompileDocsTreeTests : IDisposable
         Source("app", "Gamma.trulic", GammaModule);
     }
 
+    // A bare `trulic compile` builds the tree; `compile docs --input` is one run.
+    private static (int Exit, string Output) Build(params string[] args) =>
+        CliCommandHarness.Run<CompileCommand>("compile", args);
+
     private static (int Exit, string Output) Docs(params string[] args) =>
         CliCommandHarness.Run<CompileDocsCommand>("docs", args);
 
@@ -121,7 +125,7 @@ public sealed class CompileDocsTreeTests : IDisposable
         Directory.SetCurrentDirectory(_root);
         try
         {
-            var (exit, output) = Docs("--deterministic");
+            var (exit, output) = Build("--deterministic");
             Assert.True(exit == 0, output);
 
             foreach (var (input, outDir) in new[] { ("lib", "lib"), ("app", "nested/app") })
@@ -145,7 +149,7 @@ public sealed class CompileDocsTreeTests : IDisposable
     public void TheTreeIndex_LinksEveryRun_AndEveryLinkResolves()
     {
         TwoSourceTrees();
-        var (exit, output) = Docs("--config", Config(TwoRuns), "--deterministic");
+        var (exit, output) = Build("--config", Config(TwoRuns), "--deterministic");
         Assert.True(exit == 0, output);
 
         var outRoot = Path.Combine(_root, "out");
@@ -175,11 +179,11 @@ public sealed class CompileDocsTreeTests : IDisposable
     {
         TwoSourceTrees();
         var scratch = Path.Combine(_root, "scratch");
-        var (exit, output) = Docs("--config", Config(TwoRuns), "--output", scratch, "--deterministic", "--include-mermaid");
+        var (exit, output) = Build("--config", Config(TwoRuns), "--output", scratch, "--deterministic", "--include-mermaid");
         Assert.True(exit == 0, output);
 
         var page = File.ReadAllText(Path.Combine(scratch, "README.md"));
-        Assert.Contains("```bash\ntrulic compile docs --deterministic --include-mermaid\n```\n", page, StringComparison.Ordinal);
+        Assert.Contains("```bash\ntrulic compile --deterministic --include-mermaid\n```\n", page, StringComparison.Ordinal);
         Assert.DoesNotContain(_root, page, StringComparison.Ordinal);
     }
 
@@ -191,7 +195,7 @@ public sealed class CompileDocsTreeTests : IDisposable
         // configured root untouched.
         TwoSourceTrees();
         var scratch = Path.Combine(_root, "scratch");
-        var (exit, output) = Docs("--config", Config(TwoRuns), "--output", scratch, "--deterministic");
+        var (exit, output) = Build("--config", Config(TwoRuns), "--output", scratch, "--deterministic");
         Assert.True(exit == 0, output);
 
         Assert.True(File.Exists(Path.Combine(scratch, "README.md")));
@@ -205,7 +209,7 @@ public sealed class CompileDocsTreeTests : IDisposable
     {
         Source("lib", "Alpha.trulic", AlphaModule);
         Source("app", "Broken.trulic", "module Tree.Broken\n\ntype Email String\n");
-        var (exit, output) = Docs("--config", Config(TwoRuns), "--deterministic");
+        var (exit, output) = Build("--config", Config(TwoRuns), "--deterministic");
 
         Assert.Equal(1, exit);
         Assert.Contains("Documentation aborted due to parse errors", output, StringComparison.Ordinal);
@@ -223,11 +227,11 @@ public sealed class CompileDocsTreeTests : IDisposable
         // is no longer there.
         TwoSourceTrees();
         var config = Config(TwoRuns);
-        Assert.Equal(0, Docs("--config", config, "--deterministic").Exit);
+        Assert.Equal(0, Build("--config", config, "--deterministic").Exit);
         Assert.True(File.Exists(Path.Combine(_root, "out", "README.md")));
 
         Source("app", "Broken.trulic", "module Tree.Broken\n\ntype Email String\n");
-        Assert.Equal(1, Docs("--config", config, "--deterministic").Exit);
+        Assert.Equal(1, Build("--config", config, "--deterministic").Exit);
         Assert.False(File.Exists(Path.Combine(_root, "out", "README.md")));
     }
 
@@ -238,9 +242,9 @@ public sealed class CompileDocsTreeTests : IDisposable
         // manifests, so the tree index would link pages that are gone.
         TwoSourceTrees();
         var config = Config(TwoRuns);
-        Assert.Equal(0, Docs("--config", config, "--deterministic").Exit);
+        Assert.Equal(0, Build("--config", config, "--deterministic").Exit);
 
-        var (exit, output) = Docs("--config", config, "--deterministic", "--format", "json");
+        var (exit, output) = Build("--config", config, "--deterministic", "--format", "json");
         Assert.True(exit == 0, output);
         Assert.False(File.Exists(Path.Combine(_root, "out", "lib", "README.md")));
         Assert.False(File.Exists(Path.Combine(_root, "out", "README.md")));
@@ -254,7 +258,7 @@ public sealed class CompileDocsTreeTests : IDisposable
         // not exist.
         Source("lib", "Alpha.trulic", AlphaModule);
         Directory.CreateDirectory(Path.Combine(_root, "app"));
-        var (exit, output) = Docs("--config", Config(TwoRuns), "--deterministic");
+        var (exit, output) = Build("--config", Config(TwoRuns), "--deterministic");
 
         Assert.Equal(1, exit);
         Assert.Contains("found no .trulic files", output, StringComparison.Ordinal);
@@ -276,7 +280,7 @@ public sealed class CompileDocsTreeTests : IDisposable
         string output;
         try
         {
-            (exit, output) = Docs("--deterministic");
+            (exit, output) = Build("--deterministic");
         }
         finally
         {
@@ -294,7 +298,7 @@ public sealed class CompileDocsTreeTests : IDisposable
         // README.md is Markdown at both levels: a JSON-only pass writes no
         // run index, so a tree index there would be a page of dead links.
         TwoSourceTrees();
-        var (exit, output) = Docs("--config", Config(TwoRuns), "--deterministic", "--format", "json");
+        var (exit, output) = Build("--config", Config(TwoRuns), "--deterministic", "--format", "json");
         Assert.True(exit == 0, output);
 
         Assert.True(File.Exists(Path.Combine(_root, "out", "lib", "docs.json")));
@@ -302,20 +306,19 @@ public sealed class CompileDocsTreeTests : IDisposable
     }
 
     [Fact]
-    public void AConfigWithoutADocsSection_StillRequiresInput()
+    public void AConfigWithoutADocsSection_HasNothingToBuild()
     {
-        var (exit, output) = Docs("--config", Config("{}"));
+        var (exit, output) = Build("--config", Config("{}"));
 
         Assert.Equal(1, exit);
-        Assert.Contains("--input", output, StringComparison.Ordinal);
-        Assert.Contains("'docs' section", output, StringComparison.Ordinal);
+        Assert.Contains("has no 'docs' section", output, StringComparison.Ordinal);
     }
 
     [Fact]
     public void AnInvalidDocsSection_ExitsOne_WithTRULIC4010()
     {
         var config = Config("""{ "docs": { "root": "out", "runs": [ { "input": "lib", "output": "../lib" } ] } }""");
-        var (exit, output) = Docs("--config", config);
+        var (exit, output) = Build("--config", config);
 
         Assert.Equal(1, exit);
         Assert.Contains("TRULIC4010", output, StringComparison.Ordinal);

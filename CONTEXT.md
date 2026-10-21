@@ -252,10 +252,10 @@ The executed rows of each mutation variant, stored in `.trulic/mutation-cache/` 
 _Avoid_: mutation cache (ambiguous with the baseline file of `--fail-on-new`).
 
 **`trulic compile docs`**:
-The CLI command that emits the JSON + Markdown documentation artifacts. The JSON shape is pinned to `docs/spec/doc-artifact.schema.json` for stable downstream consumption. Without `--input` it performs every run of the docs tree.
+The CLI command that emits the JSON + Markdown documentation artifacts. The JSON shape is pinned to `docs/spec/doc-artifact.schema.json` for stable downstream consumption. One run; a bare `trulic compile` performs every run of the docs tree.
 
 **Docs tree**:
-The runs listed in the `docs` section of `trulic.json`: one `root` directory and, under it, one output directory per `compile docs` run with the source tree it renders. A bare `trulic compile docs` performs every run, each exactly as its `--input`/`--output` pair would, then writes the root's `README.md` listing them, the one page no single run can write (#922). Malformed sections, and two runs whose outputs are one directory or nest, are `TRULIC4010`. This repository's `docs/generated/` is one.
+The runs listed in the `docs` section of `trulic.json`: one `root` directory and, under it, one output directory per `compile docs` run with the source tree it renders. A bare `trulic compile` performs every run, each exactly as its `--input`/`--output` pair would, then writes the root's `README.md` listing them, the one page no single run can write (#922). Malformed sections, and two runs whose outputs are one directory or nest, are `TRULIC4010`. This repository's `docs/generated/` is one.
 _Avoid_: docs manifest (the `.trulic-docs-manifest` file is the per-run record of written files).
 
 **Emit namespace**:

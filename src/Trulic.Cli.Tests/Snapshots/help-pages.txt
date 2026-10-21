@@ -5,9 +5,9 @@ USAGE:
 EXAMPLES:
     trulic init
     trulic init my-domain --name Acme.Billing
+    trulic compile
+    trulic compile --output /tmp/docs-check --deterministic
     trulic compile verify --input ./domain
-    trulic compile mutate --input ./domain
-    trulic compile mutate --input ./domain --fail-on-new mutation-baseline.json
 
 OPTIONS:
     -h, --help       Prints help information
@@ -23,14 +23,11 @@ DESCRIPTION:
 Compile and verify .trulic source files
 
 USAGE:
-    trulic compile [OPTIONS] <COMMAND>
+    trulic compile [OPTIONS] [COMMAND]
 
 EXAMPLES:
-    trulic compile verify --input ./domain
-    trulic compile mutate --input ./domain
-    trulic compile mutate --input ./domain --fail-on-new mutation-baseline.json
-    trulic compile check --input ./domain
-    trulic compile emit --input ./domain --output ./Generated
+    trulic compile
+    trulic compile --output /tmp/docs-check --deterministic
 
 OPTIONS:
     -h, --help    Prints help information
@@ -75,12 +72,12 @@ EXAMPLES:
 
 OPTIONS:
     -h, --help                      Prints help information
-    -i, --input <DIR>               Directory containing .trulic source files. Omit it to perform every run in the `docs` section of trulic.json and index them in the tree's README.md
+    -i, --input <DIR>               Directory containing .trulic source files
     -o, --output <DIR>              Directory for generated documentation artifacts (default: ./docs-out). The directory is owned by the tool: each run overwrites the files it generates there,
-                                    README.md included, and deletes the ones a previous run generated and this one no longer does. Without --input, replaces the `docs.root` tree
+                                    README.md included, and deletes the ones a previous run generated and this one no longer does
     -f, --format <FORMAT>           Output format(s): json, markdown, or all (default: all)
         --include-mermaid           Also emit standalone .mmd state diagrams alongside the primary format(s)
-        --config <PATH>             Path to trulic.json project config (default: auto-discovered from --input, or from the current directory without --input)
+        --config <PATH>             Path to trulic.json project config (default: auto-discovered from --input)
         --deterministic             Emit reproducible output: omit `generatedAt` from docs.json so regeneration produces identical bytes
         --no-verification-status    Skip verification when generating docs. By default `compile docs` runs verification and annotates each verify/proof/conjecture claim with its outcome
                                     (verified/failed/refused/unverified) so docs never present a refused or unverified claim as established behavior; pass this to generate AST-only docs without

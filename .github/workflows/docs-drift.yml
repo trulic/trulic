@@ -15,12 +15,12 @@ name: Docs Drift Check
 # LSP, and verification runtime run on are readable without opening the code.
 #
 # The runs, and the source tree each one renders, are listed once in the
-# `docs` section of trulic.json (#922). A bare `compile docs` performs them all
+# `docs` section of trulic.json (#922). A bare `trulic compile` performs them all
 # and writes docs/generated/README.md indexing them, so this job and that page
 # cannot drift from each other.
 #
 # To resolve a failure locally:
-#   dotnet run --project src/Trulic.Cli -c Release -- compile docs --deterministic --include-mermaid
+#   dotnet run --project src/Trulic.Cli -c Release -- compile --deterministic --include-mermaid
 # then commit the result.
 
 on:
@@ -73,13 +73,13 @@ jobs:
       - name: Regenerate docs into scratch directory
         run: |
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- \
-            compile docs --output /tmp/docs-check --deterministic --include-mermaid
+            compile --output /tmp/docs-check --deterministic --include-mermaid
 
       - name: Verify docs/generated matches source
         run: |
           if ! diff -ruN docs/generated /tmp/docs-check; then
             echo "::error::docs/generated is out of sync with its sources (the docs section of trulic.json)."
-            echo "::error::Run: trulic compile docs --deterministic --include-mermaid"
+            echo "::error::Run: trulic compile --deterministic --include-mermaid"
             echo "::error::Then commit the result, and delete the directory of any run you removed from trulic.json."
             exit 1
           fi

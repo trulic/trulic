@@ -187,15 +187,18 @@ public sealed class HelpRenderingTests
     }
 
     /// <summary>
-    /// The leaf paths of the rendered tree: those backed by a command rather
-    /// than merely grouping other commands.
+    /// The paths of the rendered tree that are backed by a command: every
+    /// leaf, and a branch whose usage line marks its subcommand optional
+    /// (<c>[COMMAND]</c>), because Spectre writes that only for a branch with
+    /// a default command (a bare <c>trulic compile</c>, #922).
     /// </summary>
     private static List<string[]> DiscoverLeafPaths()
     {
         var discovered = DiscoverCommandPaths();
         return discovered
             .Where(p => p.Length > 0
-                && !discovered.Any(o => o.Length == p.Length + 1 && o.Take(p.Length).SequenceEqual(p)))
+                && (!discovered.Any(o => o.Length == p.Length + 1 && o.Take(p.Length).SequenceEqual(p))
+                    || RenderHelp(p).Output.Contains(" [COMMAND]", StringComparison.Ordinal)))
             .ToList();
     }
 

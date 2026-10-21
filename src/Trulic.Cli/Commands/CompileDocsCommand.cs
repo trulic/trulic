@@ -20,10 +20,9 @@ namespace Trulic.Cli.Commands;
 /// output; pass <c>--include-mermaid</c> to additionally emit standalone
 /// <c>.mmd</c> files alongside the primary format(s).
 /// <para>
-/// Without <c>--input</c>, the command performs every run listed in the
-/// <c>docs</c> section of <c>trulic.json</c> and then writes the tree's own
-/// <c>README.md</c> indexing them (#922): the one page no single run can
-/// write, because no run sees its siblings.
+/// This is one run. A bare <c>trulic compile</c> (<see cref="CompileCommand"/>)
+/// performs every run in the <c>docs</c> section of <c>trulic.json</c> through
+/// <see cref="RunTree"/> (#922).
 /// </para>
 /// </summary>
 public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
@@ -31,11 +30,11 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
     public sealed class Settings : CommandSettings
     {
         [CommandOption("-i|--input <DIR>")]
-        [Description("Directory containing .trulic source files. Omit it to perform every run in the `docs` section of trulic.json and index them in the tree's README.md")]
+        [Description("Directory containing .trulic source files")]
         public string? InputDir { get; init; }
 
         [CommandOption("-o|--output <DIR>")]
-        [Description("Directory for generated documentation artifacts (default: ./docs-out). The directory is owned by the tool: each run overwrites the files it generates there, README.md included, and deletes the ones a previous run generated and this one no longer does. Without --input, replaces the `docs.root` tree")]
+        [Description("Directory for generated documentation artifacts (default: ./docs-out). The directory is owned by the tool: each run overwrites the files it generates there, README.md included, and deletes the ones a previous run generated and this one no longer does")]
         public string? OutputDir { get; init; }
 
         [CommandOption("-f|--format <FORMAT>")]
@@ -47,7 +46,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         public bool IncludeMermaid { get; init; }
 
         [CommandOption("--config <PATH>")]
-        [Description("Path to trulic.json project config (default: auto-discovered from --input, or from the current directory without --input)")]
+        [Description("Path to trulic.json project config (default: auto-discovered from --input)")]
         public string? ConfigPath { get; init; }
 
         [CommandOption("--deterministic")]
@@ -65,10 +64,12 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
 
     protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        if (settings.InputDir is null)
-            return RunTree(settings, cancellationToken);
+        // IsInvalid reports an omitted --input; the null-forgiving operator
+        // below is safe only after it.
+        if (CommandInput.IsInvalid(settings.InputDir, out var badInput))
+            return badInput;
 
-        return RunOne(settings.InputDir, settings.OutputDir ?? "./docs-out", settings, out _, cancellationToken);
+        return RunOne(settings.InputDir!, settings.OutputDir ?? "./docs-out", settings, out _, cancellationToken);
     }
 
     /// <summary>
@@ -77,15 +78,16 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
     /// be, config discovery included, so the two spellings write the same
     /// bytes. Stops at the first failing run and leaves the index unwritten:
     /// an index over a half-regenerated tree would describe output that is
-    /// not there.
+    /// not there. <paramref name="settings"/> carries no <c>--input</c>;
+    /// <see cref="Settings.OutputDir"/>, when set, replaces <c>docs.root</c>.
     /// </summary>
-    private static int RunTree(Settings settings, CancellationToken cancellationToken)
+    internal static int RunTree(Settings settings, CancellationToken cancellationToken)
     {
         var configPath = settings.ConfigPath
             ?? TrulicProjectConfigLoader.FindConfigFile(Directory.GetCurrentDirectory());
         if (configPath is null)
         {
-            AnsiConsole.MarkupLine("[red]Error:[/] the [yellow]--input[/] option is required when no trulic.json is found.");
+            AnsiConsole.MarkupLine("[red]Error:[/] no trulic.json found. [yellow]trulic compile[/] builds the runs in its 'docs' section.");
             return 1;
         }
 
@@ -106,7 +108,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         if (config.Docs is not { } docs)
         {
             AnsiConsole.MarkupLine(
-                $"[red]Error:[/] the [yellow]--input[/] option is required when {Markup.Escape(configPath)} has no 'docs' section.");
+                $"[red]Error:[/] {Markup.Escape(configPath)} has no 'docs' section, so [yellow]trulic compile[/] has nothing to build.");
             return 1;
         }
 
@@ -170,7 +172,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
     /// </summary>
     private static string RegenerationCommand(Settings settings)
     {
-        var command = "trulic compile docs";
+        var command = "trulic compile";
         if (!settings.Format.Equals("all", StringComparison.OrdinalIgnoreCase))
             command += " --format " + settings.Format.ToLowerInvariant();
         if (settings.Deterministic)

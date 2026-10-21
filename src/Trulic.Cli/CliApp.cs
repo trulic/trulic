@@ -83,6 +83,13 @@ public static class CliApp
         {
             compile.SetDescription("Compile and verify .trulic source files");
 
+            // A bare `trulic compile` builds the project in trulic.json's
+            // `docs` section, docs included (#922).
+            registrations?.Add(new CommandRegistration(compilePath, typeof(CompileCommand)));
+            compile.SetDefaultCommand<CompileCommand>();
+            compile.AddExample("compile");
+            compile.AddExample("compile", "--output", "/tmp/docs-check", "--deterministic");
+
             AddUnder<CompileVerifyCommand>(compile, compilePath, "verify")
                 .WithDescription("Run the unified verification runtime over the .trulic source tree (ADR-0002)")
                 .WithExample("compile", "verify", "--input", "./domain");
