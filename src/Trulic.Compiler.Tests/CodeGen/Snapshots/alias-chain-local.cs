@@ -9,12 +9,25 @@ using Trulic.Runtime;
 namespace Snapshot.AliasChainLocal;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public readonly record struct Mid(
-    Status Value) : global::System.IComparable<Mid>
+public readonly record struct Mid : global::System.IComparable<Mid>
 {
+    private readonly Status __value;
+
+    public Mid(Status Value)
+    {
+        __value = default!;
+        this.Value = Value;
+    }
+
+    private Mid(Status value, bool __checked) => __value = value;
+
+    public Status Value { get => __value; init => __value = value; }
+
+    public void Deconstruct(out Status Value) => Value = __value;
+
     public static Mid Create(Status value)
     {
-        return new Mid(value);
+        return new Mid(value, __checked: true);
     }
 
     public static bool Validate(Status value)
@@ -49,7 +62,7 @@ public readonly record struct Mid(
         var __bv = global::Snapshot.AliasChainLocal.Status.ParseAt(input, path, draft);
         if (!__bv.IsSuccess) { foreach (var __e in __bv.Errors) errors.Add(__e); return global::Trulic.Runtime.ParseResult.Failure<Mid>(errors); }
         var value = __bv.Value;
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new Mid(value)) : global::Trulic.Runtime.ParseResult.Failure<Mid>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new Mid(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<Mid>(errors);
     }
 }
 
@@ -64,12 +77,25 @@ using Trulic.Runtime;
 namespace Snapshot.AliasChainLocal;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public readonly record struct Public(
-    Mid Value) : global::System.IComparable<Public>
+public readonly record struct Public : global::System.IComparable<Public>
 {
+    private readonly Mid __value;
+
+    public Public(Mid Value)
+    {
+        __value = default!;
+        this.Value = Value;
+    }
+
+    private Public(Mid value, bool __checked) => __value = value;
+
+    public Mid Value { get => __value; init => __value = value; }
+
+    public void Deconstruct(out Mid Value) => Value = __value;
+
     public static Public Create(Mid value)
     {
-        return new Public(value);
+        return new Public(value, __checked: true);
     }
 
     public static bool Validate(Mid value)
@@ -106,7 +132,7 @@ public readonly record struct Public(
         var __bv = global::Snapshot.AliasChainLocal.Mid.ParseAt(input, path, draft);
         if (!__bv.IsSuccess) { foreach (var __e in __bv.Errors) errors.Add(__e); return global::Trulic.Runtime.ParseResult.Failure<Public>(errors); }
         var value = __bv.Value;
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new Public(value)) : global::Trulic.Runtime.ParseResult.Failure<Public>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new Public(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<Public>(errors);
     }
 }
 

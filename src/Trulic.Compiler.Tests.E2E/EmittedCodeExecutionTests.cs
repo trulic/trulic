@@ -138,6 +138,132 @@ public class EmittedCodeExecutionTests
     }
 
     [Fact]
+    public void ConstrainedAlias_HostConstructorAndWith_RunTheCheck()
+    {
+        // #974: host C# reaches an alias through its constructor and `with`
+        // as well as the conversion. Every one of them runs the check;
+        // `default(T)` is the one construction that runs no code (§3.3).
+        var emitted = EmitModules("""
+            module Test.HostAlias
+
+            type Money: Decimal
+              check value >= 0.0 rejects InvalidMoney("Money cannot be negative")
+            type Stamp: Instant
+            type Recent: Instant
+              check value >= Instant("2000-01-01T00:00:00Z") rejects TooOld("Recent starts in 2000")
+            type UtcText: Instant
+              check value.text.endsWith("+00:00") rejects NotUtc("checks read the stored UTC value")
+            """);
+        var host = """
+            using Test.HostAlias;
+
+            public static class HostProbe
+            {
+                public static string Run()
+                {
+                    var ok = new Money(5m);
+                    var stamp = new Stamp(new global::System.DateTimeOffset(2026, 1, 2, 3, 0, 0, global::System.TimeSpan.FromHours(2)));
+                    ok.Deconstruct(out var payload);
+                    return string.Join("\n", new[]
+                    {
+                        "ctor valid: " + Try(() => new Money(5m).Value.ToString()),
+                        "ctor invalid: " + Try(() => new Money(-1m).Value.ToString()),
+                        "with valid: " + Try(() => (ok with { Value = 7m }).Value.ToString()),
+                        "with invalid: " + Try(() => (ok with { Value = -1m }).Value.ToString()),
+                        "conversion invalid: " + Try(() => ((Money)(-1m)).Value.ToString()),
+                        "deconstruct: " + payload,
+                        "instant ctor: " + stamp.Value.Offset,
+                        "instant with: " + (stamp with { Value = stamp.Value.ToOffset(global::System.TimeSpan.FromHours(5)) }).Value.Offset,
+                        "checked instant ctor: " + Try(() => new Recent(stamp.Value).Value.Offset.ToString()),
+                        "checked instant offset: " + Try(() => new UtcText(new global::System.DateTimeOffset(2026, 1, 2, 3, 0, 0, global::System.TimeSpan.FromHours(2))).Value.Offset.ToString()),
+                        "checked instant invalid: " + Try(() => new Recent(new global::System.DateTimeOffset(1999, 12, 31, 0, 0, 0, global::System.TimeSpan.Zero)).Value.ToString()),
+                        "default: " + Try(() => default(Money).Value.ToString()),
+                        "parameterless: " + Try(() => new Money().Value.ToString()),
+                    });
+                }
+
+                private static string Try(global::System.Func<string> build)
+                {
+                    try { return "ok " + build(); }
+                    catch (global::Trulic.Runtime.AliasValidationException e) { return "refused " + e.Error.Code; }
+                }
+            }
+            """;
+        var assembly = CompileEmitted([.. emitted, ("HostProbe.cs", host)]);
+
+        var run = assembly.GetType("HostProbe")!.GetMethod("Run")!;
+        Assert.Equal(
+            """
+            ctor valid: ok 5
+            ctor invalid: refused InvalidMoney
+            with valid: ok 7
+            with invalid: refused InvalidMoney
+            conversion invalid: refused InvalidMoney
+            deconstruct: 5
+            instant ctor: 00:00:00
+            instant with: 00:00:00
+            checked instant ctor: ok 00:00:00
+            checked instant offset: ok 00:00:00
+            checked instant invalid: refused OutOfRange
+            default: ok 0
+            parameterless: ok 0
+            """.ReplaceLineEndings("\n"),
+            (string)run.Invoke(null, null)!);
+    }
+
+    [Fact]
+    public void ConstrainedAlias_Default_HoldsTheBaseDefaultForEveryBaseType()
+    {
+        // #974: `default(T)` is the one alias construction that runs no code
+        // (§3.3). One alias per built-in name; a name an alias cannot take is
+        // listed with the codes that refuse it, so a change either way fails.
+        var refused = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        var accepted = new List<(string Name, string Spelling)>();
+        foreach (var name in SymbolTable.AllBuiltInTypeNames(includeErrorTypes: true)
+                     .OrderBy(n => n, StringComparer.Ordinal))
+        {
+            // A generic built-in takes Integer for each argument it needs.
+            var spellings = new[] { name, $"{name}<Integer>", $"{name}<Integer, Integer>" };
+            var codes = spellings.Select(BaseRefusals).ToList();
+            if (codes.FindIndex(c => c.Length == 0) is var found and >= 0)
+                accepted.Add((name, spellings[found]));
+            else
+                refused[name] = codes[0];
+        }
+
+        Assert.Equal(
+            """
+            CalendarShiftFault | TRULIC2001
+            Collation | TRULIC2004
+            DaylightSavingFault | TRULIC2001
+            """.ReplaceLineEndings("\n"),
+            string.Join("\n", refused.Select(r => $"{r.Key} | {r.Value}")));
+
+        var source = "module Test.Defaults\n"
+            + string.Concat(accepted.Select(a => $"type Of{a.Name}: {a.Spelling}\n"));
+        var assembly = CompileEmitted(EmitModules(source));
+        var mismatches = new List<string>();
+        foreach (var (name, _) in accepted)
+        {
+            var alias = assembly.GetType($"Test.Defaults.Of{name}")!;
+            var value = alias.GetProperty("Value")!;
+            var expected = value.PropertyType.IsValueType ? Activator.CreateInstance(value.PropertyType) : null;
+            var actual = value.GetValue(Activator.CreateInstance(alias));
+            if (!Equals(expected, actual))
+                mismatches.Add($"{name}: {actual ?? "null"}");
+        }
+
+        Assert.Empty(mismatches);
+
+        static string BaseRefusals(string spelling) => string.Join(",",
+            SemanticAnalyzer.Analyze([TrulicParser.Parse($"module Test.Base\ntype A: {spelling}\n")])
+                .Diagnostics
+                .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+                .Select(d => d.Code)
+                .Distinct(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void AliasCalls_ValidateEveryHopAndReturnTheDeclaredAlias()
     {
         var assembly = LoadAssembly("""
@@ -1029,7 +1155,10 @@ public class EmittedCodeExecutionTests
         return method!;
     }
 
-    private static Assembly LoadAssembly(params string[] sources)
+    private static Assembly LoadAssembly(params string[] sources) =>
+        CompileEmitted(EmitModules(sources));
+
+    private static List<(string HintName, string SourceText)> EmitModules(params string[] sources)
     {
         var modules = sources.Select(TrulicParser.Parse).ToList();
         var analysisErrors = SemanticAnalyzer.Analyze(modules).Diagnostics
@@ -1041,8 +1170,7 @@ public class EmittedCodeExecutionTests
 
         var emitted = modules.SelectMany(module => CSharpEmitter.Emit(module, modules)).ToList();
         Assert.NotEmpty(emitted);
-
-        return CompileEmitted(emitted);
+        return emitted;
     }
 
     private static Assembly CompileEmitted(IReadOnlyList<(string HintName, string SourceText)> emitted)
