@@ -423,8 +423,11 @@ public class ProseSeverityClaimTests
         // union, enum or error slot, stated beside it in §3.6.
         // 117 to 119 are §6.8's TRULIC2025 warning, TRULIC4003 config error and
         // TRULIC4007 warning for `fulfills` and its tracker links.
-        Assert.Equal(119, harvest.Claims.Count());
-        Assert.Equal(13, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
+        // 120 and 121 are TRULIC2102's and TRULIC2077's warning severity for a
+        // guarded match left to the guard-cover proof, and 122 is TRULIC2097's
+        // error severity in the audit row of `GuardCoverAgreementTests` (#605).
+        Assert.Equal(122, harvest.Claims.Count());
+        Assert.Equal(15, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 
     /// <summary>

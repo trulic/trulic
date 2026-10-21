@@ -127,6 +127,78 @@ public class GuardedArmExhaustivenessTests
         Assert.Equal(DiagnosticSeverity.Warning, variantWarning.Severity);
     }
 
+    /// <summary>
+    /// #605: TRULIC2097 leaves a guarded match to the guard-cover proof of
+    /// <c>compile verify</c> where the proof answers it, so a guard cover the
+    /// proof shows total is not refused. <c>GuardCoverAgreementTests</c> holds
+    /// the proof to answering every match left to it.
+    /// </summary>
+    [Theory]
+    [InlineData("n: Integer", "_ when n >= 0 => 1\n    _ when n < 0 => 0")]
+    [InlineData("n: Int32", "_ when n > 0 => 1\n    _ when n <= 0 => 0")]
+    [InlineData("n: Decimal", "_ when n >= 0.0 => 1\n    _ when n < 0.0 => 0")]
+    [InlineData("n: Integer", "1 => 1\n    _ when n > 5 => 9")]
+    public void GuardedMatch_TheProofAnswers_IsLeftToIt(string parameter, string arms)
+    {
+        Assert.Empty(Analyze($$"""
+            module Test.Guarded
+            pure Pick({{parameter}}): Integer {
+              return match n {
+                {{arms}}
+              };
+            }
+            """));
+    }
+
+    /// <summary>
+    /// Where the guard-cover proof declines, TRULIC2097 keeps the match, so no
+    /// non-total match goes unanswered by both tiers.
+    /// </summary>
+    [Theory]
+    // a guard that reads another name
+    [InlineData("", "n: Integer, p: Boolean", "", "1 => 1\n    _ when p => 9")]
+    // a path guard
+    [InlineData("", "n: Integer", "if (n > 5) { return match n { _ when n > 7 => 1 }; }", "_ when n > 9 => 9")]
+    // a `let`-bound subject
+    [InlineData("", "k: Integer", "let n = k;", "_ when n > 9 => 9")]
+    // an alias, which the code-gen rewriter unwraps to `.Value`
+    [InlineData("type Small: Integer\n  check value >= 1 && value <= 3 rejects RE.Bad\n", "n: Small", "", "1 => 1\n    _ when n > 2 => 9")]
+    // another mention of the subject in the root
+    [InlineData("", "n: Integer", "let m = n + 1;", "_ when n > 9 => 9")]
+    public void GuardedMatch_TheProofDeclines_KeepsTRULIC2097(
+        string declarations, string parameters, string prelude, string arms)
+    {
+        Assert.NotEmpty(GuardedArmErrors($$"""
+            module Test.Guarded
+            error RE { Bad }
+            {{declarations}}
+            pure Pick({{parameters}}): Integer {
+              {{prelude}}
+              return match n {
+                {{arms}}
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void GuardedMatch_UnderAnEntryCheck_KeepsTRULIC2097()
+    {
+        // The function body runs only under `n > 0`, an entry precondition the
+        // guard-cover proof declines.
+        Assert.Single(GuardedArmErrors("""
+            module Test.Guarded
+            error KE { Bad }
+            pure Keep(n: Integer): Boolean
+              check n > 0 rejects KE.Bad
+            {
+              return match n {
+                _ when n > 7 => true
+              };
+            }
+            """));
+    }
+
     [Fact]
     public void GuardedFinalArm_LiteralPattern_ProducesTRULIC2097()
     {
@@ -246,16 +318,15 @@ public class GuardedArmExhaustivenessTests
     [Fact]
     public void GuardedArm_InRefinedAliasCheck_ProducesTRULIC2097()
     {
-        // A refined alias's `check` lowers into its `Create`, but the syntactic
-        // tier never walked alias checks — a guarded closing arm there shipped
-        // silently. CodeRootEnumerator now drives the walk, so it is covered.
+        // A refined alias's `check` lowers into its `Create`, and
+        // CodeRootEnumerator drives the walk there.
         var module = TrulicParser.Parse("""
             module Test.Guarded
             error AliasError { Bad }
-            type Even: Integer
+            type Code: String
               check match value {
-                0 => true
-                _ when value > 0 => true
+                "a" => true
+                _ when value != "" => true
               } rejects AliasError.Bad
             """);
         var result = SemanticAnalyzer.Analyze([module]);
@@ -1390,13 +1461,15 @@ public class GuardedArmExhaustivenessTests
     }
 
     [Fact]
-    public void MatchInALambdaBody_IsLeftToTheSmtTier()
+    public void MatchInALambdaBody_IsJudgedAsOneLevelOut()
     {
-        // The #610 repro. The coverage rules do not enter a lambda body; the
-        // SMT tier's MatchExhaustivenessUnderGuards owns this match until #605
-        // lets a proved guard cover close it. The rules that stand in for a
-        // host error do enter; see the two TRULIC2101 tests below.
-        Assert.Empty(Analyze("""
+        // The #610 repro. Each rule judges a match in a lambda body as it judges
+        // the same match one level out, over the lambda's own scope. Here the
+        // guard-cover proof answers both, so TRULIC2097 leaves them to it.
+        static List<string> Codes(string source) =>
+            [.. Analyze(source).Select(d => d.Code)];
+
+        var inLambda = Codes("""
             module Repro
             pure Keep(ns: List<Integer>, n: Integer): List<Integer> {
               return ns.filter(x => match n {
@@ -1404,11 +1477,8 @@ public class GuardedArmExhaustivenessTests
                 _ when n < 0 => false
               });
             }
-            """));
-
-        // The identical match one level out is refused, so the walk reaches
-        // the enclosing positions and stops only at the lambda.
-        Assert.Equal(2, GuardedArmErrors("""
+            """);
+        var outside = Codes("""
             module Repro
             pure Keep(flag: Boolean, n: Integer): Boolean {
               return flag && match n {
@@ -1416,7 +1486,33 @@ public class GuardedArmExhaustivenessTests
                 _ when n < 0 => false
               };
             }
-            """).Count);
+            """);
+
+        Assert.Empty(outside);
+        Assert.Equal(outside, inLambda);
+    }
+
+    [Fact]
+    public void MatchInALambdaBody_AnUncoveredVariant_IsTRULIC2077()
+    {
+        // No arm covers `Blue`, which throws at run time (#610).
+        var diagnostic = Assert.Single(Analyze("""
+            module Probe.LambdaUnion
+            union Color {
+              Red
+              Green
+              Blue
+            }
+            pure Keep(ns: List<Integer>, c: Color): List<Integer> {
+              return ns.filter(x => match c {
+                Color.Red => true
+                Color.Green => false
+              });
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.NonExhaustiveVariantMatch, diagnostic.Code);
+        Assert.Equal("Match on 'Color' does not cover variant 'Blue'", diagnostic.Message);
     }
 
     [Fact]
@@ -1482,12 +1578,11 @@ public class GuardedArmExhaustivenessTests
     }
 
     [Fact]
-    public void LambdaParameterSubject_StaysSilent()
+    public void LambdaParameterSubject_IsTRULIC2097()
     {
-        // Silent because the coverage rules do not enter a lambda body, not
-        // because the subject is untyped: `s` takes the receiver's element
-        // type. See MatchInALambdaBody_IsLeftToTheSmtTier and #610.
-        Assert.Empty(GuardedArmErrors("""
+        // `s` takes the receiver's element type, so the rule reads the union.
+        // The guard reads `p`, which the guard-cover proof does not bind.
+        Assert.Single(GuardedArmErrors("""
             module Test.Guarded
             union Status {
               Draft

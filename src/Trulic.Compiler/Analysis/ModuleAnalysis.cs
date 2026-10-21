@@ -348,7 +348,7 @@ internal sealed class ModuleAnalysis
     /// <c>UfcsRewriter</c> import-filter idiom, not a new visibility resolver.
     /// </summary>
     private static IEnumerable<AstNode> VisibleUnions(
-        ModuleDecl module, Dictionary<string, ModuleDecl> byName)
+        ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> byName)
     {
         foreach (var u in module.Declarations.Where(IsUnionOrEnum))
             yield return u;
@@ -2418,6 +2418,15 @@ internal sealed class ModuleAnalysis
     /// </remarks>
     internal IReadOnlyList<EffectiveVariant>? EffectiveVariantsOf(string unionName) =>
         _ownerEffectiveVariants.TryGetValue(unionName, out var variants) ? variants : null;
+
+    /// <summary>Whether <paramref name="name"/> is a visible enum rather than a
+    /// union. Both have an effective variant list, but an enum member lowers to
+    /// a C# constant with no <c>Variants</c> holder, so a consumer that reads a
+    /// variant pattern as a union's must tell the two apart.</summary>
+    internal bool IsVisibleEnum(string name) =>
+        VisibleUnions(_module, _moduleLookup)
+            .OfType<EnumDecl>()
+            .Any(e => string.Equals(e.Name, name, StringComparison.Ordinal));
 
     // One line per variant, so two domains claiming a name are compared by what
     // they DECLARE rather than by list identity.

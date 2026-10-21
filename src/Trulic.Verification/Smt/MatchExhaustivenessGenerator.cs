@@ -96,10 +96,6 @@ internal static class MatchExhaustivenessGenerator
         // parameter stays untyped. Reading `fn.Params` here could instead reuse
         // a shadowed outer declaration and verify a match over the wrong domain.
         // No entry in scope means no positive typing, so the site is skipped.
-        if (match.Subject is not IdentifierExpr subjectId) return;
-        if (!site.Scope.TryGetValue(subjectId.Name, out var declaredTypeName)) return;
-        var subjectType = analysis.ResolveBaseTypeName(declaredTypeName);
-
         // Sort gating: an integer / Decimal subject (resolved through the
         // alias chain so refined types like `PositiveInt` count; the explicit
         // integer widths encode to the same SMT sort as `Integer`), or a UNION
@@ -114,12 +110,10 @@ internal static class MatchExhaustivenessGenerator
         // covered and suppresses the obligation. A union the binder cannot pin
         // answers null, and a subject with no domain is skipped rather than
         // guessed at.
-        var subjectVariants = analysis.EffectiveVariantsOf(subjectType);
-        if (subjectType is not ("Integer" or "Int32" or "Int64" or "Decimal")
-            && subjectVariants is null)
-        {
-            return;
-        }
+        if (MatchArmSubsumption.GuardCoverSubjectOf(match, site, analysis) is not { } modeled) return;
+        var declaredTypeName = modeled.DeclaredTypeName;
+        var subjectType = modeled.TypeName;
+        var subjectVariants = modeled.Variants;
 
         // Skip matches the structural pass already closes — the module-VC
         // claim's contract is to fire only on the remaining gap. The totality
@@ -198,14 +192,8 @@ internal static class MatchExhaustivenessGenerator
         // shape of the question rather than an enumeration of narrowing forms,
         // because enumerating them is how the second revision missed the guard
         // clause.
-        var unmodelledContext = site.Guards.Count > 0
-            ? "the site is under a path guard this tier does not encode"
-            : site.Lets.ContainsKey(subjectId.Name)
-                ? $"the subject `{subjectId.Name}` is `let`-bound and its defining equality is not encoded"
-                : FreeIdentifiers.ReferencesNameOutside(site.Root, match, subjectId.Name)
-                    ? $"the subject `{subjectId.Name}` is referenced elsewhere in `{root.ContextName}`, "
-                      + "so it may be narrowed by control flow this tier cannot see"
-                    : null;
+        var unmodelledContext = MatchArmSubsumption.GuardCoverContextDecline(
+            match, modeled, site, root.ContextName);
 
         subjects.Add(new ModuleVcSubject(
             EntryName: $"vc.match.{root.ContextName}.{match.Location.Line}_{match.Location.Column}",
@@ -216,7 +204,7 @@ internal static class MatchExhaustivenessGenerator
             Claim: ModuleVcClaim.MatchExhaustivenessUnderGuards,
             Tier: VcTier.Fast,
             Discharge: (s, ctx) => DischargeMatch(
-                s, analysis, root.ContextName, match, subjectId.Name, subjectType,
+                s, analysis, root.ContextName, match, modeled.Name, subjectType,
                 declaredTypeName, subjectVariants, unmodelledContext, ctx.Diagnostics)));
     }
 

@@ -189,11 +189,13 @@ public class AliasSubjectMatchPipelineTests : IDisposable
     }
 
     [Fact]
-    public void AliasOverAnInteger_StillYieldsTheExhaustivenessObligation()
+    public void AliasOverAnInteger_IsKeptByTRULIC2097()
     {
         // The control for the assertion above: an alias resolves through its
-        // chain to `Integer`, the sort gate admits it, and the guards leave
-        // `n == 0` uncovered.
+        // chain to `Integer` and the guards leave `n == 0` uncovered. The
+        // code-gen rewriter unwraps an alias-typed subject to `.Value`, so
+        // TRULIC2097 does not leave such a match to the proof (#605): check
+        // refuses it, in a lambda body as outside one (#610).
         WriteSource("integer.trulic", """
             module Test.AliasIntegerGuarded
 
@@ -213,9 +215,8 @@ public class AliasSubjectMatchPipelineTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        var matchVc = run.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
-        Assert.Equal(VerificationState.Failed, matchVc.State);
-        Assert.Equal(VerificationFailureReason.MatchInputUncovered, matchVc.Reason);
+        Assert.Contains(run.Diagnostics, d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
+        Assert.DoesNotContain(run.Results, r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
     }
 
     private void WriteSource(string fileName, string content) =>

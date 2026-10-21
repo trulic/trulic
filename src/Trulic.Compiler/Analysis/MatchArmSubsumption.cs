@@ -26,6 +26,176 @@ namespace Trulic.Compiler.Analysis;
 internal static class MatchArmSubsumption
 {
     /// <summary>
+    /// The subject of <paramref name="match"/> as the verification tier's
+    /// <c>MatchExhaustivenessUnderGuards</c> claim models it, or null when the
+    /// claim does not: a name the binder types at <paramref name="site"/>,
+    /// whose base type is an integer width, <c>Decimal</c>, or a union with an
+    /// effective variant list. The claim's generator gates on this, and
+    /// TRULIC2097 leaves a guarded match over such a subject to it (#605), so
+    /// the two cannot disagree about who answers.
+    /// </summary>
+    public static GuardCoverSubject? GuardCoverSubjectOf(
+        MatchExpr match, BoundSite site, ModuleAnalysis analysis)
+    {
+        if (match.Subject is not IdentifierExpr subject) return null;
+        if (!site.Scope.TryGetValue(subject.Name, out var declaredTypeName)) return null;
+        var typeName = analysis.ResolveBaseTypeName(declaredTypeName);
+        var variants = analysis.EffectiveVariantsOf(typeName);
+        return typeName is "Integer" or "Int32" or "Int64" or "Decimal" || variants is not null
+            ? new GuardCoverSubject(subject.Name, declaredTypeName, typeName, variants)
+            : null;
+    }
+
+    /// <summary>
+    /// Why the guard-cover claim declines a match whose subject it models, or
+    /// null when it answers. Each reason is context that narrows the subject's
+    /// domain and that the claim does not encode: a path guard or entry
+    /// precondition in <paramref name="site"/>, a <c>let</c>-bound subject, or
+    /// another mention of the subject in the root, which control flow the
+    /// binder does not record may have narrowed.
+    /// </summary>
+    public static string? GuardCoverContextDecline(
+        MatchExpr match, GuardCoverSubject subject, BoundSite site, string contextName) =>
+        site.Guards.Count > 0
+            ? "the site is under a path guard this tier does not encode"
+            : site.Lets.ContainsKey(subject.Name)
+                ? $"the subject `{subject.Name}` is `let`-bound and its defining equality is not encoded"
+                : FreeIdentifiers.ReferencesNameOutside(site.Root, match, subject.Name)
+                    ? $"the subject `{subject.Name}` is referenced elsewhere in `{contextName}`, "
+                      + "so it may be narrowed by control flow this tier cannot see"
+                    : null;
+
+    /// <summary>
+    /// Why the guard-cover claim cannot STATE a match whose subject and
+    /// context it models, or null when every arm is in the forms its encoder
+    /// writes (#605). An allow-list, so a form added to the language is
+    /// declined until the encoder states it:
+    /// <list type="bullet">
+    /// <item>a pattern is <c>_</c>, an integer literal or a decimal literal
+    /// of at most 28 plain digits over a numeric subject,
+    /// or a variant of a union subject, bare or with payload slots that are
+    /// each <c>_</c> or a binding;</item>
+    /// <item>a guard is built from <c>true</c>, <c>false</c>, integer
+    /// literals, decimal literals of at most 28 plain digits, the numeric subject, the arm's own numeric or
+    /// <c>Boolean</c> payload bindings, unary <c>-</c>, the comparisons, and
+    /// <c>&amp;&amp; || !</c>, with <c>+ - *</c> over integers only. The
+    /// proof reads a <c>Decimal</c> as exact, while the run time rounds a
+    /// product or sum at 28 digits, so arithmetic over one could prove a guard
+    /// that fails at run time.</item>
+    /// </list>
+    /// <c>GuardCoverAgreementTests</c> holds every form on the list, and one
+    /// form past each, to the proof's answer.
+    /// </summary>
+    public static string? GuardCoverFormDecline(
+        MatchExpr match, GuardCoverSubject subject, ModuleAnalysis analysis)
+    {
+        var numericSubject = subject.TypeName is "Integer" or "Int32" or "Int64" or "Decimal";
+        var union = !numericSubject && subject.Variants is { } variants && !analysis.IsVisibleEnum(subject.TypeName)
+            ? variants
+            : null;
+        var subjectSort = subject.TypeName == "Decimal" ? GuardSort.Decimal : GuardSort.Integer;
+        foreach (var arm in match.Arms)
+        {
+            var bindings = new Dictionary<string, GuardSort>(System.StringComparer.Ordinal);
+            if (numericSubject) bindings[subject.Name] = subjectSort;
+            if (!StatedPattern(arm.Pattern, numericSubject, union, subject.TypeName, analysis, bindings))
+                return $"the arm pattern `{arm.Pattern.GetType().Name}` is not a form this tier states";
+            if (arm.Guard is not null && SortOf(arm.Guard, bindings) != GuardSort.Boolean)
+                return "a guard reads a name or an operator this tier does not state";
+        }
+        return null;
+    }
+
+    private enum GuardSort { None, Integer, Decimal, Boolean }
+
+    private static bool IsNumber(GuardSort sort) => sort is GuardSort.Integer or GuardSort.Decimal;
+
+    /// <summary>Whether a decimal literal is the value the run time holds: plain
+    /// digits around one point, at most 28 of them. The run time rounds a
+    /// longer literal, which the proof reads exactly.</summary>
+    private static bool ExactDecimal(string raw) =>
+        raw.Count(c => c == '.') <= 1
+        && raw.All(c => c == '.' || c is >= '0' and <= '9')
+        && raw.Count(c => c is >= '0' and <= '9') <= 28;
+
+    private static bool StatedPattern(
+        AstNode pattern,
+        bool numericSubject,
+        IReadOnlyList<EffectiveVariant>? union,
+        string unionName,
+        ModuleAnalysis analysis,
+        Dictionary<string, GuardSort> bindings)
+    {
+        if (pattern is IdentifierExpr { Name: "_" }) return true;
+        if (pattern is LiteralExpr literal)
+            return numericSubject
+                   && (literal.Kind is LiteralKind.Integer
+                       || literal.Kind is LiteralKind.Decimal && ExactDecimal(literal.RawValue));
+        if (union is null) return false;
+
+        var (head, slots) = pattern switch
+        {
+            CallExpr call => (call.Target, call.Arguments),
+            ConstructExpr construct => (
+                (AstNode)new IdentifierExpr(construct.Type.Name, construct.Location),
+                (IReadOnlyList<AstNode>)construct.Assignments),
+            _ => (pattern, (IReadOnlyList<AstNode>)System.Array.Empty<AstNode>()),
+        };
+        var variantName = head switch
+        {
+            IdentifierExpr id => id.Name,
+            QualifiedIdentifierExpr { Parts.Count: 2 } q when q.Parts[0] == unionName => q.Parts[1],
+            _ => null,
+        };
+        if (variantName?.Split('.') is { Length: 2 } split && split[0] == unionName)
+            variantName = split[1];
+        var variant = union.FirstOrDefault(v => v.Name == variantName);
+        if (variant is null || slots.Count > variant.PayloadFields.Count) return false;
+
+        for (var i = 0; i < slots.Count; i++)
+        {
+            var (field, slot) = slots[i] switch
+            {
+                FieldAssignment { Path.Count: 1, Key: null } named => (named.Path[0], named.Value),
+                FieldAssignment => (null, null),
+                var positional => (variant.PayloadFields[i], positional),
+            };
+            if (field is null || slot is null) return false;
+            if (slot is IdentifierExpr { Name: "_" }) continue;
+            if (slot is not IdentifierExpr binder) return false;
+            var declared = analysis.VariantNamedFieldTypeName(unionName, variant.Name, field);
+            bindings[binder.Name] = declared switch
+            {
+                "Integer" or "Int32" or "Int64" => GuardSort.Integer,
+                "Decimal" => GuardSort.Decimal,
+                "Boolean" => GuardSort.Boolean,
+                _ => GuardSort.None,
+            };
+        }
+        return true;
+    }
+
+    private static GuardSort SortOf(AstNode node, IReadOnlyDictionary<string, GuardSort> names) => node switch
+    {
+        LiteralExpr { Kind: LiteralKind.Boolean } => GuardSort.Boolean,
+        LiteralExpr { Kind: LiteralKind.Integer } => GuardSort.Integer,
+        LiteralExpr { Kind: LiteralKind.Decimal } literal => ExactDecimal(literal.RawValue) ? GuardSort.Decimal : GuardSort.None,
+        IdentifierExpr id => names.TryGetValue(id.Name, out var sort) ? sort : GuardSort.None,
+        UnaryExpr { Operator: "!" } not => SortOf(not.Operand, names) == GuardSort.Boolean ? GuardSort.Boolean : GuardSort.None,
+        UnaryExpr { Operator: "-" } neg => SortOf(neg.Operand, names) is var operand && IsNumber(operand) ? operand : GuardSort.None,
+        BinaryExpr { Operator: "&&" or "||" } b =>
+            SortOf(b.Left, names) == GuardSort.Boolean && SortOf(b.Right, names) == GuardSort.Boolean
+                ? GuardSort.Boolean : GuardSort.None,
+        BinaryExpr { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" } b =>
+            IsNumber(SortOf(b.Left, names)) && IsNumber(SortOf(b.Right, names))
+                ? GuardSort.Boolean : GuardSort.None,
+        BinaryExpr { Operator: "+" or "-" or "*" } b =>
+            SortOf(b.Left, names) == GuardSort.Integer && SortOf(b.Right, names) == GuardSort.Integer
+                ? GuardSort.Integer : GuardSort.None,
+        _ => GuardSort.None,
+    };
+
+    /// <summary>
     /// The arms actually emitted, dropping statically-unreachable ones: an arm
     /// past the point the match CLOSES (<see cref="ClosingArmIndex"/>), or an
     /// arm whose variant an earlier <b>unguarded total</b> arm of the same
@@ -809,3 +979,11 @@ internal static class MatchArmSubsumption
         return none && payloads.Count > 0 && ClosesOptionLayers(payloads, top: false);
     }
 }
+
+/// <summary>A match subject the guard-cover claim models; see
+/// <see cref="MatchArmSubsumption.GuardCoverSubjectOf"/>.</summary>
+internal sealed record GuardCoverSubject(
+    string Name,
+    string DeclaredTypeName,
+    string TypeName,
+    IReadOnlyList<EffectiveVariant>? Variants);

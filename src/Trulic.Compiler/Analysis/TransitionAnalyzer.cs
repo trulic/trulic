@@ -1052,6 +1052,10 @@ public static class TransitionAnalyzer
         // Roots are disjoint by construction (a body, a check condition, a
         // rejects payload, a transition target are distinct subtrees), so no
         // match is visited twice.
+        // The roots the guard-cover proof reads; a verify row or an example
+        // value is not one of them, so TRULIC2097 keeps judging it.
+        var proofRoots = Binding.CodeRootEnumerator.Enumerate(module)
+            .ToDictionary(r => (AstNode)r.Node, RejectionSites.ReferenceComparer<AstNode>.Instance);
         foreach (var root in roots)
         {
             var sites = Binding.BoundSites.Collect(root, analysis, static n => n is MatchExpr);
@@ -1075,7 +1079,9 @@ public static class TransitionAnalyzer
             foreach (var site in sites)
                 binderSites[(MatchExpr)site.Node] = site;
 
-            CheckMatchesIn(sites[0].Root, root.Scope, symbols, diagnostics, analysis, binderSites);
+            CheckMatchesIn(
+                sites[0].Root, root.Scope, symbols, diagnostics, analysis, binderSites,
+                proofRoots.TryGetValue(root.Node, out var proofRoot) ? proofRoot : null);
         }
         return diagnostics;
     }
@@ -1239,16 +1245,39 @@ public static class TransitionAnalyzer
         SymbolTable symbols,
         List<Diagnostic> diagnostics,
         ModuleAnalysis? analysis = null,
-        Dictionary<MatchExpr, Binding.BoundSite>? binderSites = null)
+        Dictionary<MatchExpr, Binding.BoundSite>? binderSites = null,
+        Binding.CodeRoot? proofRoot = null)
     {
         foreach (var (match, inLambdaBody) in FindMatches(root))
         {
             Binding.BoundSite? binderSite = null;
             if (binderSites is not null && binderSites.TryGetValue(match, out var found))
                 binderSite = found;
-            CheckMatch(match, paramTypes, symbols, diagnostics, analysis, binderSite, inLambdaBody);
+            CheckMatch(match, paramTypes, symbols, diagnostics, analysis, binderSite, inLambdaBody, proofRoot);
         }
     }
+
+    /// <summary>
+    /// Whether TRULIC2097 leaves this match to the guard-cover proof of
+    /// <c>compile verify</c> (#605): the proof models the subject
+    /// (<see cref="MatchArmSubsumption.GuardCoverSubjectOf"/>) and will answer
+    /// Verified or Failed, so a guard cover it proves total is not refused.
+    /// Where the proof would decline, the rule keeps the match: the context
+    /// declines it shares with the proof, an entry precondition
+    /// (<paramref name="root"/>'s initial guards, which this binder site does
+    /// not carry), a subject the code-gen rewriter unwraps to <c>.Value</c>
+    /// because its type is an alias, and an arm pattern or guard outside the
+    /// forms the proof's encoder states
+    /// (<see cref="MatchArmSubsumption.GuardCoverFormDecline"/>).
+    /// </summary>
+    private static bool LeftToGuardCoverProof(
+        MatchExpr match, Binding.BoundSite site, ModuleAnalysis analysis, Binding.CodeRoot root)
+        => root.InitialGuards.Count == 0
+           && match.Arms.Any(arm => arm.Guard is not null)
+           && MatchArmSubsumption.GuardCoverSubjectOf(match, site, analysis) is { } subject
+           && subject.DeclaredTypeName == subject.TypeName
+           && MatchArmSubsumption.GuardCoverContextDecline(match, subject, site, root.ContextName) is null
+           && MatchArmSubsumption.GuardCoverFormDecline(match, subject, analysis) is null;
 
     /// <summary>Reference identity for AST match nodes. <see cref="MatchExpr"/>
     /// is a record, so the default comparer is deep structural equality: it
@@ -1301,14 +1330,14 @@ public static class TransitionAnalyzer
     /// defect twice in two vocabularies.
     /// </para>
     /// <para>
-    /// In a lambda body only the rules decided by the arms and their types run:
-    /// TRULIC2049, TRULIC2086, TRULIC2087 and TRULIC2101. The coverage rules
-    /// (TRULIC2030, TRULIC2077, TRULIC2097, TRULIC2102) stay out, because the
-    /// SMT tier's <c>MatchExhaustivenessUnderGuards</c> proves a guard cover
-    /// there that they cannot see (#610, waiting for #605). That tier covers
-    /// only a named integer, <c>Decimal</c> or union subject.
-    /// <c>EmissionBoundaryMatchGridTests.EveryRule_TakesItsSideInALambdaBody</c>
-    /// holds the split per rule.
+    /// A match in a lambda body is judged as any other, over the binder's
+    /// scope at the site (#610). Without a binder site (the per-declaration
+    /// overloads) only the arm rules run there, because the flat scope would
+    /// read an outer name a lambda parameter shadows. The handling form is the
+    /// exception: its coverage reads the callee's error union, not the scope,
+    /// so it is judged in full in either case.
+    /// <c>EmissionBoundaryMatchGridTests.EveryRule_ReportsInALambdaBody</c>
+    /// holds every rule to the function-body reference.
     /// </para>
     /// </summary>
     private static void CheckMatch(
@@ -1318,31 +1347,37 @@ public static class TransitionAnalyzer
         List<Diagnostic> diagnostics,
         ModuleAnalysis? analysis,
         Binding.BoundSite? binderSite,
-        bool inLambdaBody)
+        bool inLambdaBody,
+        Binding.CodeRoot? proofRoot)
     {
         if (RejectionSites.HandlingOf(match) is { } handling)
         {
-            CheckHandlingMatch(match, handling, symbols, diagnostics, analysis, inLambdaBody);
+            CheckHandlingMatch(match, handling, symbols, diagnostics, analysis);
             return;
         }
 
-        if (inLambdaBody)
+        if (inLambdaBody && binderSite is null)
         {
             CheckArmReachability(match, diagnostics);
             // Only the binder types a lambda parameter; the flat scope of the
             // per-declaration overloads would read an outer name it shadows.
-            CheckLiteralPatternTyping(
-                match,
-                () => binderSite is { } site && analysis is not null
-                    ? DomainAtBinderSite(match.Subject, null, symbols, analysis, site)
-                    : null,
-                analysis, symbols, diagnostics);
+            CheckLiteralPatternTyping(match, () => null, analysis, symbols, diagnostics);
             return;
         }
 
+        // In a lambda body the binder's scope is the one in force.
+        var scope = inLambdaBody ? binderSite!.Value.Scope : paramTypes;
         var diagnosticsBefore = diagnostics.Count;
-        var domain = CheckMatchRules(match, paramTypes, symbols, diagnostics, analysis, binderSite);
-        CheckUnclosedOpenDomainMatch(match, domain, diagnostics, diagnosticsBefore);
+        // The proof answers a match left to it, so neither TRULIC2097 nor the
+        // residual TRULIC2102 repeats or contradicts that answer.
+        var leftToProof = proofRoot is { } root
+                          && binderSite is { } site
+                          && analysis is not null
+                          && LeftToGuardCoverProof(match, site, analysis, root);
+        var domain = CheckMatchRules(
+            match, scope, symbols, diagnostics, analysis, binderSite, leftToProof);
+        if (!leftToProof)
+            CheckUnclosedOpenDomainMatch(match, domain, diagnostics, diagnosticsBefore);
     }
 
     /// <summary>
@@ -1358,8 +1393,7 @@ public static class TransitionAnalyzer
         RejectionHandling handling,
         SymbolTable symbols,
         List<Diagnostic> diagnostics,
-        ModuleAnalysis? analysis,
-        bool inLambdaBody)
+        ModuleAnalysis? analysis)
     {
         CheckMatchReachability(match, diagnostics);
         var wildcardIndex = MatchArmSubsumption.ClosingArmIndex(match);
@@ -1416,7 +1450,7 @@ public static class TransitionAnalyzer
                 analysis, symbols, diagnostics);
         }
 
-        if (inLambdaBody || wildcardIndex >= 0 || union is null)
+        if (wildcardIndex >= 0 || union is null)
             return;
 
         var kindArms = match with
@@ -1621,7 +1655,8 @@ public static class TransitionAnalyzer
         SymbolTable symbols,
         List<Diagnostic> diagnostics,
         ModuleAnalysis? analysis,
-        Binding.BoundSite? binderSite)
+        Binding.BoundSite? binderSite,
+        bool leftToProof)
     {
         // Reachability runs first — it must fire even when an (early) unguarded
         // wildcard makes the match exhaustive, because that very wildcard is
@@ -1706,7 +1741,8 @@ public static class TransitionAnalyzer
         var matchedUnion = MatchedUnion(subject, Domain, symbols, !modeledSubject);
         var payloadOf = PayloadDomains(matchedUnion);
 
-        CheckGuardedArmTotality(match, Domain, payloadOf, diagnostics);
+        if (!leftToProof)
+            CheckGuardedArmTotality(match, Domain, payloadOf, diagnostics);
 
         // Runs on both sides of the wildcard return: the defect is the ARM's
         // type, which a catch-all does not repair.
