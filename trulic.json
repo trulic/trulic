@@ -7,5 +7,17 @@
   },
   "trackers": {
     "PRIV": "https://example.com/privacy/{id}"
+  },
+  "docs": {
+    "root": "docs/generated",
+    "runs": [
+      { "input": "examples", "output": "examples" },
+      { "input": "stdlib", "output": "stdlib" },
+      { "input": "src/Trulic.Compiler", "output": "toolchain/compiler" },
+      { "input": "src/Trulic.Verification", "output": "toolchain/verification" },
+      { "input": "src/Trulic.Verification.Execution", "output": "toolchain/verification-execution" },
+      { "input": "src/Trulic.Cli", "output": "toolchain/cli" },
+      { "input": "src/Trulic.Lsp", "output": "toolchain/lsp" }
+    ]
   }
 }

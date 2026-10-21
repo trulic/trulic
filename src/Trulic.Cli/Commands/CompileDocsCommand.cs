@@ -19,18 +19,24 @@ namespace Trulic.Cli.Commands;
 /// <c>all</c>). Mermaid state diagrams are embedded inline in the Markdown
 /// output; pass <c>--include-mermaid</c> to additionally emit standalone
 /// <c>.mmd</c> files alongside the primary format(s).
+/// <para>
+/// Without <c>--input</c>, the command performs every run listed in the
+/// <c>docs</c> section of <c>trulic.json</c> and then writes the tree's own
+/// <c>README.md</c> indexing them (#922): the one page no single run can
+/// write, because no run sees its siblings.
+/// </para>
 /// </summary>
 public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
 {
     public sealed class Settings : CommandSettings
     {
         [CommandOption("-i|--input <DIR>")]
-        [Description("Directory containing .trulic source files")]
-        public required string InputDir { get; init; }
+        [Description("Directory containing .trulic source files. Omit it to perform every run in the `docs` section of trulic.json and index them in the tree's README.md")]
+        public string? InputDir { get; init; }
 
         [CommandOption("-o|--output <DIR>")]
-        [Description("Directory for generated documentation artifacts. The directory is owned by the tool: each run overwrites the files it generates there, README.md included, and deletes the ones a previous run generated and this one no longer does")]
-        public string OutputDir { get; init; } = "./docs-out";
+        [Description("Directory for generated documentation artifacts (default: ./docs-out). The directory is owned by the tool: each run overwrites the files it generates there, README.md included, and deletes the ones a previous run generated and this one no longer does. Without --input, replaces the `docs.root` tree")]
+        public string? OutputDir { get; init; }
 
         [CommandOption("-f|--format <FORMAT>")]
         [Description("Output format(s): json, markdown, or all (default: all)")]
@@ -41,7 +47,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         public bool IncludeMermaid { get; init; }
 
         [CommandOption("--config <PATH>")]
-        [Description("Path to trulic.json project config (default: auto-discovered from --input)")]
+        [Description("Path to trulic.json project config (default: auto-discovered from --input, or from the current directory without --input)")]
         public string? ConfigPath { get; init; }
 
         [CommandOption("--deterministic")]
@@ -59,13 +65,119 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
 
     protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        if (CommandInput.IsInvalid(settings.InputDir, out var badInput))
+        if (settings.InputDir is null)
+            return RunTree(settings, cancellationToken);
+
+        return RunOne(settings.InputDir, settings.OutputDir ?? "./docs-out", settings, out _, cancellationToken);
+    }
+
+    /// <summary>
+    /// Every run in the <c>docs</c> section, then the tree's index. Each run is
+    /// exactly the single run its <c>--input</c>/<c>--output</c> pair would
+    /// be, config discovery included, so the two spellings write the same
+    /// bytes. Stops at the first failing run and leaves the index unwritten:
+    /// an index over a half-regenerated tree would describe output that is
+    /// not there.
+    /// </summary>
+    private static int RunTree(Settings settings, CancellationToken cancellationToken)
+    {
+        var configPath = settings.ConfigPath
+            ?? TrulicProjectConfigLoader.FindConfigFile(Directory.GetCurrentDirectory());
+        if (configPath is null)
+        {
+            AnsiConsole.MarkupLine("[red]Error:[/] the [yellow]--input[/] option is required when no trulic.json is found.");
+            return 1;
+        }
+
+        var (config, configDiagnostics) = TrulicProjectConfigLoader.Load(configPath);
+        var configHasError = false;
+        foreach (var diag in configDiagnostics)
+        {
+            DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
+            if (diag.Severity == DiagnosticSeverity.Error)
+                configHasError = true;
+        }
+        if (configHasError)
+        {
+            AnsiConsole.MarkupLine("[red]Error:[/] invalid trulic.json; aborting docs.");
+            return 1;
+        }
+
+        if (config.Docs is not { } docs)
+        {
+            AnsiConsole.MarkupLine(
+                $"[red]Error:[/] the [yellow]--input[/] option is required when {Markup.Escape(configPath)} has no 'docs' section.");
+            return 1;
+        }
+
+        var configDir = Path.GetDirectoryName(Path.GetFullPath(configPath))!;
+        var root = settings.OutputDir ?? Path.Combine(configDir, docs.Root);
+        var summaries = new List<DocumentationTreeIndex.Run>();
+        foreach (var run in docs.Runs)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var input = Path.Combine(configDir, run.Input);
+            var output = Path.Combine(root, run.Output);
+            AnsiConsole.MarkupLine($"[bold]{Markup.Escape(run.Input.Length == 0 ? "." : run.Input)}[/] -> {Markup.Escape(output)}");
+            var exit = RunOne(input, output, settings, out var moduleCount, cancellationToken);
+            if (exit != 0)
+                return exit;
+            summaries.Add(new DocumentationTreeIndex.Run(run.Input, run.Output, moduleCount));
+        }
+
+        // README.md is a Markdown artifact, like each run's own; a JSON-only
+        // pass writes none at either level.
+        if (EmitsMarkdown(settings.Format))
+        {
+            Directory.CreateDirectory(root);
+            File.WriteAllText(
+                Path.Combine(root, "README.md"),
+                DocumentationTreeIndex.Emit(summaries, RegenerationCommand(settings)));
+        }
+
+        AnsiConsole.MarkupLine($"[green]Documentation tree complete:[/] {docs.Runs.Count} runs.");
+        return 0;
+    }
+
+    private static bool EmitsMarkdown(string format) =>
+        format.Equals("markdown", StringComparison.OrdinalIgnoreCase)
+        || format.Equals("all", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The command the index tells a reader to rerun: this invocation's
+    /// output-shaping flags, without <c>--output</c> or <c>--config</c>,
+    /// whose values are one operator's paths (CI points <c>--output</c> at a
+    /// scratch copy of the same tree).
+    /// </summary>
+    private static string RegenerationCommand(Settings settings)
+    {
+        var command = "trulic compile docs";
+        if (!settings.Format.Equals("all", StringComparison.OrdinalIgnoreCase))
+            command += " --format " + settings.Format.ToLowerInvariant();
+        if (settings.Deterministic)
+            command += " --deterministic";
+        if (settings.IncludeMermaid)
+            command += " --include-mermaid";
+        if (settings.NoVerificationStatus)
+            command += " --no-verification-status";
+        return command;
+    }
+
+    private static int RunOne(
+        string inputDir,
+        string outputDir,
+        Settings settings,
+        out int moduleCount,
+        CancellationToken cancellationToken)
+    {
+        moduleCount = 0;
+        if (CommandInput.IsInvalid(inputDir, out var badInput))
             return badInput;
 
         // Ordinal sort: filesystem enumeration order is not guaranteed across
         // platforms, which would otherwise produce noisy diffs in committed
         // docs/generated/ output when files are reordered on disk.
-        var files = Directory.GetFiles(settings.InputDir, "*.trulic", SearchOption.AllDirectories);
+        var files = Directory.GetFiles(inputDir, "*.trulic", SearchOption.AllDirectories);
         Array.Sort(files, StringComparer.Ordinal);
         if (files.Length == 0)
         {
@@ -75,8 +187,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
 
         var emitJson = settings.Format.Equals("json", StringComparison.OrdinalIgnoreCase)
                        || settings.Format.Equals("all", StringComparison.OrdinalIgnoreCase);
-        var emitMarkdown = settings.Format.Equals("markdown", StringComparison.OrdinalIgnoreCase)
-                           || settings.Format.Equals("all", StringComparison.OrdinalIgnoreCase);
+        var emitMarkdown = EmitsMarkdown(settings.Format);
 
         if (!emitJson && !emitMarkdown)
         {
@@ -87,7 +198,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         // Load config
         var (config, configDiagnostics) = settings.ConfigPath is not null
             ? TrulicProjectConfigLoader.Load(settings.ConfigPath)
-            : TrulicProjectConfigLoader.Discover(settings.InputDir);
+            : TrulicProjectConfigLoader.Discover(inputDir);
 
         // Config error-diagnostics gate the exit code (#479): a malformed
         // trulic.json means overrides/namespace_prefix never applied, so docs
@@ -115,7 +226,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         var absolutePaths = new List<string>();
         var hasErrors = false;
 
-        var configFilePath = settings.ConfigPath ?? TrulicProjectConfigLoader.FindConfigFile(settings.InputDir);
+        var configFilePath = settings.ConfigPath ?? TrulicProjectConfigLoader.FindConfigFile(inputDir);
         var configDirectory = configFilePath is not null ? Path.GetDirectoryName(configFilePath) : null;
 
         // Phase 1 — Parse
@@ -127,7 +238,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
 
             // Relative to the input dir so same-leaf-name files in different
             // subdirectories stay distinguishable in diagnostics (#481).
-            var fileName = Path.GetRelativePath(settings.InputDir, filePath);
+            var fileName = Path.GetRelativePath(inputDir, filePath);
 
             if (module is not null)
             {
@@ -177,7 +288,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
             return 1;
         }
 
-        Directory.CreateDirectory(settings.OutputDir);
+        Directory.CreateDirectory(outputDir);
 
         // Run verification and thread each claim's outcome into the emitters by
         // default (#407): a refused proof — warning-level, exit 0 — would
@@ -193,8 +304,8 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         if (!settings.NoVerificationStatus)
         {
             var run = VerifyRunner.Run(
-                settings.InputDir,
-                cacheRoot: config?.Verify?.CollectProofEvidence == true ? settings.InputDir : null,
+                inputDir,
+                cacheRoot: config?.Verify?.CollectProofEvidence == true ? inputDir : null,
                 config: config,
                 cancellationToken: cancellationToken);
             verificationStatus = DocClaimStatusMap.Build(parsedModules, run.Results);
@@ -213,8 +324,8 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         // reliably on Windows / macOS (case-insensitive) and Linux
         // (case-sensitive).
         var writtenPaths = new HashSet<string>(DocumentationManifest.PathComparer);
-        var manifestPath = Path.Combine(settings.OutputDir, DocumentationManifest.FileName);
-        var previousManifest = DocumentationManifest.Read(manifestPath, settings.OutputDir);
+        var manifestPath = Path.Combine(outputDir, DocumentationManifest.FileName);
+        var previousManifest = DocumentationManifest.Read(manifestPath, outputDir);
 
         // Phase 3 — JSON (single file containing all modules; matches DocumentationJsonEmitter contract)
         var artifactCount = 0;
@@ -226,7 +337,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
                 omitTimestamp: settings.Deterministic,
                 config: config,
                 verificationStatus: verificationStatus);
-            var jsonPath = Path.Combine(settings.OutputDir, "docs.json");
+            var jsonPath = Path.Combine(outputDir, "docs.json");
             File.WriteAllText(jsonPath, json);
             writtenPaths.Add(Path.GetFullPath(jsonPath));
             artifactCount++;
@@ -247,7 +358,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
                 var md = DocumentationMarkdownEmitter.Emit(module, config, externTaint, out var mdDiagnostics, verificationStatus, parsedModules);
                 foreach (var diag in mdDiagnostics)
                     DiagnosticOutput.WriteDiagnosticLine(diag, moduleFiles.GetValueOrDefault(module.Name));
-                var mdPath = Path.Combine(settings.OutputDir, module.Name + ".md");
+                var mdPath = Path.Combine(outputDir, module.Name + ".md");
                 File.WriteAllText(mdPath, md);
                 writtenPaths.Add(Path.GetFullPath(mdPath));
                 artifactCount++;
@@ -256,7 +367,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
             var requirements = DocumentationMarkdownEmitter.EmitRequirements(parsedModules, config);
             if (requirements is not null)
             {
-                var reqPath = Path.Combine(settings.OutputDir, "REQUIREMENTS.md");
+                var reqPath = Path.Combine(outputDir, "REQUIREMENTS.md");
                 File.WriteAllText(reqPath, requirements);
                 writtenPaths.Add(Path.GetFullPath(reqPath));
                 artifactCount++;
@@ -265,7 +376,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
             var governance = DocumentationMarkdownEmitter.EmitTagGovernance(parsedModules);
             if (governance is not null)
             {
-                var govPath = Path.Combine(settings.OutputDir, "GOVERNANCE.md");
+                var govPath = Path.Combine(outputDir, "GOVERNANCE.md");
                 File.WriteAllText(govPath, governance);
                 writtenPaths.Add(Path.GetFullPath(govPath));
                 artifactCount++;
@@ -283,7 +394,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
                 hasGovernance: governance is not null,
                 moduleStatus: moduleStatus,
                 config: config);
-            var indexPath = Path.Combine(settings.OutputDir, "README.md");
+            var indexPath = Path.Combine(outputDir, "README.md");
             File.WriteAllText(indexPath, index);
             writtenPaths.Add(Path.GetFullPath(indexPath));
             artifactCount++;
@@ -305,7 +416,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
                     foreach (var diag in mermaid.Diagnostics)
                         DiagnosticOutput.WriteDiagnosticLine(diag, moduleFiles.GetValueOrDefault(module.Name));
                     if (string.IsNullOrWhiteSpace(mermaid.Diagram)) continue;
-                    var path = Path.Combine(settings.OutputDir, $"{module.Name}.{shape.Name}.mmd");
+                    var path = Path.Combine(outputDir, $"{module.Name}.{shape.Name}.mmd");
                     File.WriteAllText(path, mermaid.Diagram);
                     writtenPaths.Add(Path.GetFullPath(path));
                     artifactCount++;
@@ -319,7 +430,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
                     foreach (var diag in mermaid.Diagnostics)
                         DiagnosticOutput.WriteDiagnosticLine(diag, moduleFiles.GetValueOrDefault(module.Name));
                     if (string.IsNullOrWhiteSpace(mermaid.Diagram)) continue;
-                    var path = Path.Combine(settings.OutputDir, $"{module.Name}.{entity.Name}.mmd");
+                    var path = Path.Combine(outputDir, $"{module.Name}.{entity.Name}.mmd");
                     File.WriteAllText(path, mermaid.Diagram);
                     writtenPaths.Add(Path.GetFullPath(path));
                     artifactCount++;
@@ -345,7 +456,7 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
 
         // Always refresh the manifest, even if nothing was stale, so a future
         // run can diff against an accurate baseline.
-        DocumentationManifest.Write(manifestPath, settings.OutputDir, writtenPaths);
+        DocumentationManifest.Write(manifestPath, outputDir, writtenPaths);
 
         sw.Stop();
 
@@ -356,11 +467,12 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         table.AddRow("Modules parsed", $"{parsedModules.Count}");
         table.AddRow("Artifacts written", $"{artifactCount}");
         table.AddRow("Stale files removed", $"{staleCount}");
-        table.AddRow("Output directory", Markup.Escape(settings.OutputDir));
+        table.AddRow("Output directory", Markup.Escape(outputDir));
         table.AddRow("Time", $"{sw.ElapsedMilliseconds}ms");
 
         AnsiConsole.Write(table);
         AnsiConsole.MarkupLine("[green]Documentation complete.[/]");
+        moduleCount = parsedModules.Count;
         return 0;
     }
 

@@ -48,6 +48,13 @@ public sealed class CliRobustnessTests : IDisposable
     private void Write(string name, string content) =>
         File.WriteAllText(Path.Combine(_dir, name), content);
 
+    private string EmptyConfig()
+    {
+        var path = Path.Combine(_dir, "trulic.json");
+        File.WriteAllText(path, "{}");
+        return path;
+    }
+
     // ---------------------------------------------------------------------
     // Missing --input: every compile command maps to exit 1 + "required".
     // Full-mapping test per AGENTS.md: each command is asserted individually
@@ -59,11 +66,15 @@ public sealed class CliRobustnessTests : IDisposable
         "check", "verify", "docs", "format", "fix", "status", "export-cache",
     };
 
-    private static (int ExitCode, string Out, string Error) RunWithoutInput(string verb) => verb switch
+    private (int ExitCode, string Out, string Error) RunWithoutInput(string verb) => verb switch
     {
         "check" => CliCommandHarness.RunCapturingStreams<CompileCheckCommand>(verb),
         "verify" => CliCommandHarness.RunCapturingStreams<CompileVerifyCommand>(verb),
-        "docs" => CliCommandHarness.RunCapturingStreams<CompileDocsCommand>(verb),
+        // Without --input, `compile docs` performs the runs of the `docs`
+        // section (#922), and the walk up from the test's working directory
+        // reaches this repo's trulic.json, which has one. A config without
+        // the section is the case where --input is still required.
+        "docs" => CliCommandHarness.RunCapturingStreams<CompileDocsCommand>(verb, "--config", EmptyConfig()),
         "format" => CliCommandHarness.RunCapturingStreams<CompileFormatCommand>(verb),
         "fix" => CliCommandHarness.RunCapturingStreams<CompileFixCommand>(verb),
         "status" => CliCommandHarness.RunCapturingStreams<CompileProofStatusCommand>(verb),

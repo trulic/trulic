@@ -40,6 +40,7 @@ public class FrameworkEmissionQualificationTests
         new("DocumentationMarkdownEmitter.cs", "EmitCore", "Module", 1),
         new("DocumentationMarkdownEmitter.cs", "EmitIndex", "Module", 2),
         new("DocumentationMarkdownEmitter.cs", "WriteFieldsTable", "Type", 1),
+        new("DocumentationTreeIndex.cs", "Emit", "Directory", 1),
         new("EmittedTypeNames.cs", "DayOfWeek", "DayOfWeek", 1),
         new("EmittedTypeNames.cs", "ForTag", "Attribute", 1),
         new("ExpressionEmitter.cs", "ComparisonJoin", "List", 1),

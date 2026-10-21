@@ -213,6 +213,7 @@
 | TRULIC4007 | FulfillsUnknownTracker |
 | TRULIC4008 | ConfigInvalidNamespacePrefix |
 | TRULIC4009 | ConfigInvalidModuleNames |
+| TRULIC4010 | ConfigInvalidDocs |
 
 ## 5xxx — Refactoring refusals (rename / move / extract)
 

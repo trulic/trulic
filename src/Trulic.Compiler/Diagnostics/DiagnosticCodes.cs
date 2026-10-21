@@ -1947,6 +1947,15 @@ public static class DiagnosticCodes
     /// </summary>
     public const string ConfigInvalidModuleNames = "TRULIC4009";
 
+    /// <summary>
+    /// The <c>docs</c> section of <c>trulic.json</c> is malformed (#922): a
+    /// field is missing or has the wrong JSON type, a path is absolute or
+    /// climbs out with <c>..</c>, or two runs' outputs are the same directory
+    /// or nest inside each other. Each run owns its output directory, so an
+    /// overlap would let one run delete or overwrite another's files.
+    /// </summary>
+    public const string ConfigInvalidDocs = "TRULIC4010";
+
     // LSP refactoring refusals (TRULIC5xxx) — emitted by the rename / move /
     // extract engines when an edit cannot be applied safely. A refusal never
     // partial-applies: the workspace edit is withheld entirely and the

@@ -224,7 +224,7 @@ Trulic is built with AI coding agents under human direction and review, includin
 - Mutation analysis of the toolchain's own `.trulic` modules with `trulic compile mutate`.
 - A docs-drift gate that regenerates the committed documentation and fails on any difference.
 
-Trulic is also built with Trulic. The toolchain's own decision logic, such as verification outcome folding, diagnostic severity policy, and CLI and language server surface rules, is written in `.trulic` modules compiled into the compiler, verification runtime, CLI, and language server. Their verifications run in CI at full source coverage, and their [rendered documentation](docs/generated/README.md) is committed.
+Trulic is also built with Trulic. The toolchain's own decision logic, such as verification outcome folding, diagnostic severity policy, and CLI and language server surface rules, is written in `.trulic` modules compiled into the compiler, verification runtime, CLI, and language server. Their verifications run in CI at full source coverage, and their [rendered documentation](docs/generated/README.md) is committed: each verify row shown there ran, its badge is the real outcome ([ADR-0018](docs/adr/0018-bootstrap-via-checked-in-snapshot.md)), and the docs-drift CI job fails a change that does not regenerate it.
 
 Manual and local Stryker measurements are separate from the per-change gates. The [mutation blind-spot map](docs/testing/mutation-blind-spot-map.md) owns their scope, reports, and failure rules.
 

@@ -211,6 +211,28 @@ For teams running Trulic across multiple `.csproj` files in one solution, `truli
 
 Cross-module merge behaviour — requirements coverage, governance views, transition diagrams — only works when all modules are seen in a single invocation. Per-project invocations produce N disconnected outputs.
 
+### Several doc sets in one tree
+
+When you do want separate doc sets, say one per project, list them in the `docs` section of `trulic.json` and run `trulic compile docs` without `--input`:
+
+```json
+{
+  "docs": {
+    "root": "docs/generated",
+    "runs": [
+      { "input": "src/Billing", "output": "billing" },
+      { "input": "src/Shipping", "output": "shipping" }
+    ]
+  }
+}
+```
+
+```bash
+trulic compile docs --deterministic
+```
+
+Each run writes exactly what `--input src/Billing --output docs/generated/billing` would, and the runs stay separate doc sets. After the last run, the command writes `docs/generated/README.md`, which lists each directory, the source tree it renders, its module count, and the command to regenerate the tree. A single run cannot write that page, because no run knows about the others. `input` and `root` are relative to `trulic.json` and `output` is relative to `root`. A path may not be absolute or contain `..`, and no two outputs may be the same directory or nest inside each other, because each run owns its output directory. A section that breaks these rules is `TRULIC4010`. `--output` replaces `root` for one invocation, so CI can regenerate into a scratch directory and compare it with the committed tree using `diff -r`. The command stops at the first run that fails and does not write the tree's `README.md`. With `--format json` it writes no `README.md` at either level.
+
 ### What a run writes, and what it overwrites
 
 A Markdown run writes one `.md` per module, `REQUIREMENTS.md` and `GOVERNANCE.md` when those views have entries, and a `README.md` indexing the modules it wrote — `README.md` rather than `index.md` because that is the file a directory view renders. A JSON run writes `docs.json`. `--include-mermaid` adds a `.mmd` per shape or entity with transitions.
@@ -277,7 +299,7 @@ Notes:
 
 ### Where `trulic.json` fits
 
-`trulic.json` (per-repo configuration) is auto-discovered by walking up from `--input`. Use its `trackers` map to declare issue-tracker URL templates (so the IDs in a `fulfills(...)` clause render as links in the generated docs; see [§6.8](language-reference.md#68-the-fulfills-keyword-requirement-traceability)), to adjust diagnostic severities, and to set a project-wide `namespace_prefix` that prepends your org's namespace to every module's generated C# (e.g. `"namespace_prefix": "Acme.Billing"` makes module `Refunds` emit into `Acme.Billing.Refunds`). The `trulic_lang` field declares which Trulic toolchain version the source was authored against — informational pre-1.0, but it's the natural anchor for future compatibility tooling.
+`trulic.json` (per-repo configuration) is auto-discovered by walking up from `--input`. Use its `trackers` map to declare issue-tracker URL templates (so the IDs in a `fulfills(...)` clause render as links in the generated docs; see [§6.8](language-reference.md#68-the-fulfills-keyword-requirement-traceability)), to adjust diagnostic severities, and to set a project-wide `namespace_prefix` that prepends your org's namespace to every module's generated C# (e.g. `"namespace_prefix": "Acme.Billing"` makes module `Refunds` emit into `Acme.Billing.Refunds`). Its `docs` section lists the runs of a docs tree that a bare `trulic compile docs` performs (see [Several doc sets in one tree](#several-doc-sets-in-one-tree)). The `trulic_lang` field declares which Trulic toolchain version the source was authored against — informational pre-1.0, but it's the natural anchor for future compatibility tooling.
 
 ## Curated Examples
 

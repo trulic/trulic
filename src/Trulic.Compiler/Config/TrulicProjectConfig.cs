@@ -25,6 +25,12 @@ namespace Trulic.Compiler.Config;
 /// (a deployment knob that never touches identity), this is a
 /// source-organization mode versioned with the source.
 /// </param>
+/// <param name="Docs">
+/// The <c>docs</c> section (#922): the <c>compile docs</c> runs that together
+/// render one generated-docs tree. A bare <c>trulic compile docs</c> performs
+/// every run and writes the tree's front page, which no single run can know
+/// about its siblings. Null when not configured.
+/// </param>
 public sealed record TrulicProjectConfig(
     IReadOnlyDictionary<string, string> Trackers,
     IReadOnlyDictionary<string, ConfigSeverityOverride> Diagnostics,
@@ -32,7 +38,8 @@ public sealed record TrulicProjectConfig(
     VerifyConfig? Verify = null,
     string? NamespacePrefix = null,
     FormattingOptions? Formatting = null,
-    ModuleNamesConfig? ModuleNames = null)
+    ModuleNamesConfig? ModuleNames = null,
+    DocsConfig? Docs = null)
 {
     /// <summary>Default config used when no <c>trulic.json</c> is found.</summary>
     public static readonly TrulicProjectConfig Empty = new(
@@ -100,3 +107,33 @@ public enum ConfigSeverityOverride
     Info,
     None,
 }
+
+/// <summary>
+/// The <c>docs</c> section of <c>trulic.json</c> (#922).
+/// </summary>
+/// <param name="Root">
+/// The generated-docs tree, relative to the <c>trulic.json</c> location. The
+/// tree's <c>README.md</c> indexes every run.
+/// </param>
+/// <param name="Runs">
+/// One entry per <c>compile docs</c> run, in the order the index lists them.
+/// The loader guarantees at least one, and that no two outputs are the same
+/// directory or nest inside each other.
+/// </param>
+public sealed record DocsConfig(
+    string Root,
+    IReadOnlyList<DocsRun> Runs);
+
+/// <summary>One <c>compile docs</c> run inside a <see cref="DocsConfig"/>.</summary>
+/// <param name="Input">
+/// The source tree, relative to the <c>trulic.json</c> location, with
+/// <c>/</c> separators. Kept relative because the index prints it: an
+/// absolute path would bake one machine's layout into committed output.
+/// </param>
+/// <param name="Output">
+/// The run's output directory, relative to <see cref="DocsConfig.Root"/>, with
+/// <c>/</c> separators.
+/// </param>
+public sealed record DocsRun(
+    string Input,
+    string Output);
