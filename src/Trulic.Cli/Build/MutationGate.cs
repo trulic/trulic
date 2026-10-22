@@ -51,6 +51,22 @@ internal static class MutationGate
             return 1;
         }
 
+        if (updateBaseline)
+        {
+            // The failing set is policy for the build's verdict. A row that
+            // failed or did not run measured nothing, whatever it says.
+            var unmeasured = run.Results.Count(r => r.State == VerificationState.Failed
+                || (r.State == VerificationState.Unverified
+                    && VerificationStatePolicy.ClaimKindOf(r) == Trulic.Verification.VerificationPolicy.ClaimKind.Verify));
+            if (unmeasured > 0 || MutationBaseline.SkippedTargetsOf(run).Count > 0)
+            {
+                AnsiConsole.MarkupLine(
+                    $"[red]Error:[/] {BaselineFileName} not written: {unmeasured} verify row(s) failed or did not run, "
+                    + "so its hashes would record logic no passing row measured, whatever verify.failOn says.");
+                return 1;
+            }
+        }
+
         if (!updateBaseline && !File.Exists(baselinePath))
         {
             AnsiConsole.MarkupLine(
@@ -131,7 +147,7 @@ internal static class MutationGate
         foreach (var v in survivors)
         {
             if (!MutationPolicyAdapter.SurfacesContractDiagnostic(
-                    v.Outcome, IsPublicDeclaration(baseline.Modules, v.Variant.TargetFqn)))
+                    v.Outcome, IsPublicDeclaration(baseline, v.Variant.TargetFqn)))
             {
                 continue;
             }
@@ -272,9 +288,10 @@ internal static class MutationGate
         var skipped = baseline.SkippedTargets.Count > 0
             ? $"; {baseline.SkippedTargets.Count} declaration(s) skipped because their rows failed"
             : "";
+        // A changed declaration that yields no variant is not counted.
         AnsiConsole.MarkupLine(
-            $"Mutation: {report.Variants.Count} variant(s) of {declarations} declaration(s) changed since "
-            + $"{BaselineFileName}, {survivors.Count} survivor(s), {accepted} accepted{skipped}.");
+            $"Mutation: {report.Variants.Count} variant(s) from {declarations} changed declaration(s) with variants "
+            + $"(against {BaselineFileName}), {survivors.Count} survivor(s), {accepted} accepted{skipped}.");
         return errors;
     }
 
@@ -406,34 +423,9 @@ internal static class MutationGate
 
     /// <summary>Whether the mutated declaration is public. Only a bare
     /// (non-<c>public</c>) <c>extern</c> is library-internal.</summary>
-    private static bool IsPublicDeclaration(IReadOnlyList<ModuleDecl> modules, string targetFqn)
-    {
-        var split = targetFqn.LastIndexOf('.');
-        if (split <= 0) return true;
-        var moduleName = targetFqn[..split];
-        var declName = targetFqn[(split + 1)..];
-        foreach (var module in modules)
-        {
-            if (!string.Equals(module.Name, moduleName, StringComparison.Ordinal)) continue;
-            foreach (var decl in module.Declarations)
-            {
-                if (decl is FunctionDecl fn && string.Equals(fn.Name, declName, StringComparison.Ordinal))
-                    return fn.IsPublic;
-            }
-        }
-        return true;
-    }
+    private static bool IsPublicDeclaration(MutationBaseline baseline, string targetFqn) =>
+        baseline.Locate(targetFqn)?.Function?.IsPublic ?? true;
 
-    private static string? SourceFileOf(string rootDirectory, MutationBaseline baseline, string targetFqn)
-    {
-        var split = targetFqn.LastIndexOf('.');
-        if (split <= 0) return null;
-        var moduleName = targetFqn[..split];
-        for (var i = 0; i < baseline.Modules.Count && i < baseline.ModulePaths.Count; i++)
-        {
-            if (string.Equals(baseline.Modules[i].Name, moduleName, StringComparison.Ordinal))
-                return Path.GetRelativePath(rootDirectory, baseline.ModulePaths[i]);
-        }
-        return null;
-    }
+    private static string? SourceFileOf(string rootDirectory, MutationBaseline baseline, string targetFqn) =>
+        baseline.Locate(targetFqn) is { } site ? Path.GetRelativePath(rootDirectory, site.Path) : null;
 }

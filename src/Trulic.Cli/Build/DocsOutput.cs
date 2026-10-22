@@ -7,8 +7,9 @@ using Trulic.Verification;
 
 namespace Trulic.Cli.Build;
 
-/// <summary>What one docs render wrote.</summary>
-internal sealed record DocsWritten(string OutputDirectory, int Artifacts, int Errors);
+/// <summary>What one docs render wrote. <paramref name="Replaced"/> is false
+/// when the folder could not be put in place; nothing was written then.</summary>
+internal sealed record DocsWritten(string OutputDirectory, int Artifacts, int Errors, bool Replaced);
 
 /// <summary>
 /// Renders the system's docs into <c>docs/generated</c> under the root, in the
@@ -20,12 +21,24 @@ internal sealed record DocsWritten(string OutputDirectory, int Artifacts, int Er
 /// <remarks>
 /// Trulic owns the folder: each render goes into a temporary folder that then
 /// replaces <c>docs/generated</c> whole, so neither a stale page nor a
-/// hand-made file survives a build.
+/// hand-made file survives a build. A staging or retired folder that a
+/// crashed build left beside it is removed first.
 /// </remarks>
 internal static class DocsOutput
 {
     /// <summary>The output directory under the root.</summary>
     internal const string DefaultOutput = "docs/generated";
+
+    private const string StagingPrefix = ".generated-staging-";
+    private const string RetiredPrefix = ".generated-retired-";
+
+    /// <summary>Deletes the replaced folder. A test seam: a held file makes
+    /// this fail on some systems only.</summary>
+    internal static Action<string> DeleteRetired = directory => Directory.Delete(directory, recursive: true);
+
+    /// <summary>Moves the staged folder into place. A test seam, as
+    /// <see cref="DeleteRetired"/>.</summary>
+    internal static Action<string, string> MoveStaging = Directory.Move;
 
     /// <summary>
     /// Writes the docs of <paramref name="run"/>. <paramref name="verified"/>
@@ -40,12 +53,11 @@ internal static class DocsOutput
         var modules = run.Modules;
         var outputDir = Path.GetFullPath(Path.Combine(system.Directory, DefaultOutput));
         var parentDir = Path.GetDirectoryName(outputDir)!;
-        Directory.CreateDirectory(parentDir);
         // A sibling of the output, so the swap is a rename on one volume.
-        var stagingDir = Path.Combine(parentDir, ".generated-staging-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(stagingDir);
+        var stagingDir = Path.Combine(parentDir, StagingPrefix + Guid.NewGuid().ToString("N"));
         var errors = 0;
-        var written = 0;
+        var staged = 0;
+        var replaced = false;
 
         string? FileOf(string moduleName) =>
             run.ModuleFiles.TryGetValue(moduleName, out var path) ? ResultOutput.Relative(system.Directory, path) : null;
@@ -60,11 +72,15 @@ internal static class DocsOutput
         void WriteArtifact(string fileName, string contents)
         {
             File.WriteAllText(Path.Combine(stagingDir, fileName), contents);
-            written++;
+            staged++;
         }
 
         try
         {
+            Directory.CreateDirectory(parentDir);
+            SweepLeftovers(parentDir);
+            Directory.CreateDirectory(stagingDir);
+
             IReadOnlyDictionary<string, string>? verificationStatus = null;
             IReadOnlyDictionary<string, string?>? moduleStatus = null;
             if (verified)
@@ -119,17 +135,12 @@ internal static class DocsOutput
             }
 
             Swap(stagingDir, outputDir);
+            replaced = true;
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             AnsiConsole.MarkupLine(
-                $"[red]Could not replace {Markup.Escape(outputDir)}[/]: {Markup.Escape(ex.Message)}");
-            errors++;
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            AnsiConsole.MarkupLine(
-                $"[red]Could not replace {Markup.Escape(outputDir)}[/]: {Markup.Escape(ex.Message)}");
+                $"[red]Error:[/] could not write the docs into {Markup.Escape(outputDir)}: {Markup.Escape(ex.Message)}");
             errors++;
         }
         finally
@@ -137,28 +148,45 @@ internal static class DocsOutput
             TryDelete(stagingDir);
         }
 
-        return new DocsWritten(outputDir, written, errors);
+        return new DocsWritten(outputDir, replaced ? staged : 0, errors, replaced);
+    }
+
+    /// <summary>Removes the staging and retired folders a build that crashed
+    /// or lost a race left beside the output. One that cannot be removed now
+    /// is left for the next build.</summary>
+    private static void SweepLeftovers(string parentDir)
+    {
+        foreach (var directory in Directory.EnumerateDirectories(parentDir))
+        {
+            var name = Path.GetFileName(directory);
+            if (name.StartsWith(StagingPrefix, StringComparison.Ordinal)
+                || name.StartsWith(RetiredPrefix, StringComparison.Ordinal))
+            {
+                TryDelete(directory);
+            }
+        }
     }
 
     /// <summary>
     /// Puts <paramref name="staging"/> in place of <paramref name="output"/>.
     /// The old folder is renamed aside first, so a failed move leaves it
-    /// where it was.
+    /// where it was. Once the new folder is in place, an old one that cannot
+    /// be deleted is a warning: the docs were written.
     /// </summary>
     private static void Swap(string staging, string output)
     {
         if (!Directory.Exists(output))
         {
-            Directory.Move(staging, output);
+            MoveStaging(staging, output);
             return;
         }
 
         var retired = Path.Combine(
-            Path.GetDirectoryName(output)!, ".generated-retired-" + Guid.NewGuid().ToString("N"));
+            Path.GetDirectoryName(output)!, RetiredPrefix + Guid.NewGuid().ToString("N"));
         Directory.Move(output, retired);
         try
         {
-            Directory.Move(staging, output);
+            MoveStaging(staging, output);
         }
         catch
         {
@@ -166,7 +194,16 @@ internal static class DocsOutput
             throw;
         }
 
-        Directory.Delete(retired, recursive: true);
+        try
+        {
+            DeleteRetired(retired);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AnsiConsole.MarkupLine(
+                $"[yellow]Warning:[/] the previous docs folder {Markup.Escape(retired)} could not be deleted: "
+                + $"{Markup.Escape(ex.Message.TrimEnd('.'))}. The next build removes it.");
+        }
     }
 
     private static void TryDelete(string directory)

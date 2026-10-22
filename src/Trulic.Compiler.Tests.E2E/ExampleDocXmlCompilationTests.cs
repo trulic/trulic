@@ -60,7 +60,7 @@ public class ExampleDocXmlCompilationTests
         Assert.DoesNotContain("<remarks>", code, StringComparison.Ordinal);
         Assert.Contains(
             "    /// <summary>\n"
-            + "    /// <para>Example: Standard - First &lt;line&gt; of a <see cref=\"Sample\"/>.\n"
+            + "    /// <para>Example: Standard - First &lt;line&gt; of a <see cref=\"global::Test.ExampleDocs.Sample\"/>.\n"
             + "    /// Second &amp; line.</para>\n"
             + "    /// <list type=\"bullet\">\n"
             + "    ///   <item><description>one</description></item>\n"

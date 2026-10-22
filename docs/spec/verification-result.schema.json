@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/verification-result.schema.json",
   "title": "Trulic Verification Result",
-  "description": "Schema for the `VerificationResult` record produced by the unified verification runtime (`Trulic.Verification`, ADR-0002). One record per executed verify assertion, per `verify … forall` claim, and per whole-module verification condition (ADR-0003). Property names and enum values mirror the C# record verbatim, matching the runtime's `System.Text.Json` serialization (PascalCase property names, string-valued enums — the form the committed `proof-status.json` sidecar already emits). Frozen at schemaVersion 0.6; external consumers can rely on the shape described here. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`verification-result.CHANGELOG.md`).",
+  "description": "Schema for the `VerificationResult` record produced by the unified verification runtime (`Trulic.Verification`, ADR-0002). One record per executed verify assertion, per `verify … forall` claim, and per whole-module verification condition (ADR-0003). Property names and enum values mirror the C# record verbatim, matching the runtime's `System.Text.Json` serialization (PascalCase property names, string-valued enums). Frozen at schemaVersion 0.6; external consumers can rely on the shape described here. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`verification-result.CHANGELOG.md`).",
   "schemaVersion": "0.6",
   "type": "object",
   "required": ["EntryName", "SourceFile", "Line", "Column", "State", "TargetFunction", "Claim"],

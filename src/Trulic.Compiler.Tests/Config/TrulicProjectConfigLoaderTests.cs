@@ -890,6 +890,26 @@ public class TrulicProjectConfigLoaderTests
         Assert.Empty(diags);
     }
 
+    [Fact]
+    public void Discover_StopsAtAGitFile()
+    {
+        // A worktree or a submodule has a .git FILE that points at the git
+        // directory; its folder is the top of the checkout all the same.
+        using var parent = TempDir();
+        var checkout = System.IO.Path.Combine(parent.Path, "checkout");
+        var child = System.IO.Path.Combine(checkout, "subdir");
+        Directory.CreateDirectory(child);
+        File.WriteAllText(System.IO.Path.Combine(checkout, ".git"), "gitdir: /elsewhere/.git/worktrees/checkout\n");
+        File.WriteAllText(
+            System.IO.Path.Combine(parent.Path, "trulic.json"),
+            """{ "trackers": { "GH": "https://github.com/org/repo/issues/{id}" } }""");
+
+        var (config, diags) = TrulicProjectConfigLoader.Discover(child);
+
+        Assert.Same(TrulicProjectConfig.Empty, config);
+        Assert.Empty(diags);
+    }
+
     // -------------------------------------------------------------------------
     // verify section (ADR-0004 / #276)
     // -------------------------------------------------------------------------

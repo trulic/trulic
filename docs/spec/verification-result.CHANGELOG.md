@@ -202,8 +202,7 @@ full record:
   diagnostic-only, excluded from record equality).
 
 Serialization contract: PascalCase property names (no naming policy) and
-string-valued enums, the form the committed `proof-status.json` sidecar already
-emits. Enum spellings are the C# member names verbatim; the four non-`None`
+string-valued enums. Enum spellings are the C# member names verbatim; the four non-`None`
 `moduleVcClaim` members intentionally match the doc-artifact schema's
 `moduleVcClaim` (there rendered camelCase for the documentation surface).
 

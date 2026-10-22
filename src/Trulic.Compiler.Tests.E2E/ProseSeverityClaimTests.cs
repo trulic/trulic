@@ -427,17 +427,20 @@ public class ProseSeverityClaimTests
         // 120 is TRULIC2155's error severity for a whole-number rounding that
         // changes nothing, listed in §4.8.5 (#749).
         // 121 is TRULIC2156's error severity for a verify label one
-        // declaration carries twice, stated in §6.9.1 (#922). 122 and 123 are
-        // getting-started's TRULIC4010 and TRULIC4013 config errors for an
-        // exclude glob that matches nothing and a nested root (#922). 124 to
-        // 128 come with `trulic compile` as the build (#922), whose prose
-        // states the severities of TRULIC4001 (`verify.failOn`), TRULIC4011
-        // (its raise site now declares one), TRULIC4014 and TRULIC3017; §6.12's
-        // TRULIC3017 claim moved from warning to error.
-        // 129 and 130 are TRULIC4012's warning severity, stated in
+        // declaration carries twice, stated in §6.9.1 (#922).
+        // 122 and 123 are TRULIC2102's and TRULIC2077's warning severity for a
+        // guarded match left to the guard-cover proof, and 124 is TRULIC2097's
+        // error severity in the audit row of `GuardCoverAgreementTests` (#605).
+        // 125 and 126 are getting-started's TRULIC4010 and TRULIC4013 config
+        // errors for an exclude glob that matches nothing and a nested root
+        // (#922). 127 to 131 come with `trulic compile` as the build (#922),
+        // whose prose states the severities of TRULIC4001 (`verify.failOn`),
+        // TRULIC4011 (its raise site now declares one), TRULIC4014 and
+        // TRULIC3017; §6.12's TRULIC3017 claim moved from warning to error.
+        // 132 and 133 are TRULIC4012's warning severity, stated in
         // getting-started and at its code (#922).
-        Assert.Equal(130, harvest.Claims.Count());
-        Assert.Equal(15, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
+        Assert.Equal(133, harvest.Claims.Count());
+        Assert.Equal(17, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 
     /// <summary>

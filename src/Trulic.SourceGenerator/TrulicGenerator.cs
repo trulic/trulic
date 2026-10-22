@@ -87,17 +87,11 @@ public sealed class TrulicGenerator : IIncrementalGenerator
     private static readonly CompilerDiagnostic NoProjectConfig =
         Trulic.Compiler.Config.TrulicProjectConfigLoader.NoProjectConfigForGenerator();
 
-    private static bool IsDefaultItem(Microsoft.CodeAnalysis.Diagnostics.AnalyzerConfigOptions options) =>
-        options.TryGetValue("build_metadata.AdditionalFiles.TrulicDefaultItem", out var value)
-        && string.Equals(value, "true", System.StringComparison.OrdinalIgnoreCase);
-
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var trulicFiles = context.AdditionalTextsProvider
             .Where(static file => file.Path.EndsWith(".trulic", System.StringComparison.OrdinalIgnoreCase))
-            .Combine(context.AnalyzerConfigOptionsProvider)
-            .Select(static (pair, ct) => AdditionalFileSnapshot.Read(
-                pair.Left, ct, IsDefaultItem(pair.Right.GetOptions(pair.Left))))
+            .Select(static (file, ct) => AdditionalFileSnapshot.Read(file, ct))
             .WithComparer(AdditionalFileSnapshotComparer.Instance);
 
         var parsed = trulicFiles.Select(static (file, ct) =>
@@ -105,10 +99,10 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             ct.ThrowIfCancellationRequested();
             var sourceText = file.Text;
             if (sourceText == null)
-                return (Module: (ModuleDecl?)null, Diagnostics: (System.Collections.Generic.IReadOnlyList<CompilerDiagnostic>)System.Array.Empty<CompilerDiagnostic>(), Path: file.Path, Text: (Microsoft.CodeAnalysis.Text.SourceText?)null, IsDefaultItem: file.IsDefaultItem);
+                return (Module: (ModuleDecl?)null, Diagnostics: (System.Collections.Generic.IReadOnlyList<CompilerDiagnostic>)System.Array.Empty<CompilerDiagnostic>(), Path: file.Path, Text: (Microsoft.CodeAnalysis.Text.SourceText?)null);
 
             var (module, diagnostics) = TrulicParser.TryParse(file.Content!);
-            return (Module: module, Diagnostics: (System.Collections.Generic.IReadOnlyList<CompilerDiagnostic>)diagnostics, Path: file.Path, Text: (Microsoft.CodeAnalysis.Text.SourceText?)sourceText, IsDefaultItem: file.IsDefaultItem);
+            return (Module: module, Diagnostics: (System.Collections.Generic.IReadOnlyList<CompilerDiagnostic>)diagnostics, Path: file.Path, Text: (Microsoft.CodeAnalysis.Text.SourceText?)sourceText);
         });
 
         parsed = parsed.WithTrackingName("TrulicParse");
@@ -157,21 +151,37 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             // stamp every VerifyEntry with the originating .trulic path.
             var modulePaths = new System.Collections.Generic.List<string>();
 
-            // A project has at most one trulic.json; if several are passed as
-            // AdditionalFiles the first wins (matching the loader's
-            // walk-up-and-stop-at-the-first discovery semantics).
+            // The root trulic.json is the one nearest the top: the props add
+            // it from the walk up, and add each trulic.json below the project
+            // folder so a nested root can claim its directory. Only the root's
+            // settings apply, and only its diagnostics are reported.
             Trulic.Compiler.Config.TrulicProjectConfig? config = null;
             string? configDirectory = null;
-            foreach (var entry in configEntries)
+            string? sourceRoot = null;
+            var rootEntry = configEntries
+                .OrderBy(static entry => System.IO.Path.GetDirectoryName(entry.Path)?.Length ?? 0)
+                .ThenBy(static entry => entry.Path, System.StringComparer.Ordinal)
+                .FirstOrDefault();
+            var nestedConfigs = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
+            if (rootEntry.Path is not null)
             {
-                foreach (var diag in entry.Diagnostics)
-                    allDiagnostics.Add((diag, entry.Path, entry.Text));
-                if (config == null && entry.Config != null)
+                foreach (var diag in rootEntry.Diagnostics)
+                    allDiagnostics.Add((diag, rootEntry.Path, rootEntry.Text));
+                config = rootEntry.Config;
+                // The directory holding trulic.json anchors a relative
+                // module_names root (ADR-0014).
+                configDirectory = System.IO.Path.GetDirectoryName(rootEntry.Path);
+                // A bare file name has no folder to read the files against.
+                if (!string.IsNullOrEmpty(configDirectory))
+                    sourceRoot = configDirectory;
+                foreach (var entry in configEntries)
                 {
-                    config = entry.Config;
-                    // The directory holding trulic.json anchors a relative
-                    // module_names root (ADR-0014).
-                    configDirectory = System.IO.Path.GetDirectoryName(entry.Path);
+                    if (sourceRoot is not null
+                        && entry.Path != rootEntry.Path
+                        && Trulic.Compiler.Config.TrulicSources.RelativeToRoot(sourceRoot, entry.Path) is { } nested)
+                    {
+                        nestedConfigs.Add(nested);
+                    }
                 }
             }
 
@@ -183,13 +193,12 @@ public sealed class TrulicGenerator : IIncrementalGenerator
 
             foreach (var entry in modules)
             {
-                // The root's exclude list applies to the files the default
-                // glob added, through the CLI's own rule (#922). A file the
-                // project lists by hand is its author's choice.
-                if (entry.IsDefaultItem
-                    && configDirectory is not null
-                    && Trulic.Compiler.Config.TrulicSources.RelativeToRoot(configDirectory, entry.Path) is { } relative
-                    && !Trulic.Compiler.Config.TrulicSources.IsSource(relative, config!.Exclude))
+                // Every .trulic file passes the CLI's own source rule (#922),
+                // whether the props' glob added it or the project listed it.
+                if (sourceRoot is not null
+                    && config is not null
+                    && Trulic.Compiler.Config.TrulicSources.RelativeToRoot(sourceRoot, entry.Path) is { } relative
+                    && !Trulic.Compiler.Config.TrulicSources.IsSource(relative, config.Exclude, nestedConfigs.Contains))
                 {
                     continue;
                 }

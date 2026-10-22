@@ -21,7 +21,9 @@ internal static class XmlDocMarkdown
     /// generated namespace, under every spelling the import gives it: bare,
     /// and qualified by the alias, the path's last segment or the full path.
     /// A name with two meanings is left out, so a cref never binds to the
-    /// wrong one.
+    /// wrong one. Every cref is fully qualified from <c>global::</c>: a comment
+    /// on a type has that type's members in cref scope, so a bare <c>Sku</c>
+    /// on a shape with a field <c>Sku</c> would bind to the field.
     /// </summary>
     public static IReadOnlyDictionary<string, string> CrefsOf(
         ModuleDecl module, IReadOnlyList<ModuleDecl>? allModules = null, Config.TrulicProjectConfig? config = null)
@@ -41,7 +43,7 @@ internal static class XmlDocMarkdown
             crefs[name] = cref;
         }
 
-        foreach (var (name, cref) in DeclaredCrefs(module, qualifier: null))
+        foreach (var (name, cref) in DeclaredCrefs(module, Qualifier(module, config)))
             Add(name, cref);
 
         if (allModules is null) return crefs;
@@ -50,8 +52,7 @@ internal static class XmlDocMarkdown
             var imported = allModules.FirstOrDefault(m => string.Equals(m.Name, import.ModulePath, StringComparison.Ordinal));
             if (imported is null) continue;
             var listed = import.TypeList.Count == 0 ? null : new HashSet<string>(import.TypeList, StringComparer.Ordinal);
-            var qualifier = "global::" + EmitNamespaceResolver.Resolve(imported, config) + ".";
-            foreach (var (name, cref) in DeclaredCrefs(imported, qualifier))
+            foreach (var (name, cref) in DeclaredCrefs(imported, Qualifier(imported, config)))
             {
                 if (listed is not null && !listed.Contains(name)) continue;
                 Add(name, cref);
@@ -63,10 +64,12 @@ internal static class XmlDocMarkdown
         return crefs;
     }
 
+    private static string Qualifier(ModuleDecl module, Config.TrulicProjectConfig? config) =>
+        "global::" + EmitNamespaceResolver.Resolve(module, config) + ".";
+
     /// <summary>Each declaration of <paramref name="module"/> a cref can name,
-    /// with its cref, prefixed by <paramref name="qualifier"/> when the doc
-    /// lives outside the module's namespace.</summary>
-    private static IEnumerable<(string Name, string Cref)> DeclaredCrefs(ModuleDecl module, string? qualifier)
+    /// with its cref, prefixed by <paramref name="qualifier"/>.</summary>
+    private static IEnumerable<(string Name, string Cref)> DeclaredCrefs(ModuleDecl module, string qualifier)
     {
         var functionsClass = EmittedTypeNames.FunctionsClass(module.Name);
         var declared = new List<(string Name, string Cref)>();

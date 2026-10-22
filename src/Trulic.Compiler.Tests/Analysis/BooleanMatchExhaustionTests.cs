@@ -701,11 +701,11 @@ public class BooleanMatchExhaustionTests
               No
               Maybe
             }
-            pure F(t: Tri, p: Boolean): Integer {
+            pure F(t: Tri, p: String): Integer {
               return match t {
                 Yes => 1
                 No => 2
-                _ when p => 3
+                _ when p == "y" => 3
               };
             }
             """,

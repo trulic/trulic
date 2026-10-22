@@ -193,7 +193,8 @@ public class AliasSubjectMatchPipelineTests : IDisposable
     {
         // The control for the assertion above: an alias resolves through its
         // chain to `Integer`, the sort gate admits it, and the guards leave
-        // `n == 0` uncovered.
+        // `n == 0` uncovered. TRULIC2097 leaves the match to the proof (#605),
+        // in a lambda body as outside one (#610).
         WriteSource("integer.trulic", """
             module Test.AliasIntegerGuarded
 
@@ -213,6 +214,7 @@ public class AliasSubjectMatchPipelineTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
         var matchVc = run.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
         Assert.Equal(VerificationState.Failed, matchVc.State);
         Assert.Equal(VerificationFailureReason.MatchInputUncovered, matchVc.Reason);

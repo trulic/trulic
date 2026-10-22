@@ -759,7 +759,7 @@ namespace Test.UfcsEmitTarget;
 public static class UfcsEmitTargetFunctions
 {
     /// <summary>
-    /// Deliberately named <see cref="UfcsEmitTargetFunctions.Validate"/>: every refined alias emits its own
+    /// Deliberately named <see cref="global::Test.UfcsEmitTarget.UfcsEmitTargetFunctions.Validate"/>: every refined alias emits its own
     /// <c>public static bool Validate(TBase value)</c>, so an unqualified lowered call
     /// inside the alias binds to that instead of to this function and recurses
     /// until the stack overflows — a silent defect at both analysis and

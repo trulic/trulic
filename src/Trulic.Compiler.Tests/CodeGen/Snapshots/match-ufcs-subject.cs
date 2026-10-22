@@ -108,7 +108,7 @@ public static class MatchUfcsSubjectFunctions
     /// access, so a resolver reading the subject BEFORE the rewrite lowers it
     /// cannot type it — and an untyped subject re-synthesizes the <c>_ =&gt; throw</c>
     /// fallback Roslyn refuses (CS8510). The golden pins that this body is
-    /// byte-identical to <see cref="MatchUfcsSubjectFunctions.Direct"/>&apos;s.
+    /// byte-identical to <see cref="global::Test.MatchUfcsSubject.MatchUfcsSubjectFunctions.Direct"/>&apos;s.
     /// </summary>
     public static long Ufcs(long n)
     {
@@ -123,7 +123,7 @@ public static class MatchUfcsSubjectFunctions
     /// <summary>
     /// Same pair over an alias-typed return: the subject must reach its primitive
     /// through <c>.Value</c> before the literal patterns apply, or the patterns are
-    /// applied to <see cref="Flag"/> itself (CS9135).
+    /// applied to <see cref="global::Test.MatchUfcsSubject.Flag"/> itself (CS9135).
     /// </summary>
     public static long DirectAlias(long n)
     {

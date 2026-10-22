@@ -7,11 +7,13 @@ namespace Trulic.Compiler.Config;
 /// <summary>
 /// The one rule for which <c>.trulic</c> files belong to a Trulic system
 /// (#922): every <c>**/*.trulic</c> under the root, except files inside a
-/// directory named in <see cref="SkippedDirectories"/> and files that an
-/// <c>exclude</c> glob of the root <c>trulic.json</c> matches. The CLI and the
-/// language server scan with <see cref="Scan"/>; the source generator, which
-/// cannot read the filesystem, filters the files MSBuild hands it with
-/// <see cref="IsSource"/>. <c>.gitignore</c> is not read.
+/// directory named in <see cref="SkippedDirectories"/>, files that an
+/// <c>exclude</c> glob of the root <c>trulic.json</c> matches, and every file
+/// under a directory whose own <c>trulic.json</c> an exclude glob matches:
+/// that directory is the root of another system, which owns all of it. The
+/// CLI and the language server scan with <see cref="Scan"/>; the source
+/// generator, which cannot read the filesystem, filters the files MSBuild
+/// hands it with <see cref="IsSource"/>. <c>.gitignore</c> is not read.
 /// </summary>
 public static class TrulicSources
 {
@@ -21,14 +23,24 @@ public static class TrulicSources
     /// <summary>
     /// Whether the <c>.trulic</c> file at <paramref name="relativePath"/>
     /// (relative to the root, <c>/</c> separators) is a source of the system.
+    /// <paramref name="hasConfig"/> answers whether a <c>trulic.json</c> sits
+    /// at a root-relative path; without it no directory is taken for a nested
+    /// root.
     /// </summary>
-    public static bool IsSource(string relativePath, IReadOnlyList<SourceGlob> exclude)
+    public static bool IsSource(
+        string relativePath, IReadOnlyList<SourceGlob> exclude, Func<string, bool>? hasConfig = null)
     {
         var segments = relativePath.Split('/');
         for (var i = 0; i < segments.Length - 1; i++)
         {
             if (SkippedDirectories.Contains(segments[i]))
                 return false;
+            if (hasConfig is not null)
+            {
+                var config = string.Join("/", segments, 0, i + 1) + "/" + TrulicProjectConfigLoader.FileName;
+                if (hasConfig(config) && exclude.Any(glob => glob.IsMatch(config)))
+                    return false;
+            }
         }
         return !exclude.Any(glob => glob.IsMatch(relativePath));
     }
@@ -59,7 +71,8 @@ public static class TrulicSources
     /// and a <c>trulic.json</c> below the root that no exclude glob matches
     /// (<see cref="DiagnosticCodes.ConfigNestedRoot"/>). A matched
     /// <c>trulic.json</c> is the root of another system, which the CLI uses
-    /// when it runs inside that directory. <paramref name="configPath"/> names
+    /// when it runs inside that directory, so the scan leaves its whole
+    /// directory out. <paramref name="configPath"/> names
     /// the root's <c>trulic.json</c> in messages. It is null for a folder with
     /// no root, which the language server scans with its defaults; such a
     /// folder has no layout to break, so it reports no nested root.
@@ -78,6 +91,17 @@ public static class TrulicSources
         while (pending.Count > 0)
         {
             var (directory, relative) = pending.Pop();
+            if (relative.Length > 0)
+            {
+                var config = relative + "/" + TrulicProjectConfigLoader.FileName;
+                var claimedBy = exclude.Where(glob => glob.IsMatch(config)).ToList();
+                if (claimedBy.Count > 0 && File.Exists(Path.Combine(directory.FullName, TrulicProjectConfigLoader.FileName)))
+                {
+                    matched.UnionWith(claimedBy);
+                    continue;
+                }
+            }
+
             FileSystemInfo[] entries;
             try
             {
@@ -137,7 +161,7 @@ public static class TrulicSources
         {
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ConfigNestedRoot,
-                $"'{nested}' is a second trulic.json inside the root '{root}'. Add an exclude glob that matches it to '{configName}', so that directory is a root of its own, or delete it.",
+                $"'{nested}' is a second trulic.json inside the root '{root}'. Add an exclude glob that matches it to '{configName}': that leaves its whole directory to it as a root of its own. Or delete it.",
                 DiagnosticSeverity.Error,
                 new SourceLocation(0, 0)));
         }

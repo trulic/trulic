@@ -70,12 +70,14 @@ public class ShadowedAliasTerminalE2ETests
     private static string OpenApp(string type) =>
         "module P.App\n\n"
         + $"import P.Lib {{ {type}, Make }}\n\n"
-        + $"pure Pick(f: {type}, n: Integer): Integer\n"
+        + $"pure Pick(f: {type}, n: String): Integer\n"
         + "  verify \"covered inputs only\" {\n"
-        + "    (Make(0), 1) == 0\n"
-        + "    (Make(1), 0) == 1\n"
+        + "    (Make(0), \"y\") == 0\n"
+        + "    (Make(1), \"n\") == 1\n"
         + "  }\n"
-        + "{\n  return match f {\n    0 when n > 0 => 0\n    1 => 1\n  };\n}\n";
+        // The guard reads a String, which the guard-cover proof cannot state,
+        // so TRULIC2097 keeps the open match (#605).
+        + "{\n  return match f {\n    0 when n == \"y\" => 0\n    1 => 1\n  };\n}\n";
 
     private static string[] PipelineCodes(IReadOnlyList<ModuleDecl> modules)
     {
@@ -167,11 +169,11 @@ public class ShadowedAliasTerminalE2ETests
 
         // Covered values behave, so the throws below are the match falling
         // through rather than the fixture being broken.
-        Assert.Equal(0L, (long)pick.Invoke(null, [Cents(0), 1L])!);
-        Assert.Equal(1L, (long)pick.Invoke(null, [Cents(1), 0L])!);
+        Assert.Equal(0L, (long)pick.Invoke(null, [Cents(0), "y"])!);
+        Assert.Equal(1L, (long)pick.Invoke(null, [Cents(1), "n"])!);
 
         // Uncovered: `0` with the guard false, and any other integer.
-        foreach (var (value, n) in new[] { (0L, 0L), (7L, 1L) })
+        foreach (var (value, n) in new[] { (0L, "n"), (7L, "y") })
         {
             var thrown = Assert.Throws<TargetInvocationException>(
                 () => pick.Invoke(null, [Cents(value), n]));
