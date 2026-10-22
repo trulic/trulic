@@ -145,6 +145,9 @@ public sealed class CompileCommandTests
             Path.Combine(dir, "trulic.json"),
             $$"""{ "verify": { "failOn": {{failOn}} }{{extra}} }""");
 
+    private static string NoWhitespace(string text) =>
+        string.Concat(text.Where(c => !char.IsWhiteSpace(c)));
+
     private static void InTempWorkspace(string? source, Action<string> body)
     {
         var dir = WorkspaceWith(source);
@@ -469,10 +472,12 @@ public sealed class CompileCommandTests
             WriteFailOn(dir, "\"failed\"");
             var (exit, output) = RunVerify(dir);
             Assert.Equal(1, exit);
+            // The line passes the console width on Windows, and a wrap may
+            // fall at any space, so the pin compares without whitespace.
             Assert.Contains(
-                $"ERR TRULIC4001: 'verify.failOn' in '{Path.Combine(dir, "trulic.json")}' must be an array of states: "
-                + "\"failed\", \"unverified\", \"refused\", \"sampled\".",
-                output.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal),
+                NoWhitespace($"ERR TRULIC4001: 'verify.failOn' in '{Path.Combine(dir, "trulic.json")}' must be an array of states: "
+                + "\"failed\", \"unverified\", \"refused\", \"sampled\"."),
+                NoWhitespace(output),
                 StringComparison.Ordinal);
         });
     }
