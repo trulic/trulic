@@ -61,6 +61,8 @@ Currency: "USD"
 
 ### `pure Add(a: MoneyValue, b: MoneyValue): MoneyValue`
 
+**Obligations:** Happy paths 1/1 · Rejections 1/1
+
 **Rejects:** `MoneyError`
 
 **Preconditions:**
@@ -75,6 +77,8 @@ Currency: "USD"
   - `(MoneyValue.TenUsd, MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }
 
 ### `pure Subtract(a: MoneyValue, b: MoneyValue): MoneyValue`
+
+**Obligations:** Happy paths 1/1 · Rejections 1/1
 
 **Rejects:** `MoneyError`
 
@@ -91,12 +95,16 @@ Currency: "USD"
 
 ### `pure Multiply(money: MoneyValue, factor: Decimal): MoneyValue`
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **scaling by a negative factor flips the sign** _[verified]_
   - `(MoneyValue.TenUsd, -2.0)` is { Amount: -20.00, Currency: "USD" }
 
 ### `pure LessThan(a: MoneyValue, b: MoneyValue): Boolean`
+
+**Obligations:** Happy paths 1/1 · Rejections 1/1
 
 **Rejects:** `MoneyError`
 
@@ -113,6 +121,8 @@ Currency: "USD"
   - `(MoneyValue.TenUsd, MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }
 
 ### `pure GreaterThan(a: MoneyValue, b: MoneyValue): Boolean`
+
+**Obligations:** Happy paths 1/1 · Rejections 1/1
 
 **Rejects:** `MoneyError`
 
@@ -142,6 +152,8 @@ break toward the earliest part, so the result is deterministic.
 DECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`
 0.01 must agree; adjust both for currencies like JPY (1) or BHD (1000).
 
+**Obligations:** Happy paths 2/2 · Rejections 1/1
+
 **Rejects:** `AllocationError`
 
 **Preconditions:**
@@ -166,6 +178,8 @@ DECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`
 
 Even N-way split: allocation with equal weights.
 
+**Obligations:** Happy paths 1/1 · Rejections 1/1
+
 **Rejects:** `AllocationError`
 
 **Preconditions:**
@@ -185,6 +199,8 @@ Conservation witness: whatever the weights, the allocated parts sum
 back to the whole — allocation neither creates nor destroys money.
 Kept in the template so the property survives every local edit.
 
+**Obligations:** Happy paths 1/1 · Rejections 1/1
+
 **Rejects:** `AllocationError`
 
 **Preconditions:**
@@ -202,4 +218,8 @@ Kept in the template so the property survives every local edit.
   - `(MoneyValue.TenUsd, [0.0, 1.0])` == 0.00
 - **unusable weights reject** _[verified]_
   - `(MoneyValue.TenUsd, [-1.0])` rejects AllocationError.InvalidWeights("negative weight")
+
+## Trust
+
+No trust entries.
 

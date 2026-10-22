@@ -69,6 +69,9 @@ public sealed class CallGraph
     /// <summary>The subset of nodes that are <c>extern</c> declarations.</summary>
     public IReadOnlyCollection<string> ExternNodes => _externNodes;
 
+    /// <summary>The <c>because "…"</c> text per extern node that declares one (#1046).</summary>
+    public IReadOnlyDictionary<string, string> ExternJustifications { get; }
+
     private readonly HashSet<string> _externNodes;
     private readonly Dictionary<string, List<string>> _byShortName;
     private readonly Dictionary<string, ModuleImports> _importsByModule;
@@ -80,6 +83,7 @@ public sealed class CallGraph
         Dictionary<string, string> displayNames,
         Dictionary<string, string> modules,
         HashSet<string> externNodes,
+        Dictionary<string, string> externJustifications,
         Dictionary<string, List<string>> byShortName,
         Dictionary<string, ModuleImports> importsByModule)
     {
@@ -89,6 +93,7 @@ public sealed class CallGraph
         DisplayNames = displayNames;
         Modules = modules;
         _externNodes = externNodes;
+        ExternJustifications = externJustifications;
         _byShortName = byShortName;
         _importsByModule = importsByModule;
     }
@@ -180,6 +185,7 @@ public sealed class CallGraph
         var displayNames = new Dictionary<string, string>(StringComparer.Ordinal);
         var nodeModules = new Dictionary<string, string>(StringComparer.Ordinal);
         var externNodes = new HashSet<string>(StringComparer.Ordinal);
+        var externJustifications = new Dictionary<string, string>(StringComparer.Ordinal);
 
         // First pass: register every user function so name resolution can see
         // them, regardless of import visibility. Only genuine `extern`
@@ -206,7 +212,11 @@ public sealed class CallGraph
                 displayNames[qualified] = func.Name;
                 nodeModules[qualified] = module.Name;
                 if (func.Kind == FunctionKind.Extern)
+                {
                     externNodes.Add(qualified);
+                    if (func.Because is { } because)
+                        externJustifications[qualified] = because;
+                }
 
                 if (!byShortName.TryGetValue(func.Name, out var owners))
                 {
@@ -321,7 +331,7 @@ public sealed class CallGraph
             }
         }
 
-        return new CallGraph(graph, bodyGraph, locations, displayNames, nodeModules, externNodes, byShortName, importsByModule);
+        return new CallGraph(graph, bodyGraph, locations, displayNames, nodeModules, externNodes, externJustifications, byShortName, importsByModule);
     }
 
     /// <summary>

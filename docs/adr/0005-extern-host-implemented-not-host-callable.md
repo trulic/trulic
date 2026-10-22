@@ -1,9 +1,20 @@
 ---
 status: accepted
 date: 2026-05-31
+amended: 2026-10-22
 ---
 
 # Externs are host-implemented, not host-callable — and verified pure
+
+> **Amendment 2026-10-22 (#922, #1046).** The purity gate checks *how* an
+> implementation computes, and verify vectors check *what* it returns on the
+> inputs they name. Neither states what the domain relies on for every other
+> input. An extern now records that in a `because "…"` clause after its
+> signature. A `public extern` without one warns `TRULIC3019`, and every stdlib
+> extern has one. The text is documentation of trust, not logic: it reaches the
+> doc artifact (`because`, schema 0.24), the trust report of every module that
+> reaches the extern, the hover and the `TRULIC3013` message, and it moves no
+> Logic Hash.
 
 [ADR-0001](0001-extern-restricted-to-extern-modules.md) restricts `extern` to
 dedicated extern modules and frames externs as *domain primitives*: conceptually

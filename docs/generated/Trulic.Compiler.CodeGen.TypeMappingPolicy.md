@@ -23,6 +23,8 @@
 
 The C# type a Trulic scalar type name emits as.
 
+**Obligations:** Happy paths 5/5
+
 **Verified behaviors:**
 
 - **Scalar ABI mapping** _[verified]_
@@ -49,6 +51,8 @@ The C# type a Trulic scalar type name emits as.
 Whether the runtime type for a built-in scalar implements IComparable.
 Bytes stays orderless although its host wrapper could gain unrelated members.
 
+**Obligations:** Happy paths 4/4
+
 **Verified behaviors:**
 
 - **orderable runtime scalars** _[verified]_
@@ -69,4 +73,8 @@ Bytes stays orderless although its host wrapper could gain unrelated members.
   - `"CalendarDuration"` == false
   - `"Collation"` == false
   - `"ExternFault"` == false
+
+## Trust
+
+No trust entries.
 

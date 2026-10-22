@@ -1,0 +1,24 @@
+module Examples.TrustEntries
+
+rationale {
+  A trust entry (#1047) the examples can show without weakening a claim.
+  The examples corpus documents no refused or sampled claim, and builds
+  without the stdlib externs, so those kinds show elsewhere: the accepted
+  survivors in the policy modules, and the stdlib externs in the HTML
+  page's extern justifications.
+}
+
+/// Whether a moment is past a deadline. The first block leaves `Moment` to
+/// the canonical default the verification run supplies, which the module's
+/// Trust section names; the second states it.
+contextual IsPastDeadline(deadline: Instant): Boolean
+  using [Moment]
+  verify "against the run's clock" {
+    ("2000-01-01T00:00:00Z") == true
+  }
+  verify "the deadline itself is not past" {
+    ("2026-03-01T00:00:00Z", moment: "2026-03-01T00:00:00Z") == false
+  }
+{
+  return Moment > deadline;
+}

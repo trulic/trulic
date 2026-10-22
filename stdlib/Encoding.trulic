@@ -14,6 +14,7 @@ rationale {
 /// Converts bytes to hexadecimal string (lowercase).
 /// Used for checksums, binary data display, and debugging.
 public extern ToHex(data: Bytes): String
+  because "TrulicBytes.ToString writes two lowercase hex digits per byte, in order, and never fails"
   verify "RFC 4648 hex encoding" {
     (Bytes.Empty) == ""
     (Bytes.FromString("abc")) == "616263"
@@ -23,6 +24,7 @@ public extern ToHex(data: Bytes): String
 /// Accepts both lowercase and uppercase hex.
 /// Returns error for invalid hex characters or odd-length strings.
 public extern FromHex(text: String): Result<Bytes, EncodingError>
+  because "a hand-written check names an odd length or the first non-hex character, then TrulicBytes.FromHex decodes either case"
   verify "decodes valid hex, rejects invalid" {
     ("616263") == Bytes.FromString("abc")
     ("0g") rejects EncodingError.InvalidHexCharacter
@@ -35,6 +37,7 @@ public extern FromHex(text: String): Result<Bytes, EncodingError>
 /// Converts bytes to Base64 string.
 /// Uses standard Base64 alphabet with padding.
 public extern ToBase64(data: Bytes): String
+  because "System.Convert.ToBase64String writes the RFC 4648 alphabet with padding and never fails"
   verify "RFC 4648 base64 encoding" {
     (Bytes.Empty) == ""
     (Bytes.FromString("abc")) == "YWJj"
@@ -45,6 +48,7 @@ public extern ToBase64(data: Bytes): String
 /// Returns an error for invalid characters, impossible data lengths,
 /// or wrong padding counts — each with its own variant.
 public extern FromBase64(text: String): Result<Bytes, EncodingError>
+  because "a hand-written validator names a bad character, length or padding before System.Convert.FromBase64String decodes"
   verify "decodes valid base64, rejects invalid" {
     ("YWJj") == Bytes.FromString("abc")
     ("YWJjZA") == Bytes.FromString("abcd")
@@ -60,6 +64,7 @@ public extern FromBase64(text: String): Result<Bytes, EncodingError>
 /// Converts string to UTF-8 bytes.
 /// All valid Unicode strings can be encoded.
 public extern ToUtf8(text: String): Bytes
+  because "a strict UTF8Encoding is deterministic for every well-formed string and throws on an unpaired surrogate instead of replacing it"
   verify "UTF-8 encoding" {
     ("") == Bytes.Empty
     ("abc") == Bytes.FromHex("616263")
@@ -69,6 +74,7 @@ public extern ToUtf8(text: String): Bytes
 /// Converts UTF-8 bytes to string.
 /// Returns error for invalid UTF-8 byte sequences.
 public extern FromUtf8(data: Bytes): Result<String, EncodingError>
+  because "a strict UTF8Encoding throws on invalid bytes, and the binding turns that into InvalidUtf8Sequence at the failing offset"
   verify "decodes valid UTF-8, rejects invalid bytes" {
     (Bytes.FromString("abc")) == "abc"
     (Bytes.FromHex("ff")) rejects EncodingError.InvalidUtf8Sequence

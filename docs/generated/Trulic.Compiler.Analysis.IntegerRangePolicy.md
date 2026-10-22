@@ -22,6 +22,8 @@ One range: Integer is the only whole number and runs as a long
 (ADR-0008, ADR-0038), so a literal past it is unrepresentable, and a
 representable literal can only make a boundary comparison dead.
 
+**Obligations:** Happy paths 4/4
+
 **Verified behaviors:**
 
 - **Range outcomes** _[verified]_
@@ -29,4 +31,8 @@ representable literal can only make a boundary comparison dead.
   - `(false, true)` == RangeJudgment.DeadBoundary
   - `(true, false)` == RangeJudgment.Unrepresentable
   - `(true, true)` == RangeJudgment.Unrepresentable
+
+## Trust
+
+No trust entries.
 

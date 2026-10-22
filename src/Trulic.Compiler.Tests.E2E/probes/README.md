@@ -167,7 +167,7 @@ or mark the directory with `agreement-pin:` and say what the roots pin.
 
 ## Deliberately outside the corpus gates
 
-This directory is not swept by the CI format gate, the docs-drift gate, or the
+This directory is not swept by the `trulic` CI job's format or drift steps, or the
 `trulic compile` corpus jobs (they enumerate their directories explicitly):
 these files intentionally violate the invariants those gates assume. The
 probe sweep in `ProbeCorpusTests` is this directory's only gate, by design.

@@ -366,6 +366,32 @@ public extern Sha256(data: Bytes): Bytes
     }
 
     [Fact]
+    public void ExternFunction_BecauseClause_IsCaptured_OnTheSignatureLineOrBelowIt()
+    {
+        var module = Parse(@"
+extern module Test.Externs impl ""Test.impl.cs""
+
+public extern Sha256(data: Bytes): Bytes because ""the BCL digest is deterministic""
+  verify ""empty"" {
+    (Bytes.Empty) == Bytes.Empty
+  }
+
+public extern Sha512(data: Bytes): Bytes
+  verify ""empty"" {
+    (Bytes.Empty) == Bytes.Empty
+  }
+  because ""returns 64 bytes""
+
+extern Helper(x: Int): Int
+");
+        var fns = module.Declarations.OfType<FunctionDecl>().ToList();
+        Assert.Equal(
+            ["Sha256: the BCL digest is deterministic", "Sha512: returns 64 bytes", "Helper: "],
+            fns.Select(f => f.Name + ": " + f.Because));
+        Assert.Equal([1, 1, 0], fns.Select(f => f.VerifyBlocks.Count));
+    }
+
+    [Fact]
     public void ExternFunction_WithVerifyAndConjecture_CapturesBothBlocks()
     {
         var module = Parse(@"

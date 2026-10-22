@@ -41,6 +41,8 @@ that prevent silently-broken derivations (#436).
 Computes SHA-256 hash of the input data.
 Used for data integrity, checksums, and PII masking.
 
+**Trusted because:** System.Security.Cryptography.SHA256.HashData is deterministic and returns 32 bytes
+
 **Rejects:** `ExternFault`
 
 **Verified behaviors:**
@@ -53,6 +55,8 @@ Used for data integrity, checksums, and PII masking.
 
 Computes SHA-512 hash of the input data.
 Used for enhanced security requirements.
+
+**Trusted because:** System.Security.Cryptography.SHA512.HashData is deterministic and returns 64 bytes
 
 **Rejects:** `ExternFault`
 
@@ -67,6 +71,8 @@ Used for enhanced security requirements.
 Computes HMAC-SHA256 using the provided key and data.
 Used for message authentication and API key generation.
 
+**Trusted because:** System.Security.Cryptography.HMACSHA256.HashData is deterministic and returns 32 bytes for any key length
+
 **Rejects:** `ExternFault`
 
 **Verified behaviors:**
@@ -78,6 +84,8 @@ Used for message authentication and API key generation.
 
 Computes HMAC-SHA512 using the provided key and data.
 Used for enhanced message authentication.
+
+**Trusted because:** System.Security.Cryptography.HMACSHA512.HashData is deterministic and returns 64 bytes for any key length
 
 **Rejects:** `ExternFault`
 
@@ -94,6 +102,8 @@ Enforced floors: salt >= 8 bytes (16 recommended) and
 iterations >= 100_000 — a *minimum* against silently-broken
 derivations, not a recommendation; prefer current OWASP guidance
 (600k for SHA256, 210k for SHA512 as of 2023).
+
+**Trusted because:** Rfc2898DeriveBytes.Pbkdf2 is deterministic for its inputs, and the checks above it keep the salt and iteration floors
 
 **Rejects:** `SecurityError`
 
@@ -117,6 +127,8 @@ Derives a password hash using PBKDF2 returning raw bytes.
 For applications that need the raw hash bytes for custom encoding.
 Same parameter floors as Pbkdf2: salt >= 8 bytes, iterations >= 100_000.
 
+**Trusted because:** Rfc2898DeriveBytes.Pbkdf2 is deterministic for its inputs, and the checks above it keep the salt and iteration floors
+
 **Rejects:** `SecurityError`
 
 **Preconditions:**
@@ -139,6 +151,8 @@ Verifies a PBKDF2-derived key against stored bytes in constant time.
 Deliberately floor-free: stored hashes derived under legacy parameters
 must remain verifiable; the floors apply where new hashes are created.
 
+**Trusted because:** it derives with Rfc2898DeriveBytes.Pbkdf2 and compares with CryptographicOperations.FixedTimeEquals
+
 **Rejects:** `ExternFault`
 
 **Verified behaviors:**
@@ -152,6 +166,8 @@ must remain verifiable; the floors apply where new hashes are created.
 Computes CRC32 checksum for data integrity checks.
 Not cryptographically secure - use for error detection only.
 
+**Trusted because:** a table-driven CRC-32 (IEEE 802.3, reflected) that returns a value from 0 to 4294967295
+
 **Rejects:** `ExternFault`
 
 **Verified behaviors:**
@@ -163,6 +179,8 @@ Not cryptographically secure - use for error detection only.
 
 Computes MD5 hash (INSECURE - legacy systems only).
 DO NOT use for new systems. Retained only for legacy integration.
+
+**Trusted because:** System.Security.Cryptography.MD5.HashData is deterministic and returns 16 bytes; kept for legacy interop only
 
 **Rejects:** `ExternFault`
 
@@ -177,6 +195,8 @@ DO NOT use for new systems. Retained only for legacy integration.
 Computes SHA-1 hash (INSECURE - legacy systems only).
 DO NOT use for new systems. Retained only for legacy integration.
 
+**Trusted because:** System.Security.Cryptography.SHA1.HashData is deterministic and returns 20 bytes; kept for legacy interop only
+
 **Rejects:** `ExternFault`
 
 **Verified behaviors:**
@@ -184,4 +204,8 @@ DO NOT use for new systems. Retained only for legacy integration.
 - **known-answer vectors** _[verified]_
   - `Bytes.Empty` == Bytes.FromHex("da39a3ee5e6b4b0d3255bfef95601890afd80709")
   - `Bytes.FromString("abc")` == Bytes.FromHex("a9993e364706816aba3e25717850c26c9cd0d89d")
+
+## Trust
+
+No trust entries.
 
