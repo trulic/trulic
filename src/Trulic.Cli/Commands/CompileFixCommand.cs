@@ -136,6 +136,14 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             return 1;
         }
 
+        // A skipped file was not fixed, so it is never "nothing to fix".
+        if (filesSkipped > 0)
+        {
+            AnsiConsole.MarkupLine(
+                $"[yellow]Fixed {filesChanged} of {files.Count} file(s); {filesSkipped} skipped:[/] move the comment the formatter would drop, then run [yellow]trulic compile fix[/] again.");
+            return 0;
+        }
+
         AnsiConsole.MarkupLine(filesChanged == 0
             ? $"[green]Nothing to fix across {files.Count} file(s).[/]"
             : $"[green]Fixed {filesChanged} of {files.Count} file(s).[/]");

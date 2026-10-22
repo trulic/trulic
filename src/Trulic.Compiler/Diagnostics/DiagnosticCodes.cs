@@ -1885,7 +1885,10 @@ public static class DiagnosticCodes
     /// name, or a construction <c>Box { … }</c> in any lowered position. An
     /// example's annotation that names another type or another arity is the
     /// same refusal. Nothing infers type arguments, so the host saw the bare
-    /// generic name (CS0305).
+    /// generic name (CS0305). A verify row of a generic union's own
+    /// <c>transitions</c> block (#744) is the same refusal: a union value
+    /// spells no type arguments, so the manifest cannot name the
+    /// instantiation the row runs (CS0305/CS0411).
     /// </summary>
     public const string GenericTypeArgumentsNotSpelled = "TRULIC2145";
 

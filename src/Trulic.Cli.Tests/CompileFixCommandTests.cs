@@ -162,6 +162,20 @@ public sealed class CompileFixCommandTests : IDisposable
         """;
 
     [Fact]
+    public void Default_OnAFileTheFormatterMustSkip_SaysItSkipped_NotNothingToFix()
+    {
+        var path = Write("a.trulic", FormatterMustSkip);
+        var (exit, output) = RunFix();
+
+        Assert.Equal(0, exit);
+        Assert.Equal(
+            "  skipped a.trulic (formatting would drop a comment)\n"
+            + "Fixed 0 of 1 file(s); 1 skipped: move the comment the formatter would drop, then run trulic compile fix again.\n",
+            output);
+        Assert.Equal(FormatterMustSkip, File.ReadAllText(path)); // untouched
+    }
+
+    [Fact]
     public void Check_OnAFileTheFormatterMustSkip_ExitsOne_AndDoesNotWrite()
     {
         var path = Write("a.trulic", FormatterMustSkip);
