@@ -110,6 +110,12 @@ internal sealed class ModuleAnalysis
     private readonly ModuleDecl _module;
 
     internal ModuleDecl Module => _module;
+
+    private Binding.TypedModule? _typed;
+
+    /// <summary>The typed table for this module (<see cref="Binding.Typer"/>),
+    /// built on first use and then shared by every reader.</summary>
+    internal Binding.TypedModule Typed => _typed ??= Binding.Typer.Type(_module, this);
     private readonly IReadOnlyDictionary<string, ModuleDecl> _moduleLookup;
     private ImportBindings? _importBindings;
     private readonly IReadOnlyDictionary<TypeRef, ModuleDecl> _typeScopes;
