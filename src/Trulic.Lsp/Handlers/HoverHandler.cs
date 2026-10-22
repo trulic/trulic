@@ -150,6 +150,9 @@ public static class HoverProvider
         var sb = new StringBuilder();
         sb.Append("```trulic\nentity ").Append(e.Name);
 
+        if (e.ExplicitIdentityFields is { Count: > 0 } identity)
+            sb.Append('(').Append(string.Join(", ", identity)).Append(')');
+
         if (e.TraitImpls.Count > 0)
             sb.Append(" : ").Append(string.Join(", ", e.TraitImpls.Select(t => t.Name)));
 
