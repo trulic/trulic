@@ -119,6 +119,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.DecimalDivision",
         "docs/language-reference.md#Docs.GenericExample",
         "docs/language-reference.md#Docs.HandlingForm",
+        "docs/language-reference.md#Docs.Inference",
         "docs/language-reference.md#Docs.MapEntries",
         "docs/language-reference.md#Docs.OptionOrder",
         "docs/language-reference.md#Docs.OptionPayload",
@@ -164,6 +165,7 @@ public class DocsSnippetsCompilationTests
     private static readonly string[] ExpectedFailureDemonstrations =
     [
         "docs/language-reference.md#Docs.CapabilityScope",
+        "docs/language-reference.md#Docs.PatternOperand",
         "docs/language-reference.md#Docs.UndemonstratedRefusal",
         // The audit's three band-2 refusals were demonstrations until #988
         // accepted all three programs. Their blocks are now checked as CLEAN
@@ -331,6 +333,7 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.DecimalDivision", 2),
         ("docs/language-reference.md#Docs.GenericExample", 1),
         ("docs/language-reference.md#Docs.HandlingForm", 6),
+        ("docs/language-reference.md#Docs.Inference", 3),
         ("docs/language-reference.md#Docs.MapEntries", 2),
         ("docs/language-reference.md#Docs.OptionOrder", 3),
         ("docs/language-reference.md#Docs.OptionPayload", 1),
@@ -538,10 +541,10 @@ public class DocsSnippetsCompilationTests
             !s.IsIgnored && s.DemonstratedFailure is null && !s.SkipsVerifyExecution);
 
         Assert.Equal(26, ignored);
-        Assert.Equal(3, demonstratesFailure);
+        Assert.Equal(4, demonstratesFailure);
         Assert.Equal(0, optedOut);
         Assert.Equal(17, checkedOnly);
-        Assert.Equal(46, unexecuted.Count);
+        Assert.Equal(47, unexecuted.Count);
     }
 
     /// <summary>

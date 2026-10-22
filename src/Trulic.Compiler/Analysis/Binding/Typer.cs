@@ -36,6 +36,13 @@ internal sealed class Typer
     private readonly HashSet<AstNode> _rejectionTargets = new(ByReference.Instance);
     private readonly Dictionary<AstNode, Dictionary<string, BoundType?>> _rootNames = new(ByReference.Instance);
 
+    /// <summary>The projections no shape of their name gives a state type,
+    /// and the first root that reads a member of that state: the missing
+    /// shape is the one cause, reported once at the projection.</summary>
+    private readonly Dictionary<string, ProjectionDecl> _shapelessStates = new(StringComparer.Ordinal);
+    private readonly List<(ProjectionDecl Projection, AstNode Root)> _shapelessReads = [];
+    private AstNode? _root;
+
     /// <summary>A projection handler's event binding: a value of the event
     /// union known to be the handled variant, so its members are that
     /// variant's payload fields.</summary>
@@ -104,6 +111,8 @@ internal sealed class Typer
                 case ProjectionDecl projection:
                 {
                     var state = ProjectionType(projection);
+                    if (_analysis.BindType(TypeRef.Simple(projection.Name, projection.Location)) is null)
+                        _shapelessStates[projection.Name] = projection;
                     if (projection.InitBlock.TrailingExpr is ConstructExpr init)
                         Slot(init, state);
                     var events = _analysis.BindType(projection.EventUnion);
@@ -294,6 +303,9 @@ internal sealed class Typer
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
             typer.TypeRoot(root);
         typer.TypeForallBindings();
+        foreach (var (projection, root) in typer._shapelessReads)
+            typer._typed.ReportHole(TypeNotInferred(projection,
+                $"the state of `{projection.Name}` has no type: declare `shape {projection.Name}` with its fields"), root);
         return typer._typed;
     }
 
@@ -325,6 +337,7 @@ internal sealed class Typer
             foreach (var name in names.Keys)
                 if (!env.ContainsKey(name))
                     env = env.SetItem(name, new Symbol.Parameter(name));
+        _root = root.Node;
         var walker = new Walker(this, sites, returnSlot, rowOwner, names,
             _eventBindings.TryGetValue(root.Node, out var eventBinding) ? eventBinding : null);
         using (ExpressionTypes.KnownTypes(_typed.RecordedTypeOf))
@@ -334,7 +347,7 @@ internal sealed class Typer
     }
 
     private static Diagnostic TypeNotInferred(AstNode node, string message) =>
-        new(DiagnosticCodes.TypeNotInferred, message, DiagnosticSeverity.Error, node.Location);
+        new Diagnostic(DiagnosticCodes.TypeNotInferred, message, DiagnosticSeverity.Error, node.Location);
 
     private void TypeForallBindings()
     {
@@ -422,6 +435,31 @@ internal sealed class Typer
                 && site.Types.TryGetValue(name, out var declared) && _analysis.BindType(declared) is null,
             _ => false,
         };
+
+        /// <summary>Whether a bare name stands for a type where a value goes.</summary>
+        private bool NamesAType(AstNode node) =>
+            node is IdentifierExpr { Name: var name }
+            && _typed.SymbolOf(node) switch
+            {
+                Symbol.BuiltIn => true,
+                Symbol.Declaration declaration => typer.FunctionNamed(declaration.Module, declaration.Name) is null,
+                _ => false,
+            }
+            && _analysis.BindType(TypeRef.Simple(name, node.Location)) is not null;
+
+        /// <summary>Whether <paramref name="node"/> reads a member of a
+        /// projection state no shape declares; the first read records it.</summary>
+        private bool ReadsShapelessState(AstNode node)
+        {
+            if (node is not MemberAccessExpr access
+                || _typed.TypeOf(access.Object)?.Identity is not BoundTypeIdentity.Declared { ModuleName: var owner, Name: var name }
+                || owner != typer._module.Name
+                || !typer._shapelessStates.TryGetValue(name, out var projection))
+                return false;
+            if (!typer._shapelessReads.Any(read => ReferenceEquals(read.Projection, projection)))
+                typer._shapelessReads.Add((projection, typer._root!));
+            return true;
+        }
 
         /// <summary>One diagnostic for each cause: a hole with another hole
         /// inside it follows from that one.</summary>
@@ -553,7 +591,12 @@ internal sealed class Typer
                         ? null
                         : $"`{TrulicExpressionFormatter.Format(node)}` names nothing here");
                 else if (type is null)
-                    Hole(node, Follows(node) || typer._rejectionTargets.Contains(node) ? null : $"the type of `{TrulicExpressionFormatter.Format(node)}` cannot be inferred here");
+                    Hole(node, Follows(node) || typer._rejectionTargets.Contains(node) || ReadsShapelessState(node) ? null
+                        : NamesAType(node) ? $"`{TrulicExpressionFormatter.Format(node)}` names a type, not a value"
+                        : node is IfExpr ? "the branches of this `if` share no type"
+                        : node is MatchExpr ? "the arms of this `match` share no type"
+                        : node is TableExpr ? "the rows of this `table` share no type"
+                        : $"the type of `{TrulicExpressionFormatter.Format(node)}` cannot be inferred here");
                 _typed.RecordConversion(node, expected is not null && type is not null
                     ? ConversionLattice.Between(type, expected, node, _analysis) ?? Conversion.None.Instance
                     : Conversion.None.Instance);

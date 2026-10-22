@@ -27,6 +27,7 @@ A pure, contract-driven specification language designed for narrative readabilit
   - [3.12 Collection Operations](#312-collection-operations-multi-paradigm)
   - [3.13 Iteration](#313-iteration-bounded)
   - [3.14 Projections](#314-projections-verified-read-models)
+  - [3.15 Type Inference](#315-type-inference)
 - [4. Functions & Execution Model](#4-functions--execution-model)
   - [4.1 Function Kinds](#41-function-kinds)
   - [4.2 Signature & Return Types](#42-signature--return-types)
@@ -3733,6 +3734,123 @@ Benefits:
 - Governance continuity across data lifecycle
 
 For a complete example, see `examples/EventsAndProjections.trulic`.
+
+## 3.15 Type Inference
+
+The compiler types every value of a module once, in one typing pass, before
+any other rule reads a type (#1241). Every later reader, from the slot rules
+to the emitter, takes that pass's answer rather than working one out again.
+
+The pass is bidirectional, in the sense of local type inference [1, 2]. A
+value is either *synthesized*, when its type follows from the value alone
+(a literal, a parameter, a call to a declared function), or *checked*
+against the type of the slot it fills (a parameter, a field, a return, a
+verify row's expected side). A value that only a slot can type takes the
+slot's type:
+
+```trulic emit
+module Docs.Inference
+
+// `[]` takes `List<Integer>` from the return.
+pure Empty(): List<Integer>
+  verify "empty" {
+    () == []
+  }
+{
+  return [];
+}
+
+// `None` takes `Option<Integer>` from the other branch.
+pure Pick(c: Boolean, n: Integer): Option<Integer>
+  verify "picks" {
+    (true, 3) == Some(3)
+    (false, 3) == None
+  }
+{
+  let picked = if (c) { Some(n) } else { None };
+  return picked;
+}
+```
+
+- **Let bindings** take the type of their value. A `let` that names a type
+  checks its value against it.
+- **Branches.** An `if`, `match` or `table` used as a value has the type its
+  results join at. A result with no type of its own (`None`, `[]`, a list of
+  them) is typed again at that join, so the order of the branches does not
+  matter.
+- **Numbers join at the wider type.** A `Byte` beside an `Int32` joins at
+  `Int32`, a whole number beside a `Decimal` at `Decimal`; the join reaches
+  through `Option`, `List` and `Map`.
+- **Callbacks and payloads.** A lambda passed to a collection operation, a
+  variant payload and an intrinsic's argument are checked against the slot
+  the callee declares.
+
+### 3.15.1 The conversion lattice
+
+A value fills a slot of another type only through one step of the
+conversion lattice, which `ConversionLatticePolicy.trulic` states as a
+verified Trulic policy:
+
+| Step | When |
+|------|------|
+| Identity | The two are one type. |
+| Widen | A number fills a number of a higher rank: `Byte`, then `Int32`, then `Integer`/`Int64`, then `Decimal`. |
+| ToBase | The slot is a type along the value's alias chain. |
+| ToAlias | The slot is an alias over the value's type: the alias checks the value. |
+| ToTrait | The slot is a trait the value's shape or entity declares. |
+| Narrow | A whole-number constant fills a narrower number it fits. |
+| Refused | Nothing above. |
+
+Nothing narrows except a constant that fits, so a conversion never loses a
+value (§3.3.1).
+
+### 3.15.2 When a type cannot be inferred
+
+A value the pass cannot type is an error, `TRULIC2157`, never a guess. The
+error is at the value that causes it, once: a value built of an untyped
+value, or a name bound to one, adds no error of its own, and a value that
+another rule already refuses adds none. The message names the cause:
+
+```text
+error TRULIC2157: the type of `"ABC"[0]` cannot be inferred here
+error TRULIC2157: `Whatever` names nothing here
+error TRULIC2157: `Integer` names a type, not a value
+error TRULIC2157: the branches of this `if` share no type
+error TRULIC2157: the state of `Counter` has no type: declare `shape Counter` with its fields
+```
+
+A comparison pattern compares with a constant. An operand that is not a
+literal, a constant, or arithmetic over them is `TRULIC2158`, since the arm
+cannot be checked or lowered:
+
+```trulic fails TRULIC2158
+module Docs.PatternOperand
+
+pure Above(n: Integer, k: Integer): Integer
+  verify "above" {
+    (2, 1) == 1
+    (1, 2) == 0
+  }
+{
+  // error TRULIC2158: a pattern compares with a constant, and `k` is not one
+  return match n {
+    > k => 1
+    _ => 0
+  };
+}
+```
+
+Write the comparison as a guard instead: `_ when n > k => 1`.
+
+`TyperTests` holds each rule here, both the case it types and the case it
+refuses.
+
+**References**
+
+1. B. C. Pierce and D. N. Turner. *Local Type Inference.* ACM Transactions on
+   Programming Languages and Systems 22(1), 2000.
+2. J. Dunfield and N. Krishnaswami. *Bidirectional Typing.* ACM Computing
+   Surveys 54(5), 2021.
 
 ## 4. Functions & Execution Model
 

@@ -488,4 +488,91 @@ public class TyperTests
         var outer = Nodes(module).OfType<MatchExpr>().First();
         Assert.Equal("Unit", Name(typed.TypeOf(outer)));
     }
+
+    private const string Counter = """
+        module Test.Counter
+
+        union Ev {
+          Added(Amount: Integer)
+        }
+        {{SHAPE}}
+        projection Counter handles Ev {
+          init {
+            Total: 0,
+          }
+
+          when Added(evt) {
+            return state with { Total: state.Total + evt.Amount };
+          }
+
+          verify "counts" {
+            [
+              Ev.Added { Amount: 1 },
+            ] is { Total: 1 }
+          }
+        }
+        """;
+
+    [Fact]
+    public void AProjectionStateItsShapeDeclares_ReadsTheShapesMembers()
+    {
+        var result = Analyze(Counter.Replace("{{SHAPE}}", "\nshape Counter {\n  Total: Integer\n}\n"));
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var (typed, module) = Table(result, "Test.Counter");
+        var read = Nodes(module).OfType<MemberAccessExpr>().Single(m => m.MemberName == "Total");
+        Assert.Equal("Integer", Name(typed.TypeOf(read)));
+    }
+
+    [Fact]
+    public void AProjectionStateNoShapeDeclares_IsOneErrorAtTheProjection()
+    {
+        var error = Assert.Single(Errors(Counter.Replace("{{SHAPE}}", "")
+            .Replace("    return state with { Total: state.Total + evt.Amount };\n  }",
+                "    return state with { Total: state.Total + evt.Amount };\n  }\n\n  when Added(again) {\n    return state with { Total: state.Total };\n  }")));
+        Assert.Equal(DiagnosticCodes.TypeNotInferred, error.Code);
+        Assert.Equal("the state of `Counter` has no type: declare `shape Counter` with its fields", error.Message);
+        Assert.Equal(new SourceLocation(7, 1), error.Location);
+    }
+
+    [Theory]
+    [InlineData("Integer")]
+    [InlineData("Box")]
+    public void ATypeNameWhereAValueGoes_IsOneErrorThatSaysSo(string name)
+    {
+        var error = Assert.Single(Errors($$"""
+            module Test.TypeAsValue
+
+            shape Box {
+              N: Integer
+            }
+
+            pure F(n: Integer): Integer
+              verify "one" { (1) == 1 }
+            {
+              let a = {{name}};
+              return n;
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.TypeNotInferred, error.Code);
+        Assert.Equal($"`{name}` names a type, not a value", error.Message);
+    }
+
+    [Theory]
+    [InlineData("if (c) { w } else { n }", "the branches of this `if` share no type")]
+    [InlineData("match c { true => w, false => n }", "the arms of this `match` share no type")]
+    public void BranchesThatShareNoType_AreOneErrorAtTheBranch(string branch, string message)
+    {
+        var error = Assert.Single(Errors($$"""
+            module Test.Branches
+
+            pure F(c: Boolean, at: Instant, w: Duration, n: Integer): Instant
+              verify "one" { (true, "2026-01-01T00:00:00Z", "PT1S", 1) == "2026-01-01T00:00:01Z" }
+            {
+              return at + ({{branch}});
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.TypeNotInferred, error.Code);
+        Assert.Equal(message, error.Message);
+        Assert.Equal(new SourceLocation(6, 16), error.Location);
+    }
 }

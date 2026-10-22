@@ -173,7 +173,7 @@ public class CompileVerifyDischargeBenchmarks
     private const string VcSource = """
         module Bench.ManyVcs
 
-        type PositiveInt: Integer check value > 0 rejects InvalidValue(Integer)
+        type PositiveInt: Integer check value > 0 rejects InvalidValue("must be positive")
 
         type NonEmpty: String check value.length > 0 rejects InvalidSku("empty")
 
