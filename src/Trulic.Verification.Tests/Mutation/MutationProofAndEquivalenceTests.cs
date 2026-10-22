@@ -546,6 +546,95 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     }
 
     [Fact]
+    public void Equivalence_AVariantThatMakesACalleeRejectLess_NamesTheCalleesRejectsRow()
+    {
+        // `a < b` -> `a <= b`: at a == b the original's call to Guard rejects
+        // and the variant returns a. The rejection propagates from the callee,
+        // so the row names the member the callee's check rejects with.
+        using var runner = new MutationRunner();
+        var assessment = Assert.Single(
+            runner.Run(Baseline("""
+                module Probe.MutationMaskRev
+
+                error GateError {
+                  Closed
+                }
+
+                pure Guard(open: Boolean, v: Integer): Integer
+                  rejects GateError
+                  check open rejects GateError.Closed
+                  verify "passes when open" {
+                    (true, 7) == 7
+                    (false, 7) rejects GateError.Closed
+                  }
+                {
+                  return v;
+                }
+
+                pure Use(a: Integer, b: Integer): Integer
+                  rejects GateError
+                  verify "use" {
+                    (1, 2) == 1
+                    (3, 2) rejects GateError.Closed
+                  }
+                {
+                  return Guard(a < b, a);
+                }
+                """)).Variants,
+            v => v.Variant.TargetFqn == "Probe.MutationMaskRev.Use" && v.Variant.Original == "<"
+                && v.Variant.Replacement == "<=").EquivalenceAssessment;
+
+        Assert.Equal(
+            new EquivalenceAssessment(
+                EquivalenceVerdict.Disproved, Witness: "a = 0, b = 0", Row: "(0, 0) rejects GateError.Closed"),
+            assessment);
+    }
+
+    [Fact]
+    public void Equivalence_ACalleesRejectionPayload_TakesTheCalleesArguments()
+    {
+        // The callee's payload reads the callee's own `a`, which the caller
+        // passes as `a + 1`; the caller's `a` has the same name.
+        using var runner = new MutationRunner();
+        var assessment = Assert.Single(
+            runner.Run(Baseline("""
+                module Probe.MutationMaskPayload
+
+                error GateError {
+                  Closed(At: Integer)
+                }
+
+                pure Guard(open: Boolean, a: Integer): Integer
+                  rejects GateError
+                  check open rejects GateError.Closed(a)
+                  verify "passes when open" {
+                    (true, 7) == 7
+                    (false, 7) rejects GateError.Closed(7)
+                  }
+                {
+                  return a;
+                }
+
+                pure Use(a: Integer, b: Integer): Integer
+                  rejects GateError
+                  verify "use" {
+                    (1, 2) == 2
+                    (3, 2) rejects GateError.Closed(4)
+                  }
+                {
+                  return Guard(a < b, a + 1);
+                }
+                """)).Variants,
+            v => v.Variant.TargetFqn == "Probe.MutationMaskPayload.Use" && v.Variant.Original == "<"
+                && v.Variant.Replacement == "<=").EquivalenceAssessment;
+
+        Assert.Equal(
+            new EquivalenceAssessment(
+                EquivalenceVerdict.Disproved, Witness: "a = 0, b = 0", Row: "(0, 0) rejects GateError.Closed(1)"),
+            assessment);
+    }
+
+    [Fact]
     public void Equivalence_ANegativeWitness_IsReadIntoTheRow()
     {
         using var runner = new MutationRunner();

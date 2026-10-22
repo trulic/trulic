@@ -1114,14 +1114,21 @@ public sealed class ConjectureSampler
     internal sealed record RecordValue(string TypeName, IReadOnlyDictionary<string, object> Fields);
 
     /// <summary>What one call of a function did: returned a value, was
-    /// rejected by one of its <c>check</c> clauses, or could not be evaluated.</summary>
+    /// rejected by a <c>check</c> clause, its own or a callee's, or could not
+    /// be evaluated.</summary>
     internal abstract record CallOutcome
     {
         private CallOutcome() { }
 
         public sealed record Returned(object Value) : CallOutcome;
 
-        public sealed record Rejected(CheckClause Check) : CallOutcome;
+        /// <summary><paramref name="Owner"/> is the function whose
+        /// <paramref name="Check"/> rejected, and <paramref name="Arguments"/>
+        /// its parameters' values there, which the payload reads. A callee's
+        /// rejection propagates unchanged, because the interpreter declines a
+        /// <c>match</c> that handles one.</summary>
+        public sealed record Rejected(
+            FunctionDecl Owner, CheckClause Check, IReadOnlyDictionary<string, object> Arguments) : CallOutcome;
 
         public sealed record Unknown(string Why) : CallOutcome;
     }
@@ -1168,11 +1175,15 @@ public sealed class ConjectureSampler
             {
                 if (interpreter.Eval(check.Condition, env) is not bool passed)
                     return new CallOutcome.Unknown($"a check on `{function.Name}` did not evaluate to a boolean");
-                if (!passed) return new CallOutcome.Rejected(check);
+                if (!passed) return new CallOutcome.Rejected(function, check, env);
             }
             return new CallOutcome.Returned(interpreter.EvalBlock(function.Body, env));
         }
-        catch (Exception e) when (e is InterpreterUnknownException or DefectException or SampleRejectedException)
+        catch (SampleRejectedException rejected)
+        {
+            return new CallOutcome.Rejected(rejected.Owner, rejected.Check, rejected.Arguments);
+        }
+        catch (Exception e) when (e is InterpreterUnknownException or DefectException)
         {
             return new CallOutcome.Unknown(e.Message);
         }
@@ -1629,7 +1640,7 @@ public sealed class ConjectureSampler
                     throw new InterpreterUnknownException(
                         $"check precondition on `{fn.Name}` did not evaluate to a boolean");
                 }
-                if (!vb) throw new SampleRejectedException();
+                if (!vb) throw new SampleRejectedException(fn, check, callEnv);
             }
         }
 
@@ -1738,9 +1749,27 @@ internal sealed class DefectException : Exception
 /// <summary>
 /// Control-flow signal for the sampler: a `check … rejects`
 /// precondition rejected the sampled input, so the function never returns for
-/// it and the sample is skipped rather than evaluated (#499).
+/// it and the sample is skipped rather than evaluated (#499). It names the
+/// check, so that <see cref="ConjectureSampler.EvaluateCall"/> can report a
+/// callee's rejection as the call's own.
 /// </summary>
 internal sealed class SampleRejectedException : Exception
 {
-    public SampleRejectedException() : base("sample rejected by check precondition") { }
+    public SampleRejectedException(
+        FunctionDecl owner, CheckClause check, IReadOnlyDictionary<string, object> arguments)
+        : base("sample rejected by check precondition")
+    {
+        Owner = owner;
+        Check = check;
+        Arguments = arguments;
+    }
+
+    /// <summary>The function whose check rejected.</summary>
+    public FunctionDecl Owner { get; }
+
+    /// <summary>The check that rejected.</summary>
+    public CheckClause Check { get; }
+
+    /// <summary>The owner's parameter values at the rejection.</summary>
+    public IReadOnlyDictionary<string, object> Arguments { get; }
 }
