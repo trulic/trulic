@@ -422,12 +422,12 @@ internal sealed class Typer
             }
         }
 
-        /// <summary>Whether a name's type is missing because its binding's is:
-        /// the binding is the cause.</summary>
         /// <summary>Nodes left untyped under a cause reported above them,
         /// such as the binders of a field a subject does not declare.</summary>
         private readonly HashSet<AstNode> _followers = new(ByReference.Instance);
 
+        /// <summary>Whether a name's type is missing because its binding's is:
+        /// the binding is the cause.</summary>
         private bool Follows(AstNode node) => _typed.SymbolOf(node) switch
         {
             Symbol.Let let => _holeNodes.Contains(let.Statement.Value) || _holeNodes.Contains(let.Statement),
