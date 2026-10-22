@@ -14,7 +14,21 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.21 — 2026-10 (current)
+## 0.22 — 2026-10 (current)
+
+Modules gain a required `trust` array (#1047): what the module's claims rest
+on. Each `trustEntry` has a `kind` (`externReached`, `refused`, `sampled`,
+`contextualDefault` or `acceptedSurvivor`), the `declaration` it is about, the
+`subject` it rests on, and a `reason` when one is stated. An accepted mutation
+survivor is an `acceptedSurvivor` entry (#776). There is no date field: the
+artifact is the same bytes for the same source and baseline.
+
+A function gains an optional `because` string, an extern's justification
+(#1046), and an optional `obligations` object on every function with a body
+(#204): the summary line, the happy-path rows against the requirement, and the
+rejection kinds against the ones a row demonstrates.
+
+## 0.21 — 2026-10
 
 A `verify … forall` block replaces the `proof` and `conjecture` blocks (#922).
 A function's `proofs` and `conjectures` arrays are gone. One `forallClaims`

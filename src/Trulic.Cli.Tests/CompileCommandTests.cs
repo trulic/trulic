@@ -454,7 +454,7 @@ public sealed class CompileCommandTests
             Assert.Equal(1, exit);
             Assert.Contains(
                 $"ERR TRULIC4001: 'verify.failOn' in '{Path.Combine(dir, "trulic.json")}' holds \"verified\", "
-                + "which is not a state. Valid: \"failed\", \"unverified\", \"refused\".",
+                + "which is not a state. Valid: \"failed\", \"unverified\", \"refused\", \"sampled\".",
                 output.Replace("\n", "", StringComparison.Ordinal),
                 StringComparison.Ordinal);
             Assert.Contains("Error: invalid trulic.json; aborting the build.", output, StringComparison.Ordinal);
@@ -471,7 +471,7 @@ public sealed class CompileCommandTests
             Assert.Equal(1, exit);
             Assert.Contains(
                 $"ERR TRULIC4001: 'verify.failOn' in '{Path.Combine(dir, "trulic.json")}' must be an array of states: "
-                + "\"failed\", \"unverified\", \"refused\".",
+                + "\"failed\", \"unverified\", \"refused\", \"sampled\".",
                 output.Replace("\n", "", StringComparison.Ordinal),
                 StringComparison.Ordinal);
         });
@@ -946,6 +946,34 @@ public sealed class CompileCommandTests
           return n / 2.0;
         }
         """;
+
+    [Fact]
+    public void FailOnSampled_FailsTheBuildOnASampledClaim_AndSaysWhy()
+    {
+        InTempWorkspace(CleanSampledModule, dir =>
+        {
+            WriteFailOn(dir, """["failed", "unverified", "sampled"]""");
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(1, exit);
+            Assert.EndsWith(
+                "Build failed (1 sampled claim(s) fail by verify.failOn).\n",
+                output.Replace("\r", "", StringComparison.Ordinal),
+                StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void ASampledClaim_PassesTheDefaultSet()
+    {
+        InTempWorkspace(CleanSampledModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(0, exit);
+            Assert.EndsWith("Build passed.\n", output.Replace("\r", "", StringComparison.Ordinal), StringComparison.Ordinal);
+        });
+    }
 
     /// <summary>The control: a sampled `Verified` claim with nothing to report
     /// renders as ONE line. Without it the assertions above would pass on a

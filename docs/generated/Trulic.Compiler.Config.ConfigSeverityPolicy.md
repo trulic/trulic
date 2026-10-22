@@ -52,6 +52,8 @@ anything else adjusts its severity.
 
 Parse a lowercased trulic.json severity token.
 
+**Obligations:** Happy paths 2/2
+
 **Verified behaviors:**
 
 - **Recognized tokens** _[verified]_
@@ -67,6 +69,8 @@ How an override value renders as a diagnostic severity. Suppressed
 never renders — its diagnostics are dropped before rendering — so it
 maps to the weakest severity to keep the function total.
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **Severity rendering** _[verified]_
@@ -78,6 +82,8 @@ maps to the weakest severity to keep the function total.
 ### `pure ApplyOverride(o: ConfigSeverity): OverrideEffect`
 
 What applying a configured override does to a diagnostic.
+
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -106,6 +112,8 @@ floor, and TRULIC3002 (Contract Rejection Obligations, #859) is a build
 gate the language reference states unconditionally — an obligation a
 project config can switch off is a report, not a gate.
 
+**Obligations:** Happy paths 2/2
+
 **Verified behaviors:**
 
 - **Override bands** _[verified]_
@@ -133,4 +141,8 @@ project config can switch off is a report, not a gate.
   - `(3, "TRULIC3005")` == true
   - `(3, "TRULIC3018")` == true
   - `(9, "TRULIC9001")` == true
+
+## Trust
+
+No trust entries.
 

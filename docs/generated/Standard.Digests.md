@@ -77,3 +77,7 @@ interoperability, exactly as Standard.Security.Sha1 does.
 
 - `value.length == 20` rejects `InvalidSha1Digest("A SHA-1 digest is 20 bytes")`
 
+## Trust
+
+No trust entries.
+

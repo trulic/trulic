@@ -176,7 +176,7 @@ trulic compile fix --check
 
 **There is one build.** `trulic compile` always runs every claim — `verify` rows, `verify … forall` claims and module checks — and the proof cache under `.trulic/` is the one the language server reads, so a claim the editor discharged is not discharged again. A failed claim still renders, with its badge, in the docs before the build exits 1, so the pages show the failure the build reports.
 
-**`verify.failOn` in `trulic.json` selects the failing states.** The default set holds `failed` and `unverified`; `refused` is warning-level. `"verify": { "failOn": ["failed", "unverified", "refused"] }` adds `refused`, `["failed"]` drops `unverified`, and `[]` is the explicit empty set. A value outside those states is an error (`TRULIC4001`).
+**`verify.failOn` in `trulic.json` selects the failing states.** The default set holds `failed` and `unverified`; `refused` is warning-level. `"verify": { "failOn": ["failed", "unverified", "refused"] }` adds `refused`, `["failed"]` drops `unverified`, `"sampled"` fails a `forall` claim that Z3 refused and sampling held, and `[]` is the explicit empty set. A value outside those states is an error (`TRULIC4001`).
 
 **The verdict names the states it left out.** A state that occurs but sits outside the failing set does not flip the exit code, so the verdict says which: `Build passed (1 failed excluded by verify.failOn — see the rows above).` A bare `Build passed.` therefore means what it says.
 
@@ -198,7 +198,7 @@ Cross-module merge behaviour — requirements coverage, governance views — onl
 
 ### What a build writes, and what it overwrites
 
-A build writes the formats `docs.formats` in `trulic.json` names. The default, `["markdown"]`, writes one `<Full.Module.Name>.md` per module, `REQUIREMENTS.md` and `GOVERNANCE.md` when those views have entries, and a `README.md` indexing the modules it wrote — `README.md` rather than `index.md` because that is the file a directory view renders. `"json"` adds `docs.json`, the artifact for tools; `"html"` is accepted and renders nothing yet. A list with neither `"markdown"` nor `"html"` writes no page a reader opens, so it warns TRULIC4012, which the `diagnostics` map can raise to an error or silence. Nothing in the output carries a timestamp, so a build of unchanged sources rewrites the same bytes.
+A build writes the formats `docs.formats` in `trulic.json` names. The default, `["markdown"]`, writes one `<Full.Module.Name>.md` per module, `REQUIREMENTS.md` and `GOVERNANCE.md` when those views have entries, and a `README.md` indexing the modules it wrote — `README.md` rather than `index.md` because that is the file a directory view renders. `"json"` adds `docs.json`, the artifact for tools, and `"html"` adds `index.html`: every page, a sidebar and a filter on one page that works offline (language reference §2.2.5). A list with neither `"markdown"` nor `"html"` writes no page a reader opens, so it warns TRULIC4012, which the `diagnostics` map can raise to an error or silence. Nothing in the output carries a timestamp, so a build of unchanged sources rewrites the same bytes.
 
 ```json
 {

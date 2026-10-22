@@ -1222,7 +1222,7 @@ public static class ManifestEmitter
     /// <c>IVerificationRunContext</c>, or <c>null</c> for unknown
     /// capabilities (which fall back to the C# parameter default).
     /// </summary>
-    private static string? CapabilityContextAccess(string capability) => capability switch
+    internal static string? CapabilityContextAccess(string capability) => capability switch
     {
         "Moment" => "ctx.Now",
         "CauseId" => "ctx.CauseId",

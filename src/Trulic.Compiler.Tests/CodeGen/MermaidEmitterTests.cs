@@ -86,7 +86,7 @@ public class MermaidEmitterTests
     }
 
     [Fact]
-    public void ForbiddenTransition_RenderedWithStyle()
+    public void ForbiddenTransition_IsMarkedByItsLabel_AndDeclaresNoStateOutsideTheUnion()
     {
         var (shape, union) = ParseShapeAndUnion("""
             module Test.Mermaid
@@ -111,10 +111,18 @@ public class MermaidEmitterTests
             }
             """);
         var result = MermaidEmitter.Emit(shape, union);
-        // Forbidden transitions should be visually distinct
-        Assert.Contains("[forbidden]", result.Diagram);
-        Assert.Contains("linkStyle", result.Diagram);
-        Assert.Contains("stroke:red", result.Diagram);
+        // stateDiagram-v2 has no edge style: `linkStyle` is flowchart syntax,
+        // which the state grammar reads as three more states (#790). The
+        // `[forbidden]` label is what marks the edge.
+        Assert.Equal(
+            "stateDiagram-v2\n" +
+            "    Draft\n" +
+            "    Active\n" +
+            "    Shipped\n" +
+            "    Draft --> Active : Activate\n" +
+            "    Active --> Shipped : Ship\n" +
+            "    Shipped --> Draft : [forbidden] No revert\n",
+            result.Diagram.ReplaceLineEndings("\n"));
     }
 
     [Fact]
@@ -377,8 +385,16 @@ public class MermaidEmitterTests
         var union = module.Declarations.OfType<UnionDecl>().First();
         var result = MermaidEmitter.Emit(shape, union);
 
-        // Archived is never referenced in transitions, but must still appear as a declared state
-        Assert.Contains("state Archived", result.Diagram);
+        // Archived is never referenced in transitions, so only its own line
+        // declares it. Mermaid registers a bare id; `state Archived` declares
+        // nothing, and the variant vanished from the picture (#790).
+        Assert.Equal(
+            "stateDiagram-v2\n" +
+            "    Draft\n" +
+            "    Active\n" +
+            "    Archived\n" +
+            "    Draft --> Active : Activate\n",
+            result.Diagram.ReplaceLineEndings("\n"));
         Assert.Empty(result.Diagnostics);
     }
 
@@ -405,9 +421,9 @@ public class MermaidEmitterTests
             """);
         var result = MermaidEmitter.Emit(shape, union);
 
-        Assert.Contains("state Draft", result.Diagram);
-        Assert.Contains("state Active", result.Diagram);
-        Assert.Contains("state Archived", result.Diagram);
+        Assert.Equal(
+            ["    Draft", "    Active", "    Archived"],
+            result.Diagram.ReplaceLineEndings("\n").Split('\n').Skip(1).Take(3));
     }
 
     // =========================================================================
@@ -447,11 +463,10 @@ public class MermaidEmitterTests
         // markdown fence can be broken by the label text.
         Assert.Equal(
             "stateDiagram-v2\n" +
-            "    state Draft\n" +
-            "    state Active\n" +
+            "    Draft\n" +
+            "    Active\n" +
             "    Draft --> Active : Activate\n" +
-            "    Active --> Draft : [forbidden] bad ''' # Injected heading 'x'\n" +
-            "    linkStyle 1 stroke:red,stroke-dasharray: 5 5\n",
+            "    Active --> Draft : [forbidden] bad ''' # Injected heading 'x'\n",
             result.Diagram.ReplaceLineEndings("\n"));
     }
 

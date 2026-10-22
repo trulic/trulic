@@ -3,6 +3,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Cli.Docs;
 using Trulic.Verification;
 
 namespace Trulic.Cli.Build;
@@ -13,9 +14,10 @@ internal sealed record DocsWritten(string OutputDirectory, int Artifacts, int Er
 
 /// <summary>
 /// Renders the system's docs into <c>docs/generated</c> under the root, in the
-/// formats <c>docs.formats</c> names: <c>docs.json</c> for <c>json</c>, and for
+/// formats <c>docs.formats</c> names: <c>docs.json</c> for <c>json</c>; for
 /// <c>markdown</c> one page per module, the requirements and governance pages
-/// when they have entries, and the <c>README.md</c> index. A claim's badge
+/// when they have entries, and the <c>README.md</c> index; and for <c>html</c>
+/// the one self-contained <c>index.html</c> that holds all of them. A claim's badge
 /// comes from the build's own run, so a failed claim renders as failed (#939).
 /// </summary>
 /// <remarks>
@@ -28,6 +30,9 @@ internal static class DocsOutput
 {
     /// <summary>The output directory under the root.</summary>
     internal const string DefaultOutput = "docs/generated";
+
+    /// <summary>The single page <c>html</c> writes.</summary>
+    internal const string HtmlFileName = "index.html";
 
     private const string StagingPrefix = ".generated-staging-";
     private const string RetiredPrefix = ".generated-retired-";
@@ -83,10 +88,18 @@ internal static class DocsOutput
 
             IReadOnlyDictionary<string, string>? verificationStatus = null;
             IReadOnlyDictionary<string, string?>? moduleStatus = null;
+            IReadOnlyList<ModuleTrustEntry>? buildTrust = null;
             if (verified)
             {
                 verificationStatus = DocClaimStatusMap.Build(modules, run.Results, run.SkippedClaims);
                 moduleStatus = DocClaimStatusMap.BuildModuleRollup(modules, run.Results);
+                var baselinePath = Path.Combine(system.Directory, MutationGate.BaselineFileName);
+                buildTrust =
+                [
+                    .. DocTrustEntries.FromRun(modules, run.Results),
+                    .. DocTrustEntries.AcceptedSurvivors(
+                        modules, File.Exists(baselinePath) ? File.ReadAllText(baselinePath) : null),
+                ];
             }
 
             if (formats.Renders(DocsConfig.Json))
@@ -95,43 +108,60 @@ internal static class DocsOutput
                     modules,
                     run.Analysis ?? throw new InvalidOperationException("a build that renders docs has an analysis"),
                     config: config,
-                    verificationStatus: verificationStatus));
+                    verificationStatus: verificationStatus,
+                    buildTrust: buildTrust));
             }
 
             // The pages are rendered whatever the formats, because their
             // diagnostics (an unknown tracker, a transition the diagram cannot
             // draw) belong to the source, not to the Markdown output.
             var markdown = formats.Renders(DocsConfig.Markdown);
+            var html = formats.Renders(DocsConfig.Html);
             // One taint analysis over the whole set, so cross-module extern reach
             // resolves for every module's `reachesExtern` rendering (#280).
             var externTaint = ExternTaintAnalyzer.Analyze(modules);
+            var modulePages = new List<HtmlDocPage>();
             foreach (var module in modules)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var page = DocumentationMarkdownEmitter.Emit(
-                    module, config, externTaint, out var diagnostics, verificationStatus, modules);
+                    module, config, externTaint, out var diagnostics, verificationStatus, modules, buildTrust);
                 foreach (var diagnostic in diagnostics)
                     Report(diagnostic, FileOf(module.Name));
                 if (markdown)
                     WriteArtifact(module.Name + ".md", page);
+                modulePages.Add(new HtmlDocPage("m-" + module.Name, module.Name, page, module.Name));
             }
 
-            if (markdown)
+            if (markdown || html)
             {
                 var requirements = DocumentationMarkdownEmitter.EmitRequirements(modules, config);
-                if (requirements is not null)
-                    WriteArtifact("REQUIREMENTS.md", requirements);
-
                 var governance = DocumentationMarkdownEmitter.EmitTagGovernance(modules);
-                if (governance is not null)
-                    WriteArtifact("GOVERNANCE.md", governance);
-
-                WriteArtifact("README.md", DocumentationMarkdownEmitter.EmitIndex(
+                var index = DocumentationMarkdownEmitter.EmitIndex(
                     modules,
                     hasRequirements: requirements is not null,
                     hasGovernance: governance is not null,
                     moduleStatus: moduleStatus,
-                    config: config));
+                    config: config);
+
+                if (markdown)
+                {
+                    if (requirements is not null)
+                        WriteArtifact("REQUIREMENTS.md", requirements);
+                    if (governance is not null)
+                        WriteArtifact("GOVERNANCE.md", governance);
+                    WriteArtifact("README.md", index);
+                }
+
+                if (html)
+                {
+                    List<HtmlDocPage> pages = [new("index", "Modules", index, null), .. modulePages];
+                    if (requirements is not null)
+                        pages.Add(new HtmlDocPage("requirements", "Requirements", requirements, null));
+                    if (governance is not null)
+                        pages.Add(new HtmlDocPage("governance", "Tag governance", governance, null));
+                    WriteArtifact(HtmlFileName, DocumentationHtmlEmitter.Emit(modules, pages, buildTrust, MermaidScript.Text));
+                }
             }
 
             Swap(stagingDir, outputDir);

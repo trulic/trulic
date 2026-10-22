@@ -882,19 +882,23 @@ internal sealed class TrulicCodeLensHandler : CodeLensHandlerBase
     {
         var uri = request.TextDocument.Uri.ToString();
         var module = _workspace.GetDocumentModule(uri);
-        var coordinator = _coordinator();
-        if (module is null || coordinator is null)
+        if (module is null)
             return Task.FromResult<CodeLensContainer?>(new CodeLensContainer());
 
-        var lenses = VerifyCodeLensProvider.GetCodeLenses(module, uri, coordinator.States);
-        var lspLenses = lenses.Select(l =>
+        static OmniSharp.Extensions.LanguageServer.Protocol.Models.Range At(int line, int column)
         {
-            var (lspLine, lspChar) = LspPositionConverter.ToLsp(l.Line, l.Column);
-            return new CodeLens
+            var (lspLine, lspChar) = LspPositionConverter.ToLsp(line, column);
+            return new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                new Position(lspLine, lspChar),
+                new Position(lspLine, lspChar));
+        }
+
+        var lspLenses = new List<CodeLens>();
+        if (_coordinator() is { } coordinator)
+        {
+            lspLenses.AddRange(VerifyCodeLensProvider.GetCodeLenses(module, uri, coordinator.States).Select(l => new CodeLens
             {
-                Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
-                    new Position(lspLine, lspChar),
-                    new Position(lspLine, lspChar)),
+                Range = At(l.Line, l.Column),
                 Command = new Command
                 {
                     Title = l.Title,
@@ -903,8 +907,24 @@ internal sealed class TrulicCodeLensHandler : CodeLensHandlerBase
                     // obligations to this exact target, not by bare-name prefix.
                     Arguments = new Newtonsoft.Json.Linq.JArray { $"{module.Name}.{l.FunctionName}" },
                 },
-            };
-        }).ToList();
+            }));
+        }
+
+        // #204: the obligation map, which needs no verification run.
+        if (_workspace.GetDocumentContent(uri) is { } source)
+        {
+            lspLenses.AddRange(ObligationCodeLensProvider.GetCodeLenses(
+                module, _workspace.GetAllModules(), source, _workspace.GetTokens(uri)).Select(l => new CodeLens
+            {
+                Range = At(l.Line, l.Column),
+                Command = new Command
+                {
+                    Title = l.Title,
+                    Name = ObligationCodeLensProvider.GoToCommand,
+                    Arguments = new Newtonsoft.Json.Linq.JArray { uri, l.TargetLine, l.TargetCharacter },
+                },
+            }));
+        }
 
         return Task.FromResult<CodeLensContainer?>(new CodeLensContainer(lspLenses));
     }

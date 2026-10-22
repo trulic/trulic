@@ -1,5 +1,5 @@
 {
-  "version": "0.21",
+  "version": "0.22",
   "modules": [
     {
       "name": "Examples.AdvancedPatterns",
@@ -209,6 +209,13 @@
           "name": "AttachmentSize",
           "kind": "pure",
           "returns": "Integer",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "a",
@@ -237,6 +244,13 @@
           "name": "DiscountTier",
           "kind": "pure",
           "returns": "String",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "amount",
@@ -283,6 +297,13 @@
           "name": "CreateAuditStamp",
           "kind": "contextual",
           "returns": "String",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "userId",
@@ -317,6 +338,13 @@
           "name": "FirstPage",
           "kind": "pure",
           "returns": "Page<Product>",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "products",
@@ -355,7 +383,8 @@
           ]
         }
       ],
-      "projections": []
+      "projections": [],
+      "trust": []
     },
     {
       "name": "Examples.AliasVerification",
@@ -419,7 +448,8 @@
       "shapes": [],
       "entities": [],
       "functions": [],
-      "projections": []
+      "projections": [],
+      "trust": []
     },
     {
       "name": "Examples.CodedDispatch",
@@ -440,6 +470,13 @@
           "docs": "Whether a code belongs to the internal Swedish dispatch channel.",
           "kind": "pure",
           "returns": "Boolean",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "code",
@@ -484,6 +521,13 @@
           "docs": "The two-code-point country field at the start of a dispatch code.",
           "kind": "pure",
           "returns": "String",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "code",
@@ -513,6 +557,13 @@
           "docs": "The final tag, when the route has any tags.",
           "kind": "pure",
           "returns": "Option<String>",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "tags",
@@ -557,6 +608,13 @@
           "docs": "The first occurrence of each tag, in the author's order.",
           "kind": "pure",
           "returns": "List<String>",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "tags",
@@ -586,6 +644,13 @@
           "docs": "All tags from ordered batches, with one list level removed.",
           "kind": "pure",
           "returns": "List<String>",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "batches",
@@ -615,6 +680,13 @@
           "docs": "Routing overrides without one destination.",
           "kind": "pure",
           "returns": "Map<String, Integer>",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "routes",
@@ -661,7 +733,8 @@
           ]
         }
       ],
-      "projections": []
+      "projections": [],
+      "trust": []
     },
     {
       "name": "Examples.Collation",
@@ -682,6 +755,13 @@
           "docs": "Sorts names through the order supplied for this invocation.",
           "kind": "contextual",
           "returns": "List<String>",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "names",
@@ -743,7 +823,8 @@
           ]
         }
       ],
-      "projections": []
+      "projections": [],
+      "trust": []
     },
     {
       "name": "Examples.Core",
@@ -1247,6 +1328,13 @@
           "docs": "A label per channel. `.text` renders the alias where one is declared.",
           "kind": "pure",
           "returns": "String",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "channel",
@@ -1293,6 +1381,15 @@
           "name": "AddItem",
           "kind": "pure",
           "returns": "Order",
+          "obligations": {
+            "summary": "Happy paths 1/1 · Rejections 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [
+              "TooManyItems"
+            ],
+            "missing": []
+          },
           "params": [
             {
               "name": "order",
@@ -1361,6 +1458,13 @@
           "name": "MarkPriority",
           "kind": "pure",
           "returns": "Order",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "order",
@@ -1398,6 +1502,13 @@
           "name": "ApplyDiscount",
           "kind": "pure",
           "returns": "Money",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "item",
@@ -1431,6 +1542,15 @@
           "name": "SplitEvenly",
           "kind": "pure",
           "returns": "Money",
+          "obligations": {
+            "summary": "Happy paths 1/1 · Rejections 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [
+              "DivideByZero"
+            ],
+            "missing": []
+          },
           "params": [
             {
               "name": "total",
@@ -1489,6 +1609,15 @@
           "docs": "Calculates completion percentage as a decimal ratio.\nNote: Integer/Integer division returns Decimal (0.25 = 1/4).\nA divisor must be guarded against zero (`check planned != 0`); the rejection\ncarries the author's chosen error.",
           "kind": "pure",
           "returns": "Decimal",
+          "obligations": {
+            "summary": "Happy paths 1/1 · Rejections 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [
+              "DivideByZero"
+            ],
+            "missing": []
+          },
           "params": [
             {
               "name": "done",
@@ -1540,6 +1669,15 @@
           "name": "PageCount",
           "kind": "pure",
           "returns": "Integer",
+          "obligations": {
+            "summary": "Happy paths 1/1 · Rejections 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [
+              "DivideByZero"
+            ],
+            "missing": []
+          },
           "params": [
             {
               "name": "totalItems",
@@ -1601,6 +1739,15 @@
           "name": "SplitBill",
           "kind": "pure",
           "returns": "Money",
+          "obligations": {
+            "summary": "Happy paths 1/1 · Rejections 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [
+              "DivideByZero"
+            ],
+            "missing": []
+          },
           "params": [
             {
               "name": "totalBill",
@@ -1662,6 +1809,13 @@
           "name": "ShippingFee",
           "kind": "pure",
           "returns": "Money",
+          "obligations": {
+            "summary": "Happy paths 4/4",
+            "happyPaths": 4,
+            "requiredHappyPaths": 4,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "zip",
@@ -1732,7 +1886,8 @@
           ]
         }
       ],
-      "projections": []
+      "projections": [],
+      "trust": []
     },
     {
       "name": "Examples.EventsAndProjections",
@@ -1972,6 +2127,13 @@
           "docs": "Cross-module trait polymorphism: Order satisfies Billable (declared in\nExamples.Core), so Core's ApplyDiscount accepts it as-is.",
           "kind": "pure",
           "returns": "Money",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "order",
@@ -2005,6 +2167,15 @@
           "name": "SubmitOrder",
           "kind": "contextual",
           "returns": "Order",
+          "obligations": {
+            "summary": "Happy paths 1/1 · Rejections 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [
+              "InvalidStateTransition"
+            ],
+            "missing": []
+          },
           "params": [
             {
               "name": "order",
@@ -2189,7 +2360,8 @@
             }
           ]
         }
-      ]
+      ],
+      "trust": []
     },
     {
       "name": "Examples.FunctionImports",
@@ -2219,6 +2391,15 @@
           "docs": "Restricts a raw integer to a valid range using UFCS syntax.",
           "kind": "pure",
           "returns": "Integer",
+          "obligations": {
+            "summary": "Happy paths 1/1 · Rejections 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [
+              "BoundsCrossed"
+            ],
+            "missing": []
+          },
           "params": [
             {
               "name": "raw",
@@ -2334,6 +2515,15 @@
           "docs": "Same semantics using the qualified call form (module alias prefix).",
           "kind": "pure",
           "returns": "Integer",
+          "obligations": {
+            "summary": "Happy paths 1/1 · Rejections 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [
+              "BoundsCrossed"
+            ],
+            "missing": []
+          },
           "params": [
             {
               "name": "raw",
@@ -2399,7 +2589,8 @@
           ]
         }
       ],
-      "projections": []
+      "projections": [],
+      "trust": []
     },
     {
       "name": "Examples.Governance",
@@ -2569,6 +2760,13 @@
           "name": "ExtractEmailDomain",
           "kind": "pure",
           "returns": "String",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "email",
@@ -2603,6 +2801,13 @@
           "name": "RedactEmail",
           "kind": "pure",
           "returns": "String",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "returnTags": [
             "Public"
           ],
@@ -2647,6 +2852,13 @@
           "name": "RedactName",
           "kind": "pure",
           "returns": "String",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "returnTags": [
             "Public"
           ],
@@ -2685,6 +2897,13 @@
           "name": "SanitizeForPublic",
           "kind": "pure",
           "returns": "PublicProfile",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "user",
@@ -2722,7 +2941,8 @@
           ]
         }
       ],
-      "projections": []
+      "projections": [],
+      "trust": []
     },
     {
       "name": "Examples.GroupAndRank",
@@ -2764,6 +2984,13 @@
           "docs": "The placeholder row a reporting feed uses for everything it could not\nattribute. It is not a media channel, so it never ranks.",
           "kind": "pure",
           "returns": "String",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [],
           "verifications": [
             {
@@ -2786,6 +3013,13 @@
           "docs": "A row, built from the two fields the ranking reads. Keeps the verify rows\nbelow short enough to read as claims rather than as construction.",
           "kind": "pure",
           "returns": "MediaImpression",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "media",
@@ -2820,6 +3054,13 @@
           "docs": "The grouping key: the media name, case-folded under an explicit locale so\ntwo spellings of one channel merge.\n\nThe fold is INSIDE the rule because it IS the key. A host cannot pre-fold\nit without already knowing how the rule groups.",
           "kind": "pure",
           "returns": "String",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "row",
@@ -2858,6 +3099,13 @@
           "docs": "Whether a row counts toward the ranking: it must carry impressions, and it\nmust not be the placeholder.",
           "kind": "pure",
           "returns": "Boolean",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "row",
@@ -2917,6 +3165,13 @@
           "docs": "A key's running total, or zero when the key is not yet present.\n\n`get` returns an `Option`, consumed by `match` (§3.9.6).",
           "kind": "pure",
           "returns": "Integer",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "totals",
@@ -2967,6 +3222,13 @@
           "docs": "One row folded into the running totals.",
           "kind": "pure",
           "returns": "Map<String, Integer>",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "acc",
@@ -3001,6 +3263,13 @@
           "docs": "Impressions summed per grouping key.\n\nThe fold seeds an empty map and reads it back through `keys`. `entries` is\nabsent because an entry is a key beside a value and Trulic has no tuple\ntype, so the two projections are read separately and stay aligned by\nsharing one key order.",
           "kind": "pure",
           "returns": "Map<String, Integer>",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "rows",
@@ -3045,6 +3314,13 @@
           "docs": "The top `n` media keys by impressions, best first.\n\n`sort` is ascending, and `reverse` exists because there is no descending\nflag — a negated key would only work for a numeric one. The key here is\n`TotalFor`, an Integer. Text order enters through `keys` alone, which is\nascending by code point (§3.1.2) and is what makes a tie between two media\ndeterministic rather than arbitrary. `take` is total, so a request for more\nthan there are yields everything rather than a defect.",
           "kind": "pure",
           "returns": "List<String>",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "rows",
@@ -3107,7 +3383,8 @@
           ]
         }
       ],
-      "projections": []
+      "projections": [],
+      "trust": []
     },
     {
       "name": "Examples.MutationStrengthened",
@@ -3128,6 +3405,13 @@
           "docs": "Flat shipping fee: parcels over 20 kg pay the bulk rate.",
           "kind": "pure",
           "returns": "Integer",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "weightKg",
@@ -3171,7 +3455,8 @@
           ]
         }
       ],
-      "projections": []
+      "projections": [],
+      "trust": []
     },
     {
       "name": "Commerce.Orders",
@@ -3409,6 +3694,13 @@
           "name": "AmountDue",
           "kind": "pure",
           "returns": "Money",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "order",
@@ -3475,6 +3767,13 @@
           "name": "IsOverdue",
           "kind": "contextual",
           "returns": "Boolean",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "order",
@@ -3534,7 +3833,8 @@
           ]
         }
       ],
-      "projections": []
+      "projections": [],
+      "trust": []
     },
     {
       "name": "Examples.PropertyVerification",
@@ -3621,6 +3921,13 @@
           "docs": "Doubling is the same as adding a number to itself --- a linear\nidentity SMT discharges in microseconds. The `where` bound is\nrequired for `Verified`: `n * 2` is a checked 64-bit multiply that\noverflows (throws) near `Integer`'s extremes, so an unbounded claim\nis Refused for reachable overflow (ADR-0009 defect-freedom). Bounding\nthe domain proves both the identity and that no defect is reachable.",
           "kind": "pure",
           "returns": "Integer",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "n",
@@ -3673,6 +3980,13 @@
           "docs": "Decimal addition is commutative. Neither claim carries a `where`\nbound, and it is the `Amount` type that pays for the first one:\n`a + b` throws when the result leaves the `Decimal` range, so over a\nraw `Decimal` the claim is `Refused` for reachable overflow\n(ADR-0009 defect-freedom), exactly as the unbounded `Integer` claim\nabove would be.\n\nThe second claim is named for what it states, and not for the law it\ncannot state. `== a` would be the additive identity, but the return\nis the base type and `a` is an `Amount`: comparing an alias with its\nbase is `TRULIC2094`, since the base operand has not passed the\nalias's validation. Written as `== a + 0.0` the goal side inlines to\nitself, so what the claim measures is the OTHER side every claim\ncarries — that `Sum(a, 0.0)` reaches no defect for any `Amount`.\nThat is worth stating here, because the first claim needs the alias\nto say it and this one does not. A claim named for a law it does not\nhold would read as that law in the rendered docs.",
           "kind": "pure",
           "returns": "Decimal",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "a",
@@ -3754,6 +4068,13 @@
           "docs": "`where` narrows the universe the claim quantifies over: a\nnon-negative input must pass through `Abs` unchanged. The\nexplicitly typed binding form (`n: Integer`) is how to\nquantify over a type that isn't a parameter of the function.",
           "kind": "pure",
           "returns": "Integer",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "n",
@@ -3807,6 +4128,13 @@
           "docs": "A discount never inflates a non-negative amount when the rate sits\nin `[0.0, 1.0]`. Z3 proves both claims here. Had it refused one,\nthe sampler would answer instead, with a seed derived from the\nmodule, function, and block name so the same counter-example\nsurfaces on reruns.",
           "kind": "pure",
           "returns": "Decimal",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "amount",
@@ -3886,7 +4214,15 @@
           ]
         }
       ],
-      "projections": []
+      "projections": [],
+      "trust": [
+        {
+          "kind": "acceptedSurvivor",
+          "declaration": "Abs",
+          "subject": "RelationalSwap < -> <= #1",
+          "reason": "Equivalent: the edit differs only at n = 0, where both branches return 0. The equivalence check refuses (TRULIC3016) because `0 - n` can overflow at the Integer minimum, which both versions share."
+        }
+      ]
     },
     {
       "name": "Examples.Shared",
@@ -4081,6 +4417,15 @@
           "name": "Clamp",
           "kind": "pure",
           "returns": "Integer",
+          "obligations": {
+            "summary": "Happy paths 1/1 · Rejections 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [
+              "BoundsCrossed"
+            ],
+            "missing": []
+          },
           "params": [
             {
               "name": "value",
@@ -4192,7 +4537,238 @@
           ]
         }
       ],
-      "projections": []
+      "projections": [],
+      "trust": []
+    },
+    {
+      "name": "Examples.TrustEntries",
+      "isExtern": false,
+      "rationale": "One declaration per kind of trust entry (#1047) that a module of\nexamples can show, so the committed docs render each in this module's\nTrust section. The extern-reached kind needs an extern module; the\nexamples corpus is built without the stdlib, so the stdlib externs show\nit instead, in the HTML page's extern justifications.",
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [],
+      "enums": [],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "Half",
+          "docs": "Half of an amount. Z3 does not prove claims over Decimal division, so\nthe claim below is sampled: evidence, not proof.",
+          "kind": "pure",
+          "returns": "Decimal",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "amount",
+              "type": "Decimal"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "halves",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "4.00"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "2.00"
+                  }
+                },
+                {
+                  "inputs": [
+                    "0.00"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "0.00"
+                  }
+                }
+              ]
+            }
+          ],
+          "forallClaims": [
+            {
+              "name": "never grows a non-negative amount",
+              "status": "sampled",
+              "sampleCount": 90,
+              "bindings": [
+                {
+                  "name": "amount"
+                }
+              ],
+              "where": "amount >= 0.0",
+              "assertions": [
+                {
+                  "inputs": [
+                    "amount"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "amount",
+                    "comparisonOp": "<="
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Greeting",
+          "docs": "A greeting. Z3 cannot see through `toUpper`, and the sampler draws no raw\n`String`, so the claim below is refused and stays unanswered.",
+          "kind": "pure",
+          "returns": "String",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "name",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "greets",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"Ada\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"Hello, ADA\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"ada\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"Hello, ADA\""
+                  }
+                }
+              ]
+            }
+          ],
+          "forallClaims": [
+            {
+              "name": "is never empty",
+              "status": "refused",
+              "bindings": [
+                {
+                  "name": "name"
+                }
+              ],
+              "assertions": [
+                {
+                  "inputs": [
+                    "name"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"\"",
+                    "comparisonOp": "!="
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "IsPastDeadline",
+          "docs": "Whether a moment is past a deadline. The first block leaves `Moment` to\nthe canonical default the verification run supplies; the second states it.",
+          "kind": "contextual",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "deadline",
+              "type": "Instant"
+            }
+          ],
+          "capabilities": [
+            "Moment"
+          ],
+          "verifications": [
+            {
+              "name": "against the run's clock",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"2000-01-01T00:00:00Z\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "the deadline itself is not past",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"2026-03-01T00:00:00Z\"",
+                    "moment: \"2026-03-01T00:00:00Z\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "projections": [],
+      "trust": [
+        {
+          "kind": "refused",
+          "declaration": "Greeting",
+          "subject": "is never empty",
+          "reason": "`toUpper` is refused: `String` is an uninterpreted sort and no case-mapping axioms exist, so the encoder could only relate two mappings when their inputs are already equal — which refuses the very merge the member exists for (ADR-0028); the sampler did not answer either: binding `name` is `String`; raw String is not in the day-one generator set (#279)"
+        },
+        {
+          "kind": "sampled",
+          "declaration": "Half",
+          "subject": "never grows a non-negative amount",
+          "reason": "held on 90 sampled case(s); Z3 refused to prove it: `/` over Decimal is refused unless the operands are statically exact"
+        },
+        {
+          "kind": "contextualDefault",
+          "declaration": "IsPastDeadline",
+          "subject": "against the run's clock",
+          "reason": "a row observes the canonical Moment default"
+        }
+      ]
     },
     {
       "name": "Patterns.Money",
@@ -4320,6 +4896,15 @@
           "name": "Add",
           "kind": "pure",
           "returns": "MoneyValue",
+          "obligations": {
+            "summary": "Happy paths 1/1 · Rejections 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [
+              "CurrencyMismatch"
+            ],
+            "missing": []
+          },
           "params": [
             {
               "name": "a",
@@ -4386,6 +4971,15 @@
           "name": "Subtract",
           "kind": "pure",
           "returns": "MoneyValue",
+          "obligations": {
+            "summary": "Happy paths 1/1 · Rejections 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [
+              "CurrencyMismatch"
+            ],
+            "missing": []
+          },
           "params": [
             {
               "name": "a",
@@ -4452,6 +5046,13 @@
           "name": "Multiply",
           "kind": "pure",
           "returns": "MoneyValue",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "money",
@@ -4494,6 +5095,15 @@
           "name": "LessThan",
           "kind": "pure",
           "returns": "Boolean",
+          "obligations": {
+            "summary": "Happy paths 1/1 · Rejections 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [
+              "CurrencyMismatch"
+            ],
+            "missing": []
+          },
           "params": [
             {
               "name": "a",
@@ -4561,6 +5171,15 @@
           "name": "GreaterThan",
           "kind": "pure",
           "returns": "Boolean",
+          "obligations": {
+            "summary": "Happy paths 1/1 · Rejections 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [
+              "CurrencyMismatch"
+            ],
+            "missing": []
+          },
           "params": [
             {
               "name": "a",
@@ -4629,6 +5248,15 @@
           "docs": "Splits `total` across `weights` proportionally without losing or\ninventing a minor unit. There is deliberately no scalar `Divide`:\ndividing money is almost always allocation, and scalar division\ninvites non-exact results that collide with the exact-division rules.\n\nDECISION (remainder rule): largest remainder — every part first gets\nits share rounded down to the minor unit, then the leftover minor\nunits go one each to the parts with the largest remainders; ties\nbreak toward the earliest part, so the result is deterministic.\nDECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`\n0.01 must agree; adjust both for currencies like JPY (1) or BHD (1000).",
           "kind": "pure",
           "returns": "List<MoneyValue>",
+          "obligations": {
+            "summary": "Happy paths 2/2 · Rejections 1/1",
+            "happyPaths": 2,
+            "requiredHappyPaths": 2,
+            "rejections": [
+              "InvalidWeights"
+            ],
+            "missing": []
+          },
           "params": [
             {
               "name": "total",
@@ -4745,6 +5373,15 @@
           "docs": "Even N-way split: allocation with equal weights.",
           "kind": "pure",
           "returns": "List<MoneyValue>",
+          "obligations": {
+            "summary": "Happy paths 1/1 · Rejections 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [
+              "InvalidWeights"
+            ],
+            "missing": []
+          },
           "params": [
             {
               "name": "total",
@@ -4803,6 +5440,15 @@
           "docs": "Conservation witness: whatever the weights, the allocated parts sum\nback to the whole — allocation neither creates nor destroys money.\nKept in the template so the property survives every local edit.",
           "kind": "pure",
           "returns": "Decimal",
+          "obligations": {
+            "summary": "Happy paths 1/1 · Rejections 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [
+              "InvalidWeights"
+            ],
+            "missing": []
+          },
           "params": [
             {
               "name": "total",
@@ -4907,7 +5553,8 @@
           ]
         }
       ],
-      "projections": []
+      "projections": [],
+      "trust": []
     },
     {
       "name": "Trulic.Cli.CliPolicy",
@@ -4979,6 +5626,13 @@
           "docs": "The report kind a `--report` name selects. Names are case-sensitive.",
           "kind": "pure",
           "returns": "ReportKind",
+          "obligations": {
+            "summary": "Happy paths 2/2",
+            "happyPaths": 2,
+            "requiredHappyPaths": 2,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "name",
@@ -5053,6 +5707,13 @@
           "docs": "Whether the operation produced a proof log that passed inspection and\nthe Z3 proof checker. Generation alone cannot satisfy the request.",
           "kind": "pure",
           "returns": "Boolean",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "status",
@@ -5123,7 +5784,8 @@
           ]
         }
       ],
-      "projections": []
+      "projections": [],
+      "trust": []
     },
     {
       "name": "Trulic.Compiler.Analysis.CapabilityPolicy",
@@ -5144,6 +5806,13 @@
           "docs": "Every capability a `using [...]` clause may declare, in declaration order —\nwhich is the order a row's positional capability inputs pair against.",
           "kind": "pure",
           "returns": "List<String>",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [],
           "verifications": [
             {
@@ -5166,6 +5835,13 @@
           "docs": "The declared capability a written spelling names, or \"\" when it names none.",
           "kind": "pure",
           "returns": "String",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "spelling",
@@ -5267,6 +5943,13 @@
           "docs": "The Trulic type a capability's slot holds, or \"\" when the spelling names no\ncapability. `Instant` is a zoned point in time, which is what the emitted\nparameter's host type is the mapping of.",
           "kind": "pure",
           "returns": "String",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "spelling",
@@ -5332,6 +6015,13 @@
           "docs": "Whether a built-in type exists only as a synthesized capability slot.",
           "kind": "pure",
           "returns": "Boolean",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "typeName",
@@ -5384,7 +6074,8 @@
           ]
         }
       ],
-      "projections": []
+      "projections": [],
+      "trust": []
     },
     {
       "name": "Trulic.Compiler.Analysis.IntegerRangePolicy",
@@ -5422,6 +6113,13 @@
           "name": "Judge",
           "kind": "pure",
           "returns": "RangeJudgment",
+          "obligations": {
+            "summary": "Happy paths 4/4",
+            "happyPaths": 4,
+            "requiredHappyPaths": 4,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "outsideHostRange",
@@ -5534,7 +6232,8 @@
           ]
         }
       ],
-      "projections": []
+      "projections": [],
+      "trust": []
     },
     {
       "name": "Trulic.Compiler.Analysis.IntrinsicCallPolicy",
@@ -5900,6 +6599,13 @@
           "name": "Lookup",
           "kind": "pure",
           "returns": "SignatureLookup",
+          "obligations": {
+            "summary": "Happy paths 3/3",
+            "happyPaths": 3,
+            "requiredHappyPaths": 3,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "name",
@@ -6009,6 +6715,13 @@
           "name": "CollectionOperationOf",
           "kind": "pure",
           "returns": "CollectionOperationLookup",
+          "obligations": {
+            "summary": "Happy paths 7/7",
+            "happyPaths": 7,
+            "requiredHappyPaths": 7,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "name",
@@ -6254,6 +6967,13 @@
           "docs": "Whether this call shape is the contextual linguistic sort overload.",
           "kind": "pure",
           "returns": "Boolean",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "name",
@@ -6308,6 +7028,13 @@
           "docs": "The argument types an intrinsic takes, keyed by the receiver kind and the\nmember: every member that takes an argument and no callback. A member a\nkind does not carry, or one whose argument is a callback, is Unknown.",
           "kind": "pure",
           "returns": "ArgumentLookup",
+          "obligations": {
+            "summary": "Happy paths 2/2",
+            "happyPaths": 2,
+            "requiredHappyPaths": 2,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "kind",
@@ -6612,6 +7339,13 @@
           "docs": "The result of an intrinsic that takes an argument and no callback, keyed\nby the receiver kind and the member, where no named signature and no\ncollection operation states one. A member a kind does not carry is Unknown.",
           "kind": "pure",
           "returns": "ResultLookup",
+          "obligations": {
+            "summary": "Happy paths 5/5",
+            "happyPaths": 5,
+            "requiredHappyPaths": 5,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "kind",
@@ -6722,7 +7456,8 @@
           ]
         }
       ],
-      "projections": []
+      "projections": [],
+      "trust": []
     },
     {
       "name": "Trulic.Compiler.Analysis.MatchPatternPolicy",
@@ -6798,6 +7533,13 @@
           "docs": "The scalar class a Trulic type name denotes. The name is the terminal\nof the subject's alias chain, so a refined alias over Integer arrives\nhere as \"Integer\". An ALLOW-LIST: every name outside the built-in\nscalar vocabulary falls through to Unclassified rather than being\nenumerated as a decline.\n\nEach row is READ from what the name lowers to, and specifically from\nCsType, the only table this policy consults because it is the one that\ndecides what the emitter writes. Byte is Integral because CsType emits\n`Byte` and a numeric constant pattern against it compiles; Date is\nOpaque because CsType emits DateOnly, which has no constant-pattern\nspelling. Bytes (TrulicBytes) and Byte (the 8-bit scalar) are one letter\napart and a different class.\n\nExternFault is an error record, not a scalar, and\nCalendarShiftFault is a closed error union of rejection kinds.\nDuration left this block when it gained its row. It emits TimeSpan,\nwhich has no constant-pattern spelling, so it is Opaque with Date and\nTime, and CalendarDuration joins them for the same reason.\n\nBuiltInScalarClassTests derives its axis from\nSymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall\nthrough unnoticed.",
           "kind": "pure",
           "returns": "ScalarClass",
+          "obligations": {
+            "summary": "Happy paths 4/4",
+            "happyPaths": 4,
+            "requiredHappyPaths": 4,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "name",
@@ -7031,6 +7773,13 @@
           "docs": "The scalar class a lexed literal kind denotes. HexByte is Integral:\n`0xFF` lowers to the C# literal `0xFF`, so it fits exactly where an\nInteger literal does. None declines because the parser never builds one:\n`none` parses to NoneExpr, so LiteralKind.None reaches no arm.",
           "kind": "pure",
           "returns": "ScalarClass",
+          "obligations": {
+            "summary": "Happy paths 2/2",
+            "happyPaths": 2,
+            "requiredHappyPaths": 2,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "kind",
@@ -7105,6 +7854,13 @@
           "docs": "The verdict for a literal pattern of class `literal` against a subject\nof class `subject`. Undetermined whenever either side is Unclassified —\nthe decline is total on both axes, so widening the vocabulary can only\nturn declines into answers, never flip an answer. An Integral literal\nover a Fractional subject is Compatible: `match d { 1 => … }` over a\nDecimal is a legal constant pattern. An Opaque subject admits no literal\nat all: Date, Time, Instant, DateTime, Duration, Uuid and Bytes have no\nconstant-pattern spelling, so every classified literal over one can\nnever match.\n\nThe verify block below is the WHOLE 6x6 cross, not a sample: a partial\nlisting cannot notice a catch-all row moving a bucket.\nScalarClassCrossProductTests derives the axis from the union's own\nvariants and pins the per-outcome counts.\n\nCompatible means the CLASSES agree, not that the arm will match. A\nliteral outside the subject's host range is a second question with a\nsecond answer, rather than per-width classes squaring this table.",
           "kind": "pure",
           "returns": "LiteralPatternFit",
+          "obligations": {
+            "summary": "Happy paths 3/3",
+            "happyPaths": 3,
+            "requiredHappyPaths": 3,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "literal",
@@ -7489,6 +8245,13 @@
           "docs": "Whether a subject of this class has a domain the value-match\nexhaustiveness rule (TRULIC2102) can reason about: a closed or open\nSCALAR domain, where an uncovered value is a real run-time throw and an\nunguarded wildcard is the fix. Unclassified declines — a union is\nTRULIC2077's, and a generic instantiation (`Option<T>`) is closed by\narms this rule cannot read. This is the SOLE gate on that rule's\ndomain; the analyzer keeps no second guard of its own, so mutating a\nrow here is observable.\n\nThe Opaque row is true and REACHED by a program that COMPILES, which is\nthe only kind that can support a claim about a run-time throw: a\ndestructuring arm over the subject's own members, for every Opaque name.\nEmitted, compiled and EXECUTED by\nValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow.",
           "kind": "pure",
           "returns": "Boolean",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "subject",
@@ -7563,6 +8326,13 @@
           "docs": "The remedies a TRULIC2101 message may name, beyond the guard and the\nwildcard that compile for every class. MEASURED by emitting each\ncandidate and asking Roslyn, never inferred from the class's name:\n\n  class        same-type literal   comparison pattern\n  Bool         compiles            CS8781\n  Text         compiles            CS8781\n  Integral     compiles            compiles\n  Fractional   compiles            compiles\n  Opaque       no spelling exists  CS9135\n\nA relational C# pattern applies only to primitives that order, so `bool`\nand `string` reject one outright and an Opaque host type rejects it as\nnon-primitive. Advising a comparison for those three names a remedy the\nemitter cannot lower, on a non-overridable error.\n\nUnclassified reaches NoLiteral but is unreachable in practice:\nClassifyLiteralPattern answers Undetermined for it, so no diagnostic is\nproduced and no advice is asked for.\n\nNothing re-takes that measurement: no gate compiles the remedy a message\nnames, so this table can drift from what Roslyn accepts (#688).",
           "kind": "pure",
           "returns": "LiteralRemedy",
+          "obligations": {
+            "summary": "Happy paths 2/2",
+            "happyPaths": 2,
+            "requiredHappyPaths": 2,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "subject",
@@ -7633,7 +8403,8 @@
           ]
         }
       ],
-      "projections": []
+      "projections": [],
+      "trust": []
     },
     {
       "name": "Trulic.Compiler.Analysis.ObligationPolicy",
@@ -7676,6 +8447,13 @@
           "docs": "Happy-path trace obligation from the TCC axis alone: one trace, plus\none more for every four decision points beyond the first.",
           "kind": "pure",
           "returns": "Integer",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "tcc",
@@ -7741,6 +8519,13 @@
           "docs": "Required distinct happy-path traces for a function, combining both\ncomplexity axes: a pure decision table (tables at TCC 1) owes one\ntrace per distinct outcome; a mixed shape owes whichever axis asks\nfor more; a table-free body owes the TCC-scaled count.",
           "kind": "pure",
           "returns": "Integer",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "tcc",
@@ -7835,6 +8620,13 @@
           "docs": "Judge a function's happy-path verify rows against its requirement.\nNo rows at all is its own obligation (TRULIC3001) — a body without a\nsingle happy-path verify has nothing guarding it against drift; too\nfew rows cannot reach the required distinct traces (TRULIC3005).",
           "kind": "pure",
           "returns": "TraceObligation",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "happyPaths",
@@ -7895,7 +8687,15 @@
           ]
         }
       ],
-      "projections": []
+      "projections": [],
+      "trust": [
+        {
+          "kind": "acceptedSurvivor",
+          "declaration": "RequiredTraces",
+          "subject": "RelationalSwap > -> >= #1",
+          "reason": "Equivalent: the edit differs only when scaled == tableComplexity, where both branches return the same value (the max() tie). The equivalence check refuses (TRULIC3016) because TccScaledTraces can overflow over the unbounded domain."
+        }
+      ]
     },
     {
       "name": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy",
@@ -7953,6 +8753,13 @@
           "docs": "The width of a numeric scalar name, and the single owner of which names\nare numbers.",
           "kind": "pure",
           "returns": "NumericWidth",
+          "obligations": {
+            "summary": "Happy paths 2/2",
+            "happyPaths": 2,
+            "requiredHappyPaths": 2,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "name",
@@ -8036,6 +8843,13 @@
           "docs": "Whether the name is one of the numeric scalars.",
           "kind": "pure",
           "returns": "Boolean",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "name",
@@ -8110,6 +8924,13 @@
           "docs": "Whether a value of one width fits a slot of another: at or above its own\nwidth. A name that is not a number widens to nothing.",
           "kind": "pure",
           "returns": "Boolean",
+          "obligations": {
+            "summary": "Happy paths 2/2",
+            "happyPaths": 2,
+            "requiredHappyPaths": 2,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "value",
@@ -8294,6 +9115,13 @@
           "docs": "Whether a value of one governed scalar fills a slot declared as another\n(#835, TRULIC2115). Identical names fit, and a number fits a slot at or\nabove its width. The caller asks whether the pair is governed first, so\nfalse here for an ungoverned pair is not a refusal.",
           "kind": "pure",
           "returns": "Boolean",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "valueBase",
@@ -8428,6 +9256,13 @@
           "docs": "Whether an Option payload of one governed scalar fills an Option payload\nslot of another (#1147). A pair Accepts admits fills it unchanged. A\nwhole-number narrowing fills it too, because the payload converts at run\ntime and a value out of the slot's range fails as an overflow does\n(section 3.11). A Decimal payload never narrows, because the conversion\nwould drop its fraction.",
           "kind": "pure",
           "returns": "Boolean",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "valueBase",
@@ -8562,6 +9397,13 @@
           "docs": "The operators that ask for an ordering, so the arithmetic tables, the\nanalyzers that read them and the row rule ask one set (#908).",
           "kind": "pure",
           "returns": "Boolean",
+          "obligations": {
+            "summary": "Happy paths 2/2",
+            "happyPaths": 2,
+            "requiredHappyPaths": 2,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "op",
@@ -8636,6 +9478,13 @@
           "docs": "What an operator over two numeric scalars denotes (#882). Every width\npairing carries +, -, *, / and ordering, because the host widens the\nnarrower operand and section 3.1 says the same. / is real division and\ndenotes a Decimal whatever the operands (section 4.8). A sum, difference\nor product over a Decimal is a Decimal, and otherwise takes the left\noperand's name.",
           "kind": "pure",
           "returns": "ArithmeticResult",
+          "obligations": {
+            "summary": "Happy paths 2/2",
+            "happyPaths": 2,
+            "requiredHappyPaths": 2,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "op",
@@ -8774,6 +9623,13 @@
           "docs": "The type a sum, difference or product over two numbers denotes.",
           "kind": "pure",
           "returns": "ArithmeticResult",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "left",
@@ -8828,6 +9684,13 @@
           "docs": "Boolean for an ordering, refused for every other operator.",
           "kind": "pure",
           "returns": "ArithmeticResult",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "op",
@@ -8866,6 +9729,13 @@
           "docs": "What an operator over two Strings denotes: + concatenates and ordering is\nby code point (section 3.1.2, ADR-0032). There is no String - String.",
           "kind": "pure",
           "returns": "ArithmeticResult",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "op",
@@ -8931,6 +9801,13 @@
           "docs": "Whether two values of the name order against each other on the timeline.\nInstant and Duration do, and so do two values of ONE civil name\n(ADR-0029). CalendarDuration does not: one month and thirty days agree on\nno date (#798).",
           "kind": "pure",
           "returns": "Boolean",
+          "obligations": {
+            "summary": "Happy paths 2/2",
+            "happyPaths": 2,
+            "requiredHappyPaths": 2,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "name",
@@ -9014,6 +9891,13 @@
           "docs": "What an operator with a temporal operand denotes (#793, #798). An Instant\nmoves by a Duration, two Durations add and subtract, two Instants\nsubtract to a Duration, a Duration scales by a whole number on either\nside, and two values of one timeline name order. Everything else with a\ntemporal operand is refused: Duration + Instant has no meaning, and\nDuration / Integer would round with no rounding mode named.",
           "kind": "pure",
           "returns": "ArithmeticResult",
+          "obligations": {
+            "summary": "Happy paths 5/5",
+            "happyPaths": 5,
+            "requiredHappyPaths": 5,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "op",
@@ -9295,6 +10179,13 @@
           "docs": "A Duration scaled by a whole number is a Duration. A Decimal factor would\nround, and the language names no rounding mode there.",
           "kind": "pure",
           "returns": "ArithmeticResult",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "factor",
@@ -9356,7 +10247,8 @@
           ]
         }
       ],
-      "projections": []
+      "projections": [],
+      "trust": []
     },
     {
       "name": "Trulic.Compiler.CodeGen.TypeMappingPolicy",
@@ -9377,6 +10269,13 @@
           "docs": "The C# type a Trulic scalar type name emits as.",
           "kind": "pure",
           "returns": "String",
+          "obligations": {
+            "summary": "Happy paths 5/5",
+            "happyPaths": 5,
+            "requiredHappyPaths": 5,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "name",
@@ -9568,6 +10467,13 @@
           "docs": "Whether the runtime type for a built-in scalar implements IComparable.\nBytes stays orderless although its host wrapper could gain unrelated members.",
           "kind": "pure",
           "returns": "Boolean",
+          "obligations": {
+            "summary": "Happy paths 4/4",
+            "happyPaths": 4,
+            "requiredHappyPaths": 4,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "name",
@@ -9764,7 +10670,8 @@
           ]
         }
       ],
-      "projections": []
+      "projections": [],
+      "trust": []
     },
     {
       "name": "Trulic.Compiler.Config.ConfigSeverityPolicy",
@@ -9855,6 +10762,13 @@
           "docs": "Parse a lowercased trulic.json severity token.",
           "kind": "pure",
           "returns": "SeverityParse",
+          "obligations": {
+            "summary": "Happy paths 2/2",
+            "happyPaths": 2,
+            "requiredHappyPaths": 2,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "token",
@@ -9920,6 +10834,13 @@
           "docs": "How an override value renders as a diagnostic severity. Suppressed\nnever renders — its diagnostics are dropped before rendering — so it\nmaps to the weakest severity to keep the function total.",
           "kind": "pure",
           "returns": "RenderedSeverity",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "o",
@@ -9976,6 +10897,13 @@
           "docs": "What applying a configured override does to a diagnostic.",
           "kind": "pure",
           "returns": "OverrideEffect",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "o",
@@ -10032,6 +10960,13 @@
           "docs": "Whether a diagnostic code accepts a trulic.json severity override.\nBand 1 (syntax) and band 2 (semantic) codes are locked — a program\neither parses and typechecks or it doesn't. Four band-2 codes are\ndeliberately overridable: TRULIC2051 (the examples-tier import\nboundary, #277) is a structural boundary an adopter may downgrade,\nTRULIC2030 (predicate-match exhaustiveness, #396) is an advisory warning\nover an undecidable domain that strict teams may escalate to an error,\nTRULIC2086 (redundant duplicate-variant match arm, #377) is a\nreachability warning strict teams may escalate, and TRULIC2102\n(value-match exhaustiveness, #599) is the literal-arm half of TRULIC2030\nand carries the same advisory shape: the catch-all it asks for may be\ndead code under a narrowing the language cannot express. Two band-3\ncodes are locked: TRULIC3011 (the ADR-0005 purity gate) is a soundness\nfloor, and TRULIC3002 (Contract Rejection Obligations, #859) is a build\ngate the language reference states unconditionally — an obligation a\nproject config can switch off is a report, not a gate.",
           "kind": "pure",
           "returns": "Boolean",
+          "obligations": {
+            "summary": "Happy paths 2/2",
+            "happyPaths": 2,
+            "requiredHappyPaths": 2,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "band",
@@ -10292,7 +11227,8 @@
           ]
         }
       ],
-      "projections": []
+      "projections": [],
+      "trust": []
     },
     {
       "name": "Trulic.Lsp.LspPolicy",
@@ -10443,6 +11379,13 @@
           "docs": "How a completion suggestion renders in the LSP vocabulary. Types map\nto Class — the closest protocol kind for shapes/entities/unions alike.",
           "kind": "pure",
           "returns": "LspCompletionKind",
+          "obligations": {
+            "summary": "Happy paths 2/2",
+            "happyPaths": 2,
+            "requiredHappyPaths": 2,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "kind",
@@ -10517,6 +11460,13 @@
           "docs": "How each outline construct renders as an LSP symbol kind: unions and\nerror sets are enums (closed variant sets), traits are interfaces,\naliases borrow TypeParameter, tags borrow Key, projections borrow\nEvent — the protocol has no closer kinds for those three.",
           "kind": "pure",
           "returns": "LspSymbolKind",
+          "obligations": {
+            "summary": "Happy paths 4/4",
+            "happyPaths": 4,
+            "requiredHappyPaths": 4,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "decl",
@@ -10650,7 +11600,8 @@
           ]
         }
       ],
-      "projections": []
+      "projections": [],
+      "trust": []
     },
     {
       "name": "Trulic.Verification.VerificationPolicy",
@@ -10829,6 +11780,13 @@
           "docs": "Engine outcome for a refused proof: extern taint is permanently\nundischargeable and must not be masked as an ordinary refusal, so it\nkeeps its own outcome (surfaced downstream as Unverified/TRULIC3013);\nevery widenable refusal reports the documented encoder boundary.",
           "kind": "pure",
           "returns": "ProofEngineOutcome",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "kind",
@@ -10876,6 +11834,13 @@
           "docs": "The name a verdict prints for a defect (ADR-0009). One phrase per kind, so\na reader of a row learns which partial operation the run reached, and every\ntier that names a defect reads the same phrase: the sampler's failed row\nand the Z3 tier's refusal both render from here.",
           "kind": "pure",
           "returns": "String",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "kind",
@@ -10923,6 +11888,13 @@
           "docs": "TRX per-test outcome attribute. Unverified counts as failed so CI never\nreports an unproven claim as green; Refused maps to NotExecuted so TRX\nconsumers treat a documented refusal as skipped, not build-breaking. TRX\nhas no state for an unproven claim, so TestNodeOutcome keeps it separate\nwhere the platform allows it.",
           "kind": "pure",
           "returns": "String",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "state",
@@ -10979,6 +11951,13 @@
           "docs": "JUnit testcase outcome. Same policy as TRX in JUnit's vocabulary:\npass carries no child element, failure covers Failed and Unverified,\nskipped covers Refused.",
           "kind": "pure",
           "returns": "String",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "state",
@@ -11035,6 +12014,13 @@
           "docs": "Microsoft.Testing.Platform test node outcome (ADR-0025). Unverified maps\nto Error, not Failed. The difference from TrxOutcome is deliberate: an\nUnverified row is a defect or a timeout, not a broken assertion, and TRX\ncollapses the two only because it has no better state. MTP has one, so\nthe platform shows the distinction the four-state model already makes.\nError still fails the run.",
           "kind": "pure",
           "returns": "String",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "state",
@@ -11091,6 +12077,13 @@
           "docs": "Whether a state counts as a failure in export counters and summary\noutcomes (TRX failed counter, JUnit failures attribute).",
           "kind": "pure",
           "returns": "Boolean",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "state",
@@ -11147,6 +12140,13 @@
           "docs": "Whether a state counts as skipped in export counters (TRX notExecuted,\nJUnit skipped).",
           "kind": "pure",
           "returns": "Boolean",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "state",
@@ -11203,6 +12203,13 @@
           "docs": "Documentation badge rendered for a claim status (#407).",
           "kind": "pure",
           "returns": "String",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "state",
@@ -11259,6 +12266,13 @@
           "docs": "Documentation badge rendered for a forall claim. A Verified claim is\n\"proven\" when Z3 proved it and \"sampled\" when Z3 refused and the sampler\nheld; the renderer appends the case count to \"sampled\".",
           "kind": "pure",
           "returns": "String",
+          "obligations": {
+            "summary": "Happy paths 3/3",
+            "happyPaths": 3,
+            "requiredHappyPaths": 3,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "state",
@@ -11363,6 +12377,13 @@
           "docs": "Badge precedence when folding several assertion outcomes into one\nblock-level status: failed > unverified > refused > verified.",
           "kind": "pure",
           "returns": "Integer",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "state",
@@ -11419,6 +12440,13 @@
           "docs": "Fold two outcomes into the one that dominates the block badge.",
           "kind": "pure",
           "returns": "VerificationState",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "a",
@@ -11483,6 +12511,13 @@
           "docs": "Map a proof-discharge engine outcome onto the four-state model.\nExternTainted is exactly Unverified's documented meaning (ADR-0002):\nthe claim is not discharged and never will be by this route.",
           "kind": "pure",
           "returns": "VerificationState",
+          "obligations": {
+            "summary": "Happy paths 2/2",
+            "happyPaths": 2,
+            "requiredHappyPaths": 2,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "outcome",
@@ -11548,6 +12583,13 @@
           "docs": "The state of a forall claim Z3 refused, from the sampler's state (#922).\nThe sampler can only add evidence: a held sample makes the claim\nVerified (its badge reads sampled, not proven), and a counterexample\nmakes it Failed. A sampler that refuses or cannot finish leaves Z3's\nrefusal standing, so the claim stays Refused and still warns.",
           "kind": "pure",
           "returns": "VerificationState",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "sampled",
@@ -11604,6 +12646,13 @@
           "docs": "Whether a claim outcome may enter the proof cache. Unverified is\nexcluded: it can be transient (a Z3 timeout under load), and freezing\nit under the logic-hash key would stop an idle machine ever retrying\nuntil the logic changes (#392).",
           "kind": "pure",
           "returns": "Boolean",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "state",
@@ -11660,6 +12709,13 @@
           "docs": "Which diagnostic a claim outcome surfaces (TRULIC3006/3007/3008/3010/3013/3015/3016/3018).\n`sampled` marks a forall claim Z3 refused, which the sampler then ran. A\nrefusal still warns when the sampler held: TRULIC3006, or TRULIC3016 when\nZ3 refused because defect-freedom could not be established (ADR-0009). A\nclaim both tiers refused is TRULIC3008. A Verified claim Z3 proved with\nassumption evidence emits an informational diagnostic. Other Verified\noutcomes and module-VC rows surface nothing here; Failed forall claims\nrender through the result-failure path. `transient` splits an Unverified\ncaused by a Z3 resource/time abort (retriable — reported at warning as\nTRULIC3015) from a genuinely undischarged claim (error, TRULIC3007).\nExtern taint dominates both.",
           "kind": "pure",
           "returns": "DiagnosticChoice",
+          "obligations": {
+            "summary": "Happy paths 2/2",
+            "happyPaths": 2,
+            "requiredHappyPaths": 2,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "kind",
@@ -11914,6 +12970,13 @@
           "docs": "Classify a rejection-completeness variant. A passing verify row that\nexecutes the kind is a concrete witness (no solver). Otherwise: a missing\nconstruction site is dead by the always-sound syntactic pre-pass; a present\nsite is discharged symbolically — SAT is live, UNSAT is a dead contract\nmember, unknown is refused with the reason recorded.",
           "kind": "pure",
           "returns": "RejectionDischarge",
+          "obligations": {
+            "summary": "Happy paths 5/5",
+            "happyPaths": 5,
+            "requiredHappyPaths": 5,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "hasWitness",
@@ -12008,6 +13071,13 @@
           "docs": "The four-state verification outcome for a rejection discharge form.",
           "kind": "pure",
           "returns": "VerificationState",
+          "obligations": {
+            "summary": "Happy paths 2/2",
+            "happyPaths": 2,
+            "requiredHappyPaths": 2,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "discharge",
@@ -12070,9 +13140,16 @@
         },
         {
           "name": "FailingCount",
-          "docs": "How many result rows flip the build, given the states `verify.failOn`\ntreats as failing. Refused defaults to warning-level and only counts\nwhen explicitly opted in.",
+          "docs": "How many result rows flip the build, given the states `verify.failOn`\ntreats as failing. Refused defaults to warning-level and only counts\nwhen explicitly opted in. A sampled claim holds on every case drawn,\nso it counts only when `\"sampled\"` is opted in too.",
           "kind": "pure",
           "returns": "Integer",
+          "obligations": {
+            "summary": "Happy paths 2/2",
+            "happyPaths": 2,
+            "requiredHappyPaths": 2,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "failed",
@@ -12087,6 +13164,10 @@
               "type": "Integer"
             },
             {
+              "name": "sampled",
+              "type": "Integer"
+            },
+            {
               "name": "failOnFailed",
               "type": "Boolean"
             },
@@ -12096,6 +13177,10 @@
             },
             {
               "name": "failOnRefused",
+              "type": "Boolean"
+            },
+            {
+              "name": "failOnSampled",
               "type": "Boolean"
             }
           ],
@@ -12109,8 +13194,10 @@
                     "2",
                     "1",
                     "3",
+                    "4",
                     "true",
                     "true",
+                    "false",
                     "false"
                   ],
                   "expected": {
@@ -12123,9 +13210,11 @@
                     "2",
                     "1",
                     "3",
+                    "4",
                     "true",
                     "true",
-                    "true"
+                    "true",
+                    "false"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -12137,6 +13226,24 @@
                     "2",
                     "1",
                     "3",
+                    "4",
+                    "true",
+                    "true",
+                    "true",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "10"
+                  }
+                },
+                {
+                  "inputs": [
+                    "2",
+                    "1",
+                    "3",
+                    "4",
+                    "false",
                     "false",
                     "false",
                     "false"
@@ -12151,13 +13258,31 @@
                     "0",
                     "0",
                     "5",
+                    "0",
                     "true",
                     "true",
+                    "false",
                     "false"
                   ],
                   "expected": {
                     "kind": "equality",
                     "value": "0"
+                  }
+                },
+                {
+                  "inputs": [
+                    "0",
+                    "0",
+                    "0",
+                    "2",
+                    "false",
+                    "false",
+                    "false",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "2"
                   }
                 }
               ]
@@ -12169,6 +13294,13 @@
           "docs": "The `trulic compile` process exit code: non-zero iff any state counted\nby the `verify.failOn` policy occurred.",
           "kind": "pure",
           "returns": "Integer",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "failed",
@@ -12183,6 +13315,10 @@
               "type": "Integer"
             },
             {
+              "name": "sampled",
+              "type": "Integer"
+            },
+            {
               "name": "failOnFailed",
               "type": "Boolean"
             },
@@ -12192,6 +13328,10 @@
             },
             {
               "name": "failOnRefused",
+              "type": "Boolean"
+            },
+            {
+              "name": "failOnSampled",
               "type": "Boolean"
             }
           ],
@@ -12205,8 +13345,10 @@
                     "0",
                     "0",
                     "0",
+                    "0",
                     "true",
                     "true",
+                    "false",
                     "false"
                   ],
                   "expected": {
@@ -12219,8 +13361,10 @@
                     "1",
                     "0",
                     "0",
+                    "0",
                     "true",
                     "true",
+                    "false",
                     "false"
                   ],
                   "expected": {
@@ -12233,8 +13377,10 @@
                     "0",
                     "0",
                     "4",
+                    "0",
                     "true",
                     "true",
+                    "false",
                     "false"
                   ],
                   "expected": {
@@ -12247,8 +13393,42 @@
                     "0",
                     "0",
                     "4",
+                    "0",
                     "true",
                     "true",
+                    "true",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "1"
+                  }
+                },
+                {
+                  "inputs": [
+                    "0",
+                    "0",
+                    "0",
+                    "3",
+                    "true",
+                    "true",
+                    "false",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "0"
+                  }
+                },
+                {
+                  "inputs": [
+                    "0",
+                    "0",
+                    "0",
+                    "3",
+                    "true",
+                    "true",
+                    "false",
                     "true"
                   ],
                   "expected": {
@@ -12261,7 +13441,15 @@
           ]
         }
       ],
-      "projections": []
+      "projections": [],
+      "trust": [
+        {
+          "kind": "acceptedSurvivor",
+          "declaration": "WorstOf",
+          "subject": "RelationalSwap >= -> > #1",
+          "reason": "Equivalent: the edit differs only when SeverityRank(a) == SeverityRank(b); the ranks are injective over the four states, so a == b and both branches return the same value. The equivalence check refuses (TRULIC3006) because VerificationState is a union with no equality it can expand."
+        }
+      ]
     },
     {
       "name": "Trulic.Verification.MutationPolicy",
@@ -12445,6 +13633,13 @@
           "docs": "Classify one executed row's evidence. A Failed row is the oracle doing\nits job; an Unverified row with a defect reason is the variant crashing\nwhere the original did not; an Unverified row lost to the harness — and\na Refused row, which declined rather than judged — is evidence of\nnothing.",
           "kind": "pure",
           "returns": "RowSignal",
+          "obligations": {
+            "summary": "Happy paths 4/4",
+            "happyPaths": 4,
+            "requiredHappyPaths": 4,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "state",
@@ -12589,6 +13784,13 @@
           "docs": "Fold two row signals. Distinguishing evidence dominates — one failing\nrow separates the variant no matter what the others did — and an\nevidence loss dominates agreement, because the lost row might have\ndistinguished. The fold's identity is Agrees.",
           "kind": "pure",
           "returns": "RowSignal",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "acc",
@@ -12703,6 +13905,13 @@
           "docs": "Classify a variant run. Analysis rejection is decided before any\ncompile or execution; an entitled oracle emptied by entanglement is a\nfinding of its own (the mirroring tautology made visible); otherwise\nthe folded row evidence decides. A variant whose site no oracle row\nreaches executes nothing, folds the identity (Agrees), and is honestly\nIndistinguishable.",
           "kind": "pure",
           "returns": "MutationOutcome",
+          "obligations": {
+            "summary": "Happy paths 2/2",
+            "happyPaths": 2,
+            "requiredHappyPaths": 2,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "analysisRejected",
@@ -12808,6 +14017,13 @@
           "docs": "Whether a re-discharged forall claim's outcome, against its\nbaseline-Verified self, distinguishes the variant: a flip to Failed or\nRefused is evidence (the claim no longer holds, or no longer even\nencodes); a flip to Unverified is solver loss, evidence of nothing;\nVerified is no flip at all.",
           "kind": "pure",
           "returns": "Boolean",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "variantOutcome",
@@ -12864,6 +14080,13 @@
           "docs": "Fold the opt-in forall tier into a row-based outcome. Its evidence\ncan only upgrade an Indistinguishable variant — every other outcome is\nalready decided by a stronger channel, or by the absence of any\nentitled channel.",
           "kind": "pure",
           "returns": "MutationOutcome",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "rowOutcome",
@@ -12938,6 +14161,13 @@
           "docs": "Fold the equivalence verdict into an outcome. Only a proved\nequivalence reclassifies, and only an Indistinguishable candidate is\never submitted; a disproof or refusal leaves the finding standing.",
           "kind": "pure",
           "returns": "MutationOutcome",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "rowOutcome",
@@ -13012,6 +14242,13 @@
           "docs": "Whether a distinguishing channel enters the distinguishing-power\ndenominator: analysis rejection is evidence about the type system, not\nthe rows, so it is reported separately and excluded (ADR-0019).",
           "kind": "pure",
           "returns": "Boolean",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "channel",
@@ -13068,6 +14305,13 @@
           "docs": "What the run lost. A run that derived nothing reports NothingDerived:\nthe catalog, not the verify surface, is what it measured. A dropped\nvariant reports VariantsLost: nothing judged it, so a count taken over\nthe rest is silence about it. An empty denominator with at least one\nno-oracle variant reports NothingAssessed: entanglement emptied the rows\nentitled to judge, so reading that run as clean is the mirroring\ntautology passing itself. The denominator is the ASSESSED population,\nnot the derived one, so one variant leaving by another door cannot hide\nthe emptiness. The other two doors out of the denominator carry evidence\nrather than silence — an analysis-rejected variant is the type system\ndoing the work, and a proved-equivalent variant carries a certificate —\nso a denominator only they empty is no loss. Which gate the caller\nselected plays no part: this is what the run measured, and every output\nreads it, and the build fails on VariantsLost and NothingAssessed.",
           "kind": "pure",
           "returns": "MutationLoss",
+          "obligations": {
+            "summary": "Happy paths 2/2",
+            "happyPaths": 2,
+            "requiredHappyPaths": 2,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "unassessed",
@@ -13184,6 +14428,13 @@
           "docs": "Whether an assessed variant surfaces the per-declaration contract\ndiagnostic (TRULIC3017): only an indistinguishable variant on a public\ndeclaration — the under-constraint finding on an exported surface.\nDistinguished variants are the oracle working; no-oracle, unassessed,\nand proved-equivalent variants carry no under-constraint claim.",
           "kind": "pure",
           "returns": "Boolean",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "outcome",
@@ -13278,6 +14529,13 @@
           "docs": "Whether an outcome enters the distinguishing-power denominator.\nAnalysis-rejected variants are evidence about the type system, not the\nrows; proved-equivalent variants compute the same function; a variant\nwith no independent oracle, or one lost to infrastructure, asserts\nnothing either way.",
           "kind": "pure",
           "returns": "Boolean",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "outcome",
@@ -13366,7 +14624,8 @@
           ]
         }
       ],
-      "projections": []
+      "projections": [],
+      "trust": []
     },
     {
       "name": "Trulic.Verification.SmtEncodingPolicy",
@@ -13530,6 +14789,13 @@
           "docs": "Sort family for a Trulic type name.\n\nFour timeline names carry an integer count. So timeline arithmetic is\nlinear integer arithmetic, and it discharges (ADR-0029). `Instant` counts\nticks from the epoch. `Duration` counts ticks. `Date` counts days from the\nepoch day. `Time` counts ticks from midnight. `CalendarDuration` and `Zone`\nfall to the default arm. Month work and zone work are not linear integer\narithmetic.\n\n`DateTime` falls to the default arm too, and that is deliberate. A\n`DateTime` counts ticks, so an earlier revision gave it an `IntSort` row.\nC# converts a `System.DateTime` to a `DateTimeOffset` implicitly. That\nconversion reads `TimeZoneInfo.Local`. It shifts the value by the machine\noffset, and it throws at the top of the range. So the two names do not\nshare one tick line. A proof that mixed them reported `Verified` and was\nfalse on a machine in another zone (#831). No rule refuses a `DateTime` in\nan `Instant` position yet, so this function leaves the whole name on the\nuninterpreted family. Equality over it still holds, because an element of an\nuninterpreted sort carries its own value. Arithmetic and ordering refuse.\n\nEach row here is named, not derived from the scalar ABI table. The ABI\nanswers which host type carries a value. This function answers whether the\nencoder has arithmetic for it. `Zone` holds an ABI row and no arithmetic.",
           "kind": "pure",
           "returns": "SmtSort",
+          "obligations": {
+            "summary": "Happy paths 3/3",
+            "happyPaths": 3,
+            "requiredHappyPaths": 3,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "typeName",
@@ -13724,6 +14990,13 @@
           "docs": "Declared equality for a type name at an SMT equality site. A shape\ncompares field-wise, an entity by its identity projection, and a name\nwhose declared equality this module cannot read refuses. The built-in\nscalar table is reached only for a name nothing declares — deciding by\nname alone would let a hidden entity or a trait borrow the exact `=` of a\nsame-named built-in.",
           "kind": "pure",
           "returns": "EqualityEncoding",
+          "obligations": {
+            "summary": "Happy paths 2/2",
+            "happyPaths": 2,
+            "requiredHappyPaths": 2,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "typeName",
@@ -13824,6 +15097,13 @@
           "docs": "Equality for a name nothing in the parsed module set declares: the\nbuilt-in opaque scalars carry their value in the sort element, everything\nelse falls to its sort family.",
           "kind": "pure",
           "returns": "EqualityEncoding",
+          "obligations": {
+            "summary": "Happy paths 3/3",
+            "happyPaths": 3,
+            "requiredHappyPaths": 3,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "typeName",
@@ -14054,6 +15334,13 @@
           "docs": "A name that reaches a primitive sort carries its value in that sort, so\n`=` is exact. A name left on the uninterpreted family is a container,\nenvelope, union, trait, or type parameter whose declared equality the\nencoder has no fields to expand.\n\nA sequence is the third case: it carries length and slicing, and NOT\nequality. Z3 would happily equate two sequences of the same sort, and the\nelement sort is opaque and shared, so that answer would relate two lists\nwhose Trulic types differ. Refusing keeps the sort change to the claims it\nwas made for (#729, ADR-0028).",
           "kind": "pure",
           "returns": "EqualityEncoding",
+          "obligations": {
+            "summary": "Happy paths 2/2",
+            "happyPaths": 2,
+            "requiredHappyPaths": 2,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "sort",
@@ -14119,6 +15406,13 @@
           "docs": "Whether a term bound into a declared slot can carry that slot's runtime\nWIDTH obligation (ADR-0009). An integer slot's obligation can only be\nrecorded against a whole-number term: a wider term records no width, so the\narithmetic reading that slot raises no width obligation at all.\n\nEvery other slot family answers TRUE, and loses nothing by it: only an\ninteger slot has a width to lose, so there is no obligation for a non-Int\nslot to block. A Decimal result does carry an obligation, against the\ntype's value bound rather than a width, and the encoder records that one\nfrom the RESULT's sort without asking here (#910).",
           "kind": "pure",
           "returns": "Boolean",
+          "obligations": {
+            "summary": "Happy paths 2/2",
+            "happyPaths": 2,
+            "requiredHappyPaths": 2,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "slotSort",
@@ -14249,6 +15543,13 @@
           "docs": "Which side of the boundary a refusal cause sits on.\n\nEvery missing encoding is the encoder's: an expression form with no case, a\nmember with no terms to work over, and a column sort with no datatype. The\nthree language-intended causes are answers the language chose: a non-exact\ndivision must not be modelled as exact rational arithmetic (#268), civil\nconversion is not linear integer arithmetic (ADR-0029), and a claim over an\nunbounded domain must not promise defect-freedom the runtime does not give\n(ADR-0009). Widening the encoder for one of those three would make the\nanswer wrong rather than better.",
           "kind": "pure",
           "returns": "RefusalOwnership",
+          "obligations": {
+            "summary": "Happy paths 4/4",
+            "happyPaths": 4,
+            "requiredHappyPaths": 4,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "cause",
@@ -14394,7 +15695,8 @@
           ]
         }
       ],
-      "projections": []
+      "projections": [],
+      "trust": []
     },
     {
       "name": "Standard.Digests",
@@ -14489,7 +15791,8 @@
       "shapes": [],
       "entities": [],
       "functions": [],
-      "projections": []
+      "projections": [],
+      "trust": []
     },
     {
       "name": "Standard.Encoding",
@@ -14610,6 +15913,7 @@
           "docs": "Converts bytes to hexadecimal string (lowercase).\nUsed for checksums, binary data display, and debugging.",
           "kind": "extern",
           "visibility": "public",
+          "because": "TrulicBytes.ToString writes two lowercase hex digits per byte, in order, and never fails",
           "returns": "String",
           "params": [
             {
@@ -14650,6 +15954,7 @@
           "docs": "Converts hexadecimal string to bytes.\nAccepts both lowercase and uppercase hex.\nReturns error for invalid hex characters or odd-length strings.",
           "kind": "extern",
           "visibility": "public",
+          "because": "a hand-written check names an odd length or the first non-hex character, then TrulicBytes.FromHex decodes either case",
           "returns": "Result<Bytes, EncodingError>",
           "params": [
             {
@@ -14690,6 +15995,7 @@
           "docs": "Converts bytes to Base64 string.\nUses standard Base64 alphabet with padding.",
           "kind": "extern",
           "visibility": "public",
+          "because": "System.Convert.ToBase64String writes the RFC 4648 alphabet with padding and never fails",
           "returns": "String",
           "params": [
             {
@@ -14730,6 +16036,7 @@
           "docs": "Converts Base64 string to bytes.\nAccepts standard Base64 with or without padding.\nReturns an error for invalid characters, impossible data lengths,\nor wrong padding counts — each with its own variant.",
           "kind": "extern",
           "visibility": "public",
+          "because": "a hand-written validator names a bad character, length or padding before System.Convert.FromBase64String decodes",
           "returns": "Result<Bytes, EncodingError>",
           "params": [
             {
@@ -14797,6 +16104,7 @@
           "docs": "Converts string to UTF-8 bytes.\nAll valid Unicode strings can be encoded.",
           "kind": "extern",
           "visibility": "public",
+          "because": "a strict UTF8Encoding is deterministic for every well-formed string and throws on an unpaired surrogate instead of replacing it",
           "returns": "Bytes",
           "params": [
             {
@@ -14846,6 +16154,7 @@
           "docs": "Converts UTF-8 bytes to string.\nReturns error for invalid UTF-8 byte sequences.",
           "kind": "extern",
           "visibility": "public",
+          "because": "a strict UTF8Encoding throws on invalid bytes, and the binding turns that into InvalidUtf8Sequence at the failing offset",
           "returns": "Result<String, EncodingError>",
           "params": [
             {
@@ -14882,7 +16191,8 @@
           ]
         }
       ],
-      "projections": []
+      "projections": [],
+      "trust": []
     },
     {
       "name": "Standard.Security",
@@ -14974,6 +16284,7 @@
           "docs": "Computes SHA-256 hash of the input data.\nUsed for data integrity, checksums, and PII masking.",
           "kind": "extern",
           "visibility": "public",
+          "because": "System.Security.Cryptography.SHA256.HashData is deterministic and returns 32 bytes",
           "returns": "Sha256Digest",
           "params": [
             {
@@ -15014,6 +16325,7 @@
           "docs": "Computes SHA-512 hash of the input data.\nUsed for enhanced security requirements.",
           "kind": "extern",
           "visibility": "public",
+          "because": "System.Security.Cryptography.SHA512.HashData is deterministic and returns 64 bytes",
           "returns": "Sha512Digest",
           "params": [
             {
@@ -15054,6 +16366,7 @@
           "docs": "Computes HMAC-SHA256 using the provided key and data.\nUsed for message authentication and API key generation.",
           "kind": "extern",
           "visibility": "public",
+          "because": "System.Security.Cryptography.HMACSHA256.HashData is deterministic and returns 32 bytes for any key length",
           "returns": "HmacSha256Tag",
           "params": [
             {
@@ -15090,6 +16403,7 @@
           "docs": "Computes HMAC-SHA512 using the provided key and data.\nUsed for enhanced message authentication.",
           "kind": "extern",
           "visibility": "public",
+          "because": "System.Security.Cryptography.HMACSHA512.HashData is deterministic and returns 64 bytes for any key length",
           "returns": "HmacSha512Tag",
           "params": [
             {
@@ -15126,6 +16440,7 @@
           "docs": "Derives a password hash using PBKDF2 (FIPS-compliant).\nReturns the derived key as a Base64 string.\nEnforced floors: salt >= 8 bytes (16 recommended) and\niterations >= 100_000 — a *minimum* against silently-broken\nderivations, not a recommendation; prefer current OWASP guidance\n(600k for SHA256, 210k for SHA512 as of 2023).",
           "kind": "extern",
           "visibility": "public",
+          "because": "Rfc2898DeriveBytes.Pbkdf2 is deterministic for its inputs, and the checks above it keep the salt and iteration floors",
           "returns": "Result<String, SecurityError>",
           "params": [
             {
@@ -15226,6 +16541,7 @@
           "docs": "Derives a password hash using PBKDF2 returning raw bytes.\nFor applications that need the raw hash bytes for custom encoding.\nSame parameter floors as Pbkdf2: salt >= 8 bytes, iterations >= 100_000.",
           "kind": "extern",
           "visibility": "public",
+          "because": "Rfc2898DeriveBytes.Pbkdf2 is deterministic for its inputs, and the checks above it keep the salt and iteration floors",
           "returns": "Result<Bytes, SecurityError>",
           "params": [
             {
@@ -15326,6 +16642,7 @@
           "docs": "Verifies a PBKDF2-derived key against stored bytes in constant time.\nDeliberately floor-free: stored hashes derived under legacy parameters\nmust remain verifiable; the floors apply where new hashes are created.",
           "kind": "extern",
           "visibility": "public",
+          "because": "it derives with Rfc2898DeriveBytes.Pbkdf2 and compares with CryptographicOperations.FixedTimeEquals",
           "returns": "Boolean",
           "params": [
             {
@@ -15390,6 +16707,7 @@
           "docs": "Computes CRC32 checksum for data integrity checks.\nNot cryptographically secure - use for error detection only.",
           "kind": "extern",
           "visibility": "public",
+          "because": "a table-driven CRC-32 (IEEE 802.3, reflected) that returns a value from 0 to 4294967295",
           "returns": "Integer",
           "params": [
             {
@@ -15421,6 +16739,7 @@
           "docs": "Computes MD5 hash (INSECURE - legacy systems only).\nDO NOT use for new systems. Retained only for legacy integration.",
           "kind": "extern",
           "visibility": "public",
+          "because": "System.Security.Cryptography.MD5.HashData is deterministic and returns 16 bytes; kept for legacy interop only",
           "returns": "Md5Digest",
           "params": [
             {
@@ -15461,6 +16780,7 @@
           "docs": "Computes SHA-1 hash (INSECURE - legacy systems only).\nDO NOT use for new systems. Retained only for legacy integration.",
           "kind": "extern",
           "visibility": "public",
+          "because": "System.Security.Cryptography.SHA1.HashData is deterministic and returns 20 bytes; kept for legacy interop only",
           "returns": "Sha1Digest",
           "params": [
             {
@@ -15497,7 +16817,8 @@
           ]
         }
       ],
-      "projections": []
+      "projections": [],
+      "trust": []
     }
   ],
   "referenceIndex": [

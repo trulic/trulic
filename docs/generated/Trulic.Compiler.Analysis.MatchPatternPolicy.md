@@ -84,6 +84,8 @@ BuiltInScalarClassTests derives its axis from
 SymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall
 through unnoticed.
 
+**Obligations:** Happy paths 4/4
+
 **Verified behaviors:**
 
 - **Scalar classes of type names** _[verified]_
@@ -119,6 +121,8 @@ The scalar class a lexed literal kind denotes. HexByte is Integral:
 Integer literal does. None declines because the parser never builds one:
 `none` parses to NoneExpr, so LiteralKind.None reaches no arm.
 
+**Obligations:** Happy paths 2/2
+
 **Verified behaviors:**
 
 - **Scalar classes of literal kinds** _[verified]_
@@ -149,6 +153,8 @@ variants and pins the per-outcome counts.
 Compatible means the CLASSES agree, not that the arm will match. A
 literal outside the subject's host range is a second question with a
 second answer, rather than per-width classes squaring this table.
+
+**Obligations:** Happy paths 3/3
 
 **Verified behaviors:**
 
@@ -207,6 +213,8 @@ destructuring arm over the subject's own members, for every Opaque name.
 Emitted, compiled and EXECUTED by
 ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow.
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **Which domains the value-match rule owns** _[verified]_
@@ -242,6 +250,8 @@ produced and no advice is asked for.
 Nothing re-takes that measurement: no gate compiles the remedy a message
 names, so this table can drift from what Roslyn accepts (#688).
 
+**Obligations:** Happy paths 2/2
+
 **Verified behaviors:**
 
 - **Which remedies compile, per subject class** _[verified]_
@@ -251,4 +261,8 @@ names, so this table can drift from what Roslyn accepts (#688).
   - `ScalarClass.Fractional` == LiteralRemedy.LiteralOrComparison
   - `ScalarClass.Opaque` == LiteralRemedy.NoLiteral
   - `ScalarClass.Unclassified` == LiteralRemedy.NoLiteral
+
+## Trust
+
+No trust entries.
 

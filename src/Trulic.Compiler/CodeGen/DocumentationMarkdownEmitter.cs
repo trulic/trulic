@@ -337,15 +337,16 @@ public static class DocumentationMarkdownEmitter
         ExternTaintAnalyzer? externTaint,
         out IReadOnlyList<Diagnostic> diagnostics,
         IReadOnlyDictionary<string, string>? verificationStatus = null,
-        IReadOnlyList<ModuleDecl>? allModules = null)
+        IReadOnlyList<ModuleDecl>? allModules = null,
+        IReadOnlyList<ModuleTrustEntry>? buildTrust = null)
     {
         var collected = new List<Diagnostic>();
-        var result = EmitCore(module, config ?? TrulicProjectConfig.Empty, externTaint, collected, verificationStatus, allModules);
+        var result = EmitCore(module, config ?? TrulicProjectConfig.Empty, externTaint, collected, verificationStatus, allModules, buildTrust);
         diagnostics = collected;
         return result;
     }
 
-    private static string EmitCore(ModuleDecl module, TrulicProjectConfig config, ExternTaintAnalyzer? externTaint, List<Diagnostic> diagnostics, IReadOnlyDictionary<string, string>? verificationStatus = null, IReadOnlyList<ModuleDecl>? allModules = null)
+    private static string EmitCore(ModuleDecl module, TrulicProjectConfig config, ExternTaintAnalyzer? externTaint, List<Diagnostic> diagnostics, IReadOnlyDictionary<string, string>? verificationStatus, IReadOnlyList<ModuleDecl>? allModules, IReadOnlyList<ModuleTrustEntry>? buildTrust)
     {
         // Injected error variants (Unexpected / InvalidState) can originate in
         // another module — an extern returning Result<_, ThisError> or a
@@ -422,11 +423,17 @@ public static class DocumentationMarkdownEmitter
 
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
         if (functions.Count > 0)
-            WriteFunctionsSection(sb, functions, module.Name, externTaint, config, diagnostics, redactingTagNames, verificationStatus);
+        {
+            var obligations = ContractValidator.ObligationsOf(module, visibleModules)
+                .ToDictionary(o => o.Function, StringComparer.Ordinal);
+            WriteFunctionsSection(sb, functions, module.Name, externTaint, config, diagnostics, redactingTagNames, verificationStatus, obligations);
+        }
 
         var projections = module.Declarations.OfType<ProjectionDecl>().ToList();
         if (projections.Count > 0)
             WriteProjectionsSection(sb, projections, module.Name, config, diagnostics, verificationStatus);
+
+        WriteTrustSection(sb, TrustReport.For(module, externTaint ?? ExternTaintAnalyzer.Analyze(visibleModules), buildTrust));
 
         return sb.ToString();
     }
@@ -707,7 +714,36 @@ public static class DocumentationMarkdownEmitter
             ? string.Empty
             : string.Concat(tags.Select(t => TrulicExpressionFormatter.FormatTag(t) + " "));
 
-    private static void WriteFunctionsSection(StringBuilder sb, List<FunctionDecl> functions, string moduleName, ExternTaintAnalyzer? externTaint, TrulicProjectConfig config, List<Diagnostic> diagnostics, IReadOnlyCollection<string> redactingTagNames, IReadOnlyDictionary<string, string>? verificationStatus = null)
+    /// <summary>
+    /// The page's last section (#1047): what the module's claims rest on, one
+    /// row per entry, or "No trust entries." when nothing does. It is never
+    /// left out, so an empty report reads as a statement.
+    /// </summary>
+    private static void WriteTrustSection(StringBuilder sb, IReadOnlyList<TrustEntry> entries)
+    {
+        sb.Append("## Trust\n\n");
+        if (entries.Count == 0)
+        {
+            sb.Append("No trust entries.\n\n");
+            return;
+        }
+        sb.Append("| Kind | Declaration | Rests on | Reason |\n");
+        sb.Append("|------|-------------|----------|--------|\n");
+        foreach (var entry in entries)
+        {
+            sb.Append("| ").Append(TrustKind.Label(entry.Kind))
+              .Append(" | `").Append(entry.Declaration).Append('`')
+              .Append(" | `").Append(TableCell(entry.Subject)).Append('`')
+              .Append(" | ").Append(entry.Reason is null ? "_none stated_" : TableCell(entry.Reason))
+              .Append(" |\n");
+        }
+        sb.Append('\n');
+    }
+
+    private static string TableCell(string text) =>
+        EscapePipe(text.Replace("\r", "").Replace("\n", " "));
+
+    private static void WriteFunctionsSection(StringBuilder sb, List<FunctionDecl> functions, string moduleName, ExternTaintAnalyzer? externTaint, TrulicProjectConfig config, List<Diagnostic> diagnostics, IReadOnlyCollection<string> redactingTagNames, IReadOnlyDictionary<string, string>? verificationStatus, Dictionary<string, FunctionObligations> obligations)
     {
         sb.Append("## Functions\n\n");
         foreach (var f in functions)
@@ -736,6 +772,14 @@ public static class DocumentationMarkdownEmitter
             // are the executable obligations.
             if (externTaint is not null && externTaint.ReachesExtern(moduleName + "." + f.Name))
                 sb.Append("_Reaches an `extern`: a `verify … forall` claim on this function cannot be proven (TRULIC3013); use `verify` rows._\n\n");
+
+            // #1046: what the domain relies on in an extern's host implementation.
+            if (f.Because is not null)
+                sb.Append("**Trusted because:** ").Append(f.Because.Replace("\r", "").Replace("\n", " ")).Append("\n\n");
+
+            // #204: the obligation map, one line per function with a body.
+            if (obligations.TryGetValue(f.Name, out var obligation))
+                sb.Append("**Obligations:** ").Append(obligation.Summary).Append("\n\n");
 
             var effectiveRejects = ExternContracts.GetEffectiveRejects(f);
             if (effectiveRejects is not null)

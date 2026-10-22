@@ -81,9 +81,10 @@ public static class MermaidEmitter
         var sb = new StringBuilder();
         sb.AppendLine("stateDiagram-v2");
 
-        // Declare every union variant so disconnected states appear as isolated nodes.
+        // Declare every union variant so disconnected states appear as isolated
+        // nodes. Mermaid registers a bare id; `state <Id>` declares nothing (#790).
         foreach (var variant in statusUnion.Variants)
-            sb.AppendLine($"    state {variant.Name}");
+            sb.AppendLine($"    {variant.Name}");
 
         // Emit all allowed transitions
         foreach (var entry in transitions.Entries)
@@ -106,8 +107,8 @@ public static class MermaidEmitter
             }
         }
 
-        // Emit forbidden transitions with distinct styling
-        var forbiddenIndex = 0;
+        // stateDiagram-v2 has no edge style (`linkStyle` is flowchart syntax and
+        // reads as extra states here, #790), so the `[forbidden]` label marks the edge.
         foreach (var forbidden in transitions.Forbidden)
         {
             // Validate the target once per forbidden entry — not inside the
@@ -122,21 +123,7 @@ public static class MermaidEmitter
 
                 var label = SanitizeLabel(forbidden.Because ?? "forbidden");
                 sb.AppendLine($"    {source} --> {forbidden.TargetVariant} : [forbidden] {label}");
-                forbiddenIndex++;
             }
-        }
-
-        // Style forbidden edges as dashed red lines
-        if (forbiddenIndex > 0)
-        {
-            // Calculate the offset: number of allowed transition edges
-            var allowedEdgeCount = 0;
-            foreach (var entry in transitions.Entries)
-                foreach (var arrow in entry.Arrows)
-                    allowedEdgeCount += arrow.SourceVariants.Count;
-
-            for (var i = 0; i < forbiddenIndex; i++)
-                sb.AppendLine($"    linkStyle {allowedEdgeCount + i} stroke:red,stroke-dasharray: 5 5");
         }
 
         return new MermaidResult(sb.ToString(), diagnostics);

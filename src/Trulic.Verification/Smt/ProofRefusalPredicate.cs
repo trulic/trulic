@@ -138,7 +138,7 @@ public static class ProofRefusalPredicate
             && externTaint.ReachedExtern(module.Name + "." + enclosingFunction.Name) is { } reachedExtern)
         {
             return new Refusal(
-                $"function `{enclosingFunction.Name}` transitively reaches extern `{reachedExtern}` through a check clause, " +
+                $"function `{enclosingFunction.Name}` transitively reaches extern `{reachedExtern}`{externTaint.TrustedBecause(reachedExtern)} through a check clause, " +
                 "whose body the SMT encoder cannot see through; " +
                 "use `verify` rows (they execute against the bundled implementation)",
                 enclosingFunction.Location,
@@ -518,7 +518,7 @@ public static class ProofRefusalPredicate
             {
                 var externName = externFqn ?? name;
                 return new Refusal(
-                    $"call to `{name}` transitively reaches extern `{externName}`, whose body the SMT encoder cannot see through; " +
+                    $"call to `{name}` transitively reaches extern `{externName}`{_externTaint.TrustedBecause(externName)}, whose body the SMT encoder cannot see through; " +
                     "use `verify` rows (they execute against the bundled implementation)",
                     call.Location,
                     Kind.ExternTaint,

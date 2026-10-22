@@ -357,6 +357,18 @@
       "Logic": "124dc95c425b5c16",
       "Rows": "c4ec49992ecde679"
     },
+    "Examples.TrustEntries.Greeting": {
+      "Logic": "ac99d9eaeb0c0380",
+      "Rows": "ed328a4141cf225d"
+    },
+    "Examples.TrustEntries.Half": {
+      "Logic": "12de2d15d3b5f2a0",
+      "Rows": "d77509700978ef5c"
+    },
+    "Examples.TrustEntries.IsPastDeadline": {
+      "Logic": "b5bdae01391a1349",
+      "Rows": "264948df770a8459"
+    },
     "Patterns.Money.Add": {
       "Logic": "af5c41a5f82ac1d7",
       "Rows": "f37af463c7b3f607"
@@ -950,8 +962,8 @@
       "Rows": "909ce5a17b890d52"
     },
     "Trulic.Verification.VerificationPolicy.FailingCount": {
-      "Logic": "ca9ebb3276bd3070",
-      "Rows": "92e8b4a589840b88"
+      "Logic": "9b4587b7606c75ae",
+      "Rows": "08603bab091fd307"
     },
     "Trulic.Verification.VerificationPolicy.ForallDocBadge": {
       "Logic": "540f6d3ddb762545",
@@ -1018,8 +1030,8 @@
       "Rows": "16fcebf3bc335a37"
     },
     "Trulic.Verification.VerificationPolicy.VerifyExitCode": {
-      "Logic": "d22f283881ece2f2",
-      "Rows": "1fdeb84508f421ce"
+      "Logic": "ed49d9d694a5c122",
+      "Rows": "b7a8c7871c999d40"
     },
     "Trulic.Verification.VerificationPolicy.WorstOf": {
       "Logic": "907db9e78cf6f41a",

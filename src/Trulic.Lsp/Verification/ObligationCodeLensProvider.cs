@@ -1,0 +1,72 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
+using Trulic.Lsp.Refactoring;
+
+namespace Trulic.Lsp.Verification;
+
+/// <summary>
+/// One obligation-map CodeLens (#204): the function's summary line, and where
+/// a click goes, in LSP coordinates (0-based line and character).
+/// </summary>
+/// <param name="FunctionName">The function the lens sits above.</param>
+/// <param name="Line">1-based line of the function declaration.</param>
+/// <param name="Column">1-based column of the function declaration.</param>
+/// <param name="Title">The summary, as the docs print it.</param>
+/// <param name="TargetLine">0-based line a click moves to.</param>
+/// <param name="TargetCharacter">0-based character a click moves to.</param>
+public sealed record ObligationCodeLens(
+    string FunctionName,
+    int Line,
+    int Column,
+    string Title,
+    int TargetLine,
+    int TargetCharacter);
+
+/// <summary>
+/// Puts each function's obligation map above it as a CodeLens (#204), counted
+/// by <see cref="ContractValidator.ObligationsOf"/> exactly as the docs line
+/// is. A click goes to the first row that covers the function when every
+/// obligation has one, and otherwise to where the next row goes: the end of
+/// its last verify block, or a new block before its body
+/// (<see cref="VerifyRowInsertion"/>).
+/// </summary>
+public static class ObligationCodeLensProvider
+{
+    /// <summary>The client command a lens runs: it moves the cursor to (uri, line, character).</summary>
+    public const string GoToCommand = "trulic.goToObligation";
+
+    public static IReadOnlyList<ObligationCodeLens> GetCodeLenses(
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl> allModules,
+        string source,
+        IReadOnlyList<Token> tokens)
+    {
+        ArgumentNullException.ThrowIfNull(module);
+        ArgumentNullException.ThrowIfNull(allModules);
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(tokens);
+
+        var functions = module.Declarations.OfType<FunctionDecl>().ToDictionary(f => f.Name, StringComparer.Ordinal);
+        var lenses = new List<ObligationCodeLens>();
+        foreach (var obligations in ContractValidator.ObligationsOf(module, allModules.Count > 0 ? allModules : [module]))
+        {
+            var function = functions[obligations.Function];
+            var (line, character) = Target(function, obligations, source, tokens);
+            lenses.Add(new ObligationCodeLens(
+                function.Name, function.Location.Line, function.Location.Column, obligations.Summary, line, character));
+        }
+        return lenses;
+    }
+
+    private static (int Line, int Character) Target(
+        FunctionDecl function, FunctionObligations obligations, string source, IReadOnlyList<Token> tokens)
+    {
+        if (obligations.IsMet
+            && function.VerifyBlocks.SelectMany(b => b.Assertions).FirstOrDefault() is { } row)
+            return LspPositionConverter.ToLsp(row.Location.Line, row.Location.Column);
+        if (VerifyRowInsertion.For(source, tokens, function, "") is { } insertion)
+            return (insertion.StartLine, insertion.StartCharacter);
+        return LspPositionConverter.ToLsp(function.Location.Line, function.Location.Column);
+    }
+}

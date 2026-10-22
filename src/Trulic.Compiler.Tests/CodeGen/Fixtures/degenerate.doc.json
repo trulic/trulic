@@ -1,5 +1,5 @@
 {
-  "version": "0.21",
+  "version": "0.22",
   "modules": [
     {
       "name": "Test.Degenerate",
@@ -52,6 +52,13 @@
           "name": "Identity",
           "kind": "pure",
           "returns": "Tiny",
+          "obligations": {
+            "summary": "Happy paths 0/1",
+            "happyPaths": 0,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "t",
@@ -61,7 +68,8 @@
           "verifications": []
         }
       ],
-      "projections": []
+      "projections": [],
+      "trust": []
     }
   ],
   "referenceIndex": [],

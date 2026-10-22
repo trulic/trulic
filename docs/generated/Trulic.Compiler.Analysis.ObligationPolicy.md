@@ -30,6 +30,8 @@ distinct-trace requirement.
 Happy-path trace obligation from the TCC axis alone: one trace, plus
 one more for every four decision points beyond the first.
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **Scaling thresholds** _[verified]_
@@ -45,6 +47,8 @@ Required distinct happy-path traces for a function, combining both
 complexity axes: a pure decision table (tables at TCC 1) owes one
 trace per distinct outcome; a mixed shape owes whichever axis asks
 for more; a table-free body owes the TCC-scaled count.
+
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -63,6 +67,8 @@ No rows at all is its own obligation (TRULIC3001) — a body without a
 single happy-path verify has nothing guarding it against drift; too
 few rows cannot reach the required distinct traces (TRULIC3005).
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **Obligation outcomes** _[verified]_
@@ -70,4 +76,10 @@ few rows cannot reach the required distinct traces (TRULIC3005).
   - `(1, 2)` == TraceObligation.InsufficientTraces(2)
   - `(2, 2)` == TraceObligation.Satisfied
   - `(3, 2)` == TraceObligation.Satisfied
+
+## Trust
+
+| Kind | Declaration | Rests on | Reason |
+|------|-------------|----------|--------|
+| accepted survivor | `RequiredTraces` | `RelationalSwap > -> >= #1` | Equivalent: the edit differs only when scaled == tableComplexity, where both branches return the same value (the max() tie). The equivalence check refuses (TRULIC3016) because TccScaledTraces can overflow over the unbounded domain. |
 

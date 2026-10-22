@@ -119,6 +119,44 @@ public sealed class DocsFolderTests : IDisposable
     }
 
     [Fact]
+    public void HtmlAlone_WritesOnlyTheOnePage_WithThePinnedMermaid()
+    {
+        var root = Workspace("""{ "docs": { "formats": ["html"] } }""");
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+
+        Assert.Equal(0, exit);
+        Assert.Equal(["index.html"], Entries(Path.Combine(root, "docs", "generated")));
+        Assert.DoesNotContain("TRULIC4012", output, StringComparison.Ordinal);
+        var html = File.ReadAllText(Path.Combine(root, "docs", "generated", "index.html"));
+        // The index, the module page and the whole-system sections, in sidebar order.
+        Assert.Equal(
+            [
+                "<section id=\"index\" class=\"page\">",
+                "<section id=\"m-Test.Docs.Page\" class=\"page module\">",
+                "<section id=\"trust-report\" class=\"page\">",
+                "<section id=\"accepted-debt\" class=\"page\">",
+                "<section id=\"extern-justifications\" class=\"page\">",
+                "<section id=\"obligation-map\" class=\"page\">",
+            ],
+            html.Split('\n').Where(l => l.StartsWith("<section", StringComparison.Ordinal)));
+        Assert.Contains("\n<script>\n" + Docs.MermaidScript.Text.Replace("</script", "<\\/script", StringComparison.Ordinal), html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AllThreeFormats_WriteThePages_TheArtifact_AndThePage()
+    {
+        var root = Workspace("""{ "docs": { "formats": ["markdown", "json", "html"] } }""");
+
+        var (exit, _) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+
+        Assert.Equal(0, exit);
+        Assert.Equal(
+            ["README.md", "Test.Docs.Page.md", "docs.json", "index.html"],
+            Entries(Path.Combine(root, "docs", "generated")));
+    }
+
+    [Fact]
     public void AnUnknownFormat_StopsTheBuild_AndLeavesTheFolderAlone()
     {
         var root = Workspace("""{ "docs": { "formats": ["markdown", "xml"] } }""");

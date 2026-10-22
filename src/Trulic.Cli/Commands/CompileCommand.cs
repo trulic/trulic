@@ -228,12 +228,15 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         }
 
         var failOnStates = config.Verify?.FailOn ?? VerifyConfig.DefaultFailOn;
-        var failOn = new HashSet<VerificationState>(failOnStates.Select(ToState));
+        var failOn = new HashSet<VerificationState>(failOnStates.SelectMany(ToState));
+        var failOnSampled = failOnStates.Contains("sampled");
+        var sampled = run.Results.Count(r => r.State == VerificationState.Verified && r.SampledCases is not null);
         var stateExit = (int)VerificationPolicyFunctions.VerifyExitCode(
-            failed, unverified, refused,
+            failed, unverified, refused, sampled,
             failOn.Contains(VerificationState.Failed),
             failOn.Contains(VerificationState.Unverified),
-            failOn.Contains(VerificationState.Refused));
+            failOn.Contains(VerificationState.Refused),
+            failOnSampled);
 
         errors += MutationGate.Run(
             system,
@@ -255,6 +258,8 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             clauses.Add(VerificationRunNotes.NoRowsEvaluated);
         if (!verifies)
             clauses.Add("claims not run");
+        if (failOnSampled && sampled > 0)
+            clauses.Add($"{sampled} sampled claim(s) fail by verify.failOn");
         if (excluded.Count > 0)
         {
             clauses.Add($"{string.Join(", ", excluded)} excluded by "
@@ -273,11 +278,14 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         return 0;
     }
 
-    private static VerificationState ToState(string name) => name switch
+    // "sampled" is a Verified result with sampled cases, so it maps to no
+    // state of its own; failOnSampled reads it.
+    private static IEnumerable<VerificationState> ToState(string name) => name switch
     {
-        "failed" => VerificationState.Failed,
-        "unverified" => VerificationState.Unverified,
-        "refused" => VerificationState.Refused,
+        "failed" => [VerificationState.Failed],
+        "unverified" => [VerificationState.Unverified],
+        "refused" => [VerificationState.Refused],
+        "sampled" => [],
         _ => throw new ArgumentOutOfRangeException(nameof(name), name, "the loader admits no other state"),
     };
 

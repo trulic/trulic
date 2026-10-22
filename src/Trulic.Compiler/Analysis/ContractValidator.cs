@@ -498,11 +498,44 @@ public sealed class ContractValidator
         }
     }
 
-    private void ValidateFunction(FunctionDecl func)
+    /// <summary>
+    /// The obligation map of every function with a body in
+    /// <paramref name="module"/> (#204), counted exactly as the obligations
+    /// below judge them: happy-path rows against the TCC-scaled requirement,
+    /// and the rejection kinds the function can produce against those a row
+    /// demonstrates. <paramref name="allModules"/> types the receiver of a
+    /// civil conversion, as for <see cref="Validate(ModuleDecl, IReadOnlyList{ModuleDecl})"/>.
+    /// </summary>
+    public static IReadOnlyList<FunctionObligations> ObligationsOf(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
     {
-        // Collect verified happy paths and rejection paths from verify blocks
+        if (module is null) throw new ArgumentNullException(nameof(module));
+        var functions = module.Declarations.OfType<FunctionDecl>().Where(f => f.Body is not null).ToList();
+        if (functions.Count == 0) return [];
+        var conversions = TemporalRejectionSites.Collect(
+            module, ModuleAnalysis.Build(module, allModules ?? [module])).ByNode;
+        return functions.Select(func =>
+        {
+            var (happyPathCount, verifiedRejections) = TallyRows(func);
+            var used = func.Rejects is null
+                ? []
+                : RejectionUsesOf(func, conversions).Select(u => u.Variant)
+                    .Distinct(StringComparer.Ordinal).OrderBy(v => v, StringComparer.Ordinal).ToList();
+            return new FunctionObligations(
+                func.Name,
+                happyPathCount,
+                ComplexityAnalyzer.RequiredDistinctTraces(func),
+                used,
+                used.Where(v => !verifiedRejections.Contains(v)).ToList());
+        }).ToList();
+    }
+
+    /// <summary>The happy-path rows of a function's verify blocks, and the
+    /// rejection variants its rows demonstrate.</summary>
+    private static (int HappyPaths, HashSet<string> Demonstrated) TallyRows(FunctionDecl func)
+    {
         var happyPathCount = 0;
-        var verifiedRejections = new HashSet<string>();
+        var verifiedRejections = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var verify in func.VerifyBlocks)
         {
@@ -521,6 +554,34 @@ public sealed class ContractValidator
                 }
             }
         }
+        return (happyPathCount, verifiedRejections);
+    }
+
+    /// <summary>
+    /// The rejections a function can produce: reject statements in the body,
+    /// check clauses — `check ... rejects V` constructs V through the emitted
+    /// guard, so V is producible (and still owes a rejection verify row) — and
+    /// civil conversions no match handles.
+    /// </summary>
+    private static List<RejectionUse> RejectionUsesOf(
+        FunctionDecl func, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
+    {
+        var uses = func.Body is not null
+            ? CollectRejectionUses(func.Body)
+            : new List<RejectionUse>();
+        foreach (var check in func.Checks)
+        {
+            var checkUse = DescribeRejectionUse(check.RejectsExpr, check.RejectsExpr.Location);
+            if (checkUse is not null)
+                uses.Add(checkUse.Value);
+        }
+        uses.AddRange(ConversionRejectionUses(func.Body, conversions));
+        return uses;
+    }
+
+    private void ValidateFunction(FunctionDecl func)
+    {
+        var (happyPathCount, verifiedRejections) = TallyRows(func);
 
         // Obligation 1: every function with a body needs happy-path
         // verification — a verify block is what guards it against drift.
@@ -591,20 +652,7 @@ public sealed class ContractValidator
         // Collect declared rejection variants from the error type
         var declaredVariants = GetErrorVariants(rejectsTypeName);
 
-        // Collect rejection variants actually used: reject statements in the
-        // body, plus check clauses — `check ... rejects V` constructs V
-        // through the emitted guard, so V is producible (and still owes a
-        // rejection verify row via obligation 2).
-        var uses = func.Body is not null
-            ? CollectRejectionUses(func.Body)
-            : new List<RejectionUse>();
-        foreach (var check in func.Checks)
-        {
-            var checkUse = DescribeRejectionUse(check.RejectsExpr, check.RejectsExpr.Location);
-            if (checkUse is not null)
-                uses.Add(checkUse.Value);
-        }
-        uses.AddRange(ConversionRejectionUses(func.Body));
+        var uses = RejectionUsesOf(func, _conversions);
         var usedVariants = new HashSet<string>(uses.Select(u => u.Variant), StringComparer.Ordinal);
 
         // Obligation 2: each rejection kind used must have a verification
@@ -649,9 +697,13 @@ public sealed class ContractValidator
     /// conversion declares, so the closed-set check and the obligation counter
     /// read them exactly as they read a written <c>reject</c>.
     /// </summary>
-    private IEnumerable<RejectionUse> ConversionRejectionUses(AstNode? root)
+    private IEnumerable<RejectionUse> ConversionRejectionUses(AstNode? root) =>
+        ConversionRejectionUses(root, _conversions);
+
+    private static IEnumerable<RejectionUse> ConversionRejectionUses(
+        AstNode? root, IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
     {
-        foreach (var (call, member) in RejectionSites.Unhandled(root, _conversions).Conversions)
+        foreach (var (call, member) in RejectionSites.Unhandled(root, conversions).Conversions)
             foreach (var kind in TemporalMembers.RejectionKindsOf(member.Receiver, member.Name))
                 yield return new RejectionUse(kind, member.Rejects, call.Location);
     }

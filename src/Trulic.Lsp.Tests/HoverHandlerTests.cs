@@ -39,6 +39,26 @@ public class HoverHandlerTests
         Assert.Equal($"```trulic\n{signature}\n```\n---\nFirst line.\nSecond line.\n", result.Markdown);
     }
 
+    [Fact]
+    public void Handle_OnAnExtern_ShowsItsJustification_AfterTheDocs()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///extern.trulic", """
+            extern module Test.Hover impl "Hover.impl.cs"
+
+            /// Hashes the bytes.
+            public extern Hash(data: Bytes): Bytes
+              because "the BCL digest is deterministic"
+            """);
+
+        var result = HoverProvider.GetHover(workspace, "file:///extern.trulic", 4, 15);
+
+        Assert.NotNull(result);
+        Assert.Equal(
+            "```trulic\nextern Hash(data: Bytes): Bytes\n```\n---\nHashes the bytes.\n\n**Trusted because:** the BCL digest is deterministic\n",
+            result.Markdown);
+    }
+
     private const string TestModule = """
         module Test.Hover
 
@@ -406,7 +426,7 @@ public class HoverHandlerTests
         Assert.NotNull(result);
         Assert.Equal(
             "```trulic\npure Twice(n: Integer): Integer\n```\n---\nDoubles its input.\n\n"
-            + "**Status:** rows 1/2 verified (1 failed) · claims 0/1 verified (1 refused)\n",
+            + "**Status:** rows 1/2 verified (1 failed) · forall 1 refused\n",
             result.Markdown);
     }
 
@@ -421,7 +441,7 @@ public class HoverHandlerTests
         Assert.NotNull(result);
         Assert.Equal(
             "```trulic\npure Twice(n: Integer): Integer\n```\n---\nDoubles its input.\n\n"
-            + "**Status:** rows 0/2 verified (2 pending) · claims 0/1 verified (1 pending)\n",
+            + "**Status:** rows 0/2 verified (2 pending) · forall 1 pending\n",
             result.Markdown);
     }
 
@@ -446,7 +466,26 @@ public class HoverHandlerTests
         Assert.NotNull(result);
         Assert.Equal(
             "```trulic\npure Twice(n: Integer): Integer\n```\n---\nDoubles its input.\n\n"
-            + "**Status:** rows 1/2 verified (1 unverified) · claims 1/1 verified\n",
+            + "**Status:** rows 1/2 verified (1 unverified) · forall 1 proven\n",
+            result.Markdown);
+    }
+
+    [Fact]
+    public void Handle_NamesASampledClaim_ByItsBadge_NotAsProven()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///status.trulic", ClaimsModule);
+        var states = new VerificationStateStore();
+        states.Update(new VerificationResult(
+            VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, "Twice", "even"), "file:///status.trulic", 9, 3,
+            VerificationState.Verified, SampledCases: 200));
+
+        var result = HoverProvider.GetHover(workspace, "file:///status.trulic", 4, 6, states);
+
+        Assert.NotNull(result);
+        Assert.Equal(
+            "```trulic\npure Twice(n: Integer): Integer\n```\n---\nDoubles its input.\n\n"
+            + "**Status:** rows 0/2 verified (2 pending) · forall 1 sampled(200)\n",
             result.Markdown);
     }
 

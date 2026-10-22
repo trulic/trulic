@@ -30,6 +30,8 @@ Errors that can occur during encoding/decoding operations.
 Converts bytes to hexadecimal string (lowercase).
 Used for checksums, binary data display, and debugging.
 
+**Trusted because:** TrulicBytes.ToString writes two lowercase hex digits per byte, in order, and never fails
+
 **Rejects:** `ExternFault`
 
 **Verified behaviors:**
@@ -44,6 +46,8 @@ Converts hexadecimal string to bytes.
 Accepts both lowercase and uppercase hex.
 Returns error for invalid hex characters or odd-length strings.
 
+**Trusted because:** a hand-written check names an odd length or the first non-hex character, then TrulicBytes.FromHex decodes either case
+
 **Rejects:** `EncodingError`
 
 **Verified behaviors:**
@@ -56,6 +60,8 @@ Returns error for invalid hex characters or odd-length strings.
 
 Converts bytes to Base64 string.
 Uses standard Base64 alphabet with padding.
+
+**Trusted because:** System.Convert.ToBase64String writes the RFC 4648 alphabet with padding and never fails
 
 **Rejects:** `ExternFault`
 
@@ -71,6 +77,8 @@ Converts Base64 string to bytes.
 Accepts standard Base64 with or without padding.
 Returns an error for invalid characters, impossible data lengths,
 or wrong padding counts — each with its own variant.
+
+**Trusted because:** a hand-written validator names a bad character, length or padding before System.Convert.FromBase64String decodes
 
 **Rejects:** `EncodingError`
 
@@ -88,6 +96,8 @@ or wrong padding counts — each with its own variant.
 Converts string to UTF-8 bytes.
 All valid Unicode strings can be encoded.
 
+**Trusted because:** a strict UTF8Encoding is deterministic for every well-formed string and throws on an unpaired surrogate instead of replacing it
+
 **Rejects:** `ExternFault`
 
 **Verified behaviors:**
@@ -102,6 +112,8 @@ All valid Unicode strings can be encoded.
 Converts UTF-8 bytes to string.
 Returns error for invalid UTF-8 byte sequences.
 
+**Trusted because:** a strict UTF8Encoding throws on invalid bytes, and the binding turns that into InvalidUtf8Sequence at the failing offset
+
 **Rejects:** `EncodingError`
 
 **Verified behaviors:**
@@ -109,4 +121,8 @@ Returns error for invalid UTF-8 byte sequences.
 - **decodes valid UTF-8, rejects invalid bytes** _[verified]_
   - `Bytes.FromString("abc")` == "abc"
   - `Bytes.FromHex("ff")` rejects EncodingError.InvalidUtf8Sequence
+
+## Trust
+
+No trust entries.
 

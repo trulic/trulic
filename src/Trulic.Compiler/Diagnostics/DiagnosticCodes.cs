@@ -273,6 +273,17 @@ public static class DiagnosticCodes
     /// </summary>
     public const string ProofAssumptionEvidence = "TRULIC3018";
 
+    /// <summary>
+    /// A <c>public extern</c> declaration carries no <c>because "…"</c> clause
+    /// (#1046). An extern is where trust enters the program, and the clause
+    /// records which property of the host implementation the domain relies on
+    /// and why it is believed; the trust report and the ExternTaint message
+    /// quote it. Bare (library-internal) externs are exempt, as for
+    /// <see cref="ExternMissingTestVectors"/>. Default severity <c>warning</c>;
+    /// overridable per the band-3 rules in <c>ConfigSeverityPolicy.trulic</c>.
+    /// </summary>
+    public const string ExternMissingJustification = "TRULIC3019";
+
     // v0.3 — Decision table exhaustiveness
     public const string UnreachableTableRow = "TRULIC2013";
     public const string NonExhaustiveTable = "TRULIC2014";
