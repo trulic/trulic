@@ -298,6 +298,54 @@ public partial class ValueSlotTypingE2ETests
             }
             """);
 
+    /// <summary>
+    /// N6 of #1246's recheck: a <c>Bytes</c> literal inside a <c>Some</c> at
+    /// an <c>Option</c> of <c>Bytes</c>, or of an alias over it, is judged at
+    /// the payload as the bare literal is, where analysis let
+    /// <c>Some([256])</c> and <c>Some([n])</c> through and the host refused
+    /// them (CS0031, CS0266).
+    /// </summary>
+    [Theory]
+    [InlineData("Option<Bytes>", "[256]", "256", "Bytes", false)]
+    [InlineData("Option<Key>", "[256]", "256", "Key", false)]
+    [InlineData("Option<Bytes>", "[n]", "n", "Bytes", true)]
+    [InlineData("Option<Key>", "[n]", "n", "Key", true)]
+    public void ABytesLiteralInsideASome_IsJudgedAtThePayload(
+        string slot, string literal, string element, string payload, bool notAConstant) =>
+        AssertRefused(
+            $"module M\ntype Key: Bytes\npure F(n: Integer): {slot}\n  verify \"the row\" {{ (1) == None }}\n{{\n"
+            + $"  return Some({literal});\n}}\n",
+            DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
+            notAConstant
+                ? $"`{element}` cannot be an element of the `{payload}` slot required here: an element of a "
+                  + "`Bytes` literal is one byte, a constant from 0 to 255. Write a constant in that range, or build "
+                  + "the value with `Bytes.FromHex` or `Bytes.FromString`."
+                : $"`{element}` cannot be an element of the `{payload}` slot required here: an element of a "
+                  + "`Bytes` literal is one byte, which holds 0 to 255. Write a value in that range.",
+            (6, 16));
+
+    /// <summary>The in-range twin of a <c>Bytes</c> literal inside a
+    /// <c>Some</c>: it compiles and runs at both slots.</summary>
+    [Fact]
+    public void ABytesLiteralAtTheEdgesOfAByte_InsideASome_Runs() =>
+        AssertRowsPass("""
+            module Test.SomeBytes
+
+            type Key: Bytes
+
+            pure Wrapped(): Option<Bytes>
+              verify "the bytes" { () == Some(Bytes.FromHex("00ff")) }
+            {
+              return Some([0x00, 0xff]);
+            }
+
+            pure WrappedKey(): Option<Key>
+              verify "the key" { () == Some(Bytes.FromHex("00ff")) }
+            {
+              return Some([0x00, 0xff]);
+            }
+            """);
+
     /// <summary>The in-range twin: the edges of a byte compile and run, and
     /// <c>Bytes.get</c> gives each one back as an <c>Integer</c>.</summary>
     [Fact]

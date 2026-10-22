@@ -756,13 +756,14 @@ public static class NumericNarrowingAnalyzer
                 return;
             case SomeExpr some when OptionPayloadOf(requiredType, ctx) is { } containerPayload
                                     && (ListElementTarget(containerPayload, ctx) is not null
-                                        || IsOptionSlot(containerPayload, ctx)):
-                // A `Some` at an `Option` of a list or of an `Option` lowers
-                // its payload at the payload type (EmitSomeAt), so the payload
-                // takes that type as a bare value does: a fold's seed, a
-                // callback's body, a list builder's elements and each result of
-                // a branching payload are judged there, and an inner `Some` a
-                // layer down.
+                                        || IsOptionSlot(containerPayload, ctx)
+                                        || IsBytesSlot(containerPayload, ctx)):
+                // A `Some` at an `Option` of a list, of an `Option` or of a
+                // `Bytes` lowers its payload at the payload type (EmitSomeAt),
+                // so the payload takes that type as a bare value does: a fold's
+                // seed, a callback's body, a list builder's elements, a byte
+                // string's elements (#1246) and each result of a branching
+                // payload are judged there, and an inner `Some` a layer down.
                 CheckValue(some.Value, containerPayload, ctx, source);
                 return;
             case var unwrapped:
