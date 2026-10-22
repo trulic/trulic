@@ -25,7 +25,8 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    # No branch filter: a stacked PR targets its parent branch, not main,
+    # and still needs CI.
     # Listing `types` replaces GitHub's defaults, so every type that must start a
     # run is named again here — `converted_to_draft` included, because the run it
     # creates is what cancels the one still in flight on a head that has just
