@@ -164,8 +164,8 @@ public class TableCellTypingGridTests
     /// <para>
     /// The <c>Some(…)</c> payload is one position the descent types for both
     /// constructs, so they agree only if both reach it. In a lambda body the
-    /// match rules skip the coverage family (#610), and TRULIC2101 must still
-    /// run for both constructs.
+    /// match rules skip TRULIC2097 (#610), and TRULIC2101 must still run for
+    /// both constructs.
     /// </para>
     /// </summary>
     [Theory]

@@ -226,10 +226,10 @@ public class ValueMatchExhaustivenessTests
     {
         const string source = """
             module Test.Value
-            pure Pick(n: Integer, p: Boolean): Integer {
+            pure Pick(n: Integer, p: String): Integer {
               return match n {
                 1 => 1
-                _ when p => 2
+                _ when p == "y" => 2
               };
             }
             """;
@@ -238,13 +238,11 @@ public class ValueMatchExhaustivenessTests
     }
 
     [Fact]
-    public void UntypeableSubject_IsSkipped_NotGuessed()
+    public void MatchInALambdaBody_IsReported()
     {
-        // The documented residual gap. The coverage rules do not enter a
-        // lambda body (#610), so this match throws at run time for any value
-        // other than 1 or 2, undiagnosed at analysis. `x` itself is
-        // typed from the receiver, so the silence is the walk, not the typing.
-        Assert.Empty(Unclosed("""
+        // This match throws at run time for any value other than 1 or 2 (#610).
+        // The binder types `x` from the receiver.
+        Assert.Single(Unclosed("""
             module Test.Value
             pure Pick(ns: List<Integer>): Boolean {
               return ns.any(x => match x {
@@ -253,6 +251,57 @@ public class ValueMatchExhaustivenessTests
               });
             }
             """));
+    }
+
+    [Fact]
+    public void MatchInALambdaBody_OverAString_IsReported()
+    {
+        // No guard-cover proof models a String subject, so this warning is the
+        // only report the match gets; "c" throws at run time.
+        Assert.Single(Unclosed("""
+            module Test.Value
+            pure Keep(ns: List<Integer>, s: String): List<Integer> {
+              return ns.filter(x => match s {
+                "a" => true
+                "b" => false
+              });
+            }
+            """));
+    }
+
+    [Fact]
+    public void MatchInALambdaBody_ReadsTheLambdaParameter_NotTheOuterNameItShadows()
+    {
+        // The flat root scope types `s` as the outer union; the binder types
+        // it as the receiver's Boolean element, which `true`/`false` close.
+        Assert.Empty(Analyze("""
+            module Test.Value
+            union Color {
+              Red
+              Green
+            }
+            pure Keep(bs: List<Boolean>, s: Color): List<Boolean> {
+              return bs.filter(s => match s {
+                true => true
+                false => false
+              });
+            }
+            """));
+    }
+
+    [Fact]
+    public void GuardedMatchInALambdaBody_OverABoolean_IsTRULIC2097()
+    {
+        // No guard-cover proof models a Boolean subject, so TRULIC2097 judges it.
+        Assert.Single(Of("""
+            module Test.Value
+            pure Keep(xs: List<Integer>, b: Boolean, p: Boolean): List<Integer> {
+              return xs.filter(x => match b {
+                true => true
+                _ when p => false
+              });
+            }
+            """, DiagnosticCodes.GuardedArmCannotCloseMatch));
     }
 
     [Fact]
