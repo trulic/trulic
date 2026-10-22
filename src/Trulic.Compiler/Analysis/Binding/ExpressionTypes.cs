@@ -1996,6 +1996,29 @@ internal static class ExpressionTypes
         return literal is null ? null : (literal, some.Value, 1);
     }
 
+    /// <summary>
+    /// A bare hexadecimal operand beside a number is that number: it is a
+    /// whole number written in another base, so it spells any number as a
+    /// decimal one does, and it keeps its own spelling at emission
+    /// (<c>0xFF</c> beside a <c>decimal</c> is legal C#, where <c>0xFFm</c> is
+    /// not). It is no <see cref="AsNumericLiteral"/> for that reason, and this
+    /// is where an equality reads it.
+    /// </summary>
+    private static (string? Left, string? Right) HexOperandBesideANumber(
+        BinaryExpr node, string? left, string? right)
+    {
+        if (!ScalarLiteralOperands.IsTargetTypingOperator(node.Operator))
+            return (left, right);
+        if (IsHexOperand(node.Left) && right is not null && ScalarSlotFit.IsNumeric(right))
+            return (right, right);
+        if (IsHexOperand(node.Right) && left is not null && ScalarSlotFit.IsNumeric(left))
+            return (left, left);
+        return (left, right);
+
+        static bool IsHexOperand(AstNode side) => side is LiteralExpr { Kind: LiteralKind.HexByte }
+            or UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.HexByte } };
+    }
+
     /// <summary>The base a literal denotes on its own, where it spells no slot.</summary>
     private static string OwnBase(LiteralExpr literal) => literal.Kind switch
     {
@@ -2083,7 +2106,7 @@ internal static class ExpressionTypes
         var left = BaseTypeOf(node.Left, scope, analysis);
         var right = BaseTypeOf(node.Right, scope, analysis);
         if (TargetTypedLiteralOperand(node, scope, analysis) is not { } hit)
-            return (left, right);
+            return HexOperandBesideANumber(node, left, right);
         return SideHostsLiteral(node.Left, hit.Literal)
             ? (hit.TypeName, right)
             : (left, hit.TypeName);

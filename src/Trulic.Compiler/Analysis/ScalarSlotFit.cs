@@ -60,6 +60,18 @@ public static class ScalarSlotFit
         Policy.ScalarArithmeticPolicyFunctions.Accepts(valueBase, slotBase);
 
     /// <summary>
+    /// Why an <c>Option</c> payload pair is refused, completing "… cannot fill
+    /// the `Option&lt;T&gt;` slot: ". A <c>Decimal</c> payload names the payload
+    /// it would cut, not the <c>Option</c> around it, so the remedy points at
+    /// the declaration to change (#1147).
+    /// </summary>
+    public static string PayloadRemedy(string valueBase, string slotBase) =>
+        string.Equals(valueBase, "Decimal", StringComparison.Ordinal) && IsNumeric(slotBase)
+            ? $"a `Decimal` payload would lose its fraction in {Describe(slotBase)} payload. "
+              + $"Declare the payload as {Describe(slotBase)}, or widen the slot"
+            : Remedy(valueBase, slotBase);
+
+    /// <summary>
     /// Whether two governed scalar bases may meet at <c>==</c> / <c>!=</c>
     /// (#789). Identical declared base names only (after alias peel). §3.1
     /// numeric widening applies to <see cref="Accepts">slots</see>, not

@@ -2541,7 +2541,7 @@ public static class NumericNarrowingAnalyzer
                     DiagnosticCodes.ScalarSlotTypeMismatch,
                     $"`{CodeGen.TrulicExpressionFormatter.Format(some)}` cannot fill the "
                     + $"`{slotType.Type.Format()}` slot required {where}: "
-                    + ScalarSlotFit.Remedy(mismatch.ValueBase, mismatch.SlotBase) + ".",
+                    + ScalarSlotFit.PayloadRemedy(mismatch.ValueBase, mismatch.SlotBase) + ".",
                     DiagnosticSeverity.Error,
                     value.Location));
             }
@@ -2591,7 +2591,7 @@ public static class NumericNarrowingAnalyzer
             DiagnosticCodes.ScalarSlotTypeMismatch,
             $"{ScalarSlotFit.DescribeCapitalised(valueType.Type.Format())} cannot fill the "
             + $"`{slotType.Type.Format()}` slot required {where}: "
-            + ScalarSlotFit.Remedy(valueBase, slotBase) + ".",
+            + ScalarSlotFit.PayloadRemedy(valueBase, slotBase) + ".",
             DiagnosticSeverity.Error,
             value.Location));
     }
