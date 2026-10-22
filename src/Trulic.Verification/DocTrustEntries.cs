@@ -65,24 +65,6 @@ public static class DocTrustEntries
 
     /// <summary>
     /// One <see cref="TrustKind.AcceptedSurvivor"/> entry per acceptance in
-    /// the baseline text <paramref name="baselineJson"/> whose declaration is
-    /// in <paramref name="modules"/>. A missing or unreadable baseline has
-    /// none: the mutation step reports that file itself.
-    /// </summary>
-    public static IReadOnlyList<ModuleTrustEntry> AcceptedSurvivors(
-        IReadOnlyList<ModuleDecl> modules, string? baselineJson)
-    {
-        ArgumentNullException.ThrowIfNull(modules);
-        if (baselineJson is null) return [];
-        var (stored, _) = MutationRatchet.Read(baselineJson);
-        if (stored is null) return [];
-        return AcceptedSurvivors(modules, stored
-            .Where(p => p.Value.Accepted is not null)
-            .SelectMany(p => p.Value.Accepted!.Select(a => (p.Key, a))));
-    }
-
-    /// <summary>
-    /// One <see cref="TrustKind.AcceptedSurvivor"/> entry per acceptance in
     /// <paramref name="accepted"/> whose declaration is in
     /// <paramref name="modules"/>: the acceptances the build's mutation step
     /// honoured, so the docs agree with the verdict of the same build.

@@ -418,6 +418,26 @@ public sealed class MutationGateTests : IDisposable
     }
 
     [Fact]
+    public void ABuildThatSkipsTheMutationStep_ListsNoAcceptance()
+    {
+        Write("Refused.trulic", RefusedSource);
+        Compile("--update-baseline");
+        GiveTheReason();
+
+        // The rows change, which voids the acceptance, and the config raises
+        // a hint to an error, so the claims run but the step does not, and
+        // judges nothing. The docs then cannot say the build honours the
+        // acceptance.
+        Write("Refused.trulic", RefusedSource.Replace("(5) == 5", "(5) == 5\n    (7) == 7", StringComparison.Ordinal));
+        Write("trulic.json", """{ "diagnostics": { "TRULIC6001": "error" } }""");
+        var (exit, output) = Compile();
+
+        Assert.Equal(1, exit);
+        Assert.Contains("Mutation analysis skipped: the build has errors.", output, StringComparison.Ordinal);
+        Assert.Equal("## Trust\n\nNo trust entries.\n\n", TrustSection("Examples.Refused"));
+    }
+
+    [Fact]
     public void AnAcceptanceNoSurvivorNeeds_IsAStaleAcceptanceError()
     {
         Write("Refused.trulic", RefusedSource);

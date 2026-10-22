@@ -10,6 +10,14 @@ using MutationPolicyAdapter = Trulic.Verification.Mutation.MutationOutcomePolicy
 
 namespace Trulic.Cli.Build;
 
+/// <summary>What the mutation step reported: its error count, and the
+/// acceptances in the baseline in force that the build honoured, which the
+/// trust report lists. <paramref name="Honoured"/> is null when the step did
+/// not judge them (it is off, or it stopped before it mutated); the trust
+/// report then lists no accepted survivor.</summary>
+internal sealed record MutationGateResult(
+    int Errors, IReadOnlyList<(string Target, MutationRatchet.Acceptance Acceptance)>? Honoured);
+
 /// <summary>
 /// The mutation step of <c>trulic compile</c> (ADR-0019, #922): incremental
 /// mutation against the root <c>mutation-baseline.json</c>. A declaration
@@ -20,13 +28,6 @@ namespace Trulic.Cli.Build;
 /// accepted in the baseline, with a reason. With no baseline file the step
 /// does not run; <c>--update-baseline</c> writes one.
 /// </summary>
-/// <summary>What the mutation step reported: its error count, and the
-/// acceptances in the baseline in force that the build honoured, which the
-/// trust report lists. <paramref name="Honoured"/> is null when the step did
-/// not judge them (it is off, or it stopped before it mutated).</summary>
-internal sealed record MutationGateResult(
-    int Errors, IReadOnlyList<(string Target, MutationRatchet.Acceptance Acceptance)>? Honoured);
-
 internal static class MutationGate
 {
     public const string BaselineFileName = MutationRatchet.FileName;

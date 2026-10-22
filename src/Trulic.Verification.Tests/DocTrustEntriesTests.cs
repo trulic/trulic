@@ -3,6 +3,7 @@ using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
+using Trulic.Verification.Mutation;
 using Xunit;
 
 namespace Trulic.Verification.Tests;
@@ -81,36 +82,13 @@ public class DocTrustEntriesTests
     [Fact]
     public void AcceptedSurvivors_NamesEachAcceptance_OfADeclarationInTheModules()
     {
-        const string baseline = """
-            {
-              "SchemaVersion": "0.2",
-              "Declarations": {
-                "Test.Claims.Half": {
-                  "Logic": "0000000000000001",
-                  "Rows": "0000000000000002",
-                  "Accepted": [
-                    { "Op": "RelationalSwap", "Edit": ">= -> >", "Occurrence": 1, "Reason": "the boundary is unobservable" },
-                    { "Op": "ArithmeticSwap", "Edit": "/ -> *", "Occurrence": 2, "Reason": "x" }
-                  ]
-                },
-                "Test.Claims.Money": {
-                  "Logic": "0000000000000003",
-                  "Rows": "0000000000000004",
-                  "Accepted": [
-                    { "Op": "NegationRemoval", "Edit": "not x -> x", "Occurrence": 1, "Reason": "alias check" }
-                  ]
-                },
-                "Test.Claims.Greeting": { "Logic": "0000000000000005", "Rows": "0000000000000006" },
-                "Test.Gone.Old": {
-                  "Logic": "0000000000000007",
-                  "Rows": "0000000000000008",
-                  "Accepted": [
-                    { "Op": "RelationalSwap", "Edit": "< -> <=", "Occurrence": 1, "Reason": "gone" }
-                  ]
-                }
-              }
-            }
-            """;
+        (string, MutationRatchet.Acceptance)[] honoured =
+        [
+            ("Test.Claims.Half", new("RelationalSwap", ">= -> >", 1, "the boundary is unobservable")),
+            ("Test.Claims.Half", new("ArithmeticSwap", "/ -> *", 2, "x")),
+            ("Test.Claims.Money", new("NegationRemoval", "not x -> x", 1, "alias check")),
+            ("Test.Gone.Old", new("RelationalSwap", "< -> <=", 1, "gone")),
+        ];
 
         Assert.Equal(
             [
@@ -121,14 +99,6 @@ public class DocTrustEntriesTests
                 new ModuleTrustEntry("Test.Claims", new TrustEntry(
                     TrustKind.AcceptedSurvivor, "Money", "NegationRemoval not x -> x #1", "alias check")),
             ],
-            DocTrustEntries.AcceptedSurvivors(Modules, baseline));
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("not json")]
-    public void AMissingOrUnreadableBaseline_HasNoEntries(string? baseline)
-    {
-        Assert.Empty(DocTrustEntries.AcceptedSurvivors(Modules, baseline));
+            DocTrustEntries.AcceptedSurvivors(Modules, honoured));
     }
 }

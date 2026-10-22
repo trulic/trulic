@@ -67,7 +67,8 @@ internal static class DocsOutput
     /// is false only under the test seam that skips the claims; the pages then
     /// carry no badges. <paramref name="honoured"/> is the acceptances the
     /// build's mutation step honoured; when the step did not judge them
-    /// (null), the trust report lists the acceptances the baseline holds.
+    /// (null), the trust report lists no accepted survivor, since nothing in
+    /// the build checked that the baseline still holds them.
     /// </summary>
     public static DocsWritten Write(
         TrulicRoot system,
@@ -119,14 +120,10 @@ internal static class DocsOutput
             {
                 verificationStatus = DocClaimStatusMap.Build(modules, run.Results, run.SkippedClaims);
                 moduleStatus = DocClaimStatusMap.BuildModuleRollup(modules, run.Results);
-                var baselinePath = Path.Combine(system.Directory, MutationGate.BaselineFileName);
                 buildTrust =
                 [
                     .. DocTrustEntries.FromRun(modules, run.Results),
-                    .. honoured is not null
-                        ? DocTrustEntries.AcceptedSurvivors(modules, honoured)
-                        : DocTrustEntries.AcceptedSurvivors(
-                            modules, File.Exists(baselinePath) ? File.ReadAllText(baselinePath) : null),
+                    .. honoured is not null ? DocTrustEntries.AcceptedSurvivors(modules, honoured) : [],
                 ];
             }
 
