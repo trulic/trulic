@@ -77,7 +77,18 @@ internal sealed class MutationRunner : IMutationRunner
         {
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(
                 cancellationToken, _lifetime.Token);
-            return RunCore(baseline, effectiveOptions, linked.Token);
+            try
+            {
+                return RunCore(baseline, effectiveOptions, linked.Token);
+            }
+            catch (AggregateException e) when (linked.IsCancellationRequested
+                && e.Flatten().InnerExceptions.All(inner => inner is OperationCanceledException))
+            {
+                // A parallel loop wraps a cancellation its body observed on a
+                // token of its own, such as the solver's linked one. The run
+                // was still cancelled, so the caller gets a cancellation.
+                throw new OperationCanceledException(e.Message, e, linked.Token);
+            }
         }
         finally
         {
