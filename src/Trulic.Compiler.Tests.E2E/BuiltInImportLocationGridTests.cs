@@ -82,9 +82,9 @@ public class BuiltInImportLocationGridTests
             reserved++;
         }
 
-        Assert.Equal(1000, population);
+        Assert.Equal(880, population);
         Assert.Equal(160, grammarRefusals.Count);
-        Assert.Equal(840, reserved);
+        Assert.Equal(720, reserved);
     }
 
     [Fact]

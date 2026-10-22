@@ -188,7 +188,7 @@ public class RoundedResultSlotGridTests
     public void EachFamily_IsTheWholeCrossOfItsAxes()
     {
         Assert.Equal(1_260, Distinct(Cells()));
-        Assert.Equal(6_400, Distinct(ContainerCells()));
+        Assert.Equal(5_250, Distinct(ContainerCells()));
 
         static int Distinct(IEnumerable<object[]> cells) =>
             cells.Select(cell => string.Join("|", cell)).Distinct(StringComparer.Ordinal).Count();

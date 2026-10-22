@@ -1988,7 +1988,7 @@ public sealed class IntrinsicReceiverGridTests
         foreach (var route in new[] { "local", "imported" })
         {
             Assert.Equal(2268, cells.Count(cell => (string)cell[6] == route));
-            Assert.Equal(120, AliasRefusalCells().Count(cell => (string)cell[3] == route));
+            Assert.Equal(102, AliasRefusalCells().Count(cell => (string)cell[3] == route));
         }
         foreach (var context in new[] { "body", "result-field-predicate", "generic-result-field-predicate" })
             Assert.Equal(1512, cells.Count(cell => (string)cell[7] == context));

@@ -144,15 +144,15 @@ public partial class ValueSlotTypingE2ETests
         });
     }
 
-    /// <summary><c>int GetHashCode()</c>, <c>int CompareTo(T)</c> and the
-    /// comparers a union's <c>CompareTo</c> calls (<c>CompareVariant0</c>):
-    /// the sign of an ordering, whose type the host's <c>object</c> and
-    /// <c>IComparable</c> fix. No <c>Integer</c> value flows through it.</summary>
     /// <summary>The index of a <c>for</c> loop over a host list the parser
     /// reads, which <c>IList.Count</c> types.</summary>
     private static bool IsHostListIndex(PredefinedTypeSyntax type) =>
         type.Parent is VariableDeclarationSyntax { Parent: ForStatementSyntax };
 
+    /// <summary><c>int GetHashCode()</c>, <c>int CompareTo(T)</c> and the
+    /// comparers a union's <c>CompareTo</c> calls (<c>CompareVariant0</c>):
+    /// the sign of an ordering, whose type the host's <c>object</c> and
+    /// <c>IComparable</c> fix. No <c>Integer</c> value flows through it.</summary>
     private static bool IsHostInterfaceReturn(PredefinedTypeSyntax type)
     {
         var name = type.Parent switch

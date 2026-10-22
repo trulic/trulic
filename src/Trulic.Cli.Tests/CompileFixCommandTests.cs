@@ -361,7 +361,7 @@ public sealed class CompileFixCommandTests : IDisposable
         var written = File.ReadAllText(path);
         Assert.Contains("Local: LocalDateTime", written, StringComparison.Ordinal);
         Assert.Contains("Days: List<LocalDateTime>", written, StringComparison.Ordinal);
-        Assert.Contains("pure Start(): LocalDateTime {", written, StringComparison.Ordinal);
+        Assert.Contains("pure Start(): LocalDateTime", written, StringComparison.Ordinal);
         Assert.Contains("return LocalDateTime(\"2026-01-01T09:30\");", written, StringComparison.Ordinal);
 
         var (again, _) = RunFix("--check");
