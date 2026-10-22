@@ -34,15 +34,15 @@ public abstract record Relation : global::System.IComparable<Relation>
                 if (other is null) return false;
                 if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Value, other.Value)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Slot, other.Slot);
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual<string>(this.Value, other.Value)
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual<string>(this.Slot, other.Slot);
             }
 
             public override int GetHashCode()
             {
-                var hash = base.GetHashCode();
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Value));
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Slot));
+                int hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<string>(this.Value));
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<string>(this.Slot));
                 return hash;
             }
 
@@ -77,15 +77,15 @@ public abstract record Relation : global::System.IComparable<Relation>
                 if (other is null) return false;
                 if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Slot, other.Slot)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Fits, other.Fits);
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual<string>(this.Slot, other.Slot)
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual<bool>(this.Fits, other.Fits);
             }
 
             public override int GetHashCode()
             {
-                var hash = base.GetHashCode();
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Slot));
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Fits));
+                int hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<string>(this.Slot));
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<bool>(this.Fits));
                 return hash;
             }
 
@@ -107,7 +107,7 @@ public abstract record Relation : global::System.IComparable<Relation>
     int global::System.IComparable<Relation>.CompareTo(Relation? other)
     {
         if (other is null) return 1;
-        var leftRank = this switch
+        int leftRank = this switch
         {
             Variants.SameType _ => 0,
             Variants.Scalars _ => 1,
@@ -118,7 +118,7 @@ public abstract record Relation : global::System.IComparable<Relation>
             Variants.Unrelated _ => 6,
             _ => throw new global::System.InvalidOperationException()
         };
-        var rightRank = other switch
+        int rightRank = other switch
         {
             Variants.SameType _ => 0,
             Variants.Scalars _ => 1,
@@ -149,9 +149,9 @@ public abstract record Relation : global::System.IComparable<Relation>
 
         static int CompareVariant1(Variants.Scalars left, Variants.Scalars right)
         {
-            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Value, right.Value);
+            int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<string>(left.Value, right.Value);
             if (comparison0 != 0) return comparison0;
-            var comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Slot, right.Slot);
+            int comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare<string>(left.Slot, right.Slot);
             if (comparison1 != 0) return comparison1;
             return 0;
         }
@@ -173,9 +173,9 @@ public abstract record Relation : global::System.IComparable<Relation>
 
         static int CompareVariant5(Variants.WholeNumberConstant left, Variants.WholeNumberConstant right)
         {
-            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Slot, right.Slot);
+            int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<string>(left.Slot, right.Slot);
             if (comparison0 != 0) return comparison0;
-            var comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Fits, right.Fits);
+            int comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare<bool>(left.Fits, right.Fits);
             if (comparison1 != 0) return comparison1;
             return 0;
         }
@@ -199,9 +199,9 @@ public abstract record Relation : global::System.IComparable<Relation>
 
     internal static global::Trulic.Runtime.ParseResult<Relation> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Relation>(errors); }
-        if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Relation>(errors); }
+        if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
         { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "SameType, Scalars, AlongAliasChain, IntoAliasChain, DeclaredTrait, WholeNumberConstant, Unrelated" })); return global::Trulic.Runtime.ParseResult.Failure<Relation>(errors); }
         switch (__tag)
         {
@@ -211,21 +211,21 @@ public abstract record Relation : global::System.IComparable<Relation>
             }
             case "Scalars":
             {
-                var __vp = __TrulicParseSupport.Combine(path, "Scalars");
+                string __vp = __TrulicParseSupport.Combine(path, "Scalars");
                 string Value = default!;
-                var __present_Value = map.TryGetValue("Value", out var __raw_Value);
+                bool __present_Value = map.TryGetValue("Value", out object? __raw_Value);
                 if (__raw_Value is null) { if (!draft || __present_Value) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "MissingRequired")); }
                 else
                 {
-                    if (__TrulicParseSupport.TryString(__raw_Value, out var __v_0)) { Value = __v_0; _ = true; }
+                    if (__TrulicParseSupport.TryString(__raw_Value, out string __v_0)) { Value = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Value)));
                 }
                 string Slot = default!;
-                var __present_Slot = map.TryGetValue("Slot", out var __raw_Slot);
+                bool __present_Slot = map.TryGetValue("Slot", out object? __raw_Slot);
                 if (__raw_Slot is null) { if (!draft || __present_Slot) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Slot"), "MissingRequired")); }
                 else
                 {
-                    if (__TrulicParseSupport.TryString(__raw_Slot, out var __v_1)) { Slot = __v_1; _ = true; }
+                    if (__TrulicParseSupport.TryString(__raw_Slot, out string __v_1)) { Slot = __v_1; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Slot"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Slot)));
                 }
                 return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Relation>(Relation.Scalars(Value, Slot)) : global::Trulic.Runtime.ParseResult.Failure<Relation>(errors);
@@ -244,21 +244,21 @@ public abstract record Relation : global::System.IComparable<Relation>
             }
             case "WholeNumberConstant":
             {
-                var __vp = __TrulicParseSupport.Combine(path, "WholeNumberConstant");
+                string __vp = __TrulicParseSupport.Combine(path, "WholeNumberConstant");
                 string Slot = default!;
-                var __present_Slot = map.TryGetValue("Slot", out var __raw_Slot);
+                bool __present_Slot = map.TryGetValue("Slot", out object? __raw_Slot);
                 if (__raw_Slot is null) { if (!draft || __present_Slot) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Slot"), "MissingRequired")); }
                 else
                 {
-                    if (__TrulicParseSupport.TryString(__raw_Slot, out var __v_0)) { Slot = __v_0; _ = true; }
+                    if (__TrulicParseSupport.TryString(__raw_Slot, out string __v_0)) { Slot = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Slot"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Slot)));
                 }
                 bool Fits = default!;
-                var __present_Fits = map.TryGetValue("Fits", out var __raw_Fits);
+                bool __present_Fits = map.TryGetValue("Fits", out object? __raw_Fits);
                 if (__raw_Fits is null) { if (!draft || __present_Fits) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Fits"), "MissingRequired")); }
                 else
                 {
-                    if (__TrulicParseSupport.TryBool(__raw_Fits, out var __v_1)) { Fits = __v_1; _ = true; }
+                    if (__TrulicParseSupport.TryBool(__raw_Fits, out bool __v_1)) { Fits = __v_1; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Fits"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Fits)));
                 }
                 return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Relation>(Relation.WholeNumberConstant(Slot, Fits)) : global::Trulic.Runtime.ParseResult.Failure<Relation>(errors);

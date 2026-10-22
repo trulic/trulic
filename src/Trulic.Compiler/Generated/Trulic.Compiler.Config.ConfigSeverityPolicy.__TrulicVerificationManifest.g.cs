@@ -22,14 +22,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Recognized tokens",
             LogicHash: 1078162082230813021UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ParseSeverityToken("error");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Recognized(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Error);
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ParseSeverityToken("error");
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __actual = __result;
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Recognized(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Error);
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -52,14 +52,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Recognized tokens",
             LogicHash: 1078162082230813021UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ParseSeverityToken("warning");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Recognized(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Warning);
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ParseSeverityToken("warning");
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __actual = __result;
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Recognized(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Warning);
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -82,14 +82,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Recognized tokens",
             LogicHash: 1078162082230813021UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ParseSeverityToken("info");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Recognized(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Info);
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ParseSeverityToken("info");
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __actual = __result;
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Recognized(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Info);
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -112,14 +112,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Recognized tokens",
             LogicHash: 1078162082230813021UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ParseSeverityToken("none");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Recognized(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Suppressed);
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ParseSeverityToken("none");
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __actual = __result;
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Recognized(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Suppressed);
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -142,14 +142,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Recognized tokens",
             LogicHash: 1078162082230813021UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ParseSeverityToken("silent");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Unrecognized;
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ParseSeverityToken("silent");
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __actual = __result;
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.SeverityParse.Unrecognized;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -172,14 +172,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Severity rendering",
             LogicHash: 12968222998206589161UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.RenderSeverity(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Error);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.Error;
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.RenderSeverity(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Error);
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __actual = __result;
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.Error;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -202,14 +202,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Severity rendering",
             LogicHash: 12968222998206589161UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.RenderSeverity(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Warning);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.Warning;
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.RenderSeverity(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Warning);
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __actual = __result;
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.Warning;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -232,14 +232,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Severity rendering",
             LogicHash: 12968222998206589161UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.RenderSeverity(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Info);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.Info;
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.RenderSeverity(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Info);
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __actual = __result;
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.Info;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -262,14 +262,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Severity rendering",
             LogicHash: 12968222998206589161UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.RenderSeverity(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Suppressed);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.Info;
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.RenderSeverity(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Suppressed);
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __actual = __result;
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.Info;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -292,14 +292,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Override effect",
             LogicHash: 4604834581647435130UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ApplyOverride(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Suppressed);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Dropped;
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ApplyOverride(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Suppressed);
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect __actual = __result;
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Dropped;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -322,14 +322,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Override effect",
             LogicHash: 4604834581647435130UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ApplyOverride(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Error);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Adjusted(global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.Error);
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ApplyOverride(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Error);
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect __actual = __result;
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Adjusted(global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.Error);
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -352,14 +352,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Override effect",
             LogicHash: 4604834581647435130UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ApplyOverride(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Warning);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Adjusted(global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.Warning);
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ApplyOverride(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Warning);
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect __actual = __result;
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Adjusted(global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.Warning);
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -382,14 +382,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Override effect",
             LogicHash: 4604834581647435130UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ApplyOverride(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Info);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Adjusted(global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.Info);
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ApplyOverride(global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.Info);
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect __actual = __result;
+                    global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect __expected = global::Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect.Adjusted(global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.Info);
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -412,14 +412,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Override bands",
             LogicHash: 13424151413444866536UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(1, "TRULIC1001");
-                    var __actual = __result;
-                    var __expected = false;
+                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(1, "TRULIC1001");
+                    bool __actual = __result;
+                    bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -442,14 +442,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Override bands",
             LogicHash: 13424151413444866536UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2030");
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2030");
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -472,14 +472,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Override bands",
             LogicHash: 13424151413444866536UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2051");
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2051");
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -502,14 +502,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Override bands",
             LogicHash: 13424151413444866536UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2086");
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2086");
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -532,14 +532,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Override bands",
             LogicHash: 13424151413444866536UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2102");
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2102");
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -562,14 +562,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Override bands",
             LogicHash: 13424151413444866536UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2038");
-                    var __actual = __result;
-                    var __expected = false;
+                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2038");
+                    bool __actual = __result;
+                    bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -592,14 +592,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Override bands",
             LogicHash: 13424151413444866536UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2101");
-                    var __actual = __result;
-                    var __expected = false;
+                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2101");
+                    bool __actual = __result;
+                    bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -622,14 +622,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Override bands",
             LogicHash: 13424151413444866536UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2107");
-                    var __actual = __result;
-                    var __expected = false;
+                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2107");
+                    bool __actual = __result;
+                    bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -652,14 +652,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Override bands",
             LogicHash: 13424151413444866536UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2108");
-                    var __actual = __result;
-                    var __expected = false;
+                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2108");
+                    bool __actual = __result;
+                    bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -682,14 +682,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Override bands",
             LogicHash: 13424151413444866536UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2114");
-                    var __actual = __result;
-                    var __expected = false;
+                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2114");
+                    bool __actual = __result;
+                    bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -712,14 +712,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Override bands",
             LogicHash: 13424151413444866536UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2115");
-                    var __actual = __result;
-                    var __expected = false;
+                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2115");
+                    bool __actual = __result;
+                    bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -742,14 +742,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Override bands",
             LogicHash: 13424151413444866536UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2116");
-                    var __actual = __result;
-                    var __expected = false;
+                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2116");
+                    bool __actual = __result;
+                    bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -772,14 +772,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Override bands",
             LogicHash: 13424151413444866536UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2117");
-                    var __actual = __result;
-                    var __expected = false;
+                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2117");
+                    bool __actual = __result;
+                    bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -802,14 +802,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Override bands",
             LogicHash: 13424151413444866536UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2118");
-                    var __actual = __result;
-                    var __expected = false;
+                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2118");
+                    bool __actual = __result;
+                    bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -832,14 +832,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Override bands",
             LogicHash: 13424151413444866536UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2119");
-                    var __actual = __result;
-                    var __expected = false;
+                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2119");
+                    bool __actual = __result;
+                    bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -862,14 +862,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Override bands",
             LogicHash: 13424151413444866536UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2120");
-                    var __actual = __result;
-                    var __expected = false;
+                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2120");
+                    bool __actual = __result;
+                    bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -892,14 +892,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Override bands",
             LogicHash: 13424151413444866536UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2121");
-                    var __actual = __result;
-                    var __expected = false;
+                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2121");
+                    bool __actual = __result;
+                    bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -922,14 +922,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Override bands",
             LogicHash: 13424151413444866536UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2122");
-                    var __actual = __result;
-                    var __expected = false;
+                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2122");
+                    bool __actual = __result;
+                    bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -952,14 +952,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Override bands",
             LogicHash: 13424151413444866536UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3002");
-                    var __actual = __result;
-                    var __expected = false;
+                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3002");
+                    bool __actual = __result;
+                    bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -982,14 +982,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Override bands",
             LogicHash: 13424151413444866536UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3011");
-                    var __actual = __result;
-                    var __expected = false;
+                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3011");
+                    bool __actual = __result;
+                    bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -1012,14 +1012,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Override bands",
             LogicHash: 13424151413444866536UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3001");
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3001");
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -1042,14 +1042,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Override bands",
             LogicHash: 13424151413444866536UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3005");
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3005");
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -1072,14 +1072,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Override bands",
             LogicHash: 13424151413444866536UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3018");
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(3, "TRULIC3018");
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -1102,14 +1102,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Override bands",
             LogicHash: 13424151413444866536UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(9, "TRULIC9001");
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(9, "TRULIC9001");
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else

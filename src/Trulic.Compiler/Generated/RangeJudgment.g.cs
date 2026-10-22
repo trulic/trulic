@@ -27,7 +27,7 @@ public abstract record RangeJudgment : global::System.IComparable<RangeJudgment>
     int global::System.IComparable<RangeJudgment>.CompareTo(RangeJudgment? other)
     {
         if (other is null) return 1;
-        var leftRank = this switch
+        int leftRank = this switch
         {
             Variants.Accepted _ => 0,
             Variants.Unrepresentable _ => 1,
@@ -35,7 +35,7 @@ public abstract record RangeJudgment : global::System.IComparable<RangeJudgment>
             Variants.DeadBoundary _ => 3,
             _ => throw new global::System.InvalidOperationException()
         };
-        var rightRank = other switch
+        int rightRank = other switch
         {
             Variants.Accepted _ => 0,
             Variants.Unrepresentable _ => 1,
@@ -84,9 +84,9 @@ public abstract record RangeJudgment : global::System.IComparable<RangeJudgment>
 
     internal static global::Trulic.Runtime.ParseResult<RangeJudgment> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<RangeJudgment>(errors); }
-        if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<RangeJudgment>(errors); }
+        if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
         { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Accepted, Unrepresentable, OutsideOperandRange, DeadBoundary" })); return global::Trulic.Runtime.ParseResult.Failure<RangeJudgment>(errors); }
         switch (__tag)
         {

@@ -25,13 +25,13 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
                 if (other is null) return false;
                 if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.ArgumentIndex, other.ArgumentIndex);
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual<long>(this.ArgumentIndex, other.ArgumentIndex);
             }
 
             public override int GetHashCode()
             {
-                var hash = base.GetHashCode();
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.ArgumentIndex));
+                int hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<long>(this.ArgumentIndex));
                 return hash;
             }
 
@@ -49,15 +49,15 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
                 if (other is null) return false;
                 if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.SeedIndex, other.SeedIndex)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.ArgumentIndex, other.ArgumentIndex);
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual<long>(this.SeedIndex, other.SeedIndex)
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual<long>(this.ArgumentIndex, other.ArgumentIndex);
             }
 
             public override int GetHashCode()
             {
-                var hash = base.GetHashCode();
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.SeedIndex));
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.ArgumentIndex));
+                int hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<long>(this.SeedIndex));
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<long>(this.ArgumentIndex));
                 return hash;
             }
 
@@ -76,13 +76,13 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
                 if (other is null) return false;
                 if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.ArgumentIndex, other.ArgumentIndex);
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual<long>(this.ArgumentIndex, other.ArgumentIndex);
             }
 
             public override int GetHashCode()
             {
-                var hash = base.GetHashCode();
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.ArgumentIndex));
+                int hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<long>(this.ArgumentIndex));
                 return hash;
             }
 
@@ -99,7 +99,7 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
     int global::System.IComparable<CallbackContract>.CompareTo(CallbackContract? other)
     {
         if (other is null) return 1;
-        var leftRank = this switch
+        int leftRank = this switch
         {
             Variants.NoCallback _ => 0,
             Variants.Element _ => 1,
@@ -107,7 +107,7 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
             Variants.Reduce _ => 3,
             _ => throw new global::System.InvalidOperationException()
         };
-        var rightRank = other switch
+        int rightRank = other switch
         {
             Variants.NoCallback _ => 0,
             Variants.Element _ => 1,
@@ -132,23 +132,23 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
 
         static int CompareVariant1(Variants.Element left, Variants.Element right)
         {
-            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.ArgumentIndex, right.ArgumentIndex);
+            int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<long>(left.ArgumentIndex, right.ArgumentIndex);
             if (comparison0 != 0) return comparison0;
             return 0;
         }
 
         static int CompareVariant2(Variants.Fold left, Variants.Fold right)
         {
-            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.SeedIndex, right.SeedIndex);
+            int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<long>(left.SeedIndex, right.SeedIndex);
             if (comparison0 != 0) return comparison0;
-            var comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare(left.ArgumentIndex, right.ArgumentIndex);
+            int comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare<long>(left.ArgumentIndex, right.ArgumentIndex);
             if (comparison1 != 0) return comparison1;
             return 0;
         }
 
         static int CompareVariant3(Variants.Reduce left, Variants.Reduce right)
         {
-            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.ArgumentIndex, right.ArgumentIndex);
+            int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<long>(left.ArgumentIndex, right.ArgumentIndex);
             if (comparison0 != 0) return comparison0;
             return 0;
         }
@@ -164,9 +164,9 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
 
     internal static global::Trulic.Runtime.ParseResult<CallbackContract> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<CallbackContract>(errors); }
-        if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<CallbackContract>(errors); }
+        if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
         { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "NoCallback, Element, Fold, Reduce" })); return global::Trulic.Runtime.ParseResult.Failure<CallbackContract>(errors); }
         switch (__tag)
         {
@@ -176,47 +176,47 @@ public abstract record CallbackContract : global::System.IComparable<CallbackCon
             }
             case "Element":
             {
-                var __vp = __TrulicParseSupport.Combine(path, "Element");
+                string __vp = __TrulicParseSupport.Combine(path, "Element");
                 long ArgumentIndex = default!;
-                var __present_ArgumentIndex = map.TryGetValue("ArgumentIndex", out var __raw_ArgumentIndex);
+                bool __present_ArgumentIndex = map.TryGetValue("ArgumentIndex", out object? __raw_ArgumentIndex);
                 if (__raw_ArgumentIndex is null) { if (!draft || __present_ArgumentIndex) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "MissingRequired")); }
                 else
                 {
-                    if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out var __v_0)) { ArgumentIndex = __v_0; _ = true; }
+                    if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out long __v_0)) { ArgumentIndex = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_ArgumentIndex)));
                 }
                 return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<CallbackContract>(CallbackContract.Element(ArgumentIndex)) : global::Trulic.Runtime.ParseResult.Failure<CallbackContract>(errors);
             }
             case "Fold":
             {
-                var __vp = __TrulicParseSupport.Combine(path, "Fold");
+                string __vp = __TrulicParseSupport.Combine(path, "Fold");
                 long SeedIndex = default!;
-                var __present_SeedIndex = map.TryGetValue("SeedIndex", out var __raw_SeedIndex);
+                bool __present_SeedIndex = map.TryGetValue("SeedIndex", out object? __raw_SeedIndex);
                 if (__raw_SeedIndex is null) { if (!draft || __present_SeedIndex) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "SeedIndex"), "MissingRequired")); }
                 else
                 {
-                    if (__TrulicParseSupport.TryLong(__raw_SeedIndex, out var __v_0)) { SeedIndex = __v_0; _ = true; }
+                    if (__TrulicParseSupport.TryLong(__raw_SeedIndex, out long __v_0)) { SeedIndex = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "SeedIndex"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_SeedIndex)));
                 }
                 long ArgumentIndex = default!;
-                var __present_ArgumentIndex = map.TryGetValue("ArgumentIndex", out var __raw_ArgumentIndex);
+                bool __present_ArgumentIndex = map.TryGetValue("ArgumentIndex", out object? __raw_ArgumentIndex);
                 if (__raw_ArgumentIndex is null) { if (!draft || __present_ArgumentIndex) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "MissingRequired")); }
                 else
                 {
-                    if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out var __v_1)) { ArgumentIndex = __v_1; _ = true; }
+                    if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out long __v_1)) { ArgumentIndex = __v_1; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_ArgumentIndex)));
                 }
                 return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<CallbackContract>(CallbackContract.Fold(SeedIndex, ArgumentIndex)) : global::Trulic.Runtime.ParseResult.Failure<CallbackContract>(errors);
             }
             case "Reduce":
             {
-                var __vp = __TrulicParseSupport.Combine(path, "Reduce");
+                string __vp = __TrulicParseSupport.Combine(path, "Reduce");
                 long ArgumentIndex = default!;
-                var __present_ArgumentIndex = map.TryGetValue("ArgumentIndex", out var __raw_ArgumentIndex);
+                bool __present_ArgumentIndex = map.TryGetValue("ArgumentIndex", out object? __raw_ArgumentIndex);
                 if (__raw_ArgumentIndex is null) { if (!draft || __present_ArgumentIndex) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "MissingRequired")); }
                 else
                 {
-                    if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out var __v_0)) { ArgumentIndex = __v_0; _ = true; }
+                    if (__TrulicParseSupport.TryLong(__raw_ArgumentIndex, out long __v_0)) { ArgumentIndex = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "ArgumentIndex"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_ArgumentIndex)));
                 }
                 return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<CallbackContract>(CallbackContract.Reduce(ArgumentIndex)) : global::Trulic.Runtime.ParseResult.Failure<CallbackContract>(errors);

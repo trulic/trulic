@@ -30,13 +30,13 @@ public abstract record TraceObligation : global::System.IComparable<TraceObligat
                 if (other is null) return false;
                 if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Required, other.Required);
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual<long>(this.Required, other.Required);
             }
 
             public override int GetHashCode()
             {
-                var hash = base.GetHashCode();
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Required));
+                int hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<long>(this.Required));
                 return hash;
             }
 
@@ -53,14 +53,14 @@ public abstract record TraceObligation : global::System.IComparable<TraceObligat
     int global::System.IComparable<TraceObligation>.CompareTo(TraceObligation? other)
     {
         if (other is null) return 1;
-        var leftRank = this switch
+        int leftRank = this switch
         {
             Variants.Satisfied _ => 0,
             Variants.MissingHappyPath _ => 1,
             Variants.InsufficientTraces _ => 2,
             _ => throw new global::System.InvalidOperationException()
         };
-        var rightRank = other switch
+        int rightRank = other switch
         {
             Variants.Satisfied _ => 0,
             Variants.MissingHappyPath _ => 1,
@@ -88,7 +88,7 @@ public abstract record TraceObligation : global::System.IComparable<TraceObligat
 
         static int CompareVariant2(Variants.InsufficientTraces left, Variants.InsufficientTraces right)
         {
-            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Required, right.Required);
+            int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<long>(left.Required, right.Required);
             if (comparison0 != 0) return comparison0;
             return 0;
         }
@@ -103,9 +103,9 @@ public abstract record TraceObligation : global::System.IComparable<TraceObligat
 
     internal static global::Trulic.Runtime.ParseResult<TraceObligation> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<TraceObligation>(errors); }
-        if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<TraceObligation>(errors); }
+        if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
         { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Satisfied, MissingHappyPath, InsufficientTraces" })); return global::Trulic.Runtime.ParseResult.Failure<TraceObligation>(errors); }
         switch (__tag)
         {
@@ -119,13 +119,13 @@ public abstract record TraceObligation : global::System.IComparable<TraceObligat
             }
             case "InsufficientTraces":
             {
-                var __vp = __TrulicParseSupport.Combine(path, "InsufficientTraces");
+                string __vp = __TrulicParseSupport.Combine(path, "InsufficientTraces");
                 long Required = default!;
-                var __present_Required = map.TryGetValue("Required", out var __raw_Required);
+                bool __present_Required = map.TryGetValue("Required", out object? __raw_Required);
                 if (__raw_Required is null) { if (!draft || __present_Required) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Required"), "MissingRequired")); }
                 else
                 {
-                    if (__TrulicParseSupport.TryLong(__raw_Required, out var __v_0)) { Required = __v_0; _ = true; }
+                    if (__TrulicParseSupport.TryLong(__raw_Required, out long __v_0)) { Required = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Required"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Required)));
                 }
                 return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<TraceObligation>(TraceObligation.InsufficientTraces(Required)) : global::Trulic.Runtime.ParseResult.Failure<TraceObligation>(errors);

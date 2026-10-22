@@ -34,7 +34,7 @@ public abstract record Step : global::System.IComparable<Step>
     int global::System.IComparable<Step>.CompareTo(Step? other)
     {
         if (other is null) return 1;
-        var leftRank = this switch
+        int leftRank = this switch
         {
             Variants.Identity _ => 0,
             Variants.Widen _ => 1,
@@ -45,7 +45,7 @@ public abstract record Step : global::System.IComparable<Step>
             Variants.Refused _ => 6,
             _ => throw new global::System.InvalidOperationException()
         };
-        var rightRank = other switch
+        int rightRank = other switch
         {
             Variants.Identity _ => 0,
             Variants.Widen _ => 1,
@@ -118,9 +118,9 @@ public abstract record Step : global::System.IComparable<Step>
 
     internal static global::Trulic.Runtime.ParseResult<Step> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Step>(errors); }
-        if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Step>(errors); }
+        if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
         { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Identity, Widen, ToBase, ToAlias, ToTrait, Narrow, Refused" })); return global::Trulic.Runtime.ParseResult.Failure<Step>(errors); }
         switch (__tag)
         {

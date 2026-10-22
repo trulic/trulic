@@ -28,11 +28,11 @@ public static class ObligationPolicyFunctions
     {
         #line default
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "tcc", tcc);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "tcc", tcc);
         #line 34 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-        var extra = (long)global::Trulic.Runtime.TrulicMath.Round(((decimal)(checked(tcc - 1)) / (4)), 0, global::Trulic.Runtime.TrulicRounding.Floor);
+        long extra = (long)global::Trulic.Runtime.TrulicMath.Round(((decimal)(checked(tcc - 1)) / (4)), 0, global::Trulic.Runtime.TrulicRounding.Floor);
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "extra", extra);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "extra", extra);
         #line 35 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
         return checked(1 + extra);
         #line default
@@ -48,18 +48,18 @@ public static class ObligationPolicyFunctions
     {
         #line default
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "tcc", tcc);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "tcc", tcc);
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "hasTables", hasTables);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "hasTables", hasTables);
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(2, "tableComplexity", tableComplexity);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(2, "tableComplexity", tableComplexity);
         #line 52 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
         if (hasTables)
         {
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(25, 1);
             #line 53 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-            if ((global::Trulic.Runtime.TrulicEquality.AreEqual(tcc, 1)))
+            if ((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(tcc, 1)))
             {
                 #line default
                 global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(26, 1);
@@ -72,9 +72,9 @@ public static class ObligationPolicyFunctions
                 global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(26, 0);
             }
             #line 56 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-            var scaled = TccScaledTraces(tcc);
+            long scaled = TccScaledTraces(tcc);
             #line default
-            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(3, "scaled", scaled);
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(3, "scaled", scaled);
             #line 57 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
             if ((scaled > tableComplexity))
             {
@@ -111,11 +111,11 @@ public static class ObligationPolicyFunctions
     {
         #line default
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "happyPaths", happyPaths);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "happyPaths", happyPaths);
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "required", required);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "required", required);
         #line 77 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-        if ((global::Trulic.Runtime.TrulicEquality.AreEqual(happyPaths, 0)))
+        if ((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(happyPaths, 0)))
         {
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(28, 1);

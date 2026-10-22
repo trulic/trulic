@@ -27,16 +27,16 @@ public static class ConversionLatticePolicyFunctions
     {
         #line default
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
         #line 67 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
         return name switch
         {
-            "Byte" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 0, 1),
-            "Int32" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 1, 2),
-            "Int64" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 2, 3),
-            "Integer" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 3, 3),
-            "Decimal" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 4, 4),
-            _ => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 5, 0),
+            "Byte" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(2, 0) ? 1 : default!),
+            "Int32" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(2, 1) ? 2 : default!),
+            "Int64" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(2, 2) ? 3 : default!),
+            "Integer" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(2, 3) ? 3 : default!),
+            "Decimal" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(2, 4) ? 4 : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(2, 5) ? 0 : default!),
         };
         #line default
     }
@@ -52,11 +52,11 @@ public static class ConversionLatticePolicyFunctions
     {
         #line default
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "value", value);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "value", value);
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "slot", slot);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(1, "slot", slot);
         #line 105 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        if ((global::Trulic.Runtime.TrulicEquality.AreEqual(value, slot)))
+        if ((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(value, slot)))
         {
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(3, 1);
@@ -69,15 +69,15 @@ public static class ConversionLatticePolicyFunctions
             global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(3, 0);
         }
         #line 108 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        var valueRank = RankOf(value);
+        long valueRank = RankOf(value);
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(2, "valueRank", valueRank);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(2, "valueRank", valueRank);
         #line 109 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        var slotRank = RankOf(slot);
+        long slotRank = RankOf(slot);
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(3, "slotRank", slotRank);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(3, "slotRank", slotRank);
         #line 110 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        if (((global::Trulic.Runtime.TrulicEquality.AreEqual(valueRank, 0)) || (global::Trulic.Runtime.TrulicEquality.AreEqual(slotRank, 0))))
+        if (((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(valueRank, 0)) || (global::Trulic.Runtime.TrulicEquality.AreEqual<long>(slotRank, 0))))
         {
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(4, 1);
@@ -103,7 +103,7 @@ public static class ConversionLatticePolicyFunctions
             global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(5, 0);
         }
         #line 116 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        if ((global::Trulic.Runtime.TrulicEquality.AreEqual(valueRank, slotRank)))
+        if ((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(valueRank, slotRank)))
         {
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(6, 1);
@@ -129,17 +129,17 @@ public static class ConversionLatticePolicyFunctions
     {
         #line default
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "relation", relation);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Relation>(0, "relation", relation);
         #line 138 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
         return relation switch
         {
-            Relation.Variants.SameType => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 0, Step.Identity),
-            Relation.Variants.Scalars { Value: var value, Slot: var slot } => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 1, ScalarStep(value, slot)),
-            Relation.Variants.AlongAliasChain => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 2, Step.ToBase),
-            Relation.Variants.IntoAliasChain => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 3, Step.ToAlias),
-            Relation.Variants.DeclaredTrait => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 4, Step.ToTrait),
-            Relation.Variants.WholeNumberConstant { Slot: _, Fits: var fits } => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 5, NarrowWhenFits(fits)),
-            Relation.Variants.Unrelated => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 6, Step.Refused),
+            Relation.Variants.SameType => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(7, 0) ? Step.Identity : default!),
+            Relation.Variants.Scalars { Value: string value, Slot: string slot } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(7, 1) ? ScalarStep(value, slot) : default!),
+            Relation.Variants.AlongAliasChain => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(7, 2) ? Step.ToBase : default!),
+            Relation.Variants.IntoAliasChain => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(7, 3) ? Step.ToAlias : default!),
+            Relation.Variants.DeclaredTrait => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(7, 4) ? Step.ToTrait : default!),
+            Relation.Variants.WholeNumberConstant { Slot: _, Fits: bool fits } => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(7, 5) ? NarrowWhenFits(fits) : default!),
+            Relation.Variants.Unrelated => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(7, 6) ? Step.Refused : default!),
             _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
         };
         #line default
@@ -152,7 +152,7 @@ public static class ConversionLatticePolicyFunctions
     {
         #line default
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "fits", fits);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "fits", fits);
         #line 156 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
         if (fits)
         {
@@ -178,12 +178,12 @@ public static class ConversionLatticePolicyFunctions
     {
         #line default
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "step", step);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Step>(0, "step", step);
         #line 174 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
         return step switch
         {
-            Step.Variants.Refused => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 0, false),
-            _ => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 1, true),
+            Step.Variants.Refused => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(9, 0) ? false : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(9, 1) ? true : default!),
         };
         #line default
     }
@@ -197,11 +197,11 @@ public static class ConversionLatticePolicyFunctions
     {
         #line default
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "left", left);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "left", left);
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "right", right);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(1, "right", right);
         #line 202 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        if ((global::Trulic.Runtime.TrulicEquality.AreEqual(left, right)))
+        if ((global::Trulic.Runtime.TrulicEquality.AreEqual<string>(left, right)))
         {
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(10, 1);
@@ -214,15 +214,15 @@ public static class ConversionLatticePolicyFunctions
             global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(10, 0);
         }
         #line 205 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        var leftRank = RankOf(left);
+        long leftRank = RankOf(left);
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(2, "leftRank", leftRank);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(2, "leftRank", leftRank);
         #line 206 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        var rightRank = RankOf(right);
+        long rightRank = RankOf(right);
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(3, "rightRank", rightRank);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(3, "rightRank", rightRank);
         #line 207 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        if (((global::Trulic.Runtime.TrulicEquality.AreEqual(leftRank, 0)) || (global::Trulic.Runtime.TrulicEquality.AreEqual(rightRank, 0))))
+        if (((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(leftRank, 0)) || (global::Trulic.Runtime.TrulicEquality.AreEqual<long>(rightRank, 0))))
         {
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(11, 1);
@@ -261,9 +261,9 @@ public static class ConversionLatticePolicyFunctions
     {
         #line default
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "candidates", candidates);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "candidates", candidates);
         #line 227 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        if ((global::Trulic.Runtime.TrulicEquality.AreEqual(candidates, 0)))
+        if ((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(candidates, 0)))
         {
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(13, 1);
@@ -276,7 +276,7 @@ public static class ConversionLatticePolicyFunctions
             global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(13, 0);
         }
         #line 230 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
-        if ((global::Trulic.Runtime.TrulicEquality.AreEqual(candidates, 1)))
+        if ((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(candidates, 1)))
         {
             #line default
             global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(14, 1);

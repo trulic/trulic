@@ -22,14 +22,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scaling thresholds",
             LogicHash: 15361128862084148759UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.TccScaledTraces(1);
-                    var __actual = __result;
-                    var __expected = 1;
+                    long __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.TccScaledTraces(1);
+                    long __actual = __result;
+                    long __expected = 1;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
@@ -52,14 +52,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scaling thresholds",
             LogicHash: 15361128862084148759UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.TccScaledTraces(4);
-                    var __actual = __result;
-                    var __expected = 1;
+                    long __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.TccScaledTraces(4);
+                    long __actual = __result;
+                    long __expected = 1;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
@@ -82,14 +82,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scaling thresholds",
             LogicHash: 15361128862084148759UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.TccScaledTraces(5);
-                    var __actual = __result;
-                    var __expected = 2;
+                    long __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.TccScaledTraces(5);
+                    long __actual = __result;
+                    long __expected = 2;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
@@ -112,14 +112,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scaling thresholds",
             LogicHash: 15361128862084148759UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.TccScaledTraces(8);
-                    var __actual = __result;
-                    var __expected = 2;
+                    long __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.TccScaledTraces(8);
+                    long __actual = __result;
+                    long __expected = 2;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
@@ -142,14 +142,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scaling thresholds",
             LogicHash: 15361128862084148759UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.TccScaledTraces(9);
-                    var __actual = __result;
-                    var __expected = 3;
+                    long __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.TccScaledTraces(9);
+                    long __actual = __result;
+                    long __expected = 3;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
@@ -172,14 +172,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Axis combination",
             LogicHash: 10914185235112119935UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.RequiredTraces(1, false, 0);
-                    var __actual = __result;
-                    var __expected = 1;
+                    long __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.RequiredTraces(1, false, 0);
+                    long __actual = __result;
+                    long __expected = 1;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
@@ -202,14 +202,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Axis combination",
             LogicHash: 10914185235112119935UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.RequiredTraces(5, false, 0);
-                    var __actual = __result;
-                    var __expected = 2;
+                    long __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.RequiredTraces(5, false, 0);
+                    long __actual = __result;
+                    long __expected = 2;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
@@ -232,14 +232,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Axis combination",
             LogicHash: 10914185235112119935UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.RequiredTraces(1, true, 3);
-                    var __actual = __result;
-                    var __expected = 3;
+                    long __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.RequiredTraces(1, true, 3);
+                    long __actual = __result;
+                    long __expected = 3;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
@@ -262,14 +262,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Axis combination",
             LogicHash: 10914185235112119935UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.RequiredTraces(6, true, 1);
-                    var __actual = __result;
-                    var __expected = 2;
+                    long __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.RequiredTraces(6, true, 1);
+                    long __actual = __result;
+                    long __expected = 2;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
@@ -292,14 +292,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Axis combination",
             LogicHash: 10914185235112119935UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.RequiredTraces(5, true, 7);
-                    var __actual = __result;
-                    var __expected = 7;
+                    long __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.RequiredTraces(5, true, 7);
+                    long __actual = __result;
+                    long __expected = 7;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
@@ -322,14 +322,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Axis combination",
             LogicHash: 10914185235112119935UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.RequiredTraces(9, true, 3);
-                    var __actual = __result;
-                    var __expected = 3;
+                    long __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.RequiredTraces(9, true, 3);
+                    long __actual = __result;
+                    long __expected = 3;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
@@ -352,14 +352,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Obligation outcomes",
             LogicHash: 14362254151972863560UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeHappyPaths(0, 1);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation.MissingHappyPath;
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeHappyPaths(0, 1);
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation __actual = __result;
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation.MissingHappyPath;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -382,14 +382,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Obligation outcomes",
             LogicHash: 14362254151972863560UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeHappyPaths(1, 2);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation.InsufficientTraces(2);
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeHappyPaths(1, 2);
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation __actual = __result;
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation.InsufficientTraces(2);
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -412,14 +412,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Obligation outcomes",
             LogicHash: 14362254151972863560UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeHappyPaths(2, 2);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation.Satisfied;
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeHappyPaths(2, 2);
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation __actual = __result;
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation.Satisfied;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -442,14 +442,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Obligation outcomes",
             LogicHash: 14362254151972863560UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeHappyPaths(3, 2);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation.Satisfied;
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation __result = global::Trulic.Compiler.Analysis.ObligationPolicy.ObligationPolicyFunctions.JudgeHappyPaths(3, 2);
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation __actual = __result;
+                    global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation __expected = global::Trulic.Compiler.Analysis.ObligationPolicy.TraceObligation.Satisfied;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else

@@ -696,7 +696,7 @@ public class CSharpEmitterTests
             """);
         Assert.Contains(".Split(", output);
         Assert.Contains("(string)(", output);
-        Assert.Contains("TrulicList.From(", output);
+        Assert.Contains("TrulicList.From<string>(", output);
     }
 
     [Fact]

@@ -93,7 +93,7 @@ public class OrderingSeamConvergenceTests
             "declares the shape comparison member; each field uses CommonEmitter.OrderingCall"),
         ("UnionEmitter", ">.CompareTo(",
             "declares the union comparison member; each payload uses CommonEmitter.OrderingCall"),
-        ("ParserEmitter", "System.Linq.Enumerable.OrderBy(",
+        ("ParserEmitter", "System.Linq.Enumerable.OrderBy<string, string>(",
             "the parsed map's key order, which is given CommonEmitter.OrderingComparer two "
             + "fragments later — one statement, and an interpolation splits it"),
     ];

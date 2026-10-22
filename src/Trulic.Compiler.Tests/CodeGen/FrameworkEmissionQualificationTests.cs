@@ -65,8 +65,11 @@ public class FrameworkEmissionQualificationTests
         new("ExpressionEmitter.cs", "FoldWidth", "Int64", 1),
         new("ExpressionEmitter.cs", "FoldedConstantAt", "Byte", 1),
         new("ExpressionEmitter.cs", "IntrinsicConstructors", "List", 1),
+        new("ExpressionEmitter.cs", "IntrinsicTypesOf", "List", 1),
         new("ExpressionEmitter.cs", "ListElementOf", "List", 1),
         new("ExpressionEmitter.cs", "NarrowedKnownConstant", "Int32", 1),
+        new("ExpressionEmitter.cs", "Of", "List", 1),
+        new("ExpressionEmitter.cs", "Of", "String", 1),
         new("ExpressionEmitter.cs", "SignedMinimumOf", "Int32", 1),
         new("ExpressionEmitter.cs", "StageConstructExpectation", "List", 1),
         new("ParserEmitter.cs", "EmitListParse", "Index", 1),
@@ -96,7 +99,7 @@ public class FrameworkEmissionQualificationTests
             .Where(field => field.IsLiteral && field.FieldType == typeof(string))
             .OrderBy(field => field.Name, StringComparer.Ordinal)
             .ToList();
-        Assert.Equal(39, fields.Count);
+        Assert.Equal(40, fields.Count);
 
         var values = fields
             .Select(field => Assert.IsType<string>(field.GetRawConstantValue()))

@@ -130,7 +130,7 @@ public class FunctionEmitterTests
         Assert.Contains("public static global::Trulic.Runtime.DomainOutcome<string> Process(", code);
         // Intents are stored as the marker base so future intent kinds
         // share the same bag without changing this declaration.
-        Assert.Contains("var __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>()", code);
+        Assert.Contains("global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent> __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>()", code);
         // Final return wraps result + intents into the outcome record.
         Assert.Contains("return new global::Trulic.Runtime.DomainOutcome<string>(__result, __intents);", code);
     }
@@ -161,7 +161,7 @@ public class FunctionEmitterTests
         // Rejecting + emitting nests as Result<DomainOutcome<T>, E> so the
         // reject branch carries no intents at all.
         Assert.Contains("public static global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, MyError> Process(", code);
-        Assert.Contains("var __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>()", code);
+        Assert.Contains("global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent> __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>()", code);
         // Success path wraps Value into a DomainOutcome that includes intents;
         // error path passes the error through unchanged with no intent bag.
         Assert.Contains("global::Trulic.Runtime.Result.Ok<global::Trulic.Runtime.DomainOutcome<string>, MyError>(new global::Trulic.Runtime.DomainOutcome<string>(__result.Value, __intents))", code);
@@ -435,7 +435,7 @@ public class FunctionEmitterTests
             """);
 
         Assert.Contains("public static global::Trulic.Runtime.DomainOutcome<string> Process(", code);
-        Assert.Contains("var __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>()", code);
+        Assert.Contains("global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent> __intents = new global::System.Collections.Generic.List<global::Trulic.Runtime.IDomainIntent>()", code);
     }
 
     [Fact]

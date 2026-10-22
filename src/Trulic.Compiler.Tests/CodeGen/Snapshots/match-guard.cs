@@ -20,13 +20,13 @@ public static class MatchGuardFunctions
     /// </summary>
     public static long Pick(bool a, bool b, bool c)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "a", a);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "b", b);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(2, "c", c);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "a", a);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "b", b);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(2, "c", c);
         return a switch
         {
-            _ when (global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, a) && (global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 2, 3, b) || global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 4, 5, c))) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, 1),
-            _ => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, 0),
+            _ when (global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, a) && (global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 2, 3, b) || global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 4, 5, c))) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 1 : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 0 : default!),
         };
     }
 
@@ -39,28 +39,28 @@ public static class MatchGuardFunctions
     /// </summary>
     public static long Veto(bool n, bool p)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "p", p);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "n", n);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "p", p);
         return n switch
         {
-            true => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, 1),
-            _ when global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, p) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, 0),
-            _ => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 2, 2),
+            true => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 1 : default!),
+            _ when global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, p) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 0 : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 2) ? 2 : default!),
         };
     }
 
     public static string Route(bool a, bool b)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "a", a);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "b", b);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "a", a);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "b", b);
         switch (a)
         {
-            case var _ when global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, a):
+            case object _ when global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, a):
             {
                 global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 0);
                 return "first";
             }
-            case var _ when global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(2, 0, 1, b):
+            case object _ when global::Trulic.Runtime.Verification.VerificationContext.RecordGuard(2, 0, 1, b):
             {
                 global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 1);
                 return "second";

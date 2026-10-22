@@ -22,14 +22,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "numeric ranks",
             LogicHash: 5016426410676380245UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.RankOf("Byte");
-                    var __actual = __result;
-                    var __expected = 1;
+                    long __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.RankOf("Byte");
+                    long __actual = __result;
+                    long __expected = 1;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
@@ -52,14 +52,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "numeric ranks",
             LogicHash: 5016426410676380245UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.RankOf("Int32");
-                    var __actual = __result;
-                    var __expected = 2;
+                    long __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.RankOf("Int32");
+                    long __actual = __result;
+                    long __expected = 2;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
@@ -82,14 +82,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "numeric ranks",
             LogicHash: 5016426410676380245UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.RankOf("Int64");
-                    var __actual = __result;
-                    var __expected = 3;
+                    long __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.RankOf("Int64");
+                    long __actual = __result;
+                    long __expected = 3;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
@@ -112,14 +112,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "numeric ranks",
             LogicHash: 5016426410676380245UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.RankOf("Integer");
-                    var __actual = __result;
-                    var __expected = 3;
+                    long __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.RankOf("Integer");
+                    long __actual = __result;
+                    long __expected = 3;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
@@ -142,14 +142,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "numeric ranks",
             LogicHash: 5016426410676380245UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.RankOf("Decimal");
-                    var __actual = __result;
-                    var __expected = 4;
+                    long __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.RankOf("Decimal");
+                    long __actual = __result;
+                    long __expected = 4;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
@@ -172,14 +172,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "numeric ranks",
             LogicHash: 5016426410676380245UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.RankOf("String");
-                    var __actual = __result;
-                    var __expected = 0;
+                    long __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.RankOf("String");
+                    long __actual = __result;
+                    long __expected = 0;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__actual), (decimal)(__expected)))
                         ctx.Pass();
                     else
@@ -202,14 +202,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "scalar steps",
             LogicHash: 11327402248750102620UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("Int32", "Int32");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Identity;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("Int32", "Int32");
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Identity;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -232,14 +232,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "scalar steps",
             LogicHash: 11327402248750102620UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("String", "String");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Identity;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("String", "String");
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Identity;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -262,14 +262,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "scalar steps",
             LogicHash: 11327402248750102620UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("Integer", "Int64");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Identity;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("Integer", "Int64");
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Identity;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -292,14 +292,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "scalar steps",
             LogicHash: 11327402248750102620UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("Int64", "Integer");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Identity;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("Int64", "Integer");
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Identity;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -322,14 +322,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "scalar steps",
             LogicHash: 11327402248750102620UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("Byte", "Int32");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Widen;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("Byte", "Int32");
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Widen;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -352,14 +352,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "scalar steps",
             LogicHash: 11327402248750102620UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("Byte", "Integer");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Widen;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("Byte", "Integer");
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Widen;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -382,14 +382,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "scalar steps",
             LogicHash: 11327402248750102620UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("Byte", "Decimal");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Widen;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("Byte", "Decimal");
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Widen;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -412,14 +412,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "scalar steps",
             LogicHash: 11327402248750102620UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("Int32", "Integer");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Widen;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("Int32", "Integer");
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Widen;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -442,14 +442,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "scalar steps",
             LogicHash: 11327402248750102620UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("Int32", "Int64");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Widen;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("Int32", "Int64");
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Widen;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -472,14 +472,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "scalar steps",
             LogicHash: 11327402248750102620UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("Int32", "Decimal");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Widen;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("Int32", "Decimal");
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Widen;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -502,14 +502,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "scalar steps",
             LogicHash: 11327402248750102620UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("Integer", "Decimal");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Widen;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("Integer", "Decimal");
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Widen;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -532,14 +532,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "scalar steps",
             LogicHash: 11327402248750102620UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("Int64", "Decimal");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Widen;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("Int64", "Decimal");
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Widen;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -562,14 +562,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "scalar steps",
             LogicHash: 11327402248750102620UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("Integer", "Int32");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Refused;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("Integer", "Int32");
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -592,14 +592,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "scalar steps",
             LogicHash: 11327402248750102620UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("Decimal", "Integer");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Refused;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("Decimal", "Integer");
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -622,14 +622,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "scalar steps",
             LogicHash: 11327402248750102620UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("Int32", "Byte");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Refused;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("Int32", "Byte");
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -652,14 +652,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "scalar steps",
             LogicHash: 11327402248750102620UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("String", "Int32");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Refused;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("String", "Int32");
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -682,14 +682,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "scalar steps",
             LogicHash: 11327402248750102620UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("Int32", "String");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Refused;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("Int32", "String");
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -712,14 +712,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "scalar steps",
             LogicHash: 11327402248750102620UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("DateTime", "Instant");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Refused;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("DateTime", "Instant");
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -742,14 +742,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "scalar steps",
             LogicHash: 11327402248750102620UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("String", "Uuid");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Refused;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.ScalarStep("String", "Uuid");
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -772,14 +772,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "steps",
             LogicHash: 6122017435394224484UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.StepOf(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.SameType);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Identity;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.StepOf(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.SameType);
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Identity;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -802,14 +802,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "steps",
             LogicHash: 6122017435394224484UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.StepOf(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Scalars("Int32", "Integer"));
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Widen;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.StepOf(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Scalars("Int32", "Integer"));
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Widen;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -832,14 +832,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "steps",
             LogicHash: 6122017435394224484UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.StepOf(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Scalars("Integer", "Int32"));
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Refused;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.StepOf(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Scalars("Integer", "Int32"));
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -862,14 +862,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "steps",
             LogicHash: 6122017435394224484UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.StepOf(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.AlongAliasChain);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.ToBase;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.StepOf(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.AlongAliasChain);
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.ToBase;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -892,14 +892,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "steps",
             LogicHash: 6122017435394224484UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.StepOf(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.IntoAliasChain);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.ToAlias;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.StepOf(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.IntoAliasChain);
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.ToAlias;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -922,14 +922,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "steps",
             LogicHash: 6122017435394224484UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.StepOf(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.DeclaredTrait);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.ToTrait;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.StepOf(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.DeclaredTrait);
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.ToTrait;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -952,14 +952,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "steps",
             LogicHash: 6122017435394224484UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.StepOf(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.WholeNumberConstant("Int32", true));
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Narrow;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.StepOf(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.WholeNumberConstant("Int32", true));
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Narrow;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -982,14 +982,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "steps",
             LogicHash: 6122017435394224484UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.StepOf(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.WholeNumberConstant("Int32", false));
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Refused;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.StepOf(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.WholeNumberConstant("Int32", false));
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1012,14 +1012,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "steps",
             LogicHash: 6122017435394224484UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.StepOf(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Unrelated);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Refused;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.StepOf(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation.Unrelated);
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1042,14 +1042,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "constant narrowing",
             LogicHash: 8134217575953954845UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NarrowWhenFits(true);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Narrow;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NarrowWhenFits(true);
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Narrow;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1072,14 +1072,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "constant narrowing",
             LogicHash: 8134217575953954845UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NarrowWhenFits(false);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Refused;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NarrowWhenFits(false);
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Refused;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1102,14 +1102,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "filling steps",
             LogicHash: 94024224235101668UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.Fills(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Identity);
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.Fills(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Identity);
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -1132,14 +1132,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "filling steps",
             LogicHash: 94024224235101668UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.Fills(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Widen);
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.Fills(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Widen);
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -1162,14 +1162,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "filling steps",
             LogicHash: 94024224235101668UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.Fills(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.ToBase);
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.Fills(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.ToBase);
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -1192,14 +1192,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "filling steps",
             LogicHash: 94024224235101668UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.Fills(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.ToAlias);
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.Fills(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.ToAlias);
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -1222,14 +1222,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "filling steps",
             LogicHash: 94024224235101668UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.Fills(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.ToTrait);
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.Fills(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.ToTrait);
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -1252,14 +1252,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "filling steps",
             LogicHash: 94024224235101668UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.Fills(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Narrow);
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.Fills(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Narrow);
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -1282,14 +1282,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "filling steps",
             LogicHash: 94024224235101668UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.Fills(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Refused);
-                    var __actual = __result;
-                    var __expected = false;
+                    bool __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.Fills(global::Trulic.Compiler.Analysis.ConversionLatticePolicy.Step.Refused);
+                    bool __actual = __result;
+                    bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -1312,14 +1312,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "numeric joins",
             LogicHash: 10135390486243786874UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NumericJoin("Int32", "Int32");
-                    var __actual = __result;
-                    var __expected = "Int32";
+                    string __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NumericJoin("Int32", "Int32");
+                    string __actual = __result;
+                    string __expected = "Int32";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -1342,14 +1342,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "numeric joins",
             LogicHash: 10135390486243786874UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NumericJoin("Int32", "Integer");
-                    var __actual = __result;
-                    var __expected = "Integer";
+                    string __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NumericJoin("Int32", "Integer");
+                    string __actual = __result;
+                    string __expected = "Integer";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -1372,14 +1372,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "numeric joins",
             LogicHash: 10135390486243786874UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NumericJoin("Integer", "Int32");
-                    var __actual = __result;
-                    var __expected = "Integer";
+                    string __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NumericJoin("Integer", "Int32");
+                    string __actual = __result;
+                    string __expected = "Integer";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -1402,14 +1402,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "numeric joins",
             LogicHash: 10135390486243786874UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NumericJoin("Int32", "Int64");
-                    var __actual = __result;
-                    var __expected = "Int64";
+                    string __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NumericJoin("Int32", "Int64");
+                    string __actual = __result;
+                    string __expected = "Int64";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -1432,14 +1432,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "numeric joins",
             LogicHash: 10135390486243786874UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NumericJoin("Int64", "Int32");
-                    var __actual = __result;
-                    var __expected = "Int64";
+                    string __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NumericJoin("Int64", "Int32");
+                    string __actual = __result;
+                    string __expected = "Int64";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -1462,14 +1462,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "numeric joins",
             LogicHash: 10135390486243786874UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NumericJoin("Integer", "Int64");
-                    var __actual = __result;
-                    var __expected = "Integer";
+                    string __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NumericJoin("Integer", "Int64");
+                    string __actual = __result;
+                    string __expected = "Integer";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -1492,14 +1492,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "numeric joins",
             LogicHash: 10135390486243786874UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NumericJoin("Int64", "Integer");
-                    var __actual = __result;
-                    var __expected = "Int64";
+                    string __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NumericJoin("Int64", "Integer");
+                    string __actual = __result;
+                    string __expected = "Int64";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -1522,14 +1522,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "numeric joins",
             LogicHash: 10135390486243786874UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NumericJoin("Int32", "Decimal");
-                    var __actual = __result;
-                    var __expected = "Decimal";
+                    string __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NumericJoin("Int32", "Decimal");
+                    string __actual = __result;
+                    string __expected = "Decimal";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -1552,14 +1552,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "numeric joins",
             LogicHash: 10135390486243786874UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NumericJoin("Decimal", "Integer");
-                    var __actual = __result;
-                    var __expected = "Decimal";
+                    string __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NumericJoin("Decimal", "Integer");
+                    string __actual = __result;
+                    string __expected = "Decimal";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -1582,14 +1582,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "numeric joins",
             LogicHash: 10135390486243786874UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NumericJoin("Byte", "Byte");
-                    var __actual = __result;
-                    var __expected = "Byte";
+                    string __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NumericJoin("Byte", "Byte");
+                    string __actual = __result;
+                    string __expected = "Byte";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -1612,14 +1612,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "numeric joins",
             LogicHash: 10135390486243786874UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NumericJoin("Byte", "Int32");
-                    var __actual = __result;
-                    var __expected = "Int32";
+                    string __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NumericJoin("Byte", "Int32");
+                    string __actual = __result;
+                    string __expected = "Int32";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -1642,14 +1642,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "numeric joins",
             LogicHash: 10135390486243786874UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NumericJoin("Int64", "Byte");
-                    var __actual = __result;
-                    var __expected = "Int64";
+                    string __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NumericJoin("Int64", "Byte");
+                    string __actual = __result;
+                    string __expected = "Int64";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -1672,14 +1672,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "numeric joins",
             LogicHash: 10135390486243786874UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NumericJoin("String", "Int32");
-                    var __actual = __result;
-                    var __expected = "";
+                    string __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NumericJoin("String", "Int32");
+                    string __actual = __result;
+                    string __expected = "";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -1702,14 +1702,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "numeric joins",
             LogicHash: 10135390486243786874UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NumericJoin("Int32", "String");
-                    var __actual = __result;
-                    var __expected = "";
+                    string __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NumericJoin("Int32", "String");
+                    string __actual = __result;
+                    string __expected = "";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -1732,14 +1732,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "numeric joins",
             LogicHash: 10135390486243786874UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NumericJoin("String", "String");
-                    var __actual = __result;
-                    var __expected = "String";
+                    string __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.NumericJoin("String", "String");
+                    string __actual = __result;
+                    string __expected = "String";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -1762,14 +1762,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "join outcomes",
             LogicHash: 160949016185064724UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.JoinOf(0);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.NoCandidate;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.JoinOf(0);
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.NoCandidate;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1792,14 +1792,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "join outcomes",
             LogicHash: 160949016185064724UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.JoinOf(1);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Joined;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.JoinOf(1);
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Joined;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1822,14 +1822,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "join outcomes",
             LogicHash: 160949016185064724UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.JoinOf(2);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Ambiguous;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.JoinOf(2);
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Ambiguous;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1852,14 +1852,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "join outcomes",
             LogicHash: 160949016185064724UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.JoinOf(3);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Ambiguous;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.JoinOf(3);
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome.Ambiguous;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else

@@ -22,14 +22,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 15766063612784667607UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Integer");
-                    var __actual = __result;
-                    var __expected = "long";
+                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Integer");
+                    string __actual = __result;
+                    string __expected = "long";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -52,14 +52,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 15766063612784667607UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Int64");
-                    var __actual = __result;
-                    var __expected = "long";
+                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Int64");
+                    string __actual = __result;
+                    string __expected = "long";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -82,14 +82,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 15766063612784667607UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Int32");
-                    var __actual = __result;
-                    var __expected = "int";
+                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Int32");
+                    string __actual = __result;
+                    string __expected = "int";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -112,14 +112,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 15766063612784667607UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Decimal");
-                    var __actual = __result;
-                    var __expected = "decimal";
+                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Decimal");
+                    string __actual = __result;
+                    string __expected = "decimal";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -142,14 +142,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 15766063612784667607UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("String");
-                    var __actual = __result;
-                    var __expected = "string";
+                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("String");
+                    string __actual = __result;
+                    string __expected = "string";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -172,14 +172,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 15766063612784667607UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Boolean");
-                    var __actual = __result;
-                    var __expected = "bool";
+                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Boolean");
+                    string __actual = __result;
+                    string __expected = "bool";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -202,14 +202,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 15766063612784667607UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Uuid");
-                    var __actual = __result;
-                    var __expected = "Guid";
+                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Uuid");
+                    string __actual = __result;
+                    string __expected = "Guid";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -232,14 +232,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 15766063612784667607UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Instant");
-                    var __actual = __result;
-                    var __expected = "DateTimeOffset";
+                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Instant");
+                    string __actual = __result;
+                    string __expected = "DateTimeOffset";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -262,14 +262,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 15766063612784667607UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("DateTime");
-                    var __actual = __result;
-                    var __expected = "System.DateTime";
+                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("DateTime");
+                    string __actual = __result;
+                    string __expected = "System.DateTime";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -292,14 +292,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 15766063612784667607UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Date");
-                    var __actual = __result;
-                    var __expected = "DateOnly";
+                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Date");
+                    string __actual = __result;
+                    string __expected = "DateOnly";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -322,14 +322,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 15766063612784667607UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Time");
-                    var __actual = __result;
-                    var __expected = "TimeOnly";
+                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Time");
+                    string __actual = __result;
+                    string __expected = "TimeOnly";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -352,14 +352,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 15766063612784667607UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Duration");
-                    var __actual = __result;
-                    var __expected = "TimeSpan";
+                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Duration");
+                    string __actual = __result;
+                    string __expected = "TimeSpan";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -382,14 +382,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 15766063612784667607UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("CalendarDuration");
-                    var __actual = __result;
-                    var __expected = "Trulic.Runtime.CalendarDuration";
+                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("CalendarDuration");
+                    string __actual = __result;
+                    string __expected = "Trulic.Runtime.CalendarDuration";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -412,14 +412,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 15766063612784667607UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("DayOfWeek");
-                    var __actual = __result;
-                    var __expected = "Trulic.Runtime.DayOfWeek";
+                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("DayOfWeek");
+                    string __actual = __result;
+                    string __expected = "Trulic.Runtime.DayOfWeek";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -442,14 +442,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 15766063612784667607UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Zone");
-                    var __actual = __result;
-                    var __expected = "Trulic.Runtime.Zone";
+                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Zone");
+                    string __actual = __result;
+                    string __expected = "Trulic.Runtime.Zone";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -472,14 +472,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 15766063612784667607UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Collation");
-                    var __actual = __result;
-                    var __expected = "Trulic.Runtime.Collation";
+                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Collation");
+                    string __actual = __result;
+                    string __expected = "Trulic.Runtime.Collation";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -502,14 +502,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 15766063612784667607UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Void");
-                    var __actual = __result;
-                    var __expected = "void";
+                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Void");
+                    string __actual = __result;
+                    string __expected = "void";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -532,14 +532,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 15766063612784667607UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Bytes");
-                    var __actual = __result;
-                    var __expected = "TrulicBytes";
+                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Bytes");
+                    string __actual = __result;
+                    string __expected = "TrulicBytes";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -562,14 +562,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 15766063612784667607UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Invoice");
-                    var __actual = __result;
-                    var __expected = "Invoice";
+                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Invoice");
+                    string __actual = __result;
+                    string __expected = "Invoice";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -592,14 +592,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "orderable runtime scalars",
             LogicHash: 14895097330088131490UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Integer");
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Integer");
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -622,14 +622,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "orderable runtime scalars",
             LogicHash: 14895097330088131490UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Int64");
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Int64");
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -652,14 +652,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "orderable runtime scalars",
             LogicHash: 14895097330088131490UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Int32");
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Int32");
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -682,14 +682,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "orderable runtime scalars",
             LogicHash: 14895097330088131490UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Decimal");
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Decimal");
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -712,14 +712,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "orderable runtime scalars",
             LogicHash: 14895097330088131490UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("String");
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("String");
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -742,14 +742,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "orderable runtime scalars",
             LogicHash: 14895097330088131490UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Boolean");
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Boolean");
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -772,14 +772,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "orderable runtime scalars",
             LogicHash: 14895097330088131490UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Byte");
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Byte");
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -802,14 +802,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "orderable runtime scalars",
             LogicHash: 14895097330088131490UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Uuid");
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Uuid");
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -832,14 +832,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "orderable runtime scalars",
             LogicHash: 14895097330088131490UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Instant");
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Instant");
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -862,14 +862,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "orderable runtime scalars",
             LogicHash: 14895097330088131490UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("DateTime");
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("DateTime");
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -892,14 +892,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "orderable runtime scalars",
             LogicHash: 14895097330088131490UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Date");
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Date");
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -922,14 +922,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "orderable runtime scalars",
             LogicHash: 14895097330088131490UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Time");
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Time");
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -952,14 +952,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "orderable runtime scalars",
             LogicHash: 14895097330088131490UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Duration");
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Duration");
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -982,14 +982,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "orderable runtime scalars",
             LogicHash: 14895097330088131490UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Bytes");
-                    var __actual = __result;
-                    var __expected = false;
+                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Bytes");
+                    bool __actual = __result;
+                    bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -1012,14 +1012,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "orderable runtime scalars",
             LogicHash: 14895097330088131490UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Locale");
-                    var __actual = __result;
-                    var __expected = false;
+                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Locale");
+                    bool __actual = __result;
+                    bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -1042,14 +1042,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "orderable runtime scalars",
             LogicHash: 14895097330088131490UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("DayOfWeek");
-                    var __actual = __result;
-                    var __expected = false;
+                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("DayOfWeek");
+                    bool __actual = __result;
+                    bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -1072,14 +1072,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "orderable runtime scalars",
             LogicHash: 14895097330088131490UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Zone");
-                    var __actual = __result;
-                    var __expected = false;
+                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Zone");
+                    bool __actual = __result;
+                    bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -1102,14 +1102,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "orderable runtime scalars",
             LogicHash: 14895097330088131490UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("CalendarDuration");
-                    var __actual = __result;
-                    var __expected = false;
+                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("CalendarDuration");
+                    bool __actual = __result;
+                    bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -1132,14 +1132,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "orderable runtime scalars",
             LogicHash: 14895097330088131490UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Collation");
-                    var __actual = __result;
-                    var __expected = false;
+                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Collation");
+                    bool __actual = __result;
+                    bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -1162,14 +1162,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "orderable runtime scalars",
             LogicHash: 14895097330088131490UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("ExternFault");
-                    var __actual = __result;
-                    var __expected = false;
+                    bool __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("ExternFault");
+                    bool __actual = __result;
+                    bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else

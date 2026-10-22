@@ -23,14 +23,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Draft and Confirmed are cancellable",
             LogicHash: 0UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Test.FullCoverage.FullCoverageFunctions.CanCancel(global::Test.FullCoverage.OrderStatus.Draft);
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Test.FullCoverage.FullCoverageFunctions.CanCancel(global::Test.FullCoverage.OrderStatus.Draft);
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -53,14 +53,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Draft and Confirmed are cancellable",
             LogicHash: 0UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Test.FullCoverage.FullCoverageFunctions.CanCancel(global::Test.FullCoverage.OrderStatus.Paid);
-                    var __actual = __result;
-                    var __expected = false;
+                    bool __result = global::Test.FullCoverage.FullCoverageFunctions.CanCancel(global::Test.FullCoverage.OrderStatus.Paid);
+                    bool __actual = __result;
+                    bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -83,14 +83,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "declassified output",
             LogicHash: 0UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Test.FullCoverage.FullCoverageFunctions.AnonymizeEmail("alice@example.com");
-                    var __actual = __result;
-                    var __expected = "REDACTED";
+                    string __result = global::Test.FullCoverage.FullCoverageFunctions.AnonymizeEmail("alice@example.com");
+                    string __actual = __result;
+                    string __expected = "REDACTED";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -113,14 +113,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "counts placements",
             LogicHash: 0UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __state = global::Test.FullCoverage.OrderCountProjection.Initial;
+                    global::Test.FullCoverage.OrderCount __state = global::Test.FullCoverage.OrderCountProjection.Initial;
                     __state = global::Test.FullCoverage.OrderCountProjection.Apply(__state, global::Test.FullCoverage.OrderEvent.OrderPlaced(new global::System.Guid("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")));
-                    var __mismatch = (string?)null;
+                    string? __mismatch = null;
                     if (__mismatch is null && !global::Trulic.Runtime.TrulicEquality.AreEqual<decimal>((decimal)(__state.Total), (decimal)(1)))
                         __mismatch = "Total";
                     if (__mismatch is null) ctx.Pass();

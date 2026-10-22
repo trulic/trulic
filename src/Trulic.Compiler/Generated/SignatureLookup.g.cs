@@ -24,13 +24,13 @@ public abstract record SignatureLookup : global::System.IComparable<SignatureLoo
                 if (other is null) return false;
                 if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Value, other.Value);
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual<IntrinsicSignature>(this.Value, other.Value);
             }
 
             public override int GetHashCode()
             {
-                var hash = base.GetHashCode();
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Value));
+                int hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<IntrinsicSignature>(this.Value));
                 return hash;
             }
 
@@ -48,13 +48,13 @@ public abstract record SignatureLookup : global::System.IComparable<SignatureLoo
     int global::System.IComparable<SignatureLookup>.CompareTo(SignatureLookup? other)
     {
         if (other is null) return 1;
-        var leftRank = this switch
+        int leftRank = this switch
         {
             Variants.Found _ => 0,
             Variants.Unknown _ => 1,
             _ => throw new global::System.InvalidOperationException()
         };
-        var rightRank = other switch
+        int rightRank = other switch
         {
             Variants.Found _ => 0,
             Variants.Unknown _ => 1,
@@ -70,7 +70,7 @@ public abstract record SignatureLookup : global::System.IComparable<SignatureLoo
 
         static int CompareVariant0(Variants.Found left, Variants.Found right)
         {
-            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Value, right.Value);
+            int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<IntrinsicSignature>(left.Value, right.Value);
             if (comparison0 != 0) return comparison0;
             return 0;
         }
@@ -89,23 +89,23 @@ public abstract record SignatureLookup : global::System.IComparable<SignatureLoo
 
     internal static global::Trulic.Runtime.ParseResult<SignatureLookup> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<SignatureLookup>(errors); }
-        if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<SignatureLookup>(errors); }
+        if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
         { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Found, Unknown" })); return global::Trulic.Runtime.ParseResult.Failure<SignatureLookup>(errors); }
         switch (__tag)
         {
             case "Found":
             {
-                var __vp = __TrulicParseSupport.Combine(path, "Found");
+                string __vp = __TrulicParseSupport.Combine(path, "Found");
                 global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature Value = default!;
-                var __present_Value = map.TryGetValue("Value", out var __raw_Value);
+                bool __present_Value = map.TryGetValue("Value", out object? __raw_Value);
                 if (__raw_Value is null) { if (!draft || __present_Value) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "MissingRequired")); }
                 else
                 {
-                    var __r_0 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature.ParseAt(__raw_Value, __TrulicParseSupport.Combine(__vp, "Value"), draft);
+                    global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature> __r_0 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicSignature.ParseAt(__raw_Value, __TrulicParseSupport.Combine(__vp, "Value"), draft);
                     if (__r_0.IsSuccess) { Value = __r_0.Value; _ = true; }
-                    else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
+                    else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
                 return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<SignatureLookup>(SignatureLookup.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<SignatureLookup>(errors);
             }

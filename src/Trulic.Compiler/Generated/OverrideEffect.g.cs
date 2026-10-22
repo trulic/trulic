@@ -29,13 +29,13 @@ public abstract record OverrideEffect : global::System.IComparable<OverrideEffec
                 if (other is null) return false;
                 if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Severity, other.Severity);
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual<RenderedSeverity>(this.Severity, other.Severity);
             }
 
             public override int GetHashCode()
             {
-                var hash = base.GetHashCode();
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Severity));
+                int hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<RenderedSeverity>(this.Severity));
                 return hash;
             }
 
@@ -52,13 +52,13 @@ public abstract record OverrideEffect : global::System.IComparable<OverrideEffec
     int global::System.IComparable<OverrideEffect>.CompareTo(OverrideEffect? other)
     {
         if (other is null) return 1;
-        var leftRank = this switch
+        int leftRank = this switch
         {
             Variants.Dropped _ => 0,
             Variants.Adjusted _ => 1,
             _ => throw new global::System.InvalidOperationException()
         };
-        var rightRank = other switch
+        int rightRank = other switch
         {
             Variants.Dropped _ => 0,
             Variants.Adjusted _ => 1,
@@ -79,7 +79,7 @@ public abstract record OverrideEffect : global::System.IComparable<OverrideEffec
 
         static int CompareVariant1(Variants.Adjusted left, Variants.Adjusted right)
         {
-            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Severity, right.Severity);
+            int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<RenderedSeverity>(left.Severity, right.Severity);
             if (comparison0 != 0) return comparison0;
             return 0;
         }
@@ -93,9 +93,9 @@ public abstract record OverrideEffect : global::System.IComparable<OverrideEffec
 
     internal static global::Trulic.Runtime.ParseResult<OverrideEffect> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<OverrideEffect>(errors); }
-        if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<OverrideEffect>(errors); }
+        if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
         { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Dropped, Adjusted" })); return global::Trulic.Runtime.ParseResult.Failure<OverrideEffect>(errors); }
         switch (__tag)
         {
@@ -105,15 +105,15 @@ public abstract record OverrideEffect : global::System.IComparable<OverrideEffec
             }
             case "Adjusted":
             {
-                var __vp = __TrulicParseSupport.Combine(path, "Adjusted");
+                string __vp = __TrulicParseSupport.Combine(path, "Adjusted");
                 global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity Severity = default!;
-                var __present_Severity = map.TryGetValue("Severity", out var __raw_Severity);
+                bool __present_Severity = map.TryGetValue("Severity", out object? __raw_Severity);
                 if (__raw_Severity is null) { if (!draft || __present_Severity) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Severity"), "MissingRequired")); }
                 else
                 {
-                    var __r_0 = global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.ParseAt(__raw_Severity, __TrulicParseSupport.Combine(__vp, "Severity"), draft);
+                    global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity> __r_0 = global::Trulic.Compiler.Config.ConfigSeverityPolicy.RenderedSeverity.ParseAt(__raw_Severity, __TrulicParseSupport.Combine(__vp, "Severity"), draft);
                     if (__r_0.IsSuccess) { Severity = __r_0.Value; _ = true; }
-                    else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
+                    else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
                 return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<OverrideEffect>(OverrideEffect.Adjusted(Severity)) : global::Trulic.Runtime.ParseResult.Failure<OverrideEffect>(errors);
             }

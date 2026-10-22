@@ -18,18 +18,18 @@ public static class IntegerRangePolicyFunctions
     {
         #line default
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "outsideHostRange", outsideHostRange);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "outsideHostRange", outsideHostRange);
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "outsideOperandRange", outsideOperandRange);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "outsideOperandRange", outsideOperandRange);
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(2, "deadBoundary", deadBoundary);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(2, "deadBoundary", deadBoundary);
         #line 32 "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic"
         return (outsideHostRange, outsideOperandRange, deadBoundary) switch
         {
-            (true, _, _) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(15, 0, RangeJudgment.Unrepresentable),
-            (false, true, _) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(15, 1, RangeJudgment.OutsideOperandRange),
-            (false, false, true) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(15, 2, RangeJudgment.DeadBoundary),
-            (_, _, _) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(15, 3, RangeJudgment.Accepted),
+            (true, _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(15, 0) ? RangeJudgment.Unrepresentable : default!),
+            (false, true, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(15, 1) ? RangeJudgment.OutsideOperandRange : default!),
+            (false, false, true) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(15, 2) ? RangeJudgment.DeadBoundary : default!),
+            (_, _, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(15, 3) ? RangeJudgment.Accepted : default!),
         };
         #line default
     }

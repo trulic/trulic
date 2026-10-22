@@ -254,26 +254,26 @@ public class ParserEmitterTests
     /// the helper its binding must call. The fixture below is generated from
     /// this table, so a new scalar crosses both sides at once.
     /// </summary>
-    private static readonly (string Field, string Type, string Helper)[] Scalars =
+    private static readonly (string Field, string Type, string Helper, string Host)[] Scalars =
     [
-        ("I32", "Int32", "TryInt"),
-        ("I64", "Int64", "TryLong"),
-        ("Def", "Integer", "TryLong"),
-        ("Dec", "Decimal", "TryDecimal"),
-        ("Txt", "String", "TryString"),
-        ("Flag", "Boolean", "TryBool"),
-        ("Id", "Uuid", "TryGuid"),
-        ("At", "Instant", "TryDateTimeOffset"),
-        ("Label", "DateTime", "TryDateTime"),
-        ("Day", "Date", "TryDateOnly"),
-        ("Clock", "Time", "TryTimeOnly"),
-        ("Raw", "Bytes", "TryBytes"),
+        ("I32", "Int32", "TryInt", "int"),
+        ("I64", "Int64", "TryLong", "long"),
+        ("Def", "Integer", "TryLong", "long"),
+        ("Dec", "Decimal", "TryDecimal", "decimal"),
+        ("Txt", "String", "TryString", "string"),
+        ("Flag", "Boolean", "TryBool", "bool"),
+        ("Id", "Uuid", "TryGuid", "global::System.Guid"),
+        ("At", "Instant", "TryDateTimeOffset", "global::System.DateTimeOffset"),
+        ("Label", "DateTime", "TryDateTime", "global::System.DateTime"),
+        ("Day", "Date", "TryDateOnly", "global::System.DateOnly"),
+        ("Clock", "Time", "TryTimeOnly", "global::System.TimeOnly"),
+        ("Raw", "Bytes", "TryBytes", "global::Trulic.Runtime.TrulicBytes"),
     ];
 
     public static TheoryData<string, string, string> ScalarCoercions()
     {
         var data = new TheoryData<string, string, string>();
-        foreach (var (field, type, helper) in Scalars) data.Add(field, type, helper);
+        foreach (var (field, type, helper, _) in Scalars) data.Add(field, type, helper);
         return data;
     }
 
@@ -297,7 +297,10 @@ public class ParserEmitterTests
     {
         var every = Type(EmitAll(EveryScalar()), "Every");
         var isInstant = type == "Instant";
-        var outs = isInstant ? "out var __v_0, out var __code_0" : "out var __v_0";
+        // The out variables are declared at the host type the helper writes
+        // (#1241), never inferred.
+        var host = Scalars.Single(s => s.Field == field).Host;
+        var outs = isInstant ? $"out {host} __v_0, out string __code_0" : $"out {host} __v_0";
         var code = isInstant ? "__code_0" : "\"InvalidFormat\"";
 
         Assert.Contains(
@@ -319,7 +322,7 @@ public class ParserEmitterTests
     {
         var every = Type(EmitAll(EveryScalar()), "Every");
 
-        Assert.Equal(1, Occurrences(every, "out var __code_0"));
+        Assert.Equal(1, Occurrences(every, "out string __code_0"));
         Assert.Equal(Scalars.Length - 1, Occurrences(every, ", \"InvalidFormat\", null, "));
     }
 
