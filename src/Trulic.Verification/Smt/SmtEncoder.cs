@@ -69,6 +69,12 @@ internal sealed class SmtEncoder : IDisposable
     // is not, so an overflow in the condition cannot vacuously excuse itself.
     private readonly List<int> _calleeCheckFloors = new();
 
+    // Parallel to _calleeCheckAssumptions for the checks an inlined call
+    // assumes: the clause, and the callee frame it was encoded in. A row that
+    // compares two calls (CompareCalleeRejections) reads them to tell which
+    // check rejects first, and with what payload.
+    private readonly List<(CheckClause Clause, Environment Frame)> _calleeCheckSources = new();
+
     // Runtime-width bounds (MIN_w ≤ x ≤ MAX_w) for every integer parameter /
     // forall binding. A parameter is already a valid `long`/`int` at runtime,
     // so an operation reading it back (`x - 0`) cannot overflow relative to it —
@@ -111,6 +117,17 @@ internal sealed class SmtEncoder : IDisposable
     /// only.
     /// </summary>
     internal bool ResolveRecordWitnesses { get; init; }
+
+    /// <summary>
+    /// When set, a row compares two calls rather than a call and a value: the
+    /// mutation equivalence check's <c>Original(params) == Candidate(params)</c>
+    /// (#922). The checks of the functions each side inlines then decide
+    /// whether that side rejects, so they are not assumed. The row holds when
+    /// the two sides reject on the same inputs and return the same value
+    /// wherever both return. Assuming them instead would compare the sides
+    /// only where neither rejects, and a variant that rejects more would pass.
+    /// </summary>
+    internal bool CompareCalleeRejections { get; init; }
 
     /// <summary>
     /// Internal overload that reuses pre-built per-module lookups. Called
@@ -333,6 +350,7 @@ internal sealed class SmtEncoder : IDisposable
         _calleeCheckAssumptions.Clear();
         _calleeCheckEvidence.Clear();
         _calleeCheckFloors.Clear();
+        _calleeCheckSources.Clear();
         _inputWidthBounds.Clear();
         _representableInputBounds.Clear();
         // The obligation list is per-discharge too, and it is the one piece of
@@ -920,7 +938,8 @@ internal sealed class SmtEncoder : IDisposable
     private void AssumeChecks(
         IReadOnlyList<CheckClause> checks, Environment env, List<BoolExpr> assumptions,
         List<int>? floors = null, BoolExpr? guard = null,
-        List<UnsatCoreAssumption>? tracked = null)
+        List<UnsatCoreAssumption>? tracked = null,
+        List<(CheckClause Clause, Environment Frame)>? sources = null)
     {
         foreach (var check in checks)
         {
@@ -942,6 +961,8 @@ internal sealed class SmtEncoder : IDisposable
             // check guards everything encoded later (later checks, the body) but
             // not its own condition.
             floors?.Add(_exprEncoder.OverflowObligations.Count);
+            // A copy: the callee body binds its locals into the same frame.
+            sources?.Add((check, env.Fork()));
         }
     }
 
@@ -1059,6 +1080,7 @@ internal sealed class SmtEncoder : IDisposable
         var bodyAntecedent = new List<BoolExpr>(rowPreconditions);
         var bodyStart = _exprEncoder.OverflowObligations.Count;
         var lhsValue = EncodeFunctionBody(Function, callEnv);
+        var bodyCalleeEnd = _calleeCheckAssumptions.Count;
         var bodyGated = new List<GatedCheck>();
         for (int i = calleeMark; i < _calleeCheckAssumptions.Count; i++)
             bodyGated.Add(new GatedCheck(_calleeCheckFloors[i], _calleeCheckAssumptions[i]));
@@ -1083,6 +1105,11 @@ internal sealed class SmtEncoder : IDisposable
             _analysis.ResolveBaseTypeName(Function.ReturnType.Name));
         regions.Add(new DefectRegion(rhsStart, _exprEncoder.OverflowObligations.Count, empty, emptyGated));
 
+        if (CompareCalleeRejections)
+            return CompareCalls(
+                assertion, calleeMark, bodyCalleeEnd, lhsValue, rhsValue,
+                rowPreconditions, trackedRowPreconditions, regions);
+
         // Fold this row's callee preconditions into the row GOAL (not the defect
         // antecedents) and drop them — and their parallel floors — from the
         // global lists so they don't leak into a sibling row or the where clause.
@@ -1092,6 +1119,7 @@ internal sealed class SmtEncoder : IDisposable
                 _calleeCheckAssumptions.GetRange(calleeMark, _calleeCheckAssumptions.Count - calleeMark));
             _calleeCheckAssumptions.RemoveRange(calleeMark, _calleeCheckAssumptions.Count - calleeMark);
             _calleeCheckFloors.RemoveRange(calleeMark, _calleeCheckFloors.Count - calleeMark);
+            _calleeCheckSources.RemoveRange(calleeMark, _calleeCheckSources.Count - calleeMark);
             trackedRowPreconditions.AddRange(
                 _calleeCheckEvidence.GetRange(calleeMark, _calleeCheckEvidence.Count - calleeMark));
             _calleeCheckEvidence.RemoveRange(calleeMark, _calleeCheckEvidence.Count - calleeMark);
@@ -1113,6 +1141,117 @@ internal sealed class SmtEncoder : IDisposable
             assertion.Location.Column,
             regions);
     }
+
+    /// <summary>
+    /// The goal of a row that compares two calls (<see cref="CompareCalleeRejections"/>):
+    /// under the function's own checks, the two sides reject at the same
+    /// inlined check (the first that fails, in the order they run), with the
+    /// same payload, and where neither rejects the two values are equal. A
+    /// counter-example is then an input where one side rejects and the other
+    /// returns, where they reject through different checks or with different
+    /// payloads, or where both return different values. The left side is the
+    /// function itself, under its own checks; the right side calls the
+    /// candidate, whose own checks must then pass. The bodies make the same
+    /// calls, since a variant edits one operator, so their checks pair up by
+    /// source position; when they do not, or a payload does not encode on its
+    /// own, the comparison is refused.
+    /// </summary>
+    private RowEncoding CompareCalls(
+        VerifyAssertion assertion,
+        int calleeMark,
+        int bodyCalleeEnd,
+        Expr lhsValue,
+        Expr rhsValue,
+        List<BoolExpr> ownChecks,
+        List<UnsatCoreAssumption> trackedOwnChecks,
+        List<DefectRegion> regions)
+    {
+        var end = _calleeCheckAssumptions.Count;
+        var leftChecks = _calleeCheckAssumptions.GetRange(calleeMark, bodyCalleeEnd - calleeMark);
+        var rightChecks = _calleeCheckAssumptions.GetRange(bodyCalleeEnd, end - bodyCalleeEnd);
+        var leftSources = _calleeCheckSources.GetRange(calleeMark, bodyCalleeEnd - calleeMark);
+        var rightSources = _calleeCheckSources.GetRange(bodyCalleeEnd, end - bodyCalleeEnd);
+        _calleeCheckAssumptions.RemoveRange(calleeMark, end - calleeMark);
+        _calleeCheckFloors.RemoveRange(calleeMark, _calleeCheckFloors.Count - calleeMark);
+        _calleeCheckEvidence.RemoveRange(calleeMark, _calleeCheckEvidence.Count - calleeMark);
+        _calleeCheckSources.RemoveRange(calleeMark, _calleeCheckSources.Count - calleeMark);
+
+        // The left side is the function itself, whose own checks are the
+        // antecedent; the right side calls the candidate, so its own checks
+        // come first in its list. They are a whole prefix: a check condition
+        // cannot call a function that can reject (TRULIC2141), and a function
+        // that calls a checked one must declare that it rejects (TRULIC2027),
+        // so no callee check is inlined among them. The calls the two bodies make pair up
+        // after them, by source position, and any other shape is refused.
+        var own = rightChecks.Count - leftChecks.Count;
+        if (own < 0
+            || leftSources.Zip(rightSources.Skip(own)).Any(p => p.First.Clause.Location != p.Second.Clause.Location))
+        {
+            throw new EncoderUnknownException(
+                "the two sides inline different callee checks, so their rejections cannot be compared");
+        }
+
+        var comparison = BuildComparison(lhsValue, rhsValue, assertion.Expected.ComparisonOp);
+        // Where the function's own checks admit the input, the original runs
+        // its body, so the candidate must pass its own checks too.
+        BoolExpr rightPassed = Conjoin(rightChecks.GetRange(0, own));
+        var conjuncts = new List<BoolExpr> { rightPassed };
+        BoolExpr leftPassed = _ctx.MkTrue();
+        for (var k = 0; k < leftChecks.Count; k++)
+        {
+            var leftRejects = _ctx.MkAnd(leftPassed, _ctx.MkNot(leftChecks[k]));
+            var rightRejects = _ctx.MkAnd(rightPassed, _ctx.MkNot(rightChecks[own + k]));
+            conjuncts.Add(_ctx.MkIff(leftRejects, rightRejects));
+            if (SamePayload(leftSources[k].Clause, leftSources[k].Frame, rightSources[own + k].Frame) is { } samePayload)
+                conjuncts.Add(_ctx.MkImplies(_ctx.MkAnd(leftRejects, rightRejects), samePayload));
+            leftPassed = _ctx.MkAnd(leftPassed, leftChecks[k]);
+            rightPassed = _ctx.MkAnd(rightPassed, rightChecks[own + k]);
+        }
+        conjuncts.Add(_ctx.MkImplies(_ctx.MkAnd(leftPassed, rightPassed), comparison));
+        var agree = Conjoin(conjuncts);
+        var goal = ownChecks.Count == 0 ? agree : _ctx.MkImplies(Conjoin(ownChecks), agree);
+        return new RowEncoding(
+            goal,
+            agree,
+            ownChecks,
+            trackedOwnChecks,
+            assertion.Location.Line,
+            assertion.Location.Column,
+            regions);
+    }
+
+    /// <summary>
+    /// That the payload <paramref name="check"/> rejects with is the same in
+    /// the two callee frames, or null when it writes none. A payload whose
+    /// encoding would add an obligation or a callee check of its own is
+    /// refused: neither has a place in the comparison.
+    /// </summary>
+    private BoolExpr? SamePayload(CheckClause check, Environment leftFrame, Environment rightFrame)
+    {
+        if (RejectionForms.Resolve(check.RejectsExpr) is not { HasPayload: true } form) return null;
+        var values = form.PositionalPayload ?? form.NamedPayload!.Select(a => a.Value).ToList();
+        var obligations = _exprEncoder.OverflowObligations.Count;
+        var checks = _calleeCheckAssumptions.Count;
+        var equalities = new List<BoolExpr>();
+        foreach (var value in values)
+        {
+            var left = Encode(value, leftFrame);
+            var right = Encode(value, rightFrame);
+            if (!left.Sort.Equals(right.Sort))
+                throw new EncoderUnknownException("a callee's rejection payload did not encode");
+            equalities.Add(_ctx.MkEq(left, right));
+        }
+        if (_exprEncoder.OverflowObligations.Count != obligations || _calleeCheckAssumptions.Count != checks)
+            throw new EncoderUnknownException("a callee's rejection payload computes, so the two cannot be compared");
+        return Conjoin(equalities);
+    }
+
+    private BoolExpr Conjoin(List<BoolExpr> conditions) => conditions.Count switch
+    {
+        0 => _ctx.MkTrue(),
+        1 => conditions[0],
+        _ => _ctx.MkAnd(conditions.ToArray()),
+    };
 
     // A parameter SLOT owns its type, and the caller may write any expression
     // into it. A `verify` row is emitted, so Roslyn rejects a row that fills a
@@ -1542,7 +1681,7 @@ internal sealed class SmtEncoder : IDisposable
         {
             AssumeChecks(
                 callee.Checks, callEnv, _calleeCheckAssumptions, _calleeCheckFloors,
-                _exprEncoder.CurrentPathGuard(), _calleeCheckEvidence);
+                _exprEncoder.CurrentPathGuard(), _calleeCheckEvidence, _calleeCheckSources);
         }
 
         // #836 — the RETURN is a slot, and it was the one slot never guarded.

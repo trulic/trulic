@@ -50,7 +50,7 @@ public class DocumentationGenerationTests
 
         // Validate it parses as JSON and has the expected top-level shape.
         var doc = JsonDocument.Parse(json);
-        Assert.Equal("0.21", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.23", doc.RootElement.GetProperty("version").GetString());
         Assert.True(doc.RootElement.GetProperty("modules").GetArrayLength() > 0);
     }
 
@@ -117,7 +117,7 @@ public class DocumentationGenerationTests
         // the freshness check runs the verifier and threads the status map in —
         // the same path `trulic compile` takes — to match the committed artifacts.
         var run = VerifyRunner.RunFiles(system.Sources, cacheRoot: null, config: config, configDirectory: system.Directory);
-        var status = DocClaimStatusMap.Build(modules, run.Results);
+        var status = DocClaimStatusMap.Build(modules, run.Results, run.SkippedClaims);
         var externTaint = ExternTaintAnalyzer.Analyze(modules);
 
         // docs.json, as `trulic compile` writes it.

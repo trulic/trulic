@@ -22,8 +22,8 @@ internal static class CliCommandHarness
         var (exit, stdout, stderr) = RunCapturingStreams<TCommand>(verb, args);
         // The single-string overload folds AnsiConsole + Console.Out + stderr
         // into one blob for the majority of tests that only assert exit code and
-        // presence of a message. Tests that must distinguish the streams (e.g.
-        // `--stdout` payload vs. stderr warnings) use RunCapturingStreams.
+        // presence of a message. Tests that must tell stdout from stderr use
+        // RunCapturingStreams.
         return (exit, stdout + stderr);
     }
 

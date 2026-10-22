@@ -51,6 +51,22 @@ internal static class MutationGate
             return 1;
         }
 
+        if (updateBaseline)
+        {
+            // The failing set is policy for the build's verdict. A row that
+            // failed or did not run measured nothing, whatever it says.
+            var unmeasured = run.Results.Count(r => r.State == VerificationState.Failed
+                || (r.State == VerificationState.Unverified
+                    && VerificationStatePolicy.ClaimKindOf(r) == Trulic.Verification.VerificationPolicy.ClaimKind.Verify));
+            if (unmeasured > 0 || MutationBaseline.SkippedTargetsOf(run).Count > 0)
+            {
+                AnsiConsole.MarkupLine(
+                    $"[red]Error:[/] {BaselineFileName} not written: {unmeasured} verify row(s) failed or did not run, "
+                    + "so its hashes would record logic no passing row measured, whatever verify.failOn says.");
+                return 1;
+            }
+        }
+
         if (!updateBaseline && !File.Exists(baselinePath))
         {
             AnsiConsole.MarkupLine(
@@ -131,7 +147,7 @@ internal static class MutationGate
         foreach (var v in survivors)
         {
             if (!MutationPolicyAdapter.SurfacesContractDiagnostic(
-                    v.Outcome, IsPublicDeclaration(baseline.Modules, v.Variant.TargetFqn)))
+                    v.Outcome, IsPublicDeclaration(baseline, v.Variant.TargetFqn)))
             {
                 continue;
             }
@@ -149,11 +165,12 @@ internal static class MutationGate
                 $"Indistinguishable mutation variant of '{target}': {EditText(v)} — {OracleText(v)}.{Guidance(v, voided)}",
                 DiagnosticSeverity.Error,
                 v.Variant.Location);
-            if (!TrulicProjectConfigLoader.TryApplyOverride(diagnostic, system.Config, out var adjusted))
-                continue;
-            reported[v.Variant] = adjusted;
-            var failsTheBuild = adjusted.Severity == DiagnosticSeverity.Error;
-            if (failsTheBuild && !disproved && updateBaseline)
+            // What the baseline records does not depend on the severity the
+            // config gives TRULIC3017: a written Logic Hash stops the
+            // declaration being mutated again, so a survivor it leaves out
+            // would be hidden from every later build, under any config.
+            if (disproved) unacceptable.Add(target);
+            if (!disproved && updateBaseline)
             {
                 // Recorded, not reported: the line asking for its reason
                 // below names it.
@@ -165,10 +182,11 @@ internal static class MutationGate
                 list.Add(new MutationRatchet.Acceptance(identity.Op, identity.Edit, identity.Occurrence, ""));
                 continue;
             }
+            if (!TrulicProjectConfigLoader.TryApplyOverride(diagnostic, system.Config, out var adjusted))
+                continue;
+            reported[v.Variant] = adjusted;
             DiagnosticOutput.WriteDiagnosticLine(adjusted, SourceFileOf(system.Directory, baseline, target));
-            if (!failsTheBuild) continue;
-            errors++;
-            if (disproved) unacceptable.Add(target);
+            if (adjusted.Severity == DiagnosticSeverity.Error) errors++;
         }
 
         var unassessed = report.Variants.Count(v => v.Outcome == MutationVariantOutcome.Unassessed);
@@ -214,8 +232,9 @@ internal static class MutationGate
             }
         }
 
+        var answers = new Dictionary<(string Target, (string Op, string Edit, int Occurrence) Identity), EquivalenceAssessment?>();
         var withdrawn = Recheck(
-            baseline, stored, current, Changed, updateBaseline, unacceptable, ref errors, cancellationToken);
+            baseline, stored, current, Changed, updateBaseline, unacceptable, answers, ref errors, cancellationToken);
 
         var accepted = 0;
         IReadOnlyDictionary<string, MutationRatchet.Entry> next;
@@ -256,25 +275,35 @@ internal static class MutationGate
                 if (withdrawn.Contains((target, acceptance.Identity))) continue;
                 accepted++;
                 if (!string.IsNullOrWhiteSpace(acceptance.Reason)) continue;
+                // A survivor accepted before its declaration changed keeps no
+                // reason: the old one was about the old code.
+                var previous = stored.TryGetValue(target, out var then)
+                    ? then.Accepted?.FirstOrDefault(a => a.Identity == acceptance.Identity
+                        && !string.IsNullOrWhiteSpace(a.Reason))?.Reason
+                    : null;
                 AnsiConsole.MarkupLine(
                     $"[red]Error:[/] the acceptance in {BaselineFileName} of '{Markup.Escape(target)}': "
                     + $"`{Markup.Escape(acceptance.Edit)}` (occurrence {acceptance.Occurrence}) has no reason. "
-                    + "Write why this survivor may stand in its `Reason`.");
+                    + (previous is null
+                        ? "Write why this survivor may stand in its `Reason`."
+                        : $"It was accepted before the declaration changed, because \"{Markup.Escape(previous)}\". "
+                            + "Write why it may still stand in its `Reason`."));
                 errors++;
             }
         }
 
         MutationResults.Record(
-            system.Directory, baseline.Modules, report, identities, reported, current, next,
+            system.Directory, report, identities, reported, answers, current, next,
             target => Changed(target) && !baseline.SkippedTargets.Contains(target));
 
         var declarations = mutated.Count;
         var skipped = baseline.SkippedTargets.Count > 0
             ? $"; {baseline.SkippedTargets.Count} declaration(s) skipped because their rows failed"
             : "";
+        // A changed declaration that yields no variant is not counted.
         AnsiConsole.MarkupLine(
-            $"Mutation: {report.Variants.Count} variant(s) of {declarations} declaration(s) changed since "
-            + $"{BaselineFileName}, {survivors.Count} survivor(s), {accepted} accepted{skipped}.");
+            $"Mutation: {report.Variants.Count} variant(s) from {declarations} changed declaration(s) with variants "
+            + $"(against {BaselineFileName}), {survivors.Count} survivor(s), {accepted} accepted{skipped}.");
         return errors;
     }
 
@@ -285,7 +314,9 @@ internal static class MutationGate
     /// a cold CI run would otherwise never notice. An acceptance the prover
     /// now proves, or whose variant is gone, is stale; one it now disproves
     /// can never stand, so its declaration leaves a written baseline and is
-    /// mutated again. Returns the acceptances that no longer hold.
+    /// mutated again. Returns the acceptances that no longer hold, and fills
+    /// <paramref name="answers"/> with what the check said about each one it
+    /// asked about (null when its variant is gone).
     /// </summary>
     private static HashSet<(string Target, (string Op, string Edit, int Occurrence) Identity)> Recheck(
         MutationBaseline baseline,
@@ -294,6 +325,7 @@ internal static class MutationGate
         Func<string, bool> changed,
         bool updateBaseline,
         HashSet<string> unacceptable,
+        Dictionary<(string Target, (string Op, string Edit, int Occurrence) Identity), EquivalenceAssessment?> answers,
         ref int errors,
         CancellationToken cancellationToken)
     {
@@ -329,6 +361,7 @@ internal static class MutationGate
             foreach (var acceptance in acceptances)
             {
                 var key = (target, acceptance.Identity);
+                answers[key] = verdicts.TryGetValue(key, out var answer) ? answer.Assessment : null;
                 var subject = $"stale acceptance in {BaselineFileName} for '{Markup.Escape(target)}': "
                     + $"`{Markup.Escape(acceptance.Edit)}` (occurrence {acceptance.Occurrence})";
                 if (!verdicts.TryGetValue(key, out var verdict))
@@ -389,7 +422,8 @@ internal static class MutationGate
         return (assessment.Witness, assessment.Row) switch
         {
             (not null, not null) =>
-                $" Z3 found an input that tells it apart ({assessment.Witness}): add the row `{assessment.Row}` to a verify block of `{function}`. Its expected side is read from the code, so check it against the rule first.",
+                $" Z3 found an input that tells it apart ({assessment.Witness}): add the row `{assessment.Row}` to a verify block of `{function}`. Its expected side is read from the code, so check it against the rule first."
+                + (assessment.RowNote is null ? "" : $" The row names the member only: {assessment.RowNote}."),
             (not null, null) =>
                 $" Z3 found an input that tells it apart ({assessment.Witness}): add a verify row for that input.",
             _ => " Z3 found an input that tells it apart; add a verify row that pins the edited behavior.",
@@ -406,34 +440,9 @@ internal static class MutationGate
 
     /// <summary>Whether the mutated declaration is public. Only a bare
     /// (non-<c>public</c>) <c>extern</c> is library-internal.</summary>
-    private static bool IsPublicDeclaration(IReadOnlyList<ModuleDecl> modules, string targetFqn)
-    {
-        var split = targetFqn.LastIndexOf('.');
-        if (split <= 0) return true;
-        var moduleName = targetFqn[..split];
-        var declName = targetFqn[(split + 1)..];
-        foreach (var module in modules)
-        {
-            if (!string.Equals(module.Name, moduleName, StringComparison.Ordinal)) continue;
-            foreach (var decl in module.Declarations)
-            {
-                if (decl is FunctionDecl fn && string.Equals(fn.Name, declName, StringComparison.Ordinal))
-                    return fn.IsPublic;
-            }
-        }
-        return true;
-    }
+    private static bool IsPublicDeclaration(MutationBaseline baseline, string targetFqn) =>
+        baseline.Locate(targetFqn)?.Function?.IsPublic ?? true;
 
-    private static string? SourceFileOf(string rootDirectory, MutationBaseline baseline, string targetFqn)
-    {
-        var split = targetFqn.LastIndexOf('.');
-        if (split <= 0) return null;
-        var moduleName = targetFqn[..split];
-        for (var i = 0; i < baseline.Modules.Count && i < baseline.ModulePaths.Count; i++)
-        {
-            if (string.Equals(baseline.Modules[i].Name, moduleName, StringComparison.Ordinal))
-                return Path.GetRelativePath(rootDirectory, baseline.ModulePaths[i]);
-        }
-        return null;
-    }
+    private static string? SourceFileOf(string rootDirectory, MutationBaseline baseline, string targetFqn) =>
+        baseline.Locate(targetFqn) is { } site ? Path.GetRelativePath(rootDirectory, site.Path) : null;
 }

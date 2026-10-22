@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Trulic.Cli.Build;
 using Trulic.Cli.Commands;
 using Xunit;
 
@@ -132,5 +135,146 @@ public sealed class DocsFolderTests : IDisposable
         Assert.Contains("ERR TRULIC", output, StringComparison.Ordinal);
         Assert.Equal(["README.md"], Entries(generated));
         Assert.Equal("the previous build's index", File.ReadAllText(Path.Combine(generated, "README.md")));
+    }
+
+    [Fact]
+    public void FoldersALostBuildLeftBehind_AreSweptByTheNextBuild()
+    {
+        // A build that crashed between staging and swap, or lost a race,
+        // leaves its staging or retired folder beside the output.
+        var root = Workspace("{}");
+        var docs = Path.Combine(root, "docs");
+        Directory.CreateDirectory(Path.Combine(docs, ".generated-staging-0123", "nested"));
+        Directory.CreateDirectory(Path.Combine(docs, ".generated-retired-4567"));
+        File.WriteAllText(Path.Combine(docs, ".generated-retired-4567", "README.md"), "an old index");
+
+        var (exit, _) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+
+        Assert.Equal(0, exit);
+        Assert.Equal(["generated"], Entries(docs));
+    }
+
+    [Fact]
+    public async Task ASecondBuild_WaitsForTheDocsLock_ThenWritesItsDocs()
+    {
+        // Another `trulic compile` of the same system holds the docs lock
+        // while it sweeps, renders and swaps. This build must not touch the
+        // folders until the lock is free.
+        var root = Workspace("{}");
+        var docs = Path.Combine(root, "docs");
+        Directory.CreateDirectory(Path.Combine(docs, ".generated-staging-89ab"));
+        Directory.CreateDirectory(Path.Combine(root, ".trulic"));
+        using var waiting = new ManualResetEventSlim();
+        var seam = DocsOutput.LockWaiting;
+        DocsOutput.LockWaiting = waiting.Set;
+        try
+        {
+            Task<(int ExitCode, string Output)> build;
+            using (new FileStream(
+                Path.Combine(root, ".trulic", "docs.lock"), FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+            {
+                build = Task.Run(() => CliCommandHarness.RunIn<CompileCommand>(root, "compile"));
+                Assert.True(waiting.Wait(TimeSpan.FromSeconds(60)), "the build did not wait for the docs lock");
+                Assert.False(build.IsCompleted);
+                Assert.Equal([".generated-staging-89ab"], Entries(docs));
+            }
+
+            var (exit, output) = await build.WaitAsync(TimeSpan.FromSeconds(60));
+            Assert.Equal(0, exit);
+            Assert.Single(
+                output.Split('\n'),
+                l => l.TrimEnd('\r') == "Waiting for another build of this system to finish writing its docs.");
+            Assert.Equal(["generated"], Entries(docs));
+        }
+        finally
+        {
+            DocsOutput.LockWaiting = seam;
+        }
+    }
+
+    [Fact]
+    public void ADocsPathThatIsAFile_IsACleanError_WithNoDocsLine()
+    {
+        var root = Workspace("{}");
+        File.WriteAllText(Path.Combine(root, "docs"), "not a folder");
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+
+        Assert.Equal(1, exit);
+        Assert.Single(output.Split('\n'), l => l.StartsWith("Error: could not write the docs", StringComparison.Ordinal));
+        // A long temp path wraps at the console width; joined, the line is whole.
+        Assert.Contains(
+            $"Error: could not write the docs into {Path.Combine(root, "docs", "generated")}: ",
+            output.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal),
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("Docs: ", output, StringComparison.Ordinal);
+        Assert.Equal("not a folder", File.ReadAllText(Path.Combine(root, "docs")));
+    }
+
+    [Fact]
+    public void AnOldFolderThatCannotBeDeleted_Warns_AndTheBuildStillPasses()
+    {
+        var root = Workspace("{}");
+        var docs = Path.Combine(root, "docs");
+        Directory.CreateDirectory(Path.Combine(docs, "generated"));
+        string? retired = null;
+        var previous = Trulic.Cli.Build.DocsOutput.DeleteRetired;
+        Trulic.Cli.Build.DocsOutput.DeleteRetired = directory =>
+        {
+            retired = directory;
+            throw new IOException("the folder is locked");
+        };
+        try
+        {
+            var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+
+            Assert.Equal(0, exit);
+            Assert.NotNull(retired);
+            // The 200-column test console wraps the line; joined, it is whole.
+            Assert.Contains(
+                $"Warning: the previous docs folder {retired} could not be deleted: the folder is locked. "
+                + "The next build removes it.",
+                output.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal),
+                StringComparison.Ordinal);
+            Assert.DoesNotContain("Could not replace", output, StringComparison.Ordinal);
+            Assert.Contains(
+                $"Docs: 2 file(s) written to {Path.Combine(root, "docs", "generated")}.",
+                output.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal),
+                StringComparison.Ordinal);
+            Assert.Equal(["README.md", "Test.Docs.Page.md"], Entries(Path.Combine(docs, "generated")));
+        }
+        finally
+        {
+            Trulic.Cli.Build.DocsOutput.DeleteRetired = previous;
+        }
+    }
+
+    [Fact]
+    public void AFailedSwap_IsAnError_AndLeavesTheOldFolderInPlace()
+    {
+        var root = Workspace("{}");
+        var generated = Path.Combine(root, "docs", "generated");
+        Directory.CreateDirectory(generated);
+        File.WriteAllText(Path.Combine(generated, "README.md"), "the previous build's index");
+        var previous = Trulic.Cli.Build.DocsOutput.MoveStaging;
+        Trulic.Cli.Build.DocsOutput.MoveStaging = (_, _) => throw new IOException("a file in it is open");
+        try
+        {
+            var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+
+            Assert.Equal(1, exit);
+            // A long temp path wraps at the console width; joined, the line is whole.
+            Assert.Contains(
+                $"Error: could not write the docs into {generated}: a file in it is open",
+                output.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal),
+                StringComparison.Ordinal);
+            Assert.DoesNotContain("Docs: ", output, StringComparison.Ordinal);
+            Assert.Equal("the previous build's index", File.ReadAllText(Path.Combine(generated, "README.md")));
+            Assert.Equal(["generated"], Entries(Path.Combine(root, "docs")));
+        }
+        finally
+        {
+            Trulic.Cli.Build.DocsOutput.MoveStaging = previous;
+        }
     }
 }

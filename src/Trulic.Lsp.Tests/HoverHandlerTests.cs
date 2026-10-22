@@ -344,6 +344,31 @@ public class HoverHandlerTests
     }
 
     [Fact]
+    public void Handle_OnEntityWithAnExplicitIdentity_ShowsItsIdentityFields()
+    {
+        // The identity is the entity's equality contract, so the hover
+        // spells it as the declaration does.
+        var source = """
+            module Test.Entities
+
+            entity Enrollment(StudentId, CourseId) {
+                StudentId: String
+                CourseId: String
+                Grade: Integer
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///test.trulic", source);
+
+        var result = HoverProvider.GetHover(workspace, "file:///test.trulic", 3, 8);
+
+        Assert.NotNull(result);
+        Assert.Equal(
+            "```trulic\nentity Enrollment(StudentId, CourseId)\n  StudentId: String\n  CourseId: String\n  Grade: Integer\n```",
+            result.Markdown);
+    }
+
+    [Fact]
     public void Handle_OnTheModuleName_ShowsTheRationale()
     {
         var source = """
@@ -419,10 +444,72 @@ public class HoverHandlerTests
         var result = HoverProvider.GetHover(workspace, "file:///status.trulic", 4, 6, new VerificationStateStore());
 
         Assert.NotNull(result);
-        Assert.EndsWith(
-            "\n\n**Status:** rows 0/2 verified (2 pending) · claims 0/1 verified (1 pending)\n",
-            result.Markdown,
-            StringComparison.Ordinal);
+        Assert.Equal(
+            "```trulic\npure Twice(n: Integer): Integer\n```\n---\nDoubles its input.\n\n"
+            + "**Status:** rows 0/2 verified (2 pending) · claims 0/1 verified (1 pending)\n",
+            result.Markdown);
+    }
+
+    [Fact]
+    public void Handle_CountsAnUnverifiedRow_ApartFromAFailedOne()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///status.trulic", ClaimsModule);
+        var states = new VerificationStateStore();
+        states.Update(new VerificationResult(
+            VerifyEntryNaming.EntryName("Twice", "doubles", 0, 2), "file:///status.trulic", 6, 5,
+            VerificationState.Unverified));
+        states.Update(new VerificationResult(
+            VerifyEntryNaming.EntryName("Twice", "doubles", 1, 2), "file:///status.trulic", 7, 5,
+            VerificationState.Verified));
+        states.Update(new VerificationResult(
+            VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, "Twice", "even"), "file:///status.trulic", 9, 3,
+            VerificationState.Verified));
+
+        var result = HoverProvider.GetHover(workspace, "file:///status.trulic", 4, 6, states);
+
+        Assert.NotNull(result);
+        Assert.Equal(
+            "```trulic\npure Twice(n: Integer): Integer\n```\n---\nDoubles its input.\n\n"
+            + "**Status:** rows 1/2 verified (1 unverified) · claims 1/1 verified\n",
+            result.Markdown);
+    }
+
+    private const string AliasModule = """
+        module Test.AliasStatus
+
+        error RadiusError {
+          NotPositive
+        }
+
+        type RadiusKm: Integer
+          check "positive-radius" value > 0 rejects RadiusError.NotPositive
+          verify "boundary" {
+            (0) rejects RadiusError.NotPositive
+            (1) == 1
+          }
+        """;
+
+    [Fact]
+    public void Handle_OnATypeAlias_CountsItsRowsUnderTheAliasEntryNames()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///alias.trulic", AliasModule);
+        var states = new VerificationStateStore();
+        states.Update(new VerificationResult(
+            VerifyEntryNaming.AliasEntryName("RadiusKm", "boundary", 0, 2), "file:///alias.trulic", 10, 5,
+            VerificationState.Verified));
+        // A function row of the same name is another entry; it must not count.
+        states.Update(new VerificationResult(
+            VerifyEntryNaming.EntryName("RadiusKm", "boundary", 1, 2), "file:///alias.trulic", 11, 5,
+            VerificationState.Failed));
+
+        var result = HoverProvider.GetHover(workspace, "file:///alias.trulic", 7, 6, states);
+
+        Assert.NotNull(result);
+        Assert.Equal(
+            "```trulic\ntype RadiusKm: Integer\n```\n---\n**Status:** rows 1/2 verified (1 pending)\n",
+            result.Markdown);
     }
 
     [Fact]

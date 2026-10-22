@@ -385,7 +385,7 @@ internal sealed class ModuleAnalysis
     /// <c>UfcsRewriter</c> import-filter idiom, not a new visibility resolver.
     /// </summary>
     private static IEnumerable<AstNode> VisibleUnions(
-        ModuleDecl module, Dictionary<string, ModuleDecl> byName)
+        ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> byName)
     {
         foreach (var u in module.Declarations.Where(IsUnionOrEnum))
             yield return u;
@@ -2506,6 +2506,53 @@ internal sealed class ModuleAnalysis
     /// </remarks>
     internal IReadOnlyList<EffectiveVariant>? EffectiveVariantsOf(string unionName) =>
         _ownerEffectiveVariants.TryGetValue(unionName, out var variants) ? variants : null;
+
+    /// <summary>Whether <paramref name="name"/> is a visible enum rather than a
+    /// union. Both have an effective variant list, but an enum member lowers to
+    /// a C# constant with no <c>Variants</c> holder, so a consumer that reads a
+    /// variant pattern as a union's must tell the two apart.</summary>
+    internal bool IsVisibleEnum(string name) =>
+        VisibleUnions(_module, _moduleLookup)
+            .OfType<EnumDecl>()
+            .Any(e => string.Equals(e.Name, name, StringComparison.Ordinal));
+
+    /// <summary>The module whose declaration the bare type name
+    /// <paramref name="name"/> binds in this module, or null for a built-in or
+    /// a name that binds nothing.</summary>
+    internal string? DeclaringModuleOfTypeName(string name) =>
+        VariantDomains.TypeDeclaringModule(_module, name, _moduleLookup)?.Name;
+
+    /// <summary>Whether the alias chain from <paramref name="aliasName"/>,
+    /// read by name in this module, is the chain the author declared. The
+    /// name-keyed lookups (<see cref="ResolveBaseTypeName"/>,
+    /// <see cref="CollectInheritedChecks"/>, <see cref="EffectiveVariantsOf"/>)
+    /// read each hop by its bare name, while each hop's base binds in the
+    /// module that declared that hop. Where a hop's name binds another
+    /// declaration here (a local `Base` beside an imported `Public: Base`, or
+    /// a same-named union beside a hidden one, #644), they answer for the
+    /// wrong type.</summary>
+    internal bool AliasChainReadsAsDeclared(string aliasName)
+    {
+        // The owner walks the chain with each hop's base bound in the module
+        // that declared the hop; compare each hop with the name-keyed reading.
+        var chain = VariantDomains.AliasBaseChain(aliasName, _module, _moduleLookup);
+        if (chain.Count == 0) return false;
+        var hop = aliasName;
+        foreach (var (next, scope) in chain)
+        {
+            var declared = scope.Declarations.OfType<TypeAliasDecl>()
+                .FirstOrDefault(alias => string.Equals(alias.Name, hop, StringComparison.Ordinal));
+            if (declared is null || !Equals(declared, LookupAlias(hop))) return false;
+            hop = next.Name;
+        }
+        // The terminal names no alias by name here, and the same declaration
+        // (or none, for a built-in) from the last hop's scope as from this one.
+        return LookupAlias(hop) is null
+               && string.Equals(
+                   VariantDomains.TypeDeclaringModule(chain[^1].Scope, hop, _moduleLookup)?.Name,
+                   VariantDomains.TypeDeclaringModule(_module, hop, _moduleLookup)?.Name,
+                   StringComparison.Ordinal);
+    }
 
     // One line per variant, so two domains claiming a name are compared by what
     // they DECLARE rather than by list identity.

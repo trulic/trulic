@@ -151,4 +151,72 @@ public sealed class XmlDocCrefCompilationTests
             members.Values.SelectMany(CrefsOf),
             cref => Assert.Matches("^[TM]:Acme\\.Docs\\.", cref));
     }
+
+    private const string ShadowingModule = """
+        module Docs.Shadows
+
+        type Sku: String
+
+        type Amount: Integer
+
+        /// A line holds one `Sku`.
+        shape LineItem {
+          Sku: Sku
+          Quantity: Integer
+        }
+
+        /// Carries an `Amount`.
+        trait Priced {
+          Amount: Amount
+        }
+
+        /// Either a `Sku` code or `Amount` cash.
+        union Payment {
+          Sku(Code: String)
+          Amount(Value: Integer)
+        }
+
+        /// Sorts by `Sku`.
+        enum Order {
+          Sku
+          Price
+        }
+        """;
+
+    [Fact]
+    public void A_Cref_On_A_Type_Binds_To_The_Declaration_Not_To_A_Member_Of_The_Same_Name()
+    {
+        // The documented type's own members are in cref scope, so a bare
+        // `Sku` on `LineItem` would bind to its field `Sku`.
+        var members = DocumentationOf(ShadowingModule, "Shadows.trulic");
+
+        static IEnumerable<string> CrefsOf(XElement member) =>
+            member.Descendants("see").Select(s => (string)s.Attribute("cref")!);
+
+        Assert.Equal(["T:Docs.Shadows.Sku"], CrefsOf(members["T:Docs.Shadows.LineItem"]));
+        Assert.Equal(["T:Docs.Shadows.Amount"], CrefsOf(members["T:Docs.Shadows.IPriced"]));
+        Assert.Equal(["T:Docs.Shadows.Sku", "T:Docs.Shadows.Amount"], CrefsOf(members["T:Docs.Shadows.Payment"]));
+        Assert.Equal(["T:Docs.Shadows.Sku"], CrefsOf(members["T:Docs.Shadows.Order"]));
+    }
+
+    private static Dictionary<string, XElement> DocumentationOf(string source, string path)
+    {
+        var module = TrulicParser.Parse(source);
+        var emitted = CodeGenPipeline.EmitProject([module], [path], config: null).ToList();
+        var parseOptions = new CSharpParseOptions(documentationMode: DocumentationMode.Diagnose);
+        var compilation = CSharpCompilation.Create(
+            "XmlDocCrefs_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, parseOptions, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        using var pe = new MemoryStream();
+        using var xml = new MemoryStream();
+        var result = compilation.Emit(pe, xmlDocumentationStream: xml);
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+
+        return XDocument.Parse(System.Text.Encoding.UTF8.GetString(xml.ToArray()))
+            .Descendants("member")
+            .ToDictionary(m => (string)m.Attribute("name")!, StringComparer.Ordinal);
+    }
 }

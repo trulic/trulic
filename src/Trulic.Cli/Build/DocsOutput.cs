@@ -7,8 +7,9 @@ using Trulic.Verification;
 
 namespace Trulic.Cli.Build;
 
-/// <summary>What one docs render wrote.</summary>
-internal sealed record DocsWritten(string OutputDirectory, int Artifacts, int Errors);
+/// <summary>What one docs render wrote. <paramref name="Replaced"/> is false
+/// when the folder could not be put in place; nothing was written then.</summary>
+internal sealed record DocsWritten(string OutputDirectory, int Artifacts, int Errors, bool Replaced);
 
 /// <summary>
 /// Renders the system's docs into <c>docs/generated</c> under the root, in the
@@ -20,12 +21,40 @@ internal sealed record DocsWritten(string OutputDirectory, int Artifacts, int Er
 /// <remarks>
 /// Trulic owns the folder: each render goes into a temporary folder that then
 /// replaces <c>docs/generated</c> whole, so neither a stale page nor a
-/// hand-made file survives a build.
+/// hand-made file survives a build. A staging or retired folder that a
+/// crashed build left beside it is removed first. A build holds the system's
+/// docs lock, <c>.trulic/docs.lock</c> under the root, from that sweep to the
+/// swap, so two builds of one system render one after the other: a second
+/// build waits for the lock, and never sweeps or swaps while the first one
+/// is between its rename steps.
 /// </remarks>
 internal static class DocsOutput
 {
     /// <summary>The output directory under the root.</summary>
     internal const string DefaultOutput = "docs/generated";
+
+    private const string StagingPrefix = ".generated-staging-";
+    private const string RetiredPrefix = ".generated-retired-";
+
+    /// <summary>The docs lock under the root. The file stays: a build that
+    /// deleted it on release would let a waiting build lock the deleted file
+    /// while a third one locks a new file at the same path.</summary>
+    internal const string LockPath = ".trulic/docs.lock";
+
+    /// <summary>How long a build waits between two tries of the docs lock.</summary>
+    private static readonly TimeSpan LockRetry = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>Called once when a build finds the docs lock held and starts
+    /// to wait. A test seam.</summary>
+    internal static Action LockWaiting = () => { };
+
+    /// <summary>Deletes the replaced folder. A test seam: a held file makes
+    /// this fail on some systems only.</summary>
+    internal static Action<string> DeleteRetired = directory => Directory.Delete(directory, recursive: true);
+
+    /// <summary>Moves the staged folder into place. A test seam, as
+    /// <see cref="DeleteRetired"/>.</summary>
+    internal static Action<string, string> MoveStaging = Directory.Move;
 
     /// <summary>
     /// Writes the docs of <paramref name="run"/>. <paramref name="verified"/>
@@ -40,12 +69,13 @@ internal static class DocsOutput
         var modules = run.Modules;
         var outputDir = Path.GetFullPath(Path.Combine(system.Directory, DefaultOutput));
         var parentDir = Path.GetDirectoryName(outputDir)!;
-        Directory.CreateDirectory(parentDir);
+        var id = Guid.NewGuid().ToString("N");
         // A sibling of the output, so the swap is a rename on one volume.
-        var stagingDir = Path.Combine(parentDir, ".generated-staging-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(stagingDir);
+        var stagingDir = Path.Combine(parentDir, StagingPrefix + id);
+        FileStream? held = null;
         var errors = 0;
-        var written = 0;
+        var staged = 0;
+        var replaced = false;
 
         string? FileOf(string moduleName) =>
             run.ModuleFiles.TryGetValue(moduleName, out var path) ? ResultOutput.Relative(system.Directory, path) : null;
@@ -60,11 +90,16 @@ internal static class DocsOutput
         void WriteArtifact(string fileName, string contents)
         {
             File.WriteAllText(Path.Combine(stagingDir, fileName), contents);
-            written++;
+            staged++;
         }
 
         try
         {
+            held = TakeLock(Path.Combine(system.Directory, LockPath), cancellationToken);
+            Directory.CreateDirectory(parentDir);
+            SweepLeftovers(parentDir);
+            Directory.CreateDirectory(stagingDir);
+
             IReadOnlyDictionary<string, string>? verificationStatus = null;
             IReadOnlyDictionary<string, string?>? moduleStatus = null;
             if (verified)
@@ -118,47 +153,87 @@ internal static class DocsOutput
                     config: config));
             }
 
-            Swap(stagingDir, outputDir);
+            Swap(stagingDir, outputDir, id);
+            replaced = true;
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             AnsiConsole.MarkupLine(
-                $"[red]Could not replace {Markup.Escape(outputDir)}[/]: {Markup.Escape(ex.Message)}");
-            errors++;
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            AnsiConsole.MarkupLine(
-                $"[red]Could not replace {Markup.Escape(outputDir)}[/]: {Markup.Escape(ex.Message)}");
+                $"[red]Error:[/] could not write the docs into {Markup.Escape(outputDir)}: {Markup.Escape(ex.Message)}");
             errors++;
         }
         finally
         {
             TryDelete(stagingDir);
+            held?.Dispose();
         }
 
-        return new DocsWritten(outputDir, written, errors);
+        return new DocsWritten(outputDir, replaced ? staged : 0, errors, replaced);
+    }
+
+    /// <summary>Takes the docs lock at <paramref name="path"/>, and waits
+    /// while another build of the system holds it.</summary>
+    private static FileStream TakeLock(string path, CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var waiting = false;
+        while (true)
+        {
+            try
+            {
+                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, bufferSize: 1);
+            }
+            catch (IOException) when (File.Exists(path))
+            {
+                // Held: another build of this system is writing its docs.
+            }
+
+            if (!waiting)
+            {
+                waiting = true;
+                AnsiConsole.MarkupLine("Waiting for another build of this system to finish writing its docs.");
+                LockWaiting();
+            }
+
+            cancellationToken.WaitHandle.WaitOne(LockRetry);
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+    }
+
+    /// <summary>Removes the staging and retired folders that a build which
+    /// crashed left beside the output. The caller holds the docs lock, so no
+    /// other build is using them. One that cannot be removed now is left for
+    /// the next build.</summary>
+    private static void SweepLeftovers(string parentDir)
+    {
+        foreach (var path in Directory.EnumerateDirectories(parentDir).ToList())
+        {
+            var name = Path.GetFileName(path);
+            if (name.StartsWith(StagingPrefix, StringComparison.Ordinal)
+                || name.StartsWith(RetiredPrefix, StringComparison.Ordinal))
+                TryDelete(path);
+        }
     }
 
     /// <summary>
     /// Puts <paramref name="staging"/> in place of <paramref name="output"/>.
     /// The old folder is renamed aside first, so a failed move leaves it
-    /// where it was.
+    /// where it was. Once the new folder is in place, an old one that cannot
+    /// be deleted is a warning: the docs were written.
     /// </summary>
-    private static void Swap(string staging, string output)
+    private static void Swap(string staging, string output, string id)
     {
         if (!Directory.Exists(output))
         {
-            Directory.Move(staging, output);
+            MoveStaging(staging, output);
             return;
         }
 
-        var retired = Path.Combine(
-            Path.GetDirectoryName(output)!, ".generated-retired-" + Guid.NewGuid().ToString("N"));
+        var retired = Path.Combine(Path.GetDirectoryName(output)!, RetiredPrefix + id);
         Directory.Move(output, retired);
         try
         {
-            Directory.Move(staging, output);
+            MoveStaging(staging, output);
         }
         catch
         {
@@ -166,7 +241,16 @@ internal static class DocsOutput
             throw;
         }
 
-        Directory.Delete(retired, recursive: true);
+        try
+        {
+            DeleteRetired(retired);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AnsiConsole.MarkupLine(
+                $"[yellow]Warning:[/] the previous docs folder {Markup.Escape(retired)} could not be deleted: "
+                + $"{Markup.Escape(ex.Message.TrimEnd('.'))}. The next build removes it.");
+        }
     }
 
     private static void TryDelete(string directory)

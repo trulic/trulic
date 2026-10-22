@@ -19,12 +19,11 @@ namespace Trulic.Verification.Tests;
 /// it. These tests close it: they are the only place the claim is exercised
 /// the way a user meets it.</para>
 ///
-/// <para>The shapes here matter for a second reason. <c>TransitionAnalyzer</c>'s
-/// own match collector has no <c>LambdaExpr</c> case while
-/// <c>BoundSites.Visit</c> does, so a match inside a lambda is invisible to
-/// TRULIC2097 and visible to this tier. That makes lambda-nested matches the
-/// family's only live inputs — and the position where its answer is least
-/// corroborated by the syntactic tier.</para>
+/// <para>The shapes here matter for a second reason. TRULIC2097 leaves a
+/// guarded match to this tier wherever this tier answers it (#605), so these
+/// matches, in a lambda body or out of one, get no verdict from
+/// analysis. <c>GuardCoverAgreementTests</c> holds the two tiers
+/// to that one population.</para>
 /// </summary>
 public class MatchExhaustivenessPipelineTests : IDisposable
 {
@@ -47,8 +46,8 @@ public class MatchExhaustivenessPipelineTests : IDisposable
     [Fact]
     public void MatchInsideALambda_IsReachable_AndReportsTheGenuineGap()
     {
-        // The claim family is NOT unreachable. Analysis passes — the
-        // syntactic tier never walks into the lambda — and the SMT tier both
+        // The claim family is NOT unreachable. Analysis passes, as
+        // TRULIC2097 leaves this match to the proof, and the SMT tier both
         // sees the site and finds the real gap at n == 0.
         WriteSource("live.trulic", """
             module Test.Live
@@ -67,7 +66,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        // No compile-time diagnostic reaches this position at all.
+        // TRULIC2097 leaves the match to the proof, so check reports no error.
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.DoesNotContain(run.Diagnostics,
             d => string.Equals(d.Code, DiagnosticCodes.GuardedArmCannotCloseMatch, StringComparison.Ordinal));
@@ -115,8 +114,8 @@ public class MatchExhaustivenessPipelineTests : IDisposable
     /// <remarks>
     /// <para>PR #1030 widened this VC to union subjects and pinned the gap
     /// direction at the generator's own altitude, because nothing could reach
-    /// it: a guarded match is TRULIC2097 wherever the syntactic tier walks, a
-    /// lambda is the one position it does not, and a bare variant pattern in a
+    /// it: a guarded match was TRULIC2097 wherever the syntactic tier walked, a
+    /// lambda was the one position it did not, and a bare variant pattern in a
     /// lambda did not lower (`deferred.md` §9). Both halves are closed now, so
     /// the claim is held where a user meets it.</para>
     /// <para>`Sensor(v)` is covered only for a positive payload and `Missing`
@@ -270,12 +269,13 @@ public class MatchExhaustivenessPipelineTests : IDisposable
     }
 
     [Fact]
-    public void PathGuardedMatch_DoesNotTurnACorrectProgramRed()
+    public void PathGuardedMatch_KeepsTRULIC2097_AndNeverReachesTheProof()
     {
         // `n > 5` implies `n > 3`, so the match cannot fall through. The
-        // enclosing path guard is an antecedent this tier does not encode;
-        // answering without it reported an uncovered input and failed the
-        // build of a correct program.
+        // enclosing path guard is an antecedent this tier does not encode, so
+        // it would refuse the site (`ModuleVcGeneratorTests` holds that
+        // refusal). TRULIC2097 therefore keeps the match (#605), in a lambda
+        // body as outside one (#610), and verify stops at the check error.
         WriteSource("guarded.trulic", """
             module Test.Guarded
 
@@ -295,24 +295,18 @@ public class MatchExhaustivenessPipelineTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        var matchVc = run.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
-        Assert.Equal(VerificationState.Refused, matchVc.State);
-        Assert.Contains("under a path guard", matchVc.Message ?? "", StringComparison.Ordinal);
-
-        // Refused is not a build failure; the program stays green.
-        Assert.DoesNotContain(run.Results, r => r.State == VerificationState.Failed);
-        Assert.False(run.HasFailures);
+        AssertKeptByTRULIC2097(run);
     }
 
     [Fact]
-    public void EarlyExitGuardClause_DoesNotTurnACorrectProgramRed()
+    public void EarlyExitGuardClause_KeepsTRULIC2097_AndNeverReachesTheProof()
     {
         // The flow-sensitive sibling of the test above, and the one the lexical
         // rule missed: `site.Guards` is empty here because the narrowing is an
         // early return rather than an `else`, yet the match runs only under
-        // `n > 5` and `n > 5` implies `n > 3`. Guard clauses are an ordinary
-        // idiom, so the tier's verdict must not depend on which form the author
-        // chose.
+        // `n > 5` and `n > 5` implies `n > 3`. The proof refuses the site as
+        // the subject is read elsewhere, so TRULIC2097 keeps it, whichever
+        // form the author chose.
         WriteSource("guardclause.trulic", """
             module Test.GuardClause
 
@@ -333,12 +327,15 @@ public class MatchExhaustivenessPipelineTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        var matchVc = run.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
-        Assert.Equal(VerificationState.Refused, matchVc.State);
-        Assert.Contains("referenced elsewhere", matchVc.Message ?? "", StringComparison.Ordinal);
+        AssertKeptByTRULIC2097(run);
+    }
 
-        Assert.DoesNotContain(run.Results, r => r.State == VerificationState.Failed);
-        Assert.False(run.HasFailures);
+    /// <summary>TRULIC2097 refuses the match at check, so verify stops before
+    /// the proof and no guard-cover row exists to contradict it.</summary>
+    private static void AssertKeptByTRULIC2097(VerifyRun run)
+    {
+        Assert.Contains(run.Diagnostics, d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
+        Assert.DoesNotContain(run.Results, r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
     }
 
     [Fact]

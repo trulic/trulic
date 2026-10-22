@@ -26,6 +26,249 @@ namespace Trulic.Compiler.Analysis;
 internal static class MatchArmSubsumption
 {
     /// <summary>
+    /// The subject of <paramref name="match"/> as the verification tier's
+    /// <c>MatchExhaustivenessUnderGuards</c> claim models it, or null when the
+    /// claim does not: a name the binder types at <paramref name="site"/>,
+    /// whose base type is an integer width, <c>Decimal</c>, or a union with an
+    /// effective variant list (through an alias, only one whose chain reads by
+    /// name in the module as its author declared it). The claim's generator gates on this, and
+    /// TRULIC2097 leaves a guarded match over such a subject to it (#605), so
+    /// the two cannot disagree about who answers. The analyzer reads the source
+    /// and the generator the rewritten module, where a refined-alias subject is
+    /// unwrapped to <c>.Value</c>; peeling that unwrap gives both one name.
+    /// </summary>
+    public static GuardCoverSubject? GuardCoverSubjectOf(
+        MatchExpr match, BoundSite site, ModuleAnalysis analysis)
+    {
+        if (ExpressionTypes.PeelValueAccess(match.Subject, site.Scope, analysis) is not IdentifierExpr subject)
+            return null;
+        if (!site.Scope.TryGetValue(subject.Name, out var declaredTypeName)) return null;
+        var typeName = analysis.ResolveBaseTypeName(declaredTypeName);
+        var variants = analysis.EffectiveVariantsOf(typeName);
+        // The proof reads an alias chain hop by hop by bare name, so each hop
+        // must name here the declaration the author's chain names.
+        if (declaredTypeName != typeName && !analysis.AliasChainReadsAsDeclared(declaredTypeName))
+            return null;
+        return typeName is "Integer" or "Int32" or "Int64" or "Decimal" || variants is not null
+            ? new GuardCoverSubject(subject.Name, declaredTypeName, typeName, variants)
+            : null;
+    }
+
+    /// <summary>
+    /// The names in scope other than the subject that the guards of
+    /// <paramref name="match"/> read, in ordinal order. The proof reads each as
+    /// a free value of its declared type.
+    /// </summary>
+    public static IReadOnlyList<string> GuardCoverOtherNames(
+        MatchExpr match, GuardCoverSubject subject, BoundSite site)
+    {
+        var heads = new SortedSet<string>(System.StringComparer.Ordinal);
+        foreach (var arm in match.Arms)
+            FreeIdentifiers.CollectHeads(arm.Guard, heads);
+        return heads.Where(name => name != subject.Name && site.Scope.ContainsKey(name)).ToList();
+    }
+
+    /// <summary>
+    /// Why the guard-cover claim declines a match whose subject it models, or
+    /// null when it answers. Each reason is context that narrows a value the
+    /// guards read and that the claim does not encode: a path guard or entry
+    /// precondition in <paramref name="site"/>, a <c>let</c>-bound subject or
+    /// guard name, or another mention of one in the root, which control flow
+    /// the binder does not record may have narrowed.
+    /// </summary>
+    public static string? GuardCoverContextDecline(
+        MatchExpr match, GuardCoverSubject subject, BoundSite site, string contextName)
+    {
+        if (site.Guards.Count > 0)
+            return "the site is under a path guard this tier does not encode";
+        foreach (var name in GuardCoverOtherNames(match, subject, site).Prepend(subject.Name))
+        {
+            var role = name == subject.Name ? "the subject" : "the guard name";
+            if (site.Lets.ContainsKey(name))
+                return $"{role} `{name}` is `let`-bound and its defining equality is not encoded";
+            if (FreeIdentifiers.ReferencesNameOutside(site.Root, match, name))
+                return $"{role} `{name}` is referenced elsewhere in `{contextName}`, "
+                    + "so it may be narrowed by control flow this tier cannot see";
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Why the guard-cover claim cannot STATE a match whose subject and
+    /// context it models, or null when every arm is in the forms its encoder
+    /// writes (#605). An allow-list, so a form added to the language is
+    /// declined until the encoder states it:
+    /// <list type="bullet">
+    /// <item>a pattern is <c>_</c>, an integer literal in decimal digits or a decimal literal
+    /// of at most 28 plain digits over a numeric subject,
+    /// or a variant of a union subject, unqualified or qualified by any
+    /// spelling that names the subject's union declaration (<c>Ev.Payload</c>,
+    /// <c>L.Ev.Payload</c>, <c>Alpha.Lib.Ev.Payload</c>), bare or with payload slots that are
+    /// each <c>_</c> or a binding of a built-in number or <c>Boolean</c>
+    /// field;</item>
+    /// <item>a guard is built from <c>true</c>, <c>false</c>, integer
+    /// literals in decimal digits (not hexadecimal, which the encoder does not state), decimal literals of at most 28 plain digits, the numeric subject, the arm's own numeric or
+    /// <c>Boolean</c> payload bindings, any other name in scope of a number or
+    /// <c>Boolean</c> type, a negated literal, the comparisons,
+    /// and <c>&amp;&amp; || !</c>. No arithmetic: the proof reads numbers as
+    /// unbounded and exact, while the run time overflows an integer and
+    /// rounds a <c>Decimal</c>, so a guard over a sum could be proved and then
+    /// throw.</item>
+    /// <item>each <c>check</c> clause the subject's type and each other
+    /// name's type inherit is in the guard forms, read over <c>value</c>,
+    /// because the proof asserts it.</item>
+    /// </list>
+    /// <c>GuardCoverAgreementTests</c> holds every form on the list, and one
+    /// form past each, to the proof's answer.
+    /// </summary>
+    public static string? GuardCoverFormDecline(
+        MatchExpr match, GuardCoverSubject subject, BoundSite site, ModuleAnalysis analysis)
+    {
+        // Another name in scope is a free value of its type to the proof,
+        // which is sound: leaving it unconstrained only widens the search.
+        var inScope = new Dictionary<string, GuardSort>(System.StringComparer.Ordinal);
+        foreach (var entry in site.Scope)
+        {
+            inScope[entry.Key] = analysis.ResolveBaseTypeName(entry.Value) switch
+            {
+                "Integer" or "Int32" or "Int64" or "Decimal" => GuardSort.Number,
+                "Boolean" => GuardSort.Boolean,
+                _ => GuardSort.None,
+            };
+        }
+        var numericSubject = subject.TypeName is "Integer" or "Int32" or "Int64" or "Decimal";
+        var union = !numericSubject && subject.Variants is { } variants && !analysis.IsVisibleEnum(subject.TypeName)
+            ? variants
+            : null;
+        // The proof asserts the `check` clauses of the subject's type and of
+        // each other guard name's type, so each must be a form it states too.
+        foreach (var name in GuardCoverOtherNames(match, subject, site).Prepend(subject.Name))
+        {
+            var declared = name == subject.Name ? subject.DeclaredTypeName : site.Scope[name];
+            if (analysis.ResolveBaseTypeName(declared) != declared && !analysis.AliasChainReadsAsDeclared(declared))
+                return $"the alias chain of `{declared}` does not read as declared in this module";
+            var value = new Dictionary<string, GuardSort>(System.StringComparer.Ordinal)
+            {
+                ["value"] = inScope.TryGetValue(name, out var sort) ? sort : GuardSort.None,
+            };
+            foreach (var clause in analysis.CollectInheritedChecks(declared))
+            {
+                if (SortOf(clause.Condition, value) != GuardSort.Boolean)
+                    return $"a `check` clause of `{declared}` is not a form this tier states";
+            }
+        }
+        // The module that declares the subject's union, so a qualified arm is
+        // read against that declaration and not a same-named one.
+        var unionModule = union is null ? null : analysis.DeclaringModuleOfTypeName(subject.TypeName);
+        foreach (var arm in match.Arms)
+        {
+            var bindings = new Dictionary<string, GuardSort>(inScope, System.StringComparer.Ordinal);
+            bindings[subject.Name] = numericSubject ? GuardSort.Number : GuardSort.None;
+            if (!StatedPattern(arm.Pattern, numericSubject, union, subject.TypeName, unionModule, analysis, bindings))
+                return $"the arm pattern `{arm.Pattern.GetType().Name}` is not a form this tier states";
+            if (arm.Guard is not null && SortOf(arm.Guard, bindings) != GuardSort.Boolean)
+                return "a guard reads a name or an operator this tier does not state";
+        }
+        return null;
+    }
+
+    private enum GuardSort { None, Number, Boolean }
+
+    /// <summary>Whether a decimal literal is the value the run time holds: plain
+    /// digits around one point, at most 28 of them. The run time rounds a
+    /// longer literal, which the proof reads exactly.</summary>
+    private static bool ExactDecimal(string raw) =>
+        raw.Count(c => c == '.') <= 1
+        && raw.All(c => c == '.' || c is >= '0' and <= '9')
+        && raw.Count(c => c is >= '0' and <= '9') <= 28;
+
+    private static bool StatedPattern(
+        AstNode pattern,
+        bool numericSubject,
+        IReadOnlyList<EffectiveVariant>? union,
+        string unionName,
+        string? unionModule,
+        ModuleAnalysis analysis,
+        Dictionary<string, GuardSort> bindings)
+    {
+        if (pattern is IdentifierExpr { Name: "_" }) return true;
+        if (pattern is LiteralExpr literal)
+            return numericSubject
+                   && (literal.Kind is LiteralKind.Integer
+                       || literal.Kind is LiteralKind.Decimal && ExactDecimal(literal.RawValue));
+        if (union is null) return false;
+
+        var (head, slots) = pattern switch
+        {
+            CallExpr call => (call.Target, call.Arguments),
+            ConstructExpr construct => (
+                (AstNode)new IdentifierExpr(construct.Type.Name, construct.Location),
+                (IReadOnlyList<AstNode>)construct.Assignments),
+            _ => (pattern, (IReadOnlyList<AstNode>)System.Array.Empty<AstNode>()),
+        };
+        // A qualified head, `Ev.Payload`, `L.Ev.Payload` or
+        // `Alpha.Lib.Ev.Payload`, must name the subject's union declaration;
+        // the binder answers that for every spelling, through any alias the
+        // qualifier spells.
+        var variantName = ExpressionTypes.PatternUnionOwner(pattern) is null
+            ? head is IdentifierExpr { Name: var bare } && !bare.Contains('.') ? bare : null
+            : analysis.PatternQualifierNames(pattern, unionName, unionModule)
+                ? head switch
+                {
+                    QualifiedIdentifierExpr q => q.Parts[^1],
+                    IdentifierExpr id => id.Name.Split('.')[^1],
+                    _ => null,
+                }
+                : null;
+        var variant = union.FirstOrDefault(v => v.Name == variantName);
+        if (variant is null || slots.Count > variant.PayloadFields.Count) return false;
+
+        for (var i = 0; i < slots.Count; i++)
+        {
+            var (field, slot) = slots[i] switch
+            {
+                FieldAssignment { Path.Count: 1, Key: null } named => (named.Path[0], named.Value),
+                FieldAssignment => (null, null),
+                var positional => (variant.PayloadFields[i], positional),
+            };
+            if (field is null || slot is null) return false;
+            if (slot is IdentifierExpr { Name: "_" }) continue;
+            if (slot is not IdentifierExpr binder) return false;
+            // A binding reads its field through the field's declared type, and
+            // the proof asserts what that type implies, an alias's `check`
+            // among it. Only a built-in number or Boolean implies nothing the
+            // proof could refuse; any other field is matched with `_`.
+            var declared = analysis.VariantNamedFieldTypeName(unionName, variant.Name, field);
+            var sort = declared switch
+            {
+                "Integer" or "Int32" or "Int64" or "Decimal" => GuardSort.Number,
+                "Boolean" => GuardSort.Boolean,
+                _ => GuardSort.None,
+            };
+            if (sort == GuardSort.None) return false;
+            bindings[binder.Name] = sort;
+        }
+        return true;
+    }
+
+    private static GuardSort SortOf(AstNode node, IReadOnlyDictionary<string, GuardSort> names) => node switch
+    {
+        LiteralExpr { Kind: LiteralKind.Boolean } => GuardSort.Boolean,
+        LiteralExpr { Kind: LiteralKind.Integer } => GuardSort.Number,
+        LiteralExpr { Kind: LiteralKind.Decimal } literal => ExactDecimal(literal.RawValue) ? GuardSort.Number : GuardSort.None,
+        IdentifierExpr id => names.TryGetValue(id.Name, out var sort) ? sort : GuardSort.None,
+        UnaryExpr { Operator: "!" } not => SortOf(not.Operand, names) == GuardSort.Boolean ? GuardSort.Boolean : GuardSort.None,
+        UnaryExpr { Operator: "-", Operand: LiteralExpr } neg => SortOf(neg.Operand, names),
+        BinaryExpr { Operator: "&&" or "||" } b =>
+            SortOf(b.Left, names) == GuardSort.Boolean && SortOf(b.Right, names) == GuardSort.Boolean
+                ? GuardSort.Boolean : GuardSort.None,
+        BinaryExpr { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" } b =>
+            SortOf(b.Left, names) == GuardSort.Number && SortOf(b.Right, names) == GuardSort.Number
+                ? GuardSort.Boolean : GuardSort.None,
+        _ => GuardSort.None,
+    };
+
+    /// <summary>
     /// The arms actually emitted, dropping statically-unreachable ones: an arm
     /// past the point the match CLOSES (<see cref="ClosingArmIndex"/>), or an
     /// arm whose variant an earlier <b>unguarded total</b> arm of the same
@@ -809,3 +1052,11 @@ internal static class MatchArmSubsumption
         return none && payloads.Count > 0 && ClosesOptionLayers(payloads, top: false);
     }
 }
+
+/// <summary>A match subject the guard-cover claim models; see
+/// <see cref="MatchArmSubsumption.GuardCoverSubjectOf"/>.</summary>
+internal sealed record GuardCoverSubject(
+    string Name,
+    string DeclaredTypeName,
+    string TypeName,
+    IReadOnlyList<EffectiveVariant>? Variants);

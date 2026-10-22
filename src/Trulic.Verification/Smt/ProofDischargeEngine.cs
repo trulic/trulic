@@ -68,7 +68,8 @@ public static class ProofDischargeEngine
         ExternTaintAnalyzer? externTaint = null,
         bool collectProofEvidence = false,
         Action<string>? captureVerifiedQuery = null,
-        bool resolveRecordWitnesses = false)
+        bool resolveRecordWitnesses = false,
+        bool compareCalleeRejections = false)
     {
         ArgumentNullException.ThrowIfNull(proof);
         ArgumentNullException.ThrowIfNull(enclosingFunction);
@@ -99,6 +100,7 @@ public static class ProofDischargeEngine
         using var encoder = new SmtEncoder(enclosingFunction, module, analysis)
         {
             ResolveRecordWitnesses = resolveRecordWitnesses,
+            CompareCalleeRejections = compareCalleeRejections,
         };
         var discharge = encoder.Discharge(proof, collectProofEvidence, captureVerifiedQuery);
 

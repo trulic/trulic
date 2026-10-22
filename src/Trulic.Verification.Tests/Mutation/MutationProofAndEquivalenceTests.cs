@@ -477,10 +477,10 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             [
                 // The check edit: `n > 0` rejects 0, which the original admits.
                 ">= -> >: Indistinguishable EquivalenceAssessment { Verdict = Disproved, DiagnosticCode = , Cause = , "
-                    + "Witness = n = 0, Row = (0) == 1 }",
+                    + "Witness = n = 0, Row = (0) == 1, RowNote =  }",
                 // The body edit differs only at n == -1, which the check excludes.
                 "> -> >=: EquivalentProved EquivalenceAssessment { Verdict = Proved, DiagnosticCode = , Cause = , "
-                    + "Witness = , Row =  }",
+                    + "Witness = , Row = , RowNote =  }",
             ],
             verdicts);
     }
@@ -498,6 +498,373 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
 
         Assert.Equal(
             new EquivalenceAssessment(EquivalenceVerdict.Disproved, Witness: "n = 0", Row: "(0) rejects PickError.TooSmall"),
+            assessment);
+    }
+
+    [Fact]
+    public void Equivalence_AVariantThatMakesACalleeRejectMore_IsDisproved()
+    {
+        // `a < b` makes Guard reject at a == b, where the original returns a.
+        // Assumed, Guard's check hid that: the two were compared only where
+        // both calls pass. Z3 picks a == b == 0.
+        using var runner = new MutationRunner();
+        var assessment = Assert.Single(
+            runner.Run(Baseline("""
+                module Probe.MutationMask
+
+                error GateError {
+                  Closed
+                }
+
+                pure Guard(open: Boolean, v: Integer): Integer
+                  rejects GateError
+                  check open rejects GateError.Closed
+                  verify "passes when open" {
+                    (true, 7) == 7
+                    (false, 7) rejects GateError.Closed
+                  }
+                {
+                  return v;
+                }
+
+                pure Use(a: Integer, b: Integer): Integer
+                  rejects GateError
+                  verify "use" {
+                    (1, 2) == 1
+                    (3, 2) rejects GateError.Closed
+                  }
+                {
+                  return Guard(a <= b, a);
+                }
+                """)).Variants,
+            v => v.Variant.TargetFqn == "Probe.MutationMask.Use" && v.Variant.Original == "<="
+                && v.Variant.Replacement == "<").EquivalenceAssessment;
+
+        Assert.Equal(
+            new EquivalenceAssessment(EquivalenceVerdict.Disproved, Witness: "a = 0, b = 0", Row: "(0, 0) == 0"),
+            assessment);
+    }
+
+    [Fact]
+    public void Equivalence_AVariantThatMakesACalleeRejectLess_NamesTheCalleesRejectsRow()
+    {
+        // `a < b` -> `a <= b`: at a == b the original's call to Guard rejects
+        // and the variant returns a. The rejection propagates from the callee,
+        // so the row names the member the callee's check rejects with.
+        using var runner = new MutationRunner();
+        var assessment = Assert.Single(
+            runner.Run(Baseline("""
+                module Probe.MutationMaskRev
+
+                error GateError {
+                  Closed
+                }
+
+                pure Guard(open: Boolean, v: Integer): Integer
+                  rejects GateError
+                  check open rejects GateError.Closed
+                  verify "passes when open" {
+                    (true, 7) == 7
+                    (false, 7) rejects GateError.Closed
+                  }
+                {
+                  return v;
+                }
+
+                pure Use(a: Integer, b: Integer): Integer
+                  rejects GateError
+                  verify "use" {
+                    (1, 2) == 1
+                    (3, 2) rejects GateError.Closed
+                  }
+                {
+                  return Guard(a < b, a);
+                }
+                """)).Variants,
+            v => v.Variant.TargetFqn == "Probe.MutationMaskRev.Use" && v.Variant.Original == "<"
+                && v.Variant.Replacement == "<=").EquivalenceAssessment;
+
+        Assert.Equal(
+            new EquivalenceAssessment(
+                EquivalenceVerdict.Disproved, Witness: "a = 0, b = 0", Row: "(0, 0) rejects GateError.Closed"),
+            assessment);
+    }
+
+    [Fact]
+    public void Equivalence_ACalleesRejectionPayload_TakesTheCalleesArguments()
+    {
+        // The callee's payload reads the callee's own `a`, which the caller
+        // passes as `a + 1`; the caller's `a` has the same name.
+        using var runner = new MutationRunner();
+        var assessment = Assert.Single(
+            runner.Run(Baseline("""
+                module Probe.MutationMaskPayload
+
+                error GateError {
+                  Closed(At: Integer)
+                }
+
+                pure Guard(open: Boolean, a: Integer): Integer
+                  rejects GateError
+                  check open rejects GateError.Closed(a)
+                  verify "passes when open" {
+                    (true, 7) == 7
+                    (false, 7) rejects GateError.Closed(7)
+                  }
+                {
+                  return a;
+                }
+
+                pure Use(a: Integer, b: Integer): Integer
+                  rejects GateError
+                  verify "use" {
+                    (1, 2) == 2
+                    (3, 2) rejects GateError.Closed(4)
+                  }
+                {
+                  return Guard(a < b, a + 1);
+                }
+                """)).Variants,
+            v => v.Variant.TargetFqn == "Probe.MutationMaskPayload.Use" && v.Variant.Original == "<"
+                && v.Variant.Replacement == "<=").EquivalenceAssessment;
+
+        Assert.Equal(
+            new EquivalenceAssessment(
+                EquivalenceVerdict.Disproved, Witness: "a = 0, b = 0", Row: "(0, 0) rejects GateError.Closed(1)"),
+            assessment);
+    }
+
+    [Fact]
+    public void Equivalence_ACalleeRejectingWithADifferentPayload_IsDisproved()
+    {
+        // `a > 50` -> `a >= 50`: Guard returns 0 whenever it passes, so the
+        // two agree on every input Guard lets through. At a == 50 both reject,
+        // with a different payload, and a caller sees the payload.
+        using var runner = new MutationRunner();
+        var assessment = Assert.Single(
+            runner.Run(Baseline("""
+                module Probe.MutationPayloadOnly
+
+                error GateError {
+                  Closed(Late: Boolean)
+                }
+
+                pure Guard(open: Boolean, late: Boolean): Integer
+                  rejects GateError
+                  check open rejects GateError.Closed(late)
+                  verify "passes when open" {
+                    (true, true) == 0
+                    (false, true) rejects GateError.Closed(true)
+                  }
+                {
+                  return 0;
+                }
+
+                pure Use(a: Integer): Integer
+                  rejects GateError
+                  verify "use" {
+                    (200) == 0
+                    (0) rejects GateError.Closed(false)
+                  }
+                {
+                  return Guard(a > 100, a > 50);
+                }
+                """)).Variants,
+            v => v.Variant.TargetFqn == "Probe.MutationPayloadOnly.Use" && v.Variant.Original == ">"
+                && v.Variant.Replacement == ">=" && v.Variant.Location.Column == 25).EquivalenceAssessment;
+
+        Assert.Equal(
+            new EquivalenceAssessment(
+                EquivalenceVerdict.Disproved, Witness: "a = 50", Row: "(50) rejects GateError.Closed(false)"),
+            assessment);
+    }
+
+    [Fact]
+    public void Equivalence_ACalleeRejectingThroughAnotherCheck_IsDisproved()
+    {
+        // `a > 4` -> `a >= 4`: both pass exactly when a > 5. At a == 4 the
+        // original rejects through A and the variant through B, which a
+        // caller sees.
+        using var runner = new MutationRunner();
+        var assessment = Assert.Single(
+            runner.Run(Baseline("""
+                module Probe.MutationOtherCheck
+
+                error GateError {
+                  A
+                  B
+                }
+
+                pure Gate(x: Boolean, y: Boolean): Integer
+                  rejects GateError
+                  check x rejects GateError.A
+                  check y rejects GateError.B
+                  verify "gate" {
+                    (true, true) == 0
+                    (false, true) rejects GateError.A
+                    (true, false) rejects GateError.B
+                  }
+                {
+                  return 0;
+                }
+
+                pure Use(a: Integer): Integer
+                  rejects GateError
+                  verify "use" {
+                    (9) == 0
+                    (5) rejects GateError.B
+                    (0) rejects GateError.A
+                  }
+                {
+                  return Gate(a > 4, a > 5);
+                }
+                """)).Variants,
+            v => v.Variant.TargetFqn == "Probe.MutationOtherCheck.Use" && v.Variant.Original == ">"
+                && v.Variant.Replacement == ">=" && v.Variant.Location.Column == 15).EquivalenceAssessment;
+
+        Assert.Equal(
+            new EquivalenceAssessment(EquivalenceVerdict.Disproved, Witness: "a = 4", Row: "(4) rejects GateError.A"),
+            assessment);
+    }
+
+    [Fact]
+    public void Equivalence_ANegativeWitness_IsReadIntoTheRow()
+    {
+        using var runner = new MutationRunner();
+        var assessment = Assert.Single(
+            runner.Run(Baseline("""
+                module Probe.MutationNegative
+
+                error WidthError {
+                  TooWide
+                }
+
+                pure Spread(w: Integer): Integer
+                  rejects WidthError
+                  check w >= -100 && w <= 100 rejects WidthError.TooWide
+                  verify "spread" {
+                    (5) == 15
+                    (-5) == 15
+                    (101) rejects WidthError.TooWide
+                  }
+                {
+                  if (w >= 0) {
+                    return 10 + w;
+                  }
+                  return 10 - w;
+                }
+                """)).Variants,
+            v => v.Variant.Original == ">=" && v.Variant.Replacement == ">" && v.Variant.Location.Line == 9)
+            .EquivalenceAssessment;
+
+        Assert.Equal(
+            new EquivalenceAssessment(EquivalenceVerdict.Disproved, Witness: "w = -100", Row: "(-100) == 110"),
+            assessment);
+    }
+
+    [Fact]
+    public void Equivalence_ARejectionPayloadThatReadsTheInput_TakesTheWitnessValue()
+    {
+        // The row is a literal, so `TooWide(w)` is written with the input.
+        using var runner = new MutationRunner();
+        var assessment = Assert.Single(
+            runner.Run(Baseline("""
+                module Probe.MutationPayload
+
+                error WidthError {
+                  TooWide(Width: Integer)
+                }
+
+                pure Spread(w: Integer): Integer
+                  rejects WidthError
+                  check w < 100 rejects WidthError.TooWide(w)
+                  verify "spread" {
+                    (5) == 15
+                    (101) rejects WidthError.TooWide(101)
+                  }
+                {
+                  return 10 + w;
+                }
+                """)).Variants,
+            v => v.Variant.Original == "<" && v.Variant.Replacement == "<=").EquivalenceAssessment;
+
+        Assert.Equal(
+            new EquivalenceAssessment(
+                EquivalenceVerdict.Disproved, Witness: "w = 100", Row: "(100) rejects WidthError.TooWide(100)"),
+            assessment);
+    }
+
+    [Fact]
+    public void Equivalence_APayloadTheWitnessCannotBeWrittenInto_LeavesTheMemberAlone_WithANote()
+    {
+        // The substitution does not take an `if` apart, so the row states
+        // the member only, which says nothing about the payload (§6.1.3).
+        using var runner = new MutationRunner();
+        var assessment = Assert.Single(
+            runner.Run(Baseline("""
+                module Probe.MutationPayloadIf
+
+                error WidthError {
+                  TooWide(Width: Integer)
+                }
+
+                pure Spread(w: Integer): Integer
+                  rejects WidthError
+                  check w < 100 rejects WidthError.TooWide(if (w > 200) { 2 } else { 1 })
+                  verify "spread" {
+                    (5) == 15
+                    (101) rejects WidthError.TooWide(1)
+                  }
+                {
+                  return 10 + w;
+                }
+                """)).Variants,
+            v => v.Variant.Original == "<" && v.Variant.Replacement == "<=").EquivalenceAssessment;
+
+        Assert.Equal(
+            new EquivalenceAssessment(
+                EquivalenceVerdict.Disproved,
+                Witness: "w = 100",
+                Row: "(100) rejects WidthError.TooWide",
+                RowNote: "its payload could not be written with the witness values"),
+            assessment);
+    }
+
+    [Fact]
+    public void Equivalence_AConstructedPayloadTheWitnessCannotBeWrittenInto_LeavesTheMemberAlone_WithANote()
+    {
+        // The braced payload form drops its braces too: `TooWide {}` states
+        // the member alone as well (§6.1.3), but the Add verify row quick fix
+        // inserts the row as written, and `compile fix --check` then asks for
+        // `TooWide { }`.
+        using var runner = new MutationRunner();
+        var assessment = Assert.Single(
+            runner.Run(Baseline("""
+                module Probe.MutationPayloadBraces
+
+                error WidthError {
+                  TooWide(Width: Integer)
+                }
+
+                pure Spread(w: Integer): Integer
+                  rejects WidthError
+                  check w < 100 rejects WidthError.TooWide { Width: if (w > 200) { 2 } else { 1 } }
+                  verify "spread" {
+                    (5) == 15
+                    (101) rejects WidthError.TooWide { Width: 1 }
+                  }
+                {
+                  return 10 + w;
+                }
+                """)).Variants,
+            v => v.Variant.Original == "<" && v.Variant.Replacement == "<=").EquivalenceAssessment;
+
+        Assert.Equal(
+            new EquivalenceAssessment(
+                EquivalenceVerdict.Disproved,
+                Witness: "w = 100",
+                Row: "(100) rejects WidthError.TooWide",
+                RowNote: "its payload could not be written with the witness values"),
             assessment);
     }
 

@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
+using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Verification.Mutation;
 
 namespace Trulic.Lsp.Verification;
@@ -17,6 +19,11 @@ internal static class MutationStatus
     /// makes a new list, so a cached entry never outlives the text it hashed.</summary>
     private static readonly ConditionalWeakTable<IReadOnlyList<ModuleDecl>, IReadOnlyDictionary<string, MutationRatchet.Entry>> Hashes = new();
 
+    /// <summary>Where each variant of a module of one analyzed module list
+    /// starts now, by its identity within its declaration, generated on first
+    /// use per module.</summary>
+    private static readonly ConditionalWeakTable<IReadOnlyList<ModuleDecl>, ConcurrentDictionary<string, IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), SourceLocation>>> Sites = new();
+
     private sealed record ReadFile(string Path, DateTime Written, long Length, IReadOnlyDictionary<string, MutationResults.Declaration> Results);
 
     // A reference, so a request on another thread sees one whole read or the next.
@@ -27,13 +34,19 @@ internal static class MutationStatus
     private static IReadOnlyDictionary<string, MutationResults.Declaration> Results(string root)
     {
         var path = Path.Combine(root, MutationResults.RelativePath);
-        var file = new FileInfo(path);
-        if (!file.Exists) return new Dictionary<string, MutationResults.Declaration>();
+        var before = new FileInfo(path);
+        if (!before.Exists) return new Dictionary<string, MutationResults.Declaration>();
         var last = _lastRead;
-        if (last is not null && last.Path == path && last.Written == file.LastWriteTimeUtc && last.Length == file.Length)
+        if (last is not null && last.Path == path && last.Written == before.LastWriteTimeUtc && last.Length == before.Length)
             return last.Results;
-        var results = MutationResults.Read(root);
-        _lastRead = new ReadFile(path, file.LastWriteTimeUtc, file.Length, results);
+        if (!MutationResults.TryRead(root, out var results))
+            return new Dictionary<string, MutationResults.Declaration>();
+        // The stamp is taken again after the read: a build that rewrote the
+        // file meanwhile leaves it unequal, and the read is not kept, so the
+        // next request reads the new file instead of keeping a torn one.
+        var after = new FileInfo(path);
+        if (after.Exists && after.LastWriteTimeUtc == before.LastWriteTimeUtc && after.Length == before.Length)
+            _lastRead = new ReadFile(path, after.LastWriteTimeUtc, after.Length, results);
         return results;
     }
 
@@ -65,8 +78,8 @@ internal static class MutationStatus
     /// document at <paramref name="uri"/>, at the severity the build gave it,
     /// while its declaration has the hashes it was measured at. An accepted
     /// survivor, or one the build reported nothing for, has none. The hashes
-    /// do not cover positions, so each moves by as many lines as its
-    /// declaration has moved since the build.
+    /// do not cover positions or comments, so each is placed where the
+    /// variant with its identity starts in the text as it is now.
     /// </summary>
     public static IReadOnlyList<Placed> Survivors(TrulicWorkspace workspace, string uri)
     {
@@ -75,32 +88,49 @@ internal static class MutationStatus
         if (workspace.RootPath is not { } root || workspace.GetDocumentModule(uri) is not { } module) return [];
         var results = Results(root);
         if (results.Count == 0) return [];
-        var current = CurrentHashes(workspace.GetAnalyzedModules());
+        var modules = workspace.GetAnalyzedModules();
+        var current = CurrentHashes(modules);
         var placed = new List<Placed>();
         foreach (var declaration in module.Declarations)
         {
             if (LogicHasher.DeclName(declaration) is not { } name) continue;
             var target = module.Name + "." + name;
-            if (!results.TryGetValue(target, out var result) || result.Line < 1) continue;
+            if (!results.TryGetValue(target, out var result)) continue;
             if (!current.TryGetValue(target, out var now)
                 || !string.Equals(now.Logic, result.Logic, StringComparison.Ordinal)
                 || !string.Equals(now.Rows, result.Rows, StringComparison.Ordinal))
                 continue;
-            var shift = declaration.Location.Line - result.Line;
             foreach (var survivor in result.Survivors)
             {
                 if (survivor.Accepted || survivor.Message is null
-                    || !Enum.TryParse<DiagnosticSeverity>(survivor.Severity, out var severity))
+                    || !Enum.TryParse<DiagnosticSeverity>(survivor.Severity, out var severity)
+                    || !SitesOf(modules, module.Name).TryGetValue(
+                        (target, survivor.Op, survivor.Edit, survivor.Occurrence), out var site))
                     continue;
                 placed.Add(new Placed(target, survivor, new Diagnostic(
                     DiagnosticCodes.IndistinguishableMutationVariant,
                     survivor.Message,
                     severity,
-                    new SourceLocation(survivor.Line + shift, survivor.Column))));
+                    new SourceLocation(site.Line, site.Column))));
             }
         }
         return placed;
     }
+
+    /// <summary>Where each variant of <paramref name="moduleName"/> starts in
+    /// <paramref name="modules"/>, by the identity the build stored it under.</summary>
+    private static IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), SourceLocation> SitesOf(
+        IReadOnlyList<ModuleDecl> modules, string moduleName) =>
+        Sites.GetValue(modules, _ => new(StringComparer.Ordinal)).GetOrAdd(moduleName, name =>
+        {
+            var module = modules.FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.Ordinal));
+            if (module is null) return new Dictionary<(string, string, string, int), SourceLocation>();
+            var variants = MutationRatchet.InRunOrder(MutationVariantGenerator.Generate(module, modules));
+            var identities = MutationRatchet.Identities(variants);
+            return variants.ToDictionary(
+                v => (v.TargetFqn, identities[v].Op, identities[v].Edit, identities[v].Occurrence),
+                v => v.Location);
+        });
 
     /// <summary>The Logic Hash and rows hash the build would store for
     /// <paramref name="target"/> in these modules, or null when it hashes no

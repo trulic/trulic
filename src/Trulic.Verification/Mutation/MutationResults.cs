@@ -3,9 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
-using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Verification.Mutation;
@@ -27,14 +25,14 @@ internal static class MutationResults
     /// <summary>The file, relative to the root.</summary>
     public static readonly string RelativePath = Path.Combine(".trulic", "mutation-results.json");
 
-    /// <summary>One surviving variant: where its edit is, which variant it is,
-    /// the equivalence verdict, on a disproof the input and the row, and the
-    /// TRULIC3017 the build reported for it, at the severity the project
-    /// config gave it. Severity and message are null when the build reported
-    /// nothing: the config turned the code off, or the declaration is private.</summary>
+    /// <summary>One surviving variant: which variant it is, the equivalence
+    /// verdict, on a disproof the input and the row, and the TRULIC3017 the
+    /// build reported for it, at the severity the project config gave it.
+    /// Severity and message are null when the build reported nothing: the
+    /// config turned the code off, or the declaration is private. The file
+    /// stores no positions: the hashes do not cover them, so a reader finds
+    /// the variant with this identity in the text as it is now.</summary>
     internal sealed record Survivor(
-        int Line,
-        int Column,
         string Op,
         string Edit,
         int Occurrence,
@@ -46,13 +44,10 @@ internal static class MutationResults
         string? Message = null);
 
     /// <summary>One declaration's last result, under the hashes it was
-    /// measured at. <paramref name="Line"/> is where the declaration started
-    /// then: the hashes do not cover positions, so a reader moves the
-    /// survivors by as many lines as the declaration has moved since.</summary>
+    /// measured at.</summary>
     internal sealed record Declaration(
         string Logic,
         string Rows,
-        int Line,
         int Variants,
         int Killed,
         int Equivalent,
@@ -69,21 +64,31 @@ internal static class MutationResults
 
     /// <summary>The stored results under <paramref name="root"/>, or an empty
     /// map when there is no file or it does not read.</summary>
-    public static IReadOnlyDictionary<string, Declaration> Read(string root)
+    public static IReadOnlyDictionary<string, Declaration> Read(string root) =>
+        TryRead(root, out var results) ? results : new Dictionary<string, Declaration>();
+
+    /// <summary>
+    /// <see cref="Read"/>, saying whether the file was read: false when it
+    /// could not be opened or parsed, which a file a build is writing at the
+    /// moment can cause. A missing file, or one of another schema version,
+    /// reads as no results.
+    /// </summary>
+    public static bool TryRead(string root, out IReadOnlyDictionary<string, Declaration> results)
     {
         ArgumentNullException.ThrowIfNull(root);
+        results = new Dictionary<string, Declaration>();
         try
         {
             var path = Path.Combine(root, RelativePath);
-            if (!File.Exists(path)) return new Dictionary<string, Declaration>();
+            if (!File.Exists(path)) return true;
             var file = JsonSerializer.Deserialize<ResultsFile>(File.ReadAllText(path));
-            return file is { Declarations: not null } && file.SchemaVersion == SchemaVersion
-                ? file.Declarations
-                : new Dictionary<string, Declaration>();
+            if (file is { Declarations: not null } && file.SchemaVersion == SchemaVersion)
+                results = file.Declarations;
+            return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
-            return new Dictionary<string, Declaration>();
+            return false;
         }
     }
 
@@ -95,27 +100,30 @@ internal static class MutationResults
     /// the baseline in force after the run, which says which survivors are
     /// accepted. <paramref name="reported"/> holds the TRULIC3017 the run
     /// reported for each survivor, after the config's override.
+    /// <paramref name="rechecked"/> holds what the equivalence check said this
+    /// build about the accepted survivors of unchanged declarations (null when
+    /// the variant is gone), so a kept result reads as a fresh measurement
+    /// would.
     /// </summary>
     public static void Record(
         string root,
-        IReadOnlyList<ModuleDecl> modules,
         MutationRunReport report,
         IReadOnlyDictionary<MutationVariant, (string Op, string Edit, int Occurrence)> identities,
         IReadOnlyDictionary<MutationVariant, Diagnostic> reported,
+        IReadOnlyDictionary<(string Target, (string Op, string Edit, int Occurrence) Identity), EquivalenceAssessment?> rechecked,
         IReadOnlyDictionary<string, MutationRatchet.Entry> current,
         IReadOnlyDictionary<string, MutationRatchet.Entry> baseline,
         Func<string, bool> measured)
     {
         ArgumentNullException.ThrowIfNull(root);
-        ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(identities);
         ArgumentNullException.ThrowIfNull(reported);
+        ArgumentNullException.ThrowIfNull(rechecked);
         ArgumentNullException.ThrowIfNull(current);
         ArgumentNullException.ThrowIfNull(baseline);
         ArgumentNullException.ThrowIfNull(measured);
 
-        var lines = DeclarationLines(modules);
         var earlier = Read(root);
         var byTarget = report.Variants
             .GroupBy(v => v.Variant.TargetFqn, StringComparer.Ordinal)
@@ -123,19 +131,18 @@ internal static class MutationResults
         var results = new SortedDictionary<string, Declaration>(StringComparer.Ordinal);
         foreach (var (target, entry) in current)
         {
+            // Accepted only when the baseline in force still pins this
+            // declaration's hashes: a changed one's acceptances are void.
+            var accepted = baseline.TryGetValue(target, out var pinned)
+                && pinned.Logic == entry.Logic && pinned.Rows == entry.Rows
+                ? (pinned.Accepted ?? []).Select(a => a.Identity).ToHashSet()
+                : [];
             if (measured(target))
             {
                 var variants = byTarget.TryGetValue(target, out var found) ? found : [];
-                // Accepted only when the baseline in force still pins this
-                // declaration's hashes: a changed one's acceptances are void.
-                var accepted = baseline.TryGetValue(target, out var pinned)
-                    && pinned.Logic == entry.Logic && pinned.Rows == entry.Rows
-                    ? (pinned.Accepted ?? []).Select(a => a.Identity).ToHashSet()
-                    : [];
                 results[target] = new Declaration(
                     entry.Logic,
                     entry.Rows,
-                    lines.TryGetValue(target, out var line) ? line : 0,
                     variants.Count,
                     variants.Count(v => v.Outcome is MutationVariantOutcome.DistinguishedByRowFailure
                         or MutationVariantOutcome.DistinguishedByDefect
@@ -149,8 +156,6 @@ internal static class MutationResults
                             var identity = identities[v.Variant];
                             var diagnostic = reported.GetValueOrDefault(v.Variant);
                             return new Survivor(
-                                v.Variant.Location.Line,
-                                v.Variant.Location.Column,
                                 identity.Op,
                                 identity.Edit,
                                 identity.Occurrence,
@@ -166,7 +171,7 @@ internal static class MutationResults
             else if (earlier.TryGetValue(target, out var kept)
                      && kept.Logic == entry.Logic && kept.Rows == entry.Rows)
             {
-                results[target] = kept;
+                results[target] = Reconciled(target, kept, accepted, rechecked);
             }
         }
 
@@ -184,19 +189,47 @@ internal static class MutationResults
         }
     }
 
-    /// <summary>The line each declaration starts on, by the name the hashes key it by.</summary>
-    internal static IReadOnlyDictionary<string, int> DeclarationLines(IReadOnlyList<ModuleDecl> modules)
+    /// <summary>
+    /// An unchanged declaration's earlier result as this build leaves it: a
+    /// survivor the check now proves equivalent counts as equivalent, one
+    /// whose variant is gone is no longer counted, one it now disproves
+    /// carries the new verdict, and each is accepted exactly when the
+    /// baseline in force accepts it.
+    /// </summary>
+    private static Declaration Reconciled(
+        string target,
+        Declaration kept,
+        HashSet<(string Op, string Edit, int Occurrence)> accepted,
+        IReadOnlyDictionary<(string Target, (string Op, string Edit, int Occurrence) Identity), EquivalenceAssessment?> rechecked)
     {
-        ArgumentNullException.ThrowIfNull(modules);
-        var lines = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var module in modules)
+        var variants = kept.Variants;
+        var equivalent = kept.Equivalent;
+        var survivors = new List<Survivor>();
+        foreach (var survivor in kept.Survivors)
         {
-            foreach (var declaration in module.Declarations)
+            var identity = (survivor.Op, survivor.Edit, survivor.Occurrence);
+            var now = survivor;
+            if (rechecked.TryGetValue((target, identity), out var assessment))
             {
-                if (LogicHasher.DeclName(declaration) is { } name)
-                    lines.TryAdd(module.Name + "." + name, declaration.Location.Line);
+                if (assessment is null)
+                {
+                    variants--;
+                    continue;
+                }
+                if (assessment.Verdict == EquivalenceVerdict.Proved)
+                {
+                    equivalent++;
+                    continue;
+                }
+                now = now with
+                {
+                    Verdict = assessment.Verdict.ToString(),
+                    Witness = assessment.Witness,
+                    Row = assessment.Row,
+                };
             }
+            survivors.Add(now with { Accepted = accepted.Contains(identity) });
         }
-        return lines;
+        return kept with { Variants = variants, Equivalent = equivalent, Survivors = survivors };
     }
 }

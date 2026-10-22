@@ -324,13 +324,15 @@ internal static class MatrixCells
     // fully covered (legal). Both directions are required: a widened
     // non-overridable diagnostic gets no evidence from a corpus written before
     // it existed, so the silence half is written out rather than assumed.
+    // The guard reads a String, which the guard-cover proof cannot state, so
+    // TRULIC2097 keeps the open cells (#605).
     //
     // Excluded, with reasons: an ALIAS-typed union subject is deliberately
     // declined (see `TransitionAnalyzer.ResolveSubjectDomain`) and already
     // pinned by `GuardedArm_AliasOfUnionSubject_IsSkipped_WhetherTotalOrNot`;
-    // a match in a lambda body is outside the coverage rules (#610) and
-    // covered by `LambdaParameterSubject_StaysSilent`. Neither adds a lowering
-    // path this family would exercise.
+    // a match in a lambda body takes the same coverage rules (#610) and is
+    // covered by `LambdaParameterSubject_IsTRULIC2097`. Neither adds a
+    // lowering path this family would exercise.
     // ---------------------------------------------------------------------
     private static IEnumerable<MatrixCell> SubjectTyping()
     {
@@ -360,28 +362,28 @@ internal static class MatrixCells
         const string nonTotalArms = """
                     Draft => 0
                     Active => 1
-                    _ when p => 2
+                    _ when p == "y" => 2
             """;
 
         const string totalArms = """
                     Draft => 0
                     Active => 1
                     Cancelled => 2
-                    _ when p => 3
+                    _ when p == "y" => 3
             """;
 
         var kinds = new (string Axis, string Params, string Prelude, string Subject, string Row1, string Row2)[]
         {
-            ("parameter", "s: Status, p: Boolean", "", "s",
-                "Status.Draft, true", "Status.Active, true"),
-            ("shape-field", "h: Holder, p: Boolean", "", "h.S",
-                "Holder { S: Status.Draft }, true", "Holder { S: Status.Active }, true"),
-            ("call-result", "n: Integer, p: Boolean", "", "StatusOf(n)",
-                "0, true", "1, true"),
-            ("let-of-parameter", "s: Status, p: Boolean", "let t = s;", "t",
-                "Status.Draft, true", "Status.Active, true"),
-            ("let-of-call", "n: Integer, p: Boolean", "let t = StatusOf(n);", "t",
-                "0, true", "1, true"),
+            ("parameter", "s: Status, p: String", "", "s",
+                "Status.Draft, \"y\"", "Status.Active, \"y\""),
+            ("shape-field", "h: Holder, p: String", "", "h.S",
+                "Holder { S: Status.Draft }, \"y\"", "Holder { S: Status.Active }, \"y\""),
+            ("call-result", "n: Integer, p: String", "", "StatusOf(n)",
+                "0, \"y\"", "1, \"y\""),
+            ("let-of-parameter", "s: Status, p: String", "let t = s;", "t",
+                "Status.Draft, \"y\"", "Status.Active, \"y\""),
+            ("let-of-call", "n: Integer, p: String", "let t = StatusOf(n);", "t",
+                "0, \"y\"", "1, \"y\""),
         };
 
         foreach (var (axis, parameters, prelude, subject, row1, row2) in kinds)
@@ -1962,6 +1964,8 @@ internal static class MatrixCells
         // union it renames (#620 made these lower, so a guarded-and-open match
         // now compiles and throws instead of failing to build). Three cells:
         // open must be refused, and each of the two closers must silence it.
+        // An open cell's guard reads a String, which the guard-cover proof
+        // cannot state, so TRULIC2097 keeps it (#605).
         const string aliasedUnion = """
             union Status {
               Draft
@@ -1976,13 +1980,13 @@ internal static class MatrixCells
 
             {{aliasedUnion}}
 
-            pure F(s: StatusAlias, n: Integer): Integer
+            pure F(s: StatusAlias, n: String): Integer
               verify "smoke" {
-                (Status.Draft, 1) == 0
+                (Status.Draft, "y") == 0
               }
             {
               return match s {
-                Draft when n > 0 => 0
+                Draft when n == "y" => 0
                 Active(k) => k
               };
             }
@@ -2037,13 +2041,13 @@ internal static class MatrixCells
 
             type RejAlias: Rej
 
-            pure F(e: RejAlias, n: Integer): Integer
+            pure F(e: RejAlias, n: String): Integer
               verify "smoke" {
-                (Rej.Nope, 1) == 0
+                (Rej.Nope, "y") == 0
               }
             {
               return match e {
-                Nope when n > 0 => 0
+                Nope when n == "y" => 0
                 Deep(c) => c
               };
             }
@@ -2110,14 +2114,14 @@ internal static class MatrixCells
               Active(Level: Integer)
             }
 
-            pure F(s: Status, p: Boolean): Integer
+            pure F(s: Status, p: String): Integer
               verify "smoke" {
-                (Status.Draft, true) == 0
+                (Status.Draft, "y") == 0
               }
             {
               return match s {
                 Draft => 0
-                _ when p => 1
+                _ when p == "y" => 1
               };
             }
             """, expectLegal: false, requiredCode: "TRULIC2097");
@@ -2793,14 +2797,14 @@ internal static class MatrixCells
         yield return new MatrixCell("exhaustive/integer-guarded/no-catch-all", """
             module Matrix.Cell
 
-            pure F(n: Integer, p: Boolean): Integer
+            pure F(n: Integer, p: String): Integer
               verify "smoke" {
-                (1, true) == 10
+                (1, "y") == 10
               }
             {
               return match n {
                 1 => 10
-                _ when p => 20
+                _ when p == "y" => 20
               };
             }
             """, expectLegal: false, requiredCode: "TRULIC2097");

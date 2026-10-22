@@ -112,9 +112,9 @@ public class AliasChainDepthAgreementTests
         app.AppendLine("module P.App");
         app.AppendLine("import P.Chain");
         app.AppendLine("import P.Other { Status }");
-        app.AppendLine($"pure Pick(s: A{hops - 1}, n: Integer): Integer {{");
+        app.AppendLine($"pure Pick(s: A{hops - 1}, n: String): Integer {{");
         app.AppendLine("  return match s {");
-        app.AppendLine("    Draft when n > 0 => 0");
+        app.AppendLine("    Draft when n == \"y\" => 0");
         app.AppendLine("    Draft => 1");
         app.AppendLine("    Active(k) => k");
         app.AppendLine("  };");
@@ -234,9 +234,9 @@ public class AliasChainDepthAgreementTests
         var app = new StringBuilder();
         app.AppendLine("module P.User");
         app.AppendLine("import P.Lib");
-        app.AppendLine($"pure Pick(s: A{hops - 1}, n: Integer): Integer {{");
+        app.AppendLine($"pure Pick(s: A{hops - 1}, n: String): Integer {{");
         app.AppendLine("  return match s {");
-        app.AppendLine("    Draft when n > 0 => 0");
+        app.AppendLine("    Draft when n == \"y\" => 0");
         app.AppendLine("    Draft => 1");
         app.AppendLine("    Active(k) => k");
         app.AppendLine("  };");

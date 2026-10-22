@@ -6,6 +6,7 @@ using System.Numerics;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
 using Trulic.Verification.Smt;
 
 namespace Trulic.Verification.Mutation;
@@ -84,7 +85,8 @@ internal static class EquivalenceWitness
     /// <summary>
     /// The row stating what <paramref name="function"/> does on
     /// <paramref name="arguments"/>: <c>(20) == 5</c>, or
-    /// <c>(0) rejects PickError.TooSmall</c> when a check rejects the input.
+    /// <c>(0) rejects PickError.TooSmall</c> when a check rejects the input,
+    /// the function's own or a callee's.
     /// Null when the interpreter cannot run it, when the result has no
     /// literal form here, or when the function takes a capability a row
     /// would have to supply. <paramref name="callable"/> answers the calls
@@ -94,24 +96,131 @@ internal static class EquivalenceWitness
         FunctionDecl function,
         ModuleAnalysis analysis,
         IReadOnlyDictionary<string, object> arguments,
-        IReadOnlyDictionary<string, FunctionDecl>? callable = null)
+        IReadOnlyDictionary<string, FunctionDecl>? callable = null) =>
+        Row(function, analysis, arguments, callable, out _);
+
+    /// <summary>
+    /// The row, as <see cref="Row(FunctionDecl, ModuleAnalysis, IReadOnlyDictionary{string, object}, IReadOnlyDictionary{string, FunctionDecl}?)"/>
+    /// gives it. A rejection payload that reads a parameter gets the witness
+    /// values in its place; when they cannot be put there, the row states
+    /// the member alone and <paramref name="note"/> says so.
+    /// </summary>
+    public static string? Row(
+        FunctionDecl function,
+        ModuleAnalysis analysis,
+        IReadOnlyDictionary<string, object> arguments,
+        IReadOnlyDictionary<string, FunctionDecl>? callable,
+        out string? note)
     {
+        note = null;
         if (function.Capabilities.Count > 0) return null;
         var inputs = function.Params
             .Select(p => Literal(arguments[p.Name], p.Type.Name, analysis))
             .ToList();
         if (inputs.Any(i => i is null)) return null;
         var tuple = "(" + string.Join(", ", inputs) + ")";
-        return ConjectureSampler.EvaluateCall(function, analysis, arguments, callable) switch
+        switch (ConjectureSampler.EvaluateCall(function, analysis, arguments, callable))
         {
-            ConjectureSampler.CallOutcome.Returned returned
-                when Literal(returned.Value, function.ReturnType.Name, analysis) is { } output
-                => $"{tuple} == {output}",
-            ConjectureSampler.CallOutcome.Rejected rejected
-                => $"{tuple} rejects {TrulicExpressionFormatter.Format(rejected.Check.RejectsExpr)}",
-            _ => null,
-        };
+            case ConjectureSampler.CallOutcome.Returned returned
+                when Literal(returned.Value, function.ReturnType.Name, analysis) is { } output:
+                return $"{tuple} == {output}";
+            case ConjectureSampler.CallOutcome.Rejected rejected:
+            {
+                // The payload reads the parameters of the function whose
+                // check rejected, which is a callee when the rejection
+                // propagates from one.
+                var owner = rejected.Owner;
+                var parameters = owner.Params.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+                var values = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var parameter in owner.Params)
+                {
+                    if (rejected.Arguments.TryGetValue(parameter.Name, out var value)
+                        && Literal(value, parameter.Type.Name, analysis) is { } literal)
+                        values[parameter.Name] = literal;
+                }
+                if (Substitute(rejected.Check.RejectsExpr, parameters, values) is { } payload)
+                    return $"{tuple} rejects {TrulicExpressionFormatter.Format(payload)}";
+                note = "its payload could not be written with the witness values";
+                return $"{tuple} rejects {TrulicExpressionFormatter.Format(Member(rejected.Check.RejectsExpr))}";
+            }
+            default:
+                return null;
+        }
     }
+
+    /// <summary>
+    /// <paramref name="node"/> with each parameter it reads replaced by its
+    /// witness literal, or null when it holds a node this walk does not
+    /// take apart. A row is a literal: it cannot name the function's inputs.
+    /// </summary>
+    private static AstNode? Substitute(
+        AstNode node, HashSet<string> parameters, IReadOnlyDictionary<string, string> values)
+    {
+        AstNode? Walk(AstNode n) => Substitute(n, parameters, values);
+        List<AstNode>? WalkAll(IEnumerable<AstNode> nodes)
+        {
+            var list = new List<AstNode>();
+            foreach (var item in nodes)
+            {
+                if (Walk(item) is not { } walked) return null;
+                list.Add(walked);
+            }
+            return list;
+        }
+
+        switch (node)
+        {
+            case IdentifierExpr id when parameters.Contains(id.Name):
+                if (!values.TryGetValue(id.Name, out var literal))
+                    return null;
+                try
+                {
+                    return TrulicParser.ParseExpression(literal);
+                }
+#pragma warning disable CA1031 // A literal the parser does not take back leaves the row without its payload.
+                catch (Exception)
+#pragma warning restore CA1031
+                {
+                    return null;
+                }
+            case LiteralExpr or IdentifierExpr or QualifiedIdentifierExpr or NoneExpr:
+                return node;
+            case BinaryExpr b:
+                return Walk(b.Left) is { } left && Walk(b.Right) is { } right ? b with { Left = left, Right = right } : null;
+            case UnaryExpr u:
+                return Walk(u.Operand) is { } operand ? u with { Operand = operand } : null;
+            case MemberAccessExpr m:
+                return Walk(m.Object) is { } target ? m with { Object = target } : null;
+            case CallExpr c:
+                return WalkAll(c.Arguments) is { } args ? c with { Arguments = args } : null;
+            case SomeExpr some:
+                return Walk(some.Value) is { } inner ? some with { Value = inner } : null;
+            case ListExpr listExpr:
+                return WalkAll(listExpr.Elements) is { } elements ? listExpr with { Elements = elements } : null;
+            case ConstructExpr ce:
+            {
+                var assignments = new List<FieldAssignment>();
+                foreach (var assignment in ce.Assignments)
+                {
+                    if (Walk(assignment.Value) is not { } field) return null;
+                    assignments.Add(assignment with { Value = field });
+                }
+                return ce with { Assignments = assignments };
+            }
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>The member a rejection names, without its payload: a bare
+    /// member says nothing about the payload (§6.1.3). The braced form loses
+    /// its braces too, because the formatter writes <c>{}</c> as <c>{ }</c>.</summary>
+    private static AstNode Member(AstNode rejection) => rejection switch
+    {
+        CallExpr call => call.Target,
+        ConstructExpr construct => new QualifiedIdentifierExpr(construct.Type.Name.Split('.'), construct.Location),
+        _ => rejection,
+    };
 
     private static object? Zero(string typeName, ModuleAnalysis analysis) =>
         analysis.ResolveBaseTypeName(typeName) switch
@@ -244,8 +353,8 @@ internal static class EquivalenceWitness
     }
 
     /// <summary>
-    /// Reads a Z3 numeral: <c>5</c>, <c>1.5</c>, <c>(- 5)</c>, <c>(/ 1.0 2.0)</c>
-    /// and <c>1/2</c>, nested as Z3 prints them.
+    /// Reads a Z3 numeral: <c>5</c>, <c>-5</c>, <c>1.5</c>, <c>(- 5)</c>,
+    /// <c>(/ 1.0 2.0)</c> and <c>1/2</c>, nested as Z3 prints them.
     /// </summary>
     internal static bool TryReadRational(string text, out BigInteger numerator, out BigInteger denominator)
     {
@@ -295,6 +404,14 @@ internal static class EquivalenceWitness
     private static bool TryAtom(string token, out (BigInteger Num, BigInteger Den) value)
     {
         value = (BigInteger.Zero, BigInteger.One);
+        // The witness renderer prints a negative number as `-100`, not as
+        // Z3's `(- 100)`.
+        if (token.Length > 1 && token[0] == '-')
+        {
+            if (!TryAtom(token[1..], out var magnitude)) return false;
+            value = (-magnitude.Num, magnitude.Den);
+            return true;
+        }
         var slash = token.IndexOf('/', StringComparison.Ordinal);
         if (slash > 0)
         {

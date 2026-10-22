@@ -32,16 +32,19 @@ internal interface IEquivalenceProver
 /// <param name="Row">On a disproof, the verify row that kills the variant:
 /// the witness input and what the original does there. Null when the input or
 /// the original's answer has no literal form.</param>
+/// <param name="RowNote">What <paramref name="Row"/> leaves out, when it
+/// states a rejection's member without the payload; null otherwise.</param>
 internal sealed record EquivalenceAssessment(
     EquivalenceVerdict Verdict,
     string? DiagnosticCode = null,
     string? Cause = null,
     string? Witness = null,
-    string? Row = null)
+    string? Row = null,
+    string? RowNote = null)
 {
     public static EquivalenceAssessment Proved() => new(EquivalenceVerdict.Proved);
-    public static EquivalenceAssessment Disproved(string? witness = null, string? row = null) =>
-        new(EquivalenceVerdict.Disproved, Witness: witness, Row: row);
+    public static EquivalenceAssessment Disproved(string? witness = null, string? row = null, string? rowNote = null) =>
+        new(EquivalenceVerdict.Disproved, Witness: witness, Row: row, RowNote: rowNote);
 
     public static EquivalenceAssessment Refused(string diagnosticCode, string cause) =>
         new(EquivalenceVerdict.Refused, diagnosticCode, cause);
@@ -59,6 +62,15 @@ internal sealed record EquivalenceAssessment(
 /// side-condition delta: a variant that introduces a reachable defect the
 /// original lacks can never discharge Verified — the engine either fails or
 /// refuses. The conservative direction is always refusal.
+/// <para>
+/// The checks of the functions either side calls are not assumed, as a proof
+/// row assumes them, because whether a call rejects is part of what the two
+/// sides compute. Under the function's own checks, the original's callees
+/// must reject exactly where the candidate's do, and the two must return the
+/// same value where neither does. Assuming them would compare the bodies only
+/// where both callees pass, so a variant that makes a callee reject more would
+/// read as equivalent.
+/// </para>
 /// <para>
 /// The function's <c>check</c> preconditions are antecedents, as they are for
 /// any proof row (#499): the bodies are compared only where the checks admit
@@ -235,7 +247,8 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         var analysis = ModuleAnalysis.Build(rewritten, dischargeModules);
         var externTaint = ExternTaintAnalyzer.Analyze(dischargeModules);
         var result = ProofDischargeEngine.Discharge(
-            proof, enclosing, rewritten, analysis, externTaint, resolveRecordWitnesses: true);
+            proof, enclosing, rewritten, analysis, externTaint,
+            resolveRecordWitnesses: true, compareCalleeRejections: true);
 
         return result.Outcome switch
         {
@@ -267,11 +280,10 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         IReadOnlyDictionary<string, FunctionDecl> callable)
     {
         var arguments = EquivalenceWitness.Arguments(original, analysis, witness);
-        return arguments is null
-            ? EquivalenceAssessment.Disproved()
-            : EquivalenceAssessment.Disproved(
-                EquivalenceWitness.Describe(original, analysis, arguments),
-                EquivalenceWitness.Row(original, analysis, arguments, callable));
+        if (arguments is null) return EquivalenceAssessment.Disproved();
+        var row = EquivalenceWitness.Row(original, analysis, arguments, callable, out var note);
+        return EquivalenceAssessment.Disproved(
+            EquivalenceWitness.Describe(original, analysis, arguments), row, note);
     }
 
     /// <summary>

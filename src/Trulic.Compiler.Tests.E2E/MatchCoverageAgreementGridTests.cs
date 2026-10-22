@@ -606,10 +606,10 @@ public class MatchCoverageAgreementGridTests
         {
             var variantType = assembly.GetTypes().Single(t => t.Name == variantName);
             var value = Activator.CreateInstance(variantType, payload.Cast<object>().ToArray());
-            foreach (var guardInput in new[] { 1L, 0L })
+            foreach (var guardInput in new[] { "y", "n" })
             {
                 var (caught, answer) = Throws(method, [value!, guardInput]);
-                var expected = cell.Answer(variantName, payload, guardInput > 0);
+                var expected = cell.Answer(variantName, payload, guardInput == "y");
 
                 // "Did it throw" cannot express a head that binds to the wrong
                 // variant, so the ANSWER is compared too — and a throw is right
