@@ -277,10 +277,10 @@ When adding a new fixture, also register it in `Trulic.Compiler.Tests.csproj` as
 
 ## Regenerating Generated Docs
 
-`docs/generated/` is committed to the repo and must stay in sync with its sources: every `.trulic` file the root `trulic.json` holds, which is `examples/`, `stdlib/`, `patterns/`, and the dogfooded modules under `src/`. Test fixtures and the samples are left out by the `exclude` globs in that file. The `trulic` job in `dotnet-tests.yml` builds the system cold and fails the PR when the committed output differs from what that build rendered. To resolve, regenerate the whole system in one command:
+`docs/generated/` is committed to the repo and must stay in sync with its sources: every `.trulic` file the root `trulic.json` holds, which is `examples/`, `stdlib/`, `patterns/`, and the dogfooded modules under `src/`. Test fixtures and the samples are left out by the `exclude` globs in that file. The `trulic` job in `dotnet-tests.yml` builds the system cold with `--update-baseline` and fails the PR when the committed docs or `mutation-baseline.json` differ from what that build wrote. To resolve, regenerate the whole system in one command:
 
 ```bash
-dotnet run --project src/Trulic.Cli -c Release -- compile
+dotnet run --project src/Trulic.Cli -c Release -- compile --update-baseline
 ```
 
 Then commit the resulting changes. The build writes no timestamp, so regenerating unchanged sources produces identical bytes. A new `.trulic` file anywhere under the root is part of the system, so CI and `docs/generated/README.md` pick it up without a config change; add an `exclude` glob for a file that is not.
