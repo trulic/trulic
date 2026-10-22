@@ -1,43 +1,16 @@
 module Examples.TrustEntries
 
 rationale {
-  One declaration per kind of trust entry (#1047) that a module of
-  examples can show, so the committed docs render each in this module's
-  Trust section. The extern-reached kind needs an extern module; the
-  examples corpus is built without the stdlib, so the stdlib externs show
-  it instead, in the HTML page's extern justifications.
-}
-
-/// Half of an amount. Z3 does not prove claims over Decimal division, so
-/// the claim below is sampled: evidence, not proof.
-pure Half(amount: Decimal): Decimal
-  verify "halves" {
-    (4.00) == 2.00
-    (0.00) == 0.00
-  }
-  verify "never grows a non-negative amount" forall (amount) where amount >= 0.0 {
-    (amount) <= amount
-  }
-{
-  return amount / 2.0;
-}
-
-/// A greeting. Z3 cannot see through `toUpper`, and the sampler draws no raw
-/// `String`, so the claim below is refused and stays unanswered.
-pure Greeting(name: String): String
-  verify "greets" {
-    ("Ada") == "Hello, ADA"
-    ("ada") == "Hello, ADA"
-  }
-  verify "is never empty" forall (name) {
-    (name) != ""
-  }
-{
-  return "Hello, " + name.toUpper(Locale.Invariant);
+  A trust entry (#1047) the examples can show without weakening a claim.
+  The examples corpus documents no refused or sampled claim, and builds
+  without the stdlib externs, so those kinds show elsewhere: the accepted
+  survivors in the policy modules, and the stdlib externs in the HTML
+  page's extern justifications.
 }
 
 /// Whether a moment is past a deadline. The first block leaves `Moment` to
-/// the canonical default the verification run supplies; the second states it.
+/// the canonical default the verification run supplies, which the module's
+/// Trust section names; the second states it.
 contextual IsPastDeadline(deadline: Instant): Boolean
   using [Moment]
   verify "against the run's clock" {

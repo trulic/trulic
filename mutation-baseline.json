@@ -357,14 +357,6 @@
       "Logic": "124dc95c425b5c16",
       "Rows": "c4ec49992ecde679"
     },
-    "Examples.TrustEntries.Greeting": {
-      "Logic": "ac99d9eaeb0c0380",
-      "Rows": "ed328a4141cf225d"
-    },
-    "Examples.TrustEntries.Half": {
-      "Logic": "12de2d15d3b5f2a0",
-      "Rows": "d77509700978ef5c"
-    },
     "Examples.TrustEntries.IsPastDeadline": {
       "Logic": "b5bdae01391a1349",
       "Rows": "264948df770a8459"

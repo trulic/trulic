@@ -2,93 +2,43 @@
    | "module"→keyword.declaration.module.trulic  "Examples.TrustEntries"→entity.name.namespace.trulic
  3 | rationale {
    | "rationale"→keyword.declaration.rationale.trulic  " {"→meta.rationale.trulic
- 4 |   One declaration per kind of trust entry (#1047) that a module of
-   | "  One declaration per kind of trust entry (#1047) that a module of"→string.unquoted.rationale.trulic
- 5 |   examples can show, so the committed docs render each in this module's
-   | "  examples can show, so the committed docs render each in this module's"→string.unquoted.rationale.trulic
- 6 |   Trust section. The extern-reached kind needs an extern module; the
-   | "  Trust section. The extern-reached kind needs an extern module; the"→string.unquoted.rationale.trulic
- 7 |   examples corpus is built without the stdlib, so the stdlib externs show
-   | "  examples corpus is built without the stdlib, so the stdlib externs show"→string.unquoted.rationale.trulic
- 8 |   it instead, in the HTML page's extern justifications.
-   | "  it instead, in the HTML page's extern justifications."→string.unquoted.rationale.trulic
+ 4 |   A trust entry (#1047) the examples can show without weakening a claim.
+   | "  A trust entry (#1047) the examples can show without weakening a claim."→string.unquoted.rationale.trulic
+ 5 |   The examples corpus documents no refused or sampled claim, and builds
+   | "  The examples corpus documents no refused or sampled claim, and builds"→string.unquoted.rationale.trulic
+ 6 |   without the stdlib externs, so those kinds show elsewhere: the accepted
+   | "  without the stdlib externs, so those kinds show elsewhere: the accepted"→string.unquoted.rationale.trulic
+ 7 |   survivors in the policy modules, and the stdlib externs in the HTML
+   | "  survivors in the policy modules, and the stdlib externs in the HTML"→string.unquoted.rationale.trulic
+ 8 |   page's extern justifications.
+   | "  page's extern justifications."→string.unquoted.rationale.trulic
  9 | }
    | "}"→punctuation.section.block.end.trulic
-11 | /// Half of an amount. Z3 does not prove claims over Decimal division, so
-   | "/// Half of an amount. Z3 does not prove claims over Decimal division, so"→comment.line.documentation.trulic
-12 | /// the claim below is sampled: evidence, not proof.
-   | "/// the claim below is sampled: evidence, not proof."→comment.line.documentation.trulic
-13 | pure Half(amount: Decimal): Decimal
-   | "pure"→storage.type.function.trulic  "Half"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "amount"→variable.parameter.trulic  ": "→meta.function.trulic  "Decimal"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Decimal"→support.type.primitive.trulic
-14 |   verify "halves" {
-   | "verify"→keyword.declaration.verify.trulic  "\"halves\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-15 |     (4.00) == 2.00
-   | "    ("→meta.verify.attached.trulic  "4.00"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "2.00"→constant.numeric.decimal.trulic
-16 |     (0.00) == 0.00
-   | "    ("→meta.verify.attached.trulic  "0.00"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "0.00"→constant.numeric.decimal.trulic
-17 |   }
-   | "}"→punctuation.section.block.end.trulic
-18 |   verify "never grows a non-negative amount" forall (amount) where amount >= 0.0 {
-   | "verify"→keyword.declaration.verify.trulic  "\"never grows a non-negative amount\""→string.quoted.double.title.trulic  "forall"→keyword.control.trulic  " ("→meta.forall.trulic  "amount"→variable.parameter.trulic  ")"→meta.forall.trulic  "where"→keyword.control.trulic  " amount "→meta.forall.trulic  ">="→keyword.operator.comparison.trulic  "0.0"→constant.numeric.decimal.trulic  "{"→punctuation.section.block.begin.trulic
-19 |     (amount) <= amount
-   | "    (amount) "→meta.forall.trulic  "<="→keyword.operator.comparison.trulic  " amount"→meta.forall.trulic
-20 |   }
-   | "}"→punctuation.section.block.end.trulic
-21 | {
-   | "{"→-
-22 |   return amount / 2.0;
-   | "return"→keyword.control.trulic  " amount "→-  "/"→keyword.operator.arithmetic.trulic  "2.0"→constant.numeric.decimal.trulic  ";"→punctuation.terminator.statement.trulic
-23 | }
-   | "}"→-
-25 | /// A greeting. Z3 cannot see through `toUpper`, and the sampler draws no raw
-   | "/// A greeting. Z3 cannot see through `toUpper`, and the sampler draws no raw"→comment.line.documentation.trulic
-26 | /// `String`, so the claim below is refused and stays unanswered.
-   | "/// `String`, so the claim below is refused and stays unanswered."→comment.line.documentation.trulic
-27 | pure Greeting(name: String): String
-   | "pure"→storage.type.function.trulic  "Greeting"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "name"→variable.parameter.trulic  ": "→meta.function.trulic  "String"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "String"→support.type.primitive.trulic
-28 |   verify "greets" {
-   | "verify"→keyword.declaration.verify.trulic  "\"greets\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-29 |     ("Ada") == "Hello, ADA"
-   | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "Ada"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "\""→punctuation.definition.string.begin.trulic  "Hello, ADA"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
-30 |     ("ada") == "Hello, ADA"
-   | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "ada"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "\""→punctuation.definition.string.begin.trulic  "Hello, ADA"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic
-31 |   }
-   | "}"→punctuation.section.block.end.trulic
-32 |   verify "is never empty" forall (name) {
-   | "verify"→keyword.declaration.verify.trulic  "\"is never empty\""→string.quoted.double.title.trulic  "forall"→keyword.control.trulic  " ("→meta.forall.trulic  "name"→variable.parameter.trulic  ")"→meta.forall.trulic  "{"→punctuation.section.block.begin.trulic
-33 |     (name) != ""
-   | "    (name) "→meta.forall.trulic  "!="→keyword.operator.comparison.trulic  "\""→punctuation.definition.string.begin.trulic  "\""→punctuation.definition.string.end.trulic
-34 |   }
-   | "}"→punctuation.section.block.end.trulic
-35 | {
-   | "{"→-
-36 |   return "Hello, " + name.toUpper(Locale.Invariant);
-   | "return"→keyword.control.trulic  "\""→punctuation.definition.string.begin.trulic  "Hello, "→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "+"→keyword.operator.arithmetic.trulic  " name"→-  "."→punctuation.accessor.trulic  "toUpper"→variable.other.member.trulic  "("→-  "Locale"→support.type.primitive.trulic  "."→punctuation.accessor.trulic  "Invariant"→variable.other.member.trulic  ")"→-  ";"→punctuation.terminator.statement.trulic
-37 | }
-   | "}"→-
-39 | /// Whether a moment is past a deadline. The first block leaves `Moment` to
+11 | /// Whether a moment is past a deadline. The first block leaves `Moment` to
    | "/// Whether a moment is past a deadline. The first block leaves `Moment` to"→comment.line.documentation.trulic
-40 | /// the canonical default the verification run supplies; the second states it.
-   | "/// the canonical default the verification run supplies; the second states it."→comment.line.documentation.trulic
-41 | contextual IsPastDeadline(deadline: Instant): Boolean
+12 | /// the canonical default the verification run supplies, which the module's
+   | "/// the canonical default the verification run supplies, which the module's"→comment.line.documentation.trulic
+13 | /// Trust section names; the second states it.
+   | "/// Trust section names; the second states it."→comment.line.documentation.trulic
+14 | contextual IsPastDeadline(deadline: Instant): Boolean
    | "contextual"→storage.type.function.trulic  "IsPastDeadline"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "deadline"→variable.parameter.trulic  ": "→meta.function.contextual.trulic  "Instant"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Boolean"→support.type.primitive.trulic
-42 |   using [Moment]
+15 |   using [Moment]
    | "using"→keyword.other.trulic  " ["→-  "Moment"→variable.language.capability.trulic  "]"→-
-43 |   verify "against the run's clock" {
+16 |   verify "against the run's clock" {
    | "verify"→keyword.declaration.verify.trulic  "\"against the run's clock\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-44 |     ("2000-01-01T00:00:00Z") == true
+17 |     ("2000-01-01T00:00:00Z") == true
    | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "2000-01-01T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "true"→constant.language.boolean.trulic
-45 |   }
+18 |   }
    | "}"→punctuation.section.block.end.trulic
-46 |   verify "the deadline itself is not past" {
+19 |   verify "the deadline itself is not past" {
    | "verify"→keyword.declaration.verify.trulic  "\"the deadline itself is not past\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-47 |     ("2026-03-01T00:00:00Z", moment: "2026-03-01T00:00:00Z") == false
+20 |     ("2026-03-01T00:00:00Z", moment: "2026-03-01T00:00:00Z") == false
    | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-03-01T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", moment"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-03-01T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "false"→constant.language.boolean.trulic
-48 |   }
+21 |   }
    | "}"→punctuation.section.block.end.trulic
-49 | {
+22 | {
    | "{"→-
-50 |   return Moment > deadline;
+23 |   return Moment > deadline;
    | "return"→keyword.control.trulic  "Moment"→variable.language.capability.trulic  ">"→keyword.operator.comparison.trulic  " deadline"→-  ";"→punctuation.terminator.statement.trulic
-51 | }
+24 | }
    | "}"→-

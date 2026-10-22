@@ -101,7 +101,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#m-Examples.MutationStrengthened"><code>MutationStrengthened</code></a> <em>[verified]</em> — The strengthened half of the mutation-analysis worked pair (ADR-0019): the boundary row <code>(20) == 5</code> distinguishes the relational variant <code>&gt;</code> -&gt; <code>&gt;=</code> that Examples.MutationUnderConstrained cannot separate — under the variant a 20 kg parcel takes the bulk rate, so the row fails and the oracle has done its job.</li>
 <li><a href="#m-Examples.PropertyVerification"><code>PropertyVerification</code></a> <em>[verified]</em> — A <code>verify</code> block with <code>forall</code> is Trulic's property-based verification surface.</li>
 <li><a href="#m-Examples.Shared"><code>Shared</code></a> <em>[verified]</em> — Shared aliases used across examples to demonstrate module imports and avoid repeating core primitives in every file.</li>
-<li><a href="#m-Examples.TrustEntries"><code>TrustEntries</code></a> <em>[refused]</em> — One declaration per kind of trust entry (#1047) that a module of examples can show, so the committed docs render each in this module's Trust section.</li>
+<li><a href="#m-Examples.TrustEntries"><code>TrustEntries</code></a> <em>[verified]</em> — A trust entry (#1047) the examples can show without weakening a claim.</li>
 </ul>
 <h2><code>Standard</code></h2>
 <ul>
@@ -1915,63 +1915,18 @@ and avoid repeating core primitives in every file.</p>
 <h1>Module: Examples.TrustEntries</h1>
 <h2>Rationale</h2>
 <blockquote>
-<p>One declaration per kind of trust entry (#1047) that a module of
-examples can show, so the committed docs render each in this module's
-Trust section. The extern-reached kind needs an extern module; the
-examples corpus is built without the stdlib, so the stdlib externs show
-it instead, in the HTML page's extern justifications.</p>
+<p>A trust entry (#1047) the examples can show without weakening a claim.
+The examples corpus documents no refused or sampled claim, and builds
+without the stdlib externs, so those kinds show elsewhere: the accepted
+survivors in the policy modules, and the stdlib externs in the HTML
+page's extern justifications.</p>
 </blockquote>
 <h2>Functions</h2>
-<div class="decl" id="d-Examples.TrustEntries.Half" data-name="half" data-trust="sampled">
-<h3><code>pure Half(amount: Decimal): Decimal</code></h3>
-<p>Half of an amount. Z3 does not prove claims over Decimal division, so
-the claim below is sampled: evidence, not proof.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
-<p><strong>Verified behaviors:</strong></p>
-<ul>
-<li><strong>halves</strong> <em>[verified]</em>
-<ul>
-<li><code>4.00</code> == 2.00</li>
-<li><code>0.00</code> == 0.00</li>
-</ul>
-</li>
-</ul>
-<p><strong>Forall claims:</strong></p>
-<ul>
-<li><strong>never grows a non-negative amount</strong> <em>[sampled(90)]</em> — <code>forall (amount) where amount &gt;= 0.0</code>
-<ul>
-<li><code>amount</code> &lt;= amount</li>
-</ul>
-</li>
-</ul>
-</div>
-<div class="decl" id="d-Examples.TrustEntries.Greeting" data-name="greeting" data-trust="refused">
-<h3><code>pure Greeting(name: String): String</code></h3>
-<p>A greeting. Z3 cannot see through <code>toUpper</code>, and the sampler draws no raw
-<code>String</code>, so the claim below is refused and stays unanswered.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
-<p><strong>Verified behaviors:</strong></p>
-<ul>
-<li><strong>greets</strong> <em>[verified]</em>
-<ul>
-<li><code>"Ada"</code> == "Hello, ADA"</li>
-<li><code>"ada"</code> == "Hello, ADA"</li>
-</ul>
-</li>
-</ul>
-<p><strong>Forall claims:</strong></p>
-<ul>
-<li><strong>is never empty</strong> <em>[refused]</em> — <code>forall (name)</code>
-<ul>
-<li><code>name</code> != ""</li>
-</ul>
-</li>
-</ul>
-</div>
 <div class="decl" id="d-Examples.TrustEntries.IsPastDeadline" data-name="ispastdeadline" data-trust="contextualdefault">
 <h3><code>contextual IsPastDeadline(deadline: Instant): Boolean</code></h3>
 <p>Whether a moment is past a deadline. The first block leaves <code>Moment</code> to
-the canonical default the verification run supplies; the second states it.</p>
+the canonical default the verification run supplies, which the module's
+Trust section names; the second states it.</p>
 <p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Uses capabilities:</strong> <code>Moment</code></p>
 <p><strong>Verified behaviors:</strong></p>
@@ -1994,8 +1949,6 @@ the canonical default the verification run supplies; the second states it.</p>
 <tr><th>Kind</th><th>Declaration</th><th>Rests on</th><th>Reason</th></tr>
 </thead>
 <tbody>
-<tr><td>refused</td><td><code>Greeting</code></td><td><code>is never empty</code></td><td><code>toUpper</code> is refused: <code>String</code> is an uninterpreted sort and no case-mapping axioms exist, so the encoder could only relate two mappings when their inputs are already equal — which refuses the very merge the member exists for (ADR-0028); the sampler did not answer either: binding <code>name</code> is <code>String</code>; raw String is not in the day-one generator set (#279)</td></tr>
-<tr><td>sampled</td><td><code>Half</code></td><td><code>never grows a non-negative amount</code></td><td>held on 90 sampled case(s); Z3 refused to prove it: <code>/</code> over Decimal is refused unless the operands are statically exact</td></tr>
 <tr><td>contextual default</td><td><code>IsPastDeadline</code></td><td><code>against the run's clock</code></td><td>a row observes the canonical Moment default</td></tr>
 </tbody>
 </table>
@@ -5500,8 +5453,6 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 </thead>
 <tbody>
 <tr><td>Examples.PropertyVerification</td><td>accepted survivor</td><td><a href="#d-Examples.PropertyVerification.Abs"><code>Abs</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Equivalent: the edit differs only at n = 0, where both branches return 0. The equivalence check refuses (TRULIC3016) because `0 - n` can overflow at the Integer minimum, which both versions share.</td></tr>
-<tr><td>Examples.TrustEntries</td><td>refused</td><td><a href="#d-Examples.TrustEntries.Greeting"><code>Greeting</code></a></td><td><code>is never empty</code></td><td>`toUpper` is refused: `String` is an uninterpreted sort and no case-mapping axioms exist, so the encoder could only relate two mappings when their inputs are already equal — which refuses the very merge the member exists for (ADR-0028); the sampler did not answer either: binding `name` is `String`; raw String is not in the day-one generator set (#279)</td></tr>
-<tr><td>Examples.TrustEntries</td><td>sampled</td><td><a href="#d-Examples.TrustEntries.Half"><code>Half</code></a></td><td><code>never grows a non-negative amount</code></td><td>held on 90 sampled case(s); Z3 refused to prove it: `/` over Decimal is refused unless the operands are statically exact</td></tr>
 <tr><td>Examples.TrustEntries</td><td>contextual default</td><td><a href="#d-Examples.TrustEntries.IsPastDeadline"><code>IsPastDeadline</code></a></td><td><code>against the run's clock</code></td><td>a row observes the canonical Moment default</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ObligationPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"><code>RequiredTraces</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>Equivalent: the edit differs only when scaled == tableComplexity, where both branches return the same value (the max() tie). The equivalence check refuses (TRULIC3016) because TccScaledTraces can overflow over the unbounded domain.</td></tr>
 <tr><td>Trulic.Verification.VerificationPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Verification.VerificationPolicy.WorstOf"><code>WorstOf</code></a></td><td><code>RelationalSwap &gt;= -&gt; &gt; #1</code></td><td>Equivalent: the edit differs only when SeverityRank(a) == SeverityRank(b); the ranks are injective over the four states, so a == b and both branches return the same value. The equivalence check refuses (TRULIC3006) because VerificationState is a union with no equality it can expand.</td></tr>
@@ -5601,8 +5552,6 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Examples.PropertyVerification</td><td><a href="#d-Examples.PropertyVerification.Abs"><code>Abs</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Examples.PropertyVerification</td><td><a href="#d-Examples.PropertyVerification.ApplyDiscount"><code>ApplyDiscount</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Examples.Shared</td><td><a href="#d-Examples.Shared.Clamp"><code>Clamp</code></a></td><td>Happy paths 1/1 · Rejections 1/1</td></tr>
-<tr><td>Examples.TrustEntries</td><td><a href="#d-Examples.TrustEntries.Half"><code>Half</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.TrustEntries</td><td><a href="#d-Examples.TrustEntries.Greeting"><code>Greeting</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Examples.TrustEntries</td><td><a href="#d-Examples.TrustEntries.IsPastDeadline"><code>IsPastDeadline</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Patterns.Money</td><td><a href="#d-Patterns.Money.Add"><code>Add</code></a></td><td>Happy paths 1/1 · Rejections 1/1</td></tr>
 <tr><td>Patterns.Money</td><td><a href="#d-Patterns.Money.Subtract"><code>Subtract</code></a></td><td>Happy paths 1/1 · Rejections 1/1</td></tr>

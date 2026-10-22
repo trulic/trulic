@@ -4543,7 +4543,7 @@
     {
       "name": "Examples.TrustEntries",
       "isExtern": false,
-      "rationale": "One declaration per kind of trust entry (#1047) that a module of\nexamples can show, so the committed docs render each in this module's\nTrust section. The extern-reached kind needs an extern module; the\nexamples corpus is built without the stdlib, so the stdlib externs show\nit instead, in the HTML page's extern justifications.",
+      "rationale": "A trust entry (#1047) the examples can show without weakening a claim.\nThe examples corpus documents no refused or sampled claim, and builds\nwithout the stdlib externs, so those kinds show elsewhere: the accepted\nsurvivors in the policy modules, and the stdlib externs in the HTML\npage's extern justifications.",
       "imports": [],
       "tags": [],
       "types": [],
@@ -4555,146 +4555,8 @@
       "entities": [],
       "functions": [
         {
-          "name": "Half",
-          "docs": "Half of an amount. Z3 does not prove claims over Decimal division, so\nthe claim below is sampled: evidence, not proof.",
-          "kind": "pure",
-          "returns": "Decimal",
-          "obligations": {
-            "summary": "Happy paths 1/1",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
-            "rejections": [],
-            "missing": []
-          },
-          "params": [
-            {
-              "name": "amount",
-              "type": "Decimal"
-            }
-          ],
-          "verifications": [
-            {
-              "name": "halves",
-              "status": "verified",
-              "assertions": [
-                {
-                  "inputs": [
-                    "4.00"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "2.00"
-                  }
-                },
-                {
-                  "inputs": [
-                    "0.00"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "0.00"
-                  }
-                }
-              ]
-            }
-          ],
-          "forallClaims": [
-            {
-              "name": "never grows a non-negative amount",
-              "status": "sampled",
-              "sampleCount": 90,
-              "bindings": [
-                {
-                  "name": "amount"
-                }
-              ],
-              "where": "amount >= 0.0",
-              "assertions": [
-                {
-                  "inputs": [
-                    "amount"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "amount",
-                    "comparisonOp": "<="
-                  }
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "name": "Greeting",
-          "docs": "A greeting. Z3 cannot see through `toUpper`, and the sampler draws no raw\n`String`, so the claim below is refused and stays unanswered.",
-          "kind": "pure",
-          "returns": "String",
-          "obligations": {
-            "summary": "Happy paths 1/1",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
-            "rejections": [],
-            "missing": []
-          },
-          "params": [
-            {
-              "name": "name",
-              "type": "String"
-            }
-          ],
-          "verifications": [
-            {
-              "name": "greets",
-              "status": "verified",
-              "assertions": [
-                {
-                  "inputs": [
-                    "\"Ada\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"Hello, ADA\""
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"ada\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"Hello, ADA\""
-                  }
-                }
-              ]
-            }
-          ],
-          "forallClaims": [
-            {
-              "name": "is never empty",
-              "status": "refused",
-              "bindings": [
-                {
-                  "name": "name"
-                }
-              ],
-              "assertions": [
-                {
-                  "inputs": [
-                    "name"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"\"",
-                    "comparisonOp": "!="
-                  }
-                }
-              ]
-            }
-          ]
-        },
-        {
           "name": "IsPastDeadline",
-          "docs": "Whether a moment is past a deadline. The first block leaves `Moment` to\nthe canonical default the verification run supplies; the second states it.",
+          "docs": "Whether a moment is past a deadline. The first block leaves `Moment` to\nthe canonical default the verification run supplies, which the module's\nTrust section names; the second states it.",
           "kind": "contextual",
           "returns": "Boolean",
           "obligations": {
@@ -4750,18 +4612,6 @@
       ],
       "projections": [],
       "trust": [
-        {
-          "kind": "refused",
-          "declaration": "Greeting",
-          "subject": "is never empty",
-          "reason": "`toUpper` is refused: `String` is an uninterpreted sort and no case-mapping axioms exist, so the encoder could only relate two mappings when their inputs are already equal — which refuses the very merge the member exists for (ADR-0028); the sampler did not answer either: binding `name` is `String`; raw String is not in the day-one generator set (#279)"
-        },
-        {
-          "kind": "sampled",
-          "declaration": "Half",
-          "subject": "never grows a non-negative amount",
-          "reason": "held on 90 sampled case(s); Z3 refused to prove it: `/` over Decimal is refused unless the operands are statically exact"
-        },
         {
           "kind": "contextualDefault",
           "declaration": "IsPastDeadline",

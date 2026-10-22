@@ -98,14 +98,14 @@ public class ExamplesCorpusTests
             .ToArray();
 
         Assert.Equal(baselineVerdicts.Length, optedInVerdicts.Length);
-        Assert.Equal(155, baselineVerdicts.Length);
+        Assert.Equal(149, baselineVerdicts.Length);
         Assert.Equal(baselineVerdicts, optedInVerdicts);
         var expectedCounts = new Dictionary<VerificationState, int>
         {
-            [VerificationState.Verified] = 153,
+            [VerificationState.Verified] = 148,
             [VerificationState.Failed] = 0,
             [VerificationState.Unverified] = 0,
-            [VerificationState.Refused] = 2,
+            [VerificationState.Refused] = 1,
         };
         foreach (var (state, expected) in expectedCounts)
         {
@@ -115,17 +115,9 @@ public class ExamplesCorpusTests
                 optedIn.Results.Count(r => r.State == state));
         }
 
-        // Evidence comes from a Z3 proof only. Two forall claims in the
-        // examples reached the sampler (TrustEntries, to show the trust
-        // report): one it held, one it could not answer. Neither carries
-        // evidence; every other forall claim is proven.
-        Assert.Equal(
-            [
-                ("forall_Half_never_grows_a_non_negative_amount", VerificationState.Verified, true, true),
-                ("forall_Greeting_is_never_empty", VerificationState.Refused, false, true),
-            ],
-            optedIn.Results.Where(r => r.SampledCases is not null)
-                .Select(r => (r.EntryName, r.State, r.SampledCases > 0, r.ProofEvidence is null)));
+        // Evidence comes from a Z3 proof only. Every forall claim in the
+        // examples is proven, none sampled, so evidence covers all of them.
+        Assert.DoesNotContain(optedIn.Results, r => r.SampledCases is not null);
         var verifiedProofs = optedIn.Results
             .Where(VerificationStatePolicy.IsProven)
             .ToArray();
@@ -153,6 +145,6 @@ public class ExamplesCorpusTests
 
         Assert.Equal(sequential.Results, parallel.Results);
         Assert.Equal(sequential.Diagnostics, parallel.Diagnostics);
-        Assert.Equal(155, sequential.Results.Count);
+        Assert.Equal(149, sequential.Results.Count);
     }
 }
