@@ -264,6 +264,152 @@ public class TyperTests
         Assert.Equal("Integer", Name(typed.TypeOf(fold)));
     }
 
+    [Theory]
+    [InlineData("return Status.Ready;", 12, 10)]
+    [InlineData("return Status.Idle;", 0, 0)]
+    [InlineData("return Status.Ready(n);", 0, 0)]
+    public void AVariantWithAPayload_IsNoValueUncalled(string body, int line, int column)
+    {
+        var errors = Errors($$"""
+            module Test.Variant
+
+            union Status {
+              Idle
+              Ready(N: Integer)
+            }
+
+            pure Make(n: Integer): Status
+              verify "v" { (1) == Status.Ready(1) }
+            {
+              let unused = n;
+              {{body}}
+            }
+            """);
+        if (line == 0)
+        {
+            Assert.Empty(errors);
+            return;
+        }
+        var error = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.TypeNotInferred, error.Code);
+        Assert.Equal("`Status.Ready` carries a payload, so it is no value on its own: write `Status.Ready(…)`", error.Message);
+        Assert.Equal((line, column), (error.Location.Line, error.Location.Column));
+    }
+
+    [Theory]
+    [InlineData("is { Status: St.Cancelled }", 0)]
+    [InlineData("== Order { Status: St.Cancelled, Note: \"n\" }", 1)]
+    public void APayloadVariantInAPatternItem_IsAVariantTest(string expectation, int holes)
+    {
+        var errors = Errors($$"""
+            module Test.Variant
+
+            union St {
+              Draft
+              Cancelled(Reason: String)
+            }
+
+            shape Order {
+              Status: St
+              Note: String
+
+              example Open {
+                Status: St.Draft
+                Note: "n"
+              }
+
+              transitions on Status {
+                Cancel(reason: String) {
+                  Draft => Cancelled(reason)
+                }
+
+                verify "cancels" {
+                  Cancel(Order.Open, "r") {{expectation}}
+                }
+              }
+            }
+            """);
+        Assert.Equal(holes, errors.Count(d => d.Code == DiagnosticCodes.TypeNotInferred
+            && d.Message.Contains("`St.Cancelled` carries a payload", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void ACallOfARejectingFunctionOnItsFirstArgument_IsItsSuccessType()
+    {
+        // The emitter types the source module, before the rewrite lowers
+        // `Bytes.Risky()` to `Risky(Bytes)`; a parameter named like a
+        // built-in type is still the value.
+        var module = TrulicParser.Parse("""
+            module Test.Ufcs
+
+            error E {
+              Bad(Why: String)
+            }
+
+            pure Risky(n: Integer): Integer
+              rejects E
+            {
+              if (n < 0) {
+                reject E.Bad("negative");
+              }
+              return n * 2;
+            }
+
+            pure Bump(Bytes: Integer): Integer
+              rejects E
+            {
+              let safe = Bytes.Risky();
+              return safe + 1;
+            }
+            """);
+        var typed = ModuleAnalysis.Build(module, [module]).Typed;
+        var bump = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Bump");
+        var call = ((LetStatement)bump.Body!.Statements[0]).Value;
+
+        Assert.Equal("Integer", typed.TypeOf(call)?.Type.Name);
+    }
+
+    [Theory]
+    [InlineData("Door<Integer> { Payload: 1, Status: DoorState.Open }")]
+    [InlineData("Door.Opened")]
+    public void ATransitionRowOnAGenericHost_IsTheInstantiationItsSubjectSpells(string subject)
+    {
+        var result = Analyze($$"""
+            module Test.Door
+
+            union DoorState {
+              Open
+              Shut
+            }
+
+            shape Door<T> {
+              Payload: T
+              Status: DoorState
+
+              example Opened: Door<Integer> {
+                Payload: 1
+                Status: DoorState.Open
+              }
+
+              transitions on Status {
+                verify "close" {
+                  Close({{subject}}) is { Status: DoorState.Shut }
+                }
+
+                Close() {
+                  Open => Shut
+                }
+              }
+            }
+            """);
+        var (typed, module) = Table(result, "Test.Door");
+        var row = module.Declarations.OfType<ShapeDecl>().Single().Transitions!.VerifyBlocks[0].Assertions[0];
+        var type = typed.TypeOf(row.Inputs[0]);
+
+        Assert.Equal("Door", type?.Type.Name);
+        Assert.Equal(["Integer"], type!.TypeArguments.Select(a => a.Type.Name));
+    }
+
     [Fact]
     public void AHoleBesideAnotherRulesError_AddsNone()
     {
