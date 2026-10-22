@@ -547,7 +547,7 @@ public sealed class CompileCommandTests
             Assert.Equal(1, exit);
             Assert.Contains(
                 $"Error: --report junit and trx name the same path '{Path.Combine(dir, "r.xml")}'.",
-                output,
+                output.Replace("\n", "", StringComparison.Ordinal),
                 StringComparison.Ordinal);
         });
     }
@@ -860,9 +860,10 @@ public sealed class CompileCommandTests
             Assert.Equal(1, exit);
             var page = File.ReadAllText(Path.Combine(dir, "docs", "generated", "Test.Verify.Fail.md"));
             Assert.Contains("_[failed]_", page, StringComparison.Ordinal);
+            // A long temp path (Windows) wraps at the console width.
             Assert.Contains(
                 $"Docs: 3 file(s) written to {Path.Combine(dir, "docs", "generated")}.",
-                output,
+                output.Replace("\n", "", StringComparison.Ordinal),
                 StringComparison.Ordinal);
         });
     }

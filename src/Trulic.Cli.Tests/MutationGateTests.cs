@@ -43,12 +43,19 @@ public sealed class MutationGateTests : IDisposable
         CliCommandHarness.RunIn<CompileCommand>(_dir, "compile", args);
 
     /// <summary>The lines after the build's docs line: the mutation step and the verdict.</summary>
-    private static string AfterDocs(string output)
+    private string AfterDocs(string output)
     {
         var lines = output.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
         var docs = lines.FindIndex(l => l.StartsWith("Docs: ", StringComparison.Ordinal));
         Assert.True(docs >= 0, $"no docs line in:\n{output}");
-        return string.Join("\n", lines.Skip(docs + 1));
+        // A long temp path wraps the docs line at the console width; skip
+        // its continuation lines too.
+        var tail = Path.Combine(_dir, "docs", "generated") + ".";
+        var end = docs;
+        var joined = lines[docs];
+        while (!joined.EndsWith(tail, StringComparison.Ordinal) && end + 1 < lines.Count)
+            joined += lines[++end];
+        return string.Join("\n", lines.Skip(end + 1));
     }
 
     private const string WeakSource = """
@@ -138,8 +145,8 @@ public sealed class MutationGateTests : IDisposable
         var (writeExit, writeOutput) = Compile("--update-baseline");
         Assert.Equal(0, writeExit);
         Assert.Equal(
-            $"Mutation baseline written to {BaselinePath}.\nBuild passed.\n",
-            AfterDocs(writeOutput));
+            $"Mutation baseline written to {BaselinePath}.Build passed.",
+            AfterDocs(writeOutput).Replace("\n", "", StringComparison.Ordinal));
         Assert.Contains("\"Examples.MutationUnderConstrained.ParcelFee\"", File.ReadAllText(BaselinePath), StringComparison.Ordinal);
 
         // The weak declaration's survivor is accepted debt while its Logic
@@ -250,11 +257,13 @@ public sealed class MutationGateTests : IDisposable
         var (exit, output) = Compile();
 
         Assert.Equal(1, exit);
+        // A long temp path (Windows) wraps at the console width, so the
+        // pin compares the text with the line breaks removed.
         Assert.Equal(
             $"Error: {BaselinePath} is not a readable mutation baseline. "
-            + "`trulic compile --update-baseline` rewrites it.\n"
-            + "Build failed.\n",
-            AfterDocs(output));
+            + "`trulic compile --update-baseline` rewrites it."
+            + "Build failed.",
+            AfterDocs(output).Replace("\n", "", StringComparison.Ordinal));
     }
 
     [Fact]
