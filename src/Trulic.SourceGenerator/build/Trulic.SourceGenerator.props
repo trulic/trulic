@@ -18,7 +18,9 @@
     the project then lists its .trulic files as AdditionalFiles itself. The
     root's exclude globs still apply to them, so a listed file that one
     matches is not built. With no root config the generator builds with
-    default settings and warns (TRULIC4011, which NoWarn silences).
+    default settings and warns (TRULIC4011, which NoWarn silences); a
+    trulic.json below the project folder never stands in for it, and the
+    generator reads the SDK's ProjectDir to tell the two apart.
   -->
   <PropertyGroup>
     <EnableDefaultTrulicItems Condition="'$(EnableDefaultTrulicItems)' == ''">true</EnableDefaultTrulicItems>
