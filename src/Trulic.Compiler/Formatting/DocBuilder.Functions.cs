@@ -370,7 +370,7 @@ internal sealed partial class DocBuilder
         // A legacy block of retired claims prints as one `never` line per
         // claim (#744); a claim inside it sits on its own line, so each is a
         // member of the block rather than of the retired header. The header
-        // goes away, so a comment after `forbidden {` moves to the end of the
+        // goes away, so a comment after the retired header's `{` moves to the end of the
         // block's first claim. A one-line claim keeps its own comment: the
         // member takes it from the claim's line.
         var takenHeaders = new HashSet<int>();

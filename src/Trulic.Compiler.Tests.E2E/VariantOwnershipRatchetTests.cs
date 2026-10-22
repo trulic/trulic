@@ -75,9 +75,6 @@ public class VariantOwnershipRatchetTests
             ["src/Trulic.Compiler/CodeGen/GovernanceViews.cs"] =
                 (3, "raw is right: tag applications attach to declared variants, and a union's transitions "
                     + "block (#744) carries `fulfills` rows like a shape's"),
-            ["src/Trulic.Lsp/Handlers/CompletionHandler.cs"] =
-                (1, "raw is right: inside a shape or entity transitions block, completion offers the states "
-                    + "the author declared on the governed union in this document"),
         };
 
     /// <summary>
