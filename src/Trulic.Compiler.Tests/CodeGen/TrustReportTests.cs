@@ -188,6 +188,61 @@ public class TrustReportTests
     }
 
     [Fact]
+    public void AnExternPage_WithABlankBecause_QuotesNoJustification()
+    {
+        List<ModuleDecl> modules =
+        [
+            TrulicParser.Parse("""
+                extern module Test.Blank impl "Blank.impl.cs"
+                public extern Raw(text: String): String
+                  because "   "
+                """),
+        ];
+
+        var markdown = DocumentationMarkdownEmitter.Emit(
+            modules[0], config: null, ExternTaintAnalyzer.Analyze(modules), out _, allModules: modules);
+
+        Assert.Equal(
+            """
+            # Extern module: Test.Blank
+
+            _Implemented by: `Blank.impl.cs`_
+
+            ## Functions
+
+            ### `public extern Raw(text: String): String`
+
+            **Rejects:** `ExternFault`
+
+            ## Trust
+
+            No trust entries.
+
+
+            """.ReplaceLineEndings("\n"),
+            markdown);
+    }
+
+    [Fact]
+    public void DocsJson_LeavesOutABlankBecause()
+    {
+        List<ModuleDecl> modules =
+        [
+            TrulicParser.Parse("""
+                extern module Test.Blank impl "Blank.impl.cs"
+                public extern Raw(text: String): String
+                  because "   "
+                """),
+        ];
+
+        var json = DocumentationJsonEmitter.Emit(modules, SemanticAnalyzer.Analyze(modules), buildTrust: null);
+
+        using var doc = JsonDocument.Parse(json);
+        var function = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0];
+        Assert.False(function.TryGetProperty("because", out _));
+    }
+
+    [Fact]
     public void DocsJson_CarriesTheTrustList_TheBecause_AndTheObligations()
     {
         var modules = Modules();

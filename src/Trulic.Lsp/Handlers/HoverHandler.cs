@@ -294,7 +294,7 @@ public static class HoverProvider
         sb.Append("```");
         AppendDocComment(sb, f.Doc);
         // #1046: what the domain relies on in an extern's host implementation.
-        if (f.Because is { } because)
+        if (f.Because is { } because && !string.IsNullOrWhiteSpace(because))
         {
             if (f.Doc is null) sb.Append('\n');
             sb.Append("\n**Trusted because:** ").Append(because).Append('\n');

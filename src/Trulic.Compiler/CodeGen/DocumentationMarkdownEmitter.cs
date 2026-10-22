@@ -774,8 +774,9 @@ public static class DocumentationMarkdownEmitter
                 sb.Append("_Reaches an `extern`: a `verify … forall` claim on this function cannot be proven (TRULIC3013); use `verify` rows._\n\n");
 
             // #1046: what the domain relies on in an extern's host implementation.
-            if (f.Because is not null)
-                sb.Append("**Trusted because:** ").Append(f.Because.Replace("\r", "").Replace("\n", " ")).Append("\n\n");
+            // A blank one states no reason (TRULIC3019), so it is left out.
+            if (f.Because is { } because && !string.IsNullOrWhiteSpace(because))
+                sb.Append("**Trusted because:** ").Append(because.Replace("\r", "").Replace("\n", " ")).Append("\n\n");
 
             // #204: the obligation map, one line per function with a body.
             if (obligations.TryGetValue(f.Name, out var obligation))

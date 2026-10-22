@@ -59,6 +59,26 @@ public class HoverHandlerTests
             result.Markdown);
     }
 
+    [Fact]
+    public void Handle_OnAnExternWithABlankBecause_ShowsNoJustification()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///extern.trulic", """
+            extern module Test.Hover impl "Hover.impl.cs"
+
+            /// Hashes the bytes.
+            public extern Hash(data: Bytes): Bytes
+              because "  "
+            """);
+
+        var result = HoverProvider.GetHover(workspace, "file:///extern.trulic", 4, 15);
+
+        Assert.NotNull(result);
+        Assert.Equal(
+            "```trulic\nextern Hash(data: Bytes): Bytes\n```\n---\nHashes the bytes.\n",
+            result.Markdown);
+    }
+
     private const string TestModule = """
         module Test.Hover
 

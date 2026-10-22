@@ -1008,8 +1008,9 @@ public static class DocumentationJsonEmitter
         if (func.Kind == FunctionKind.Extern)
             w.WriteString("visibility", func.IsPublic ? "public" : "internal");
         // #1046: what the domain relies on in an extern's host implementation.
-        if (func.Because is not null)
-            w.WriteString("because", func.Because);
+        // A blank one states no reason (TRULIC3019), so it is left out.
+        if (func.Because is { } because && !string.IsNullOrWhiteSpace(because))
+            w.WriteString("because", because);
         // #280: a function whose call graph transitively reaches an extern. A
         // forall claim on it is TRULIC3013 (undischargeable symbolically);
         // verify rows remain the executable obligations. Omitted when false to

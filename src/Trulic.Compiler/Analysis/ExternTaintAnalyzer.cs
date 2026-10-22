@@ -82,10 +82,13 @@ public sealed class ExternTaintAnalyzer
 
     /// <summary>
     /// The <c>because "…"</c> text of the extern <paramref name="externFqn"/>, or
-    /// <c>null</c> when it declares none (#1046).
+    /// <c>null</c> when it declares none (#1046). A blank one states no reason
+    /// (TRULIC3019), so it is none too.
     /// </summary>
     public string? JustificationOf(string externFqn) =>
-        _graph.ExternJustifications.TryGetValue(externFqn, out var because) ? because : null;
+        _graph.ExternJustifications.TryGetValue(externFqn, out var because) && !string.IsNullOrWhiteSpace(because)
+            ? because
+            : null;
 
     /// <summary>
     /// The clause the ExternTaint messages add after the extern's name: the
