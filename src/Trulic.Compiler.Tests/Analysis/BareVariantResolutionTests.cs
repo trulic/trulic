@@ -125,22 +125,21 @@ public class BareVariantResolutionTests
     }
 
     /// <summary>
-    /// A <c>proof</c> and a <c>conjecture</c> row are roots the bare-variant
-    /// rule reads, in the scope their tier binds: a bare variant there resolves
-    /// from the row's slot, and a <c>forall</c> binding of the same name is
-    /// that binding.
+    /// A <c>verify … forall</c> row is a root the bare-variant rule reads, in
+    /// the claim's scope: a bare variant there resolves from the row's slot,
+    /// and a <c>forall</c> binding of the same name is that binding.
     /// </summary>
     [Theory]
-    [InlineData("proof", "forall (n)")]
-    [InlineData("conjecture", "forall (n) where n >= 0")]
-    public void AClaimRow_ResolvesItsBareVariant(string kind, string quantifier)
+    [InlineData("forall (n)")]
+    [InlineData("forall (n) where n >= 0")]
+    public void AClaimRow_ResolvesItsBareVariant(string quantifier)
     {
         var source = Header + $$"""
             pure F(n: Integer): Holder
               verify "r" {
                 (0) == Holder.Nothing
               }
-              {{kind}} "always nothing" {{quantifier}} {
+              verify "always nothing" {{quantifier}} {
                 (n) == Nothing
               }
             {
@@ -161,7 +160,7 @@ public class BareVariantResolutionTests
               verify "r" {
                 (Holder.Nothing) == Holder.Nothing
               }
-              proof "p" forall (Nothing: Holder) {
+              verify "p" forall (Nothing: Holder) {
                 (Nothing) == Nothing
               }
             {
@@ -173,17 +172,16 @@ public class BareVariantResolutionTests
         Assert.DoesNotContain(Errors(source), d => d.Code == DiagnosticCodes.BareVariantValueWithoutUnion);
     }
 
-    [Theory]
-    [InlineData("proof", 40)]
-    [InlineData("conjecture", 45)]
-    public void AClaimRowWithNoSingleUnion_IsRefused(string kind, int column)
+    [Fact]
+    public void AClaimRowWithNoSingleUnion_IsRefused()
     {
-        var source = Header + $$"""
+        const int column = 41;
+        var source = Header + """
             pure F(n: Integer): Holder
               verify "r" {
                 (0) == Holder.Nothing
               }
-              {{kind}} "p" forall (n) where n >= 0 && Nothing != Nothing {
+              verify "p" forall (n) where n >= 0 && Nothing != Nothing {
                 (n) == Holder.Nothing
               }
             {
@@ -197,16 +195,16 @@ public class BareVariantResolutionTests
 
     /// <summary>A refusal on a claim row names the row's kind.</summary>
     [Theory]
-    [InlineData("proof", "forall (n)")]
-    [InlineData("conjecture", "forall (n) where n >= 0")]
-    public void AForeignVariantInAClaimRow_NamesTheRowKind(string kind, string quantifier)
+    [InlineData("forall (n)")]
+    [InlineData("forall (n) where n >= 0")]
+    public void AForeignVariantInAClaimRow_NamesTheRowKind(string quantifier)
     {
         var source = Header + $$"""
             pure F(n: Integer): Holder
               verify "r" {
                 (0) == Holder.Holds(0)
               }
-              {{kind}} "never" {{quantifier}} {
+              verify "never" {{quantifier}} {
                 (n) == Kept(1)
               }
             {
@@ -216,8 +214,8 @@ public class BareVariantResolutionTests
 
         var refusal = Assert.Single(Errors(source));
         Assert.Equal(
-            $"Value 'Kept' is a variant of 'Other', not of 'Holder' — the declared union of the expected "
-            + $"value of a {kind} row on function 'F'. The value can never be a 'Holder'; use a variant of "
+            "Value 'Kept' is a variant of 'Other', not of 'Holder' — the declared union of the expected "
+            + "value of a forall row on function 'F'. The value can never be a 'Holder'; use a variant of "
             + "'Holder'.",
             refusal.Message);
     }

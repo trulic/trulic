@@ -18,11 +18,8 @@ public enum ClaimKind
     /// <summary>A <c>verify</c> assertion — the tier the manifest can run.</summary>
     Verify,
 
-    /// <summary>A <c>proof</c> claim, discharged by the SMT encoder.</summary>
-    Proof,
-
-    /// <summary>A <c>conjecture</c> claim, sampled then discharged.</summary>
-    Conjecture,
+    /// <summary>A <c>verify … forall</c> claim: proven by Z3, or sampled when Z3 refuses.</summary>
+    Forall,
 
     /// <summary>A whole-module verification condition, synthesized at discharge time.</summary>
     ModuleVc,

@@ -114,16 +114,15 @@ public class RejectionRowAnalyzerTests
 
     /// <summary>
     /// A rejection head is withheld from <see cref="VariantConstructionAnalyzer"/>
-    /// over all three block kinds, so this rule answers all three. A block kind
-    /// is a grid dimension, not a special case.
+    /// over every block kind that can hold a rejection row, so this rule
+    /// answers each of them. Since #922 that is the <c>verify</c> block without
+    /// <c>forall</c> alone: a <c>rejects</c> row inside <c>forall</c> is a parse
+    /// error (<c>VerifyForallRemovedKeywordTests</c>).
     /// </summary>
-    [Theory]
-    [InlineData("verify \"v\"")]
-    [InlineData("proof \"p\" forall (k: Integer)")]
-    [InlineData("conjecture \"c\" forall (k: Integer)")]
-    public void ASurplusField_IsReported_InEveryBlockKind(string block)
+    [Fact]
+    public void ASurplusField_IsReported_InAVerifyBlock()
     {
-        var diagnostic = Assert.Single(Analyze($$"""
+        var diagnostic = Assert.Single(Analyze("""
             module Probe.Blocks
             error MyErr { Boom(X: Integer) }
             pure F(n: Integer): Integer
@@ -132,7 +131,7 @@ public class RejectionRowAnalyzerTests
                 (0) == 0
                 (1) rejects Boom
               }
-              {{block}} {
+              verify "v" {
                 (1) rejects Boom { Nope: 1 }
               }
             {
@@ -342,10 +341,11 @@ public class RejectionRowAnalyzerTests
     }
 
     /// <summary>
-    /// The block kinds the grid above covers are not a list kept by hand here:
+    /// The block kinds the rows above cover are not a list kept by hand here:
     /// they are the assertion-bearing block collections <see cref="FunctionDecl"/>
-    /// declares, read off the AST. A fourth kind added to the language fails
-    /// this rather than slipping past the grid — and past
+    /// declares, read off the AST. <see cref="ForallBlock"/> is one of them, and
+    /// the parser keeps a rejection row out of it. A third kind added to the
+    /// language fails this rather than slipping past the rows — and past
     /// <c>VariantConstructionAnalyzer.AssertionsOf</c>, the one enumeration the
     /// construction rule and this rule share, which must grow with it.
     /// </summary>
@@ -362,7 +362,7 @@ public class RejectionRowAnalyzerTests
             .ToList();
 
         Assert.Equal(
-            [typeof(VerifyBlock), typeof(ProofBlock), typeof(ConjectureBlock)],
+            [typeof(VerifyBlock), typeof(ForallBlock)],
             blockKinds);
     }
 

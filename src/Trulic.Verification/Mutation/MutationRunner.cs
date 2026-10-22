@@ -24,7 +24,7 @@ namespace Trulic.Verification.Mutation;
 /// the variants that reach execution share one compiled batch where the stage
 /// offers one (<see cref="IVariantBatchStage"/>, ADR-0037), and the rest run
 /// emit → compile → load → execute one by one. The equivalence check runs
-/// for indistinguishable variants by default. The proof tier and proof cache
+/// for indistinguishable variants by default. The forall tier and proof cache
 /// do not — the stage seam has no cache parameter, so <c>cacheRoot: null</c>
 /// holds by construction.
 /// <para>
@@ -34,7 +34,7 @@ namespace Trulic.Verification.Mutation;
 /// site location, then generation order — regardless of scheduling.
 /// Lifecycle: <see cref="Dispose"/> cancels in-flight runs and DRAINS them
 /// (blocks until every active <see cref="Run"/> returns); a disposed runner
-/// refuses new runs loudly. Z3-bound tiers (proofs, equivalence) are
+/// refuses new runs loudly. Z3-bound tiers (forall claims, equivalence) are
 /// serialised on one gate — the native solver context is not a place to
 /// discover parallelism.
 /// </para>
@@ -439,13 +439,18 @@ internal sealed class MutationRunner : IMutationRunner
     }
 
     /// <summary>
-    /// The opt-in proof tier: re-discharge the baseline-Verified proofs
-    /// whose target is the mutated declaration against the variant module —
-    /// proofs on other declarations are stripped and conjectures never
-    /// participate, so the dispatcher discharges exactly the scoped set with
+    /// The opt-in forall tier: re-discharge the baseline-Verified
+    /// <c>verify … forall</c> claims whose target is the mutated declaration
+    /// against the variant module — proven and sampled claims both judge the
+    /// variant (#922), and claims on other declarations are stripped, so the
+    /// dispatcher discharges exactly the scoped set with
     /// no cache (<c>cache: null</c>; every variant Logic Hash is fresh, so a
     /// cache entry would be permanent garbage). A Verified→Failed/Refused
-    /// flip distinguishes; solver loss (Unverified) is evidence of nothing.
+    /// flip distinguishes; solver loss (Unverified) is evidence of nothing. A
+    /// sampled claim re-samples under the seed the baseline drew it with (the
+    /// baseline's target hashes are passed, ADR-0019), so the variant is
+    /// judged on the same cases, and a Failed rerun carries the
+    /// counterexample that separates it.
     /// </summary>
     private bool ProofTierDistinguishes(
         MutationBaseline baseline,
@@ -459,35 +464,21 @@ internal sealed class MutationRunner : IMutationRunner
         var baselineProofs = baseline.Results
             .Where(r => r.State == VerificationState.Verified
                 && string.Equals(r.TargetFunction, variant.TargetFqn, StringComparison.Ordinal)
-                && r.EntryName.StartsWith("proof_", StringComparison.Ordinal))
+                && VerificationStatePolicy.IsForall(r))
             .ToList();
         if (baselineProofs.Count == 0) return false;
-
-        var scoped = new List<ModuleDecl>(substituted.Count);
-        for (var i = 0; i < substituted.Count; i++)
-        {
-            scoped.Add(i == moduleIndex
-                ? ScopeProofsToTarget(substituted[i], targetName)
-                : substituted[i]);
-        }
 
         ProofConjectureDispatcher.Output output;
         lock (_smtGate)
         {
-            output = ProofConjectureDispatcher.Run(
-                scoped, baseline.ModulePaths, cache: null, targetHashes: null,
-                limitToModules: new HashSet<string>(StringComparer.Ordinal)
-                {
-                    substituted[moduleIndex].Name,
-                },
-                cancellationToken: cancellationToken);
+            output = RerunForallClaims(baseline, substituted, moduleIndex, targetName, cancellationToken);
         }
 
         var byEntry = output.Results.ToDictionary(r => r.EntryName, r => r, StringComparer.Ordinal);
         foreach (var baselineProof in baselineProofs)
         {
             if (byEntry.TryGetValue(baselineProof.EntryName, out var rerun)
-                && MutationOutcomePolicy.ProofFlipDistinguishes(rerun.State))
+                && MutationOutcomePolicy.ProofFlipDistinguishes(RerunVerdict(baselineProof, rerun)))
             {
                 return true;
             }
@@ -495,10 +486,54 @@ internal sealed class MutationRunner : IMutationRunner
         return false;
     }
 
-    /// <summary>The module with only the target function's proofs kept and
-    /// every conjecture stripped, so the dispatcher's discharge scope IS the
-    /// proof tier's contract.</summary>
-    private static ModuleDecl ScopeProofsToTarget(ModuleDecl module, string targetName)
+    /// <summary>
+    /// Re-discharge the target function's <c>verify … forall</c> claims
+    /// against <paramref name="substituted"/>, discharging only the mutated
+    /// module. The caller holds the SMT gate.
+    /// </summary>
+    internal static ProofConjectureDispatcher.Output RerunForallClaims(
+        MutationBaseline baseline,
+        IReadOnlyList<ModuleDecl> substituted,
+        int moduleIndex,
+        string targetName,
+        CancellationToken cancellationToken)
+    {
+        var scoped = new List<ModuleDecl>(substituted.Count);
+        for (var i = 0; i < substituted.Count; i++)
+        {
+            scoped.Add(i == moduleIndex
+                ? ScopeForallClaimsToTarget(substituted[i], targetName)
+                : substituted[i]);
+        }
+
+        // The BASELINE's hashes, not the variant's: with no cache the hashes
+        // only seed the sampler, and the baseline's give each claim the seed
+        // it held under, so the variant is judged on the same case set.
+        return ProofConjectureDispatcher.Run(
+            scoped, baseline.ModulePaths, cache: null, targetHashes: baseline.TargetHashes,
+            limitToModules: new HashSet<string>(StringComparer.Ordinal)
+            {
+                substituted[moduleIndex].Name,
+            },
+            cancellationToken: cancellationToken);
+    }
+
+    /// <summary>
+    /// The verdict a rerun is judged by. A claim Z3 proved at baseline is
+    /// judged by Z3: if the variant ran the sampler, Z3 refused the variant,
+    /// and a refusal is a flip whatever the sampler then said (the variant no
+    /// longer even encodes, which is the judgement the proof tier made before
+    /// #922). A claim the sampler held at baseline is judged by the sampler.
+    /// </summary>
+    private static VerificationState RerunVerdict(VerificationResult baseline, VerificationResult rerun) =>
+        VerificationStatePolicy.IsProven(baseline) && rerun.SampledCases is not null
+            ? VerificationState.Refused
+            : rerun.State;
+
+    /// <summary>The module with only the target function's forall claims
+    /// kept, so the dispatcher's discharge scope IS the forall tier's
+    /// contract.</summary>
+    private static ModuleDecl ScopeForallClaimsToTarget(ModuleDecl module, string targetName)
     {
         var declarations = new List<AstNode>(module.Declarations.Count);
         foreach (var decl in module.Declarations)
@@ -506,10 +541,9 @@ internal sealed class MutationRunner : IMutationRunner
             declarations.Add(decl is FunctionDecl fn
                 ? fn with
                 {
-                    ProofBlocks = string.Equals(fn.Name, targetName, StringComparison.Ordinal)
-                        ? fn.ProofBlocks
-                        : Array.Empty<ProofBlock>(),
-                    ConjectureBlocks = Array.Empty<ConjectureBlock>(),
+                    ForallBlocks = string.Equals(fn.Name, targetName, StringComparison.Ordinal)
+                        ? fn.ForallBlocks
+                        : Array.Empty<ForallBlock>(),
                 }
                 : decl);
         }

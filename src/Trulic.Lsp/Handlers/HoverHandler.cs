@@ -85,8 +85,8 @@ public static class HoverProvider
     }
 
     /// <summary>
-    /// One line counting the declaration's verify rows and its proofs and
-    /// conjectures by outcome, or null when it declares none. A claim the
+    /// One line counting the declaration's verify rows and its forall claims
+    /// by outcome, or null when it declares none. A claim the
     /// scheduler has not answered yet counts as pending.
     /// </summary>
     private static string? StatusLine(AstNode declaration, string sourceUri, VerificationStateStore states)
@@ -100,10 +100,8 @@ public static class HoverProvider
                     .Select(i => states.TryGet(
                         sourceUri, VerifyEntryNaming.EntryName(fn.Name, v.Name, i, v.Assertions.Count))))];
                 claims = [
-                    .. fn.ProofBlocks.Select(p => states.TryGet(
-                        sourceUri, VerifyEntryNaming.ClaimEntryName(ClaimKind.Proof, fn.Name, p.Name))),
-                    .. fn.ConjectureBlocks.Select(c => states.TryGet(
-                        sourceUri, VerifyEntryNaming.ClaimEntryName(ClaimKind.Conjecture, fn.Name, c.Name))),
+                    .. fn.ForallBlocks.Select(f => states.TryGet(
+                        sourceUri, VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, fn.Name, f.Name))),
                 ];
                 break;
             case TypeAliasDecl alias:

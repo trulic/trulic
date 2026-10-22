@@ -174,7 +174,7 @@ public static class CodeGenPipeline
         //
         // Skip it entirely when no module has a verify row: the map is read
         // only when stamping a VerifyEntry's Logic Hash, so a domain-types-only
-        // project — or one whose only obligations are proof / conjecture claims,
+        // project — or one whose only obligations are forall claims,
         // which carry no hash — pays nothing for hashing (restoring the
         // pre-hoist behavior, where the per-module early-out ran before hashing).
         var targetHashes = orderedModules.Any(ManifestEmitter.HasVerifyRows)

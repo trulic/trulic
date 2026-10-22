@@ -11,12 +11,12 @@ using Trulic.Compiler.Ast;
 namespace Trulic.Verification.Smt;
 
 /// <summary>
-/// Randomised-sampling discharge for <c>conjecture</c> blocks. A conjecture
-/// is never labelled "proven"; this sampler reports either a counter-example
-/// (state <c>failed</c>) or "sampled N cases" with the seed for
-/// reproducibility (state <c>verified</c> only in the conjecture-specific
-/// sense — the unified outcome stays <c>verified</c> but the entry name
-/// keeps the conjecture distinction so reporting can call it out).
+/// Randomised-sampling discharge for a <c>verify … forall</c> claim that Z3
+/// refused (#922). A sampled claim is never labelled "proven"; this sampler
+/// reports either a counter-example (state <c>failed</c>) or "sampled N
+/// cases" with the seed for reproducibility (state <c>verified</c>, with
+/// <c>VerificationResult.SampledCases</c> set so the badge reads
+/// <c>sampled(N)</c>, not <c>proven</c>).
 ///
 /// <para>Day-one generator set, aligned with ADR-0002:</para>
 /// <list type="bullet">
@@ -90,7 +90,7 @@ public sealed class ConjectureSampler
         Decline? Declined = null);
 
     public static Result Sample(
-        ConjectureBlock conjecture,
+        ForallBlock conjecture,
         FunctionDecl enclosingFunction,
         ModuleDecl module,
         ulong seed,
@@ -108,7 +108,7 @@ public sealed class ConjectureSampler
     /// in the same module.
     /// </summary>
     internal static Result Sample(
-        ConjectureBlock conjecture,
+        ForallBlock conjecture,
         FunctionDecl enclosingFunction,
         ModuleDecl module,
         ModuleAnalysis analysis,
@@ -271,8 +271,51 @@ public sealed class ConjectureSampler
                 seed, casesRun);
     }
 
+    /// <summary>
+    /// The names the sampler draws a value for: the block's own bindings, then
+    /// every parameter of the enclosing function the block reads but does not
+    /// bind. Z3 introduces such a parameter as a free constant
+    /// (<c>SmtEncoder.DischargeInternal</c>), so the claim is about every value of
+    /// it; the sampler draws it too, so both tiers answer the same claim
+    /// (<c>ClaimScopeTierAgreementTests</c>). A parameter the block never
+    /// reads is not drawn, so it cannot refuse a claim that does not mention it.
+    /// </summary>
+    internal static IReadOnlyList<ForallBinding> DrawnBindings(ForallBlock block, FunctionDecl enclosingFunction)
+    {
+        var bound = new HashSet<string>(block.Bindings.Select(b => b.Name), StringComparer.Ordinal);
+        var read = new HashSet<string>(StringComparer.Ordinal);
+        FreeIdentifiers.CollectHeads(block.Where, read);
+        // The expression walk does not descend into a row, so its parts are
+        // walked here. A pattern predicate's bare names are subject members,
+        // and counting one is the over-approximate side: a parameter drawn
+        // and never read changes no verdict, unless no generator draws it.
+        foreach (var assertion in block.Assertions)
+        {
+            foreach (var input in assertion.Inputs)
+                FreeIdentifiers.CollectHeads(input, read);
+            var expected = assertion.Expected;
+            FreeIdentifiers.CollectHeads(expected.EqualityValue, read);
+            FreeIdentifiers.CollectHeads(expected.RejectsValue, read);
+            foreach (var emitted in expected.EmitsValues ?? [])
+                FreeIdentifiers.CollectHeads(emitted, read);
+            foreach (var item in expected.PatternItems ?? [])
+            {
+                FreeIdentifiers.CollectHeads(item.Field?.Value, read);
+                FreeIdentifiers.CollectHeads(item.Predicate, read);
+            }
+        }
+
+        var drawn = new List<ForallBinding>(block.Bindings);
+        foreach (var p in enclosingFunction.Params)
+        {
+            if (!bound.Contains(p.Name) && read.Contains(p.Name))
+                drawn.Add(new ForallBinding(p.Name, p.Type, block.Location));
+        }
+        return drawn;
+    }
+
     private static Result SampleCore(
-        ConjectureBlock conjecture,
+        ForallBlock conjecture,
         FunctionDecl enclosingFunction,
         ModuleDecl module,
         ModuleAnalysis analysis,
@@ -288,7 +331,7 @@ public sealed class ConjectureSampler
         if (enclosingFunction.Kind == FunctionKind.Extern || enclosingFunction.Body is null)
         {
             return new Result(Outcome.Refused,
-                $"conjecture on extern `{enclosingFunction.Name}` requires sampling against the bundled implementation, " +
+                $"a forall claim on extern `{enclosingFunction.Name}` requires sampling against the bundled implementation, " +
                 "which is not yet supported; use `verify` with explicit known-answer vectors",
                 seed, 0,
                 // One branch, two declines. An `extern` is the boundary a proof
@@ -307,7 +350,7 @@ public sealed class ConjectureSampler
         // sort, so values the alias excludes must be filtered out or they
         // surface as impossible counter-examples.
         var bindings = new List<(string Name, string TypeName, IReadOnlyList<CheckClause> AliasChecks)>();
-        foreach (var b in conjecture.Bindings)
+        foreach (var b in DrawnBindings(conjecture, enclosingFunction))
         {
             var typeRef = b.Type ?? enclosingFunction.Params
                 .FirstOrDefault(p => p.Name == b.Name)?.Type;
@@ -593,7 +636,7 @@ public sealed class ConjectureSampler
                     var capability = Capabilities.Resolve(slot.Name);
                     if (!string.Equals(capability, "Collation", StringComparison.Ordinal)
                         || value is not string identifier)
-                        throw new InterpreterUnknownException($"capability `{slot.Name}` is out of scope for conjecture sampling");
+                        throw new InterpreterUnknownException($"capability `{slot.Name}` is out of scope for sampling");
                     var collation = Runtime.Collation.For(identifier);
                     ownedCollations.Add(collation);
                     callEnv[capability!] = collation;
@@ -618,7 +661,7 @@ public sealed class ConjectureSampler
 
             if (assertion.Expected.EqualityValue is null)
             {
-                throw new InterpreterUnknownException("non-equality / non-comparison expectations are out of scope for conjecture day-one");
+                throw new InterpreterUnknownException("non-equality / non-comparison expectations are out of scope for the sampler");
             }
 
             var rhs = interp.Eval(assertion.Expected.EqualityValue, binding);
@@ -1583,7 +1626,7 @@ internal sealed class InterpreterUnknownException : Exception
 }
 
 /// <summary>
-/// Control-flow signal for the conjecture sampler: evaluating a sampled input
+/// Control-flow signal for the sampler: evaluating a sampled input
 /// reached a defect (<see cref="DefectKind"/>) — an arithmetic result left the
 /// runtime range of its type, an integer width or the <c>Decimal</c> value
 /// bound alike, or a divisor / index was invalid. The generated code throws on
@@ -1605,7 +1648,7 @@ internal sealed class DefectException : Exception
 }
 
 /// <summary>
-/// Control-flow signal for the conjecture sampler: a `check … rejects`
+/// Control-flow signal for the sampler: a `check … rejects`
 /// precondition rejected the sampled input, so the function never returns for
 /// it and the sample is skipped rather than evaluated (#499).
 /// </summary>

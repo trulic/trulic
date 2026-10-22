@@ -178,12 +178,18 @@ public class BuiltInNameOwnershipEmitDifferentialTests
     }
 
     /// <summary>
-    /// Two rows may legally share a name. The harness must refuse that rather
-    /// than fold them. An index assignment keeps the last row. An assertion on
-    /// the other one then reads the wrong outcome, and still passes.
+    /// <see cref="Run"/> keys each row by its block label, so two rows under
+    /// one label would let it fold them: an index assignment keeps the last
+    /// row, and an assertion on the other one reads the wrong outcome and
+    /// still passes. Two blocks with one label on one declaration are now an
+    /// analysis error on every declaration that carries verify blocks
+    /// (TRULIC2156, #922), and <see cref="Run"/> stops at it before indexing
+    /// any row. The fold guard inside <see cref="Run"/> still covers the
+    /// shapes analysis allows: two rows in one block, or one label on two
+    /// declarations.
     /// </summary>
     [Fact]
-    public void TwoRowsSharingAName_AreRefusedRatherThanFolded()
+    public void TwoBlocksSharingALabel_AreRefusedBeforeTheHarnessCanFoldThem()
     {
         var source = """
             module Test.Collision
@@ -198,7 +204,19 @@ public class BuiltInNameOwnershipEmitDifferentialTests
             { return true; }
             """;
 
-        Assert.Throws<ArgumentException>(() => Run(source));
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => (d.Code, d.Location.Line, d.Location.Column))
+            .ToArray();
+
+        Assert.Equal(
+            new[]
+            {
+                (Trulic.Compiler.Diagnostics.DiagnosticCodes.DuplicateVerifyLabel, 4, 3),
+                (Trulic.Compiler.Diagnostics.DiagnosticCodes.DuplicateVerifyLabel, 7, 3),
+            },
+            errors);
+        Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => Run(source));
     }
 
     /// <summary>
@@ -248,9 +266,14 @@ public class BuiltInNameOwnershipEmitDifferentialTests
         {
             var context = new RecordingRunContext();
             entry.Run(context);
-            // Add, never index-assign. Two rows sharing a name would
-            // otherwise overwrite silently. One assertion below would then
-            // read the other's outcome, and still pass.
+            // Add, never index-assign: a defensive assert. The key is the
+            // block label, not the entry name. TRULIC2156 refuses two blocks
+            // with one label on one declaration (and labels that name one
+            // entry), so this fixture set cannot
+            // reach it that way, but a fixture with two rows in one block, or
+            // one label on two declarations, still would. An index assignment
+            // would then keep the last row silently, and an assertion on the
+            // other would read the wrong outcome and still pass; Add throws.
             outcomes.Add(entry.Block, context);
         }
         return outcomes;

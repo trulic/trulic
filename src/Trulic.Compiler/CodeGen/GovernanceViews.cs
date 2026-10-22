@@ -22,18 +22,16 @@ internal static class GovernanceViews
 
     /// <summary>A single pointer to where a <c>fulfils</c> annotation
     /// appears. <see cref="Kind"/> is one of <c>function</c>,
-    /// <c>verification</c>, <c>proof</c>, <c>conjecture</c>, or
-    /// <c>transition</c>; the remaining fields disambiguate within a
+    /// <c>verification</c> (a verify block, with or without <c>forall</c>),
+    /// or <c>transition</c>; the remaining fields disambiguate within a
     /// module.</summary>
     internal sealed record Anchor(
         string Module,
         string Kind,
-        string Function,        // owning function for function/proof/conjecture and a function verification; empty otherwise
+        string Function,        // owning function for a function and a function verification; empty otherwise
         string? Verification,   // verify-block name when Kind == "verification"
         string? Shape,          // shape/entity name when Kind == "transition" or for a transitions-block verification
         string? Transition,     // "Source -> Target" when Kind == "transition"
-        string? Proof,          // proof-block name when Kind == "proof"
-        string? Conjecture,     // conjecture-block name when Kind == "conjecture"
         string? Projection = null); // projection name for a projection verification
 
     /// <summary>One tag and every site where it's declared, applied, or
@@ -78,19 +76,15 @@ internal static class GovernanceViews
             foreach (var func in module.Declarations.OfType<FunctionDecl>())
             {
                 foreach (var req in func.Fulfills)
-                    Add(byId, req, new Anchor(module.Name, "function", func.Name, null, null, null, null, null));
+                    Add(byId, req, new Anchor(module.Name, "function", func.Name, null, null, null));
 
                 foreach (var vb in func.VerifyBlocks)
                     foreach (var req in vb.Fulfills)
-                        Add(byId, req, new Anchor(module.Name, "verification", func.Name, vb.Name, null, null, null, null));
+                        Add(byId, req, new Anchor(module.Name, "verification", func.Name, vb.Name, null, null));
 
-                foreach (var pb in func.ProofBlocks)
-                    foreach (var req in pb.Fulfills)
-                        Add(byId, req, new Anchor(module.Name, "proof", func.Name, null, null, null, pb.Name, null));
-
-                foreach (var cb in func.ConjectureBlocks)
-                    foreach (var req in cb.Fulfills)
-                        Add(byId, req, new Anchor(module.Name, "conjecture", func.Name, null, null, null, null, cb.Name));
+                foreach (var fb in func.ForallBlocks)
+                    foreach (var req in fb.Fulfills)
+                        Add(byId, req, new Anchor(module.Name, "verification", func.Name, fb.Name, null, null));
             }
 
             foreach (var shape in module.Declarations.OfType<ShapeDecl>())
@@ -102,7 +96,7 @@ internal static class GovernanceViews
             foreach (var projection in module.Declarations.OfType<ProjectionDecl>())
                 foreach (var vb in projection.VerifyBlocks)
                     foreach (var req in vb.Fulfills)
-                        Add(byId, req, new Anchor(module.Name, "verification", string.Empty, vb.Name, null, null, null, null, projection.Name));
+                        Add(byId, req, new Anchor(module.Name, "verification", string.Empty, vb.Name, null, null, projection.Name));
         }
 
         return byId
@@ -240,7 +234,7 @@ internal static class GovernanceViews
         if (transitions is null) return;
         foreach (var vb in transitions.VerifyBlocks)
             foreach (var req in vb.Fulfills)
-                Add(byId, req, new Anchor(module, "verification", string.Empty, vb.Name, owner, null, null, null));
+                Add(byId, req, new Anchor(module, "verification", string.Empty, vb.Name, owner, null));
 
         foreach (var entry in transitions.Entries)
         {
@@ -249,7 +243,7 @@ internal static class GovernanceViews
                 if (arrow.Fulfills.Count == 0) continue;
                 var label = $"{entry.Name}: {FormatArrow(arrow)}";
                 foreach (var req in arrow.Fulfills)
-                    Add(byId, req, new Anchor(module, "transition", string.Empty, null, owner, label, null, null));
+                    Add(byId, req, new Anchor(module, "transition", string.Empty, null, owner, label));
             }
         }
     }
@@ -311,8 +305,6 @@ internal static class GovernanceViews
             .ThenBy(a => a.Kind, StringComparer.Ordinal)
             .ThenBy(a => a.Function, StringComparer.Ordinal)
             .ThenBy(a => a.Verification ?? string.Empty, StringComparer.Ordinal)
-            .ThenBy(a => a.Proof ?? string.Empty, StringComparer.Ordinal)
-            .ThenBy(a => a.Conjecture ?? string.Empty, StringComparer.Ordinal)
             .ThenBy(a => a.Shape ?? string.Empty, StringComparer.Ordinal)
             .ThenBy(a => a.Transition ?? string.Empty, StringComparer.Ordinal)
             .ThenBy(a => a.Projection ?? string.Empty, StringComparer.Ordinal)

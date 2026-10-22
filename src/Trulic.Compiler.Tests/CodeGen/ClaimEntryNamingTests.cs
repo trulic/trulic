@@ -5,7 +5,7 @@ namespace Trulic.Compiler.Tests.CodeGen;
 
 /// <summary>
 /// Pins <see cref="VerifyEntryNaming.ClaimEntryName"/>, the name a
-/// <c>proof</c> / <c>conjecture</c> claim is reported under. The emitted
+/// <c>verify … forall</c> claim is reported under. The emitted
 /// <c>ClaimDescriptor.Name</c>, the verification runtime's
 /// <c>ProofConjectureDispatcher</c> entry names, and the LSP CodeLens store
 /// lookups must agree byte-for-byte: a mismatch means a consumer's descriptor
@@ -23,12 +23,12 @@ namespace Trulic.Compiler.Tests.CodeGen;
 public class ClaimEntryNamingTests
 {
     [Theory]
-    [InlineData(ClaimKind.Proof, "Double", "doubles", "proof_Double_doubles")]
-    [InlineData(ClaimKind.Conjecture, "Add", "addition commutes", "conjecture_Add_addition_commutes")]
-    [InlineData(ClaimKind.Proof, "Abs", "n >= 0 => f(n) == n", "proof_Abs_n____0____f_n_____n")]
-    [InlineData(ClaimKind.Proof, "Keep", "already_snake", "proof_Keep_already_snake")]
-    [InlineData(ClaimKind.Conjecture, "Blank", "", "conjecture_Blank_")]
-    [InlineData(ClaimKind.Proof, "Digits", "1st law", "proof_Digits_1st_law")]
+    [InlineData(ClaimKind.Forall, "Double", "doubles", "forall_Double_doubles")]
+    [InlineData(ClaimKind.Forall, "Add", "addition commutes", "forall_Add_addition_commutes")]
+    [InlineData(ClaimKind.Forall, "Abs", "n >= 0 => f(n) == n", "forall_Abs_n____0____f_n_____n")]
+    [InlineData(ClaimKind.Forall, "Keep", "already_snake", "forall_Keep_already_snake")]
+    [InlineData(ClaimKind.Forall, "Blank", "", "forall_Blank_")]
+    [InlineData(ClaimKind.Forall, "Digits", "1st law", "forall_Digits_1st_law")]
     public void ClaimEntryName_IsPrefixedByKindAndOwner(
         ClaimKind kind, string owner, string block, string expected) =>
         Assert.Equal(expected, VerifyEntryNaming.ClaimEntryName(kind, owner, block));
@@ -45,8 +45,8 @@ public class ClaimEntryNamingTests
         string label, string claimForm, string verifyRowForm)
     {
         Assert.Equal(
-            "proof_F_" + claimForm,
-            VerifyEntryNaming.ClaimEntryName(ClaimKind.Proof, "F", label));
+            "forall_F_" + claimForm,
+            VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, "F", label));
         Assert.Equal(verifyRowForm, VerifyEntryNaming.Sanitize(label));
     }
 

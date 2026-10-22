@@ -132,7 +132,7 @@ internal static class SweepCells
         "ClaimKind" => """
             pure Identity(n: Integer): Integer
               verify "identity" { (1) == 1 }
-              proof "identity for all values" forall (n) { (n) == n }
+              verify "identity for all values" forall (n) { (n) == n }
             { return n; }
             """,
         "DomainOutcome" or "IDomainEvent" or "IDomainIntent" => """

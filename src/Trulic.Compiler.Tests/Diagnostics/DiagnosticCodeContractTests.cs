@@ -33,7 +33,7 @@ public class DiagnosticCodeContractTests
         [0] = "Tool-internal — generated-code compile failures",
         [1] = "Syntax (lexer, parser, structural token-stream errors)",
         [2] = "Semantic analysis (types, traits, transitions, entities)",
-        [3] = "Verification & contracts (obligations, proof, conjecture, extern purity)",
+        [3] = "Verification & contracts (obligations, `verify … forall`, extern purity)",
         [4] = "Configuration (trulic.json)",
         [5] = "Refactoring refusals (rename / move / extract)",
         [6] = "Refactoring suggestions (lints)",

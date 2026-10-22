@@ -27,11 +27,11 @@ ModuleDecl @1:1-7:15
         TrailingExpr: <null>
       Doc: <null>
       Fulfills: []
-      ProofBlocks: [1]
-        [0] ProofBlock @4:3-6:4
+      ForallBlocks: [1]
+        [0] ForallBlock @4:3-6:4
           Name: "shape"
           Bindings: [1]
-            [0] ForallBinding @4:25-4:26
+            [0] ForallBinding @4:26-4:27
               Name: "n"
               Type: <null>
           Where: <null>
@@ -62,7 +62,6 @@ ModuleDecl @1:1-7:15
                 NotTagged: false
               SubjectExplicit: false
           Fulfills: []
-      ConjectureBlocks: []
       ReturnTags: []
       IsPublic: true
   Rationale: <null>

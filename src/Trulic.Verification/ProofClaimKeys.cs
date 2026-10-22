@@ -7,7 +7,7 @@ using Trulic.Compiler.Ast;
 namespace Trulic.Verification;
 
 /// <summary>
-/// Computes the discharge-cache key of a <c>proof</c> / <c>conjecture</c>
+/// Computes the discharge-cache key of a <c>verify … forall</c>
 /// claim from the target function's transitive Logic Hash, the transitive
 /// hashes of declarations referenced by the claim itself, and the block
 /// content hash.
@@ -40,14 +40,14 @@ public static class ProofClaimKeys
     }
 
     /// <summary>
-    /// The ONE normalization a proof/conjecture claim is keyed on: lower the
+    /// The ONE normalization a forall claim is keyed on: lower the
     /// subject keyword <c>it</c> (ADR-0012), then lower UFCS against the
     /// module's import CLOSURE. <c>ProofConjectureDispatcher</c> calls this
     /// rather than spelling it, because a claim key computed from a
     /// differently-lowered tree reads as stale on every run.
     /// <para>
     /// The closure is not optional. A module-local rewrite starves the alias
-    /// index and the variant domains, so a proof row over an imported alias or
+    /// index and the variant domains, so a forall row over an imported alias or
     /// union lowers differently from the program the runtime executes; the
     /// scope substitutes the LOWERED module for its original so the two halves
     /// agree.

@@ -17,8 +17,8 @@ rationale {
   constructs the wrapper but does not add operators to it, so the fingerprint
   carries the whole state rather than pretending one surface is the only one.
 
-  The proof tier is not the question. Neither function carries a `proof` block,
-  and neither one reaches Roslyn.
+  The Z3 tier is not the question. Neither function carries a `verify … forall`
+  block, and neither one reaches Roslyn.
 }
 
 /// A named point on the timeline.

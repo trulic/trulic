@@ -68,42 +68,76 @@ public class DocClaimStatusMapTests
             module T
             pure F(n: Integer): Integer
               verify "happy" { (1) == 1 }
-              proof "identity" forall (n) { (n) == n }
+              verify "identity" forall (n) { (n) == n }
             { return n; }
             """);
-        var proof = Fn(module).ProofBlocks.Single();
+        var proof = Fn(module).ForallBlocks.Single();
         var row = new VerificationResult(
-            "proof_F_identity", "T.trulic", proof.Location.Line, proof.Location.Column,
+            "forall_F_identity", "T.trulic", proof.Location.Line, proof.Location.Column,
             VerificationState.Refused, TargetFunction: "T.F");
 
         var map = DocClaimStatusMap.Build(new[] { module }, new[] { row });
 
-        var key = DocVerificationStatus.KeyFor("T.F", DocVerificationStatus.Proof,
+        var key = DocVerificationStatus.KeyFor("T.F", DocVerificationStatus.Forall,
             proof.Location.Line, proof.Location.Column);
         Assert.Equal("refused", map[key]);
     }
 
-    [Fact]
-    public void SkippedProof_KeysAtBlockLocation_AsSkipped()
+    /// <summary>
+    /// A forall claim's badge reads its state AND whether the sampler answered
+    /// it (#922): a Verified row with a case count is <c>sampled(N)</c>, one
+    /// without is <c>proven</c>, and a case count changes no other badge.
+    /// </summary>
+    [Theory]
+    [InlineData(VerificationState.Verified, null, "proven")]
+    [InlineData(VerificationState.Verified, 37, "sampled(37)")]
+    [InlineData(VerificationState.Verified, 0, "sampled(0)")]
+    [InlineData(VerificationState.Failed, 12, "failed")]
+    [InlineData(VerificationState.Refused, 200, "refused")]
+    [InlineData(VerificationState.Unverified, 5, "unverified")]
+    public void Forall_Badge_NamesTheSampleCount_OnlyWhenTheSamplerHeld(
+        VerificationState state, int? sampledCases, string expected)
     {
-        // Q48: a proof skipped because its function's rows failed has no
+        var module = ParseAnalyzed("""
+            module T
+            pure F(n: Integer): Integer
+              verify "happy" { (1) == 1 }
+              verify "identity" forall (n) { (n) == n }
+            { return n; }
+            """);
+        var claim = Fn(module).ForallBlocks.Single();
+        var row = new VerificationResult(
+            "forall_F_identity", "T.trulic", claim.Location.Line, claim.Location.Column,
+            state, TargetFunction: "T.F", SampledCases: sampledCases);
+
+        var map = DocClaimStatusMap.Build(new[] { module }, new[] { row });
+
+        var key = DocVerificationStatus.KeyFor("T.F", DocVerificationStatus.Forall,
+            claim.Location.Line, claim.Location.Column);
+        Assert.Equal(expected, map[key]);
+    }
+
+    [Fact]
+    public void SkippedForallClaim_KeysAtBlockLocation_AsSkipped()
+    {
+        // Q48: a forall claim skipped because its function's rows failed has no
         // result row; the skip list alone gives it a badge.
         var module = ParseAnalyzed("""
             module T
             pure F(n: Integer): Integer
               verify "happy" { (1) == 1 }
-              proof "identity" forall (n) { (n) == n }
+              verify "identity" forall (n) { (n) == n }
             { return n; }
             """);
-        var proof = Fn(module).ProofBlocks.Single();
+        var claim = Fn(module).ForallBlocks.Single();
         var skipped = new SkippedClaim(
-            "proof_F_identity", "T.F", Trulic.Runtime.Verification.ClaimKind.Proof,
-            "T.trulic", proof.Location.Line, proof.Location.Column);
+            "forall_F_identity", "T.F", Trulic.Runtime.Verification.ClaimKind.Forall,
+            "T.trulic", claim.Location.Line, claim.Location.Column);
 
         var map = DocClaimStatusMap.Build(new[] { module }, Array.Empty<VerificationResult>(), new[] { skipped });
 
-        var key = DocVerificationStatus.KeyFor("T.F", DocVerificationStatus.Proof,
-            proof.Location.Line, proof.Location.Column);
+        var key = DocVerificationStatus.KeyFor("T.F", DocVerificationStatus.Forall,
+            claim.Location.Line, claim.Location.Column);
         Assert.Equal(DocVerificationStatus.Skipped, map[key]);
         Assert.Single(map);
     }
@@ -115,10 +149,10 @@ public class DocClaimStatusMapTests
             module T
             pure F(n: Integer): Integer
               verify "happy" { (1) == 1 }
-              proof "identity" forall (n) { (n) == n }
+              verify "identity" forall (n) { (n) == n }
             { return n; }
             """);
-        var proof = Fn(module).ProofBlocks.Single();
+        var proof = Fn(module).ForallBlocks.Single();
         // A module-VC row sits at the same coordinates but is not a claim row.
         var row = new VerificationResult(
             "vc.reject.F.X", "T.trulic", proof.Location.Line, proof.Location.Column,
@@ -212,17 +246,17 @@ public class DocClaimStatusMapTests
             module T
             pure F(n: Integer): Integer
               verify "happy" { (1) == 1 }
-              proof "one" forall (n) { (n) == n }
-              proof "two" forall (n) { (n) == n }
+              verify "one" forall (n) { (n) == n }
+              verify "two" forall (n) { (n) == n }
             { return n; }
             """);
-        var blocks = Fn(module).ProofBlocks.ToList();
+        var blocks = Fn(module).ForallBlocks.ToList();
         var rows = new[]
         {
-            new VerificationResult("proof_F_one", "T.trulic",
+            new VerificationResult("forall_F_one", "T.trulic",
                 blocks[0].Location.Line, blocks[0].Location.Column,
                 firstDeclared, TargetFunction: "T.F"),
-            new VerificationResult("proof_F_two", "T.trulic",
+            new VerificationResult("forall_F_two", "T.trulic",
                 blocks[1].Location.Line, blocks[1].Location.Column,
                 secondDeclared, TargetFunction: "T.F"),
             HappyRow(Fn(module), "T"),
@@ -246,21 +280,21 @@ public class DocClaimStatusMapTests
             module T
             pure F(n: Integer): Integer
               verify "happy f" { (1) == 1 }
-              proof "f" forall (n) { (n) == n }
+              verify "f" forall (n) { (n) == n }
             { return n; }
             pure G(n: Integer): Integer
               verify "happy g" { (1) == 1 }
-              proof "g" forall (n) { (n) == n }
+              verify "g" forall (n) { (n) == n }
             { return n; }
             """);
         var fns = module.Declarations.OfType<FunctionDecl>().ToList();
-        var f = fns.Single(x => x.Name == "F").ProofBlocks.Single();
-        var g = fns.Single(x => x.Name == "G").ProofBlocks.Single();
+        var f = fns.Single(x => x.Name == "F").ForallBlocks.Single();
+        var g = fns.Single(x => x.Name == "G").ForallBlocks.Single();
         var rows = new[]
         {
-            new VerificationResult("proof_F_f", "T.trulic", f.Location.Line, f.Location.Column,
+            new VerificationResult("forall_F_f", "T.trulic", f.Location.Line, f.Location.Column,
                 firstDeclared, TargetFunction: "T.F"),
-            new VerificationResult("proof_G_g", "T.trulic", g.Location.Line, g.Location.Column,
+            new VerificationResult("forall_G_g", "T.trulic", g.Location.Line, g.Location.Column,
                 secondDeclared, TargetFunction: "T.G"),
             HappyRow(fns.Single(x => x.Name == "F"), "T"),
             HappyRow(fns.Single(x => x.Name == "G"), "T"),
@@ -311,17 +345,17 @@ public class DocClaimStatusMapTests
 
             pure Id(n: Integer): Integer
               verify "happy" { (1) == 1 }
-              proof "identity" forall (n) { (n) == n }
+              verify "identity" forall (n) { (n) == n }
             { return n; }
             """);
         var transition = TransitionVerify(module);
-        var proof = module.Declarations.OfType<FunctionDecl>().Single().ProofBlocks.Single();
+        var proof = module.Declarations.OfType<FunctionDecl>().Single().ForallBlocks.Single();
         var rows = new[]
         {
             new VerificationResult("verify_Doc_lifecycle", "T.trulic",
                 transition.Assertions[0].Location.Line, transition.Assertions[0].Location.Column,
                 VerificationState.Failed, TargetFunction: "T.Doc"),
-            new VerificationResult("proof_Id_identity", "T.trulic",
+            new VerificationResult("forall_Id_identity", "T.trulic",
                 proof.Location.Line, proof.Location.Column,
                 VerificationState.Verified, TargetFunction: "T.Id"),
             HappyRow(module.Declarations.OfType<FunctionDecl>().Single(), "T"),
@@ -383,7 +417,7 @@ public class DocClaimStatusMapTests
         Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ParseAnalyzed("""
             module T
             pure F(n: Integer): Integer
-              proof "identity" forall (n) { (n) == n }
+              verify "identity" forall (n) { (n) == n }
             { return n; }
             """));
     }
@@ -409,7 +443,7 @@ public class DocClaimStatusMapTests
             module T
             pure F(n: Integer): Integer
               verify "answered" { (1) == 1 }
-              proof "never answered" forall (n) { (n) == n }
+              verify "never answered" forall (n) { (n) == n }
             { return n; }
             """);
         var assertion = Fn(module).VerifyBlocks.Single().Assertions[0];
@@ -476,15 +510,14 @@ public class DocClaimStatusMapTests
     }
 
     [Fact]
-    public void EveryAstNodeCarryingProofOrConjectureBlocks_IsAnOwnerThisWalkReads()
+    public void EveryAstNodeCarryingForallBlocks_IsAnOwnerThisWalkReads()
     {
         // The third carrier axis. The two gates above derive verify-block and
-        // transitions carriers; a proof-carrying owner added anywhere but
+        // transitions carriers; a forall-carrying owner added anywhere but
         // FunctionDecl would be dropped in silence, with no gate firing.
         var carriers = typeof(ModuleDecl).Assembly.GetTypes()
             .Where(t => t.GetProperties().Any(pr =>
-                pr.PropertyType == typeof(IReadOnlyList<ProofBlock>)
-                || pr.PropertyType == typeof(IReadOnlyList<ConjectureBlock>)))
+                pr.PropertyType == typeof(IReadOnlyList<ForallBlock>)))
             .Select(t => t.Name)
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToList();
@@ -493,26 +526,26 @@ public class DocClaimStatusMapTests
     }
 
     [Theory]
-    [InlineData("pure proof_check(n: Integer): Integer\n  verify \"c\" { (1) == 1 }\n{ return n; }")]
-    [InlineData("shape proof_doc {\n  Value: Integer\n}")]
-    [InlineData("entity proof_thing {\n  Id: Uuid\n}")]
-    [InlineData("projection proof_counter handles Ev {\n  init {\n    Total: 0,\n  }\n}")]
-    public void NoClaimOwnerCanCarryTheProofPrefix_WhichIsWhatMakesKindMatchingSafe(string decl)
+    [InlineData("pure forall_check(n: Integer): Integer\n  verify \"c\" { (1) == 1 }\n{ return n; }")]
+    [InlineData("shape forall_doc {\n  Value: Integer\n}")]
+    [InlineData("entity forall_thing {\n  Id: Uuid\n}")]
+    [InlineData("projection forall_counter handles Ev {\n  init {\n    Total: 0,\n  }\n}")]
+    public void NoClaimOwnerCanCarryTheForallPrefix_WhichIsWhatMakesKindMatchingSafe(string decl)
     {
-        // The row-kind test reads a lowercase `proof_` / `conjecture_` prefix
+        // The row-kind test reads a lowercase `forall_` prefix
         // on the entry name, and a verify entry is spelled `{Owner}_{block}`.
         // That is only safe because no claim owner can be named in lowercase,
         // so a verify entry can never begin with those prefixes. The guarantor
         // is the parser, one assembly away, so it is asserted here rather than
         // assumed: if declaration names ever accept lowercase, this fails
-        // instead of verify rows being silently classified as proofs.
+        // instead of verify rows being silently classified as forall claims.
         var (module, diagnostics) = TrulicParser.TryParse("module T\n" + decl + "\n");
 
         Assert.True(
             module is null || diagnostics.Any(d =>
                 d.Severity == DiagnosticSeverity.Error && d.Code == "TRULIC1001"),
-            "A claim owner parsed with a lowercase `proof_` name; DocClaimStatusMap's "
-            + "entry-name kind test can now misread a verify row as a proof.");
+            "A claim owner parsed with a lowercase `forall_` name; DocClaimStatusMap's "
+            + "entry-name kind test can now misread a verify row as a forall claim.");
     }
 
     private static VerifyBlock TransitionVerify(ModuleDecl module) =>
@@ -554,13 +587,13 @@ public class DocClaimStatusMapTests
             module T
             pure F(n: Integer): Integer
               verify "happy" { (1) == 1 }
-              proof "identity" forall (n) { (n) == n }
+              verify "identity" forall (n) { (n) == n }
             { return n; }
             """);
-        var proof = Fn(module).ProofBlocks.Single();
+        var proof = Fn(module).ForallBlocks.Single();
         var rows = new[]
         {
-            new VerificationResult("proof_F_identity", "T.trulic",
+            new VerificationResult("forall_F_identity", "T.trulic",
                 proof.Location.Line, proof.Location.Column,
                 VerificationState.Verified, TargetFunction: "T.F"),
             new VerificationResult("vc.reject.F.X", "T.trulic",

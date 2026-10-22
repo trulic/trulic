@@ -28,10 +28,10 @@ public sealed class GuardClauseProofPipelineTests : IDisposable
             pure Clamp(x: Integer): Integer
               verify "negative" { (-1) == 0 }
               verify "positive" { (4) == 4 }
-              proof "clamp is non-negative" forall (x) {
+              verify "clamp is non-negative" forall (x) {
                 (x) >= 0
               }
-              proof "clamp is always zero" forall (x) {
+              verify "clamp is always zero" forall (x) {
                 (x) == 0
               }
             {
@@ -45,10 +45,10 @@ public sealed class GuardClauseProofPipelineTests : IDisposable
               verify "outer guard" { (-20) == -2 }
               verify "inner fallthrough" { (-5) == -1 }
               verify "local fallthrough" { (3) == 4 }
-              proof "nested guards keep the lower bound" forall (n) where n >= -100 && n <= 8 {
+              verify "nested guards keep the lower bound" forall (n) where n >= -100 && n <= 8 {
                 (n) >= -2
               }
-              proof "nested guards always return minus two" forall (n) where n >= -100 && n <= 8 {
+              verify "nested guards always return minus two" forall (n) where n >= -100 && n <= 8 {
                 (n) == -2
               }
             {
@@ -65,10 +65,10 @@ public sealed class GuardClauseProofPipelineTests : IDisposable
             pure SafeSuccessor(n: Integer): Integer
               verify "maximum" { (9223372036854775807) == 0 }
               verify "ordinary" { (0) == 1 }
-              proof "the result stays in range" forall (n) where n >= -100 && n <= 9223372036854775807 {
+              verify "the result stays in range" forall (n) where n >= -100 && n <= 9223372036854775807 {
                 (n) <= 9223372036854775807
               }
-              proof "the result is the input" forall (n) {
+              verify "the result is the input" forall (n) {
                 (n) == n
               }
             {
@@ -87,15 +87,15 @@ public sealed class GuardClauseProofPipelineTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.Equal(6, run.Results.Count(r =>
-            r.EntryName.Contains("proof_", StringComparison.Ordinal)));
-        AssertProof(run, "proof_Clamp_clamp_is_non_negative", VerificationState.Verified);
-        AssertProof(run, "proof_Clamp_clamp_is_always_zero", VerificationState.Failed,
+            r.EntryName.Contains("forall_", StringComparison.Ordinal)));
+        AssertProof(run, "forall_Clamp_clamp_is_non_negative", VerificationState.Verified);
+        AssertProof(run, "forall_Clamp_clamp_is_always_zero", VerificationState.Failed,
             VerificationFailureReason.ProofDisproven);
-        AssertProof(run, "proof_Nested_nested_guards_keep_the_lower_bound", VerificationState.Verified);
-        AssertProof(run, "proof_Nested_nested_guards_always_return_minus_two", VerificationState.Failed,
+        AssertProof(run, "forall_Nested_nested_guards_keep_the_lower_bound", VerificationState.Verified);
+        AssertProof(run, "forall_Nested_nested_guards_always_return_minus_two", VerificationState.Failed,
             VerificationFailureReason.ProofDisproven);
-        AssertProof(run, "proof_SafeSuccessor_the_result_stays_in_range", VerificationState.Verified);
-        AssertProof(run, "proof_SafeSuccessor_the_result_is_the_input", VerificationState.Failed,
+        AssertProof(run, "forall_SafeSuccessor_the_result_stays_in_range", VerificationState.Verified);
+        AssertProof(run, "forall_SafeSuccessor_the_result_is_the_input", VerificationState.Failed,
             VerificationFailureReason.ProofDisproven);
     }
 
@@ -108,7 +108,7 @@ public sealed class GuardClauseProofPipelineTests : IDisposable
             pure LocalBeforeGuard(n: Integer): Integer
               verify "then uses local" { (-2) == -1 }
               verify "fallthrough uses local" { (0) == 2 }
-              proof "the local stays bound on both paths" forall (n) where n >= -10 && n <= 10 {
+              verify "the local stays bound on both paths" forall (n) where n >= -10 && n <= 10 {
                 (n) >= -9
               }
             {
@@ -122,7 +122,7 @@ public sealed class GuardClauseProofPipelineTests : IDisposable
             pure ReachableOverflow(n: Integer): Integer
               verify "negative guard" { (-1) == 0 }
               verify "ordinary fallthrough" { (0) == 1 }
-              proof "the reachable addition stays positive" forall (n)
+              verify "the reachable addition stays positive" forall (n)
                 where n >= 0 && n <= 9223372036854775807 {
                 (n) >= 1
               }
@@ -136,7 +136,7 @@ public sealed class GuardClauseProofPipelineTests : IDisposable
             pure NonReturningBranch(n: Integer): Integer
               verify "negative" { (-1) == -1 }
               verify "positive" { (1) == 1 }
-              proof "identity" forall (n) {
+              verify "identity" forall (n) {
                 (n) == n
               }
             {
@@ -155,12 +155,15 @@ public sealed class GuardClauseProofPipelineTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.Equal(3, run.Results.Count(r =>
-            r.EntryName.Contains("proof_", StringComparison.Ordinal)));
-        AssertProof(run, "proof_LocalBeforeGuard_the_local_stays_bound_on_both_paths",
+            r.EntryName.Contains("forall_", StringComparison.Ordinal)));
+        AssertProof(run, "forall_LocalBeforeGuard_the_local_stays_bound_on_both_paths",
             VerificationState.Verified);
-        AssertProof(run, "proof_ReachableOverflow_the_reachable_addition_stays_positive",
-            VerificationState.Refused, VerificationFailureReason.DefectFreedomUnproven);
-        AssertProof(run, "proof_NonReturningBranch_identity",
+        // Z3 refuses on the reachable overflow (ADR-0009), so the sampler
+        // answers (#922). It draws the top of the range and reaches the
+        // overflow, which is a counterexample.
+        AssertProof(run, "forall_ReachableOverflow_the_reachable_addition_stays_positive",
+            VerificationState.Failed, VerificationFailureReason.ProofDisproven);
+        AssertProof(run, "forall_NonReturningBranch_identity",
             VerificationState.Unverified, VerificationFailureReason.EncoderError);
     }
 

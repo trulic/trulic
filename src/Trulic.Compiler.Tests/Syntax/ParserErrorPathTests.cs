@@ -823,7 +823,7 @@ public class ParserErrorPathTests
             module Test.Proofs
 
             pure Identity(n: Integer): Integer
-              proof "bad" fulfills "JIRA-1" forall (n) {
+              verify "bad" fulfills "JIRA-1" forall (n) {
                 (n) == n
               }
             { return n; }
@@ -837,7 +837,7 @@ public class ParserErrorPathTests
             module Test.Conjectures
 
             pure Identity(n: Integer): Integer
-              conjecture "bad" forall (n)
+              verify "bad" forall (n)
                 where {
                 (n) == n
               }

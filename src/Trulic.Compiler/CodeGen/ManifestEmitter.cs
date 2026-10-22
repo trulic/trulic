@@ -60,14 +60,14 @@ public static class ManifestEmitter
         || module.Declarations.OfType<ProjectionDecl>().Any(p => p.VerifyBlocks.Count > 0);
 
     /// <summary>
-    /// The functions carrying a <c>proof</c> or <c>conjecture</c> claim, in
+    /// The functions carrying a <c>verify … forall</c> claim, in
     /// declaration order. Claims hang off function declarations only — a
     /// transition or projection cannot declare one — so this is the whole
     /// descriptor source.
     /// </summary>
     private static IEnumerable<FunctionDecl> ClaimBearingFunctions(ModuleDecl module) =>
         module.Declarations.OfType<FunctionDecl>()
-            .Where(f => f.ProofBlocks.Count > 0 || f.ConjectureBlocks.Count > 0);
+            .Where(f => f.ForallBlocks.Count > 0);
 
     /// <summary>
     /// Emits the per-module manifest. <paramref name="sourceFile"/> is
@@ -342,10 +342,9 @@ public static class ManifestEmitter
             .Where(p => p.VerifyBlocks.Count > 0).ToList();
 
         // ADR-0024: the claims the manifest DESCRIBES but cannot run. They gate
-        // emission alongside the verify rows — a module whose only obligations
-        // are proofs emitted no manifest at all before this, so a consumer
-        // reading the manifest saw an assembly with no verification surface
-        // instead of one whose proof tier it must decline.
+        // emission alongside the verify rows, so a module whose only
+        // obligations are forall claims still emits a manifest that lists
+        // them instead of an assembly with no verification surface.
         var claimBearingFunctions = ClaimBearingFunctions(module).ToList();
 
         if (functions.Count == 0 && aliases.Count == 0 && transitionsWithVerify.Count == 0
@@ -634,7 +633,7 @@ public static class ManifestEmitter
 
     /// <summary>
     /// Emits one <see cref="Trulic.Runtime.Verification.ClaimDescriptor"/> per
-    /// <c>proof</c> then per <c>conjecture</c> block on <paramref name="func"/>
+    /// <c>verify … forall</c> block on <paramref name="func"/>
     /// — the order <c>ProofConjectureDispatcher</c> walks them, so the
     /// descriptor list and the verifier's result list line up.
     /// <para>
@@ -651,17 +650,10 @@ public static class ManifestEmitter
         // can group a declined claim with the rows it ran for that function.
         var targetFunction = $"{module.Name}.{func.Name}";
 
-        foreach (var proof in func.ProofBlocks)
+        foreach (var block in func.ForallBlocks)
         {
             EmitClaimDescriptor(
-                sb, ClaimKind.Proof, func.Name, proof.Name, proof.Location, sourceFile, targetFunction);
-        }
-
-        foreach (var conjecture in func.ConjectureBlocks)
-        {
-            EmitClaimDescriptor(
-                sb, ClaimKind.Conjecture, func.Name, conjecture.Name, conjecture.Location,
-                sourceFile, targetFunction);
+                sb, ClaimKind.Forall, func.Name, block.Name, block.Location, sourceFile, targetFunction);
         }
     }
 
@@ -680,7 +672,7 @@ public static class ManifestEmitter
         string sourceFile,
         string targetFunction)
     {
-        // The claim block's own location — the `proof` / `conjecture` keyword —
+        // The claim block's own location — its `verify` keyword —
         // so an IDE can navigate straight to the declared claim, matching the
         // location the verifier stamps on the result for the same claim.
         sb.AppendLine($"        new {EmittedTypeNames.ClaimDescriptor}(");

@@ -9,7 +9,7 @@ namespace Trulic.Verification.Smt;
 
 /// <summary>
 /// Static AST walk that decides whether the SMT tier can soundly attempt a
-/// <c>proof</c>. The walk runs <em>before</em> any Z3 invocation; per #268
+/// <c>verify … forall</c> claim. The walk runs <em>before</em> any Z3 invocation; per #268
 /// this is a soundness gate, not an optimisation. A refused proof is
 /// reported as <c>TRULIC3006</c> (<see cref="Compiler.Diagnostics.DiagnosticCodes.ProofRefusedNonExactOperation"/>)
 /// and produces a <c>refused</c> verification outcome.
@@ -140,7 +140,7 @@ public static class ProofRefusalPredicate
             return new Refusal(
                 $"function `{enclosingFunction.Name}` transitively reaches extern `{reachedExtern}` through a check clause, " +
                 "whose body the SMT encoder cannot see through; " +
-                "use `verify` or `conjecture` (they execute against the bundled implementation)",
+                "use `verify` rows (they execute against the bundled implementation)",
                 enclosingFunction.Location,
                 Kind.ExternTaint,
                 reachedExtern);
@@ -218,7 +218,7 @@ public static class ProofRefusalPredicate
     /// site: a division's two operands, or the rounded value alone on the
     /// left. It is built LAZILY, so a module with no rounding pays
     /// nothing. It is built over <see cref="ExpressionRootEnumerator"/>, so it
-    /// covers every position this walk reaches: the proof rows, the check
+    /// covers every position this walk reaches: the forall rows, the check
     /// clauses and every in-module callee body.
     /// </summary>
     private static Lazy<IReadOnlyDictionary<DivisionSite, (string? Left, string? Right)>>
@@ -519,7 +519,7 @@ public static class ProofRefusalPredicate
                 var externName = externFqn ?? name;
                 return new Refusal(
                     $"call to `{name}` transitively reaches extern `{externName}`, whose body the SMT encoder cannot see through; " +
-                    "use `verify` or `conjecture` (they execute against the bundled implementation)",
+                    "use `verify` rows (they execute against the bundled implementation)",
                     call.Location,
                     Kind.ExternTaint,
                     externName);
@@ -548,7 +548,7 @@ public static class ProofRefusalPredicate
                 var fqn = _module + "." + name;
                 return new Refusal(
                     $"call to `{name}` reaches extern `{name}`, whose body the SMT encoder cannot see through; " +
-                    "use `verify` or `conjecture` (they execute against the bundled implementation)",
+                    "use `verify` rows (they execute against the bundled implementation)",
                     call.Location,
                     Kind.ExternTaint,
                     fqn);

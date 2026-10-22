@@ -9,7 +9,7 @@ namespace Trulic.Compiler.Analysis;
 /// Validates the <c>Bytes</c> compile-time constructors — <c>Bytes.Empty</c>,
 /// <c>Bytes.FromHex("…")</c>, <c>Bytes.FromString("…")</c> — in every
 /// expression root <see cref="Binding.ExpressionRootEnumerator"/> gives,
-/// the <c>proof</c> and <c>conjecture</c> rows included. They
+/// the <c>verify … forall</c> rows included. They
 /// are total and <em>literal-argument-only</em>: runtime or partial decoding
 /// stays <c>Standard.Encoding.FromHex</c> (which returns a <c>Result</c>). A
 /// non-literal argument, the wrong argument count, an invalid hex literal, or

@@ -312,7 +312,7 @@ public sealed class VerificationScheduler : IDisposable
     /// <summary>
     /// The driver's entry descriptors as of the most recent edit. Read by
     /// the coordinator to reconcile per-file state against the obligations
-    /// that still exist (so a deleted verify / proof / conjecture block
+    /// that still exist (so a deleted verify block (with or without `forall`)
     /// stops republishing). Lock-free by design — never blocks on a running
     /// background discharge.
     /// </summary>

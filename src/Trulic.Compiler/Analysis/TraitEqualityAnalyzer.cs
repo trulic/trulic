@@ -377,7 +377,7 @@ public static class TraitEqualityAnalyzer
         MatchArmSubsumption.VariantName(pattern);
 
     /// <summary>
-    /// A <c>verify</c> / <c>proof</c> / <c>conjecture</c> row's whole-value
+    /// A <c>verify</c> (with or without <c>forall</c>) row's whole-value
     /// equality (<c>(inputs) == value</c>) is carried by
     /// <see cref="VerifyExpectation.ComparisonOp"/>, not a <see cref="BinaryExpr"/>,
     /// so it bypasses the expression walk. When the verified function's success
@@ -410,9 +410,7 @@ public static class TraitEqualityAnalyzer
 
         foreach (var block in func.VerifyBlocks)
             CheckRows(block.Assertions);
-        foreach (var block in func.ProofBlocks)
-            CheckRows(block.Assertions);
-        foreach (var block in func.ConjectureBlocks)
+        foreach (var block in func.ForallBlocks)
             CheckRows(block.Assertions);
     }
 

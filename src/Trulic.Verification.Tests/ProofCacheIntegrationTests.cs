@@ -45,16 +45,31 @@ public sealed class ProofCacheIntegrationTests : IDisposable
 
         pure Double(n: Integer): Integer
           verify "concrete" { (3) == 6 }
-          proof "double is plus self" forall (n) where n >= -1000000000 && n <= 1000000000 {
-            (n) == n + n
-          }
-          conjecture "double sampled" forall (n) where n >= -1000000000 && n <= 1000000000 {
+          verify "double is plus self" forall (n) where n >= -1000000000 && n <= 1000000000 {
             (n) == n + n
           }
         {
           return n * 2;
         }
+
+        pure Halve(n: Decimal): Decimal
+          verify "concrete" { (4.0) == 2.0 }
+          verify "halve sampled" forall (n) {
+            (n) == n / 2.0
+          }
+        {
+          return n / 2.0;
+        }
         """;
+
+    /// <summary>The claim Z3 proves.</summary>
+    private const string Proven = "forall_Double_double_is_plus_self";
+
+    /// <summary>The claim Z3 refuses (non-exact Decimal division), so the sampler holds it.</summary>
+    private const string Sampled = "forall_Halve_halve_sampled";
+
+    private static VerificationResult Row(VerifyRun run, string entryName) =>
+        Assert.Single(run.Results, r => r.EntryName == entryName);
 
     [Fact]
     public void FirstRun_WritesCache_SecondRun_ReusesIt_WithIdenticalOutcomes()
@@ -65,15 +80,25 @@ public sealed class ProofCacheIntegrationTests : IDisposable
         Assert.True(Directory.Exists(CacheDir));
         Assert.NotEmpty(Directory.GetFiles(CacheDir, "*.json"));
 
-        var firstProof = Assert.Single(first.Results, r => r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
+        var firstProof = Row(first, Proven);
+        var firstSample = Row(first, Sampled);
 
-        // Second run hits the cache: same outcome for the proof row.
+        // Second run hits the cache: same outcome for both rows.
         var second = VerifyRunner.RunFiles(files, cacheRoot: _tempDir);
-        var secondProof = Assert.Single(second.Results, r => r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
+        var secondProof = Row(second, Proven);
+        var secondSample = Row(second, Sampled);
 
         Assert.Equal(firstProof.State, secondProof.State);
         Assert.Equal(firstProof.EntryName, secondProof.EntryName);
         Assert.Equal(VerificationState.Verified, secondProof.State);
+        Assert.Null(secondProof.SampledCases);
+
+        // A sampled claim keeps its case count through the cache, so a cache
+        // hit never turns a sampled claim into a proven one (#922).
+        Assert.Equal(VerificationState.Verified, firstSample.State);
+        Assert.True(firstSample.SampledCases > 0, $"expected sampled cases, got {firstSample.SampledCases}");
+        Assert.Equal(firstSample.State, secondSample.State);
+        Assert.Equal(firstSample.SampledCases, secondSample.SampledCases);
     }
 
     [Fact]
@@ -81,23 +106,20 @@ public sealed class ProofCacheIntegrationTests : IDisposable
     {
         var files = WriteSource(ProofSource);
         var first = VerifyRunner.RunFiles(files, cacheRoot: _tempDir);
-        Assert.Null(Assert.Single(first.Results, r =>
-            r.EntryName.StartsWith("proof_", StringComparison.Ordinal)).ProofEvidence);
+        Assert.Null(Row(first, Proven).ProofEvidence);
 
         var config = new TrulicProjectConfig(
             new Dictionary<string, string>(),
             new Dictionary<string, ConfigSeverityOverride>(),
             Verify: new VerifyConfig(CollectProofEvidence: true));
         var second = VerifyRunner.RunFiles(files, cacheRoot: _tempDir, config: config);
-        var proof = Assert.Single(second.Results, r =>
-            r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
+        var proof = Row(second, Proven);
 
         Assert.Equal(VerificationState.Verified, proof.State);
         Assert.NotNull(proof.ProofEvidence);
 
         var third = VerifyRunner.RunFiles(files, cacheRoot: _tempDir, config: config);
-        Assert.Equal(proof, Assert.Single(third.Results, r =>
-            r.EntryName.StartsWith("proof_", StringComparison.Ordinal)));
+        Assert.Equal(proof, Row(third, Proven));
     }
 
     [Theory]
@@ -111,7 +133,7 @@ public sealed class ProofCacheIntegrationTests : IDisposable
 
             pure Identity(n: Integer): Integer
               verify "identity" { (1) == 1 }
-              proof "identity law" forall (n){{where}} {
+              verify "identity law" forall (n){{where}} {
                 (n) == n
               }
             {
@@ -126,14 +148,14 @@ public sealed class ProofCacheIntegrationTests : IDisposable
 
         var optedIn = VerifyRunner.RunFiles(files, cacheRoot: _tempDir, config: config);
         Assert.NotNull(Assert.Single(optedIn.Results, r =>
-            r.EntryName.StartsWith("proof_", StringComparison.Ordinal)).ProofEvidence);
+            r.EntryName.StartsWith("forall_", StringComparison.Ordinal)).ProofEvidence);
 
         var cachedDefault = VerifyRunner.RunFiles(files, cacheRoot: _tempDir);
         var coldDefault = VerifyRunner.RunFiles(files);
         var cachedProof = Assert.Single(cachedDefault.Results, r =>
-            r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
+            r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
         var coldProof = Assert.Single(coldDefault.Results, r =>
-            r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
+            r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
 
         Assert.Equal(coldProof, cachedProof);
         Assert.Equal(VerificationState.Verified, cachedProof.State);
@@ -150,7 +172,7 @@ public sealed class ProofCacheIntegrationTests : IDisposable
 
             pure Identity(n: Integer): Integer
               verify "identity" { (1) == 1 }
-              proof "contradictory" forall (n) where n > 0 && n < 0 {
+              verify "contradictory" forall (n) where n > 0 && n < 0 {
                 (n) == n
               }
             {
@@ -165,7 +187,7 @@ public sealed class ProofCacheIntegrationTests : IDisposable
 
         var first = VerifyRunner.RunFiles(files, cacheRoot: _tempDir, config: config);
         var firstProof = Assert.Single(first.Results, r =>
-            r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
+            r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
         var firstObligation = Assert.Single(firstProof.ProofEvidence!.Obligations);
         var firstAssumption = Assert.Single(firstObligation.CoreAssumptions);
 
@@ -174,7 +196,7 @@ public sealed class ProofCacheIntegrationTests : IDisposable
 
         var second = VerifyRunner.RunFiles(files, cacheRoot: _tempDir, config: config);
         var secondProof = Assert.Single(second.Results, r =>
-            r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
+            r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
         var secondObligation = Assert.Single(secondProof.ProofEvidence!.Obligations);
         var secondAssumption = Assert.Single(secondObligation.CoreAssumptions);
 
@@ -193,7 +215,7 @@ public sealed class ProofCacheIntegrationTests : IDisposable
 
             pure Identity(n: Integer): Integer
               verify "identity" { (1) == 1 }
-              proof "contradictory" forall (n) where n > 0 && n < 0 {
+              verify "contradictory" forall (n) where n > 0 && n < 0 {
                 (n) == n
               }
             {
@@ -208,7 +230,7 @@ public sealed class ProofCacheIntegrationTests : IDisposable
 
         var first = VerifyRunner.RunFiles(files, cacheRoot: _tempDir, config: config);
         var firstProof = Assert.Single(first.Results, r =>
-            r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
+            r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
         var firstAssumption = Assert.Single(
             Assert.Single(firstProof.ProofEvidence!.Obligations).CoreAssumptions);
 
@@ -216,7 +238,7 @@ public sealed class ProofCacheIntegrationTests : IDisposable
 
         var second = VerifyRunner.RunFiles(files, cacheRoot: _tempDir, config: config);
         var secondProof = Assert.Single(second.Results, r =>
-            r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
+            r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
         var secondAssumption = Assert.Single(
             Assert.Single(secondProof.ProofEvidence!.Obligations).CoreAssumptions);
 
@@ -231,7 +253,7 @@ public sealed class ProofCacheIntegrationTests : IDisposable
     {
         var files = WriteSource(ProofSource);
         var first = VerifyRunner.RunFiles(files, cacheRoot: _tempDir);
-        var firstProof = Assert.Single(first.Results, r => r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
+        var firstProof = Row(first, Proven);
         Assert.Equal(VerificationState.Verified, firstProof.State);
 
         // Break the implementation: Double now triples except at the one
@@ -244,12 +266,12 @@ public sealed class ProofCacheIntegrationTests : IDisposable
             "return n * 2;", "return if (n == 3) { 6 } else { n * 3 };"));
 
         var second = VerifyRunner.RunFiles(files, cacheRoot: _tempDir);
-        var secondProof = Assert.Single(second.Results, r => r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
+        var secondProof = Row(second, Proven);
         Assert.NotEqual(VerificationState.Verified, secondProof.State);
     }
 
     [Fact]
-    public void EditingHelperReferencedOnlyByClaim_InvalidatesCachedProofAndConjecture()
+    public void EditingHelperReferencedOnlyByClaim_InvalidatesTheCachedClaim()
     {
         const string source = """
             module Test.ClaimHelper
@@ -262,10 +284,7 @@ public sealed class ProofCacheIntegrationTests : IDisposable
 
             pure Double(n: Integer): Integer
               verify "concrete" { (3) == 6 }
-              proof "matches spec" forall (n) where n >= -1000000000 && n <= 1000000000 {
-                (n) == Spec(n)
-              }
-              conjecture "matches spec sampled" forall (n) where n >= -1000000000 && n <= 1000000000 {
+              verify "matches spec" forall (n) where n >= -1000000000 && n <= 1000000000 {
                 (n) == Spec(n)
               }
             {
@@ -274,14 +293,12 @@ public sealed class ProofCacheIntegrationTests : IDisposable
             """;
         var files = WriteSource(source);
         var first = VerifyRunner.RunFiles(files, cacheRoot: _tempDir);
-        Assert.Equal(VerificationState.Verified, Assert.Single(first.Results, r => r.EntryName.StartsWith("proof_", StringComparison.Ordinal)).State);
-        Assert.Equal(VerificationState.Verified, Assert.Single(first.Results, r => r.EntryName.StartsWith("conjecture_", StringComparison.Ordinal)).State);
+        Assert.Equal(VerificationState.Verified, Row(first, "forall_Double_matches_spec").State);
 
         File.WriteAllText(files[0], source.Replace("return n + n;", "return n + n + 1;"));
 
         var second = VerifyRunner.RunFiles(files, cacheRoot: _tempDir);
-        Assert.NotEqual(VerificationState.Verified, Assert.Single(second.Results, r => r.EntryName.StartsWith("proof_", StringComparison.Ordinal)).State);
-        Assert.NotEqual(VerificationState.Verified, Assert.Single(second.Results, r => r.EntryName.StartsWith("conjecture_", StringComparison.Ordinal)).State);
+        Assert.NotEqual(VerificationState.Verified, Row(second, "forall_Double_matches_spec").State);
     }
 
     [Fact]
@@ -308,7 +325,7 @@ public sealed class ProofCacheIntegrationTests : IDisposable
         const ulong phantomKey = 0xDEADBEEFUL;
         var injector = ProofCache.ForRoot(_tempDir);
         injector.PutClaim("Test.Cache", phantomKey,
-            new CachedClaim("proof_Double_deleted", files[0], 1, 1, VerificationState.Verified, null, "Test.Cache.Double"));
+            new CachedClaim("forall_Double_deleted", files[0], 1, 1, VerificationState.Verified, null, "Test.Cache.Double"));
         injector.Flush();
         Assert.Contains(ProofCache.LoadAllEntries(_tempDir), e => e.ClaimKey == phantomKey);
 
@@ -329,21 +346,21 @@ public sealed class ProofCacheIntegrationTests : IDisposable
         var files = WriteSource(ProofSource);
 
         var first = VerifyRunner.RunFiles(files, cacheRoot: _tempDir);
-        var firstProof = Assert.Single(first.Results, r => r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
-        var firstConjecture = Assert.Single(first.Results, r => r.EntryName.StartsWith("conjecture_", StringComparison.Ordinal));
+        var firstProof = Row(first, Proven);
+        var firstSample = Row(first, Sampled);
 
         const int shift = 5;
         File.WriteAllText(files[0], new string('\n', shift) + ProofSource);
 
         var second = VerifyRunner.RunFiles(files, cacheRoot: _tempDir);
-        var secondProof = Assert.Single(second.Results, r => r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
-        var secondConjecture = Assert.Single(second.Results, r => r.EntryName.StartsWith("conjecture_", StringComparison.Ordinal));
+        var secondProof = Row(second, Proven);
+        var secondSample = Row(second, Sampled);
 
         // Same cached outcome, but the location tracks the live AST.
         Assert.Equal(firstProof.State, secondProof.State);
-        Assert.Equal(firstConjecture.State, secondConjecture.State);
+        Assert.Equal(firstSample.State, secondSample.State);
         Assert.Equal(firstProof.Line + shift, secondProof.Line);
-        Assert.Equal(firstConjecture.Line + shift, secondConjecture.Line);
+        Assert.Equal(firstSample.Line + shift, secondSample.Line);
         Assert.Equal(files[0], secondProof.SourceFile);
     }
 }

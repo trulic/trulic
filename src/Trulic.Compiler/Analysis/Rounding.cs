@@ -77,27 +77,31 @@ public static class Rounding
         : true;
 
     /// <summary>
-    /// Whether a rounded term is <paramref name="value"/> or an operand of its
-    /// <c>+ - * /</c> or negation chain, where the emitter's cast width for a
-    /// whole result is the width of the value.
+    /// The rounded terms whose result is <paramref name="value"/>'s result:
+    /// the value itself, the operands of its <c>+ - * /</c> or negation chain,
+    /// and the results of its <c>if</c>, <c>match</c> and <c>table</c>
+    /// branches. A call argument, a list element, an option payload or a
+    /// callback result fills a slot of its own, so no term inside one is
+    /// here. The emitter casts a whole one of these terms to the width of the
+    /// slot that the value fills (#749).
     /// </summary>
-    public static bool InArithmetic(AstNode value) => value switch
+    public static IEnumerable<RoundedExpr> ResultTerms(AstNode value) => value switch
     {
-        ExprStatement statement => InArithmetic(statement.Expression),
-        RoundedExpr => true,
-        BinaryExpr { Operator: "+" or "-" or "*" or "/" } binary => InArithmetic(binary.Left) || InArithmetic(binary.Right),
-        UnaryExpr { Operator: "-" } negation => InArithmetic(negation.Operand),
-        _ => false,
+        ExprStatement statement => ResultTerms(statement.Expression),
+        RoundedExpr rounded => [rounded],
+        BinaryExpr { Operator: "+" or "-" or "*" or "/" } binary =>
+            ResultTerms(binary.Left).Concat(ResultTerms(binary.Right)),
+        UnaryExpr { Operator: "-" } negation => ResultTerms(negation.Operand),
+        IfExpr or MatchExpr or TableExpr or Block => Binding.ResultFlow.Leaves(value).SelectMany(ResultTerms),
+        _ => [],
     };
 
     /// <summary>
-    /// Whether a rounded term is in the arithmetic of any result of
-    /// <paramref name="value"/>, through its <c>if</c>, <c>match</c> and
-    /// <c>table</c> branches. An unannotated <c>let</c> over such a value
-    /// writes a whole result as an <c>Integer</c> (#749).
+    /// Whether a rounded term is in the result of <paramref name="value"/>
+    /// (<see cref="ResultTerms"/>). An unannotated <c>let</c> over such a
+    /// value writes a whole result as an <c>Integer</c> (#749).
     /// </summary>
-    public static bool InAnyResult(AstNode value) =>
-        Binding.ResultFlow.Leaves(value).Any(InArithmetic);
+    public static bool InAnyResult(AstNode value) => ResultTerms(value).Any();
 
     /// <summary>
     /// Why the rounding changes nothing over a whole-number operand, or null

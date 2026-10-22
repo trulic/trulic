@@ -32,10 +32,10 @@ public class ProofDischargeBenchmarks : IDisposable
     private string[] _modulePaths = null!;
     private IReadOnlyDictionary<string, ulong> _targetHashes = null!;
 
-    private (ProofBlock Proof, FunctionDecl Function) _integerProof;
-    private (ProofBlock Proof, FunctionDecl Function) _decimalProof;
-    private (ProofBlock Proof, FunctionDecl Function) _refusedProof;
-    private (ProofBlock Proof, FunctionDecl Function) _falseProof;
+    private (ForallBlock Proof, FunctionDecl Function) _integerProof;
+    private (ForallBlock Proof, FunctionDecl Function) _decimalProof;
+    private (ForallBlock Proof, FunctionDecl Function) _refusedProof;
+    private (ForallBlock Proof, FunctionDecl Function) _falseProof;
 
     private string _cacheParentDir = null!;
     private string _warmCacheDir = null!;
@@ -249,12 +249,12 @@ public class ProofDischargeBenchmarks : IDisposable
 
     // ----- Helpers
 
-    private (ProofBlock Proof, FunctionDecl Function) FindProof(string functionName)
+    private (ForallBlock Proof, FunctionDecl Function) FindProof(string functionName)
     {
         var fn = _proofModule.Declarations.OfType<FunctionDecl>().Single(f => f.Name == functionName);
-        if (fn.ProofBlocks.Count == 0)
-            throw new InvalidOperationException($"Benchmark function '{functionName}' has no proof blocks.");
-        return (fn.ProofBlocks[0], fn);
+        if (fn.ForallBlocks.Count == 0)
+            throw new InvalidOperationException($"Benchmark function '{functionName}' has no forall blocks.");
+        return (fn.ForallBlocks[0], fn);
     }
 
     private static void AssertOutcome(
@@ -267,18 +267,18 @@ public class ProofDischargeBenchmarks : IDisposable
     }
 
     private ProofDischargeEngine.Result DischargeBare(
-        (ProofBlock Proof, FunctionDecl Function) claim) =>
+        (ForallBlock Proof, FunctionDecl Function) claim) =>
         ProofDischargeEngine.Discharge(claim.Proof, claim.Function, _proofModule);
 
     private ProofDischargeEngine.Result DischargeWithSimplifier(
-        (ProofBlock Proof, FunctionDecl Function) claim)
+        (ForallBlock Proof, FunctionDecl Function) claim)
     {
         using var experiment = SolverBounds.UseSimplifierForExperiment(IncrementalSimplifierName);
         return DischargeBare(claim);
     }
 
     private ProofDischargeEngine.Result DischargeWithInitialValues(
-        (ProofBlock Proof, FunctionDecl Function) claim,
+        (ForallBlock Proof, FunctionDecl Function) claim,
         params SmtInitialValue[] initialValues)
     {
         using var experiment = SolverBounds.UseInitialValuesForExperiment(initialValues);
@@ -349,7 +349,7 @@ public class ProofDischargeBenchmarks : IDisposable
         error MathError { DivideByZero }
 
         pure Double(n: Integer): Integer
-          proof "doubling equals self addition" forall (n) where n >= -1000000000 && n <= 1000000000 {
+          verify "doubling equals self addition" forall (n) where n >= -1000000000 && n <= 1000000000 {
             (n) == n + n
           }
         {
@@ -357,7 +357,7 @@ public class ProofDischargeBenchmarks : IDisposable
         }
 
         pure WrongDouble(n: Integer): Integer
-          proof "doubling adds one" forall (n) where n >= -1000000000 && n <= 1000000000 {
+          verify "doubling adds one" forall (n) where n >= -1000000000 && n <= 1000000000 {
             (n) == n + n + 1
           }
         {
@@ -365,7 +365,7 @@ public class ProofDischargeBenchmarks : IDisposable
         }
 
         pure MultirowIdentity(n: Integer): Integer
-          proof "two goals" forall (n) where n >= -1000000000 && n <= 1000000000 {
+          verify "two goals" forall (n) where n >= -1000000000 && n <= 1000000000 {
             (n) == n
             (n + 1) == n + 1
           }
@@ -374,10 +374,10 @@ public class ProofDischargeBenchmarks : IDisposable
         }
 
         pure Sum(a: Decimal, b: Decimal): Decimal
-          proof "addition commutes" forall (a, b) where a >= -1000000.0 && a <= 1000000.0 && b >= -1000000.0 && b <= 1000000.0 {
+          verify "addition commutes" forall (a, b) where a >= -1000000.0 && a <= 1000000.0 && b >= -1000000.0 && b <= 1000000.0 {
             (a, b) == b + a
           }
-          proof "zero is the additive identity" forall (a) {
+          verify "zero is the additive identity" forall (a) {
             (a, 0.0) == a
           }
         {
@@ -387,7 +387,7 @@ public class ProofDischargeBenchmarks : IDisposable
         pure SplitBill(total: Decimal, parts: Integer): Decimal
           rejects MathError
           check parts != 0 rejects MathError.DivideByZero
-          proof "splitting never increases the total" forall (total) where total >= 0.0 {
+          verify "splitting never increases the total" forall (total) where total >= 0.0 {
             (total, 2) <= total
           }
         {
@@ -395,10 +395,10 @@ public class ProofDischargeBenchmarks : IDisposable
         }
 
         pure ApplyDiscount(amount: Decimal, rate: Decimal): Decimal
-          proof "zero rate is the identity" forall (amount) {
+          verify "zero rate is the identity" forall (amount) {
             (amount, 0.0) == amount
           }
-          conjecture "bounded rate never inflates the amount" forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0 {
+          verify "bounded rate never inflates the amount" forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0 {
             (amount, rate) <= amount
           }
         {
@@ -411,7 +411,7 @@ public class ProofDischargeBenchmarks : IDisposable
 
         pure Double(n: Integer): Integer
           verify "integer" { (3) == 6 }
-          proof "doubling equals self addition" forall (n) where n >= -1000000000 && n <= 1000000000 {
+          verify "doubling equals self addition" forall (n) where n >= -1000000000 && n <= 1000000000 {
             (n) == n + n
           }
         {
@@ -420,7 +420,7 @@ public class ProofDischargeBenchmarks : IDisposable
 
         pure Sum(a: Decimal, b: Decimal): Decimal
           verify "decimal" { (1.25, 2.50) == 3.75 }
-          proof "addition commutes" forall (a, b) where a >= -1000000.0 && a <= 1000000.0 && b >= -1000000.0 && b <= 1000000.0 {
+          verify "addition commutes" forall (a, b) where a >= -1000000.0 && a <= 1000000.0 && b >= -1000000.0 && b <= 1000000.0 {
             (a, b) == b + a
           }
         {
@@ -429,7 +429,7 @@ public class ProofDischargeBenchmarks : IDisposable
 
         pure MultirowIdentity(n: Integer): Integer
           verify "multirow" { (4) == 4 }
-          proof "two goals" forall (n) where n >= -1000000000 && n <= 1000000000 {
+          verify "two goals" forall (n) where n >= -1000000000 && n <= 1000000000 {
             (n) == n
             (n + 1) == n + 1
           }

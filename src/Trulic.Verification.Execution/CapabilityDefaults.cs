@@ -23,7 +23,7 @@ public static class CapabilityDefaults
     public static Trulic.Runtime.Collation Collation => Canonical.Collation;
 
     /// <summary>
-    /// Default seed for stochastic operations. The conjecture sampler
+    /// Default seed for stochastic operations. The sampler
     /// overrides this per block by deriving from the claim's cache key
     /// (#207, ADR-0002); this constant is the fallback when no per-block seed applies.
     /// </summary>

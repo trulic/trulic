@@ -24,7 +24,29 @@ When the shape changes:
 3. Add an entry below describing what changed and why.
 4. Update `VerificationResultSchemaTests` if a new field / enum member is added.
 
-## 0.5 — 2026-09 (current)
+## 0.6 — 2026-10 (current)
+
+Adds `SampledCases`, because one claim kind now has two ways to be `Verified`
+(#922). The `proof` and `conjecture` blocks are gone. A universal claim is a
+`verify "label" forall (...)` block: Z3 tries it first, and the sampler tries
+it only when Z3 refuses.
+
+- **`SampledCases` (new, nullable integer).** The number of cases the sampler
+  ran. It is null when the sampler did not run. A `Verified` row with a count
+  is sampled, not proven: a consumer that treats `Verified` as proven must read
+  this field, and the compiler never uses such a row as an axiom. A `Refused`
+  row with a count is a claim that the sampler could not answer either; its
+  `Reason` is still Z3's.
+- **`Reason` on a sampled `Verified` row.** `Reason` was null on every
+  `Verified` row. A sampled `Verified` row now keeps the reason Z3 refused, so a
+  consumer can tell why the claim was sampled. Every other `Verified` row still
+  has a null `Reason`.
+- **Entry names.** A universal claim's `EntryName` is `forall_{Function}_{label}`.
+  The `proof_` and `conjecture_` prefixes are gone.
+- **Descriptions.** Text that named `proof` and `conjecture` rows now names
+  `verify … forall` claims. No enum member changed.
+
+## 0.5 — 2026-09
 
 Adds `OutOfModuleCall` to `VerificationFailureReason`, and narrows two reasons
 already in the vocabulary so a consumer that ranks demand by reason reads a

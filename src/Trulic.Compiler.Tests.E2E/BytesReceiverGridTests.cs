@@ -767,7 +767,12 @@ public sealed class BytesReceiverGridTests
                 {
                   return (a / 2.0 rounded HalfUp to 2).take(1);
                 }
-                """),
+                """,
+                // The binder types a rounded term where it stands (#749), so
+                // the receiver rule answers for it.
+                Refusal: (DiagnosticCodes.IntrinsicMemberReceiver,
+                    "'take' is not a member of 'Decimal'. 'Decimal' carries no intrinsic member; every "
+                    + "value carries 'text'.")),
             ["MatchExpr"] = new("typed",
                 "a `match` result whose arms all resolve to the same owned `Bytes` type "
                 + "(probes/961-receiver-from-a-match-result); its ARM BINDING is a separate "

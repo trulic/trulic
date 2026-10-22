@@ -5,7 +5,7 @@
 > Single source of truth for how a mutation variant's run is classified
 > (ADR-0019): fold the (state, reason) evidence of the variant's executed
 > oracle rows into a native outcome — distinguished (by row failure, by
-> defect, by analysis, by proof), indistinguishable, no independent
+> defect, by analysis, by a forall claim), indistinguishable, no independent
 > oracle, unassessed, or proved equivalent. The mutation runner calls the
 > functions generated from this module instead of re-implementing the
 > fold; the C# adapter translates vocabulary only.
@@ -42,7 +42,7 @@ Which channel separated a variant from the original.
 - **`ByRowFailure`** — A valid oracle row failed on the variant.
 - **`ByDefect`** — The variant introduced a runtime defect an oracle row surfaced.
 - **`ByAnalysis`** — Semantic analysis rejected the mutated module — evidence about the type system, excluded from the distinguishing-power denominator.
-- **`ByProof`** — A baseline-Verified proof on the mutated declaration flipped under re-discharge (the opt-in proof tier).
+- **`ByProof`** — A baseline-Verified `verify … forall` claim on the mutated declaration flipped under re-discharge (the opt-in forall tier). A proven claim is judged by Z3 and a sampled one by the sampler (#922).
 
 ### `EquivalenceEvidence`
 
@@ -158,11 +158,11 @@ Indistinguishable.
 
 ### `pure ProofFlipDistinguishes(variantOutcome: RowState): Boolean`
 
-Whether a re-discharged proof outcome, against its baseline-Verified
-self, distinguishes the variant: a flip to Failed or Refused is
-evidence (the proof no longer holds, or no longer even encodes); a
-flip to Unverified is solver loss, evidence of nothing; Verified is no
-flip at all.
+Whether a re-discharged forall claim's outcome, against its
+baseline-Verified self, distinguishes the variant: a flip to Failed or
+Refused is evidence (the claim no longer holds, or no longer even
+encodes); a flip to Unverified is solver loss, evidence of nothing;
+Verified is no flip at all.
 
 **Verified behaviors:**
 
@@ -174,7 +174,7 @@ flip at all.
 
 ### `pure ApplyProofTier(rowOutcome: MutationOutcome, proofDistinguishes: Boolean): MutationOutcome`
 
-Fold the opt-in proof tier into a row-based outcome. Proof evidence
+Fold the opt-in forall tier into a row-based outcome. Its evidence
 can only upgrade an Indistinguishable variant — every other outcome is
 already decided by a stronger channel, or by the absence of any
 entitled channel.

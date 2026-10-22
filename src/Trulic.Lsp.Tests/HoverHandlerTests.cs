@@ -377,7 +377,7 @@ public class HoverHandlerTests
             (1) == 2
             (2) == 4
           }
-          proof "even" forall (n) {
+          verify "even" forall (n) {
             (n) == n * 2
           }
         {
@@ -398,7 +398,7 @@ public class HoverHandlerTests
             VerifyEntryNaming.EntryName("Twice", "doubles", 1, 2), "file:///status.trulic", 7, 5,
             VerificationState.Failed));
         states.Update(new VerificationResult(
-            VerifyEntryNaming.ClaimEntryName(ClaimKind.Proof, "Twice", "even"), "file:///status.trulic", 9, 3,
+            VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, "Twice", "even"), "file:///status.trulic", 9, 3,
             VerificationState.Refused));
 
         var result = HoverProvider.GetHover(workspace, "file:///status.trulic", 4, 6, states);

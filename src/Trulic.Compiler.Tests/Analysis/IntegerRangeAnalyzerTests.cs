@@ -499,10 +499,10 @@ type Price: Decimal
 
             pure F(v: Integer): Boolean
               verify "row" { (1) == S.Start.N < 9223372036854775808 }
-              proof "claim" forall (v: Integer) where v < 9223372036854775808 {
+              verify "claim" forall (v: Integer) where v < 9223372036854775808 {
                 (v) == v < 9223372036854775808
               }
-              conjecture "claim" forall (v: Integer) where v < 9223372036854775808 {
+              verify "second claim" forall (v: Integer) where v < 9223372036854775808 {
                 (v) == v < 9223372036854775808
               }
             {

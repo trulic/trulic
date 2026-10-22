@@ -14,14 +14,14 @@ public class CompoundComparisonRowTests
 
             pure Whole(n: Integer): Integer
               verify "zero" { (0) == 0 }
-              proof "ordering" forall (n) {
+              verify "ordering" forall (n) {
                 (n) >= 0 || (n) <= 0
               }
             { return n; }
 
             pure Fraction(n: Decimal): Decimal
               verify "one" { (1.0) == 1.0 }
-              proof "equality" forall (n) {
+              verify "equality" forall (n) {
                 (1.0) == 1.0 || (1.0) == 2.0
               }
             { return n; }
@@ -52,7 +52,7 @@ public class CompoundComparisonRowTests
 
             pure InRange(n: Integer): Boolean
               verify "zero" { (0) == true }
-              proof "Boolean comparand" forall (n) {
+              verify "Boolean comparand" forall (n) {
                 (n) == (n >= 0 && n <= 10) || n == -1
               }
             { return n >= 0; }

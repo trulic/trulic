@@ -164,7 +164,7 @@ public class VerificationSchedulerTests
               verify "basic" {
                 (2) == 4
               }
-              proof "doubles" forall (n) {
+              verify "doubles" forall (n) {
                 (n) == n + n
               }
             {
@@ -178,7 +178,7 @@ public class VerificationSchedulerTests
               verify "basic" {
                 (2) == 4
               }
-              proof "doubles" forall (n) where n >= 0 {
+              verify "doubles" forall (n) where n >= 0 {
                 (n) >= n
               }
             {
@@ -193,7 +193,7 @@ public class VerificationSchedulerTests
             publishResult: r => results.Enqueue(r));
 
         var verifyName = driver.ListEntries().Single(e => e.Kind == EntryKind.Verify).Name;
-        var proofName = driver.ListEntries().Single(e => e.Kind == EntryKind.Proof).Name;
+        var proofName = driver.ListEntries().Single(e => e.Kind == EntryKind.Forall).Name;
 
         // Settle the workspace: full run, wait for the async proof discharge.
         await scheduler.ExecuteAllAsync();
@@ -313,7 +313,7 @@ public class VerificationSchedulerTests
               verify "F basic" {
                 (2) == 4
               }
-              conjecture "F doubles" forall (n) where n >= 0 {
+              verify "F doubles" forall (n) where n >= 0 {
                 (n) == n * 2
               }
             {
@@ -328,7 +328,7 @@ public class VerificationSchedulerTests
             publishResult: r => results.Enqueue(r));
 
         var verifyName = driver.ListEntries().Single(e => e.Kind == EntryKind.Verify).Name;
-        var conjectureName = driver.ListEntries().Single(e => e.Kind == EntryKind.Conjecture).Name;
+        var conjectureName = driver.ListEntries().Single(e => e.Kind == EntryKind.Forall).Name;
 
         var returned = await scheduler.ExecuteAllAsync();
 
@@ -352,7 +352,7 @@ public class VerificationSchedulerTests
             module Sched.Salvage
 
             pure F(n: Integer): Integer
-              conjecture "F id" forall (n) where n >= 0 {
+              verify "F id" forall (n) where n >= 0 {
                 (n) == n
               }
             {
@@ -360,7 +360,7 @@ public class VerificationSchedulerTests
             }
 
             pure G(n: Integer): Integer
-              conjecture "G id" forall (n) where n >= 0 {
+              verify "G id" forall (n) where n >= 0 {
                 (n) == n
               }
             {
@@ -387,7 +387,7 @@ public class VerificationSchedulerTests
             module Sched.Salvage
 
             pure F(n: Integer): Integer
-              conjecture "F id" forall (n) where n >= 0 {
+              verify "F id" forall (n) where n >= 0 {
                 (n) == n
               }
             {
@@ -395,7 +395,7 @@ public class VerificationSchedulerTests
             }
 
             pure G(n: Integer): Integer
-              conjecture "G id" forall (n) where n >= 0 {
+              verify "G id" forall (n) where n >= 0 {
                 (n) == n
               }
             {
@@ -421,7 +421,7 @@ public class VerificationSchedulerTests
             module Sched.Dispose
 
             pure F(n: Integer): Integer
-              conjecture "F id" forall (n) where n >= 0 {
+              verify "F id" forall (n) where n >= 0 {
                 (n) == n
               }
             {
@@ -448,7 +448,7 @@ public class VerificationSchedulerTests
             module Sched.Remove
 
             pure F(n: Integer): Integer
-              conjecture "F id" forall (n) where n >= 0 {
+              verify "F id" forall (n) where n >= 0 {
                 (n) == n
               }
             {

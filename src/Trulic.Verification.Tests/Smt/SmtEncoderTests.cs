@@ -21,8 +21,8 @@ public class SmtEncoderTests
     private static ProofDischargeEngine.Result Discharge(string source)
     {
         var module = TrulicParser.Parse(source);
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
-        return ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
+        return ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
     }
 
     // ----------------------------------------------------------------------
@@ -36,7 +36,7 @@ public class SmtEncoderTests
 module T
 
 pure Zero(n: Integer): Integer
-  proof ""zero is zero"" forall (n) where n == 0 {
+  verify ""zero is zero"" forall (n) where n == 0 {
     (n) == 0
   }
 {
@@ -56,7 +56,7 @@ pure Zero(n: Integer): Integer
 module T
 
 pure Id(x: Decimal): Decimal
-  proof ""divide by one is identity"" forall (x) {
+  verify ""divide by one is identity"" forall (x) {
     (x) == x / 1.0
   }
 {
@@ -83,7 +83,7 @@ pure Id(x: Decimal): Decimal
 module T
 
 pure Ratio(n: Integer): Decimal
-  proof ""at least a half"" forall (n) where n >= 1 {
+  verify ""at least a half"" forall (n) where n >= 1 {
     (n) >= 0.5
   }
 {
@@ -113,7 +113,7 @@ shape Order {
 }
 
 pure DoubleRate(o: Order): Decimal
-  proof ""rate doubled is never one"" forall (o) {
+  verify ""rate doubled is never one"" forall (o) {
     (o) != 1.0
   }
 {
@@ -138,7 +138,7 @@ shape Order {
 }
 
 pure DoubleRate(o: Order): Decimal
-  proof ""doubling distributes over addition"" forall (o) where o.Rate >= -1000.0 && o.Rate <= 1000.0 {
+  verify ""doubling distributes over addition"" forall (o) where o.Rate >= -1000.0 && o.Rate <= 1000.0 {
     (o) == o.Rate + o.Rate
   }
 {
@@ -162,7 +162,7 @@ pure DoubleRate(o: Order): Decimal
 module T
 
 pure Sum9(a: Integer, b: Integer, c: Integer, d: Integer, e: Integer, f: Integer, g: Integer, h: Integer, i: Integer): Integer
-  proof ""sum is always one"" forall (a, b, c, d, e, f, g, h, i) {
+  verify ""sum is always one"" forall (a, b, c, d, e, f, g, h, i) {
     (a, b, c, d, e, f, g, h, i) == 1
   }
 {
@@ -198,7 +198,7 @@ module T
 pure G(y: Integer): Integer { return y + n; }
 
 pure F(n: Integer): Integer
-  proof ""leak"" forall (n) {
+  verify ""leak"" forall (n) {
     (n) == G(n)
   }
 {
@@ -219,7 +219,7 @@ pure F(n: Integer): Integer
 module T
 
 pure BigConst(n: Integer): Integer
-  proof ""big literal"" forall (n) where n == 3000000000 {
+  verify ""big literal"" forall (n) where n == 3000000000 {
     (n) == 3000000000
   }
 {
@@ -236,7 +236,7 @@ pure BigConst(n: Integer): Integer
 module T
 
 pure Pass(x: Decimal): Decimal
-  proof ""bounded"" forall (x) where x >= 0.0 {
+  verify ""bounded"" forall (x) where x >= 0.0 {
     (x) >= 0.0
   }
 {
@@ -253,7 +253,7 @@ pure Pass(x: Decimal): Decimal
 module T
 
 pure AlwaysTrue(b: Boolean): Boolean
-  proof ""or with true"" forall (b) {
+  verify ""or with true"" forall (b) {
     (b) == (b || true)
   }
 {
@@ -271,7 +271,7 @@ pure AlwaysTrue(b: Boolean): Boolean
 module T
 
 pure Not(b: Boolean): Boolean
-  proof ""not false is true"" forall (b) where b == false {
+  verify ""not false is true"" forall (b) where b == false {
     (b) == true
   }
 {
@@ -292,7 +292,7 @@ pure Not(b: Boolean): Boolean
 module T
 
 pure SubZero(n: Integer): Integer
-  proof ""minus zero is identity"" forall (n) {
+  verify ""minus zero is identity"" forall (n) {
     (n) == n
   }
 {
@@ -309,7 +309,7 @@ pure SubZero(n: Integer): Integer
 module T
 
 pure Mul(a: Integer, b: Integer): Integer
-  proof ""mul commutes"" forall (a, b) where a >= -1000 && a <= 1000 && b >= -1000 && b <= 1000 {
+  verify ""mul commutes"" forall (a, b) where a >= -1000 && a <= 1000 && b >= -1000 && b <= 1000 {
     (a, b) == b * a
   }
 {
@@ -326,7 +326,7 @@ pure Mul(a: Integer, b: Integer): Integer
 module T
 
 pure Bump(n: Integer): Integer
-  proof ""successor is distinct"" forall (n) where n >= -1000000000 && n <= 1000000000 {
+  verify ""successor is distinct"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) != n
   }
 {
@@ -343,7 +343,7 @@ pure Bump(n: Integer): Integer
 module T
 
 pure Bump(n: Integer): Integer
-  proof ""successor is greater"" forall (n) where n >= -1000000000 && n <= 1000000000 {
+  verify ""successor is greater"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) > n
   }
 {
@@ -360,7 +360,7 @@ pure Bump(n: Integer): Integer
 module T
 
 pure Cap(x: Decimal): Decimal
-  proof ""cap never exceeds"" forall (x) where x >= 0.0 {
+  verify ""cap never exceeds"" forall (x) where x >= 0.0 {
     (x) >= 0.0
   }
 {
@@ -377,7 +377,7 @@ pure Cap(x: Decimal): Decimal
 module T
 
 pure Both(a: Boolean, b: Boolean): Boolean
-  proof ""and commutes"" forall (a, b) {
+  verify ""and commutes"" forall (a, b) {
     (a, b) == (b && a)
   }
 {
@@ -394,7 +394,7 @@ pure Both(a: Boolean, b: Boolean): Boolean
 module T
 
 pure Either(a: Boolean, b: Boolean): Boolean
-  proof ""or commutes"" forall (a, b) {
+  verify ""or commutes"" forall (a, b) {
     (a, b) == (b || a)
   }
 {
@@ -415,7 +415,7 @@ pure Either(a: Boolean, b: Boolean): Boolean
 module T
 
 pure DoubleNeg(n: Integer): Integer
-  proof ""double negation is identity"" forall (n) where n >= -1000000000 && n <= 1000000000 {
+  verify ""double negation is identity"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) == n
   }
 {
@@ -432,7 +432,7 @@ pure DoubleNeg(n: Integer): Integer
 module T
 
 pure NotNot(b: Boolean): Boolean
-  proof ""double-not is identity"" forall (b) {
+  verify ""double-not is identity"" forall (b) {
     (b) == b
   }
 {
@@ -453,7 +453,7 @@ pure NotNot(b: Boolean): Boolean
 module T
 
 pure Clamp(x: Integer): Integer
-  proof ""clamp is non-negative"" forall (x) {
+  verify ""clamp is non-negative"" forall (x) {
     (x) >= 0
   }
 {
@@ -470,7 +470,7 @@ pure Clamp(x: Integer): Integer
 module T
 
 pure DoublePlus(n: Integer): Integer
-  proof ""double-via-let equals plus self"" forall (n) where n >= -1000000000 && n <= 1000000000 {
+  verify ""double-via-let equals plus self"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) == n + n
   }
 {
@@ -490,7 +490,7 @@ pure DoublePlus(n: Integer): Integer
 module T
 
 pure Abs(n: Integer): Integer
-  proof ""abs is non-negative"" forall (n) where n >= -1000000000 && n <= 1000000000 {
+  verify ""abs is non-negative"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) >= 0
   }
 {
@@ -513,7 +513,7 @@ module T
 pure Helper(n: Integer): Integer { return n + n; }
 
 pure Outer(n: Integer): Integer
-  proof ""outer matches helper"" forall (n) where n >= -1000000000 && n <= 1000000000 {
+  verify ""outer matches helper"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) == n + n
   }
 {
@@ -534,7 +534,7 @@ pure Outer(n: Integer): Integer
 module T
 
 pure Identity(n: Integer): Integer
-  proof ""identity holds for many cases"" forall (n) {
+  verify ""identity holds for many cases"" forall (n) {
     (n) == n
     (n) >= n
     (n) <= n
@@ -561,7 +561,7 @@ pure Identity(n: Integer): Integer
 module T
 
 pure Pass(x: Integer): Integer
-  proof ""non-negative input passes through unchanged"" forall (x) where x >= 0 {
+  verify ""non-negative input passes through unchanged"" forall (x) where x >= 0 {
     (x) >= 0
   }
 {
@@ -585,7 +585,7 @@ pure Pass(x: Integer): Integer
 module T
 
 pure Echo(n: Integer): Integer
-  proof ""mystery is itself"" forall (mystery) {
+  verify ""mystery is itself"" forall (mystery) {
     (n) == n
   }
 {
@@ -613,7 +613,7 @@ pure Echo(n: Integer): Integer
 module T
 
 pure Echo(b: Boolean): Boolean
-  proof ""boolean less"" forall (b) {
+  verify ""boolean less"" forall (b) {
     (b) < b
   }
 {
@@ -638,7 +638,7 @@ pure Echo(b: Boolean): Boolean
 module T
 
 pure Echo(s: String): String
-  proof ""string less"" forall (s) {
+  verify ""string less"" forall (s) {
     (s) < s
   }
 {
@@ -665,7 +665,7 @@ pure Echo(s: String): String
 module T
 
 pure F(b: Boolean): Boolean
-  proof ""bad"" forall (b) {
+  verify ""bad"" forall (b) {
     (b) == (b + b)
   }
 {
@@ -687,7 +687,7 @@ pure F(b: Boolean): Boolean
 module T
 
 pure Pair(a: Integer, b: Integer): Integer
-  proof ""one input but pair has two"" forall (a) {
+  verify ""one input but pair has two"" forall (a) {
     (a) == a
   }
 {
@@ -708,7 +708,7 @@ pure Pair(a: Integer, b: Integer): Integer
 module T
 
 pure Bump(n: Integer): Integer
-  proof ""successor equals self"" forall (n) {
+  verify ""successor equals self"" forall (n) {
     (n) == n
   }
 {
@@ -736,7 +736,7 @@ pure Bump(n: Integer): Integer
 module T
 
 pure Echo(n: Integer): Integer
-  proof ""rows"" forall (n) where n == 5 {
+  verify ""rows"" forall (n) where n == 5 {
     (n) == 5
     (n) == 6
   }
@@ -759,7 +759,7 @@ pure Echo(n: Integer): Integer
 module T
 
 pure Double(n: Integer): Integer
-  proof ""double is never four"" forall (n) {
+  verify ""double is never four"" forall (n) {
     (n) != 4
   }
 {
@@ -791,7 +791,7 @@ pure Double(n: Integer): Integer
 module T
 
 pure Id(n: Integer): Integer
-  proof ""identity"" forall (n) {
+  verify ""identity"" forall (n) {
     (n) == n
   }
 {
@@ -813,7 +813,7 @@ pure Id(n: Integer): Integer
 module T
 
 pure Add(x: Decimal): Decimal
-  proof ""adding zero point five"" forall (x) where x == 0.0 {
+  verify ""adding zero point five"" forall (x) where x == 0.0 {
     (x) == 0.5
   }
 {
@@ -842,7 +842,7 @@ shape Cart {
 }
 
 pure GetTotal(c: Cart): Decimal
-  proof ""getter is projection"" forall (c) {
+  verify ""getter is projection"" forall (c) {
     (c) == c.Total
   }
 {
@@ -865,7 +865,7 @@ shape Cart {
 }
 
 pure GetCount(c: Cart): Integer
-  proof ""getter is projection"" forall (c) {
+  verify ""getter is projection"" forall (c) {
     (c) == c.Count
   }
 {
@@ -896,7 +896,7 @@ shape Bundle {
 }
 
 pure SameTotal(c: Cart, b: Bundle): Boolean
-  proof ""identity under both projections"" forall (c, b) where c.Total == b.Total {
+  verify ""identity under both projections"" forall (c, b) where c.Total == b.Total {
     (c, b) == true
   }
 {
@@ -921,7 +921,7 @@ shape Cart {
 }
 
 pure Twice(c: Cart): Decimal
-  proof ""twice the projection"" forall (c) where c.Total >= -1000.0 && c.Total <= 1000.0 {
+  verify ""twice the projection"" forall (c) where c.Total >= -1000.0 && c.Total <= 1000.0 {
     (c) == c.Total + c.Total
   }
 {
@@ -945,7 +945,7 @@ module T
 type Rate: Decimal
 
 pure Pass(r: Rate): Rate
-  proof ""rate identity"" forall (r) {
+  verify ""rate identity"" forall (r) {
     (r) == r
   }
 {
@@ -968,7 +968,7 @@ pure Pass(r: Rate): Rate
 module T
 
 pure Echo(n: Integer): Integer
-  proof ""bogus where"" forall (n) where n + 1 {
+  verify ""bogus where"" forall (n) where n + 1 {
     (n) == n
   }
 {
@@ -998,7 +998,7 @@ module T
 pure Echo(n: Integer): Integer { return n; }
 
 pure F(a: Integer): Integer
-  proof ""too many args"" forall (a) {
+  verify ""too many args"" forall (a) {
     (a) == Echo(a, a)
   }
 {
@@ -1020,7 +1020,7 @@ pure F(a: Integer): Integer
 module T
 
 pure Dec(n: Integer): Integer
-  proof ""predecessor is less"" forall (n) where n >= -1000000000 && n <= 1000000000 {
+  verify ""predecessor is less"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) < n
   }
 {
@@ -1037,7 +1037,7 @@ pure Dec(n: Integer): Integer
 module T
 
 pure Id(n: Integer): Integer
-  proof ""id is le itself"" forall (n) {
+  verify ""id is le itself"" forall (n) {
     (n) <= n
   }
 {
@@ -1059,7 +1059,7 @@ pure Id(n: Integer): Integer
 module T
 
 pure F(n: Integer): Boolean
-  proof ""bad and"" forall (n) {
+  verify ""bad and"" forall (n) {
     (n) == (n && n)
   }
 {
@@ -1082,7 +1082,7 @@ pure F(n: Integer): Boolean
 module T
 
 pure Id(n: Integer): Integer
-  proof ""x"" forall (n) {
+  verify ""x"" forall (n) {
     (n) == n
   }
 {
@@ -1092,7 +1092,7 @@ pure Id(n: Integer): Integer
         var fn = module.Declarations.OfType<FunctionDecl>().Single();
         using var encoder = new SmtEncoder(fn, module);
         Assert.NotNull(encoder.Context);
-        var result = encoder.Discharge(fn.ProofBlocks[0]);
+        var result = encoder.Discharge(fn.ForallBlocks[0]);
         Assert.Equal(SmtEncoder.DischargeStatus.Verified, result.Status);
     }
 
@@ -1109,7 +1109,7 @@ pure Id(n: Integer): Integer
 module T
 
 pure Abs(n: Integer): Integer
-  proof ""abs is non-negative"" forall (n) where n >= -1000000000 && n <= 1000000000 {
+  verify ""abs is non-negative"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) >= 0
   }
 {
@@ -1132,7 +1132,7 @@ pure Abs(n: Integer): Integer
 module T
 
 pure Idem(b: Boolean): Boolean
-  proof ""eq"" forall (b) {
+  verify ""eq"" forall (b) {
     (b) == b
   }
 {
@@ -1153,7 +1153,7 @@ pure Idem(b: Boolean): Boolean
 module T
 
 pure F(n: Integer): Integer
-  proof ""multiple"" forall (n) where n >= -1000000000 && n <= 1000000000 {
+  verify ""multiple"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) == n
     (n) >= n
     (n) <= n
@@ -1181,7 +1181,7 @@ pure Identity(n: Integer): Integer { return n; }
 pure DoubleIt(n: Integer): Integer { return n + n; }
 
 pure Wrapper(n: Integer): Integer
-  proof ""wrapper"" forall (n) where n >= -1000000000 && n <= 1000000000 {
+  verify ""wrapper"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) == n + n
   }
 {
@@ -1203,7 +1203,7 @@ pure Wrapper(n: Integer): Integer
 module T
 
 pure Pass(n: Integer): Integer
-  proof ""non-zero passes through"" forall (n) where n != 0 {
+  verify ""non-zero passes through"" forall (n) where n != 0 {
     (n) == n
   }
 {
@@ -1220,7 +1220,7 @@ pure Pass(n: Integer): Integer
 module T
 
 pure Pass(n: Integer): Integer
-  proof ""negative inputs"" forall (n) where n < 0 {
+  verify ""negative inputs"" forall (n) where n < 0 {
     (n) == n
   }
 {
@@ -1237,7 +1237,7 @@ pure Pass(n: Integer): Integer
 module T
 
 pure Pass(n: Integer): Integer
-  proof ""bounded above"" forall (n) where n <= 0 {
+  verify ""bounded above"" forall (n) where n <= 0 {
     (n) <= 0
   }
 {
@@ -1254,7 +1254,7 @@ pure Pass(n: Integer): Integer
 module T
 
 pure Pass(n: Integer): Integer
-  proof ""positive inputs"" forall (n) where n > 0 {
+  verify ""positive inputs"" forall (n) where n > 0 {
     (n) > 0
   }
 {
@@ -1271,7 +1271,7 @@ pure Pass(n: Integer): Integer
 module T
 
 pure Pass(a: Integer, b: Integer): Integer
-  proof ""both bounded"" forall (a, b) where a >= 0 && a <= 1000000000 && b >= 0 && b <= 1000000000 {
+  verify ""both bounded"" forall (a, b) where a >= 0 && a <= 1000000000 && b >= 0 && b <= 1000000000 {
     (a, b) >= 0
   }
 {
@@ -1288,7 +1288,7 @@ pure Pass(a: Integer, b: Integer): Integer
 module T
 
 pure Pass(n: Integer): Integer
-  proof ""partition"" forall (n) where n >= 0 || n < 0 {
+  verify ""partition"" forall (n) where n >= 0 || n < 0 {
     (n) == n
   }
 {
@@ -1310,7 +1310,7 @@ pure Pass(n: Integer): Integer
 module T
 
 pure Pass(x: Decimal): Decimal
-  proof ""half"" forall (x) where x == 0.5 {
+  verify ""half"" forall (x) where x == 0.5 {
     (x) == 0.5
   }
 {
@@ -1342,7 +1342,7 @@ pure Pass(x: Decimal): Decimal
 module T
 
 pure Id(n: Integer): Integer
-  proof ""one row"" forall (n) {
+  verify ""one row"" forall (n) {
     (n) == n
   }
 {
@@ -1352,7 +1352,7 @@ pure Id(n: Integer): Integer
         var fn = module.Declarations.OfType<FunctionDecl>().Single();
         // Clone the proof with no assertions, exercising the goals.Count==0
         // branch of DischargeInternal.
-        var emptyProof = fn.ProofBlocks[0] with { Assertions = System.Array.Empty<VerifyAssertion>() };
+        var emptyProof = fn.ForallBlocks[0] with { Assertions = System.Array.Empty<VerifyAssertion>() };
 
         using var encoder = new SmtEncoder(fn, module);
         var result = encoder.Discharge(emptyProof);
@@ -1371,7 +1371,7 @@ pure Inner(n: Integer): Integer { return n + 1; }
 pure Outer(n: Integer): Integer { return Inner(n) + Inner(n); }
 
 pure Wrap(n: Integer): Integer
-  proof ""wrap"" forall (n) where n >= -1000000000 && n <= 1000000000 {
+  verify ""wrap"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) == n + n + 2
   }
 {

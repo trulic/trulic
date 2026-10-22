@@ -82,8 +82,8 @@ public static class SymbolFinder
     }
 
     /// <summary>
-    /// Resolves an <c>it</c> token to the subject of the verify / proof /
-    /// conjecture block it sits in — the enclosing function — so tooling treats
+    /// Resolves an <c>it</c> token to the subject of the verify block it sits
+    /// in, with or without <c>forall</c> — the enclosing function — so tooling treats
     /// <c>it</c> as a reference to that function.
     /// </summary>
     private static SymbolFinderResult? ResolveSubject(TrulicWorkspace workspace, string uri, Token token)
@@ -101,15 +101,14 @@ public static class SymbolFinder
         return entry is null ? null : new SymbolFinderResult(entry, token);
     }
 
-    /// <summary>The function whose verify / proof / conjecture block contains the
+    /// <summary>The function whose verify block, with or without <c>forall</c>, contains the
     /// given position — the subject an <c>it</c> there refers to.</summary>
     private static FunctionDecl? FindEnclosingSubjectFunction(ModuleDecl module, int line, int column)
     {
         foreach (var fn in module.Declarations.OfType<FunctionDecl>())
         {
             var blocks = fn.VerifyBlocks.Cast<AstNode>()
-                .Concat(fn.ProofBlocks)
-                .Concat(fn.ConjectureBlocks);
+                .Concat(fn.ForallBlocks);
             foreach (var block in blocks)
                 if (Contains(block, line, column))
                     return fn;

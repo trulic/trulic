@@ -33,10 +33,10 @@ public class ManifestClaimDescriptorE2ETests
               verify "doubles" {
                 (2) == 4
               }
-              proof "doubling equals self addition" forall (n) where n >= 0 && n <= 100 {
+              verify "doubling equals self addition" forall (n) where n >= 0 && n <= 100 {
                 (n) == n + n
               }
-              conjecture "grows on positives" forall (n) where n > 0 {
+              verify "grows on positives" forall (n) where n > 0 {
                 (n) > n
               }
             {
@@ -49,20 +49,20 @@ public class ManifestClaimDescriptorE2ETests
         Assert.Equal(
             [
                 new ClaimDescriptor(
-                    Name: "proof_Double_doubling_equals_self_addition",
+                    Name: "forall_Double_doubling_equals_self_addition",
                     SourceFile: "Claims.trulic",
                     Line: 7,
                     Column: 3,
                     Block: "doubling equals self addition",
-                    Kind: ClaimKind.Proof,
+                    Kind: ClaimKind.Forall,
                     TargetFunction: "Probe.Claims.Double"),
                 new ClaimDescriptor(
-                    Name: "conjecture_Double_grows_on_positives",
+                    Name: "forall_Double_grows_on_positives",
                     SourceFile: "Claims.trulic",
                     Line: 10,
                     Column: 3,
                     Block: "grows on positives",
-                    Kind: ClaimKind.Conjecture,
+                    Kind: ClaimKind.Forall,
                     TargetFunction: "Probe.Claims.Double"),
             ],
             descriptors);
@@ -91,7 +91,7 @@ public class ManifestClaimDescriptorE2ETests
                 (2) == 4
                 (3) == 6
               }
-              proof "doubles universally" forall (n) {
+              verify "doubles universally" forall (n) {
                 (n) == n + n
               }
             {
@@ -129,7 +129,7 @@ public class ManifestClaimDescriptorE2ETests
             module Probe.ClaimsOnly
 
             pure Double(n: Integer): Integer
-              proof "doubles" forall (n) {
+              verify "doubles" forall (n) {
                 (n) == n + n
               }
             {
@@ -141,12 +141,12 @@ public class ManifestClaimDescriptorE2ETests
         Assert.Empty(entries);
         Assert.Equal(
             new ClaimDescriptor(
-                Name: "proof_Double_doubles",
+                Name: "forall_Double_doubles",
                 SourceFile: "Claims.trulic",
                 Line: 4,
                 Column: 3,
                 Block: "doubles",
-                Kind: ClaimKind.Proof,
+                Kind: ClaimKind.Forall,
                 TargetFunction: "Probe.ClaimsOnly.Double"),
             Assert.Single(descriptors));
     }
@@ -168,10 +168,10 @@ public class ManifestClaimDescriptorE2ETests
               verify "doubles" {
                 (2) == 4
               }
-              proof "doubling equals self addition" forall (n) where n >= 0 && n <= 100 {
+              verify "doubling equals self addition" forall (n) where n >= 0 && n <= 100 {
                 (n) == n + n
               }
-              conjecture "grows on positives" forall (n) where n > 0 {
+              verify "grows on positives" forall (n) where n > 0 {
                 (n) > n
               }
             {
@@ -188,8 +188,7 @@ public class ManifestClaimDescriptorE2ETests
 
             var run = VerifyRunner.RunFiles([path], cacheRoot: null);
             var claimResults = run.Results
-                .Where(r => r.EntryName.StartsWith("proof_", StringComparison.Ordinal)
-                         || r.EntryName.StartsWith("conjecture_", StringComparison.Ordinal))
+                .Where(r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal))
                 .Select(r => r.EntryName)
                 .OrderBy(n => n, StringComparer.Ordinal)
                 .ToArray();
@@ -201,7 +200,7 @@ public class ManifestClaimDescriptorE2ETests
                 .ToArray();
 
             Assert.Equal(
-                ["conjecture_Double_grows_on_positives", "proof_Double_doubling_equals_self_addition"],
+                ["forall_Double_doubling_equals_self_addition", "forall_Double_grows_on_positives"],
                 claimResults);
             Assert.Equal(claimResults, descriptorNames);
         }

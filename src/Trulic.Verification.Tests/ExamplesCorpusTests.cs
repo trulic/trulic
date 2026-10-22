@@ -115,11 +115,13 @@ public class ExamplesCorpusTests
                 optedIn.Results.Count(r => r.State == state));
         }
 
+        // Evidence comes from a Z3 proof only. Every forall claim in the
+        // examples is proven, none sampled, so evidence covers all of them.
+        Assert.DoesNotContain(optedIn.Results, r => r.SampledCases is not null);
         var verifiedProofs = optedIn.Results
-            .Where(r => r.State == VerificationState.Verified
-                && r.EntryName.StartsWith("proof_", StringComparison.Ordinal))
+            .Where(VerificationStatePolicy.IsProven)
             .ToArray();
-        Assert.Equal(6, verifiedProofs.Length);
+        Assert.Equal(7, verifiedProofs.Length);
         Assert.All(verifiedProofs, r => Assert.NotNull(r.ProofEvidence));
         Assert.All(optedIn.Results.Except(verifiedProofs), r => Assert.Null(r.ProofEvidence));
     }

@@ -13,7 +13,7 @@ namespace Trulic.Verification.Tests;
 /// the LSP scheduler drives for live verification (ADR-0004). Coverage
 /// includes oracle comparison against <see cref="VerifyRunner"/> (the
 /// cold one-shot path), Logic-Hash diff tracking across edits, entry
-/// enumeration for verify / proof / conjecture rows, and disposability.
+/// enumeration for verify rows, and disposability.
 /// </summary>
 public class IncrementalDriverTests : IDisposable
 {
@@ -94,7 +94,7 @@ public class IncrementalDriverTests : IDisposable
     }
 
     [Fact]
-    public void ListEntries_EnumeratesAllThreeKinds_OnFunctionWithProofAndConjecture()
+    public void ListEntries_EnumeratesOneEntryPerVerifyRowAndForallClaim()
     {
         var module = Parse("""
             module Test.AllKinds
@@ -103,10 +103,10 @@ public class IncrementalDriverTests : IDisposable
               verify "AddOne basic" {
                 (1) == 2
               }
-              proof "AddOne is one more" forall (n) {
+              verify "AddOne is one more" forall (n) {
                 (n) == n + 1
               }
-              conjecture "AddOne is positive for non-negative input" forall (n) where n >= 0 {
+              verify "AddOne is positive for non-negative input" forall (n) where n >= 0 {
                 (n) == n + 1
               }
             {
@@ -119,8 +119,10 @@ public class IncrementalDriverTests : IDisposable
         var byKind = driver.ListEntries().GroupBy(e => e.Kind).ToDictionary(g => g.Key, g => g.Count());
 
         Assert.Equal(1, byKind[EntryKind.Verify]);
-        Assert.Equal(1, byKind[EntryKind.Proof]);
-        Assert.Equal(1, byKind[EntryKind.Conjecture]);
+        Assert.Equal(2, byKind[EntryKind.Forall]);
+        Assert.Equal(
+            ["forall_AddOne_AddOne_is_one_more", "forall_AddOne_AddOne_is_positive_for_non_negative_input"],
+            driver.ListEntries().Where(e => e.Kind == EntryKind.Forall).Select(e => e.Name).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -167,7 +169,7 @@ public class IncrementalDriverTests : IDisposable
               verify "F basic" {
                 (2) == 4
               }
-              conjecture "F doubles" forall (n) where n >= 0 {
+              verify "F doubles" forall (n) where n >= 0 {
                 (n) == n * 2
               }
             {
@@ -177,7 +179,7 @@ public class IncrementalDriverTests : IDisposable
 
         using var driver = IncrementalDriver.Create(new[] { ("gate.trulic", module) });
         var verifyEntry = driver.ListEntries().Single(e => e.Kind == EntryKind.Verify);
-        var conjectureEntry = driver.ListEntries().Single(e => e.Kind == EntryKind.Conjecture);
+        var conjectureEntry = driver.ListEntries().Single(e => e.Kind == EntryKind.Forall);
 
         var instantRun = driver.ExecuteEntries(new[] { verifyEntry });
         Assert.Contains(instantRun.Results, r => r.EntryName == verifyEntry.Name);
@@ -210,7 +212,7 @@ public class IncrementalDriverTests : IDisposable
               verify "bad witness" {
                 (0 - 5) rejects E.Bad
               }
-              conjecture "identity for non-negative" forall (n) where n >= 0 {
+              verify "identity for non-negative" forall (n) where n >= 0 {
                 (n) == n
               }
             {
@@ -261,7 +263,7 @@ public class IncrementalDriverTests : IDisposable
               verify "sample" {
                 (Order { Rate: 1.0 }) == 2.0
               }
-              proof "not one" forall (o) {
+              verify "not one" forall (o) {
                 (o) != 1.0
               }
             {
@@ -277,7 +279,7 @@ public class IncrementalDriverTests : IDisposable
         using var driver = IncrementalDriver.Create(
             new[] { (libPath, Parse(libSource)), (appPath, Parse(appSource)) },
             cacheRoot);
-        var proofEntry = driver.ListEntries().Single(e => e.Kind == EntryKind.Proof);
+        var proofEntry = driver.ListEntries().Single(e => e.Kind == EntryKind.Forall);
 
         var incremental = driver.ExecuteEntries(new[] { proofEntry });
         var incrementalProof = Assert.Single(incremental.Results, r =>
@@ -318,7 +320,7 @@ public class IncrementalDriverTests : IDisposable
               verify "identity" {
                 (4.0) == 4.0
               }
-              proof "half" forall (x) {
+              verify "half" forall (x) {
                 (x) == x / 2.0
               }
             {
@@ -332,7 +334,7 @@ public class IncrementalDriverTests : IDisposable
               verify "sample" {
                 (2) == 4
               }
-              proof "twice is plus self" forall (n) {
+              verify "twice is plus self" forall (n) {
                 (n) == n + n
               }
             {
@@ -347,7 +349,7 @@ public class IncrementalDriverTests : IDisposable
         using var driver = IncrementalDriver.Create(
             new[] { (libPath, Parse(libSource)), (appPath, Parse(appSource)) });
         var appProof = driver.ListEntries().Single(e =>
-            e.Kind == EntryKind.Proof && e.TargetFunction == "App.Twice");
+            e.Kind == EntryKind.Forall && e.TargetFunction == "App.Twice");
 
         var run = driver.ExecuteEntries(new[] { appProof });
 
@@ -486,7 +488,7 @@ public class IncrementalDriverTests : IDisposable
               verify "basic" {
                 (2) == 4
               }
-              proof "doubles" forall (n) {
+              verify "doubles" forall (n) {
                 (n) == n + n
               }
             {
@@ -500,7 +502,7 @@ public class IncrementalDriverTests : IDisposable
               verify "basic" {
                 (2) == 4
               }
-              proof "doubles" forall (n) where n >= 0 {
+              verify "doubles" forall (n) where n >= 0 {
                 (n) >= n
               }
             {
@@ -511,7 +513,7 @@ public class IncrementalDriverTests : IDisposable
         using var driver = IncrementalDriver.Create(new[] { ("proof.trulic", before) });
         var targetHashBefore = driver.CurrentTargetHashes()["Test.ProofEdit.Double"];
         ulong VerifyHash() => driver.ListEntries().Single(e => e.Kind == EntryKind.Verify).LogicHash;
-        ulong ProofHash() => driver.ListEntries().Single(e => e.Kind == EntryKind.Proof).LogicHash;
+        ulong ProofHash() => driver.ListEntries().Single(e => e.Kind == EntryKind.Forall).LogicHash;
         var verifyBefore = VerifyHash();
         var proofBefore = ProofHash();
 
@@ -523,9 +525,9 @@ public class IncrementalDriverTests : IDisposable
     }
 
     [Fact]
-    public void ApplyEdit_ClaimOnlyHelperEdit_ChangesProofAndConjectureHashes_NotTarget()
+    public void ApplyEdit_ClaimOnlyHelperEdit_ChangesTheClaimHash_NotTarget()
     {
-        // A helper referenced only inside a proof / conjecture claim is not
+        // A helper referenced only inside a `verify … forall` claim is not
         // part of the target function's executable Logic Hash. The claim
         // descriptor still has to move when that helper's logic changes, or
         // the live scheduler keeps serving the previous claim result.
@@ -535,10 +537,10 @@ public class IncrementalDriverTests : IDisposable
             pure Spec(n: Integer): Integer { return n + n; }
 
             pure Double(n: Integer): Integer
-              proof "matches spec" forall (n) {
+              verify "matches spec" forall (n) {
                 (n) == Spec(n)
               }
-              conjecture "matches spec sampled" forall (n) {
+              verify "matches spec sampled" forall (n) {
                 (n) == Spec(n)
               }
             {
@@ -551,10 +553,10 @@ public class IncrementalDriverTests : IDisposable
             pure Spec(n: Integer): Integer { return n + n + 1; }
 
             pure Double(n: Integer): Integer
-              proof "matches spec" forall (n) {
+              verify "matches spec" forall (n) {
                 (n) == Spec(n)
               }
-              conjecture "matches spec sampled" forall (n) {
+              verify "matches spec sampled" forall (n) {
                 (n) == Spec(n)
               }
             {
@@ -564,20 +566,23 @@ public class IncrementalDriverTests : IDisposable
 
         using var driver = IncrementalDriver.Create(new[] { ("claim-helper.trulic", before) });
         var targetHashBefore = driver.CurrentTargetHashes()["Test.ClaimHelper.Double"];
-        var proofBefore = driver.ListEntries().Single(e => e.Kind == EntryKind.Proof).LogicHash;
-        var conjectureBefore = driver.ListEntries().Single(e => e.Kind == EntryKind.Conjecture).LogicHash;
+        var proofBefore = ClaimHash("forall_Double_matches_spec");
+        var sampledBefore = ClaimHash("forall_Double_matches_spec_sampled");
 
         driver.ApplyEdit("claim-helper.trulic", after);
 
         Assert.Equal(targetHashBefore, driver.CurrentTargetHashes()["Test.ClaimHelper.Double"]);
-        Assert.NotEqual(proofBefore, driver.ListEntries().Single(e => e.Kind == EntryKind.Proof).LogicHash);
-        Assert.NotEqual(conjectureBefore, driver.ListEntries().Single(e => e.Kind == EntryKind.Conjecture).LogicHash);
+        Assert.NotEqual(proofBefore, ClaimHash("forall_Double_matches_spec"));
+        Assert.NotEqual(sampledBefore, ClaimHash("forall_Double_matches_spec_sampled"));
+
+        ulong ClaimHash(string entryName) =>
+            driver.ListEntries().Single(e => e.Kind == EntryKind.Forall && e.Name == entryName).LogicHash;
     }
 
     [Fact]
     public void ApplyEdit_VerifyOnlyHelperEdit_ChangesVerifyHash_NotTarget()
     {
-        // Same class of staleness as the proof/conjecture case, but for a
+        // Same class of staleness as the forall case, but for a
         // helper referenced only inside a verify assertion. Verify blocks are
         // excluded from the target's transitive Logic Hash, so editing that
         // helper must still move the verify descriptor's hash or the live
@@ -632,7 +637,7 @@ public class IncrementalDriverTests : IDisposable
               verify "rows" {
                 (1) == 2
               }
-              proof "identity bound" forall (n) where n >= 0 {
+              verify "identity bound" forall (n) where n >= 0 {
                 (n) >= n
               }
             {
@@ -647,7 +652,7 @@ public class IncrementalDriverTests : IDisposable
               verify "rows" {
                 (1) == 2
               }
-              proof "identity bound" forall (n) where n >= 0 {
+              verify "identity bound" forall (n) where n >= 0 {
                 (n) >= n
               }
             {
@@ -911,7 +916,7 @@ public class IncrementalDriverTests : IDisposable
               check n >= 0 rejects E.Bad
               verify "ok" { (5) == 6 }
               verify "rejects negative" { (-1) rejects E.Bad }
-              conjecture "c" forall (n) { (n) == n + 1 }
+              verify "c" forall (n) { (n) == n + 1 }
             {
               return n + 1;
             }
@@ -928,7 +933,7 @@ public class IncrementalDriverTests : IDisposable
         using var driver = IncrementalDriver.Create(new[] { ("scope.trulic", module) });
 
         // Request only Covered's claims — its conjecture is Fast-tier, so the
-        // async phases (D proof/conjecture, E module VCs) run for the module
+        // async phases (D forall, E module VCs) run for the module
         // (Instant-only batches skip them entirely).
         var requested = driver.ListEntries()
             .Where(e => e.TargetFunction == "Test.Scope.Covered")
@@ -941,7 +946,7 @@ public class IncrementalDriverTests : IDisposable
             "no results; diagnostics: " + string.Join(" | ",
                 run.Diagnostics.Select(d => $"{d.Code}:{d.Severity}:{d.Message}")));
 
-        // No result row — verify / proof / conjecture or module VC — may target
+        // No result row — verify or module VC — may target
         // a function the caller did not request: result keys ⊆ requested targets.
         var requestedTargets = requested
             .Select(e => e.TargetFunction)
@@ -1182,7 +1187,7 @@ public class IncrementalDriverTests : IDisposable
 
             pure Twice(n: Integer): Integer
               verify "sample" { (2) == 4 }
-              proof "twice is plus self" forall (n) { (n) == n + n }
+              verify "twice is plus self" forall (n) { (n) == n + n }
             {
               return n * 2;
             }

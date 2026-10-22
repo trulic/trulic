@@ -77,10 +77,10 @@ public sealed class ExecutionStageTests : IDisposable
 
         pure Double(n: Integer): Integer
           verify "concrete" { (3) == 6 }
-          proof "double is plus self" forall (n) where n >= -1000000000 && n <= 1000000000 {
+          verify "double is plus self" forall (n) where n >= -1000000000 && n <= 1000000000 {
             (n) == n + n
           }
-          conjecture "double sampled" forall (n) where n >= -1000000000 && n <= 1000000000 {
+          verify "double sampled" forall (n) where n >= -1000000000 && n <= 1000000000 {
             (n) == n + n
           }
         {
@@ -208,16 +208,16 @@ public sealed class ExecutionStageTests : IDisposable
     public void Run_NeverTouchesTheProofCache_AndExecutesNoSmtTiers()
     {
         // ADR-0019: the per-variant stage is emit → compile → load → execute.
-        // Proof / conjecture discharge — and with it every proof-cache read
+        // Forall-claim discharge — and with it every proof-cache read
         // and write — stays with the stage's callers, so the stage API takes
         // no cache root at all: opt-out is structural, not a flag. This pins
         // the observable half of that claim: a cache populated by the full
         // runner is left byte-identical by a stage run over the same modules,
-        // and no proof/conjecture results appear in the fragment.
+        // and no forall results appear in the fragment.
         var sourcePath = Path.Combine(_tempDir, "cached.trulic");
         File.WriteAllText(sourcePath, ProofSource);
         var full = VerifyRunner.RunFiles(new[] { sourcePath }, cacheRoot: _tempDir);
-        Assert.Equal(1, full.Results.Count(r => r.EntryName.StartsWith("proof_", StringComparison.Ordinal)));
+        Assert.Equal(2, full.Results.Count(r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal)));
         var cacheDir = Path.Combine(_tempDir, ".trulic", "proof-cache");
         Assert.True(Directory.Exists(cacheDir));
 
@@ -228,11 +228,10 @@ public sealed class ExecutionStageTests : IDisposable
         var fragment = RunStage(modules, paths, entryFilter: null);
 
         Assert.True(fragment.Executed);
-        // Exactly the one verify row — zero proof, zero conjecture results.
+        // Exactly the one verify row — zero forall results.
         var only = Assert.Single(fragment.Results);
         Assert.Equal("Test.StageCache.Double", only.TargetFunction);
-        Assert.Equal(0, fragment.Results.Count(r => r.EntryName.StartsWith("proof_", StringComparison.Ordinal)));
-        Assert.Equal(0, fragment.Results.Count(r => r.EntryName.StartsWith("conjecture_", StringComparison.Ordinal)));
+        Assert.Equal(0, fragment.Results.Count(r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal)));
 
         var after = SnapshotDirectory(_tempDir);
         Assert.Equal(before.Keys.OrderBy(k => k, StringComparer.Ordinal),

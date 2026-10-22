@@ -8,7 +8,7 @@ using Xunit;
 namespace Trulic.Verification.Tests.Smt;
 
 /// <summary>
-/// Rounded division at the proof tier, crossed by OPERAND TYPE against
+/// Rounded division at the Z3 tier, crossed by OPERAND TYPE against
 /// ROUNDING MODE (#807).
 /// <para>
 /// The defect was one blanket refusal that named the Decimal→Real encoding over
@@ -23,6 +23,11 @@ namespace Trulic.Verification.Tests.Smt;
 /// <para>
 /// Every cell RUNS. A refusal asserted as a string says nothing about what the
 /// solver did.
+/// </para>
+/// <para>
+/// A claim Z3 refuses is then sampled (#922). Each claim here is true, so a
+/// refused cell answers Verified with a sample count, and its message still
+/// carries Z3's refusal. A cell Z3 proves carries no sample count.
 /// </para>
 /// </summary>
 public class ExactIntegerDivisionTests : IDisposable
@@ -49,9 +54,9 @@ public class ExactIntegerDivisionTests : IDisposable
     }
 
     /// <summary>
-    /// The floor of a whole-number division is the one cell the tier
-    /// discharges. Every other cell refuses, and its reason names the operand
-    /// type the author wrote.
+    /// The floor of a whole-number division is the one cell Z3 proves. Z3
+    /// refuses every other cell, and its reason names the operand type the
+    /// author wrote. The sampler then answers the refused cell.
     /// </summary>
     [Theory]
     [MemberData(nameof(Cells))]
@@ -63,11 +68,11 @@ public class ExactIntegerDivisionTests : IDisposable
 
         if (whole && mode == "Floor")
         {
-            Assert.Equal(VerificationState.Verified, result.State);
+            AssertProven(result);
             return;
         }
 
-        Assert.Equal(VerificationState.Refused, result.State);
+        AssertRefusedByZ3ThenSampled(result);
         Assert.Contains($"rounded {mode} to 0", result.Message!, StringComparison.Ordinal);
         Assert.Contains($"`{type}`", result.Message!, StringComparison.Ordinal);
 
@@ -93,7 +98,7 @@ public class ExactIntegerDivisionTests : IDisposable
                 (10) == 1
                 (11) == 2
               }
-              proof "a remainder modulo three is under three" forall (n) where n >= 0 && n <= 1000000 {
+              verify "a remainder modulo three is under three" forall (n) where n >= 0 && n <= 1000000 {
                 (n) < 3
               }
             {
@@ -101,23 +106,21 @@ public class ExactIntegerDivisionTests : IDisposable
             }
             """);
 
-        Assert.Equal(
-            VerificationState.Verified,
-            Single(run, "a_remainder_modulo_three_is_under_three").State);
+        AssertProven(Single(run, "a_remainder_modulo_three_is_under_three"));
     }
 
     /// <summary>
-    /// The three shapes an <c>Integer</c> division still refuses for, each with
-    /// a reason true of it. A scale other than zero gives a Decimal. An
+    /// The three shapes of an <c>Integer</c> division Z3 still refuses, each
+    /// with a reason true of it. A scale other than zero gives a Decimal. An
     /// increment snaps to a Decimal grid. A divisor whose sign the encoder
     /// cannot read is not the floor.
     /// </summary>
     [Theory]
-    [InlineData("Decimal", "n / 3 rounded Floor to 2", "0.0", "gives a Decimal at 2 places")]
-    [InlineData("Decimal", "n / 3 rounded HalfUp by 0.5", "0.0", "snaps to a point on a Decimal grid")]
-    [InlineData("Integer", "n / -3 rounded Floor to 0", "0", "needs a positive whole divisor")]
+    [InlineData("Decimal", "n / 3 rounded Floor to 2", ">=", "0.0", "gives a Decimal at 2 places")]
+    [InlineData("Decimal", "n / 3 rounded HalfUp by 0.5", ">=", "0.0", "snaps to a point on a Decimal grid")]
+    [InlineData("Integer", "n / -3 rounded Floor to 0", "<=", "0", "needs a positive whole divisor")]
     public void EveryOtherIntegerShape_RefusesForItsOwnReason(
-        string result, string body, string zero, string fragment)
+        string result, string body, string comparison, string zero, string fragment)
     {
         var run = Run($$"""
             module Test.Shape
@@ -126,9 +129,9 @@ public class ExactIntegerDivisionTests : IDisposable
               verify "the shape of the signature, not its value" {
                 (0) == {{zero}}
               }
-              proof "the quotient is bounded for a bounded input" forall (n)
+              verify "the quotient is bounded for a bounded input" forall (n)
                   where n >= 0 && n <= 1000 {
-                (n) >= {{zero}}
+                (n) {{comparison}} {{zero}}
               }
             {
               return {{body}};
@@ -136,7 +139,7 @@ public class ExactIntegerDivisionTests : IDisposable
             """);
 
         var proof = Single(run, "the_quotient_is_bounded_for_a_bounded_input");
-        Assert.Equal(VerificationState.Refused, proof.State);
+        AssertRefusedByZ3ThenSampled(proof);
         Assert.Contains(fragment, proof.Message!, StringComparison.Ordinal);
     }
 
@@ -163,7 +166,7 @@ public class ExactIntegerDivisionTests : IDisposable
               verify "the shape of the signature, not its value" {
                 (0) == {{zero}}
               }
-              proof "the rounded value is bounded for a bounded input" forall (n)
+              verify "the rounded value is bounded for a bounded input" forall (n)
                   where n >= 0 && n <= 1000 {
                 (n) >= {{zero}}
               }
@@ -173,7 +176,7 @@ public class ExactIntegerDivisionTests : IDisposable
             """);
 
         var proof = Single(run, "the_rounded_value_is_bounded_for_a_bounded_input");
-        Assert.Equal(VerificationState.Refused, proof.State);
+        AssertRefusedByZ3ThenSampled(proof);
         Assert.Contains(reason, proof.Message!, StringComparison.Ordinal);
     }
 
@@ -203,7 +206,7 @@ public class ExactIntegerDivisionTests : IDisposable
                 (-1) == -1
                 (-7) == -3
               }
-              proof "a negative dividend floors below zero" forall (n)
+              verify "a negative dividend floors below zero" forall (n)
                   where n <= -1 && n >= -1000000 {
                 (n) <= -1
               }
@@ -212,14 +215,12 @@ public class ExactIntegerDivisionTests : IDisposable
             }
             """);
 
-        Assert.Equal(
-            VerificationState.Verified,
-            Single(run, "a_negative_dividend_floors_below_zero").State);
+        AssertProven(Single(run, "a_negative_dividend_floors_below_zero"));
     }
 
     /// <summary>
-    /// A FALSE claim over the accepted cell. Every other test here asserts
-    /// `Verified` or `Refused`, so nothing re-checked that the tier can still
+    /// A FALSE claim over the accepted cell. Every other test here asserts a
+    /// claim that holds, so nothing re-checked that the tier can still
     /// disprove a division claim. The counter-example must be a real dividend.
     /// </summary>
     [Fact]
@@ -230,7 +231,7 @@ public class ExactIntegerDivisionTests : IDisposable
 
             pure Third(n: Integer): Integer
               verify "a third of nine" { (9) == 3 }
-              proof "the quotient is never negative" forall (n)
+              verify "the quotient is never negative" forall (n)
                   where n >= -1000000 && n <= 1000000 {
                 (n) >= 0
               }
@@ -241,7 +242,26 @@ public class ExactIntegerDivisionTests : IDisposable
 
         var result = Single(run, "the_quotient_is_never_negative");
         Assert.Equal(VerificationState.Failed, result.State);
+        Assert.Null(result.SampledCases);
         Assert.Contains("counter-example", result.Message!, StringComparison.Ordinal);
+    }
+
+    /// <summary>Z3 proved the claim: Verified, and the sampler never ran.</summary>
+    private static void AssertProven(VerificationResult result)
+    {
+        Assert.Equal(VerificationState.Verified, result.State);
+        Assert.Null(result.SampledCases);
+    }
+
+    /// <summary>
+    /// Z3 refused the claim and the sampler held it: Verified with a sample
+    /// count, and the message keeps Z3's refusal for the reader.
+    /// </summary>
+    private static void AssertRefusedByZ3ThenSampled(VerificationResult result)
+    {
+        Assert.Equal(VerificationState.Verified, result.State);
+        Assert.True(result.SampledCases > 0, $"expected sampled cases, got {result.SampledCases}");
+        Assert.Contains("(Z3 refused to prove it: ", result.Message!, StringComparison.Ordinal);
     }
 
     private VerificationResult Proof(string type, string mode)
@@ -256,7 +276,7 @@ public class ExactIntegerDivisionTests : IDisposable
               verify "a third of nine" {
                 ({{literal}}) == {{expected}}
               }
-              proof "a third of a non-negative value is not negative" forall (n)
+              verify "a third of a non-negative value is not negative" forall (n)
                   where n >= {{zero}} && n <= 1000000 {
                 (n) >= {{zero}}
               }

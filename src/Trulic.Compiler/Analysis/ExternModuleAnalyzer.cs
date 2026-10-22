@@ -39,18 +39,18 @@ public static class ExternModuleAnalyzer
                 switch (decl)
                 {
                     case FunctionDecl fn when fn.Kind == FunctionKind.Extern:
-                        // verify / conjecture are legal (they execute against
-                        // the bundled impl); proof is not — the SMT encoder
-                        // cannot see through the host body.
-                        foreach (var proof in fn.ProofBlocks)
+                        // verify rows are legal (they execute against the
+                        // bundled impl); a forall claim is not — neither Z3 nor
+                        // the sampler can see through the host body.
+                        foreach (var claim in fn.ForallBlocks)
                         {
                             diagnostics.Add(new Diagnostic(
-                                DiagnosticCodes.ProofClauseOnExtern,
-                                $"extern '{fn.Name}' cannot carry a 'proof' clause ('{proof.Name}'): an extern's body is opaque to the " +
-                                "SMT encoder, so it can never be discharged symbolically. Use 'verify' or 'conjecture', which execute " +
-                                "against the bundled implementation.",
+                                DiagnosticCodes.ForallClaimOnExtern,
+                                $"extern '{fn.Name}' cannot carry a 'verify … forall' claim ('{claim.Name}'): an extern's body is " +
+                                "opaque to Z3 and to the sampler, so the claim can never be answered. Use 'verify' rows, which " +
+                                "execute against the bundled implementation.",
                                 DiagnosticSeverity.Error,
-                                proof.Location));
+                                claim.Location));
                         }
                         // Check clauses guard the wrapper by constructing a
                         // variant of the extern's declared error type; without

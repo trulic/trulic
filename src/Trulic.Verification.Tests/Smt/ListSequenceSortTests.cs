@@ -37,7 +37,7 @@ public class ListSequenceSortTests
 
             contextual Ordered(xs: List<String>): List<String>
               using [Collation]
-              proof "host collation" forall (xs) {
+              verify "host collation" forall (xs) {
                 (xs) == xs
               }
             {
@@ -53,8 +53,8 @@ public class ListSequenceSortTests
     private static ProofDischargeEngine.Result Discharge(string source)
     {
         var module = TrulicParser.Parse(source);
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
-        return ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
+        return ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
     }
 
     private static void AssertRefused(ProofDischargeEngine.Result r)
@@ -85,7 +85,7 @@ public class ListSequenceSortTests
 module Test.Seq
 
 pure Size(xs: List<Integer>): Integer
-  proof ""a length is never negative"" forall (xs) {
+  verify ""a length is never negative"" forall (xs) {
     (xs) >= 0
   }
 {
@@ -102,7 +102,7 @@ pure Size(xs: List<Integer>): Integer
 module Test.Seq
 
 pure FirstThree(xs: List<Integer>): Integer
-  proof ""take never grows the list"" forall (xs) {
+  verify ""take never grows the list"" forall (xs) {
     (xs) <= xs.length
   }
 {
@@ -122,7 +122,7 @@ pure FirstThree(xs: List<Integer>): Integer
 module Test.Seq
 
 pure FirstThree(xs: List<Integer>): Integer
-  proof ""take yields at most its count"" forall (xs) {
+  verify ""take yields at most its count"" forall (xs) {
     (xs) <= 3
   }
 {
@@ -139,7 +139,7 @@ pure FirstThree(xs: List<Integer>): Integer
 module Test.Seq
 
 pure Nothing(xs: List<Integer>): Integer
-  proof ""taking none yields none"" forall (xs) {
+  verify ""taking none yields none"" forall (xs) {
     (xs) == 0
   }
 {
@@ -156,7 +156,7 @@ pure Nothing(xs: List<Integer>): Integer
 module Test.Seq
 
 pure Rest(xs: List<Integer>): Integer
-  proof ""drop never grows the list"" forall (xs) {
+  verify ""drop never grows the list"" forall (xs) {
     (xs) <= xs.length
   }
 {
@@ -177,7 +177,7 @@ pure Rest(xs: List<Integer>): Integer
 module Test.Seq
 
 pure Rest(xs: List<Integer>): Integer
-  proof ""dropping none keeps everything"" forall (xs) {
+  verify ""dropping none keeps everything"" forall (xs) {
     (xs) == xs.length
   }
 {
@@ -200,7 +200,7 @@ pure Rest(xs: List<Integer>): Integer
 module Test.Seq
 
 pure SplitSize(xs: List<Integer>): Integer
-  proof ""take and drop partition the list"" forall (xs) where xs.length <= 1000 {
+  verify ""take and drop partition the list"" forall (xs) where xs.length <= 1000 {
     (xs) == xs.length
   }
 {
@@ -233,7 +233,7 @@ pure SplitSize(xs: List<Integer>): Integer
 module Test.Seq
 
 pure Rest(xs: List<Integer>): Integer
-  proof ""drop removes exactly its count"" forall (xs) where xs.length >= 2 {
+  verify ""drop removes exactly its count"" forall (xs) where xs.length >= 2 {
     (xs) == xs.length - 2
   }
 {
@@ -255,7 +255,7 @@ pure Rest(xs: List<Integer>): Integer
 module Test.Seq
 
 pure Rest(xs: List<Integer>): Integer
-  proof ""drop removes exactly its count"" forall (xs) where xs.length >= 2 && xs.length <= 1000 {
+  verify ""drop removes exactly its count"" forall (xs) where xs.length >= 2 && xs.length <= 1000 {
     (xs) == xs.length - 2
   }
 {
@@ -276,7 +276,7 @@ pure Rest(xs: List<Integer>): Integer
 module Test.Seq
 
 pure FirstThree(xs: List<Integer>): Integer
-  proof ""take always yields its count"" forall (xs) {
+  verify ""take always yields its count"" forall (xs) {
     (xs) == 3
   }
 {
@@ -299,7 +299,7 @@ pure FirstThree(xs: List<Integer>): Integer
 module Test.Seq
 
 pure Backwards(xs: List<Integer>): Integer
-  proof ""reverse keeps length"" forall (xs) {
+  verify ""reverse keeps length"" forall (xs) {
     (xs) == xs.length
   }
 {
@@ -328,7 +328,7 @@ pure Backwards(xs: List<Integer>): Integer
 module Test.Seq
 
 pure KeyCount(m: Map<String, Integer>): Integer
-  proof ""a key count is never negative"" forall (m) {
+  verify ""a key count is never negative"" forall (m) {
     (m) >= 0
   }
 {
@@ -346,7 +346,7 @@ pure KeyCount(m: Map<String, Integer>): Integer
 module Test.Seq
 
 pure ValueCount(m: Map<String, Integer>): Integer
-  proof ""a value count is never negative"" forall (m) {
+  verify ""a value count is never negative"" forall (m) {
     (m) >= 0
   }
 {
@@ -363,7 +363,7 @@ pure ValueCount(m: Map<String, Integer>): Integer
 module Test.Seq
 
 pure Lowered(s: String): Integer
-  proof ""case mapping keeps length"" forall (s) {
+  verify ""case mapping keeps length"" forall (s) {
     (s) == s.length
   }
 {
@@ -380,7 +380,7 @@ pure Lowered(s: String): Integer
 module Test.Seq
 
 pure Uppered(s: String): Integer
-  proof ""case mapping keeps length"" forall (s) {
+  verify ""case mapping keeps length"" forall (s) {
     (s) == s.length
   }
 {
@@ -405,7 +405,7 @@ pure Uppered(s: String): Integer
 module Test.Seq
 
 pure Backwards(xs: List<Integer>): Integer
-  proof ""reverse keeps length"" forall (xs) {
+  verify ""reverse keeps length"" forall (xs) {
     (xs) == xs.length
   }
 {
@@ -422,7 +422,7 @@ pure Backwards(xs: List<Integer>): Integer
 module Test.Seq
 
 pure KeyCount(m: Map<String, Integer>): Integer
-  proof ""a key count is never negative"" forall (m) {
+  verify ""a key count is never negative"" forall (m) {
     (m) >= 0
   }
 {
@@ -450,7 +450,7 @@ pure KeyCount(m: Map<String, Integer>): Integer
 module Test.Seq
 
 pure SameItems(xs: List<Integer>, ys: List<Integer>): Boolean
-  proof ""equal lengths mean equal lists"" forall (xs, ys) where xs.length == ys.length {
+  verify ""equal lengths mean equal lists"" forall (xs, ys) where xs.length == ys.length {
     (xs, ys) == true
   }
 {
@@ -477,7 +477,7 @@ shape Basket {
 }
 
 pure SameBasket(x: Basket, y: Basket): Boolean
-  proof ""baskets with the same owner are equal"" forall (x, y) where x.Owner == y.Owner {
+  verify ""baskets with the same owner are equal"" forall (x, y) where x.Owner == y.Owner {
     (x, y) == true
   }
 {
@@ -508,7 +508,7 @@ shape Pair {
 }
 
 pure Mixed(p: Pair): Boolean
-  proof ""unrelated element types never relate"" forall (p) {
+  verify ""unrelated element types never relate"" forall (p) {
     (p) == true
   }
 {
