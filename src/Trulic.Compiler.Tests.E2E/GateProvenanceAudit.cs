@@ -585,6 +585,12 @@ internal static class GateProvenanceAudit
             ["CapitalisedComponentPathTests"] = new(
                 NoClaim, "",
                 "one lowering pinned on one path spelling"),
+            ["CheckVerdictConvergenceTests"] = new(
+                Derived, "TheVerdict_IsTheBaselines_ButTheListedFlips",
+                "the programs are the typing corpus the totality gate reads from disk; the "
+                + "baseline was written once, before the readers moved onto the typed table, "
+                + "and every change from it is a listed flip with its reason",
+                Owner.Filling("examples/, stdlib/, src/, samples/bad/, docs/ and src/Trulic.Compiler.Tests.E2E/probes/")),
             ["CheckHostScopeTests"] = new(
                 Closed, "EveryBoundDeclarationKind_HasARejectionCell",
                 "the grid runs over a spelling table the class keeps, and this test compares its "

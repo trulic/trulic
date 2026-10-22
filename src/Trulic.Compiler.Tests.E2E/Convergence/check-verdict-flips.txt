@@ -1,0 +1,2 @@
+// A check-verdict flip from the baseline, one per line: "+" (a new diagnostic) or "-" (a gone one),
+// the program, a tab, the verdict line, then " # " and the reason.
