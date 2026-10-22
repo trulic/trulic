@@ -53,6 +53,8 @@ The rank of a numeric scalar on the lattice: Byte, then Int32, then
 Integer and Int64 on one rank (one host type), then Decimal. Zero for a
 name that is not a number.
 
+**Obligations:** Happy paths 2/2
+
 **Verified behaviors:**
 
 - **numeric ranks** _[verified]_
@@ -70,6 +72,8 @@ widens to every number of a higher rank: a Byte to an Int32, an Int32 to
 an Integer or an Int64, a whole number to a Decimal. Integer and Int64
 share a rank, so each fills the other as it is. Every other pair of
 distinct names is refused.
+
+**Obligations:** Happy paths 2/2
 
 **Verified behaviors:**
 
@@ -100,6 +104,8 @@ The step a value takes to fill a slot, by how the two relate. A known
 whole-number constant narrows to a slot it fits (D1), and is refused at
 one it does not fit.
 
+**Obligations:** Happy paths 2/2
+
 **Verified behaviors:**
 
 - **steps** _[verified]_
@@ -117,6 +123,8 @@ one it does not fit.
 
 Narrow where the constant fits, refused where it does not.
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **constant narrowing** _[verified]_
@@ -126,6 +134,8 @@ Narrow where the constant fits, refused where it does not.
 ### `pure Fills(step: Step): Boolean`
 
 Whether a step lets the value fill the slot.
+
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -143,6 +153,8 @@ Whether a step lets the value fill the slot.
 The name two numbers join at: the one of the higher rank, whichever side
 it is on (#1120). Integer beside Int64 is the left one, as the two are one
 host type. An empty name is no join.
+
+**Obligations:** Happy paths 2/2
 
 **Verified behaviors:**
 
@@ -169,6 +181,8 @@ What a join gives, from how many candidates hold every value (D4). One is
 the join. None is an error that names the values; two or more an error
 that names each candidate.
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **join outcomes** _[verified]_
@@ -176,4 +190,8 @@ that names each candidate.
   - `1` == JoinOutcome.Joined
   - `2` == JoinOutcome.Ambiguous
   - `3` == JoinOutcome.Ambiguous
+
+## Trust
+
+No trust entries.
 

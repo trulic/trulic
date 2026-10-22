@@ -232,7 +232,7 @@ The result of an intrinsic that takes an argument and no callback, keyed
 by the receiver kind and the member, where no named signature and no
 collection operation states one. A member a kind does not carry is Unknown.
 
-**Obligations:** Happy paths 5/5
+**Obligations:** Happy paths 9/9
 
 **Verified behaviors:**
 

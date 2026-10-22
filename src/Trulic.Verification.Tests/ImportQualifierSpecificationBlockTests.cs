@@ -113,11 +113,11 @@ public class ImportQualifierSpecificationBlockTests : IDisposable
         var manifest = EmitManifest(AppSource("true"));
 
         Assert.Contains(
-            "global::Probe.App.Box.Variants.Held { W: var L } => (global::Trulic.Runtime.TrulicEquality.AreEqual(L.Ev.Tock, global::Probe.Lib.Ev.Tock)),",
+            "global::Probe.App.Box.Variants.Held { W: global::Probe.App.Wrapper L } => (global::Trulic.Runtime.TrulicEquality.AreEqual<global::Probe.Lib.Ev>(L.Ev.Tock, global::Probe.Lib.Ev.Tock)),",
             manifest,
             StringComparison.Ordinal);
         // The constant-folded form must not appear anywhere in the manifest.
-        Assert.DoesNotContain("var L } => (global::Trulic.Runtime.TrulicEquality.AreEqual(Ev.Tock, Ev.Tock))", manifest, StringComparison.Ordinal);
+        Assert.DoesNotContain("(Ev.Tock, Ev.Tock)", manifest, StringComparison.Ordinal);
     }
 
     /// <summary>
