@@ -6,16 +6,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>
 /// The <c>trulic</c> job of each workflow that runs it: the cold build passes
 /// <c>--update-baseline</c>, and a later step diffs both <c>docs/generated</c>
-/// and <c>mutation-baseline.json</c> against what that build wrote.
+/// and <c>mutation-baseline.json</c> against what that build wrote. Either half
+/// alone lets a stale baseline pass.
 /// </summary>
-/// <remarks>
-/// <b>The defect.</b> The job ran a plain <c>trulic compile</c> and diffed only
-/// the docs, so a pull request that changed a declaration's logic or rows and
-/// committed no new baseline passed: every later build mutated that declaration
-/// again, and a stale acceptance stayed in the file. A build with the flag
-/// rewrites the baseline, and the diff fails on it. Either half alone leaves
-/// the gap open, so each is read here.
-/// </remarks>
 public class WorkflowTrulicGateTests
 {
     /// <summary>The paths the drift step compares, in its own order.</summary>
