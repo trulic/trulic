@@ -976,7 +976,8 @@ public static class DiagnosticCodes
     /// Distinct from TRULIC2077, which names <i>which</i> union variant is
     /// uncovered and stays an advisory warning: TRULIC2097 is the totality
     /// verdict and fires for primitive subjects too, where no variant list
-    /// exists to enumerate.
+    /// exists to enumerate. A subject the guard-cover proof models is left to
+    /// that proof (#605); see <c>TransitionAnalyzer.LeftToGuardCoverProof</c>.
     /// </para>
     /// <para>
     /// Band-2 membership is by numeric range, not by an explicit list — only

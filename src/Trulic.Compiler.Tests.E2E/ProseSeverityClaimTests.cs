@@ -427,8 +427,11 @@ public class ProseSeverityClaimTests
         // changes nothing, listed in §4.8.5 (#749).
         // 121 is TRULIC2156's error severity for a verify label one
         // declaration carries twice, stated in §6.9.1 (#922).
-        Assert.Equal(121, harvest.Claims.Count());
-        Assert.Equal(13, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
+        // 122 and 123 are TRULIC2102's and TRULIC2077's warning severity for a
+        // guarded match left to the guard-cover proof, and 124 is TRULIC2097's
+        // error severity in the audit row of `GuardCoverAgreementTests` (#605).
+        Assert.Equal(124, harvest.Claims.Count());
+        Assert.Equal(15, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 
     /// <summary>

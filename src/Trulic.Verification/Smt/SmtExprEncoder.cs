@@ -337,6 +337,25 @@ internal sealed class SmtExprEncoder
 
     private RatNum RealNumeral(decimal bound) => _ctx.MkReal(Numeral(bound));
 
+    /// <summary>
+    /// The values a term of <paramref name="baseTypeName"/> can hold at run
+    /// time: an integer width's range, or the <c>Decimal</c> magnitude bound.
+    /// Null for a type with no such bound. A run never holds a value outside
+    /// it, so asserting it narrows a search to values that exist.
+    /// </summary>
+    public BoolExpr? RepresentableRange(Expr term, string baseTypeName)
+    {
+        if (term is not ArithExpr arith) return null;
+        RuntimeRange range;
+        if (arith.IsReal && SmtTypeMapping.DecimalDomain(baseTypeName) is not null)
+            range = DecimalRange;
+        else if (!arith.IsReal && WidthForBaseType(baseTypeName) is var width && width != IntWidth.Unset)
+            range = RangeFor(width);
+        else
+            return null;
+        return InRange(new OverflowObligation(arith, range, null));
+    }
+
     /// <summary>The fact an obligation states when it is ASSUMED rather than
     /// proved: the term sits inside its runtime range, under its own path guard
     /// where it has one.
@@ -1519,6 +1538,19 @@ internal sealed class SmtExprEncoder
         {
             _domainAxioms.Add(_ctx.MkGe(timeApp, (ArithExpr)_ctx.MkInt(fieldDomain.Min)));
             _domainAxioms.Add(_ctx.MkLe(timeApp, (ArithExpr)_ctx.MkInt(fieldDomain.Max)));
+        }
+
+        // An integer FIELD holds a value of its width, as an integer PARAMETER
+        // does (SmtEncoder's input width bound). Without it a guard that only
+        // a value past `Int32` fails reported a match over an `Int32` payload
+        // open (#605).
+        if (baseTypeName is not null
+            && app is ArithExpr { IsReal: false } intApp
+            && WidthForBaseType(baseTypeName) != IntWidth.Unset
+            && RepresentableRange(intApp, baseTypeName) is { } widthAxiom
+            && _domainAxiomSeen.Add(("width", app.Id)))
+        {
+            _domainAxioms.Add(widthAxiom);
         }
 
         // A `Decimal` FIELD is as representable as a `Decimal` PARAMETER, so it
