@@ -132,6 +132,11 @@ public static class DiagnosticCodes
     /// alongside the result row. Default severity is <c>warning</c> across
     /// forall-claim and module-VC contexts per ADR-0002 §Severity;
     /// overridable per #194 via <c>trulic.json</c>.
+    /// <para>
+    /// A transition's <c>when</c> chain the encoder refuses (#744) reports it
+    /// once, on the transition: which arrow an input takes, and whether one is
+    /// shadowed, is uncertified.
+    /// </para>
     /// </summary>
     public const string ProofRefusedNonExactOperation = "TRULIC3006";
 

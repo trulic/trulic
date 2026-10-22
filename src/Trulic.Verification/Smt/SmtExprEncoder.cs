@@ -738,6 +738,14 @@ internal sealed class SmtExprEncoder
             return EncodeShortCircuit(b, env);
         }
 
+        // A union value compared with one of its payload-free variants
+        // (`reason == FailureReason.Permanent`, #744) is a test of the variant,
+        // the recogniser a match arm reads, not an equality over the union.
+        if (b.Operator is "==" or "!=" && TryEncodeVariantTest(b, env) is { } test)
+        {
+            return b.Operator == "==" ? test : _ctx.MkNot(test);
+        }
+
         var (left, right) = EncodeOperands(b, env, expectedBaseType);
 
         // Runtime width the result is checked at (ADR-0009). Only meaningful
@@ -2215,6 +2223,37 @@ internal sealed class SmtExprEncoder
     /// term, union): two matches over one subject share the recognisers, so a
     /// second copy would say nothing new.
     /// </remarks>
+    /// <summary>
+    /// <c>value == U.V</c> for a payload-free variant <c>V</c> of a union
+    /// <c>U</c> this tier has the effective variants of, where <c>value</c>
+    /// encodes as a term of <c>U</c>: the recogniser of <c>V</c> over the term.
+    /// Null when the comparison is not that shape, so it encodes as before.
+    /// </summary>
+    private BoolExpr? TryEncodeVariantTest(BinaryExpr b, IReadOnlyDictionary<string, Expr> env)
+    {
+        foreach (var (value, named) in new[] { (b.Left, b.Right), (b.Right, b.Left) })
+        {
+            if (named is not QualifiedIdentifierExpr { Parts.Count: >= 2 } q || env.ContainsKey(q.Parts[0]))
+                continue;
+            var variant = q.Parts[^1];
+            var union = q.Parts.Count >= 3 && q.Parts[^2] == "Variants" ? q.Parts[^3] : q.Parts[^2];
+            if (_variants?.VariantsOf(union) is not { } variants
+                || !variants.Any(v => v.Name == variant && v.PayloadFields.Count == 0))
+                continue;
+            var term = Encode(value, env);
+            if (!string.Equals(BaseTypeOf(term), union, StringComparison.Ordinal))
+                continue;
+            RecordVariantAxioms(term, union, variants);
+            return (BoolExpr)_ctx.MkApp(RecogniserFor(term, union, variant), term);
+        }
+        return null;
+    }
+
+    /// <summary>Constrain a union-typed input to be exactly one of its
+    /// effective variants, as a matched subject is (#744 guarded chains).</summary>
+    internal void AssertVariantDomain(Expr subject, string union, IReadOnlyList<EffectiveVariant> variants) =>
+        RecordVariantAxioms(subject, union, variants);
+
     private void RecordVariantAxioms(
         Expr subject, string union, IReadOnlyList<EffectiveVariant> variants)
     {

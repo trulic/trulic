@@ -21,7 +21,9 @@ guard, when its arrow is guarded; the arrows of one transition are read top
 down and the first whose guard holds is taken. A `transitionGraph` gains an
 optional `otherwise` array: for each guarded chain closed by
 `otherwise rejects E.Member`, the source (`init` for a creation chain), the
-transition's `name` and the rendered `rejects` value.
+transition's `name` and the rendered `rejects` value. `moduleVcClaim` gains
+`transitionArrowReachability` and `transitionFallthrough`, mirroring the two
+new runtime claim families.
 
 ## 0.25 — 2026-10
 
