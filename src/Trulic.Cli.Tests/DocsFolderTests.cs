@@ -198,9 +198,12 @@ public sealed class DocsFolderTests : IDisposable
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
 
         Assert.Equal(1, exit);
-        var line = Assert.Single(output.Split('\n'), l => l.StartsWith("Error: could not write the docs", StringComparison.Ordinal));
-        Assert.StartsWith(
-            $"Error: could not write the docs into {Path.Combine(root, "docs", "generated")}: ", line, StringComparison.Ordinal);
+        Assert.Single(output.Split('\n'), l => l.StartsWith("Error: could not write the docs", StringComparison.Ordinal));
+        // A long temp path wraps at the console width; joined, the line is whole.
+        Assert.Contains(
+            $"Error: could not write the docs into {Path.Combine(root, "docs", "generated")}: ",
+            output.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal),
+            StringComparison.Ordinal);
         Assert.DoesNotContain("Docs: ", output, StringComparison.Ordinal);
         Assert.Equal("not a folder", File.ReadAllText(Path.Combine(root, "docs")));
     }
@@ -231,7 +234,10 @@ public sealed class DocsFolderTests : IDisposable
                 output.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal),
                 StringComparison.Ordinal);
             Assert.DoesNotContain("Could not replace", output, StringComparison.Ordinal);
-            Assert.Contains($"Docs: 2 file(s) written to {Path.Combine(root, "docs", "generated")}.", output, StringComparison.Ordinal);
+            Assert.Contains(
+                $"Docs: 2 file(s) written to {Path.Combine(root, "docs", "generated")}.",
+                output.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal),
+                StringComparison.Ordinal);
             Assert.Equal(["README.md", "Test.Docs.Page.md"], Entries(Path.Combine(docs, "generated")));
         }
         finally
@@ -254,9 +260,10 @@ public sealed class DocsFolderTests : IDisposable
             var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
 
             Assert.Equal(1, exit);
+            // A long temp path wraps at the console width; joined, the line is whole.
             Assert.Contains(
-                $"Error: could not write the docs into {generated}: a file in it is open\n",
-                output.Replace("\r", "", StringComparison.Ordinal),
+                $"Error: could not write the docs into {generated}: a file in it is open",
+                output.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal),
                 StringComparison.Ordinal);
             Assert.DoesNotContain("Docs: ", output, StringComparison.Ordinal);
             Assert.Equal("the previous build's index", File.ReadAllText(Path.Combine(generated, "README.md")));
