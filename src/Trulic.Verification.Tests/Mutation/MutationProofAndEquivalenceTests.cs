@@ -238,50 +238,175 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     }
 
     [Fact]
-    public void Equivalence_Refusal_CarriesTheCause_NeverEquivalent()
+    public void Equivalence_Disproof_NamesTheInput_AndTheRowThatKillsTheVariant()
     {
-        // The subject carries a `check`/`rejects` contract, which the v1
-        // fragment refuses positively (the synthetic proof does not model the
-        // constrained domain): both indistinguishable variants stay standing
-        // with the precise refusal code and cause.
+        // #922: Z3's input is read back, and the original is run on it, so
+        // the survivor message can name the row to add.
         var baseline = Baseline("""
-            module Probe.MutationEquivRefused
+            module Probe.MutationWitness
+
+            pure Grade(n: Integer): Integer
+              verify "graded" {
+                (5) == 0
+                (20) == 1
+              }
+            {
+              if (n < 10) {
+                return 0;
+              } else {
+                return 1;
+              }
+            }
+            """);
+
+        using var runner = new MutationRunner();
+        var assessment = Assert.Single(runner.Run(baseline).Variants).EquivalenceAssessment;
+
+        Assert.Equal(new EquivalenceAssessment(EquivalenceVerdict.Disproved, Witness: "n = 10", Row: "(10) == 1"), assessment);
+    }
+
+    // The checks are antecedents (#499): the body is compared only where
+    // `n >= 0` admits the input, and an edit to the check is decided by where
+    // the check passes.
+    private const string CheckedSource = """
+        module Probe.MutationChecked
+
+        error PickError {
+          TooSmall
+        }
+
+        pure Pick(n: Integer): Integer
+          rejects PickError
+          check n >= 0 rejects PickError.TooSmall
+          verify "pick" {
+            (5) == 1
+            (-1) rejects PickError.TooSmall
+          }
+        {
+          if (n > -1) {
+            return 1;
+          }
+          return 0;
+        }
+        """;
+
+    [Fact]
+    public void Equivalence_AssumesTheChecks_SoACheckBearingFunctionIsDecided()
+    {
+        using var runner = new MutationRunner();
+        var verdicts = runner.Run(Baseline(CheckedSource)).Variants
+            .Select(v => $"{v.Variant.Original} -> {v.Variant.Replacement}: {v.Outcome} {v.EquivalenceAssessment}")
+            .ToList();
+
+        Assert.Equal(
+            [
+                // The check edit: `n > 0` rejects 0, which the original admits.
+                ">= -> >: Indistinguishable EquivalenceAssessment { Verdict = Disproved, DiagnosticCode = , Cause = , "
+                    + "Witness = n = 0, Row = (0) == 1 }",
+                // The body edit differs only at n == -1, which the check excludes.
+                "> -> >=: EquivalentProved EquivalenceAssessment { Verdict = Proved, DiagnosticCode = , Cause = , "
+                    + "Witness = , Row =  }",
+            ],
+            verdicts);
+    }
+
+    [Fact]
+    public void Equivalence_ACheckEditThatRejectsTheWitness_NamesARejectsRow()
+    {
+        // `n >= 0` -> `n > 0` the other way round: the variant admits what the
+        // original rejects, so the row states the rejection.
+        using var runner = new MutationRunner();
+        var assessment = Assert.Single(
+            runner.Run(Baseline(CheckedSource.Replace("check n >= 0", "check n > 0", StringComparison.Ordinal)
+                .Replace("(-1) rejects", "(-5) rejects", StringComparison.Ordinal))).Variants,
+            v => v.Variant.Original == ">" && v.Variant.Replacement == ">=" && v.Variant.Location.Line == 9).EquivalenceAssessment;
+
+        Assert.Equal(
+            new EquivalenceAssessment(EquivalenceVerdict.Disproved, Witness: "n = 0", Row: "(0) rejects PickError.TooSmall"),
+            assessment);
+    }
+
+    [Fact]
+    public void EquivalenceProver_RefusesABodyThatRejects_AndAChangedRejection()
+    {
+        var baseline = Baseline("""
+            module Probe.MutationRejecting
 
             error PickError {
               TooSmall
+              TooBig
             }
 
             pure Pick(n: Integer): Integer
               rejects PickError
               check n >= 0 rejects PickError.TooSmall
               verify "pick" {
-                (5) == 0
-                (20) == 1
+                (5) == 1
                 (-1) rejects PickError.TooSmall
               }
             {
-              if (n < 10) {
-                return 0;
-              }
               return 1;
             }
+
+            pure Cap(n: Integer): Integer
+              rejects PickError
+              verify "cap" {
+                (5) == 5
+                (11) rejects PickError.TooBig
+              }
+            {
+              if (n > 10) {
+                reject PickError.TooBig;
+              }
+              return n;
+            }
             """);
+        var module = baseline.Modules[0];
+        var prover = new SmtEquivalenceProver();
+        var pick = module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>().Single(f => f.Name == "Pick");
+        var cap = module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>().Single(f => f.Name == "Cap");
 
-        using var runner = new MutationRunner();
-        var report = runner.Run(baseline, new MutationRunOptions { CheckEquivalence = true });
-
-        var indistinguishable = report.Variants
-            .Where(v => v.Outcome == MutationVariantOutcome.Indistinguishable)
-            .ToList();
-        Assert.Equal(2, indistinguishable.Count);
-        Assert.All(indistinguishable, v =>
+        // The same condition, another error: whether the check passes is
+        // unchanged, which error it names is not.
+        var swapped = pick with
         {
-            Assert.Equal(EquivalenceVerdict.Refused, v.EquivalenceAssessment?.Verdict);
-            Assert.Equal("TRULIC3006", v.EquivalenceAssessment?.DiagnosticCode);
-            Assert.Contains("check clause", v.EquivalenceAssessment?.Cause, StringComparison.Ordinal);
-        });
-        Assert.DoesNotContain(report.Variants, v => v.Outcome == MutationVariantOutcome.EquivalentProved);
+            Checks = [pick.Checks[0] with
+            {
+                RejectsExpr = new Trulic.Compiler.Ast.QualifiedIdentifierExpr(
+                    ["PickError", "TooBig"], pick.Checks[0].RejectsExpr.Location),
+            }],
+        };
+        var rejection = prover.Check(module, baseline.Modules, Variant(module, pick, swapped), default);
+        // A body with a `reject` statement is a partiality the encoder does
+        // not model.
+        var bodyEdit = cap with { Body = cap.Body! with { } };
+        var body = prover.Check(module, baseline.Modules, Variant(module, cap, bodyEdit), default);
+
+        Assert.Equal(
+            EquivalenceAssessment.Refused(
+                "TRULIC3006",
+                "the variant changes the error a check rejects with; the equivalence check decides where a check passes, not which error it names"),
+            rejection);
+        Assert.Equal(
+            EquivalenceAssessment.Refused(
+                "TRULIC3006",
+                "the target function's body rejects; the equivalence check models its `check` preconditions, not a body's rejections"),
+            body);
     }
+
+    private static MutationVariant Variant(
+        Trulic.Compiler.Ast.ModuleDecl module,
+        Trulic.Compiler.Ast.FunctionDecl original,
+        Trulic.Compiler.Ast.FunctionDecl replacement) =>
+        new(
+            module with { Declarations = module.Declarations.Select(d => ReferenceEquals(d, original) ? replacement : d).ToList() },
+            module.Name + "." + original.Name,
+            MutationOp.RejectionKindSwap,
+            original.Location,
+            null,
+            "before",
+            "after",
+            MutationSubjectKind.Function);
 
     [Fact]
     public void EquivalenceProver_RefusesNonFunctionAndConstrainedSubjects()

@@ -46,7 +46,9 @@ public sealed record LineItem(
         if (comparison1 != 0) return comparison1;
         return 0;
     }
-    /// <summary>Example: Standard</summary>
+    /// <summary>
+    /// Example: Standard
+    /// </summary>
     public static readonly LineItem Standard = new(
         Sku: "WIDGET-001",
         Quantity: 2

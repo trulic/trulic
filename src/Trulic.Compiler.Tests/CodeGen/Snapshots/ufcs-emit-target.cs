@@ -415,13 +415,17 @@ public sealed record Point(
         if (comparison1 != 0) return comparison1;
         return 0;
     }
-    /// <summary>Example: Origin</summary>
+    /// <summary>
+    /// Example: Origin
+    /// </summary>
     public static readonly Point Origin = new(
         X: 0,
         Y: 0
     );
 
-    /// <summary>Example: Up</summary>
+    /// <summary>
+    /// Example: Up
+    /// </summary>
     public static readonly Point Up = new(
         X: 1,
         Y: 1
@@ -513,7 +517,9 @@ public sealed record Amount(
         return errors;
     }
 
-    /// <summary>Example: Good</summary>
+    /// <summary>
+    /// Example: Good
+    /// </summary>
     public static readonly Amount Good = new(
         V: 5
     );
@@ -596,13 +602,17 @@ public sealed record Crate(
         if (comparison1 != 0) return comparison1;
         return 0;
     }
-    /// <summary>Example: Big</summary>
+    /// <summary>
+    /// Example: Big
+    /// </summary>
     public static readonly Crate Big = new(
         Stage: Phase.Open,
         V: 500
     );
 
-    /// <summary>Example: Small</summary>
+    /// <summary>
+    /// Example: Small
+    /// </summary>
     public static readonly Crate Small = new(
         Stage: Phase.Open,
         V: 5
@@ -704,7 +714,9 @@ public sealed record Counter(
         if (comparison0 != 0) return comparison0;
         return 0;
     }
-    /// <summary>Example: Zero</summary>
+    /// <summary>
+    /// Example: Zero
+    /// </summary>
     public static readonly Counter Zero = new(
         Total: 0
     );

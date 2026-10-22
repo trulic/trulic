@@ -1,34 +1,73 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Verification.Mutation;
 
 /// <summary>
-/// The stored side of the Logic-Hash mutation ratchet (ADR-0019): a
-/// committed baseline file mapping each declaration's module-qualified name
-/// to its transitive Logic Hash at the time its indistinguishable variants
-/// were accepted as existing debt. A later run gates only the
-/// indistinguishable variants of declarations whose hash CHANGED against
-/// the store (or that the store has never seen) — edited logic must arrive
-/// with a verification surface that pins it, while pre-existing debt stays
-/// visible without failing every build.
+/// The stored side of incremental mutation (ADR-0019, #922): the root
+/// <c>mutation-baseline.json</c>. It maps each declaration's module-qualified
+/// name to the two hashes its mutation result depends on — the Logic Hash,
+/// which folds everything the declaration calls, and the rows hash
+/// (<see cref="LogicHasher.ComputeRowHashes"/>), which covers every row that
+/// can judge it — plus the survivors accepted for it. A build mutates only the
+/// declarations whose hashes differ from the stored ones, or that the file
+/// does not name; every other declaration keeps its stored result.
+/// <para>
+/// An acceptance names one surviving variant by its operator, its edit and
+/// which occurrence of that edit in the declaration it is, and carries the
+/// author's reason. It holds only while both stored hashes match, so any
+/// change to the declaration or to its judges voids it.
+/// </para>
 /// </summary>
 internal static class MutationRatchet
 {
-    public const string SchemaVersion = "0.1";
+    public const string SchemaVersion = "0.2";
 
-    /// <summary>A declaration Logic Hash as the baseline spells it: 16 lowercase hex digits.</summary>
+    /// <summary>The file, at the root beside the root <c>trulic.json</c>.</summary>
+    public const string FileName = "mutation-baseline.json";
+
+    /// <summary>A hash as the baseline spells it: 16 lowercase hex digits.</summary>
     public static string FormatLogicHash(ulong hash) =>
         hash.ToString("x16", System.Globalization.CultureInfo.InvariantCulture);
 
-    /// <summary>Serializable shape of the baseline file: schema version plus
-    /// declaration FQN → 16-hex-digit Logic Hash.</summary>
+    /// <summary>One accepted survivor: the variant's operator, its edit as
+    /// <c>original -&gt; replacement</c>, which occurrence of that edit in the
+    /// declaration it is (from 1, in source order), and why it may stand.</summary>
+    internal sealed record Acceptance(string Op, string Edit, int Occurrence, string Reason)
+    {
+        /// <summary>The variant this acceptance names, without its reason.</summary>
+        [JsonIgnore]
+        public (string Op, string Edit, int Occurrence) Identity => (Op, Edit, Occurrence);
+    }
+
+    /// <summary>One declaration's stored hashes and its accepted survivors.</summary>
+    internal sealed record Entry(
+        string Logic,
+        string Rows,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        IReadOnlyList<Acceptance>? Accepted = null);
+
+    /// <summary>Serializable shape of the baseline file.</summary>
     internal sealed record BaselineFile(
         string SchemaVersion,
-        IReadOnlyDictionary<string, string> Declarations);
+        IReadOnlyDictionary<string, Entry> Declarations);
+
+    /// <summary>Why a stored file could not be read.</summary>
+    internal enum ReadProblem
+    {
+        /// <summary>Not a baseline this reader understands.</summary>
+        Malformed,
+
+        /// <summary>A schema-0.1 file, which stored only Logic Hashes and
+        /// accepted every survivor of an unchanged declaration silently.</summary>
+        OlderSchema,
+    }
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -38,11 +77,29 @@ internal static class MutationRatchet
         // Windows and on Linux, and a regeneration on the other platform
         // rewrites every line of a file nothing changed.
         NewLine = "\n",
+        // An edit is read by people: `>` stays `>`.
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    /// <summary>The baseline file content for the current modules: every
-    /// declaration the Logic Hasher covers, ordinally sorted so the file is
-    /// deterministic and diff-friendly.
+    /// <summary>The current entry of every declaration the Logic Hasher
+    /// covers, with no acceptances.</summary>
+    public static IReadOnlyDictionary<string, Entry> Current(IReadOnlyList<ModuleDecl> modules)
+    {
+        ArgumentNullException.ThrowIfNull(modules);
+        var logic = LogicHasher.ComputeTargetHashes(modules);
+        var rows = LogicHasher.ComputeRowHashes(modules);
+        var current = new Dictionary<string, Entry>(StringComparer.Ordinal);
+        foreach (var (target, hash) in logic)
+        {
+            current[target] = new Entry(
+                FormatLogicHash(hash),
+                FormatLogicHash(rows.TryGetValue(target, out var r) ? r : 0UL));
+        }
+        return current;
+    }
+
+    /// <summary>The baseline file content: declarations in ordinal order, so
+    /// the file is deterministic and diff-friendly.
     /// <para>
     /// The text ends with a final newline, which <c>.editorconfig</c> asks of
     /// every committed file. The writer appends it rather than a person adding
@@ -51,47 +108,71 @@ internal static class MutationRatchet
     /// a bare line feed, the indent breaks above included, so a run on Windows
     /// and a run on Linux write the same bytes.
     /// </para></summary>
-    public static string WriteBaseline(IReadOnlyList<ModuleDecl> modules)
+    public static string Write(IReadOnlyDictionary<string, Entry> declarations)
     {
-        ArgumentNullException.ThrowIfNull(modules);
-        var sorted = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        foreach (var pair in LogicHasher.ComputeTargetHashes(modules))
-            sorted[pair.Key] = FormatLogicHash(pair.Value);
-        return JsonSerializer.Serialize(
-            new BaselineFile(SchemaVersion, sorted), JsonOptions) + "\n";
+        ArgumentNullException.ThrowIfNull(declarations);
+        var sorted = new SortedDictionary<string, Entry>(StringComparer.Ordinal);
+        foreach (var (target, entry) in declarations)
+            sorted[target] = entry.Accepted is { Count: 0 } ? entry with { Accepted = null } : entry;
+        return JsonSerializer.Serialize(new BaselineFile(SchemaVersion, sorted), JsonOptions) + "\n";
     }
 
-    /// <summary>Parse a stored baseline file. Returns null — a decline, the
-    /// caller must reject the run rather than gate against garbage — when the
-    /// text is not valid JSON, has no declarations map, declares a schema
-    /// version this reader does not understand, or stores any value that is
-    /// not exactly a 16-lowercase-hex-digit Logic Hash. Without the value
-    /// check a malformed hash would flow into <see cref="IsNew"/>'s string
-    /// compare and misreport as a CHANGED declaration — a gate failure —
-    /// instead of the malformed-baseline rejection the contract promises.</summary>
-    public static IReadOnlyDictionary<string, string>? ReadBaseline(string json)
+    /// <summary>Parse a stored baseline file, or say why it cannot be read: it
+    /// is not valid JSON, has no declarations map, declares a schema version
+    /// this reader does not understand, stores a hash that is not exactly 16
+    /// lowercase hex digits, or an acceptance that does not name a variant
+    /// (an unknown operator, an empty edit, an occurrence below 1, a missing
+    /// reason, or the same variant twice). Without the hash check a malformed
+    /// hash would read as a CHANGED declaration — a gate failure — instead of
+    /// the malformed-baseline rejection the contract promises. An EMPTY reason
+    /// reads: the build reports it, because it is the author's to fill in.</summary>
+    public static (IReadOnlyDictionary<string, Entry>? Entries, ReadProblem? Problem) Read(string json)
     {
         ArgumentNullException.ThrowIfNull(json);
         try
         {
-            var file = JsonSerializer.Deserialize<BaselineFile>(json);
-            if (file?.Declarations is null) return null;
-            if (!string.Equals(file.SchemaVersion, SchemaVersion, StringComparison.Ordinal)) return null;
-            foreach (var stored in file.Declarations.Values)
+            using (var document = JsonDocument.Parse(json))
             {
-                if (!IsLogicHash(stored)) return null;
+                if (document.RootElement.ValueKind == JsonValueKind.Object
+                    && document.RootElement.TryGetProperty("SchemaVersion", out var version)
+                    && version.ValueKind == JsonValueKind.String
+                    && version.GetString() == "0.1")
+                {
+                    return (null, ReadProblem.OlderSchema);
+                }
             }
-            return file.Declarations;
+
+            var file = JsonSerializer.Deserialize<BaselineFile>(json);
+            if (file?.Declarations is null
+                || !string.Equals(file.SchemaVersion, SchemaVersion, StringComparison.Ordinal))
+                return (null, ReadProblem.Malformed);
+            foreach (var entry in file.Declarations.Values)
+            {
+                if (entry is null || !IsHash(entry.Logic) || !IsHash(entry.Rows)) return (null, ReadProblem.Malformed);
+                if (entry.Accepted is null) continue;
+                var seen = new HashSet<(string, string, int)>();
+                foreach (var acceptance in entry.Accepted)
+                {
+                    if (acceptance is null
+                        || !Enum.TryParse<MutationOp>(acceptance.Op, ignoreCase: false, out _)
+                        || string.IsNullOrWhiteSpace(acceptance.Edit)
+                        || acceptance.Occurrence < 1
+                        || acceptance.Reason is null
+                        || !seen.Add(acceptance.Identity))
+                        return (null, ReadProblem.Malformed);
+                }
+            }
+            return (file.Declarations, null);
         }
         catch (JsonException)
         {
-            return null;
+            return (null, ReadProblem.Malformed);
         }
     }
 
     /// <summary>Exactly 16 lowercase hex digits — the shape
     /// <see cref="FormatLogicHash"/> writes.</summary>
-    private static bool IsLogicHash(string value)
+    private static bool IsHash(string? value)
     {
         if (value is null || value.Length != 16) return false;
         foreach (var c in value)
@@ -102,22 +183,47 @@ internal static class MutationRatchet
     }
 
     /// <summary>
-    /// Whether <paramref name="targetFqn"/> counts as NEW under the ratchet:
-    /// the stored baseline has never seen the declaration, or its stored
-    /// Logic Hash differs from the current one. A declaration the current
-    /// hasher does not cover is new — the ratchet must fail loudly rather
-    /// than silently tolerate what it cannot key.
+    /// Whether <paramref name="target"/> must be mutated: the stored baseline
+    /// has never seen it, or either stored hash differs from the current one.
+    /// A declaration the current hasher does not cover counts as changed — the
+    /// step must fail loudly rather than silently tolerate what it cannot key.
     /// </summary>
-    public static bool IsNew(
-        string targetFqn,
-        IReadOnlyDictionary<string, ulong> currentHashes,
-        IReadOnlyDictionary<string, string> storedHashes)
+    public static bool IsChanged(
+        string target,
+        IReadOnlyDictionary<string, Entry> current,
+        IReadOnlyDictionary<string, Entry> stored)
     {
-        ArgumentNullException.ThrowIfNull(targetFqn);
-        ArgumentNullException.ThrowIfNull(currentHashes);
-        ArgumentNullException.ThrowIfNull(storedHashes);
-        if (!currentHashes.TryGetValue(targetFqn, out var current)) return true;
-        return !storedHashes.TryGetValue(targetFqn, out var stored)
-            || !string.Equals(stored, FormatLogicHash(current), StringComparison.Ordinal);
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(stored);
+        if (!current.TryGetValue(target, out var now)) return true;
+        return !stored.TryGetValue(target, out var then)
+            || !string.Equals(then.Logic, now.Logic, StringComparison.Ordinal)
+            || !string.Equals(then.Rows, now.Rows, StringComparison.Ordinal);
+    }
+
+    /// <summary>The edit as an acceptance and a message spell it.</summary>
+    public static string EditOf(MutationVariant variant) => $"{variant.Original} -> {variant.Replacement}";
+
+    /// <summary>
+    /// Each variant's identity within its declaration: its operator, its edit
+    /// and which occurrence of that pair it is, counted in the order given
+    /// (the run's deterministic source order).
+    /// </summary>
+    public static IReadOnlyDictionary<MutationVariant, (string Op, string Edit, int Occurrence)> Identities(
+        IEnumerable<MutationVariant> variants)
+    {
+        var counts = new Dictionary<(string Target, string Op, string Edit), int>();
+        var identities = new Dictionary<MutationVariant, (string, string, int)>(ReferenceEqualityComparer.Instance);
+        foreach (var variant in variants)
+        {
+            var op = variant.Op.ToString();
+            var edit = EditOf(variant);
+            var key = (variant.TargetFqn, op, edit);
+            var occurrence = counts.TryGetValue(key, out var n) ? n + 1 : 1;
+            counts[key] = occurrence;
+            identities[variant] = (op, edit, occurrence);
+        }
+        return identities;
     }
 }

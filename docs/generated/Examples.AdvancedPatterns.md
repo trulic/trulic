@@ -15,6 +15,12 @@
 
 - `value.length > 0` rejects `InvalidUserId("User ID cannot be empty")`
 
+**Verified construction:**
+
+- **not empty** _[verified]_
+  - `""` rejects InvalidUserId
+  - `"u"` == "u"
+
 ## Shapes
 
 ### `Page<T>`

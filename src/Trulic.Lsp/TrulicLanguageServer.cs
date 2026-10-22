@@ -13,6 +13,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Workspace;
 using OmniSharp.Extensions.LanguageServer.Server;
 using Trulic.Compiler.Config;
 using Trulic.Lsp.Handlers;
+using Trulic.Lsp.Refactoring;
 using Trulic.Lsp.Verification;
 using LspDiagnostic = OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic;
 
@@ -1581,6 +1582,8 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             }));
         }
 
+        actions.AddRange(AddVerifyRowActions(uri, module, startLine));
+
         // Move: the range starts on a top-level declaration
         var onDeclaration = module.Declarations.Any(d => d.Location.Line == startLine);
         if (onDeclaration)
@@ -1606,6 +1609,52 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
 
     public override Task<CodeAction> Handle(CodeAction request, CancellationToken cancellationToken) =>
         Task.FromResult(request);
+
+    /// <summary>
+    /// "Add verify row": one quick fix for each row Z3 found for a disproved
+    /// mutant of a function, from the last build's mutation results (#922),
+    /// offered on the function's header line and on the line of the edit the
+    /// mutant made. Only while the function and its rows are as the build
+    /// measured them, since a row read from older text can be wrong.
+    /// </summary>
+    private IEnumerable<CommandOrCodeAction> AddVerifyRowActions(string uri, ModuleDecl module, int line)
+    {
+        var source = _workspace.GetDocumentContent(uri);
+        if (source is null) yield break;
+        foreach (var function in module.Declarations.OfType<FunctionDecl>())
+        {
+            var measured = MutationStatus.Find(_workspace, module.Name, function.Name);
+            if (measured is not { Current: true }) continue;
+            var rows = measured.Result.Survivors
+                .Where(s => s.Row is not null && (line == function.Location.Line || line == s.Line))
+                .Select(s => s.Row!)
+                .Distinct(StringComparer.Ordinal);
+            foreach (var row in rows)
+            {
+                if (VerifyRowInsertion.For(source, _workspace.GetTokens(uri), function, row) is not { } edit) continue;
+                yield return new CommandOrCodeAction(new CodeAction
+                {
+                    Title = $"Add verify row `{row}` to {function.Name}",
+                    Kind = CodeActionKind.QuickFix,
+                    Edit = new WorkspaceEdit
+                    {
+                        Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
+                        {
+                            [DocumentUri.From(uri)] =
+                            [
+                                new TextEdit
+                                {
+                                    Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                                        edit.StartLine, edit.StartCharacter, edit.EndLine, edit.EndCharacter),
+                                    NewText = edit.Text,
+                                },
+                            ],
+                        },
+                    },
+                });
+            }
+        }
+    }
 }
 
 /// <summary>

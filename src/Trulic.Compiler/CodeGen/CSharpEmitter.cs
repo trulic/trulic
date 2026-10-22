@@ -67,7 +67,7 @@ public static class CSharpEmitter
                 group => group.Key,
                 group => EmitNamespaceResolver.Resolve(group.First(), config),
                 StringComparer.Ordinal);
-        var docCrefs = XmlDocMarkdown.CrefsOf(module);
+        var docCrefs = XmlDocMarkdown.CrefsOf(module, allModules, config);
         var sourceAnalysis = Analysis.ModuleAnalysis.Build(module, allModules ?? [module]);
         var sourceIntrinsicOperations = Analysis.IntrinsicOperations.Collect(module, sourceAnalysis);
         var sourceNumericListTargets = Analysis.Binding.ExpressionTypes.NumericListElementTargets(

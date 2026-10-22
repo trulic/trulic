@@ -1,0 +1,327 @@
+using System.Threading;
+using OmniSharp.Extensions.LanguageServer.Protocol;
+using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using Trulic.Lsp.Handlers;
+using Trulic.Lsp.Refactoring;
+using Trulic.Lsp.Verification;
+using LspDiagnostic = OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic;
+using LspRange = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
+
+namespace Trulic.Lsp.Tests.Verification;
+
+/// <summary>
+/// The editor's side of incremental mutation (#922): the hover's mutation
+/// counts and the quick fix that inserts the row Z3 found, both read from the
+/// results the last <c>trulic compile</c> left in
+/// <c>.trulic/mutation-results.json</c>, and trusted only while the editor's
+/// hashes of the declaration match the ones the build measured at.
+/// </summary>
+public sealed class MutationStatusTests : IDisposable
+{
+    // MutationGateTests' WeakSource: the build finds `>` -> `>=` at (10,14)
+    // surviving, and Z3 the input weightKg = 20.
+    private const string WeakSource = """
+        module Examples.MutationUnderConstrained
+
+        /// Flat shipping fee: parcels over 20 kg pay the bulk rate.
+        pure ParcelFee(weightKg: Integer): Integer
+          verify "Bulk and standard rates" {
+            (30) == 12
+            (10) == 5
+          }
+        {
+          return if (weightKg > 20) { 12 } else { 5 };
+        }
+        """;
+
+    // The hashes MutationGateTests pins for the build of WeakSource.
+    private const string WeakLogic = "1ffe730ce36fea5c";
+    private const string WeakRows = "ce8c697f13d5179a";
+
+    // The results file the build writes for WeakSource, as
+    // MutationGateTests.TheBuildRecordsItsResults_ForTheEditor pins it.
+    private const string WeakResults =
+        "{\n  \"SchemaVersion\": \"1\",\n  \"Declarations\": {\n"
+        + "    \"Examples.MutationUnderConstrained.ParcelFee\": {\n"
+        + $"      \"Logic\": \"{WeakLogic}\",\n"
+        + $"      \"Rows\": \"{WeakRows}\",\n"
+        + "      \"Variants\": 1,\n      \"Killed\": 0,\n      \"Equivalent\": 0,\n"
+        + "      \"Survivors\": [\n        {\n"
+        + "          \"Line\": 10,\n          \"Column\": 14,\n          \"Op\": \"RelationalSwap\",\n"
+        + "          \"Edit\": \"> -> >=\",\n          \"Occurrence\": 1,\n"
+        + "          \"Verdict\": \"Disproved\",\n          \"Witness\": \"weightKg = 20\",\n"
+        + "          \"Row\": \"(20) == 5\",\n          \"Accepted\": false\n        }\n      ]\n"
+        + "    }\n  }\n}\n";
+
+    private const string Hover =
+        "```trulic\npure ParcelFee(weightKg: Integer): Integer\n```\n---\n"
+        + "Flat shipping fee: parcels over 20 kg pay the bulk rate.\n\n";
+
+    private readonly string _root;
+    private readonly string _uri;
+
+    public MutationStatusTests()
+    {
+        _root = Path.Combine(Path.GetTempPath(), "trulic-mutation-status-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(_root, ".trulic"));
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), "{}");
+        var path = Path.Combine(_root, "Weak.trulic");
+        File.WriteAllText(path, WeakSource);
+        _uri = TrulicWorkspace.PathToUri(path);
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, recursive: true); }
+        catch (IOException) { }
+    }
+
+    private TrulicWorkspace Load(string? results = WeakResults)
+    {
+        if (results is not null)
+            File.WriteAllText(Path.Combine(_root, ".trulic", "mutation-results.json"), results);
+        var workspace = new TrulicWorkspace();
+        workspace.InitializeRoot(_root, configPath: Path.Combine(_root, "trulic.json"));
+        return workspace;
+    }
+
+    [Fact]
+    public void TheEditorHashesADeclaration_AsTheBuildDoes()
+    {
+        var workspace = Load();
+
+        var hashes = MutationStatus.CurrentHashes(
+            workspace.GetAnalyzedModules(), "Examples.MutationUnderConstrained.ParcelFee");
+
+        Assert.Equal((WeakLogic, WeakRows), hashes);
+    }
+
+    [Fact]
+    public void TheHover_CountsTheMeasuredVariants()
+    {
+        var workspace = Load();
+
+        var result = HoverProvider.GetHover(workspace, _uri, 4, 6);
+
+        Assert.NotNull(result);
+        Assert.Equal(Hover + "**Status:** mutation 0/1 killed (1 survived)\n", result.Markdown);
+    }
+
+    [Fact]
+    public void TheHover_NamesEveryOutcome_AndJoinsTheVerificationCounts()
+    {
+        var results = WeakResults
+            .Replace("\"Variants\": 1", "\"Variants\": 6", StringComparison.Ordinal)
+            .Replace("\"Killed\": 0", "\"Killed\": 2", StringComparison.Ordinal)
+            .Replace("\"Equivalent\": 0", "\"Equivalent\": 1", StringComparison.Ordinal)
+            .Replace(
+                "\"Accepted\": false\n        }\n",
+                "\"Accepted\": false\n        },\n        {\n"
+                + "          \"Line\": 10,\n          \"Column\": 31,\n          \"Op\": \"TableCellFlip\",\n"
+                + "          \"Edit\": \"12 -> 13\",\n          \"Occurrence\": 1,\n"
+                + "          \"Verdict\": \"Refused\",\n          \"Witness\": null,\n"
+                + "          \"Row\": null,\n          \"Accepted\": true\n        }\n",
+                StringComparison.Ordinal);
+        var workspace = Load(results);
+
+        var result = HoverProvider.GetHover(workspace, _uri, 4, 6, new VerificationStateStore());
+
+        Assert.NotNull(result);
+        Assert.Equal(
+            Hover + "**Status:** rows 0/2 verified (2 pending) · "
+            + "mutation 2/6 killed (1 equivalent, 1 survived, 1 accepted, 1 not judged)\n",
+            result.Markdown);
+    }
+
+    [Fact]
+    public void TheHover_SaysPending_OnceTheRowsChangeSinceTheBuild()
+    {
+        var workspace = Load();
+        workspace.OpenDocument(_uri, WeakSource.Replace("(10) == 5", "(10) == 5\n    (20) == 5", StringComparison.Ordinal));
+
+        var result = HoverProvider.GetHover(workspace, _uri, 4, 6);
+
+        Assert.NotNull(result);
+        Assert.Equal(Hover + "**Status:** mutation pending\n", result.Markdown);
+    }
+
+    [Fact]
+    public void TheHover_HasNoMutationPart_WithoutResults()
+    {
+        var workspace = Load(results: null);
+
+        var result = HoverProvider.GetHover(workspace, _uri, 4, 6);
+
+        Assert.NotNull(result);
+        Assert.Equal(Hover.TrimEnd('\n') + "\n", result.Markdown);
+    }
+
+    private static async Task<List<CodeAction>> ActionsAtAsync(TrulicWorkspace workspace, string uri, int lspLine)
+    {
+        var handler = new TrulicCodeActionHandler(workspace);
+        var result = await handler.Handle(
+            new CodeActionParams
+            {
+                TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.From(uri) },
+                Range = new LspRange(new Position(lspLine, 4), new Position(lspLine, 4)),
+                Context = new CodeActionContext { Diagnostics = new Container<LspDiagnostic>() },
+            },
+            CancellationToken.None);
+        return [.. (result ?? new CommandOrCodeActionContainer())
+            .Where(i => i.IsCodeAction && i.CodeAction!.Title.StartsWith("Add verify row", StringComparison.Ordinal))
+            .Select(i => i.CodeAction!)];
+    }
+
+    private static string Apply(string source, TextEdit edit)
+    {
+        var lines = source.Split('\n');
+        int Offset(Position p) => lines.Take(p.Line).Sum(l => l.Length + 1) + p.Character;
+        var start = Offset(edit.Range.Start);
+        return source[..start] + edit.NewText + source[Offset(edit.Range.End)..];
+    }
+
+    [Theory]
+    [InlineData(3)]  // the header line, `pure ParcelFee(...)`
+    [InlineData(9)]  // the line of the surviving edit, `weightKg > 20`
+    public async Task TheQuickFix_InsertsTheRowZ3Found_IntoTheLastVerifyBlock(int lspLine)
+    {
+        var workspace = Load();
+
+        var action = Assert.Single(await ActionsAtAsync(workspace, _uri, lspLine));
+
+        Assert.Equal("Add verify row `(20) == 5` to ParcelFee", action.Title);
+        Assert.Equal(CodeActionKind.QuickFix, action.Kind);
+        var (uri, edits) = Assert.Single(action.Edit!.Changes!);
+        Assert.Equal(_uri, uri.ToString());
+        var edit = Assert.Single(edits);
+        Assert.Equal(
+            """
+            module Examples.MutationUnderConstrained
+
+            /// Flat shipping fee: parcels over 20 kg pay the bulk rate.
+            pure ParcelFee(weightKg: Integer): Integer
+              verify "Bulk and standard rates" {
+                (30) == 12
+                (10) == 5
+                (20) == 5
+              }
+            {
+              return if (weightKg > 20) { 12 } else { 5 };
+            }
+            """,
+            Apply(WeakSource, edit));
+    }
+
+    [Fact]
+    public async Task TheQuickFix_IsNotOffered_OnALineWithoutTheSurvivor()
+    {
+        var workspace = Load();
+
+        Assert.Empty(await ActionsAtAsync(workspace, _uri, lspLine: 5));
+    }
+
+    [Fact]
+    public async Task TheQuickFix_IsNotOffered_OnceTheDeclarationChangedSinceTheBuild()
+    {
+        var workspace = Load();
+        workspace.OpenDocument(_uri, WeakSource.Replace("{ 12 }", "{ 13 }", StringComparison.Ordinal));
+
+        Assert.Empty(await ActionsAtAsync(workspace, _uri, lspLine: 3));
+    }
+
+    private static string Insert(string source, string row)
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///insert.trulic", source);
+        var function = workspace.GetDocumentModule("file:///insert.trulic")!.Declarations.OfType<FunctionDecl>().Single();
+        var edit = VerifyRowInsertion.For(source, workspace.GetTokens("file:///insert.trulic"), function, row)!;
+        return Apply(source, new TextEdit
+        {
+            Range = new LspRange(edit.StartLine, edit.StartCharacter, edit.EndLine, edit.EndCharacter),
+            NewText = edit.Text,
+        });
+    }
+
+    [Fact]
+    public void TheRow_OpensABoundaryBlock_BeforeTheBody_WhenTheFunctionHasNone()
+    {
+        Assert.Equal(
+            """
+            module Test.Insert
+
+            pure Halve(n: Integer): Integer
+                check n >= 0 rejects HalveError.Negative
+                verify "boundary" {
+                    (0) == 0
+                }
+            {
+                return n / 2;
+            }
+            """,
+            Insert(
+                """
+                module Test.Insert
+
+                pure Halve(n: Integer): Integer
+                    check n >= 0 rejects HalveError.Negative
+                {
+                    return n / 2;
+                }
+                """,
+                "(0) == 0"));
+    }
+
+    [Fact]
+    public void TheRow_BreaksTheHeaderLine_WhenTheBodyBraceEndsIt()
+    {
+        Assert.Equal(
+            """
+            module Test.Insert
+
+            pure Halve(n: Integer): Integer
+              verify "boundary" {
+                (0) == 0
+              }
+            {
+              return n / 2;
+            }
+            """,
+            Insert(
+                """
+                module Test.Insert
+
+                pure Halve(n: Integer): Integer {
+                  return n / 2;
+                }
+                """,
+                "(0) == 0"));
+    }
+
+    [Fact]
+    public void TheRow_BreaksAOneLineVerifyBlock()
+    {
+        Assert.Equal(
+            """
+            module Test.Insert
+
+            pure Halve(n: Integer): Integer
+              verify "halves" { (4) == 2
+                (0) == 0
+              }
+            {
+              return n / 2;
+            }
+            """,
+            Insert(
+                """
+                module Test.Insert
+
+                pure Halve(n: Integer): Integer
+                  verify "halves" { (4) == 2 }
+                {
+                  return n / 2;
+                }
+                """,
+                "(0) == 0"));
+    }
+}

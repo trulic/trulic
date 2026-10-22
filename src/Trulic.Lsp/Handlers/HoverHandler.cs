@@ -11,8 +11,9 @@ public record HoverResult(string Markdown);
 
 /// <summary>
 /// Produces hover documentation for the symbol at a given position: the
-/// signature, the <c>///</c> summary, and for a declaration with claims one
-/// status line from the live verification results (#922). The module header
+/// signature, the <c>///</c> summary, and for a declaration with claims or
+/// measured mutants one status line from the live verification results and
+/// the last build's mutation results (#922). The module header
 /// shows the module's rationale.
 /// </summary>
 public static class HoverProvider
@@ -35,8 +36,14 @@ public static class HoverProvider
         var sourceUri = module is not null && string.Equals(module.Name, result.Symbol.ModuleName, StringComparison.Ordinal)
             ? uri
             : workspace.GetUriForModule(result.Symbol.ModuleName);
-        if (states is not null && sourceUri is not null && StatusLine(result.Symbol.Declaration, sourceUri, states) is { } status)
-            markdown = AppendStatus(markdown, status);
+        var parts = states is not null && sourceUri is not null
+            ? StatusParts(result.Symbol.Declaration, sourceUri, states)
+            : [];
+        if (DeclarationName(result.Symbol.Declaration) is { } name
+            && MutationStatus.Describe(MutationStatus.Find(workspace, result.Symbol.ModuleName, name)) is { } mutation)
+            parts.Add(mutation);
+        if (parts.Count > 0)
+            markdown = AppendStatus(markdown, "**Status:** " + string.Join(" · ", parts));
 
         return new HoverResult(markdown.ReplaceLineEndings("\n"));
     }
@@ -84,12 +91,23 @@ public static class HoverProvider
         };
     }
 
+    /// <summary>The name the build keys a declaration's mutation result by.</summary>
+    private static string? DeclarationName(AstNode declaration) => declaration switch
+    {
+        FunctionDecl f => f.Name,
+        TypeAliasDecl a => a.Name,
+        ShapeDecl s => s.Name,
+        EntityDecl e => e.Name,
+        ProjectionDecl p => p.Name,
+        _ => null,
+    };
+
     /// <summary>
-    /// One line counting the declaration's verify rows and its proofs and
-    /// conjectures by outcome, or null when it declares none. A claim the
-    /// scheduler has not answered yet counts as pending.
+    /// The status line's counts of the declaration's verify rows and of its
+    /// proofs and conjectures by outcome; empty when it declares none. A claim
+    /// the scheduler has not answered yet counts as pending.
     /// </summary>
-    private static string? StatusLine(AstNode declaration, string sourceUri, VerificationStateStore states)
+    private static List<string> StatusParts(AstNode declaration, string sourceUri, VerificationStateStore states)
     {
         IReadOnlyList<VerificationResult?> rows;
         IReadOnlyList<VerificationResult?> claims = [];
@@ -112,13 +130,13 @@ public static class HoverProvider
                         sourceUri, VerifyEntryNaming.AliasEntryName(alias.Name, v.Name, i, v.Assertions.Count))))];
                 break;
             default:
-                return null;
+                return [];
         }
 
         var parts = new List<string>();
         if (rows.Count > 0) parts.Add("rows " + Count(rows));
         if (claims.Count > 0) parts.Add("claims " + Count(claims));
-        return parts.Count == 0 ? null : "**Status:** " + string.Join(" · ", parts);
+        return parts;
     }
 
     private static string Count(IReadOnlyList<VerificationResult?> results)

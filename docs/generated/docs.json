@@ -22,7 +22,32 @@
               "rejects": "InvalidUserId(\"User ID cannot be empty\")"
             }
           ],
-          "verifications": []
+          "verifications": [
+            {
+              "name": "not empty",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"\""
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "InvalidUserId"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"u\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"u\""
+                  }
+                }
+              ]
+            }
+          ]
         }
       ],
       "traits": [],
@@ -1611,6 +1636,16 @@
                 },
                 {
                   "inputs": [
+                    "0.05",
+                    "2"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "0.03"
+                  }
+                },
+                {
+                  "inputs": [
                     "10.00",
                     "0"
                   ],
@@ -1656,6 +1691,16 @@
                   "inputs": [
                     "\"10001\"",
                     "120.00"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "0.00"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"10001\"",
+                    "100.00"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -3056,61 +3101,6 @@
       "projections": []
     },
     {
-      "name": "Examples.MutationUnderConstrained",
-      "isExtern": false,
-      "rationale": "The under-constrained half of the mutation-analysis worked pair\n(ADR-0019). Both verify rows pass — the corpus stays green — but\nneither pins the boundary at exactly 20 kg, so mutation analysis\nreports the relational variant `>` -> `>=` as indistinguishable:\nevery oracle row computes the same fee under either operator.\nExamples.MutationStrengthened is the same declaration with the\nboundary pinned and that variant distinguished.",
-      "imports": [],
-      "tags": [],
-      "types": [],
-      "traits": [],
-      "unions": [],
-      "enums": [],
-      "errors": [],
-      "shapes": [],
-      "entities": [],
-      "functions": [
-        {
-          "name": "ParcelFee",
-          "docs": "Flat shipping fee: parcels over 20 kg pay the bulk rate.",
-          "kind": "pure",
-          "returns": "Integer",
-          "params": [
-            {
-              "name": "weightKg",
-              "type": "Integer"
-            }
-          ],
-          "verifications": [
-            {
-              "name": "Bulk and standard rates",
-              "status": "verified",
-              "assertions": [
-                {
-                  "inputs": [
-                    "30"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "12"
-                  }
-                },
-                {
-                  "inputs": [
-                    "10"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "5"
-                  }
-                }
-              ]
-            }
-          ]
-        }
-      ],
-      "projections": []
-    },
-    {
       "name": "Commerce.Orders",
       "isExtern": false,
       "imports": [],
@@ -3126,7 +3116,32 @@
               "rejects": "InvalidMoney"
             }
           ],
-          "verifications": []
+          "verifications": [
+            {
+              "name": "zero is money",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "-0.01"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "InvalidMoney"
+                  }
+                },
+                {
+                  "inputs": [
+                    "0.00"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "0.00"
+                  }
+                }
+              ]
+            }
+          ]
         }
       ],
       "traits": [],
@@ -3414,6 +3429,16 @@
                 {
                   "inputs": [
                     "Order.Draft",
+                    "moment: \"2026-03-01T00:00:00Z\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "Order.Draft",
                     "moment: \"2026-02-01T00:00:00Z\""
                   ],
                   "expected": {
@@ -3456,7 +3481,50 @@
               "rejects": "AmountError.OutOfRange"
             }
           ],
-          "verifications": []
+          "verifications": [
+            {
+              "name": "both bounds belong to the range",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "-1000000.1"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "AmountError.OutOfRange"
+                  }
+                },
+                {
+                  "inputs": [
+                    "-1000000.0"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "-1000000.0"
+                  }
+                },
+                {
+                  "inputs": [
+                    "1000000.0"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "1000000.0"
+                  }
+                },
+                {
+                  "inputs": [
+                    "1000000.1"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "AmountError.OutOfRange"
+                  }
+                }
+              ]
+            }
+          ]
         }
       ],
       "traits": [],
@@ -3778,7 +3846,32 @@
               "rejects": "InvalidQuantity(\"Quantity must be positive\")"
             }
           ],
-          "verifications": []
+          "verifications": [
+            {
+              "name": "positive",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "0"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "InvalidQuantity"
+                  }
+                },
+                {
+                  "inputs": [
+                    "1"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "1"
+                  }
+                }
+              ]
+            }
+          ]
         },
         {
           "name": "Sku",
@@ -3790,7 +3883,32 @@
               "rejects": "InvalidSku(\"SKU cannot be empty\")"
             }
           ],
-          "verifications": []
+          "verifications": [
+            {
+              "name": "not empty",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"\""
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "InvalidSku"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"A\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"A\""
+                  }
+                }
+              ]
+            }
+          ]
         },
         {
           "name": "Email",
@@ -3826,7 +3944,50 @@
               "rejects": "InvalidRate(\"Rate must be between 0.0 and 1.0\")"
             }
           ],
-          "verifications": []
+          "verifications": [
+            {
+              "name": "both bounds belong to the range",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "-0.1"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "InvalidRate"
+                  }
+                },
+                {
+                  "inputs": [
+                    "0.0"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "0.0"
+                  }
+                },
+                {
+                  "inputs": [
+                    "1.0"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "1.0"
+                  }
+                },
+                {
+                  "inputs": [
+                    "1.1"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "InvalidRate"
+                  }
+                }
+              ]
+            }
+          ]
         }
       ],
       "traits": [],
@@ -3902,6 +4063,23 @@
                   "expected": {
                     "kind": "equality",
                     "value": "50"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "crossed bounds give the maximum",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "1",
+                    "1",
+                    "0"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "0"
                   }
                 }
               ]
@@ -4243,6 +4421,16 @@
                     "kind": "equality",
                     "value": "true"
                   }
+                },
+                {
+                  "inputs": [
+                    "MoneyValue.TenUsd",
+                    "MoneyValue.TenUsd"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
                 }
               ]
             },
@@ -4299,6 +4487,16 @@
                   "expected": {
                     "kind": "equality",
                     "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "MoneyValue.TenUsd",
+                    "MoneyValue.TenUsd"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
                   }
                 }
               ]
@@ -4567,6 +4765,16 @@
                   "inputs": [
                     "MoneyValue.TenUsd",
                     "[99.0, 1.0]"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "0.00"
+                  }
+                },
+                {
+                  "inputs": [
+                    "MoneyValue.TenUsd",
+                    "[0.0, 1.0]"
                   ],
                   "expected": {
                     "kind": "equality",

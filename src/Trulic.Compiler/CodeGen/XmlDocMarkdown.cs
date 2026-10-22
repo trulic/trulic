@@ -14,58 +14,84 @@ namespace Trulic.Compiler.CodeGen;
 internal static class XmlDocMarkdown
 {
     /// <summary>
-    /// The crefs a module's doc comments may name: each non-generic type-like
-    /// declaration under its C# type name, and each function under its
-    /// functions class. A name declared twice is left out, so a cref never
-    /// binds to the wrong one.
+    /// The crefs a module's doc comments may name: each type-like declaration
+    /// under its C# type name — a generic one with its type parameters in
+    /// cref braces, <c>Box{T}</c> — and each function under its functions
+    /// class. A name an import brings in binds through the imported module's
+    /// generated namespace, under every spelling the import gives it: bare,
+    /// and qualified by the alias, the path's last segment or the full path.
+    /// A name with two meanings is left out, so a cref never binds to the
+    /// wrong one.
     /// </summary>
-    public static IReadOnlyDictionary<string, string> CrefsOf(ModuleDecl module)
+    public static IReadOnlyDictionary<string, string> CrefsOf(
+        ModuleDecl module, IReadOnlyList<ModuleDecl>? allModules = null, Config.TrulicProjectConfig? config = null)
     {
         var crefs = new Dictionary<string, string>(StringComparer.Ordinal);
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var functionsClass = EmittedTypeNames.FunctionsClass(module.Name);
+        var ambiguous = new HashSet<string>(StringComparer.Ordinal);
 
         void Add(string name, string cref)
         {
-            if (seen.Add(name))
-                crefs[name] = cref;
-            else
+            if (ambiguous.Contains(name)) return;
+            if (crefs.TryGetValue(name, out var existing) && !string.Equals(existing, cref, StringComparison.Ordinal))
+            {
                 crefs.Remove(name);
+                ambiguous.Add(name);
+                return;
+            }
+            crefs[name] = cref;
         }
 
-        foreach (var declaration in module.Declarations)
+        foreach (var (name, cref) in DeclaredCrefs(module, qualifier: null))
+            Add(name, cref);
+
+        if (allModules is null) return crefs;
+        foreach (var import in module.Imports)
         {
-            switch (declaration)
+            var imported = allModules.FirstOrDefault(m => string.Equals(m.Name, import.ModulePath, StringComparison.Ordinal));
+            if (imported is null) continue;
+            var listed = import.TypeList.Count == 0 ? null : new HashSet<string>(import.TypeList, StringComparer.Ordinal);
+            var qualifier = "global::" + EmitNamespaceResolver.Resolve(imported, config) + ".";
+            foreach (var (name, cref) in DeclaredCrefs(imported, qualifier))
             {
-                case ShapeDecl { TypeParams.Count: 0 } shape:
-                    Add(shape.Name, shape.Name);
-                    break;
-                case EntityDecl { TypeParams.Count: 0 } entity:
-                    Add(entity.Name, entity.Name);
-                    break;
-                case UnionDecl { TypeParams.Count: 0 } union:
-                    Add(union.Name, union.Name);
-                    break;
-                case ErrorDecl error:
-                    Add(error.Name, error.Name);
-                    break;
-                case EnumDecl @enum:
-                    Add(@enum.Name, @enum.Name);
-                    break;
-                case TypeAliasDecl alias:
-                    Add(alias.Name, alias.Name);
-                    break;
-                case TraitDecl trait:
-                    Add(trait.Name, EmittedTypeNames.ForTrait(trait.Name));
-                    break;
-                case FunctionDecl function:
-                    Add(function.Name, functionsClass + "." + function.Name);
-                    break;
+                if (listed is not null && !listed.Contains(name)) continue;
+                Add(name, cref);
+                foreach (var spelling in Analysis.ImportBindings.QualifiersOf(import))
+                    Add(spelling + "." + name, cref);
             }
         }
 
         return crefs;
     }
+
+    /// <summary>Each declaration of <paramref name="module"/> a cref can name,
+    /// with its cref, prefixed by <paramref name="qualifier"/> when the doc
+    /// lives outside the module's namespace.</summary>
+    private static IEnumerable<(string Name, string Cref)> DeclaredCrefs(ModuleDecl module, string? qualifier)
+    {
+        var functionsClass = EmittedTypeNames.FunctionsClass(module.Name);
+        var declared = new List<(string Name, string Cref)>();
+        foreach (var declaration in module.Declarations)
+        {
+            var (name, cref) = declaration switch
+            {
+                ShapeDecl shape => (shape.Name, Generic(shape.Name, shape.TypeParams)),
+                EntityDecl entity => (entity.Name, Generic(entity.Name, entity.TypeParams)),
+                UnionDecl union => (union.Name, Generic(union.Name, union.TypeParams)),
+                ErrorDecl error => (error.Name, error.Name),
+                EnumDecl @enum => (@enum.Name, @enum.Name),
+                TypeAliasDecl alias => (alias.Name, alias.Name),
+                TraitDecl trait => (trait.Name, EmittedTypeNames.ForTrait(trait.Name)),
+                FunctionDecl function => (function.Name, functionsClass + "." + function.Name),
+                _ => ((string?)null, (string?)null),
+            };
+            if (name is not null && cref is not null)
+                declared.Add((name, qualifier + cref));
+        }
+        return declared.GroupBy(d => d.Name, StringComparer.Ordinal).Where(g => g.Count() == 1).Select(g => g.First());
+    }
+
+    private static string Generic(string name, IReadOnlyList<string> typeParams) =>
+        typeParams.Count == 0 ? name : name + "{" + string.Join(",", typeParams) + "}";
 
     /// <summary>
     /// Renders <paramref name="markdown"/> into the lines of an XML doc

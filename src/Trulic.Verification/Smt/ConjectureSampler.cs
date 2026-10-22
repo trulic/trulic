@@ -1067,6 +1067,67 @@ public sealed class ConjectureSampler
     private static string FormatAssignment(Dictionary<string, object> a) =>
         string.Join(", ", a.Select(kv => FormattableString.Invariant($"{kv.Key} = {kv.Value}")));
 
+    /// <summary>What one call of a function did: returned a value, was
+    /// rejected by one of its <c>check</c> clauses, or could not be evaluated.</summary>
+    internal abstract record CallOutcome
+    {
+        private CallOutcome() { }
+
+        public sealed record Returned(object Value) : CallOutcome;
+
+        public sealed record Rejected(CheckClause Check) : CallOutcome;
+
+        public sealed record Unknown(string Why) : CallOutcome;
+    }
+
+    /// <summary>
+    /// Runs <paramref name="function"/> once on <paramref name="arguments"/>
+    /// with the interpreter the sampler uses, checks first. The mutation
+    /// equivalence prover reads the original's answer at the input Z3 found,
+    /// so the row it suggests states what the function does there (#922).
+    /// <paramref name="function"/> comes from the UFCS-lowered tree, whose
+    /// matches carry their handling forms.
+    /// </summary>
+    internal static CallOutcome EvaluateCall(
+        FunctionDecl function,
+        ModuleAnalysis analysis,
+        IReadOnlyDictionary<string, object> arguments)
+    {
+        ArgumentNullException.ThrowIfNull(function);
+        ArgumentNullException.ThrowIfNull(analysis);
+        ArgumentNullException.ThrowIfNull(arguments);
+        if (function.Body is null) return new CallOutcome.Unknown("the function has no body");
+
+        var location = function.Location;
+        var bindings = function.Params
+            .Select(p => (p.Name, analysis.ResolveBaseTypeName(p.Type.Name), analysis.CollectInheritedChecks(p.Type.Name)))
+            .ToList();
+        var scope = new ConjectureBlock(
+            "row",
+            function.Params.Select(p => new ForallBinding(p.Name, p.Type, location)).ToList(),
+            null,
+            Array.Empty<VerifyAssertion>(),
+            Array.Empty<string>(),
+            location);
+        try
+        {
+            var widthMap = SamplerWidthMap.Build(function, scope, bindings, analysis.FunctionsByName, analysis);
+            var interpreter = new Interpreter(function, analysis.FunctionsByName, widthMap, handlingForms: null);
+            var env = new Dictionary<string, object>(arguments, StringComparer.Ordinal);
+            foreach (var check in function.Checks)
+            {
+                if (interpreter.Eval(check.Condition, env) is not bool passed)
+                    return new CallOutcome.Unknown($"a check on `{function.Name}` did not evaluate to a boolean");
+                if (!passed) return new CallOutcome.Rejected(check);
+            }
+            return new CallOutcome.Returned(interpreter.EvalBlock(function.Body, env));
+        }
+        catch (Exception e) when (e is InterpreterUnknownException or DefectException or SampleRejectedException)
+        {
+            return new CallOutcome.Unknown(e.Message);
+        }
+    }
+
     /// <summary>
     /// Tiny tree-walking interpreter — covers the same expression surface as
     /// the SMT encoder, but produces concrete CLR values instead of Z3

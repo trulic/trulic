@@ -356,14 +356,18 @@ public sealed record Box(
         if (comparison2 != 0) return comparison2;
         return 0;
     }
-    /// <summary>Example: BigPayloadSmallField</summary>
+    /// <summary>
+    /// Example: BigPayloadSmallField
+    /// </summary>
     public static readonly Box BigPayloadSmallField = new(
         Stage: Phase.Open,
         V: 1,
         Body: Payload.Wrapped(500)
     );
 
-    /// <summary>Example: SmallPayloadBigField</summary>
+    /// <summary>
+    /// Example: SmallPayloadBigField
+    /// </summary>
     public static readonly Box SmallPayloadBigField = new(
         Stage: Phase.Open,
         V: 999,

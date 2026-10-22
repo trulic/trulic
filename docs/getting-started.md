@@ -164,7 +164,9 @@ trulic compile --report junit=results.xml
 trulic compile --report trx=results.trx --report cobertura=coverage/trulic.xml
 trulic compile --report proofs=proof-artifacts
 
-# Accept the mutation survivors this build has (see language-reference §6.12)
+# Write the mutation baseline: both hashes of every declaration, and each
+# survivor the equivalence check refused, to accept with a written reason
+# (see language-reference §6.12)
 trulic compile --update-baseline
 
 # Apply the automatic fixes and reprint every source in the canonical format

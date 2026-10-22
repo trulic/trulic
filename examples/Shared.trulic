@@ -10,9 +10,17 @@ type Money: Decimal
 
 type Quantity: Integer
   check value > 0 rejects InvalidQuantity("Quantity must be positive")
+  verify "positive" {
+    (0) rejects InvalidQuantity
+    (1) == 1
+  }
 
 type Sku: String
   check value.length > 0 rejects InvalidSku("SKU cannot be empty")
+  verify "not empty" {
+    ("") rejects InvalidSku
+    ("A") == "A"
+  }
 
 type Email: String
   check value.contains("@") rejects InvalidEmail("Invalid email format")
@@ -22,6 +30,12 @@ type ZipCode: String
 
 type Rate: Decimal
   check value >= 0.0 && value <= 1.0 rejects InvalidRate("Rate must be between 0.0 and 1.0")
+  verify "both bounds belong to the range" {
+    (-0.1) rejects InvalidRate
+    (0.0) == 0.0
+    (1.0) == 1.0
+    (1.1) rejects InvalidRate
+  }
 
 pure Clamp(value: Integer, min: Integer, max: Integer): Integer
   verify "below minimum is clamped up" {
@@ -32,6 +46,9 @@ pure Clamp(value: Integer, min: Integer, max: Integer): Integer
   }
   verify "value in range is unchanged" {
     (50, 0, 100) == 50
+  }
+  verify "crossed bounds give the maximum" {
+    (1, 1, 0) == 0
   }
 {
   if (value < min) {

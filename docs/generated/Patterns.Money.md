@@ -108,6 +108,7 @@ Currency: "USD"
 
 - **orders by amount** _[verified]_
   - `(MoneyValue.UsdRefund, MoneyValue.TenUsd)` == true
+  - `(MoneyValue.TenUsd, MoneyValue.TenUsd)` == false
 - **different currency rejects** _[verified]_
   - `(MoneyValue.TenUsd, MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }
 
@@ -123,6 +124,7 @@ Currency: "USD"
 
 - **orders by amount** _[verified]_
   - `(MoneyValue.TenUsd, MoneyValue.UsdRefund)` == true
+  - `(MoneyValue.TenUsd, MoneyValue.TenUsd)` == false
 - **different currency rejects** _[verified]_
   - `(MoneyValue.TenUsd, MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }
 
@@ -197,6 +199,7 @@ Kept in the template so the property survives every local edit.
   - `(MoneyValue.TenUsd, [0.1, 0.2, 0.7])` == 0.00
   - `(MoneyValue.UsdRefund, [1.0, 1.0, 1.0])` == 0.00
   - `(MoneyValue.TenUsd, [99.0, 1.0])` == 0.00
+  - `(MoneyValue.TenUsd, [0.0, 1.0])` == 0.00
 - **unusable weights reject** _[verified]_
   - `(MoneyValue.TenUsd, [-1.0])` rejects AllocationError.InvalidWeights("negative weight")
 

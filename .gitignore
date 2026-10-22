@@ -85,6 +85,9 @@ artifacts/
 **/.trulic/proof-cache/
 # Trulic mutation outcome cache (ADR-0037) — never committed.
 **/.trulic/mutation-cache/
+# The build's last mutation result per declaration, read by the language
+# server (#922) — never committed.
+**/.trulic/mutation-results.json
 
 # Stryker.NET mutation-testing output (#337) — reports are CI artifacts, never committed.
 StrykerOutput/

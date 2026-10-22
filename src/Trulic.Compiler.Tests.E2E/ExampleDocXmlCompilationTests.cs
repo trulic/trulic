@@ -23,8 +23,11 @@ public class ExampleDocXmlCompilationTests
             module Test.ExampleDocs
             {{declaration}}
 
-              /// First <line>.
+              /// First <line> of a `Sample`.
               /// Second & line.
+              ///
+              /// - one
+              /// - two
               example Standard {
                 {{assignments}}
               }
@@ -52,11 +55,19 @@ public class ExampleDocXmlCompilationTests
             $"The {owner} multiline example documentation emitted invalid C#");
 
         // The type's own comment no longer lists its examples (#922); the
-        // example member carries its doc.
+        // example member carries its doc, its Markdown rendered as every
+        // summary's is.
         Assert.DoesNotContain("<remarks>", code, StringComparison.Ordinal);
         Assert.Contains(
-            "    /// <summary>Example: Standard - First &lt;line&gt;.\n" +
-            "    /// Second &amp; line.</summary>",
+            "    /// <summary>\n"
+            + "    /// <para>Example: Standard - First &lt;line&gt; of a <see cref=\"Sample\"/>.\n"
+            + "    /// Second &amp; line.</para>\n"
+            + "    /// <list type=\"bullet\">\n"
+            + "    ///   <item><description>one</description></item>\n"
+            + "    ///   <item><description>two</description></item>\n"
+            + "    /// </list>\n"
+            + "    /// </summary>\n"
+            + "    public static readonly Sample Standard = new(\n",
             code);
     }
 }

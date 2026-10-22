@@ -945,22 +945,6 @@ public static class CommonEmitter
         return sb.ToString();
     }
 
-    internal static void AppendXmlDocText(
-        StringBuilder sb,
-        string indent,
-        string prefix,
-        string text,
-        string suffix)
-    {
-        var lines = text.Split('\n');
-        for (var i = 0; i < lines.Length; i++)
-        {
-            var before = i == 0 ? prefix : "";
-            var after = i == lines.Length - 1 ? suffix : "";
-            sb.AppendLine($"{indent}/// {before}{EscapeXmlText(lines[i].TrimEnd('\r'))}{after}");
-        }
-    }
-
     /// <summary>
     /// Escapes a string for safe inclusion inside an XML text node (e.g. a
     /// <c>&lt;description&gt;</c> body). Delegates to

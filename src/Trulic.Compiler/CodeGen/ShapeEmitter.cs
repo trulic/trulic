@@ -68,7 +68,7 @@ public static class ShapeEmitter
         {
             foreach (var example in decl.Examples)
             {
-                EmitExample(sb, name, example, decl.Fields);
+                EmitExample(sb, name, example, decl.Fields, docCrefs);
             }
         }
 
@@ -80,7 +80,7 @@ public static class ShapeEmitter
         }
 
         sb.AppendLine("}");
-        EmitExampleCompanion(sb, name, decl.TypeParams, decl.Examples, decl.Fields, context);
+        EmitExampleCompanion(sb, name, decl.TypeParams, decl.Examples, decl.Fields, context, docCrefs);
         return sb.ToString();
     }
 
@@ -96,7 +96,8 @@ public static class ShapeEmitter
         IReadOnlyList<string> typeParams,
         IReadOnlyList<ExampleBlock> examples,
         IReadOnlyList<FieldDecl> fields,
-        EmitContext context)
+        EmitContext context,
+        IReadOnlyDictionary<string, string>? crefs = null)
     {
         if (typeParams.Count == 0 || examples.Count == 0)
             return;
@@ -116,7 +117,7 @@ public static class ShapeEmitter
             var substituted = fields
                 .Select(f => f with { Type = Substitute(f.Type, arguments) })
                 .ToList();
-            EmitExample(sb, CommonEmitter.ResolveType(spelled, context), example, substituted);
+            EmitExample(sb, CommonEmitter.ResolveType(spelled, context), example, substituted, crefs);
         }
         sb.AppendLine("}");
     }
@@ -195,13 +196,19 @@ public static class ShapeEmitter
         sb.AppendLine();
     }
 
+    /// <summary>
+    /// Emits one example as a static member. Its summary is
+    /// <c>Example: Name - doc</c>, the doc's Markdown rendered as every other
+    /// summary renders it (#922).
+    /// </summary>
     internal static void EmitExample(StringBuilder sb, string shapeName, ExampleBlock example,
-        IReadOnlyList<FieldDecl> fields)
+        IReadOnlyList<FieldDecl> fields, IReadOnlyDictionary<string, string>? crefs = null)
     {
         var exampleDoc = example.Doc is null ? "" : DocCommentNormalizer.Normalize(example.Doc.Text);
-        var prefix = $"<summary>Example: {CommonEmitter.EscapeXmlText(example.Name)}"
-            + (exampleDoc.Length == 0 ? "" : " - ");
-        CommonEmitter.AppendXmlDocText(sb, "    ", prefix, exampleDoc, "</summary>");
+        var summary = exampleDoc.Length == 0
+            ? $"Example: {example.Name}"
+            : $"Example: {example.Name} - {exampleDoc}";
+        sb.Append(CommonEmitter.EmitDocComment(new DocComment(summary, example.Location), "    ", crefs));
         sb.AppendLine($"    public static readonly {shapeName} {example.Name} = new(");
 
         var assignments = example.Assignments.Select(a =>
