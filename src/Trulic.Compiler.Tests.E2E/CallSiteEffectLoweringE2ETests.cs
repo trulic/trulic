@@ -639,7 +639,8 @@ public class CallSiteEffectLoweringE2ETests
         var text = string.Join("\n", CodeGenPipeline.EmitProject([module], ["App.trulic"], config: null)
             .Select(e => e.SourceText));
 
-        Assert.Contains("var @__trulic_r0 = ", text, StringComparison.Ordinal);
+        Assert.Contains(" @__trulic_r0 = ", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("var @__trulic_r0", text, StringComparison.Ordinal);
         Assert.Contains("@__trulic_r0" + unwrap, text, StringComparison.Ordinal);
         Assert.Contains("@__trulic_r0" + read, text, StringComparison.Ordinal);
     }

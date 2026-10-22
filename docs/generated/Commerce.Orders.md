@@ -88,6 +88,8 @@ flowchart LR
 
 ### `pure AmountDue(order: Order, discount: Decimal): Money`
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **discount applies to the total** _[verified]_
@@ -101,6 +103,8 @@ flowchart LR
 
 ### `contextual IsOverdue(order: Order): Boolean`
 
+**Obligations:** Happy paths 1/1
+
 **Uses capabilities:** `Moment`
 
 **Verified behaviors:**
@@ -110,4 +114,8 @@ flowchart LR
   - `(Order.Draft, moment: "2026-03-01T00:00:00Z")` == false
   - `(Order.Draft, moment: "2026-02-01T00:00:00Z")` == false
   - `(Order.Draft with { Status: OrderStatus.Paid }, moment: "2026-03-02T00:00:00Z")` == false
+
+## Trust
+
+No trust entries.
 

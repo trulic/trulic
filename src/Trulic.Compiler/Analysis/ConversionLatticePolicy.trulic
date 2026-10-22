@@ -1,0 +1,234 @@
+module Trulic.Compiler.Analysis.ConversionLatticePolicy
+
+rationale {
+  The conversion lattice of the typing pass (#1241, the language reference's
+  "Type inference" section): which step a value of one type takes to fill a
+  slot of another, which type two numbers join at, and what a join over
+  candidate traits gives. The C# adapter ConversionLattice classifies a pair
+  of bound types into this vocabulary, and the typing pass, the emitter and
+  the slot rules read the one answer. Compiled into Trulic.Compiler through
+  the checked-in bootstrap snapshot (ADR-0018).
+}
+
+/// The step a value takes to fill a slot. Identity is no step. Refused is a
+/// positive statement that no step exists, not "unknown".
+union Step {
+  Identity
+  Widen
+  ToBase
+  ToAlias
+  ToTrait
+  Narrow
+  Refused
+}
+
+/// How the adapter relates a value's type to a slot's type.
+union Relation {
+  /// The two are one type.
+  SameType
+  /// Two built-in scalars, by name.
+  Scalars(Value: String, Slot: String)
+  /// The slot is a type along the value's alias chain.
+  AlongAliasChain
+  /// The value is a type along the slot's alias chain: the alias checks it.
+  IntoAliasChain
+  /// The slot is a trait the value's shape or entity declares.
+  DeclaredTrait
+  /// The value is a whole-number constant. Fits is whether it fits the
+  /// slot's width.
+  WholeNumberConstant(Slot: String, Fits: Boolean)
+  /// Nothing above.
+  Unrelated
+}
+
+/// What a join over the candidates of a hole gives (D4).
+union JoinOutcome {
+  /// One candidate: the hole takes it.
+  Joined
+  /// No candidate holds every value.
+  NoCandidate
+  /// Two candidates that neither holds the other.
+  Ambiguous
+}
+
+/// The rank of a numeric scalar on the lattice: Byte, then Int32, then
+/// Integer and Int64 on one rank (one host type), then Decimal. Zero for a
+/// name that is not a number.
+pure RankOf(name: String): Integer
+  verify "numeric ranks" {
+    ("Byte") == 1
+    ("Int32") == 2
+    ("Int64") == 3
+    ("Integer") == 3
+    ("Decimal") == 4
+    ("String") == 0
+  }
+{
+  return match name {
+    "Byte" => 1
+    "Int32" => 2
+    "Int64" => 3
+    "Integer" => 3
+    "Decimal" => 4
+    _ => 0
+  };
+}
+
+/// The step a built-in scalar takes to fill a slot of another. A number
+/// widens to every number of a higher rank: a Byte to an Int32, an Int32 to
+/// an Integer or an Int64, a whole number to a Decimal. Integer and Int64
+/// share a rank, so each fills the other as it is. Every other pair of
+/// distinct names is refused.
+pure ScalarStep(value: String, slot: String): Step
+  verify "scalar steps" {
+    ("Int32", "Int32") == Step.Identity
+    ("String", "String") == Step.Identity
+    ("Integer", "Int64") == Step.Identity
+    ("Int64", "Integer") == Step.Identity
+    ("Byte", "Int32") == Step.Widen
+    ("Byte", "Integer") == Step.Widen
+    ("Byte", "Decimal") == Step.Widen
+    ("Int32", "Integer") == Step.Widen
+    ("Int32", "Int64") == Step.Widen
+    ("Int32", "Decimal") == Step.Widen
+    ("Integer", "Decimal") == Step.Widen
+    ("Int64", "Decimal") == Step.Widen
+    ("Integer", "Int32") == Step.Refused
+    ("Decimal", "Integer") == Step.Refused
+    ("Int32", "Byte") == Step.Refused
+    ("String", "Int32") == Step.Refused
+    ("Int32", "String") == Step.Refused
+    ("DateTime", "Instant") == Step.Refused
+    ("String", "Uuid") == Step.Refused
+  }
+{
+  if (value == slot) {
+    return Step.Identity;
+  }
+  let valueRank = RankOf(value);
+  let slotRank = RankOf(slot);
+  if (valueRank == 0 || slotRank == 0) {
+    return Step.Refused;
+  }
+  if (valueRank > slotRank) {
+    return Step.Refused;
+  }
+  if (valueRank == slotRank) {
+    return Step.Identity;
+  }
+  return Step.Widen;
+}
+
+/// The step a value takes to fill a slot, by how the two relate. A known
+/// whole-number constant narrows to a slot it fits (D1), and is refused at
+/// one it does not fit.
+pure StepOf(relation: Relation): Step
+  verify "steps" {
+    (Relation.SameType) == Step.Identity
+    (Relation.Scalars { Value: "Int32", Slot: "Integer" }) == Step.Widen
+    (Relation.Scalars { Value: "Integer", Slot: "Int32" }) == Step.Refused
+    (Relation.AlongAliasChain) == Step.ToBase
+    (Relation.IntoAliasChain) == Step.ToAlias
+    (Relation.DeclaredTrait) == Step.ToTrait
+    (Relation.WholeNumberConstant { Slot: "Int32", Fits: true }) == Step.Narrow
+    (Relation.WholeNumberConstant { Slot: "Int32", Fits: false }) == Step.Refused
+    (Relation.Unrelated) == Step.Refused
+  }
+{
+  return match relation {
+    SameType => Step.Identity
+    Scalars { Value: value, Slot: slot } => ScalarStep(value, slot)
+    AlongAliasChain => Step.ToBase
+    IntoAliasChain => Step.ToAlias
+    DeclaredTrait => Step.ToTrait
+    WholeNumberConstant { Slot: _, Fits: fits } => NarrowWhenFits(fits)
+    Unrelated => Step.Refused
+  };
+}
+
+/// Narrow where the constant fits, refused where it does not.
+pure NarrowWhenFits(fits: Boolean): Step
+  verify "constant narrowing" {
+    (true) == Step.Narrow
+    (false) == Step.Refused
+  }
+{
+  if (fits) {
+    return Step.Narrow;
+  }
+  return Step.Refused;
+}
+
+/// Whether a step lets the value fill the slot.
+pure Fills(step: Step): Boolean
+  verify "filling steps" {
+    (Step.Identity) == true
+    (Step.Widen) == true
+    (Step.ToBase) == true
+    (Step.ToAlias) == true
+    (Step.ToTrait) == true
+    (Step.Narrow) == true
+    (Step.Refused) == false
+  }
+{
+  return match step {
+    Refused => false
+    _ => true
+  };
+}
+
+/// The name two numbers join at: the one of the higher rank, whichever side
+/// it is on (#1120). Integer beside Int64 is the left one, as the two are one
+/// host type. An empty name is no join.
+pure NumericJoin(left: String, right: String): String
+  verify "numeric joins" {
+    ("Int32", "Int32") == "Int32"
+    ("Int32", "Integer") == "Integer"
+    ("Integer", "Int32") == "Integer"
+    ("Int32", "Int64") == "Int64"
+    ("Int64", "Int32") == "Int64"
+    ("Integer", "Int64") == "Integer"
+    ("Int64", "Integer") == "Int64"
+    ("Int32", "Decimal") == "Decimal"
+    ("Decimal", "Integer") == "Decimal"
+    ("Byte", "Byte") == "Byte"
+    ("Byte", "Int32") == "Int32"
+    ("Int64", "Byte") == "Int64"
+    ("String", "Int32") == ""
+    ("Int32", "String") == ""
+    ("String", "String") == "String"
+  }
+{
+  if (left == right) {
+    return left;
+  }
+  let leftRank = RankOf(left);
+  let rightRank = RankOf(right);
+  if (leftRank == 0 || rightRank == 0) {
+    return "";
+  }
+  if (leftRank < rightRank) {
+    return right;
+  }
+  return left;
+}
+
+/// What a join gives, from how many candidates hold every value (D4). One is
+/// the join. None is an error that names the values; two or more an error
+/// that names each candidate.
+pure JoinOf(candidates: Integer): JoinOutcome
+  verify "join outcomes" {
+    (0) == JoinOutcome.NoCandidate
+    (1) == JoinOutcome.Joined
+    (2) == JoinOutcome.Ambiguous
+    (3) == JoinOutcome.Ambiguous
+  }
+{
+  if (candidates == 0) {
+    return JoinOutcome.NoCandidate;
+  }
+  if (candidates == 1) {
+    return JoinOutcome.Joined;
+  }
+  return JoinOutcome.Ambiguous;
+}

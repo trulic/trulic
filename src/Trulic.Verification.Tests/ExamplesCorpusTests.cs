@@ -98,11 +98,13 @@ public class ExamplesCorpusTests
             .ToArray();
 
         Assert.Equal(baselineVerdicts.Length, optedInVerdicts.Length);
-        Assert.Equal(149, baselineVerdicts.Length);
+        // 147 -> 149 in #1241 and 149 -> 151 with #744: each side adds two
+        // verified results to the corpus.
+        Assert.Equal(151, baselineVerdicts.Length);
         Assert.Equal(baselineVerdicts, optedInVerdicts);
         var expectedCounts = new Dictionary<VerificationState, int>
         {
-            [VerificationState.Verified] = 148,
+            [VerificationState.Verified] = 150,
             [VerificationState.Failed] = 0,
             [VerificationState.Unverified] = 0,
             [VerificationState.Refused] = 1,
@@ -145,6 +147,6 @@ public class ExamplesCorpusTests
 
         Assert.Equal(sequential.Results, parallel.Results);
         Assert.Equal(sequential.Diagnostics, parallel.Diagnostics);
-        Assert.Equal(149, sequential.Results.Count);
+        Assert.Equal(151, sequential.Results.Count);
     }
 }

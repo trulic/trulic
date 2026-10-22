@@ -14,7 +14,7 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class DocumentationJsonEmitter
 {
-    internal const string ArtifactVersion = "0.24";
+    internal const string ArtifactVersion = "0.25";
 
     private static readonly JsonWriterOptions WriterOptions = new()
     {
@@ -36,7 +36,8 @@ public static class DocumentationJsonEmitter
         IReadOnlyList<ModuleDecl> modules,
         AnalysisResult result,
         Config.TrulicProjectConfig? config = null,
-        IReadOnlyDictionary<string, string>? verificationStatus = null)
+        IReadOnlyDictionary<string, string>? verificationStatus = null,
+        IReadOnlyList<ModuleTrustEntry>? buildTrust = null)
     {
         _ = result;
 
@@ -68,7 +69,7 @@ public static class DocumentationJsonEmitter
 
             w.WriteStartArray("modules");
             foreach (var module in modules)
-                WriteModule(w, module, externTaint, config, allFunctions, redactingTagNames, verificationStatus);
+                WriteModule(w, module, modules, externTaint, config, allFunctions, redactingTagNames, verificationStatus, buildTrust);
             w.WriteEndArray();
 
             WriteReferenceIndex(w, modules);
@@ -195,11 +196,12 @@ public static class DocumentationJsonEmitter
     }
 
     private static void WriteModule(
-        Utf8JsonWriter w, ModuleDecl module, ExternTaintAnalyzer externTaint,
+        Utf8JsonWriter w, ModuleDecl module, IReadOnlyList<ModuleDecl> modules, ExternTaintAnalyzer externTaint,
         Config.TrulicProjectConfig? config,
         IReadOnlyList<FunctionDecl> allFunctions,
         IReadOnlyCollection<string> redactingTagNames,
-        IReadOnlyDictionary<string, string>? verificationStatus = null)
+        IReadOnlyDictionary<string, string>? verificationStatus,
+        IReadOnlyList<ModuleTrustEntry>? buildTrust)
     {
         w.WriteStartObject();
         w.WriteString("name", module.Name);
@@ -292,9 +294,11 @@ public static class DocumentationJsonEmitter
 
         // Functions
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
+        var obligations = ContractValidator.ObligationsOf(module, modules).ToDictionary(o => o.Function, StringComparer.Ordinal);
         w.WriteStartArray("functions");
         foreach (var f in functions)
-            WriteFunction(w, f, externTaint.ReachesExtern(module.Name + "." + f.Name), module.Name, redactingTagNames, verificationStatus);
+            WriteFunction(w, f, externTaint.ReachesExtern(module.Name + "." + f.Name), module.Name, redactingTagNames, verificationStatus,
+                obligations.TryGetValue(f.Name, out var functionObligations) ? functionObligations : null);
         w.WriteEndArray();
 
         // Projections (read-side state computed from event streams)
@@ -302,6 +306,20 @@ public static class DocumentationJsonEmitter
         w.WriteStartArray("projections");
         foreach (var p in projections)
             WriteProjection(w, p, TargetOf(module.Name, p.Name), verificationStatus);
+        w.WriteEndArray();
+
+        // #1047: what the module's claims rest on, empty or not.
+        w.WriteStartArray("trust");
+        foreach (var entry in TrustReport.For(module, externTaint, buildTrust))
+        {
+            w.WriteStartObject();
+            w.WriteString("kind", entry.Kind);
+            w.WriteString("declaration", entry.Declaration);
+            w.WriteString("subject", entry.Subject);
+            if (entry.Reason is not null)
+                w.WriteString("reason", entry.Reason);
+            w.WriteEndObject();
+        }
         w.WriteEndArray();
 
         w.WriteEndObject();
@@ -1005,7 +1023,8 @@ public static class DocumentationJsonEmitter
         Utf8JsonWriter w, FunctionDecl func, bool reachesExtern,
         string moduleName,
         IReadOnlyCollection<string> redactingTagNames,
-        IReadOnlyDictionary<string, string>? verificationStatus = null)
+        IReadOnlyDictionary<string, string>? verificationStatus,
+        FunctionObligations? obligations)
     {
         var targetFunction = moduleName.Length == 0 ? func.Name : moduleName + "." + func.Name;
         // #406 / ADR-0017: a verify literal supplied for a `@Secret` (blocks-bearing)
@@ -1022,6 +1041,10 @@ public static class DocumentationJsonEmitter
         // functions omit the field and default to public for consumers.
         if (func.Kind == FunctionKind.Extern)
             w.WriteString("visibility", func.IsPublic ? "public" : "internal");
+        // #1046: what the domain relies on in an extern's host implementation.
+        // A blank one states no reason (TRULIC3019), so it is left out.
+        if (func.Because is { } because && !string.IsNullOrWhiteSpace(because))
+            w.WriteString("because", because);
         // #280: a function whose call graph transitively reaches an extern. A
         // forall claim on it is TRULIC3013 (undischargeable symbolically);
         // verify rows remain the executable obligations. Omitted when false to
@@ -1029,6 +1052,24 @@ public static class DocumentationJsonEmitter
         if (reachesExtern)
             w.WriteBoolean("reachesExtern", true);
         w.WriteString("returns", func.ReturnType.Format());
+
+        // #204: the function's obligation map, for every function with a body.
+        if (obligations is not null)
+        {
+            w.WriteStartObject("obligations");
+            w.WriteString("summary", obligations.Summary);
+            w.WriteNumber("happyPaths", obligations.HappyPathsMet);
+            w.WriteNumber("requiredHappyPaths", obligations.RequiredHappyPaths);
+            w.WriteStartArray("rejections");
+            foreach (var rejection in obligations.Rejections)
+                w.WriteStringValue(rejection);
+            w.WriteEndArray();
+            w.WriteStartArray("missing");
+            foreach (var missing in obligations.Missing)
+                w.WriteStringValue(missing);
+            w.WriteEndArray();
+            w.WriteEndObject();
+        }
 
         // Return-type tag annotations (#117): the checked declassification
         // contract for bodied functions, the trusted output tags for externs.

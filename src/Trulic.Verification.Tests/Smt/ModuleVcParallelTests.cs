@@ -17,7 +17,7 @@ public sealed class ModuleVcParallelTests
     private const string Source = """
         module Test.ParallelVc
 
-        type PositiveInt: Integer check value > 0 rejects InvalidValue(Integer)
+        type PositiveInt: Integer check value > 0 rejects InvalidValue("must be positive")
 
         error E {
           Bad

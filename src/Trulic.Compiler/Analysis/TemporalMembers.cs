@@ -78,14 +78,14 @@ public static class TemporalMembers
         new("Date", "DayOfWeek", "DayOfWeek", 0,
             CodeGen.EmittedTypeNames.TrulicCivil + ".DayOfWeekOf((int)({0}).DayOfWeek)"),
         new("Date", "startOfMonth", "Date", 0,
-            $"({{0}} switch {{{{ var d => new {CodeGen.EmittedFrameworkTypeNames.DateOnly}(d.Year, d.Month, 1) }}}})"),
+            $"({{0}} switch {{{{ {CodeGen.EmittedFrameworkTypeNames.DateOnly} d => new {CodeGen.EmittedFrameworkTypeNames.DateOnly}(d.Year, d.Month, 1) }}}})"),
         // #783 measured `nextMonth.AddMonths(1).AddDays(-1)` as the workaround
         // adopters write. Neither of the next two needs a `CalendarDuration`.
         new("Date", "endOfMonth", "Date", 0,
-            $"({{0}} switch {{{{ var d => new {CodeGen.EmittedFrameworkTypeNames.DateOnly}("
+            $"({{0}} switch {{{{ {CodeGen.EmittedFrameworkTypeNames.DateOnly} d => new {CodeGen.EmittedFrameworkTypeNames.DateOnly}("
             + $"d.Year, d.Month, {CodeGen.EmittedFrameworkTypeNames.DateTime}.DaysInMonth(d.Year, d.Month)) }}}})"),
         new("Date", "daysInMonth", "Integer", 0,
-            $"({{0}} switch {{{{ var d => (long){CodeGen.EmittedFrameworkTypeNames.DateTime}.DaysInMonth(d.Year, d.Month) }}}})"),
+            $"({{0}} switch {{{{ {CodeGen.EmittedFrameworkTypeNames.DateOnly} d => (long){CodeGen.EmittedFrameworkTypeNames.DateTime}.DaysInMonth(d.Year, d.Month) }}}})"),
         // Total and exact. A day number runs from year 1 to year 9999. So the
         // difference of two of them cannot overflow, and the proof tier
         // discharges it (#796).
@@ -99,7 +99,7 @@ public static class TemporalMembers
         // name a `DateOnly` (netstandard2.0), so a `Date` converts at the call.
         new("Date", "plus", "Date", 1,
             CodeGen.EmittedTypeNames.TrulicCalendar + $".Plus(({{0}}).ToDateTime({CodeGen.EmittedFrameworkTypeNames.TimeOnly}.MinValue), {{1}})"
-            + $".Map({CodeGen.EmittedFrameworkTypeNames.DateOnly}.FromDateTime)",
+            + $".Map<{CodeGen.EmittedFrameworkTypeNames.DateOnly}>({CodeGen.EmittedFrameworkTypeNames.DateOnly}.FromDateTime)",
             "CalendarDuration", "CalendarShiftFault"),
         new("Date", "plusClamping", "Date", 1,
             CodeGen.EmittedFrameworkTypeNames.DateOnly + ".FromDateTime("

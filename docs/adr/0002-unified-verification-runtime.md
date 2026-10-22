@@ -1,10 +1,18 @@
 ---
 status: accepted
 date: 2026-05-27
-amended: 2026-10-21
+amended: 2026-10-22
 ---
 
 # Unified verification runtime
+
+> **Amendment 2026-10-22 (#922).** CI gates on the build as one required job,
+> `trulic`: `trulic compile fix --check`, a cold `trulic compile` (no proof
+> cache), then `git diff --exit-code docs/generated`. It replaces the separate
+> docs-drift workflow and the CLI steps inside the test jobs. A release runs
+> the same job first and attaches the rendered single-page docs. `trulic init`
+> writes no CI workflow, since the build is the gate wherever a project runs
+> it.
 
 > **Amendment 2026-10-21 (#922).** `trulic compile` is the build: one command
 > that analyzes the system, runs every claim, renders the docs and runs the

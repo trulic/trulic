@@ -1,5 +1,5 @@
 {
-  "version": "0.24",
+  "version": "0.25",
   "modules": [
     {
       "name": "Test.FullCoverage",
@@ -371,6 +371,13 @@
           "docs": "Returns whether an order can still be cancelled.",
           "kind": "pure",
           "returns": "Boolean",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "params": [
             {
               "name": "status",
@@ -415,6 +422,17 @@
           "docs": "Records the submission of a draft order by emitting a tracking event.\nThe Status change itself goes through the Confirm transition — a direct\n`with { Status: … }` write is rejected (TRULIC2092) because Status is\ngoverned by the transitions block.",
           "kind": "contextual",
           "returns": "Order",
+          "obligations": {
+            "summary": "Happy paths 0/1 · Rejections 0/1 (missing: InvalidStateTransition)",
+            "happyPaths": 0,
+            "requiredHappyPaths": 1,
+            "rejections": [
+              "InvalidStateTransition"
+            ],
+            "missing": [
+              "InvalidStateTransition"
+            ]
+          },
           "params": [
             {
               "name": "order",
@@ -432,6 +450,13 @@
           "docs": "Strips personal data; the return contract proves the output is clean.",
           "kind": "pure",
           "returns": "String",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
           "returnTags": [
             "Public"
           ],
@@ -508,7 +533,8 @@
             }
           ]
         }
-      ]
+      ],
+      "trust": []
     }
   ],
   "referenceIndex": [],

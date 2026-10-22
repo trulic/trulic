@@ -15,6 +15,11 @@ namespace Trulic.Compiler.Tests.E2E;
 /// whose earlier entries describe the injected member, and the
 /// <c>compile fix</c> rename table itself.
 /// </para>
+/// <para>
+/// The pinned Mermaid bundle is third-party code, not Trulic vocabulary: the
+/// vendored file, and each line of the HTML page that inlines a line of it
+/// verbatim, is skipped. Every other line of that page is read.
+/// </para>
 /// </summary>
 [Collection(CitationIntegrityTests.TreeMutatingCollection)]
 public class RetiredTransitionVocabularyTests
@@ -23,6 +28,8 @@ public class RetiredTransitionVocabularyTests
         ["src/", "docs/", "examples/", "samples/", "stdlib/", "patterns/", "vscode-extension/"];
 
     private const string RenameTable = "src/Trulic.Compiler/Syntax/RetiredTransitionSpellings.cs";
+
+    private const string VendoredMermaid = "src/Trulic.Cli/Docs/Mermaid/mermaid.min.js";
 
     [Fact]
     public void TheRetiredBanKeyword_AppearsOnlyInAdrHistoryAndTheRenameTable() =>
@@ -61,13 +68,15 @@ public class RetiredTransitionVocabularyTests
             .OrderBy(file => file.Path, StringComparer.Ordinal)
             .ToList();
         Assert.Contains(tracked, file => file.Path == RenameTable);
+        var vendored = tracked.Single(file => file.Path == VendoredMermaid);
+        var vendoredLines = File.ReadAllLines(vendored.Full).ToHashSet(StringComparer.Ordinal);
         foreach (var (full, path) in tracked)
         {
-            if (!Roots.Any(r => path.StartsWith(r, StringComparison.Ordinal)) || allowed(path))
+            if (!Roots.Any(r => path.StartsWith(r, StringComparison.Ordinal)) || allowed(path) || path == VendoredMermaid)
                 continue;
             var lines = File.ReadAllLines(full);
             for (var i = 0; i < lines.Length; i++)
-                if (pattern.IsMatch(lines[i]))
+                if (pattern.IsMatch(lines[i]) && !vendoredLines.Contains(lines[i]))
                     offenders.Add($"{path}:{i + 1}");
         }
         return offenders;

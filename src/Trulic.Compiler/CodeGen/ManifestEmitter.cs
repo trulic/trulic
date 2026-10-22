@@ -588,8 +588,9 @@ public static class ManifestEmitter
         }
 
         var expected = assertion.Expected.EqualityValue!;
-        sb.AppendLine($"                    var __actual = {call}.Value;");
-        sb.AppendLine($"                    var __expected = {ExpressionEmitter.EmitCoerced(expected, alias.BaseType)};");
+        var baseType = CommonEmitter.ResolveType(alias.BaseType);
+        sb.AppendLine($"                    {baseType} __actual = {call}.Value;");
+        sb.AppendLine($"                    {baseType} __expected = {ExpressionEmitter.EmitCoerced(expected, alias.BaseType)};");
         var castType = LiteralCastType(expected, alias.BaseType);
         EmitComparisonOrEqualityCheck(
             sb, "==", castType, "__actual", "__expected", alias.BaseType);
@@ -613,7 +614,7 @@ public static class ManifestEmitter
         sb.AppendLine($"            Column: {column},");
         sb.AppendLine($"            Block: \"{Escape(blockTitle)}\",");
         sb.AppendLine($"            LogicHash: {logicHash}UL,");
-        sb.AppendLine("            Run: ctx =>");
+        sb.AppendLine($"            Run: ({EmittedTypeNames.VerificationRunContext} ctx) =>");
         sb.AppendLine("            {");
         sb.AppendLine($"                {EmittedTypeNames.VerificationContext}.SetCurrent(ctx);");
         sb.AppendLine("                try");
@@ -691,7 +692,9 @@ public static class ManifestEmitter
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules, string functionsClass,
         bool emits)
     {
-        var call = BuildFunctionCall(sb, assertion, func, functionsClass);
+        var call = new RowCall(
+            BuildFunctionCall(sb, assertion, func, functionsClass),
+            FunctionEmitter.ReturnTypeOf(func, emits, context: null));
         var (returnsResult, successType) = ResolveResultShape(func);
         var expected = assertion.Expected;
 
@@ -714,7 +717,7 @@ public static class ManifestEmitter
             // payload alongside events), and the call returns DomainOutcome<T>
             // (or Result<DomainOutcome<T>, E>) — we need to unwrap before
             // checking equality. Match XUnitTestEmitter's dispatch order.
-            EmitEmitsCheck(sb, call, expected, func, returnsResult, module, importedModules);
+            EmitEmitsCheck(sb, call, expected, func, successType, returnsResult, module, importedModules);
         }
         else if (expected.EqualityValue is not null)
         {
@@ -726,10 +729,13 @@ public static class ManifestEmitter
         }
         else
         {
-            sb.AppendLine($"                    _ = {call};");
+            sb.AppendLine($"                    _ = {call.Expression};");
             sb.AppendLine("                    ctx.Pass();");
         }
     }
+
+    /// <summary>A row's call and the C# type it returns.</summary>
+    private sealed record RowCall(string Expression, string Type);
 
     /// <summary>
     /// Emits the prologue that binds <c>__actual</c> (or another
@@ -743,9 +749,9 @@ public static class ManifestEmitter
     /// A rejected Result short-circuits to <c>ctx.Fail</c> + <c>return</c>.
     /// </summary>
     private static void EmitUnwrapSuccessValue(
-        StringBuilder sb, string callExpr, bool returnsResult, bool emits, string subjectVar)
+        StringBuilder sb, RowCall call, TypeRef successType, bool returnsResult, bool emits, string subjectVar)
     {
-        sb.AppendLine($"                    var __result = {callExpr};");
+        sb.AppendLine($"                    {call.Type} __result = {call.Expression};");
         string inner;
         if (returnsResult)
         {
@@ -760,7 +766,7 @@ public static class ManifestEmitter
         {
             inner = "__result";
         }
-        sb.AppendLine($"                    var {subjectVar} = {(emits ? $"{inner}.Result" : inner)};");
+        sb.AppendLine($"                    {CommonEmitter.ResolveType(successType)} {subjectVar} = {(emits ? $"{inner}.Result" : inner)};");
     }
 
     /// <summary>
@@ -772,11 +778,12 @@ public static class ManifestEmitter
     /// works correctly on emits-bearing functions.
     /// </summary>
     private static void EmitEmitsCheck(
-        StringBuilder sb, string callExpr, VerifyExpectation expected,
-        FunctionDecl func, bool returnsResult, ModuleDecl module,
+        StringBuilder sb, RowCall call, VerifyExpectation expected,
+        FunctionDecl func, TypeRef successType, bool returnsResult, ModuleDecl module,
         IReadOnlyList<ModuleDecl> importedModules)
     {
-        sb.AppendLine($"                    var __outcome = {callExpr};");
+        var successCs = CommonEmitter.ResolveType(successType);
+        sb.AppendLine($"                    {call.Type} __outcome = {call.Expression};");
         if (returnsResult)
         {
             sb.AppendLine("                    if (__outcome.IsError)");
@@ -784,17 +791,17 @@ public static class ManifestEmitter
             sb.AppendLine("                        ctx.Fail(__outcome.Error?.ToString() ?? \"<error>\", \"<value>\");");
             sb.AppendLine("                        return;");
             sb.AppendLine("                    }");
-            sb.AppendLine("                    var __actual = __outcome.Value.Result;");
+            sb.AppendLine($"                    {successCs} __actual = __outcome.Value.Result;");
         }
         else
         {
-            sb.AppendLine("                    var __actual = __outcome.Result;");
+            sb.AppendLine($"                    {successCs} __actual = __outcome.Result;");
         }
 
         // Materialize the event list before any equality check so both
         // result-equality and event-list checks can share the same data.
         // System.Linq is imported by the manifest header, so OfType works.
-        sb.AppendLine($"                    var __events = new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.IDomainEvent}>(");
+        sb.AppendLine($"                    {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.IDomainEvent}> __events = new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.IDomainEvent}>(");
         sb.AppendLine($"                        {(returnsResult ? "__outcome.Value.Events" : "__outcome.Events")});");
 
         if (expected.EqualityValue is not null)
@@ -1116,14 +1123,18 @@ public static class ManifestEmitter
         }
         var transitionsType = CommonEmitter.ResolveDeclaredTypeName(
             module.Name, EmittedTypeNames.ForTransitions(declName));
-        var callExpr = $"{transitionsType}.{transitionName}({string.Join(", ", emittedArgs)})";
+        var ownerCs = CommonEmitter.ResolveTypeName(declName);
+        var stateCs = TransitionEmitter.StateTypeOf(ownerCs, GovernedFields(module, declName), transitions.TargetField);
+        var callExpr = new RowCall(
+            $"{transitionsType}.{transitionName}({string.Join(", ", emittedArgs)})",
+            $"{EmittedTypeNames.Result}<{ownerCs}, {TransitionEmitter.ChannelTypeOf(transitions, stateCs)}>");
 
         var expected = assertion.Expected;
         if (expected.RejectsValue is { } rejectsValue && TransitionRejections.NamesNotAllowed(rejectsValue))
         {
             // The block's own refusal (#744): the transition lists no arrow
             // from the state the row starts in.
-            sb.AppendLine($"                    var __result = {callExpr};");
+            sb.AppendLine($"                    {callExpr.Type} __result = {callExpr.Expression};");
             sb.AppendLine("                    if (!__result.IsError || !__result.Error.IsNotAllowed)");
             sb.AppendLine("                    {");
             sb.AppendLine(
@@ -1145,38 +1156,50 @@ public static class ManifestEmitter
         }
         else if (expected.PatternItems is not null)
         {
-            sb.AppendLine($"                    var __result = {callExpr};");
+            sb.AppendLine($"                    {callExpr.Type} __result = {callExpr.Expression};");
             sb.AppendLine("                    if (__result.IsError)");
             sb.AppendLine("                    {");
             sb.AppendLine("                        ctx.Fail(__result.Error?.ToString() ?? \"<error>\", \"<value>\");");
             sb.AppendLine("                        return;");
             sb.AppendLine("                    }");
-            sb.AppendLine("                    var __value = __result.Value;");
+            sb.AppendLine($"                    {ownerCs} __value = __result.Value;");
             EmitPatternItems(
                 sb, expected.PatternItems, "__value",
                 TypeRef.Simple(declName, assertion.Location), module, importedModules);
         }
         else if (expected.EqualityValue is not null)
         {
-            sb.AppendLine($"                    var __result = {callExpr};");
+            sb.AppendLine($"                    {callExpr.Type} __result = {callExpr.Expression};");
             sb.AppendLine("                    if (__result.IsError)");
             sb.AppendLine("                    {");
             sb.AppendLine("                        ctx.Fail(__result.Error?.ToString() ?? \"<error>\", \"<value>\");");
             sb.AppendLine("                        return;");
             sb.AppendLine("                    }");
-            sb.AppendLine("                    var __actual = __result.Value;");
+            sb.AppendLine($"                    {ownerCs} __actual = __result.Value;");
             var expectedCode = EmitValue(expected.EqualityValue);
-            sb.AppendLine($"                    var __expected = {expectedCode};");
+            sb.AppendLine($"                    {ExpressionEmitter.EmittedTypeOf(expected.EqualityValue)} __expected = {expectedCode};");
             EmitComparisonOrEqualityCheck(sb, expected.ComparisonOp, castType: null, "__actual", "__expected");
         }
         else
         {
             // No expectation shape: a bare transition call counts as a smoke
             // test of the call itself — pass if it doesn't throw.
-            sb.AppendLine($"                    _ = {callExpr};");
+            sb.AppendLine($"                    _ = {callExpr.Expression};");
             sb.AppendLine("                    ctx.Pass();");
         }
     }
+
+    /// <summary>
+    /// The fields of the shape or entity a transitions block belongs to, or
+    /// none for a union block, whose state is the union value itself (#744).
+    /// </summary>
+    private static IReadOnlyList<FieldDecl> GovernedFields(ModuleDecl module, string declName) =>
+        module.Declarations.Select(d => d switch
+        {
+            ShapeDecl shape when shape.Name == declName => shape.Fields,
+            EntityDecl entity when entity.Name == declName => entity.Fields,
+            _ => null,
+        }).FirstOrDefault(fields => fields is not null) ?? [];
 
     private static string BuildFunctionCall(
         StringBuilder sb, VerifyAssertion assertion, FunctionDecl func, string functionsClass)
@@ -1240,7 +1263,7 @@ public static class ManifestEmitter
     /// <c>IVerificationRunContext</c>, or <c>null</c> for unknown
     /// capabilities (which fall back to the C# parameter default).
     /// </summary>
-    private static string? CapabilityContextAccess(string capability) => capability switch
+    internal static string? CapabilityContextAccess(string capability) => capability switch
     {
         "Moment" => "ctx.Now",
         "CauseId" => "ctx.CauseId",
@@ -1290,10 +1313,10 @@ public static class ManifestEmitter
     }
 
     private static void EmitEqualityCheck(
-        StringBuilder sb, string callExpr, AstNode expectedValue, bool returnsResult, bool emits, TypeRef successType,
+        StringBuilder sb, RowCall callExpr, AstNode expectedValue, bool returnsResult, bool emits, TypeRef successType,
         string comparisonOp = "==")
     {
-        EmitUnwrapSuccessValue(sb, callExpr, returnsResult, emits, "__actual");
+        EmitUnwrapSuccessValue(sb, callExpr, successType, returnsResult, emits, "__actual");
 
         var refusedFlag = EmitExpectationLocal(
             sb, "__expected", ExpectationOf(
@@ -1413,11 +1436,11 @@ public static class ManifestEmitter
     /// </para>
     /// </summary>
     private static void EmitRejectsCheck(
-        StringBuilder sb, string callExpr, AstNode rejectsValue,
+        StringBuilder sb, RowCall callExpr, AstNode rejectsValue,
         string? declaredErrorType, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules,
         string errorAccess = "__result.Error")
     {
-        sb.AppendLine($"                    var __result = {callExpr};");
+        sb.AppendLine($"                    {callExpr.Type} __result = {callExpr.Expression};");
         sb.AppendLine("                    if (!__result.IsError)");
         sb.AppendLine("                    {");
         sb.AppendLine("                        ctx.Fail(\"<ok>\", \"<rejection>\");");
@@ -1560,11 +1583,11 @@ public static class ManifestEmitter
     }
 
     private static void EmitPatternCheck(
-        StringBuilder sb, string callExpr, IReadOnlyList<VerifyPatternItem> items,
+        StringBuilder sb, RowCall callExpr, IReadOnlyList<VerifyPatternItem> items,
         bool returnsResult, bool emits, TypeRef successType, ModuleDecl module,
         IReadOnlyList<ModuleDecl> importedModules)
     {
-        EmitUnwrapSuccessValue(sb, callExpr, returnsResult, emits, "__value");
+        EmitUnwrapSuccessValue(sb, callExpr, successType, returnsResult, emits, "__value");
 
         // For a Result-returning function the subject is the unwrapped success
         // type (`__value = __result.Value`), not the `Result` wrapper, so root
@@ -1601,7 +1624,7 @@ public static class ManifestEmitter
             ? importedModules
             : [module, .. importedModules];
         var analysis = ModuleAnalysis.Build(module, analysisModules);
-        sb.AppendLine("                    var __mismatch = (string?)null;");
+        sb.AppendLine("                    string? __mismatch = null;");
         for (var itemIndex = 0; itemIndex < items.Count; itemIndex++)
         {
             var item = items[itemIndex];
@@ -1980,7 +2003,7 @@ public static class ManifestEmitter
         if (!string.Equals(targetType?.Name, "Collation", StringComparison.Ordinal))
             return emitted;
         var name = $"__collationInput{index++}";
-        sb.AppendLine($"                    using var {name} = {emitted};");
+        sb.AppendLine($"                    using {CommonEmitter.ResolveType(targetType!)} {name} = {emitted};");
         return name;
     }
 
@@ -1988,9 +2011,10 @@ public static class ManifestEmitter
     /// the target type takes one. <see cref="Lifts"/> tells the two apart.</summary>
     private readonly record struct Expectation(
         string Raw,
+        string RawType,
         string? AliasType,
         string? Lift = null,
-        IReadOnlyList<string>? Inputs = null)
+        IReadOnlyList<(string Type, string Expression)>? Inputs = null)
     {
         public bool Lifts => AliasType is not null;
     }
@@ -2025,6 +2049,7 @@ public static class ManifestEmitter
             var rendered = TrulicExpressionFormatter.Format(value);
             return new Expectation(
                 $"\"{CommonEmitter.EscapeStringLiteral(rendered)}\"",
+                "string",
                 CommonEmitter.ResolveType(targetType),
                 staged.Lift,
                 staged.Inputs);
@@ -2032,13 +2057,13 @@ public static class ManifestEmitter
         if (targetType is not null
             && ExpressionEmitter.EmitAliasExpectation(value, targetType) is { } alias)
         {
-            return new Expectation(alias.Raw, alias.AliasType);
+            return new Expectation(alias.Raw, alias.RawType, alias.AliasType);
         }
         var raw = ExpressionEmitter.EmitCoerced(value, targetType, typeUntypedNone: true);
         var lifted = ExpressionEmitter.EmitAliasLift(raw, targetType);
         return string.Equals(lifted, raw, StringComparison.Ordinal)
-            ? new Expectation(raw, null)
-            : new Expectation(raw, CommonEmitter.ResolveType(targetType!));
+            ? new Expectation(raw, targetType is null ? ExpressionEmitter.EmittedTypeOf(value) : CommonEmitter.ResolveType(targetType), null)
+            : new Expectation(raw, ExpressionEmitter.EmittedTypeOf(value), CommonEmitter.ResolveType(targetType!));
     }
 
     /// <summary>
@@ -2074,18 +2099,18 @@ public static class ManifestEmitter
     {
         if (!expectation.Lifts)
         {
-            sb.AppendLine($"                    var {local} = {expectation.Raw};");
+            sb.AppendLine($"                    {expectation.RawType} {local} = {expectation.Raw};");
             return null;
         }
 
         if (expectation.Inputs is not null)
         {
             for (var i = 0; i < expectation.Inputs.Count; i++)
-                sb.AppendLine($"                    var {local}Input{i} = {expectation.Inputs[i]};");
+                sb.AppendLine($"                    {expectation.Inputs[i].Type} {local}Input{i} = {expectation.Inputs[i].Expression};");
         }
-        sb.AppendLine($"                    var {local}Raw = {expectation.Raw};");
+        sb.AppendLine($"                    {expectation.RawType} {local}Raw = {expectation.Raw};");
         sb.AppendLine($"                    {expectation.AliasType} {local} = default!;");
-        sb.AppendLine($"                    var {local}Refused = false;");
+        sb.AppendLine($"                    bool {local}Refused = false;");
         sb.AppendLine("                    try");
         sb.AppendLine("                    {");
         var lifted = expectation.Lift ?? $"({expectation.AliasType})({local}Raw)";
@@ -2258,7 +2283,10 @@ public static class ManifestEmitter
         // exercises the real replay path, not a re-implementation of it.
         if (projection.Rejects is not null)
         {
-            var replay = $"{reducer}.Replay(new {eventType}[] {{ {string.Join(", ", emittedEvents)} }})";
+            var stateCs = CommonEmitter.ResolveTypeName(projection.Name);
+            var replay = new RowCall(
+                $"{reducer}.Replay(new {eventType}[] {{ {string.Join(", ", emittedEvents)} }})",
+                $"{EmittedTypeNames.Result}<{stateCs}, {CommonEmitter.ResolveType(projection.Rejects)}>");
             if (assertion.Expected.RejectsValue is not null)
             {
                 EmitRejectsCheck(
@@ -2268,17 +2296,17 @@ public static class ManifestEmitter
                 return;
             }
 
-            sb.AppendLine($"                    var __outcome = {replay};");
+            sb.AppendLine($"                    {replay.Type} __outcome = {replay.Expression};");
             sb.AppendLine("                    if (__outcome.IsError)");
             sb.AppendLine("                    {");
             sb.AppendLine("                        ctx.Fail(__outcome.Error?.GetType().Name ?? \"<null>\", \"<folded state>\");");
             sb.AppendLine("                        return;");
             sb.AppendLine("                    }");
-            sb.AppendLine("                    var __state = __outcome.Value;");
+            sb.AppendLine($"                    {stateCs} __state = __outcome.Value;");
         }
         else
         {
-            sb.AppendLine($"                    var __state = {reducer}.Initial;");
+            sb.AppendLine($"                    {CommonEmitter.ResolveTypeName(projection.Name)} __state = {reducer}.Initial;");
             foreach (var emittedEvent in emittedEvents)
                 sb.AppendLine($"                    __state = {reducer}.Apply(__state, {emittedEvent});");
         }
@@ -2293,7 +2321,7 @@ public static class ManifestEmitter
         else if (expected.EqualityValue is not null)
         {
             var expectedCode = EmitValue(expected.EqualityValue);
-            sb.AppendLine($"                    var __expected = {expectedCode};");
+            sb.AppendLine($"                    {ExpressionEmitter.EmittedTypeOf(expected.EqualityValue)} __expected = {expectedCode};");
             EmitComparisonOrEqualityCheck(sb, expected.ComparisonOp, castType: null, "__state", "__expected");
         }
         else

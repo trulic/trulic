@@ -122,8 +122,22 @@ public static class HoverProvider
 
         var parts = new List<string>();
         if (rows.Count > 0) parts.Add("rows " + Count(rows));
-        if (claims.Count > 0) parts.Add("claims " + Count(claims));
+        if (claims.Count > 0) parts.Add("forall " + Badges(claims));
         return parts;
+    }
+
+    /// <summary>The forall claims counted by the badge each renders as in the
+    /// docs, so <c>sampled(200)</c> is not read as proven.</summary>
+    private static string Badges(IReadOnlyList<VerificationResult?> claims)
+    {
+        string[] order = ["proven", "sampled", "failed", "unverified", "refused", "pending"];
+        var badges = claims
+            .Select(r => r is null ? "pending" : DocClaimStatusMap.ForallBadge(r.State, r.SampledCases))
+            .GroupBy(b => b, StringComparer.Ordinal)
+            .OrderBy(g => Array.FindIndex(order, o => g.Key.StartsWith(o, StringComparison.Ordinal)))
+            .ThenBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => $"{g.Count()} {g.Key}");
+        return string.Join(", ", badges);
     }
 
     private static string Count(IReadOnlyList<VerificationResult?> results)
@@ -329,6 +343,12 @@ public static class HoverProvider
         sb.AppendLine();
         sb.Append("```");
         AppendDocComment(sb, f.Doc);
+        // #1046: what the domain relies on in an extern's host implementation.
+        if (f.Because is { } because && !string.IsNullOrWhiteSpace(because))
+        {
+            if (f.Doc is null) sb.Append('\n');
+            sb.Append("\n**Trusted because:** ").Append(because).Append('\n');
+        }
         return sb.ToString();
     }
 

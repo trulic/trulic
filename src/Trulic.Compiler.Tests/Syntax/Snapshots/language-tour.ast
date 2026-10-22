@@ -461,6 +461,7 @@ ModuleDecl @1:1-197:3
         Text: "Returns whether an order can still be cancelled."
       Fulfills: ["SPEC-CANCEL-001"]
       ForallBlocks: []
+      Because: <null>
       ReturnTags: []
       IsPublic: true
     [12] UnionDecl @137:1-139:2
@@ -559,6 +560,7 @@ ModuleDecl @1:1-197:3
         Text: "Records the submission of a draft order by emitting a tracking event.\nThe Status change itself goes through the Confirm transition — a direct\n`with { Status: … }` write is rejected (TRULIC2092) because Status is\ngoverned by the transitions block."
       Fulfills: []
       ForallBlocks: []
+      Because: <null>
       ReturnTags: []
       IsPublic: true
     [14] UnionDecl @163:1-166:2
@@ -647,6 +649,7 @@ ModuleDecl @1:1-197:3
         Text: "Strips personal data; the return contract proves the output is clean."
       Fulfills: []
       ForallBlocks: []
+      Because: <null>
       ReturnTags: [1]
         [0] TagApplication @169:42-169:49
           Name: "Public"

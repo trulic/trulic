@@ -924,6 +924,10 @@ internal static class WorkflowCrashDumps
             ["job:if"] = Dismissed("skips the whole job (a draft pull request, or an event "
                 + "the job does not run on); a job that does not run writes no dump, so "
                 + "this cannot move one"),
+            ["job:needs"] = Dismissed("orders the job after the jobs it names, and skips it "
+                + "when one of them fails; a job that does not run writes no dump, and a value "
+                + "a needed job outputs reaches this one only through an expression, which the "
+                + "env scopes read"),
             ["job:permissions"] = Dismissed("grants token scopes, and moves no file"),
             ["job:runs-on"] = Dismissed(
                 "picks the runner; the create is read as literal text, never run (#833)"),

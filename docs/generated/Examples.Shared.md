@@ -85,6 +85,8 @@
 
 ### `pure Clamp(value: Integer, min: Integer, max: Integer): Integer`
 
+**Obligations:** Happy paths 1/1 · Rejections 1/1
+
 **Rejects:** `ClampError`
 
 **Preconditions:**
@@ -103,4 +105,8 @@
   - `(0, 0, 0)` == 0
 - **crossed bounds are rejected** _[verified]_
   - `(1, 1, 0)` rejects ClampError.BoundsCrossed
+
+## Trust
+
+No trust entries.
 

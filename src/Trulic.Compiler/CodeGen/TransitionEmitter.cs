@@ -50,6 +50,27 @@ public static class TransitionEmitter
             union.TypeParams.ToDictionary(p => p, p => p, StringComparer.Ordinal),
             union);
 
+    /// <summary>
+    /// The author's error type inside a block's channel (#744): the one error
+    /// union its arrows reject, never with a member added, or
+    /// <c>NoRejection</c> for a block that rejects nothing.
+    /// </summary>
+    internal static string AuthorErrorOf(TransitionsBlock transitions)
+    {
+        var declaredErrorTypes = TransitionRejections.BlockErrorUnions(transitions);
+        return declaredErrorTypes.Count == 0
+            ? EmittedTypeNames.NoRejection
+            : CommonEmitter.ResolveTypeName(declaredErrorTypes[0]);
+    }
+
+    /// <summary>
+    /// The C# error type of a block's entries (#744):
+    /// <c>TransitionRejection&lt;State, E&gt;</c>, with <c>NotAllowed</c> beside
+    /// the author's members.
+    /// </summary>
+    internal static string ChannelTypeOf(TransitionsBlock transitions, string stateType) =>
+        $"{EmittedTypeNames.TransitionRejection}<{stateType}, {AuthorErrorOf(transitions)}>";
+
     private static string EmitCore(
         string declName,
         IReadOnlyList<string> typeParams,
@@ -66,13 +87,6 @@ public static class TransitionEmitter
         var trans = transitions;
         var statusField = trans.TargetField;
 
-        // The block's channel (#744): NotAllowed beside the members of the one
-        // error union its arrows reject, never added to that union.
-        var declaredErrorTypes = TransitionRejections.BlockErrorUnions(trans);
-        var authorError = declaredErrorTypes.Count == 0
-            ? EmittedTypeNames.NoRejection
-            : CommonEmitter.ResolveTypeName(declaredErrorTypes[0]);
-
         foreach (var entry in trans.Entries)
         {
             // #628: the entry METHOD carries the declaring type's parameters.
@@ -85,7 +99,7 @@ public static class TransitionEmitter
             var typeParamList = TypeParameterList(typeParams, renames);
             var selfType = declName + typeParamList;
             var state = StateOf(selfType, fields, statusField);
-            var errorType = $"{EmittedTypeNames.TransitionRejection}<{state.Type}, {authorError}>";
+            var errorType = ChannelTypeOf(trans, state.Type);
             ExpressionEmitter.SetCapabilityContext(calleeCapabilities, trans.Capabilities);
             try
             {
@@ -102,6 +116,12 @@ public static class TransitionEmitter
         EmitIsTerminal(sb, declName, typeParams, declarationTypeParameterNames, fields, trans, stateUnion);
         return sb.ToString();
     }
+
+    /// <summary>The C# type of the state a block governs (#744): the union
+    /// itself on a union block, the governed field's type on a shape or
+    /// entity block.</summary>
+    internal static string StateTypeOf(string selfType, IReadOnlyList<FieldDecl> fields, string? statusField) =>
+        StateOf(selfType, fields, statusField).Type;
 
     /// <summary>The state an entry reads: the union value itself on a union
     /// block, the governed field on a shape or entity block.</summary>

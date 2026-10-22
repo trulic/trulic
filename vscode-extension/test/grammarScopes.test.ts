@@ -1421,3 +1421,16 @@ describe("P15 — the recovery exit every declaration body takes", () => {
     });
   });
 });
+
+describe("an extern's `because` clause (#1046)", () => {
+  it("paints the clause on the signature line and on its own line", () => {
+    const all = tokens(
+      'public extern Hash(data: Bytes): Bytes because "on the line"\n' +
+        'public extern Sum(data: Bytes): Integer\n  because "below it"\n  verify "v" {\n    (Bytes.Empty) == 0\n  }',
+    );
+    expect(scopesOf(all, "because")).toEqual(["keyword.control.trulic", "keyword.control.trulic"]);
+    expect(scopeOf(all, "on the line")).toBe("string.quoted.double.trulic");
+    expect(scopeOf(all, "below it")).toBe("string.quoted.double.trulic");
+    expect(scopeOf(all, "Sum")).toBe("entity.name.function.trulic");
+  });
+});

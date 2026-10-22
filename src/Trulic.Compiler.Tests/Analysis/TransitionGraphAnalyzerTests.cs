@@ -230,7 +230,7 @@ public class TransitionGraphAnalyzerTests
     }
 
     [Fact]
-    public void Never_HoldsButRouteExists_Produces_TRULIC2159_HintNamingNeverEver()
+    public void Never_HoldsButRouteExists_Produces_TRULIC2162_HintNamingNeverEver()
     {
         var (shape, symbols) = ParseShapeWithUnion("""
             module Test.Graph
@@ -428,7 +428,7 @@ public class TransitionGraphAnalyzerTests
         TrulicParser.Parse(source).Declarations.OfType<UnionDecl>().Single(u => u.Transitions is not null);
 
     [Fact]
-    public void Union_InitDeclaredAndUsedAsSource_Produces_TRULIC2158()
+    public void Union_InitDeclaredAndUsedAsSource_Produces_TRULIC2161()
     {
         var union = ParseUnion("""
             module Test.Graph
@@ -468,7 +468,7 @@ public class TransitionGraphAnalyzerTests
     }
 
     [Fact]
-    public void Union_CreationArrowMixedWithStateArrow_Produces_TRULIC2160()
+    public void Union_CreationArrowMixedWithStateArrow_Produces_TRULIC2163()
     {
         var union = ParseUnion("""
             module Test.Graph
@@ -493,7 +493,7 @@ public class TransitionGraphAnalyzerTests
     }
 
     [Fact]
-    public void Shape_CreationArrow_Produces_TRULIC2160()
+    public void Shape_CreationArrow_Produces_TRULIC2163()
     {
         var (shape, symbols) = ParseShapeWithUnion("""
             module Test.Graph

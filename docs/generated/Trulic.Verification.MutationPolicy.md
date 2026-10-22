@@ -100,6 +100,8 @@ where the original did not; an Unverified row lost to the harness — and
 a Refused row, which declined rather than judged — is evidence of
 nothing.
 
+**Obligations:** Happy paths 4/4
+
 **Verified behaviors:**
 
 - **Row signal per state and reason** _[verified]_
@@ -123,6 +125,8 @@ row separates the variant no matter what the others did — and an
 evidence loss dominates agreement, because the lost row might have
 distinguished. The fold's identity is Agrees.
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **Signal fold precedence** _[verified]_
@@ -145,6 +149,8 @@ the folded row evidence decides. A variant whose site no oracle row
 reaches executes nothing, folds the identity (Agrees), and is honestly
 Indistinguishable.
 
+**Obligations:** Happy paths 2/2
+
 **Verified behaviors:**
 
 - **Variant classification** _[verified]_
@@ -164,6 +170,8 @@ Refused is evidence (the claim no longer holds, or no longer even
 encodes); a flip to Unverified is solver loss, evidence of nothing;
 Verified is no flip at all.
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **Proof flip per variant outcome** _[verified]_
@@ -178,6 +186,8 @@ Fold the opt-in forall tier into a row-based outcome. Its evidence
 can only upgrade an Indistinguishable variant — every other outcome is
 already decided by a stronger channel, or by the absence of any
 entitled channel.
+
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -194,6 +204,8 @@ Fold the equivalence verdict into an outcome. Only a proved
 equivalence reclassifies, and only an Indistinguishable candidate is
 ever submitted; a disproof or refusal leaves the finding standing.
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **Equivalence application** _[verified]_
@@ -208,6 +220,8 @@ ever submitted; a disproof or refusal leaves the finding standing.
 Whether a distinguishing channel enters the distinguishing-power
 denominator: analysis rejection is evidence about the type system, not
 the rows, so it is reported separately and excluded (ADR-0019).
+
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -234,6 +248,8 @@ so a denominator only they empty is no loss. Which gate the caller
 selected plays no part: this is what the run measured, and every output
 reads it, and the build fails on VariantsLost and NothingAssessed.
 
+**Obligations:** Happy paths 2/2
+
 **Verified behaviors:**
 
 - **Measurement loss** _[verified]_
@@ -252,6 +268,8 @@ diagnostic (TRULIC3017): only an indistinguishable variant on a public
 declaration — the under-constraint finding on an exported surface.
 Distinguished variants are the oracle working; no-oracle, unassessed,
 and proved-equivalent variants carry no under-constraint claim.
+
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -272,6 +290,8 @@ rows; proved-equivalent variants compute the same function; a variant
 with no independent oracle, or one lost to infrastructure, asserts
 nothing either way.
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **Denominator membership** _[verified]_
@@ -283,4 +303,8 @@ nothing either way.
   - `MutationOutcome.NoIndependentOracle` == false
   - `MutationOutcome.Unassessed` == false
   - `MutationOutcome.Equivalent(EquivalenceEvidence.Proved)` == false
+
+## Trust
+
+No trust entries.
 

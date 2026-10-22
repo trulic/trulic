@@ -1,7 +1,8 @@
 name: Release
 
-# Cuts a release when a v* tag is pushed: builds, tests, packs the NuGet
-# packages and the VS Code extension, and drafts a GitHub Release with them
+# Cuts a release when a v* tag is pushed: runs the Trulic gate, builds, tests,
+# packs the NuGet packages and the VS Code extension, and drafts a GitHub
+# Release with them and the rendered docs page (trulic-docs-<tag>.html)
 # attached. Every version number is derived from the pushed tag
 # (v0.2.0 -> 0.2.0): MinVer stamps the .NET assemblies and packages, and the
 # extension's package.json is stamped before packaging.
@@ -38,7 +39,65 @@ env:
     Trulic.Testing
 
 jobs:
+  # The Trulic gate, as dotnet-tests.yml runs it (#922): the fix and format
+  # check, a cold `trulic compile` over the system the root trulic.json holds,
+  # and the docs drift check. A release is cut only from a tree that passes
+  # it, and its rendered docs page is attached to the release.
+  trulic:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # MinVer derives the version from git tags; a shallow clone hides them.
+          fetch-depth: 0
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Create crash-dump directory
+        # The build loads Z3 in process; createdump (enabled via
+        # DOTNET_DbgEnableMiniDump above) needs the directory to exist (#524).
+        run: mkdir -p dumps
+
+      - name: Build the CLI
+        run: dotnet build src/Trulic.Cli/Trulic.Cli.csproj -c Release
+
+      - name: Fix and formatting gate
+        run: dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile fix --check
+
+      - name: Cold build
+        run: |
+          rm -rf .trulic
+          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile
+
+      - name: Docs drift
+        run: |
+          git add --intent-to-add -- docs/generated
+          git diff --exit-code -- docs/generated
+
+      - name: Upload crash dumps
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crash-dumps-release-trulic-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            dumps/**
+            **/*.dmp
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload the docs page
+        uses: actions/upload-artifact@v4
+        with:
+          name: trulic-docs
+          path: docs/generated/index.html
+          retention-days: 7
+
   release:
+    needs: trulic
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -121,6 +180,15 @@ jobs:
           npm run package
           mv trulic-*.vsix ../artifacts/
 
+      - name: Download the docs page
+        uses: actions/download-artifact@v4
+        with:
+          name: trulic-docs
+          path: docs-page
+
+      - name: Name the docs page for the release
+        run: mv docs-page/index.html "artifacts/trulic-docs-${GITHUB_REF_NAME}.html"
+
       - name: Draft GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -130,13 +198,13 @@ jobs:
         # symbol server (it pushes *.snupkg explicitly).
         run: |
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" artifacts/*.nupkg artifacts/*.snupkg artifacts/*.vsix --clobber
+            gh release upload "$GITHUB_REF_NAME" artifacts/*.nupkg artifacts/*.snupkg artifacts/*.vsix artifacts/trulic-docs-*.html --clobber
           else
             gh release create "$GITHUB_REF_NAME" \
               --draft \
               --generate-notes \
               --title "$GITHUB_REF_NAME" \
-              artifacts/*.nupkg artifacts/*.snupkg artifacts/*.vsix
+              artifacts/*.nupkg artifacts/*.snupkg artifacts/*.vsix artifacts/trulic-docs-*.html
           fi
 
       - name: Upload crash dumps

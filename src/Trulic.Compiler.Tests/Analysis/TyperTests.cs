@@ -1,0 +1,754 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+/// <summary>
+/// The typing pass (#1241): one table per module that types every value,
+/// resolves every name and records the conversion at every slot, and one
+/// error at each hole it cannot fill (TRULIC2157). A pattern that compares
+/// with a value that is not a constant is TRULIC2158.
+/// </summary>
+public class TyperTests
+{
+    private static AnalysisResult Analyze(params string[] sources) =>
+        SemanticAnalyzer.Analyze(sources.Select(TrulicParser.Parse).ToList());
+
+    private static List<Diagnostic> Errors(params string[] sources) =>
+        Analyze(sources).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification)
+            .ToList();
+
+    private static (TypedModule Typed, ModuleDecl Module) Table(AnalysisResult result, string moduleName)
+    {
+        var module = result.Analyses!.Modules.Single(m => m.Name == moduleName);
+        return (result.Analyses.For(module).Typed, module);
+    }
+
+    private static IEnumerable<AstNode> Nodes(ModuleDecl module)
+    {
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+            foreach (var node in Descendants(root.Node))
+                yield return node;
+    }
+
+    private static IEnumerable<AstNode> Descendants(AstNode node)
+    {
+        yield return node;
+        foreach (var child in AstWalk.Children(node))
+            foreach (var descendant in Descendants(child))
+                yield return descendant;
+    }
+
+    private static string Name(BoundType? type) =>
+        type is null ? "Error"
+        : type.TypeArguments.Count == 0 ? type.Type.Name
+        : type.Type.Name + "<" + string.Join(", ", type.TypeArguments.Select(Name)) + ">";
+
+    [Fact]
+    public void AProjectionEvent_ReadsTheHandledVariantsPayload()
+    {
+        var result = Analyze("""
+            module Test.Events
+
+            type Flag: Boolean
+
+            union Events {
+              Toggled(Enabled: Flag)
+              Reset
+            }
+
+            shape Tally {
+              Count: Integer
+            }
+
+            projection Tally handles Events {
+              init {
+                Count: 0,
+              }
+
+              when Toggled(evt) {
+                return state with {
+                  Count: match evt.Enabled {
+                    true => 1
+                    false => 2
+                  },
+                };
+              }
+
+              when Reset(evt) {
+                return state with { Count: 0 };
+              }
+
+              verify "toggles" {
+                [Events.Toggled(true)] is { Count: 1 }
+                [Events.Reset] is { Count: 0 }
+              }
+            }
+            """);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var (typed, module) = Table(result, "Test.Events");
+        var enabled = Nodes(module).OfType<MemberAccessExpr>().Single(m => m.MemberName == "Enabled");
+        Assert.Equal("Flag", Name(typed.TypeOf(enabled)));
+    }
+
+    [Fact]
+    public void AnExampleThroughAnImportQualifier_IsTheExamplesType()
+    {
+        var result = Analyze(
+            """
+            module Lib.Items
+
+            shape Item {
+              Total: Integer
+
+              example Ex {
+                Total: 4
+              }
+            }
+
+            pure LibTotal(i: Item): Integer
+              verify "lib" {
+                (Item.Ex) == 4
+              }
+            {
+              return i.Total;
+            }
+            """,
+            """
+            module App.Q
+
+            import Lib.Items as L { LibTotal }
+
+            pure T(): Integer
+              verify "a" {
+                () == 4
+              }
+            {
+              return L.LibTotal(L.Item.Ex);
+            }
+            """);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var (typed, module) = Table(result, "App.Q");
+        var example = Nodes(module).OfType<QualifiedIdentifierExpr>().Single(q => q.Parts[^1] == "Ex");
+        Assert.Equal(new BoundTypeIdentity.Declared("Lib.Items", "Item"), typed.TypeOf(example)!.Identity);
+        var callee = Nodes(module).OfType<QualifiedIdentifierExpr>().Single(q => q.Parts[^1] == "LibTotal");
+        Assert.Equal(new Symbol.Declaration("Lib.Items", "LibTotal"), typed.SymbolOf(callee));
+    }
+
+    [Theory]
+    [InlineData("if (n > 0) { k } else { n }", "Integer")]
+    [InlineData("if (n > 0) { k } else { d }", "Decimal")]
+    [InlineData("match o { Some(j) => j, None => n }", "Integer")]
+    [InlineData("if (n > 0) { k } else { k }", "Int32")]
+    public void BranchesNoSlotTypes_JoinAtTheWiderNumber(string branch, string joined)
+    {
+        var result = Analyze($$"""
+            module Test.Join
+
+            pure F(n: Integer, k: Int32, d: Decimal, o: Option<Int32>): Integer
+            {
+              let m = {{branch}};
+              return 0;
+            }
+            """);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.TypeNotInferred);
+        var (typed, module) = Table(result, "Test.Join");
+        var let = Nodes(module).OfType<LetStatement>().Single();
+        Assert.Equal(joined, Name(typed.TypeOf(let)));
+    }
+
+    [Fact]
+    public void AValueTheTableCannotType_IsOneErrorAtTheHole()
+    {
+        var errors = Errors("""
+            module Test.Hole
+
+            pure F(n: Integer): Integer
+              verify "one" { (1) == 1 }
+            {
+              let c = "ABC"[0];
+              let d = c;
+              return n;
+            }
+            """);
+        var error = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.TypeNotInferred, error.Code);
+        Assert.Equal("the type of `\"ABC\"[0]` cannot be inferred here", error.Message);
+        Assert.Equal(new SourceLocation(6, 11), error.Location);
+    }
+
+    [Fact]
+    public void ANameThatResolvesToNothing_IsOneErrorAtTheName()
+    {
+        var errors = Errors("""
+            module Test.Hole
+
+            error E {
+              Bad(X: Integer)
+            }
+
+            pure F(n: Integer): Integer
+              rejects E
+              verify "rows" {
+                (0) == 0
+                (1) rejects Bad { X: Whatever }
+              }
+            {
+              if (n == 1) { reject E.Bad { X: 2 }; }
+              return n;
+            }
+            """);
+        var error = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.TypeNotInferred, error.Code);
+        Assert.Equal("`Whatever` names nothing here", error.Message);
+    }
+
+    [Fact]
+    public void AFoldSeed_TakesTheSlotOfTheFold()
+    {
+        var result = Analyze("""
+            module Test.Fold
+
+            pure F(xs: List<Integer>): List<Integer>
+              verify "one" { ([1]) == [1] }
+            {
+              return xs.fold([], acc => x => acc.add(x));
+            }
+            """);
+        var (typed, module) = Table(result, "Test.Fold");
+        var seed = Nodes(module).OfType<ListExpr>().Single(list => list.Elements.Count == 0);
+        Assert.Equal("List<Integer>", Name(typed.TypeOf(seed)));
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.TypeNotInferred);
+    }
+
+    [Theory]
+    [InlineData("Int32")]
+    [InlineData("Decimal")]
+    [InlineData("Integer")]
+    public void AConstantFoldSeed_AccumulatesAtTheNumericSlot(string declared)
+    {
+        var result = Analyze($$"""
+            module Test.Fold
+
+            pure F(xs: List<{{declared}}>): {{declared}}
+            {
+              return xs.fold(0, acc => x => acc + x);
+            }
+            """);
+        var (typed, module) = Table(result, "Test.Fold");
+        var fold = Nodes(module).OfType<CallExpr>().Single(call => call.Arguments.Count == 2);
+        var step = Assert.IsType<LambdaExpr>(fold.Arguments[1]);
+        Assert.Equal(declared, Name(typed.TypeOf(fold)));
+        Assert.True(typed.TryGetLambdaParameter(step, out var accumulator));
+        Assert.Equal(declared, Name(accumulator));
+    }
+
+    [Fact]
+    public void AConstantFoldSeed_WithNoSlot_KeepsItsOwnType()
+    {
+        var result = Analyze("""
+            module Test.Fold
+
+            pure F(xs: List<Int32>): Boolean
+            {
+              let total = xs.fold(0, acc => x => acc + x);
+              return total > 1;
+            }
+            """);
+        var (typed, module) = Table(result, "Test.Fold");
+        var fold = Nodes(module).OfType<CallExpr>().Single(call => call.Arguments.Count == 2);
+        Assert.Equal("Integer", Name(typed.TypeOf(fold)));
+    }
+
+    [Fact]
+    public void AHoleBesideAnotherRulesError_AddsNone()
+    {
+        var errors = Errors("""
+            module Test.Hole
+
+            pure F(xs: List<Integer>): Integer
+              verify "one" { ([1]) == 1 }
+            {
+              let seed = [];
+              let c = "ABC"[0];
+              return 1;
+            }
+            """);
+        Assert.Contains(errors, d => d.Code == DiagnosticCodes.ListLiteralNeedsElementType);
+        Assert.DoesNotContain(errors, d => d.Code == DiagnosticCodes.TypeNotInferred);
+    }
+
+    [Theory]
+    [InlineData("> 10 => 1")]
+    [InlineData("<= 0 => 1")]
+    [InlineData(">= 10 => 1")]
+    public void AConstantPatternOperand_IsAccepted(string arm)
+    {
+        Assert.Empty(Errors($$"""
+            module Test.Pattern
+
+            pure F(w: Integer): Integer
+              verify "one" { (11) == 1 }
+            {
+              return match w {
+                {{arm}}
+                _ => 0
+              };
+            }
+            """));
+    }
+
+    [Theory]
+    [InlineData("> limits.Heavy => 1", "limits.Heavy")]
+    [InlineData("> cap => 1", "cap")]
+    public void APatternOperandThatIsNoConstant_IsRefused(string arm, string named)
+    {
+        var errors = Errors($$"""
+            module Test.Pattern
+
+            shape Limits {
+              Heavy: Integer
+            }
+
+            pure F(w: Integer, cap: Integer, limits: Limits): Integer
+              verify "one" { (11, 10, Limits { Heavy: 10 }) == 1 }
+            {
+              return match w {
+                {{arm}}
+                _ => 0
+              };
+            }
+            """);
+        var error = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.PatternOperandNotConstant, error.Code);
+        Assert.Equal($"a pattern compares with a constant, and `{named}` is not one", error.Message);
+    }
+
+    [Theory]
+    [InlineData("return [] == [None] && n == 0;", "List<Option<Integer>>")]
+    [InlineData("return List.Repeat([], 2) == [[None]] && n == 0;", "List<List<Option<Integer>>>")]
+    public void TwoConstantLists_TypeAtTheirJoin(string body, string joined)
+    {
+        var result = Analyze($$"""
+            module Test.Lists
+
+            pure F(n: Integer): Boolean
+              verify "one" { (0) == true }
+            {
+              {{body}}
+            }
+            """);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.TypeNotInferred);
+        var (typed, module) = Table(result, "Test.Lists");
+        var equality = Nodes(module).OfType<BinaryExpr>().Single(b => b.Operator == "==" && b.Left is not IdentifierExpr);
+        Assert.Equal(joined, Name(typed.TypeOf(equality.Left)));
+        Assert.Equal(joined, Name(typed.TypeOf(equality.Right)));
+    }
+
+    [Fact]
+    public void ANestedBranch_TypesAtTheJoinOfAllResults()
+    {
+        var result = Analyze("""
+            module Test.Nested
+
+            trait Totalled {
+              Total: Integer
+            }
+
+            shape Bill : Totalled {
+              Total: Integer
+            }
+
+            shape Card : Totalled {
+              Total: Integer
+            }
+
+            pure F(p: Boolean, q: Boolean, t: Totalled, bill: Bill, card: Card): Integer
+            {
+              let v = if (p) { t } else { if (q) { card } else { bill } };
+              return v.Total;
+            }
+            """);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.TypeNotInferred);
+        var (typed, module) = Table(result, "Test.Nested");
+        var inner = Nodes(module).OfType<IfExpr>().Single(i => i.Condition is IdentifierExpr { Name: "q" });
+        Assert.Equal("Totalled", Name(typed.TypeOf(inner)));
+    }
+
+    [Theory]
+    [InlineData("return xs.map(x => None);", "List<Option<Integer>>")]
+    [InlineData("return [Outer.Holds(None)].map(o => None);", "List<Option<Integer>>")]
+    public void AHoleInACallbackOrAPayload_TakesItsSlot(string body, string returns)
+    {
+        var result = Analyze($$"""
+            module Test.Slots
+
+            union Outer {
+              Holds(Slot: Option<Integer>)
+              Nothing
+            }
+
+            pure F(xs: List<Integer>): {{returns}}
+              verify "one" { ([1]) == [None] }
+            {
+              {{body}}
+            }
+            """);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.TypeNotInferred);
+    }
+
+    [Fact]
+    public void AnAliasValue_ReadsItsBaseOneHop()
+    {
+        var result = Analyze("""
+            module Test.Alias
+
+            type Quantity: Integer
+            type Small: Quantity
+
+            pure F(q: Small): Boolean
+              verify "one" { (5) == true }
+            {
+              return q.Value.Value != 0;
+            }
+            """);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.TypeNotInferred);
+        var (typed, module) = Table(result, "Test.Alias");
+        var reads = Nodes(module).OfType<MemberAccessExpr>().Where(m => m.MemberName == "Value").ToList();
+        Assert.Equal(["Integer", "Quantity"], reads.Select(read => Name(typed.TypeOf(read))));
+    }
+
+    /// <summary>A destructure reads the subject's own declared fields. A
+    /// built-in scalar declares none, and its host member answers otherwise
+    /// than Trulic (`Length` counts UTF-16 units, `.length` code points), so a
+    /// member pattern over one is refused (#688, #680, #1241).</summary>
+    [Theory]
+    [InlineData("u: Uuid", "Uuid { Variant: v } => 1", "Uuid", "Variant", 5, 12)]
+    [InlineData("s: String", "String { Length: 3 } => 1", "String", "Length", 5, 14)]
+    [InlineData("b: Bytes", "Bytes { Length: 3 } => 1", "Bytes", "Length", 5, 13)]
+    public void AHostMemberPattern_IsOneErrorThatSuggestsAGuard(
+        string parameter, string arm, string owner, string member, int line, int column)
+    {
+        var error = Assert.Single(Errors($$"""
+            module Test.Member
+
+            pure F({{parameter}}): Integer {
+              return match {{parameter.Split(':')[0]}} {
+                {{arm}}
+                _ => 0
+              };
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.UndeclaredMember, error.Code);
+        Assert.Equal(
+            $"`{owner}` declares no field `{member}` to match; read the subject in a guard instead: `_ when … => …`",
+            error.Message);
+        Assert.Equal(new SourceLocation(line, column), error.Location);
+    }
+
+    /// <summary>The refusal is at a field: a pattern over a built-in scalar
+    /// that names no field reads no host member, and keeps its behaviour, a
+    /// type test that every value of the subject passes. #1249 tracks letting
+    /// a field pattern read a scalar's members with Trulic's meaning.</summary>
+    [Fact]
+    public void AFieldlessPatternOverAScalar_StaysAsItWas()
+    {
+        var result = Analyze("""
+            module Test.Member
+
+            pure F(u: Uuid): Integer {
+              return match u {
+                Uuid { } => 1
+                _ => 0
+              };
+            }
+            """);
+        Assert.DoesNotContain(result.Diagnostics, d =>
+            d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification);
+        var (typed, module) = Table(result, "Test.Member");
+        var pattern = Nodes(module).OfType<ConstructExpr>().Single();
+        Assert.Equal("Uuid", Name(typed.TypeOf(pattern)));
+    }
+
+    [Fact]
+    public void ASubjectReadInAGuard_IsTyped()
+    {
+        var result = Analyze("""
+            module Test.Member
+
+            pure F(s: String): Integer
+              verify "long" { ("abcd") == 1 }
+            {
+              return match s {
+                _ when s.length > 3 => 1
+                _ => 0
+              };
+            }
+            """);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var (typed, module) = Table(result, "Test.Member");
+        var read = Nodes(module).OfType<MemberAccessExpr>().Single(m => m.MemberName == "length");
+        Assert.Equal("Integer", Name(typed.TypeOf(read)));
+    }
+
+    [Fact]
+    public void AMemberPatternOverADeclaredField_TypesItsBinding()
+    {
+        var result = Analyze("""
+            module Test.Member
+
+            shape Box {
+              X: Integer
+            }
+
+            pure F(b: Box): Integer
+              verify "x" { (Box { X: 2 }) == 2 }
+            {
+              return match b {
+                Box { X: x } => x
+              };
+            }
+            """);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var (typed, module) = Table(result, "Test.Member");
+        var binder = Nodes(module).OfType<IdentifierExpr>().First(i => i.Name == "x");
+        Assert.Equal("Integer", Name(typed.TypeOf(binder)));
+    }
+
+    /// <summary>A time component the language declares (#1106) is a field
+    /// a destructure can read.</summary>
+    [Fact]
+    public void AMemberPatternOverATimeComponent_IsTyped()
+    {
+        Assert.Empty(Errors("""
+            module Test.Member
+
+            pure F(d: Date): Integer
+              verify "this year" { (Date("2026-01-01")) == 1 }
+            {
+              return match d {
+                Date { Year: 2026 } => 1
+                _ => 0
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void AMemberPatternAShapeDoesNotDeclare_IsOneError()
+    {
+        var errors = Errors("""
+            module Test.Member
+
+            shape Box {
+              X: Integer
+            }
+
+            pure F(b: Box): Integer {
+              return match b {
+                Box { Y: y } => y
+                _ => 0
+              };
+            }
+            """);
+        var error = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.UndeclaredMember, error.Code);
+        Assert.Equal("`Box` declares no field `Y` to match", error.Message);
+    }
+
+    [Fact]
+    public void AnExampleReachedThroughAnAliasArgument_IsTyped()
+    {
+        var result = Analyze(
+            """
+            module Probe.GenLib
+
+            shape Foo {
+              N: Integer
+
+              example Low {
+                N: 1
+              }
+            }
+
+            type Mid: List<Foo>
+            """,
+            """
+            module Consumer.GenArg
+
+            import Probe.GenLib { Mid }
+
+            pure First(m: Mid): Integer
+              verify "reads the element type's example" {
+                ([Foo.Low]) == 1
+              }
+            {
+              return Foo.Low.N;
+            }
+            """);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.TypeNotInferred);
+        var (typed, module) = Table(result, "Consumer.GenArg");
+        var read = Nodes(module).OfType<QualifiedIdentifierExpr>().Single(q => q.Parts.Count == 3);
+        Assert.Equal("Integer", Name(typed.TypeOf(read)));
+    }
+
+    [Fact]
+    public void AMatchWhoseArmEndsInAStatementMatch_IsAStatement()
+    {
+        var result = Analyze("""
+            module Test.Statements
+
+            union Tri { A, B }
+
+            pure F(t: Tri): Integer
+              verify "a" { (Tri.A) == 1 }
+            {
+              match t {
+                A => {
+                  match t {
+                    A => { return 1; }
+                    B => { return 2; }
+                  };
+                }
+                B => { return 3; }
+              };
+            }
+            """);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.TypeNotInferred);
+        var (typed, module) = Table(result, "Test.Statements");
+        var outer = Nodes(module).OfType<MatchExpr>().First();
+        Assert.Equal("Unit", Name(typed.TypeOf(outer)));
+    }
+
+    private const string Counter = """
+        module Test.Counter
+
+        union Ev {
+          Added(Amount: Integer)
+        }
+        {{SHAPE}}
+        projection Counter handles Ev {
+          init {
+            Total: 0,
+          }
+
+          when Added(evt) {
+            return state with { Total: state.Total + evt.Amount };
+          }
+
+          verify "counts" {
+            [
+              Ev.Added { Amount: 1 },
+            ] is { Total: 1 }
+          }
+        }
+        """;
+
+    [Fact]
+    public void AProjectionStateItsShapeDeclares_ReadsTheShapesMembers()
+    {
+        var result = Analyze(Counter.Replace("{{SHAPE}}", "\nshape Counter {\n  Total: Integer\n}\n"));
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var (typed, module) = Table(result, "Test.Counter");
+        var read = Nodes(module).OfType<MemberAccessExpr>().Single(m => m.MemberName == "Total");
+        Assert.Equal("Integer", Name(typed.TypeOf(read)));
+    }
+
+    [Fact]
+    public void AProjectionStateNoShapeDeclares_IsOneErrorAtTheProjection()
+    {
+        var error = Assert.Single(Errors(Counter.Replace("{{SHAPE}}", "")
+            .Replace("    return state with { Total: state.Total + evt.Amount };\n  }",
+                "    return state with { Total: state.Total + evt.Amount };\n  }\n\n  when Added(again) {\n    return state with { Total: state.Total };\n  }")));
+        Assert.Equal(DiagnosticCodes.TypeNotInferred, error.Code);
+        Assert.Equal("the state of `Counter` has no type: declare `shape Counter` with its fields", error.Message);
+        Assert.Equal(new SourceLocation(7, 1), error.Location);
+    }
+
+    [Theory]
+    [InlineData("Integer")]
+    [InlineData("Box")]
+    public void ATypeNameWhereAValueGoes_IsOneErrorThatSaysSo(string name)
+    {
+        var error = Assert.Single(Errors($$"""
+            module Test.TypeAsValue
+
+            shape Box {
+              N: Integer
+            }
+
+            pure F(n: Integer): Integer
+              verify "one" { (1) == 1 }
+            {
+              let a = {{name}};
+              return n;
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.TypeNotInferred, error.Code);
+        Assert.Equal($"`{name}` names a type, not a value", error.Message);
+    }
+
+    [Theory]
+    [InlineData("if (c) { w } else { n }", "the branches of this `if` share no type")]
+    [InlineData("match c { true => w, false => n }", "the arms of this `match` share no type")]
+    public void BranchesThatShareNoType_AreOneErrorAtTheBranch(string branch, string message)
+    {
+        var error = Assert.Single(Errors($$"""
+            module Test.Branches
+
+            pure F(c: Boolean, at: Instant, w: Duration, n: Integer): Instant
+              verify "one" { (true, "2026-01-01T00:00:00Z", "PT1S", 1) == "2026-01-01T00:00:01Z" }
+            {
+              return at + ({{branch}});
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.TypeNotInferred, error.Code);
+        Assert.Equal(message, error.Message);
+        Assert.Equal(new SourceLocation(6, 16), error.Location);
+    }
+
+    /// <summary>A branch no slot types joins at the least upper bound over
+    /// the conversion lattice. The lattice has no step between a
+    /// <c>DateTime</c> and an <c>Instant</c>, so the two have no join, and
+    /// the refusal names the zone the author must supply (#835, §3.15.1).</summary>
+    [Fact]
+    public void ADateTimeBesideAnInstant_HasNoJoin()
+    {
+        var error = Assert.Single(Errors("""
+            module Test.Zone
+
+            pure F(p: Boolean, local: DateTime, at: Instant): Boolean
+              verify "one" { (true, DateTime("2026-01-20T12:00:00"), Instant("2026-01-20T12:00:00Z")) == true }
+            {
+              let picked = if (p) { local } else { at };
+              return picked == picked;
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, error.Code);
+        Assert.Contains("the conversion lattice has no step between a `DateTime` and an `Instant`", error.Message);
+        Assert.Contains("`.at(zone)`", error.Message);
+    }
+
+    [Fact]
+    public void TwoInstants_JoinAtInstant()
+    {
+        var result = Analyze("""
+            module Test.Zone
+
+            pure F(p: Boolean, a: Instant, b: Instant): Instant
+              verify "one" { (true, Instant("2026-01-20T12:00:00Z"), Instant("2026-01-21T12:00:00Z")) == Instant("2026-01-20T12:00:00Z") }
+            {
+              let picked = if (p) { a } else { b };
+              return picked;
+            }
+            """);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var (typed, module) = Table(result, "Test.Zone");
+        var let = Nodes(module).OfType<LetStatement>().Single();
+        Assert.Equal("Instant", Name(typed.TypeOf(let)));
+    }
+}

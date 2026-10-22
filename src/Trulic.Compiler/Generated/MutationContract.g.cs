@@ -24,13 +24,13 @@ public abstract record MutationContract : global::System.IComparable<MutationCon
                 if (other is null) return false;
                 if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Name, other.Name);
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual<string>(this.Name, other.Name);
             }
 
             public override int GetHashCode()
             {
-                var hash = base.GetHashCode();
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Name));
+                int hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<string>(this.Name));
                 return hash;
             }
 
@@ -50,7 +50,7 @@ public abstract record MutationContract : global::System.IComparable<MutationCon
     int global::System.IComparable<MutationContract>.CompareTo(MutationContract? other)
     {
         if (other is null) return 1;
-        var leftRank = this switch
+        int leftRank = this switch
         {
             Variants.ReplaceMember _ => 0,
             Variants.ReplaceWithReceiver _ => 1,
@@ -58,7 +58,7 @@ public abstract record MutationContract : global::System.IComparable<MutationCon
             Variants.ReverseResult _ => 3,
             _ => throw new global::System.InvalidOperationException()
         };
-        var rightRank = other switch
+        int rightRank = other switch
         {
             Variants.ReplaceMember _ => 0,
             Variants.ReplaceWithReceiver _ => 1,
@@ -78,7 +78,7 @@ public abstract record MutationContract : global::System.IComparable<MutationCon
 
         static int CompareVariant0(Variants.ReplaceMember left, Variants.ReplaceMember right)
         {
-            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Name, right.Name);
+            int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<string>(left.Name, right.Name);
             if (comparison0 != 0) return comparison0;
             return 0;
         }
@@ -109,21 +109,21 @@ public abstract record MutationContract : global::System.IComparable<MutationCon
 
     internal static global::Trulic.Runtime.ParseResult<MutationContract> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<MutationContract>(errors); }
-        if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<MutationContract>(errors); }
+        if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
         { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "ReplaceMember, ReplaceWithReceiver, ReplaceWithHead, ReverseResult" })); return global::Trulic.Runtime.ParseResult.Failure<MutationContract>(errors); }
         switch (__tag)
         {
             case "ReplaceMember":
             {
-                var __vp = __TrulicParseSupport.Combine(path, "ReplaceMember");
+                string __vp = __TrulicParseSupport.Combine(path, "ReplaceMember");
                 string Name = default!;
-                var __present_Name = map.TryGetValue("Name", out var __raw_Name);
+                bool __present_Name = map.TryGetValue("Name", out object? __raw_Name);
                 if (__raw_Name is null) { if (!draft || __present_Name) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Name"), "MissingRequired")); }
                 else
                 {
-                    if (__TrulicParseSupport.TryString(__raw_Name, out var __v_0)) { Name = __v_0; _ = true; }
+                    if (__TrulicParseSupport.TryString(__raw_Name, out string __v_0)) { Name = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Name"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Name)));
                 }
                 return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<MutationContract>(MutationContract.ReplaceMember(Name)) : global::Trulic.Runtime.ParseResult.Failure<MutationContract>(errors);

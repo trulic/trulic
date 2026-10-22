@@ -352,7 +352,7 @@ internal static class MatchBindingShadowRenamer
         {
             case IdentifierExpr id:
                 return renames.TryGetValue(id.Name, out var to)
-                    ? new IdentifierExpr(to, id.Location)
+                    ? new IdentifierExpr(to, id.Location) { End = id.End }
                     : id;
             case QualifiedIdentifierExpr q when q.Parts.Count > 0
                 && renames.TryGetValue(q.Parts[0], out var qTo):
@@ -553,7 +553,7 @@ internal static class MatchBindingShadowRenamer
             var fresh = counter.Fresh(name);
             spaceRenames[name] = fresh;
             spaceBound.Add(fresh);
-            return new IdentifierExpr(fresh, value.Location);
+            return new IdentifierExpr(fresh, value.Location) { End = value.End };
         }
         spaceRenames.Remove(name);
         spaceBound.Add(name);
@@ -722,7 +722,7 @@ internal static class MatchBindingShadowRenamer
             if (n == "_") return value;
             var index = cursor++;
             return byOccurrence.TryGetValue(index, out var to)
-                ? new IdentifierExpr(to, id.Location)
+                ? new IdentifierExpr(to, id.Location) { End = id.End }
                 : value;
         }
         return RenamePatternBinders(value, byOccurrence, ref cursor);

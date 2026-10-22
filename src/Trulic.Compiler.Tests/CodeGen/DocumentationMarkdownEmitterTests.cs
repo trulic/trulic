@@ -285,6 +285,7 @@ public class DocumentationMarkdownEmitterTests
               }
             }
             """);
+        // The section ends where the trust report (#1047) begins.
         var start = md.IndexOf("**State transitions:**", StringComparison.Ordinal);
         Assert.True(start >= 0, md);
         Assert.Equal(
@@ -296,7 +297,7 @@ public class DocumentationMarkdownEmitterTests
             + "    Draft -->|\"Activate\"| Active\n"
             + "```\n\n"
             + "**Final states:** `Active`\n\n",
-            md[start..].ReplaceLineEndings("\n"));
+            md[start..md.IndexOf("## Trust", start, StringComparison.Ordinal)].ReplaceLineEndings("\n"));
     }
 
     [Fact]
@@ -325,6 +326,7 @@ public class DocumentationMarkdownEmitterTests
               }
             }
             """);
+        // The section ends where the trust report (#1047) begins.
         var start = md.IndexOf("**State transitions:**", StringComparison.Ordinal);
         Assert.True(start >= 0, md);
         Assert.Equal(
@@ -361,7 +363,7 @@ public class DocumentationMarkdownEmitterTests
             + "  - `Publish` is not allowed while `Archived`\n"
             + "  - `Archive` is not allowed while `Archived`\n"
             + "\n",
-            md[start..].ReplaceLineEndings("\n"));
+            md[start..md.IndexOf("## Trust", start, StringComparison.Ordinal)].ReplaceLineEndings("\n"));
     }
 
     [Fact]

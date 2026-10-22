@@ -18,7 +18,13 @@ pure Untouched(value: Integer): Integer
   return value;
 }
 
-public extern Ping(): Integer
+public extern Ping(): Integer because "the host answers with a \"pong\" count"
+
+public extern Pong(): Integer
+      verify "one" {
+    () == 1
+  }
+        because "the host counts from one"  // the clause moves above the rows
 
 union Beat {
   Tick

@@ -631,7 +631,7 @@ public class WorkflowCrashDumpTests
     {
         string[] expected =
         [
-            "suites", "windows-collation", "timezone", "verification", "test", "benchmark-smoke",
+            "suites", "trulic", "windows-collation", "timezone", "verification", "test", "benchmark-smoke",
             "no-solver-probe", "workflow-gates",
         ];
 
@@ -859,7 +859,7 @@ public class WorkflowCrashDumpTests
         string[] expected =
         [
             "container:credentials", "container:env", "container:image",
-            "job:container", "job:defaults", "job:env", "job:if", "job:permissions",
+            "job:container", "job:defaults", "job:env", "job:if", "job:needs", "job:permissions",
             "job:runs-on", "job:steps", "job:strategy",
             "step:continue-on-error", "step:env", "step:id", "step:if", "step:name",
             "step:run", "step:timeout-minutes", "step:uses", "step:with",
@@ -2004,7 +2004,7 @@ public class WorkflowCrashDumpTests
     /// they mean. It needs to know it has never classified them.
     /// </remarks>
     [Theory]
-    [InlineData("    needs: build\n", "job:needs")]
+    [InlineData("    timeout-minutes: 5\n", "job:timeout-minutes")]
     [InlineData("    outputs:\n      dump: dumps\n", "job:outputs")]
     [InlineData("    concurrency: dumps\n", "job:concurrency")]
     [InlineData("    environment: production\n", "job:environment")]
@@ -2043,11 +2043,11 @@ public class WorkflowCrashDumpTests
     {
         var yaml = WithTestStepLine("shell: bash").Replace(
             "    runs-on: ubuntu-latest\n",
-            "    runs-on: ubuntu-latest\n    needs: build\n",
+            "    runs-on: ubuntu-latest\n    timeout-minutes: 5\n",
             StringComparison.Ordinal);
 
         Assert.NotEqual(CompleteJob, yaml);
-        Assert.Equal(Unclassified("job:needs, step:shell"), Report(yaml));
+        Assert.Equal(Unclassified("job:timeout-minutes, step:shell"), Report(yaml));
     }
 
     /// <summary>

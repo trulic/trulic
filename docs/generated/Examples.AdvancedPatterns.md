@@ -94,12 +94,16 @@ Name: "Widget"
 
 ### `pure AttachmentSize(a: Attachment): Integer`
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **Attachment size** _[verified]_
   - `Attachment.Tiny` == 2
 
 ### `pure DiscountTier(amount: Money): String`
+
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -110,6 +114,8 @@ Name: "Widget"
 
 ### `contextual CreateAuditStamp(userId: UserId): String`
 
+**Obligations:** Happy paths 1/1
+
 **Uses capabilities:** `Moment`, `CauseId`
 
 **Verified behaviors:**
@@ -119,8 +125,14 @@ Name: "Widget"
 
 ### `pure FirstPage(products: List<Product>): Page<Product>`
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **First page envelope** _[verified]_
   - `[Product.Widget]` is { PageNumber: 1, PageSize: 50, TotalCount: 1 }
+
+## Trust
+
+No trust entries.
 

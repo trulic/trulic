@@ -1537,15 +1537,27 @@ public sealed partial class Parser
         var returnType = ParseTypeRefInternal();
         SkipNewlines();
 
-        // Externs carry precondition checks and verification clauses (in any
-        // order, matching pure/contextual functions) but never a body: the
-        // check guards run in the generated wrapper before the host impl.
+        // Externs carry a justification, precondition checks and verification
+        // clauses (in any order, matching pure/contextual functions) but never
+        // a body: the check guards run in the generated wrapper before the host impl.
+        string? because = null;
+        SourceLocation? becauseLocation = null;
         var checks = new List<CheckClause>();
         var verifies = new List<VerifyBlock>();
         var foralls = new List<ForallBlock>();
         while (true)
         {
-            if (Kind == TokenKind.Check)
+            if (Kind == TokenKind.Because)
+            {
+                if (because is not null)
+                    throw DuplicateSignatureClause("because");
+
+                becauseLocation = Loc;
+                Advance();
+                because = Expect(TokenKind.StringLiteral,
+                    "after `because` to state what the domain relies on in the host implementation").Value;
+            }
+            else if (Kind == TokenKind.Check)
                 checks.Add(ParseCheckClause());
             else if (Kind is TokenKind.Verify or TokenKind.DocComment)
             {
@@ -1573,6 +1585,8 @@ public sealed partial class Parser
             IsPublic = isPublic,
             ForallBlocks = foralls,
             ReturnTags = returnTags,
+            Because = because,
+            BecauseClauseLocation = becauseLocation,
         });
     }
 

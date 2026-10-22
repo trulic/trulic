@@ -34,7 +34,7 @@ public abstract record CollectionReceiverContract : global::System.IComparable<C
     int global::System.IComparable<CollectionReceiverContract>.CompareTo(CollectionReceiverContract? other)
     {
         if (other is null) return 1;
-        var leftRank = this switch
+        int leftRank = this switch
         {
             Variants.ListReceiver _ => 0,
             Variants.MapReceiver _ => 1,
@@ -44,7 +44,7 @@ public abstract record CollectionReceiverContract : global::System.IComparable<C
             Variants.SequenceReceiver _ => 5,
             _ => throw new global::System.InvalidOperationException()
         };
-        var rightRank = other switch
+        int rightRank = other switch
         {
             Variants.ListReceiver _ => 0,
             Variants.MapReceiver _ => 1,
@@ -109,9 +109,9 @@ public abstract record CollectionReceiverContract : global::System.IComparable<C
 
     internal static global::Trulic.Runtime.ParseResult<CollectionReceiverContract> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<CollectionReceiverContract>(errors); }
-        if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<CollectionReceiverContract>(errors); }
+        if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
         { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "ListReceiver, MapReceiver, StringReceiver, ListOrMapReceiver, ListOrStringReceiver, SequenceReceiver" })); return global::Trulic.Runtime.ParseResult.Failure<CollectionReceiverContract>(errors); }
         switch (__tag)
         {

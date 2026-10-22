@@ -1,0 +1,245 @@
+using System.Text;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// The no-inference gate on the emitted C# (#1241): the emitter writes every
+/// type and every conversion the typing pass records, so C# checks the Trulic
+/// answer and never computes its own. A Roslyn walk over each emitted
+/// compilation refuses a <c>var</c>, a generic invocation without type
+/// arguments, an implicitly typed lambda parameter and an implicit
+/// user-defined conversion.
+/// </summary>
+public class EmittedCodeInferenceGateTests
+{
+    public static TheoryData<string> Programs()
+    {
+        var data = new TheoryData<string>();
+        foreach (var name in EmittedProgramCorpus.Names())
+            data.Add(name);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(Programs))]
+    public void EmittedProgram_LeavesNoTypeToTheHost(string name)
+    {
+        var compilation = EmittedProgramCorpus.Compile(name);
+        var violations = HostInference.Violations(compilation);
+        Assert.True(violations.Count == 0,
+            $"'{name}' emits C# that infers {violations.Count} type(s) or conversion(s) itself:\n"
+            + string.Join("\n", violations.Take(40).Select(v => "  " + v)));
+    }
+
+    /// <summary>
+    /// The walk can go red: each refused form, written by hand, is reported
+    /// with its kind, and the spelled form of each is not.
+    /// </summary>
+    [Fact]
+    public void Walker_RefusesEachInferredForm_AndAcceptsItsSpelledForm()
+    {
+        const string inferred = """
+            using System.Linq;
+            public sealed record Age(long Value)
+            {
+                public static implicit operator long(Age self) => self.Value;
+            }
+            public static class C
+            {
+                public static long M(Age age, long[] xs)
+                {
+                    var a = 1L;
+                    long b = age;
+                    var picked = xs.Select(x => x + a).ToArray();
+                    return b + picked.Length;
+                }
+            }
+            """;
+        const string spelled = """
+            using System.Linq;
+            public sealed record Age(long Value)
+            {
+                public static implicit operator long(Age self) => self.Value;
+            }
+            public static class C
+            {
+                public static long M(Age age, long[] xs)
+                {
+                    long a = 1L;
+                    long b = age.Value;
+                    long[] picked = Enumerable.ToArray<long>(Enumerable.Select<long, long>(xs, (long x) => x + a));
+                    long c = (long)age;
+                    return b + c + picked.Length;
+                }
+            }
+            """;
+
+        var kinds = HostInference.Violations(Compile(inferred)).Select(v => v.Kind).ToList();
+        Assert.Equal(2, kinds.Count(k => k == "var"));
+        Assert.Equal(1, kinds.Count(k => k == "implicit-conversion"));
+        Assert.Equal(2, kinds.Count(k => k == "generic-inference"));
+        Assert.Equal(1, kinds.Count(k => k == "untyped-lambda-parameter"));
+        Assert.Equal(6, kinds.Count);
+
+        Assert.Empty(HostInference.Violations(Compile(spelled)));
+    }
+
+    private static CSharpCompilation Compile(string source)
+    {
+        var compilation = CSharpCompilation.Create(
+            "InferenceWalker",
+            [CSharpSyntaxTree.ParseText(source)],
+            RoslynReferences.Shared,
+            RoslynReferences.NrtStrictOptions);
+        Assert.Empty(compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+        return compilation;
+    }
+}
+
+/// <summary>One place in emitted C# where the host infers a type or a
+/// conversion.</summary>
+internal sealed record HostInferenceViolation(string Kind, string File, int Line, string Text)
+{
+    public override string ToString() => $"{Kind} {File}:{Line}: {Text}";
+}
+
+/// <summary>The Roslyn walk the no-inference gate reads.</summary>
+internal static class HostInference
+{
+    public static IReadOnlyList<HostInferenceViolation> Violations(CSharpCompilation compilation)
+    {
+        var violations = new List<HostInferenceViolation>();
+        foreach (var tree in compilation.SyntaxTrees)
+        {
+            var model = compilation.GetSemanticModel(tree);
+            foreach (var node in tree.GetRoot().DescendantNodes())
+            {
+                var kind = Classify(node, model);
+                if (kind is null) continue;
+                var line = node.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                var text = node.ToString().ReplaceLineEndings(" ");
+                violations.Add(new HostInferenceViolation(
+                    kind, Path.GetFileName(tree.FilePath), line, text.Length > 120 ? text[..120] : text));
+            }
+        }
+        return violations;
+    }
+
+    private static string? Classify(SyntaxNode node, SemanticModel model)
+    {
+        switch (node)
+        {
+            case IdentifierNameSyntax { IsVar: true } name when IsTypePosition(name):
+                return "var";
+            case VarPatternSyntax:
+                return "var";
+            case InvocationExpressionSyntax invocation:
+                return model.GetSymbolInfo(invocation).Symbol is IMethodSymbol { IsGenericMethod: true } method
+                       && !WritesTypeArguments(invocation.Expression)
+                       && method.TypeArguments.Length > 0
+                    ? "generic-inference"
+                    : null;
+            case ParameterSyntax { Type: null, Parent: ParameterListSyntax { Parent: ParenthesizedLambdaExpressionSyntax } }:
+            case ParameterSyntax { Type: null, Parent: SimpleLambdaExpressionSyntax }:
+                return "untyped-lambda-parameter";
+            case ExpressionSyntax expression when expression.Parent is not CastExpressionSyntax:
+                var conversion = model.GetConversion(expression);
+                return conversion.IsUserDefined && conversion.IsImplicit ? "implicit-conversion" : null;
+            default:
+                return null;
+        }
+    }
+
+    private static bool IsTypePosition(IdentifierNameSyntax name) => name.Parent switch
+    {
+        VariableDeclarationSyntax declaration => declaration.Type == name,
+        DeclarationExpressionSyntax declaration => declaration.Type == name,
+        ForEachStatementSyntax loop => loop.Type == name,
+        _ => false,
+    };
+
+    private static bool WritesTypeArguments(ExpressionSyntax target) => target switch
+    {
+        GenericNameSyntax => true,
+        MemberAccessExpressionSyntax { Name: GenericNameSyntax } => true,
+        MemberBindingExpressionSyntax { Name: GenericNameSyntax } => true,
+        _ => false,
+    };
+}
+
+/// <summary>
+/// The programs whose emitted C# the no-inference gate walks: the shipped
+/// examples, the stdlib, the dogfooded policy modules, each codegen snapshot,
+/// each probe that analysis accepts, and each documentation block that carries
+/// the <c>emit</c> flag.
+/// </summary>
+internal static class EmittedProgramCorpus
+{
+    private static readonly Lazy<IReadOnlyDictionary<string, IReadOnlyList<(string Path, string Source)>>> All =
+        new(Build);
+
+    public static IEnumerable<string> Names() => All.Value.Keys.OrderBy(k => k, StringComparer.Ordinal);
+
+    public static CSharpCompilation Compile(string name)
+    {
+        var sources = All.Value[name];
+        var modules = sources.Select(s => TrulicParser.Parse(s.Source)).ToList();
+        var analysis = Analysis.SemanticAnalyzer.Analyze(modules);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
+        var emitted = CodeGenPipeline.EmitProject(modules, sources.Select(s => s.Path).ToList()).ToList();
+        var trees = emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)).ToList();
+        return CSharpCompilation.Create(
+            "InferenceGate", trees, RoslynReferences.Shared, RoslynReferences.NrtStrictOptions);
+    }
+
+    private static Dictionary<string, IReadOnlyList<(string Path, string Source)>> Build()
+    {
+        var root = GoldenFile.RepoRoot();
+        var programs = new Dictionary<string, IReadOnlyList<(string Path, string Source)>>(StringComparer.Ordinal);
+
+        void AddFiles(string name, IEnumerable<string> files) =>
+            programs[name] = files.OrderBy(f => f, StringComparer.Ordinal)
+                .Select(f => (Path.GetRelativePath(root, f).Replace('\\', '/'), File.ReadAllText(f)))
+                .ToList();
+
+        AddFiles("examples", Directory.GetFiles(Path.Combine(root, "examples"), "*.trulic")
+            .Where(f => !f.EndsWith("MutationUnderConstrained.trulic", StringComparison.Ordinal)));
+        AddFiles("stdlib", Directory.GetFiles(Path.Combine(root, "stdlib"), "*.trulic"));
+        foreach (var project in new[] { "Trulic.Compiler", "Trulic.Verification", "Trulic.Verification.Execution", "Trulic.Lsp", "Trulic.Cli" })
+        {
+            var dir = Path.Combine(root, "src", project);
+            var files = Directory.GetFiles(dir, "*.trulic", SearchOption.AllDirectories)
+                .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                    && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+                .ToList();
+            if (files.Count > 0) AddFiles("dogfood:" + project, files);
+        }
+        foreach (var file in Directory.GetFiles(
+                     Path.Combine(root, "src", "Trulic.Compiler.Tests", "CodeGen", "Snapshots"), "*.trulic"))
+            AddFiles("snapshot:" + Path.GetFileNameWithoutExtension(file), [file]);
+        foreach (var dir in Directory.GetDirectories(Path.Combine(root, "src", "Trulic.Compiler.Tests.E2E", "probes")))
+        {
+            var manifest = File.ReadAllText(Path.Combine(dir, "expected.txt"));
+            if (manifest.Contains("status: clean", StringComparison.Ordinal))
+                AddFiles("probe:" + Path.GetFileName(dir), Directory.GetFiles(dir, "*.trulic"));
+        }
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(root, "docs"), "*.md", SearchOption.AllDirectories)
+                     .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}generated{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+                     .Append(Path.Combine(root, "README.md")))
+        {
+            var relative = Path.GetRelativePath(root, file).Replace('\\', '/');
+            foreach (var snippet in DocSnippetExtractor.Extract(relative, File.ReadAllText(file)))
+            {
+                if (!snippet.RequiresEmit || snippet.IsIgnored) continue;
+                programs[$"doc:{relative}#{snippet.BlockIndex}"] =
+                    [($"{relative}#{snippet.BlockIndex}.trulic", DocSnippetChecker.Prepare(snippet.Code))];
+            }
+        }
+        return programs;
+    }
+}

@@ -68,12 +68,7 @@ public static class CSharpEmitter
                 group => EmitNamespaceResolver.Resolve(group.First(), config),
                 StringComparer.Ordinal);
         var docCrefs = XmlDocMarkdown.CrefsOf(module, allModules, config);
-        var sourceAnalysis = Analysis.ModuleAnalysis.Build(module, allModules ?? [module]);
-        var sourceIntrinsicOperations = Analysis.IntrinsicOperations.Collect(module, sourceAnalysis);
-        var sourceNumericListTargets = Analysis.Binding.ExpressionTypes.NumericListElementTargets(
-            module, sourceAnalysis);
-        var sourceExpressionTypes = Analysis.Binding.ExpressionTypes.ForEmission(module, sourceAnalysis);
-        var sourceAliasCalls = Analysis.Binding.ExpressionTypes.AliasCallsForEmission(module, sourceAnalysis);
+        var source = module;
         module = UfcsRewriter.RewriteModule(
             module,
             allModules: allModules,
@@ -88,6 +83,15 @@ public static class CSharpEmitter
             // (ProjectWideWorkPlacementTests). Single-module callers (tests,
             // snapshot harnesses) pass no set, so their fallback stays cheap.
             calleeEmits: calleeEmits);
+        var sourceAnalysis = Analysis.ModuleAnalysis.Build(source, allModules ?? [source]);
+        // The source module is typed, and the rewrite marks each handling
+        // form, so the table reads the forms by place (#1241).
+        sourceAnalysis.HandlingForms = Analysis.RejectionSites.HandlingFormsByLocation(module);
+        var sourceIntrinsicOperations = Analysis.IntrinsicOperations.Collect(source, sourceAnalysis);
+        var sourceNumericListTargets = Analysis.Binding.ExpressionTypes.NumericListElementTargets(
+            source, sourceAnalysis);
+        var sourceExpressionTypes = Analysis.Binding.ExpressionTypes.ForEmission(source, sourceAnalysis);
+        var sourceAliasCalls = Analysis.Binding.ExpressionTypes.AliasCallsForEmission(source, sourceAnalysis);
         // #596: a match-arm / table-row payload binding may legally shadow an
         // enclosing binding in Trulic, but a C# pattern variable cannot shadow
         // an enclosing local (CS0136) — rename the colliding binders for this

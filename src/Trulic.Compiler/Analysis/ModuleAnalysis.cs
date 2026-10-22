@@ -110,6 +110,43 @@ internal sealed class ModuleAnalysis
     private readonly ModuleDecl _module;
 
     internal ModuleDecl Module => _module;
+
+    private Binding.TypedModule? _typed;
+
+    /// <summary>The typed table for this module (<see cref="Binding.Typer"/>),
+    /// built on first use and then shared by every reader.</summary>
+    internal Binding.TypedModule Typed => _typed ??= Binding.Typer.Type(_module, this);
+
+    private IReadOnlyDictionary<SourceLocation, RejectionHandling>? _handlingForms;
+
+    /// <summary>The handling forms of this module, by the location of their
+    /// <c>match</c>, for a module the rewrite has not marked
+    /// (<see cref="RejectionSites.HandlingOf"/>): the emitter types its
+    /// source module, and the rewrite it lowers knows each form. Set before
+    /// <see cref="Typed"/> is first read.</summary>
+    internal IReadOnlyDictionary<SourceLocation, RejectionHandling>? HandlingForms
+    {
+        get => _handlingForms;
+        set
+        {
+            if (_typed is not null)
+                throw new InvalidOperationException("The handling forms must be known before the module is typed.");
+            _handlingForms = value;
+        }
+    }
+
+    /// <summary>The modules this module's names can reach, itself included.</summary>
+    internal IEnumerable<ModuleDecl> VisibleModules => _moduleLookup.Values;
+
+    internal ModuleDecl? ModuleNamed(string name) =>
+        _moduleLookup.TryGetValue(name, out var module) ? module : null;
+
+    /// <summary>A type written in <paramref name="moduleName"/>, bound in
+    /// that module's scope rather than this one's.</summary>
+    internal BoundType? BindTypeIn(TypeRef type, string? moduleName) =>
+        moduleName is not null && _moduleLookup.TryGetValue(moduleName, out var scope)
+            ? BindType(type, scope)
+            : BindType(type);
     private readonly IReadOnlyDictionary<string, ModuleDecl> _moduleLookup;
     private ImportBindings? _importBindings;
     private readonly IReadOnlyDictionary<TypeRef, ModuleDecl> _typeScopes;
@@ -2263,9 +2300,9 @@ internal sealed class ModuleAnalysis
     /// Every reading of an example path asks here, so none reduces the root
     /// to its bare declaration and answers a type parameter.
     /// </summary>
-    public BoundType? ExamplePathType(IReadOnlyList<string> parts)
+    public BoundType? ExamplePathType(IReadOnlyList<string> parts, bool unselected = false)
     {
-        if (ExampleRoot(parts) is not { } root || BindType(root.Type) is not { } current)
+        if (ExampleRootReadings(parts, unselected) is not [var root] || ExampleRootType(root) is not { } current)
             return null;
         for (var i = root.Length; i < parts.Count && current is not null; i++)
             current = MemberTypeOf(current, parts[i]);
@@ -2279,7 +2316,13 @@ internal sealed class ModuleAnalysis
     /// <c>import Probe.Lib as Wrap</c>. More than one reading is
     /// <c>TRULIC2130</c>.
     /// </summary>
-    public IReadOnlyList<ExampleRootReading> ExampleRootReadings(IReadOnlyList<string> parts)
+    /// <para>
+    /// With <paramref name="unselected"/>, a qualified reading also reaches a
+    /// type the import does not select by name (<c>L.Item.Ex</c> under
+    /// <c>import Lib.Items as L { LibTotal }</c>), as the typing pass reads it
+    /// (#1210); the lowering keeps the qualifier for such a path.
+    /// </para>
+    public IReadOnlyList<ExampleRootReading> ExampleRootReadings(IReadOnlyList<string> parts, bool unselected = false)
     {
         var readings = new List<ExampleRootReading>();
         if (parts.Count >= 2 && ExampleTypeRef(parts[0], parts[1]) is { } bare)
@@ -2289,13 +2332,22 @@ internal sealed class ModuleAnalysis
             var prefix = string.Join(".", parts.Take(length));
             _importBindings ??= ImportBindings.For(_module, _moduleLookup);
             if (_importBindings.Bind(prefix, parts[length]) is { } declaring
-                && ExampleTypeRef(parts[length], parts[length + 1]) is { } qualified)
+                && (ExampleTypeRef(parts[length], parts[length + 1])
+                    ?? (unselected ? DeclaredExampleTypeRef(declaring, parts[length], parts[length + 1]) : null)) is { } qualified)
             {
                 readings.Add(new(qualified, length + 2, prefix, declaring));
             }
         }
         return readings;
     }
+
+    /// <summary>The bound type of an example root: a qualified reading binds
+    /// its type in the declaring module, since the import need not select
+    /// the type by name (#1210).</summary>
+    public BoundType? ExampleRootType(ExampleRootReading reading) =>
+        reading.DeclaringModule is { } declaring && _moduleLookup.TryGetValue(declaring, out var scope)
+            ? BindType(reading.Type, scope)
+            : BindType(reading.Type);
 
     /// <summary>Whether the root of <paramref name="parts"/> names an example
     /// in two ways. <c>TRULIC2130</c> refuses such a path, and no other rule
@@ -2315,6 +2367,42 @@ internal sealed class ModuleAnalysis
         && !_module.Imports.Any(import => import.ModulePath == declaringModule
             && (import.ModulePath == spelling
                 || import.ModulePath.EndsWith("." + spelling, StringComparison.Ordinal)));
+
+    /// <summary>The bound type of <c>Type.Example</c> where this module's
+    /// table does not hold <paramref name="typeName"/> but exactly one module
+    /// declares it with that example: a type a visible alias reaches through
+    /// a type argument (<c>type Mid: List&lt;Foo&gt;</c>), which the emitted
+    /// namespace-wide <c>using</c> resolves.</summary>
+    public BoundType? ReachedExampleType(string typeName, string exampleName)
+    {
+        var declaring = _moduleLookup.Keys
+            .Where(name => DeclaredExampleTypeRef(name, typeName, exampleName) is not null)
+            .ToList();
+        return declaring is [var only] && _moduleLookup.TryGetValue(only, out var scope)
+            ? BindType(DeclaredExampleTypeRef(only, typeName, exampleName)!, scope)
+            : null;
+    }
+
+    /// <summary>The type of example <paramref name="exampleName"/> of the
+    /// aggregate <paramref name="typeName"/> declared in
+    /// <paramref name="moduleName"/>: a qualified path reaches a type the
+    /// import does not select by name (#1210).</summary>
+    private TypeRef? DeclaredExampleTypeRef(string moduleName, string typeName, string exampleName)
+    {
+        if (!_moduleLookup.TryGetValue(moduleName, out var declaring)) return null;
+        foreach (var declaration in declaring.Declarations)
+        {
+            var examples = declaration switch
+            {
+                ShapeDecl shape when shape.Name == typeName => shape.Examples,
+                EntityDecl entity when entity.Name == typeName => entity.Examples,
+                _ => null,
+            };
+            if (examples?.FirstOrDefault(e => e.Name == exampleName) is { } example)
+                return example.Type ?? TypeRef.Simple(typeName, declaration.Location);
+        }
+        return null;
+    }
 
     public TypeRef? ExampleTypeRef(string typeName, string exampleName) =>
         _exampleTypes.TryGetValue($"{typeName}.{exampleName}", out var type)
@@ -2697,6 +2785,20 @@ internal sealed class ModuleAnalysis
             foreach (var field in fields)
                 Add(field.Type, scope, declarationName, parameters);
         }
+        // A transition entry's parameters are locals of the declaring type,
+        // so they name its type parameters (#1241).
+        void AddEntryParameters(
+            TransitionsBlock? transitions,
+            ModuleDecl scope,
+            string declarationName,
+            IReadOnlyCollection<string> parameters)
+        {
+            if (transitions is null || parameters.Count == 0)
+                return;
+            foreach (var entry in transitions.Entries)
+                foreach (var parameter in entry.Params)
+                    Add(parameter.Type, scope, declarationName, parameters);
+        }
         // An example's type is a static member outside the generic record,
         // so its arguments name no type parameter.
         void AddExampleTypes(IEnumerable<ExampleBlock> examples, ModuleDecl scope, string declarationName)
@@ -2719,6 +2821,7 @@ internal sealed class ModuleAnalysis
                         break;
                     case ShapeDecl shape:
                         AddFields(shape.Fields, scope, shape.Name, shape.TypeParams);
+                        AddEntryParameters(shape.Transitions, scope, shape.Name, shape.TypeParams);
                         AddExampleTypes(shape.Examples, scope, shape.Name);
                         // A conformance entry names a trait in the module
                         // that writes it (TraitConformance, #698).
@@ -2727,6 +2830,7 @@ internal sealed class ModuleAnalysis
                         break;
                     case EntityDecl entity:
                         AddFields(entity.Fields, scope, entity.Name, entity.TypeParams);
+                        AddEntryParameters(entity.Transitions, scope, entity.Name, entity.TypeParams);
                         AddExampleTypes(entity.Examples, scope, entity.Name);
                         foreach (var trait in entity.TraitImpls)
                             Add(trait, scope, entity.Name, entity.TypeParams);

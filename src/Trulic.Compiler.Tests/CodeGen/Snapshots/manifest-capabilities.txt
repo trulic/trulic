@@ -23,14 +23,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "stamps a label",
             LogicHash: 0UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Snapshot.Capabilities.CapabilitiesFunctions.Stamp("ready", moment: ctx.Now, causeId: ctx.CauseId);
-                    var __actual = __result;
-                    var __expected = "ready";
+                    string __result = global::Snapshot.Capabilities.CapabilitiesFunctions.Stamp("ready", moment: ctx.Now, causeId: ctx.CauseId);
+                    string __actual = __result;
+                    string __expected = "ready";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -53,14 +53,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "stamps a label",
             LogicHash: 0UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Snapshot.Capabilities.CapabilitiesFunctions.Stamp("supplied", moment: global::System.DateTimeOffset.Parse("2026-02-01T10:00:00Z", global::System.Globalization.CultureInfo.InvariantCulture, global::System.Globalization.DateTimeStyles.AllowWhiteSpaces | global::System.Globalization.DateTimeStyles.AdjustToUniversal | global::System.Globalization.DateTimeStyles.AssumeUniversal), causeId: new global::System.Guid("10000000-0000-0000-0000-000000000001"));
-                    var __actual = __result;
-                    var __expected = "supplied";
+                    string __result = global::Snapshot.Capabilities.CapabilitiesFunctions.Stamp("supplied", moment: global::System.DateTimeOffset.Parse("2026-02-01T10:00:00Z", global::System.Globalization.CultureInfo.InvariantCulture, global::System.Globalization.DateTimeStyles.AllowWhiteSpaces | global::System.Globalization.DateTimeStyles.AdjustToUniversal | global::System.Globalization.DateTimeStyles.AssumeUniversal), causeId: new global::System.Guid("10000000-0000-0000-0000-000000000001"));
+                    string __actual = __result;
+                    string __expected = "supplied";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -83,14 +83,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "stamps a label",
             LogicHash: 0UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Snapshot.Capabilities.CapabilitiesFunctions.Stamp("relabelled", moment: global::System.DateTimeOffset.Parse("2026-02-01T10:00:00Z", global::System.Globalization.CultureInfo.InvariantCulture, global::System.Globalization.DateTimeStyles.AllowWhiteSpaces | global::System.Globalization.DateTimeStyles.AdjustToUniversal | global::System.Globalization.DateTimeStyles.AssumeUniversal), causeId: new global::System.Guid("10000000-0000-0000-0000-000000000002"));
-                    var __actual = __result;
-                    var __expected = "relabelled";
+                    string __result = global::Snapshot.Capabilities.CapabilitiesFunctions.Stamp("relabelled", moment: global::System.DateTimeOffset.Parse("2026-02-01T10:00:00Z", global::System.Globalization.CultureInfo.InvariantCulture, global::System.Globalization.DateTimeStyles.AllowWhiteSpaces | global::System.Globalization.DateTimeStyles.AdjustToUniversal | global::System.Globalization.DateTimeStyles.AssumeUniversal), causeId: new global::System.Guid("10000000-0000-0000-0000-000000000002"));
+                    string __actual = __result;
+                    string __expected = "relabelled";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -113,14 +113,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "stamps a label",
             LogicHash: 0UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Snapshot.Capabilities.CapabilitiesFunctions.Stamp("positional", global::System.DateTimeOffset.Parse("2026-02-01T10:00:00Z", global::System.Globalization.CultureInfo.InvariantCulture, global::System.Globalization.DateTimeStyles.AllowWhiteSpaces | global::System.Globalization.DateTimeStyles.AdjustToUniversal | global::System.Globalization.DateTimeStyles.AssumeUniversal), new global::System.Guid("10000000-0000-0000-0000-000000000003"));
-                    var __actual = __result;
-                    var __expected = "positional";
+                    string __result = global::Snapshot.Capabilities.CapabilitiesFunctions.Stamp("positional", global::System.DateTimeOffset.Parse("2026-02-01T10:00:00Z", global::System.Globalization.CultureInfo.InvariantCulture, global::System.Globalization.DateTimeStyles.AllowWhiteSpaces | global::System.Globalization.DateTimeStyles.AdjustToUniversal | global::System.Globalization.DateTimeStyles.AssumeUniversal), new global::System.Guid("10000000-0000-0000-0000-000000000003"));
+                    string __actual = __result;
+                    string __expected = "positional";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else

@@ -22,14 +22,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "the closed set",
             LogicHash: 11590897665046309966UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapabilities();
-                    var __actual = __result;
-                    var __expected = global::Trulic.Runtime.TrulicList.Of<string>("Moment", "CauseId", "Collation");
+                    global::Trulic.Runtime.TrulicList<string> __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapabilities();
+                    global::Trulic.Runtime.TrulicList<string> __actual = __result;
+                    global::Trulic.Runtime.TrulicList<string> __expected = global::Trulic.Runtime.TrulicList.Of<string>("Moment", "CauseId", "Collation");
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -52,14 +52,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "a spelling resolves to the declared name",
             LogicHash: 17462099787638024217UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("Moment");
-                    var __actual = __result;
-                    var __expected = "Moment";
+                    string __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("Moment");
+                    string __actual = __result;
+                    string __expected = "Moment";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -82,14 +82,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "a spelling resolves to the declared name",
             LogicHash: 17462099787638024217UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("moment");
-                    var __actual = __result;
-                    var __expected = "Moment";
+                    string __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("moment");
+                    string __actual = __result;
+                    string __expected = "Moment";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -112,14 +112,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "a spelling resolves to the declared name",
             LogicHash: 17462099787638024217UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("MOMENT");
-                    var __actual = __result;
-                    var __expected = "Moment";
+                    string __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("MOMENT");
+                    string __actual = __result;
+                    string __expected = "Moment";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -142,14 +142,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "a spelling resolves to the declared name",
             LogicHash: 17462099787638024217UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("CauseId");
-                    var __actual = __result;
-                    var __expected = "CauseId";
+                    string __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("CauseId");
+                    string __actual = __result;
+                    string __expected = "CauseId";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -172,14 +172,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "a spelling resolves to the declared name",
             LogicHash: 17462099787638024217UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("causeid");
-                    var __actual = __result;
-                    var __expected = "CauseId";
+                    string __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("causeid");
+                    string __actual = __result;
+                    string __expected = "CauseId";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -202,14 +202,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "a spelling resolves to the declared name",
             LogicHash: 17462099787638024217UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("Collation");
-                    var __actual = __result;
-                    var __expected = "Collation";
+                    string __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("Collation");
+                    string __actual = __result;
+                    string __expected = "Collation";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -232,14 +232,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "a spelling resolves to the declared name",
             LogicHash: 17462099787638024217UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("collation");
-                    var __actual = __result;
-                    var __expected = "Collation";
+                    string __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("collation");
+                    string __actual = __result;
+                    string __expected = "Collation";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -262,14 +262,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "a spelling resolves to the declared name",
             LogicHash: 17462099787638024217UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("Seed");
-                    var __actual = __result;
-                    var __expected = "";
+                    string __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("Seed");
+                    string __actual = __result;
+                    string __expected = "";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -292,14 +292,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "a spelling resolves to the declared name",
             LogicHash: 17462099787638024217UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("NotACapability");
-                    var __actual = __result;
-                    var __expected = "";
+                    string __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.DeclaredCapability("NotACapability");
+                    string __actual = __result;
+                    string __expected = "";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -322,14 +322,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "a capability's slot type",
             LogicHash: 12338321778346502187UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.SlotType("Moment");
-                    var __actual = __result;
-                    var __expected = "Instant";
+                    string __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.SlotType("Moment");
+                    string __actual = __result;
+                    string __expected = "Instant";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -352,14 +352,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "a capability's slot type",
             LogicHash: 12338321778346502187UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.SlotType("moment");
-                    var __actual = __result;
-                    var __expected = "Instant";
+                    string __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.SlotType("moment");
+                    string __actual = __result;
+                    string __expected = "Instant";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -382,14 +382,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "a capability's slot type",
             LogicHash: 12338321778346502187UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.SlotType("CauseId");
-                    var __actual = __result;
-                    var __expected = "Uuid";
+                    string __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.SlotType("CauseId");
+                    string __actual = __result;
+                    string __expected = "Uuid";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -412,14 +412,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "a capability's slot type",
             LogicHash: 12338321778346502187UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.SlotType("Collation");
-                    var __actual = __result;
-                    var __expected = "Collation";
+                    string __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.SlotType("Collation");
+                    string __actual = __result;
+                    string __expected = "Collation";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -442,14 +442,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "a capability's slot type",
             LogicHash: 12338321778346502187UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.SlotType("NotACapability");
-                    var __actual = __result;
-                    var __expected = "";
+                    string __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.SlotType("NotACapability");
+                    string __actual = __result;
+                    string __expected = "";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -472,14 +472,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "only Collation is capability-only",
             LogicHash: 9231342511408467728UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.IsCapabilityOnlyType("Collation");
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.IsCapabilityOnlyType("Collation");
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -502,14 +502,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "only Collation is capability-only",
             LogicHash: 9231342511408467728UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.IsCapabilityOnlyType("Instant");
-                    var __actual = __result;
-                    var __expected = false;
+                    bool __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.IsCapabilityOnlyType("Instant");
+                    bool __actual = __result;
+                    bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -532,14 +532,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "only Collation is capability-only",
             LogicHash: 9231342511408467728UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.IsCapabilityOnlyType("Uuid");
-                    var __actual = __result;
-                    var __expected = false;
+                    bool __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.IsCapabilityOnlyType("Uuid");
+                    bool __actual = __result;
+                    bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -562,14 +562,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "only Collation is capability-only",
             LogicHash: 9231342511408467728UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.IsCapabilityOnlyType("String");
-                    var __actual = __result;
-                    var __expected = false;
+                    bool __result = global::Trulic.Compiler.Analysis.CapabilityPolicy.CapabilityPolicyFunctions.IsCapabilityOnlyType("String");
+                    bool __actual = __result;
+                    bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else

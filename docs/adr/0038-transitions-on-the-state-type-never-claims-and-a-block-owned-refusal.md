@@ -48,7 +48,7 @@ could leave in place.
    `A` to `B` (TRULIC2020). `never ever A => B` claims that no route goes from
    `A` to `B` (TRULIC2026). Both are errors when false, and TRULIC2026 prints
    the route. A `never` claim that holds while a route exists gets a hint
-   (TRULIC2159). Neither takes a guard or a payload pattern.
+   (TRULIC2162). Neither takes a guard or a payload pattern.
 5. **The refusal belongs to the block.** A generated entry returns
    `Result<Self, TransitionRejection<State, E>>`. `NotAllowed(State, Command)`
    is the refusal of a state the transition lists no arrow from.
@@ -61,7 +61,7 @@ could leave in place.
    `never` line per claim, a row that named the injected member to
    `rejects NotAllowed`, `Name()` to `Name`, an empty `with { }` to nothing,
    and a block of one arrow to the one-line form. Until the fix runs, analysis
-   reports each retired spelling (TRULIC2157).
+   reports each retired spelling (TRULIC2160).
 
 ## Consequences
 
@@ -71,7 +71,7 @@ could leave in place.
 - A host reads a refusal by its kind: `IsNotAllowed`, or the author's error
   through `RejectedError`. This is a breaking change for every host that
   matched the injected member.
-- The doc artifact moves to version 0.24: the `never` array, `startStates`,
+- The doc artifact moves to version 0.25: the `never` array, `startStates`,
   `finalStates` and a union's own `transitionGraph`.
 - The Mermaid diagram is a flowchart, because only a flowchart can style an
   edge, so a `never` edge is red and dashed (#790).

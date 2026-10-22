@@ -287,6 +287,12 @@ public static class DocClaimStatusMap
 
     // The forall badge string is the policy's ForallDocBadge; the renderer
     // appends the sample count to "sampled".
+    /// <summary>The badge a forall claim's outcome renders as:
+    /// <c>proven</c>, <c>sampled(N)</c>, <c>failed</c>, <c>unverified</c> or
+    /// <c>refused</c>. The hover's status line counts the same badges.</summary>
+    public static string ForallBadge(VerificationState state, int? sampledCases) =>
+        ForallStatusString(state, sampledCases);
+
     private static string ForallStatusString(VerificationState s, int? sampledCases)
     {
         var badge = s.ToPolicy().ForallDocBadge(sampledCases is not null);

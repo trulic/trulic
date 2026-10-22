@@ -213,6 +213,8 @@ flowchart LR
 
 A label per channel. `.text` renders the alias where one is declared.
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **every channel has a label** _[verified]_
@@ -221,6 +223,8 @@ A label per channel. `.text` renders the alias where one is declared.
   - `Channel.Phone` == "call_center"
 
 ### `pure AddItem(order: Order, item: LineItem): Order`
+
+**Obligations:** Happy paths 1/1 · Rejections 1/1
 
 **Rejects:** `ItemLimitError`
 
@@ -237,6 +241,8 @@ A label per channel. `.text` renders the alias where one is declared.
 
 ### `pure MarkPriority(order: Order): Order`
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **Mark Priority via Deep Path** _[verified]_
@@ -244,12 +250,16 @@ A label per channel. `.text` renders the alias where one is declared.
 
 ### `pure ApplyDiscount(item: Billable, rate: Rate): Money`
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **10% off an Order** _[verified]_
   - `(Order.Draft, 0.10)` == 18.00
 
 ### `pure SplitEvenly(total: Money, parts: Integer): Money`
+
+**Obligations:** Happy paths 1/1 · Rejections 1/1
 
 **Rejects:** `MathError`
 
@@ -271,6 +281,8 @@ Note: Integer/Integer division returns Decimal (0.25 = 1/4).
 A divisor must be guarded against zero (`check planned != 0`); the rejection
 carries the author's chosen error.
 
+**Obligations:** Happy paths 1/1 · Rejections 1/1
+
 **Rejects:** `MathError`
 
 **Preconditions:**
@@ -284,6 +296,8 @@ carries the author's chosen error.
   - `(1, 0)` rejects MathError.DivideByZero
 
 ### `pure PageCount(totalItems: Quantity, itemsPerPage: Integer): Integer`
+
+**Obligations:** Happy paths 1/1 · Rejections 1/1
 
 **Rejects:** `MathError`
 
@@ -300,6 +314,8 @@ carries the author's chosen error.
 
 ### `pure SplitBill(totalBill: Money, guestCount: Integer): Money`
 
+**Obligations:** Happy paths 1/1 · Rejections 1/1
+
 **Rejects:** `MathError`
 
 **Preconditions:**
@@ -315,6 +331,8 @@ carries the author's chosen error.
 
 ### `pure ShippingFee(zip: ZipCode, subtotal: Money): Money`
 
+**Obligations:** Happy paths 4/4
+
 **Verified behaviors:**
 
 - **Shipping Fee Grid** _[verified]_
@@ -323,4 +341,8 @@ carries the author's chosen error.
   - `("10001", 100.00)` == 0.00
   - `("10001", 30.00)` == 8.00
   - `("30301", 30.00)` == 10.00
+
+## Trust
+
+No trust entries.
 

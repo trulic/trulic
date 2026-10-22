@@ -181,7 +181,7 @@ public static class FacadeEmitter
         {
             // A rejecting emitting function returns Result<DomainOutcome<T>, E>, so
             // result.Value is already the DomainOutcome<T> the facade re-wraps.
-            sb.AppendLine($"        var result = {callExpr};");
+            sb.AppendLine($"        {FunctionEmitter.ReturnTypeOf(func, emits, context)} result = {callExpr};");
             sb.AppendLine("        if (result.IsError)");
             sb.AppendLine($"            return {EmittedTypeNames.Result}.Error<{successType}, {errorType}>(result.Error);");
             sb.AppendLine($"        return {EmittedTypeNames.Result}.Ok<{successType}, {errorType}>(result.Value);");

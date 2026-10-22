@@ -280,6 +280,17 @@ public static class DiagnosticCodes
     /// </summary>
     public const string ProofAssumptionEvidence = "TRULIC3018";
 
+    /// <summary>
+    /// A <c>public extern</c> declaration carries no <c>because "…"</c> clause
+    /// (#1046). An extern is where trust enters the program, and the clause
+    /// records which property of the host implementation the domain relies on
+    /// and why it is believed; the trust report and the ExternTaint message
+    /// quote it. Bare (library-internal) externs are exempt, as for
+    /// <see cref="ExternMissingTestVectors"/>. Default severity <c>warning</c>;
+    /// overridable per the band-3 rules in <c>ConfigSeverityPolicy.trulic</c>.
+    /// </summary>
+    public const string ExternMissingJustification = "TRULIC3019";
+
     // v0.3 — Decision table exhaustiveness
     public const string UnreachableTableRow = "TRULIC2013";
     public const string NonExhaustiveTable = "TRULIC2014";
@@ -1664,7 +1675,13 @@ public static class DiagnosticCodes
     /// </summary>
     public const string IntrinsicMemberReceiver = "TRULIC2122";
 
-    /// <summary>A value member is not a declared field, intrinsic, or resolved function.</summary>
+    /// <summary>
+    /// A value member is not a declared field, intrinsic, or resolved function.
+    /// A field pattern (<c>String { Length: n }</c>) that names a field its
+    /// subject does not declare is the same mistake, reported by the typing
+    /// pass at the field: a built-in scalar declares none, and its host member
+    /// answers otherwise than Trulic does (#1241, §3.15.2).
+    /// </summary>
     public const string UndeclaredMember = "TRULIC2123";
 
     /// <summary>
@@ -1979,26 +1996,45 @@ public static class DiagnosticCodes
     public const string DuplicateVerifyLabel = "TRULIC2156";
 
     /// <summary>
+    /// The typing pass cannot give a value a type, or a name a meaning
+    /// (#1241). Every value of an accepted program has one type in the typed
+    /// table, so a hole is an error at the node rather than a gap a later
+    /// phase guesses around. Reported once for each cause: a node whose own
+    /// part is already a hole, or a root holding another rule's error, adds
+    /// none.
+    /// </summary>
+    public const string TypeNotInferred = "TRULIC2157";
+
+    /// <summary>
+    /// A comparison or arithmetic pattern compares the subject with a value
+    /// that is not a constant: a parameter, a <c>let</c>, a member path or a
+    /// call (#880). The host matches a constant only, so such a pattern
+    /// reached Roslyn as CS9135. Read the subject in a guard instead:
+    /// <c>w when w &gt; limits.Heavy =&gt; …</c> is written <c>_ when …</c> today.
+    /// </summary>
+    public const string PatternOperandNotConstant = "TRULIC2158";
+
+    /// <summary>
     /// A retired <c>transitions</c> spelling (#744): the keyword <c>never</c>
     /// replaces, empty parentheses on a parameterless transition
     /// (<c>Ship()</c>), or an empty <c>with { }</c>. <c>compile fix</c>
     /// rewrites each one.
     /// </summary>
-    public const string RetiredTransitionSpelling = "TRULIC2157";
+    public const string RetiredTransitionSpelling = "TRULIC2160";
 
     /// <summary>
     /// A <c>transitions</c> block both declares <c>init State</c> and uses
     /// <c>init</c> as the source of a creation arrow (#744). The entry is one
     /// or the other.
     /// </summary>
-    public const string InitDeclaredAndUsed = "TRULIC2158";
+    public const string InitDeclaredAndUsed = "TRULIC2161";
 
     /// <summary>
     /// A <c>never A =&gt; B</c> claim holds, but a route of arrows still reaches
     /// <c>B</c> from <c>A</c> (#744). A hint: <c>never ever</c> states the
     /// route claim.
     /// </summary>
-    public const string NeverHoldsButRouteExists = "TRULIC2159";
+    public const string NeverHoldsButRouteExists = "TRULIC2162";
 
     /// <summary>
     /// A transition that enters its target from <c>init</c> (a creation arrow)
@@ -2006,7 +2042,7 @@ public static class DiagnosticCodes
     /// with arrows from states (#744). Only a union block creates its state:
     /// a shape's other fields have no value to start from.
     /// </summary>
-    public const string CreationArrowNotAllowed = "TRULIC2160";
+    public const string CreationArrowNotAllowed = "TRULIC2163";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

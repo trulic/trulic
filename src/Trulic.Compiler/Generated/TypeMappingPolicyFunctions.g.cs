@@ -33,29 +33,29 @@ public static class TypeMappingPolicyFunctions
     {
         #line default
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
         #line 45 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
         return name switch
         {
-            "Integer" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(36, 0, "long"),
-            "Int64" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(36, 1, "long"),
-            "Int32" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(36, 2, "int"),
-            "Decimal" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(36, 3, "decimal"),
-            "String" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(36, 4, "string"),
-            "Boolean" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(36, 5, "bool"),
-            "Uuid" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(36, 6, "Guid"),
-            "Instant" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(36, 7, "DateTimeOffset"),
-            "DateTime" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(36, 8, "System.DateTime"),
-            "Date" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(36, 9, "DateOnly"),
-            "Time" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(36, 10, "TimeOnly"),
-            "Duration" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(36, 11, "TimeSpan"),
-            "CalendarDuration" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(36, 12, "Trulic.Runtime.CalendarDuration"),
-            "DayOfWeek" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(36, 13, "Trulic.Runtime.DayOfWeek"),
-            "Zone" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(36, 14, "Trulic.Runtime.Zone"),
-            "Collation" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(36, 15, "Trulic.Runtime.Collation"),
-            "Void" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(36, 16, "void"),
-            "Bytes" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(36, 17, "TrulicBytes"),
-            _ => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(36, 18, name),
+            "Integer" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 0) ? "long" : default!),
+            "Int64" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 1) ? "long" : default!),
+            "Int32" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 2) ? "int" : default!),
+            "Decimal" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 3) ? "decimal" : default!),
+            "String" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 4) ? "string" : default!),
+            "Boolean" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 5) ? "bool" : default!),
+            "Uuid" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 6) ? "Guid" : default!),
+            "Instant" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 7) ? "DateTimeOffset" : default!),
+            "DateTime" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 8) ? "System.DateTime" : default!),
+            "Date" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 9) ? "DateOnly" : default!),
+            "Time" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 10) ? "TimeOnly" : default!),
+            "Duration" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 11) ? "TimeSpan" : default!),
+            "CalendarDuration" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 12) ? "Trulic.Runtime.CalendarDuration" : default!),
+            "DayOfWeek" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 13) ? "Trulic.Runtime.DayOfWeek" : default!),
+            "Zone" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 14) ? "Trulic.Runtime.Zone" : default!),
+            "Collation" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 15) ? "Trulic.Runtime.Collation" : default!),
+            "Void" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 16) ? "void" : default!),
+            "Bytes" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 17) ? "TrulicBytes" : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 18) ? name : default!),
         };
         #line default
     }
@@ -68,24 +68,24 @@ public static class TypeMappingPolicyFunctions
     {
         #line default
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
         #line 94 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
         return name switch
         {
-            "Integer" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(37, 0, true),
-            "Int64" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(37, 1, true),
-            "Int32" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(37, 2, true),
-            "Decimal" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(37, 3, true),
-            "String" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(37, 4, true),
-            "Boolean" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(37, 5, true),
-            "Byte" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(37, 6, true),
-            "Uuid" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(37, 7, true),
-            "Instant" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(37, 8, true),
-            "DateTime" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(37, 9, true),
-            "Date" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(37, 10, true),
-            "Time" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(37, 11, true),
-            "Duration" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(37, 12, true),
-            _ => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(37, 13, false),
+            "Integer" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(50, 0) ? true : default!),
+            "Int64" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(50, 1) ? true : default!),
+            "Int32" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(50, 2) ? true : default!),
+            "Decimal" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(50, 3) ? true : default!),
+            "String" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(50, 4) ? true : default!),
+            "Boolean" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(50, 5) ? true : default!),
+            "Byte" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(50, 6) ? true : default!),
+            "Uuid" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(50, 7) ? true : default!),
+            "Instant" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(50, 8) ? true : default!),
+            "DateTime" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(50, 9) ? true : default!),
+            "Date" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(50, 10) ? true : default!),
+            "Time" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(50, 11) ? true : default!),
+            "Duration" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(50, 12) ? true : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(50, 13) ? false : default!),
         };
         #line default
     }

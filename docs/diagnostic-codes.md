@@ -179,10 +179,12 @@
 | TRULIC2154 | AliasOverTrait |
 | TRULIC2155 | RoundedWholeNumberNoOp |
 | TRULIC2156 | DuplicateVerifyLabel |
-| TRULIC2157 | RetiredTransitionSpelling |
-| TRULIC2158 | InitDeclaredAndUsed |
-| TRULIC2159 | NeverHoldsButRouteExists |
-| TRULIC2160 | CreationArrowNotAllowed |
+| TRULIC2157 | TypeNotInferred |
+| TRULIC2158 | PatternOperandNotConstant |
+| TRULIC2160 | RetiredTransitionSpelling |
+| TRULIC2161 | InitDeclaredAndUsed |
+| TRULIC2162 | NeverHoldsButRouteExists |
+| TRULIC2163 | CreationArrowNotAllowed |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 
@@ -206,6 +208,7 @@
 | TRULIC3016 | ProofRefusedDefectReachable |
 | TRULIC3017 | IndistinguishableMutationVariant |
 | TRULIC3018 | ProofAssumptionEvidence |
+| TRULIC3019 | ExternMissingJustification |
 
 ## 4xxx — Configuration (trulic.json)
 

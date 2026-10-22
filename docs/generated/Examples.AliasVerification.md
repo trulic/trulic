@@ -22,3 +22,7 @@
 
 - **`NotPositive`**
 
+## Trust
+
+No trust entries.
+

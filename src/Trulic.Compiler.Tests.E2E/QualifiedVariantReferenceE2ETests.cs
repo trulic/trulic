@@ -361,7 +361,7 @@ public class QualifiedVariantReferenceE2ETests
             file.HintName == "AppFunctions.g.cs"
             && file.SourceText.Contains("namespace Acme.Probe.App;", StringComparison.Ordinal));
         Assert.Contains("return Entry.Value;", appCode, StringComparison.Ordinal);
-        Assert.Contains("Entry => Entry.Value", appCode, StringComparison.Ordinal);
+        Assert.Contains(" Entry) => Entry.Value", appCode, StringComparison.Ordinal);
         Assert.Contains("return global::Acme.Probe.Lib.Entry.Sample.Value;", appCode, StringComparison.Ordinal);
         Assert.DoesNotContain("global::Acme.Probe.Lib.Entry.Value", appCode, StringComparison.Ordinal);
         Assert.Equal(3, appFunctions.SourceText.Split(

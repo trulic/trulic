@@ -19,6 +19,8 @@
 
 ### `pure Judge(outsideHostRange: Boolean, outsideOperandRange: Boolean, deadBoundary: Boolean): RangeJudgment`
 
+**Obligations:** Happy paths 4/4
+
 **Verified behaviors:**
 
 - **Range outcomes** _[verified]_
@@ -30,4 +32,8 @@
   - `(true, false, true)` == RangeJudgment.Unrepresentable
   - `(true, true, false)` == RangeJudgment.Unrepresentable
   - `(true, true, true)` == RangeJudgment.Unrepresentable
+
+## Trust
+
+No trust entries.
 

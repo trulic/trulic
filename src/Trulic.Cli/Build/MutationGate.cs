@@ -10,6 +10,14 @@ using MutationPolicyAdapter = Trulic.Verification.Mutation.MutationOutcomePolicy
 
 namespace Trulic.Cli.Build;
 
+/// <summary>What the mutation step reported: its error count, and the
+/// acceptances in the baseline in force that the build honoured, which the
+/// trust report lists. <paramref name="Honoured"/> is null when the step did
+/// not judge them (it is off, or it stopped before it mutated); the trust
+/// report then lists no accepted survivor.</summary>
+internal sealed record MutationGateResult(
+    int Errors, IReadOnlyList<(string Target, MutationRatchet.Acceptance Acceptance)>? Honoured);
+
 /// <summary>
 /// The mutation step of <c>trulic compile</c> (ADR-0019, #922): incremental
 /// mutation against the root <c>mutation-baseline.json</c>. A declaration
@@ -27,14 +35,15 @@ internal static class MutationGate
     private const string Rerecord = "`trulic compile --update-baseline` records the survivors again";
 
     /// <summary>
-    /// Runs the step and returns the number of errors it reported.
+    /// Runs the step and returns the number of errors it reported, and the
+    /// acceptances the build honoured (null when the step did not judge them).
     /// <paramref name="hasErrorDiagnostics"/> stops it: a run with error
     /// diagnostics is no baseline to measure variants against. A failed row
     /// does not: only its own declaration is skipped (Q48).
     /// <paramref name="hasFailingStates"/> refuses <c>--update-baseline</c>,
     /// which would record logic those rows did not pass.
     /// </summary>
-    public static int Run(
+    public static MutationGateResult Run(
         TrulicRoot system,
         VerifyRun run,
         bool updateBaseline,
@@ -48,7 +57,7 @@ internal static class MutationGate
         {
             AnsiConsole.MarkupLine(
                 $"[red]Error:[/] {BaselineFileName} not written: the build fails, so its hashes would record logic no passing row measured.");
-            return 1;
+            return new MutationGateResult(1, null);
         }
 
         if (updateBaseline)
@@ -63,7 +72,7 @@ internal static class MutationGate
                 AnsiConsole.MarkupLine(
                     $"[red]Error:[/] {BaselineFileName} not written: {unmeasured} verify row(s) failed or did not run, "
                     + "so its hashes would record logic no passing row measured, whatever verify.failOn says.");
-                return 1;
+                return new MutationGateResult(1, null);
             }
         }
 
@@ -71,7 +80,7 @@ internal static class MutationGate
         {
             AnsiConsole.MarkupLine(
                 $"[dim]Mutation analysis off: no {BaselineFileName} at the root. `trulic compile --update-baseline` writes one.[/]");
-            return 0;
+            return new MutationGateResult(0, null);
         }
 
         IReadOnlyDictionary<string, MutationRatchet.Entry> stored = new Dictionary<string, MutationRatchet.Entry>();
@@ -87,14 +96,14 @@ internal static class MutationGate
                 AnsiConsole.MarkupLine(problem == MutationRatchet.ReadProblem.OlderSchema
                     ? $"[red]Error:[/] {Markup.Escape(baselinePath)} is a schema 0.1 baseline, which stores no rows hash and no accepted survivors. `trulic compile --update-baseline` rewrites it."
                     : $"[red]Error:[/] {Markup.Escape(baselinePath)} is not a readable mutation baseline. `trulic compile --update-baseline` rewrites it.");
-                return 1;
+                return new MutationGateResult(1, null);
             }
         }
 
         if (hasErrorDiagnostics)
         {
             AnsiConsole.MarkupLine("[yellow]Mutation analysis skipped: the build has errors.[/]");
-            return 0;
+            return new MutationGateResult(0, null);
         }
 
         // A declaration whose own rows failed is skipped, and every other
@@ -106,11 +115,11 @@ internal static class MutationGate
             {
                 AnsiConsole.MarkupLine(
                     $"[red]Error:[/] {BaselineFileName} not written: {Markup.Escape(baselineResult.Error.Reason)}.");
-                return 1;
+                return new MutationGateResult(1, null);
             }
             AnsiConsole.MarkupLine(
                 $"[yellow]Mutation analysis skipped — {Markup.Escape(baselineResult.Error.Reason)}.[/]");
-            return 0;
+            return new MutationGateResult(0, null);
         }
 
         var baseline = baselineResult.Value;
@@ -237,6 +246,7 @@ internal static class MutationGate
             baseline, stored, current, Changed, updateBaseline, unacceptable, answers, ref errors, cancellationToken);
 
         var accepted = 0;
+        var honoured = new List<(string Target, MutationRatchet.Acceptance Acceptance)>();
         IReadOnlyDictionary<string, MutationRatchet.Entry> next;
         if (updateBaseline)
         {
@@ -270,10 +280,13 @@ internal static class MutationGate
         {
             if (entry.Accepted is null || Changed(target) && !updateBaseline) continue;
             if (!current.ContainsKey(target)) continue;
+            // Its rows failed, so the step judged none of its acceptances.
+            if (baseline.SkippedTargets.Contains(target)) continue;
             foreach (var acceptance in entry.Accepted)
             {
                 if (withdrawn.Contains((target, acceptance.Identity))) continue;
                 accepted++;
+                honoured.Add((target, acceptance));
                 if (!string.IsNullOrWhiteSpace(acceptance.Reason)) continue;
                 // A survivor accepted before its declaration changed keeps no
                 // reason: the old one was about the old code.
@@ -304,7 +317,7 @@ internal static class MutationGate
         AnsiConsole.MarkupLine(
             $"Mutation: {report.Variants.Count} variant(s) from {declarations} changed declaration(s) with variants "
             + $"(against {BaselineFileName}), {survivors.Count} survivor(s), {accepted} accepted{skipped}.");
-        return errors;
+        return new MutationGateResult(errors, honoured);
     }
 
     /// <summary>

@@ -122,12 +122,11 @@ public class EntityEmitterTests
         // Every identity field decides equality and the hash; a non-identity
         // field decides neither. Both sides route through TrulicEquality, which
         // is what makes a Bytes identity field compare by content (ADR-0020).
-        Assert.Contains("TrulicEquality.AreEqual(this.StudentId, other.StudentId)", code);
-        Assert.Contains("TrulicEquality.AreEqual(this.CourseId, other.CourseId)", code);
-        Assert.Contains("TrulicEquality.HashOf(this.StudentId)", code);
-        Assert.Contains("TrulicEquality.HashOf(this.CourseId)", code);
-        Assert.DoesNotContain("TrulicEquality.AreEqual(this.Grade, other.Grade)", code);
-        Assert.DoesNotContain("TrulicEquality.HashOf(this.Grade)", code);
+        Assert.Contains("TrulicEquality.AreEqual<global::System.Guid>(this.StudentId, other.StudentId)", code);
+        Assert.Contains("TrulicEquality.AreEqual<global::System.Guid>(this.CourseId, other.CourseId)", code);
+        Assert.Contains("TrulicEquality.HashOf<global::System.Guid>(this.StudentId)", code);
+        Assert.Contains("TrulicEquality.HashOf<global::System.Guid>(this.CourseId)", code);
+        Assert.DoesNotMatch(@"TrulicEquality\.(AreEqual|HashOf)[^(]*\(this\.Grade", code);
     }
 
     [Fact]
@@ -245,7 +244,7 @@ public class EntityEmitterTests
         // has no arity limit, so the ninth field is not a special case.
         foreach (var field in Enumerable.Range(1, 9).Select(i => $"F{i}"))
         {
-            var hashOf = $"TrulicEquality.HashOf(this.{field})";
+            var hashOf = $"TrulicEquality.HashOf<long>(this.{field})";
             Assert.Equal(1, CountOccurrences(code, hashOf));
         }
     }
@@ -327,7 +326,7 @@ public class EntityEmitterTests
             """);
 
         Assert.Contains("public global::System.Collections.Generic.IReadOnlyList<string> Validate()", code);
-        Assert.Contains("var errors = new global::System.Collections.Generic.List<string>();", code);
+        Assert.Contains("global::System.Collections.Generic.List<string> errors = new global::System.Collections.Generic.List<string>();", code);
         Assert.Contains("Order name must not be empty", code);
         Assert.Contains("Order Id must be set", code);
         Assert.Contains("return errors;", code);

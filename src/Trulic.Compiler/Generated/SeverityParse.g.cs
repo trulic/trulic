@@ -28,13 +28,13 @@ public abstract record SeverityParse : global::System.IComparable<SeverityParse>
                 if (other is null) return false;
                 if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Value, other.Value);
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual<ConfigSeverity>(this.Value, other.Value);
             }
 
             public override int GetHashCode()
             {
-                var hash = base.GetHashCode();
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Value));
+                int hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<ConfigSeverity>(this.Value));
                 return hash;
             }
 
@@ -52,13 +52,13 @@ public abstract record SeverityParse : global::System.IComparable<SeverityParse>
     int global::System.IComparable<SeverityParse>.CompareTo(SeverityParse? other)
     {
         if (other is null) return 1;
-        var leftRank = this switch
+        int leftRank = this switch
         {
             Variants.Recognized _ => 0,
             Variants.Unrecognized _ => 1,
             _ => throw new global::System.InvalidOperationException()
         };
-        var rightRank = other switch
+        int rightRank = other switch
         {
             Variants.Recognized _ => 0,
             Variants.Unrecognized _ => 1,
@@ -74,7 +74,7 @@ public abstract record SeverityParse : global::System.IComparable<SeverityParse>
 
         static int CompareVariant0(Variants.Recognized left, Variants.Recognized right)
         {
-            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Value, right.Value);
+            int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<ConfigSeverity>(left.Value, right.Value);
             if (comparison0 != 0) return comparison0;
             return 0;
         }
@@ -93,23 +93,23 @@ public abstract record SeverityParse : global::System.IComparable<SeverityParse>
 
     internal static global::Trulic.Runtime.ParseResult<SeverityParse> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<SeverityParse>(errors); }
-        if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<SeverityParse>(errors); }
+        if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
         { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Recognized, Unrecognized" })); return global::Trulic.Runtime.ParseResult.Failure<SeverityParse>(errors); }
         switch (__tag)
         {
             case "Recognized":
             {
-                var __vp = __TrulicParseSupport.Combine(path, "Recognized");
+                string __vp = __TrulicParseSupport.Combine(path, "Recognized");
                 global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity Value = default!;
-                var __present_Value = map.TryGetValue("Value", out var __raw_Value);
+                bool __present_Value = map.TryGetValue("Value", out object? __raw_Value);
                 if (__raw_Value is null) { if (!draft || __present_Value) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "MissingRequired")); }
                 else
                 {
-                    var __r_0 = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.ParseAt(__raw_Value, __TrulicParseSupport.Combine(__vp, "Value"), draft);
+                    global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity> __r_0 = global::Trulic.Compiler.Config.ConfigSeverityPolicy.ConfigSeverity.ParseAt(__raw_Value, __TrulicParseSupport.Combine(__vp, "Value"), draft);
                     if (__r_0.IsSuccess) { Value = __r_0.Value; _ = true; }
-                    else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
+                    else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
                 return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<SeverityParse>(SeverityParse.Recognized(Value)) : global::Trulic.Runtime.ParseResult.Failure<SeverityParse>(errors);
             }

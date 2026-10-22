@@ -16,7 +16,12 @@ public record AnalysisResult(
     SymbolTable SymbolTable,
     IReadOnlyList<Diagnostic> Diagnostics,
     IReadOnlyList<ModuleDiagnostic> ModuleDiagnostics,
-    IReadOnlyList<ModuleDecl> Modules);
+    IReadOnlyList<ModuleDecl> Modules)
+{
+    /// <summary>The analysis of each rewritten module, the tree every
+    /// analyzer reads, with its typed table (<see cref="Binding.Typer"/>).</summary>
+    internal ModuleAnalysisSet? Analyses { get; init; }
+}
 
 /// <summary>A semantic diagnostic with the module that produced it, when known.</summary>
 public record ModuleDiagnostic(string? ModuleName, Diagnostic Diagnostic);
@@ -694,6 +699,18 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name,
                 CallCapabilityAnalyzer.Analyze(module, analyses.For(module)));
 
+        // The typing pass builds each module's table once (#1241) and every
+        // phase reads it. Its errors stand at the holes, except in a root
+        // where another rule has already reported the cause.
+        foreach (var module in rewrittenModules)
+        {
+            var reported = moduleDiagnostics
+                .Where(d => d.ModuleName == module.Name && d.Diagnostic.Severity == DiagnosticSeverity.Error)
+                .Select(d => d.Diagnostic)
+                .ToList();
+            AddModuleDiagnostics(module.Name, analyses.For(module).Typed.DiagnosticsBeside(reported).ToList());
+        }
+
         // Return the symbol table for the first module in input order, or
         // an empty one when there are no modules to analyze (callers like
         // VerifyRunner pass empty lists when the input directory has no
@@ -701,7 +718,7 @@ public sealed class SemanticAnalyzer
         var primaryTable = modules.Count > 0
             ? tables[modules[0].Name]
             : new SymbolTable("");
-        return new AnalysisResult(primaryTable, diagnostics, moduleDiagnostics, modules);
+        return new AnalysisResult(primaryTable, diagnostics, moduleDiagnostics, modules) { Analyses = analyses };
     }
 
     /// <summary>

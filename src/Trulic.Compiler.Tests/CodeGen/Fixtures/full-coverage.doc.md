@@ -170,6 +170,8 @@ flowchart LR
 
 Returns whether an order can still be cancelled.
 
+**Obligations:** Happy paths 1/1
+
 **Fulfills:** `SPEC-CANCEL-001`, `SPEC-CANCEL-002`
 
 **Verified behaviors:**
@@ -185,6 +187,8 @@ The Status change itself goes through the Confirm transition — a direct
 `with { Status: … }` write is rejected (TRULIC2092) because Status is
 governed by the transitions block.
 
+**Obligations:** Happy paths 0/1 · Rejections 0/1 (missing: InvalidStateTransition)
+
 **Rejects:** `OrderError`
 
 **Uses capabilities:** `Moment`
@@ -192,6 +196,8 @@ governed by the transitions block.
 ### `pure AnonymizeEmail(email: @PII String): @Public String`
 
 Strips personal data; the return contract proves the output is clean.
+
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -218,4 +224,8 @@ Total: 0
 
 - **counts placements** — fulfills `SPEC-COUNT-001`
   - `[OrderEvent.OrderPlaced { OrderId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }]` is { Total: 1 }
+
+## Trust
+
+No trust entries.
 

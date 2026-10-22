@@ -174,6 +174,19 @@ async function openVerifyDiff(entryName: string, id: string): Promise<void> {
   );
 }
 
+/**
+ * The obligation-map CodeLens's click (#204): moves the cursor to the row
+ * that covers the function, or to where its next row goes. The server sends
+ * LSP coordinates, which are 0-based like vscode.Position.
+ */
+async function goToObligation(uri: string, line: number, character: number): Promise<void> {
+  const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(uri));
+  const editor = await vscode.window.showTextDocument(document);
+  const position = new vscode.Position(line, character);
+  editor.selection = new vscode.Selection(position, position);
+  editor.revealRange(new vscode.Range(position, position), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+}
+
 function showObligationDetails(targetFunction: string): void {
   const name = shortName(targetFunction);
   const rows = rowsForTarget(liveDecorationsByUri, targetFunction);
@@ -515,6 +528,13 @@ export async function activate(
     vscode.commands.registerCommand(
       "trulic.showObligationDetails",
       (functionName: string) => showObligationDetails(functionName),
+    ),
+    vscode.commands.registerCommand(
+      "trulic.goToObligation",
+      (uri: string, line: number, character: number) =>
+        goToObligation(uri, line, character).catch((err) =>
+          outputChannel.appendLine(`Go to obligation failed: ${err}`),
+        ),
     ),
   );
 

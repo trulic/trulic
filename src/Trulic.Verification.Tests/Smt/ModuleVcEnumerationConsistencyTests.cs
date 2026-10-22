@@ -30,7 +30,7 @@ public class ModuleVcEnumerationConsistencyTests
     private const string Source = @"
 module Test.Consistency
 
-type PositiveInt: Integer check value > 0 rejects InvalidValue(Integer)
+type PositiveInt: Integer check value > 0 rejects InvalidValue(""must be positive"")
 
 type Ratio: Decimal check value > 0.0 rejects InvalidRatio(""non-positive"")
 

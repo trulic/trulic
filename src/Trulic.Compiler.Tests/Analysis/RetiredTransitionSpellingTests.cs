@@ -6,7 +6,7 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
-/// TRULIC2157 (#744): each spelling the new <c>transitions</c> grammar
+/// TRULIC2160 (#744): each spelling the new <c>transitions</c> grammar
 /// retires parses, so <c>compile fix</c> can rewrite it, and analysis refuses
 /// it with the rewrite it needs. TRULIC1014: a reserved form is refused at
 /// parse. Every message is pinned whole, and each fire test has a silence
@@ -30,7 +30,7 @@ public class RetiredTransitionSpellingTests
         """;
 
     [Fact]
-    public void RetiredBanKeyword_OneLine_Produces_TRULIC2157_NamingTheNeverLine()
+    public void RetiredBanKeyword_OneLine_Produces_TRULIC2160_NamingTheNeverLine()
     {
         var hit = Assert.Single(Retired(Union + $$"""
             shape Order {
@@ -51,7 +51,7 @@ public class RetiredTransitionSpellingTests
     }
 
     [Fact]
-    public void RetiredBanKeyword_BlockForm_Produces_TRULIC2157_PerClaim()
+    public void RetiredBanKeyword_BlockForm_Produces_TRULIC2160_PerClaim()
     {
         var hits = Retired(Union + $$"""
             shape Order {
@@ -89,7 +89,7 @@ public class RetiredTransitionSpellingTests
     }
 
     [Fact]
-    public void EmptyParentheses_Produce_TRULIC2157()
+    public void EmptyParentheses_Produce_TRULIC2160()
     {
         var hit = Assert.Single(Retired(Union + """
             shape Order {
@@ -104,7 +104,7 @@ public class RetiredTransitionSpellingTests
     }
 
     [Fact]
-    public void EmptyWith_Produces_TRULIC2157()
+    public void EmptyWith_Produces_TRULIC2160()
     {
         var hit = Assert.Single(Retired(Union + """
             shape Order {
@@ -142,7 +142,7 @@ public class RetiredTransitionSpellingTests
     [Theory]
     [InlineData("")]
     [InlineData("OrderError.")]
-    public void RowNamingTheRetiredInjectedMember_Produces_TRULIC2157(string qualifier)
+    public void RowNamingTheRetiredInjectedMember_Produces_TRULIC2160(string qualifier)
     {
         var hit = Assert.Single(Retired(Union + $$"""
             error OrderError {

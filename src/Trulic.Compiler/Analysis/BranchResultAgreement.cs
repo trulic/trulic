@@ -245,12 +245,12 @@ internal static class BranchResultAgreement
 
     /// <summary>Results the host joins as whole values with no slot: plain
     /// built-in numbers (<c>Byte</c> among them, which the host widens like
-    /// any other), or a <c>DateTime</c> beside an <c>Instant</c>, through the
-    /// conversion #835 pins as inventing a zone.</summary>
+    /// any other). A <c>DateTime</c> beside an <c>Instant</c> is not one:
+    /// the conversion lattice has no step between them (§3.15.1), and the
+    /// host's would read the machine's zone (#835).</summary>
     private static bool HostJoins(IReadOnlyList<BoundType> types) =>
         types.All(type => type is { Identity: BoundTypeIdentity.BuiltIn { Name: var name }, TypeArguments.Count: 0 }
-                          && (ScalarSlotFit.IsNumeric(name) || name == "Byte"))
-        || types.All(type => type is { Identity: BoundTypeIdentity.BuiltIn { Name: "DateTime" or "Instant" } });
+                          && (ScalarSlotFit.IsNumeric(name) || name == "Byte"));
 
     /// <summary>
     /// Whether a result lands at <paramref name="join"/> as the emitter lands
@@ -440,6 +440,9 @@ internal static class BranchResultAgreement
         // them apart: it lands at its own base, and widens only at a slot.
         if (numbers && (Aliased(earlier, analysis) ?? Aliased(other, analysis)) is { } alias)
             return $"`{alias.Type.Format()}` lands only at its base `{ExpressionTypes.UnaliasedType(alias, analysis)!.Type.Format()}` where no slot widens it";
+        if ((left.Type.Name, right.Type.Name) is ("DateTime", "Instant") or ("Instant", "DateTime"))
+            return "the conversion lattice has no step between a `DateTime` and an `Instant` (§3.15.1): "
+                + ScalarSlotFit.Remedy("DateTime", "Instant");
         return $"`{leftText}` and `{rightText}` are different types, and neither converts to the other";
     }
 

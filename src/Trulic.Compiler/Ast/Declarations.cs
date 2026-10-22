@@ -258,6 +258,15 @@ public record FunctionDecl(
     internal SourceLocation? FulfillsClauseLocation { get; init; }
 
     /// <summary>
+    /// An extern's <c>because "…"</c> clause (#1046): the property of the host
+    /// implementation the domain relies on, and why it is believed. The trust
+    /// report's <c>externReached</c> entries and the ExternTaint message quote it.
+    /// </summary>
+    public string? Because { get; init; }
+
+    internal SourceLocation? BecauseClauseLocation { get; init; }
+
+    /// <summary>
     /// Tag annotations on the return type (`): @Tag* TypeRef`), kept separate
     /// from <see cref="ReturnType"/> the same way <see cref="ParamDecl"/> keeps
     /// its tags separate from its type. For bodied functions these are a

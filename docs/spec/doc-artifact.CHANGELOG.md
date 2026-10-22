@@ -14,7 +14,7 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.24 — 2026-10 (current)
+## 0.25 — 2026-10 (current)
 
 One `transitions` construct (#744). A `transitionGraph` describes a union's
 own transitions block as well as a shape's or an entity's, so a `union`
@@ -29,6 +29,20 @@ arrow written `=> unchanged` carries `unchanged: true` with `to` equal to
 the block refuses a state it lists no arrow from with its own `NotAllowed`,
 outside the author's error union. A `requirementAnchor`'s `shape` can name a
 union.
+
+## 0.24 — 2026-10
+
+Modules gain a required `trust` array (#1047): what the module's claims rest
+on. Each `trustEntry` has a `kind` (`externReached`, `refused`, `sampled`,
+`contextualDefault` or `acceptedSurvivor`), the `declaration` it is about, the
+`subject` it rests on, and a `reason` when one is stated. An accepted mutation
+survivor is an `acceptedSurvivor` entry (#776).
+The artifact stays the same bytes for the same source and baseline.
+
+A function gains an optional `because` string, an extern's justification
+(#1046), and an optional `obligations` object on every function with a body
+(#204): the summary line, the happy-path rows against the requirement, and the
+rejection kinds against the ones a row demonstrates.
 
 ## 0.23 — 2026-10
 
@@ -56,6 +70,14 @@ carries `sampleCount`, the number of cases the sampler ran. `failed`,
 block without `forall` keep `verificationStatus`. A `requirementAnchor` loses
 the `proof` and `conjecture` kinds and fields: a forall block's `fulfills`
 anchor is a `verification` anchor that names the block.
+
+A forall claim's `status` gains `skipped`: a claim the run did not
+discharge, because a verify row of the same function failed or did not run.
+The row failure already fails the build, and the universal claims of logic
+known to be wrong would spend solver time for no verdict (#922).
+The optional `generatedAt` timestamp is removed, so the artifact is the same
+bytes for the same source; the `--deterministic` flag that omitted it is
+removed too.
 
 ## 0.20 — 2026-10
 

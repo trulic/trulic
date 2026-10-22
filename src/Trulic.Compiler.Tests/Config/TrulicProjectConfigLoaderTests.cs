@@ -641,6 +641,23 @@ public class TrulicProjectConfigLoaderTests
         Assert.Equal(ConfigSeverityOverride.None, config.Diagnostics["TRULIC3018"]);
     }
 
+    [Fact]
+    public void Load_OverridableCode_TRULIC3019_ExternMissingJustification_IsAccepted()
+    {
+        using var tmp = TempJson("""
+            {
+              "diagnostics": {
+                "TRULIC3019": "error"
+              }
+            }
+            """);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(diags);
+        Assert.Equal(ConfigSeverityOverride.Error, config.Diagnostics["TRULIC3019"]);
+    }
+
     [Theory]
     [InlineData("none")]
     [InlineData("info")]
@@ -973,6 +990,7 @@ public class TrulicProjectConfigLoaderTests
     [InlineData("""["refused"]""", new[] { "refused" })]
     [InlineData("""["failed", "unverified", "refused"]""", new[] { "failed", "unverified", "refused" })]
     [InlineData("""["failed", "failed"]""", new[] { "failed" })]
+    [InlineData("""["sampled"]""", new[] { "sampled" })]
     public void Load_VerifyFailOn_ParsesTheSet(string json, string[] expected)
     {
         using var tmp = TempJson($$"""{ "verify": { "failOn": {{json}} } }""");
@@ -984,10 +1002,10 @@ public class TrulicProjectConfigLoaderTests
     }
 
     [Theory]
-    [InlineData("\"failed\"", "must be an array of states: \"failed\", \"unverified\", \"refused\".")]
-    [InlineData("""["verified"]""", "holds \"verified\", which is not a state. Valid: \"failed\", \"unverified\", \"refused\".")]
-    [InlineData("""["Failed"]""", "holds \"Failed\", which is not a state. Valid: \"failed\", \"unverified\", \"refused\".")]
-    [InlineData("""[1]""", "holds 1, which is not a state. Valid: \"failed\", \"unverified\", \"refused\".")]
+    [InlineData("\"failed\"", "must be an array of states: \"failed\", \"unverified\", \"refused\", \"sampled\".")]
+    [InlineData("""["verified"]""", "holds \"verified\", which is not a state. Valid: \"failed\", \"unverified\", \"refused\", \"sampled\".")]
+    [InlineData("""["Failed"]""", "holds \"Failed\", which is not a state. Valid: \"failed\", \"unverified\", \"refused\", \"sampled\".")]
+    [InlineData("""[1]""", "holds 1, which is not a state. Valid: \"failed\", \"unverified\", \"refused\", \"sampled\".")]
     public void Load_VerifyFailOn_RejectsAnythingButAnArrayOfStates(string json, string expected)
     {
         using var tmp = TempJson($$"""{ "verify": { "failOn": {{json}} } }""");

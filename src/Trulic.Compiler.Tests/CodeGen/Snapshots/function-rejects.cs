@@ -27,13 +27,13 @@ public abstract record DivisionError : global::System.IComparable<DivisionError>
                 if (other is null) return false;
                 if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Attempted, other.Attempted);
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual<long>(this.Attempted, other.Attempted);
             }
 
             public override int GetHashCode()
             {
-                var hash = base.GetHashCode();
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Attempted));
+                int hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<long>(this.Attempted));
                 return hash;
             }
 
@@ -50,12 +50,12 @@ public abstract record DivisionError : global::System.IComparable<DivisionError>
     int global::System.IComparable<DivisionError>.CompareTo(DivisionError? other)
     {
         if (other is null) return 1;
-        var leftRank = this switch
+        int leftRank = this switch
         {
             Variants.DivideByZero _ => 0,
             _ => throw new global::System.InvalidOperationException()
         };
-        var rightRank = other switch
+        int rightRank = other switch
         {
             Variants.DivideByZero _ => 0,
             _ => throw new global::System.InvalidOperationException()
@@ -69,7 +69,7 @@ public abstract record DivisionError : global::System.IComparable<DivisionError>
 
         static int CompareVariant0(Variants.DivideByZero left, Variants.DivideByZero right)
         {
-            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Attempted, right.Attempted);
+            int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<long>(left.Attempted, right.Attempted);
             if (comparison0 != 0) return comparison0;
             return 0;
         }
@@ -93,9 +93,9 @@ public static class FunctionsFunctions
 {
     public static global::Trulic.Runtime.Result<decimal, DivisionError> Divide(long numerator, long denominator)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "numerator", numerator);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "denominator", denominator);
-        if (!((!global::Trulic.Runtime.TrulicEquality.AreEqual(denominator, 0))))
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "numerator", numerator);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "denominator", denominator);
+        if (!((!global::Trulic.Runtime.TrulicEquality.AreEqual<long>(denominator, 0))))
         {
             return global::Trulic.Runtime.Result.Error<decimal, DivisionError>(DivisionError.DivideByZero(numerator));
         }

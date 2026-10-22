@@ -101,7 +101,7 @@ pure Identity(n: Integer): Integer { return n; }
         var output = Run(@"
 module Test.CheckSat
 
-type PositiveInt: Integer check value > 0 rejects InvalidValue(Integer)
+type PositiveInt: Integer check value > 0 rejects InvalidValue(""must be positive"")
 ");
         var checkVc = output.Results.Single(r => r.Claim == ModuleVcClaim.CheckSatisfiability);
         Assert.Equal(VerificationState.Verified, checkVc.State);
@@ -114,7 +114,7 @@ type PositiveInt: Integer check value > 0 rejects InvalidValue(Integer)
         var output = Run(@"
 module Test.CheckSat
 
-type Impossible: Integer check value > 0 && value < 0 rejects InvalidValue(Integer)
+type Impossible: Integer check value > 0 && value < 0 rejects InvalidValue(""must be positive"")
 ");
         var checkVc = output.Results.Single(r => r.Claim == ModuleVcClaim.CheckSatisfiability);
         Assert.Equal(VerificationState.Failed, checkVc.State);
@@ -209,7 +209,7 @@ entity Account {
         var output = Run(@"
 module Test.CheckSat
 
-type PositiveInt: Integer check value > 0 rejects InvalidValue(Integer)
+type PositiveInt: Integer check value > 0 rejects InvalidValue(""must be positive"")
 
 shape Bag {
   Quantity: PositiveInt
@@ -232,7 +232,7 @@ shape Bag {
         var output = Run(@"
 module Test.CheckSat
 
-type PositiveInt: Integer check value > 0 rejects InvalidValue(Integer)
+type PositiveInt: Integer check value > 0 rejects InvalidValue(""must be positive"")
 type Quantity: PositiveInt check value > 0 rejects InvalidQty(Integer)
 
 shape Bag {
@@ -259,7 +259,7 @@ shape Bag {
         var lib = TrulicParser.Parse(@"
 module Lib
 
-type PositiveInt: Integer check value > 0 rejects InvalidValue(Integer)
+type PositiveInt: Integer check value > 0 rejects InvalidValue(""must be positive"")
 ");
         var app = TrulicParser.Parse(@"
 module App
@@ -292,7 +292,7 @@ shape Bag {
         var lib = TrulicParser.Parse(@"
 module Lib
 
-type PositiveInt: Integer check value > 0 rejects InvalidValue(Integer)
+type PositiveInt: Integer check value > 0 rejects InvalidValue(""must be positive"")
 ");
         var app = TrulicParser.Parse(@"
 module App

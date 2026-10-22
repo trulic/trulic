@@ -16,7 +16,7 @@ public static class CapabilitiesFunctions
     public static string Stamp(string label, global::System.DateTimeOffset moment, global::System.Guid causeId)
     {
         moment = moment.ToUniversalTime();
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "label", label);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "label", label);
         return label;
     }
 

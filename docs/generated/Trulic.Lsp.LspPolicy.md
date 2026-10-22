@@ -73,6 +73,8 @@ The LSP protocol symbol kinds the outline uses.
 How a completion suggestion renders in the LSP vocabulary. Types map
 to Class — the closest protocol kind for shapes/entities/unions alike.
 
+**Obligations:** Happy paths 2/2
+
 **Verified behaviors:**
 
 - **Completion kind rendering** _[verified]_
@@ -90,6 +92,8 @@ error sets are enums (closed variant sets), traits are interfaces,
 aliases borrow TypeParameter, tags borrow Key, projections borrow
 Event — the protocol has no closer kinds for those three.
 
+**Obligations:** Happy paths 4/4
+
 **Verified behaviors:**
 
 - **Outline symbol rendering** _[verified]_
@@ -106,4 +110,8 @@ Event — the protocol has no closer kinds for those three.
   - `OutlineDecl.Field` == LspSymbolKind.Field
   - `OutlineDecl.Variant` == LspSymbolKind.EnumMember
   - `OutlineDecl.Member` == LspSymbolKind.EnumMember
+
+## Trust
+
+No trust entries.
 

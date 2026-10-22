@@ -813,12 +813,14 @@ public class RefusalCensusTests
         // table-reach VCs with them. 183 -> 184 in #922 B4: `Clamp` in
         // examples/Shared.trulic and its two callers gained a `check` that
         // rejects `ClampError.BoundsCrossed`, which adds one verified VC.
-        // 184 -> 183 in #744: probe 989 is refused at analysis (TRULIC3004),
+        // 184 -> 188 in #1241: `IntrinsicCallPolicy.ResultOf` gained the four
+        // temporal `add` rows, and each is one verified table-reach VC.
+        // 188 -> 187 in #744: probe 989 is refused at analysis (TRULIC3004),
         // so its verified `vc.reject.Uses.Nope` is no longer produced.
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 183),
+                ("Verified", 187),
                 ("Refused", 6),
                 ("Failed", 3),
                 ("Unverified", 0),
