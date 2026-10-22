@@ -8,14 +8,6 @@ using Trulic.Runtime;
 
 namespace Snapshot.Unions;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Cash</c></description></item>
-///   <item><description><c>Card(Last4: string)</c></description></item>
-///   <item><description><c>BankTransfer(Iban: string, Reference: string)</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record PaymentMethod : global::System.IComparable<PaymentMethod>
 {

@@ -5,15 +5,6 @@ using Trulic.Runtime;
 
 namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>NoCallback</c></description></item>
-///   <item><description><c>Element(ArgumentIndex: long)</c></description></item>
-///   <item><description><c>Fold(SeedIndex: long, ArgumentIndex: long)</c></description></item>
-///   <item><description><c>Reduce(ArgumentIndex: long)</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record CallbackContract : global::System.IComparable<CallbackContract>
 {

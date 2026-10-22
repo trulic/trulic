@@ -11,12 +11,6 @@ namespace Snapshot.Functions;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class FunctionsFunctions
 {
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>sums its operands: (2, 3) == 5</description></item>
-    /// </list>
-    /// </remarks>
     public static long Add(long a, long b)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "a", a);

@@ -395,7 +395,7 @@ public class ProseSeverityClaimTests
             "TRULIC2093", "TRULIC2094", "TRULIC2095", "TRULIC2097", "TRULIC2098", "TRULIC2099", "TRULIC2100",
             "TRULIC2101", "TRULIC2102", "TRULIC2103", "TRULIC2105", "TRULIC2106", "TRULIC2118",
             "TRULIC2119", "TRULIC2120", "TRULIC2122", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC2130", "TRULIC2131", "TRULIC2132", "TRULIC2133", "TRULIC2139", "TRULIC2140", "TRULIC2141", "TRULIC2143", "TRULIC2146", "TRULIC2147", "TRULIC2155", "TRULIC3001", "TRULIC3002", "TRULIC3004", "TRULIC3014",
-            "TRULIC3017", "TRULIC4001", "TRULIC4003", "TRULIC4007", "TRULIC4010", "TRULIC4011", "TRULIC4013",
+            "TRULIC3017", "TRULIC4001", "TRULIC4003", "TRULIC4007", "TRULIC4010", "TRULIC4011", "TRULIC4012", "TRULIC4013",
             "TRULIC4014",
         ];
 
@@ -432,8 +432,10 @@ public class ProseSeverityClaimTests
         // states the severities of TRULIC4001 (`verify.failOn`), TRULIC4011
         // (its raise site now declares one), TRULIC4014 and TRULIC3017; §6.12's
         // TRULIC3017 claim moved from warning to error.
-        Assert.Equal(127, harvest.Claims.Count());
-        Assert.Equal(13, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
+        // 128 and 129 are TRULIC4012's warning severity, stated in
+        // getting-started and at its code (#922).
+        Assert.Equal(129, harvest.Claims.Count());
+        Assert.Equal(15, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 
     /// <summary>

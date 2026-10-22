@@ -24,16 +24,6 @@ public static class ObligationPolicyFunctions
     /// Happy-path trace obligation from the TCC axis alone: one trace, plus
     /// one more for every four decision points beyond the first.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>Scaling thresholds: 1 == 1</description></item>
-    ///   <item><description>Scaling thresholds: 4 == 1</description></item>
-    ///   <item><description>Scaling thresholds: 5 == 2</description></item>
-    ///   <item><description>Scaling thresholds: 8 == 2</description></item>
-    ///   <item><description>Scaling thresholds: 9 == 3</description></item>
-    /// </list>
-    /// </remarks>
     public static long TccScaledTraces(long tcc)
     {
         #line default
@@ -54,17 +44,6 @@ public static class ObligationPolicyFunctions
     /// trace per distinct outcome; a mixed shape owes whichever axis asks
     /// for more; a table-free body owes the TCC-scaled count.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>Axis combination: (1, false, 0) == 1</description></item>
-    ///   <item><description>Axis combination: (5, false, 0) == 2</description></item>
-    ///   <item><description>Axis combination: (1, true, 3) == 3</description></item>
-    ///   <item><description>Axis combination: (6, true, 1) == 2</description></item>
-    ///   <item><description>Axis combination: (5, true, 7) == 7</description></item>
-    ///   <item><description>Axis combination: (9, true, 3) == 3</description></item>
-    /// </list>
-    /// </remarks>
     public static long RequiredTraces(long tcc, bool hasTables, long tableComplexity)
     {
         #line default
@@ -128,15 +107,6 @@ public static class ObligationPolicyFunctions
     /// single happy-path verify has nothing guarding it against drift; too
     /// few rows cannot reach the required distinct traces (TRULIC3005).
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>Obligation outcomes: (0, 1) == TraceObligation.MissingHappyPath</description></item>
-    ///   <item><description>Obligation outcomes: (1, 2) == TraceObligation.InsufficientTraces(2)</description></item>
-    ///   <item><description>Obligation outcomes: (2, 2) == TraceObligation.Satisfied</description></item>
-    ///   <item><description>Obligation outcomes: (3, 2) == TraceObligation.Satisfied</description></item>
-    /// </list>
-    /// </remarks>
     public static TraceObligation JudgeHappyPaths(long happyPaths, long required)
     {
         #line default

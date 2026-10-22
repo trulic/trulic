@@ -3,15 +3,9 @@ using Trulic.Compiler.Ast;
 namespace Trulic.Compiler.CodeGen;
 
 /// <summary>
-/// Shared source-like renderer for <see cref="VerifyExpectation"/> instances,
-/// used by both the Markdown emitter and the C# XML <c>&lt;remarks&gt;</c>
-/// emitter so the "Verified behavior" text is identical across formats.
-/// <para>
-/// Kept as its own class (rather than sitting on either emitter) so the two
-/// downstream callers can't accidentally introduce format-specific escaping
-/// here: this helper returns plain Trulic-ish text. Markdown/XML-specific
-/// escaping is the caller's responsibility.
-/// </para>
+/// Source-like renderer for <see cref="VerifyExpectation"/> instances, used
+/// by the Markdown emitter's "Verified behaviors" list. It returns plain
+/// Trulic-ish text; escaping is the caller's responsibility.
 /// </summary>
 internal static class VerifyExpectationFormatter
 {

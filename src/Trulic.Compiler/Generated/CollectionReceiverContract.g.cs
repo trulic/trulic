@@ -6,21 +6,10 @@ using Trulic.Runtime;
 namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 
 /// <summary>
-/// A receiver contract of a collection operation. `SequenceReceiver` is a
-/// `List`, a `Map` or a `String`: each walks as a sequence of its elements
-/// (an element, an entry, or a one-code-point `String`).
+/// A receiver contract of a collection operation. <c>SequenceReceiver</c> is a
+/// <c>List</c>, a <c>Map</c> or a <c>String</c>: each walks as a sequence of its elements
+/// (an element, an entry, or a one-code-point <c>String</c>).
 /// </summary>
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>ListReceiver</c></description></item>
-///   <item><description><c>MapReceiver</c></description></item>
-///   <item><description><c>StringReceiver</c></description></item>
-///   <item><description><c>ListOrMapReceiver</c></description></item>
-///   <item><description><c>ListOrStringReceiver</c></description></item>
-///   <item><description><c>SequenceReceiver</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record CollectionReceiverContract : global::System.IComparable<CollectionReceiverContract>
 {

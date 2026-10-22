@@ -239,6 +239,39 @@ public class CommonEmitterTests
         Assert.Contains("/// Line three", result);
     }
 
+    // #922: a code span reaches IntelliSense as `<c>`, not as backticks. An
+    // unmatched or escaped backtick is literal text, as in CommonMark.
+    [Fact]
+    public void EmitDocComment_RendersCodeSpansAsC()
+    {
+        var doc = new DocComment(
+            "Uses `a < b`, ``x`y``, an \\`escaped\\` tick and a lone ` tick.", new SourceLocation(0, 0));
+
+        Assert.Equal(
+            "/// <summary>\n/// Uses <c>a &lt; b</c>, <c>x`y</c>, an `escaped` tick and a lone ` tick.\n/// </summary>\n",
+            CommonEmitter.EmitDocComment(doc).ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public void EmitDocComment_RendersParagraphsAndBulletLists()
+    {
+        var doc = new DocComment(
+            "First paragraph\ncontinues.\n\n- one\n- two\n  wraps\n\nLast.", new SourceLocation(0, 0));
+
+        Assert.Equal(
+            "/// <summary>\n"
+            + "/// <para>First paragraph\n"
+            + "/// continues.</para>\n"
+            + "/// <list type=\"bullet\">\n"
+            + "///   <item><description>one</description></item>\n"
+            + "///   <item><description>two\n"
+            + "/// wraps</description></item>\n"
+            + "/// </list>\n"
+            + "/// <para>Last.</para>\n"
+            + "/// </summary>\n",
+            CommonEmitter.EmitDocComment(doc).ReplaceLineEndings("\n"));
+    }
+
     [Fact]
     public void MapOperator_UnknownOp_Passthrough()
     {

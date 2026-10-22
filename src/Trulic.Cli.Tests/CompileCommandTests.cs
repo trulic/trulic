@@ -830,7 +830,7 @@ public sealed class CompileCommandTests
             var page = File.ReadAllText(Path.Combine(dir, "docs", "generated", "Test.Verify.Fail.md"));
             Assert.Contains("_[failed]_", page, StringComparison.Ordinal);
             Assert.Contains(
-                $"Docs: 3 file(s) written to {Path.Combine(dir, "docs", "generated")}.",
+                $"Docs: 2 file(s) written to {Path.Combine(dir, "docs", "generated")}.",
                 output,
                 StringComparison.Ordinal);
         });

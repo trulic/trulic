@@ -8,13 +8,6 @@ using Trulic.Runtime;
 
 namespace Test.TransitionNestedPatternShadow;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Open</c></description></item>
-///   <item><description><c>Closed</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record Phase : global::System.IComparable<Phase>
 {
@@ -105,12 +98,6 @@ using Trulic.Runtime;
 
 namespace Test.TransitionNestedPatternShadow;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Box(V: long)</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record Inner : global::System.IComparable<Inner>
 {
@@ -221,13 +208,6 @@ using Trulic.Runtime;
 
 namespace Test.TransitionNestedPatternShadow;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Wrap(I: Inner)</c></description></item>
-///   <item><description><c>Empty</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record Payload : global::System.IComparable<Payload>
 {
@@ -353,13 +333,6 @@ using Trulic.Runtime;
 
 namespace Test.TransitionNestedPatternShadow;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>TooSmall(Reason: string)</c></description></item>
-///   <item><description><c>InvalidState</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record ShadowError : global::System.IComparable<ShadowError>
 {
@@ -450,13 +423,6 @@ using Trulic.Runtime;
 
 namespace Test.TransitionNestedPatternShadow;
 
-/// <remarks>
-/// <para><strong>Examples:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>BigPayloadSmallField</c></description></item>
-///   <item><description><c>SmallPayloadBigField</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Crate(
     Phase Stage,

@@ -182,9 +182,9 @@ internal static class TrulicExpressionFormatter
     /// <summary>
     /// Renders a <see cref="TagApplication"/> back to source-like text —
     /// <c>@Name</c> for a plain tag, <c>@Name(Field: value, ...)</c> for a
-    /// parameterized tag. Shared between the JSON emitter, the Markdown
-    /// "Verified behavior" formatter, and the C# <c>&lt;remarks&gt;</c>
-    /// emitter so tag arguments are never silently dropped.
+    /// parameterized tag. Shared between the JSON emitter and the Markdown
+    /// "Verified behavior" formatter so tag arguments are never silently
+    /// dropped.
     /// </summary>
     public static string FormatTag(TagApplication tag)
     {

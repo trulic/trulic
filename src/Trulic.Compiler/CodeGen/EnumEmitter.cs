@@ -12,17 +12,20 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class EnumEmitter
 {
-    public static string Emit(EnumDecl decl, ParserEmitter.Registry? parserRegistry = null)
+    public static string Emit(
+        EnumDecl decl,
+        ParserEmitter.Registry? parserRegistry = null,
+        IReadOnlyDictionary<string, string>? docCrefs = null)
     {
         if (decl is null) throw new System.ArgumentNullException(nameof(decl));
 
         var sb = new StringBuilder();
-        sb.Append(CommonEmitter.EmitXmlDocWithRemarks(decl.Doc, BuildRemarks(decl)));
+        sb.Append(CommonEmitter.EmitDocComment(decl.Doc, crefs: docCrefs));
         sb.AppendLine($"public enum {decl.Name}");
         sb.AppendLine("{");
         foreach (var member in decl.Members)
         {
-            sb.Append(CommonEmitter.EmitXmlDocWithRemarks(member.Doc, [], "    "));
+            sb.Append(CommonEmitter.EmitDocComment(member.Doc, "    ", docCrefs));
             if (member.Alias is not null)
                 sb.AppendLine($"    [{EmittedTypeNames.TrulicEnumAliasAttribute}({Quote(member.Alias)})]");
             sb.Append("    ").Append(member.Name);
@@ -83,13 +86,4 @@ public static class EnumEmitter
         sb.AppendLine($"        _ => {EmittedTypeNames.Option}.None<{decl.Name}>(),");
         sb.AppendLine("    };");
     }
-
-    private static IReadOnlyList<RemarksSection> BuildRemarks(EnumDecl decl) =>
-    [
-        new RemarksBulletSection(
-            "Members",
-            [.. decl.Members.Select(m => new RemarkBullet(
-                m.Alias is null ? m.Name : $"{m.Name} as \"{m.Alias}\"",
-                m.Doc?.Text.Trim().Replace('\n', ' ') ?? ""))]),
-    ];
 }

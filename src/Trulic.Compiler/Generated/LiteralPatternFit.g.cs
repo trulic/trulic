@@ -8,14 +8,6 @@ namespace Trulic.Compiler.Analysis.MatchPatternPolicy;
 /// <summary>
 /// Whether a literal pattern of one class can match a subject of another.
 /// </summary>
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Compatible</c></description></item>
-///   <item><description><c>Incompatible</c></description></item>
-///   <item><description><c>Undetermined</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record LiteralPatternFit : global::System.IComparable<LiteralPatternFit>
 {

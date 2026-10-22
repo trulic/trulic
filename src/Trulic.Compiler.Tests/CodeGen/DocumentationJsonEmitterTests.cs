@@ -788,11 +788,11 @@ public class DocumentationJsonEmitterTests
     // =========================================================================
 
     [Fact]
-    public void OmitTimestamp_RemovesGeneratedAtField()
+    public void Emit_NeverWritesATimestamp()
     {
         var module = TrulicParser.Parse("module Test.Stable");
         var result = SemanticAnalyzer.Analyze([module]);
-        var json = DocumentationJsonEmitter.Emit([module], result, omitTimestamp: true);
+        var json = DocumentationJsonEmitter.Emit([module], result);
 
         var doc = ParseJson(json);
         Assert.False(doc.RootElement.TryGetProperty("generatedAt", out _));
@@ -800,12 +800,12 @@ public class DocumentationJsonEmitterTests
     }
 
     [Fact]
-    public void OmitTimestamp_ProducesByteIdenticalOutput()
+    public void Emit_ProducesByteIdenticalOutput()
     {
         var module = TrulicParser.Parse("module Test.Stable");
         var result = SemanticAnalyzer.Analyze([module]);
-        var first = DocumentationJsonEmitter.Emit([module], result, omitTimestamp: true);
-        var second = DocumentationJsonEmitter.Emit([module], result, omitTimestamp: true);
+        var first = DocumentationJsonEmitter.Emit([module], result);
+        var second = DocumentationJsonEmitter.Emit([module], result);
         Assert.Equal(first, second);
     }
 
@@ -1988,7 +1988,7 @@ public class DocumentationJsonEmitterTests
         // depending on the full C# code-gen pipeline.
         var func = module.Declarations.OfType<FunctionDecl>().Single();
         var xml = Trulic.Compiler.CodeGen.CommonEmitter.EmitFunctionXmlDoc(
-            func.Doc, func.VerifyBlocks, indent: "    ");
+            func.Doc, indent: "    ");
 
         Assert.DoesNotContain("List<T>", xml);
         Assert.Contains("List&lt;T&gt;", xml);

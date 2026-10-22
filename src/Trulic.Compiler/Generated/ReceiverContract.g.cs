@@ -5,15 +5,6 @@ using Trulic.Runtime;
 
 namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Exact(TypeName: string)</c></description></item>
-///   <item><description><c>ListReceiver</c></description></item>
-///   <item><description><c>NestedListReceiver</c></description></item>
-///   <item><description><c>MapReceiver</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record ReceiverContract : global::System.IComparable<ReceiverContract>
 {

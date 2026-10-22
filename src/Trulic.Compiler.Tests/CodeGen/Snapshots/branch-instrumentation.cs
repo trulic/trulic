@@ -12,19 +12,11 @@ namespace Test.BranchInstrumentation;
 public static class BranchInstrumentationFunctions
 {
     /// <summary>
-    /// Instrumented decision points without guards: an `if`, a `match`, and a
-    /// `table`. The golden pins the emitted `RecordBranch` ids and outcomes, so
+    /// Instrumented decision points without guards: an <c>if</c>, a <c>match</c>, and a
+    /// <c>table</c>. The golden pins the emitted <c>RecordBranch</c> ids and outcomes, so
     /// any change to trace fingerprinting for guard-free code — which would
     /// invalidate every cached trace and proof — shows up as a golden diff.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>branches: 10 == &quot;big&quot;</description></item>
-    ///   <item><description>branches: 1 == &quot;small&quot;</description></item>
-    ///   <item><description>branches: -1 == &quot;negative&quot;</description></item>
-    /// </list>
-    /// </remarks>
     public static string Classify(long n)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
@@ -44,14 +36,6 @@ public static class BranchInstrumentationFunctions
         };
     }
 
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>rows: 0 == 0</description></item>
-    ///   <item><description>rows: 1 == 1</description></item>
-    ///   <item><description>rows: 2 == -1</description></item>
-    /// </list>
-    /// </remarks>
     public static long Bucket(long n)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);

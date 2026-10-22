@@ -9,15 +9,9 @@ using Trulic.Runtime;
 namespace Test.UfcsEmitTarget;
 
 /// <summary>
-/// A refined alias whose `check` calls a same-module function on the implicit
-/// subject `value`.
+/// A refined alias whose <c>check</c> calls a same-module function on the implicit
+/// subject <c>value</c>.
 /// </summary>
-/// <remarks>
-/// <para><strong>Constraints:</strong></para>
-/// <list type="bullet">
-///   <item><description>value.Validate() rejects CrateError.Invalid(&quot;not in the positive quadrant&quot;)</description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public readonly record struct PositivePoint : global::System.IComparable<PositivePoint>
 {
@@ -93,13 +87,6 @@ using Trulic.Runtime;
 
 namespace Test.UfcsEmitTarget;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Open</c></description></item>
-///   <item><description><c>Closed</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record Phase : global::System.IComparable<Phase>
 {
@@ -190,12 +177,6 @@ using Trulic.Runtime;
 
 namespace Test.UfcsEmitTarget;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Tick(G: long)</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record Ev : global::System.IComparable<Ev>
 {
@@ -306,13 +287,6 @@ using Trulic.Runtime;
 
 namespace Test.UfcsEmitTarget;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Invalid(Reason: string)</c></description></item>
-///   <item><description><c>InvalidState</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record CrateError : global::System.IComparable<CrateError>
 {
@@ -403,13 +377,6 @@ using Trulic.Runtime;
 
 namespace Test.UfcsEmitTarget;
 
-/// <remarks>
-/// <para><strong>Examples:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Origin</c></description></item>
-///   <item><description><c>Up</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Point(
     long X,
@@ -505,18 +472,8 @@ using Trulic.Runtime;
 namespace Test.UfcsEmitTarget;
 
 /// <summary>
-/// A shape `check` calling a same-module function on a field.
+/// A shape <c>check</c> calling a same-module function on a field.
 /// </summary>
-/// <remarks>
-/// <para><strong>Constraints:</strong></para>
-/// <list type="bullet">
-///   <item><description>V.Positive() rejects CrateError.Invalid(&quot;must be positive&quot;)</description></item>
-/// </list>
-/// <para><strong>Examples:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Good</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Amount(
     long V) : global::System.IComparable<Amount>
@@ -598,16 +555,9 @@ using Trulic.Runtime;
 namespace Test.UfcsEmitTarget;
 
 /// <summary>
-/// A transition arrow `check`. The receiver is a shape field, so it must also
-/// reach the generated method&apos;s `self`.
+/// A transition arrow <c>check</c>. The receiver is a shape field, so it must also
+/// reach the generated method&apos;s <c>self</c>.
 /// </summary>
-/// <remarks>
-/// <para><strong>Examples:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Big</c></description></item>
-///   <item><description><c>Small</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Crate(
     Phase Stage,
@@ -722,12 +672,6 @@ using Trulic.Runtime;
 
 namespace Test.UfcsEmitTarget;
 
-/// <remarks>
-/// <para><strong>Examples:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Zero</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Counter(
     long Total) : global::System.IComparable<Counter>
@@ -803,19 +747,12 @@ namespace Test.UfcsEmitTarget;
 public static class UfcsEmitTargetFunctions
 {
     /// <summary>
-    /// Deliberately named `Validate`: every refined alias emits its own
-    /// `public static bool Validate(TBase value)`, so an unqualified lowered call
+    /// Deliberately named <see cref="UfcsEmitTargetFunctions.Validate"/>: every refined alias emits its own
+    /// <c>public static bool Validate(TBase value)</c>, so an unqualified lowered call
     /// inside the alias binds to that instead of to this function and recurses
     /// until the stack overflows — a silent defect at both analysis and
     /// Roslyn.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>both coordinates are positive: Point.Up == true</description></item>
-    ///   <item><description>both coordinates are positive: Point.Origin == false</description></item>
-    /// </list>
-    /// </remarks>
     public static bool Validate(this Point p)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "p", p);
@@ -826,13 +763,6 @@ public static class UfcsEmitTargetFunctions
     /// A UFCS call from one function to a sibling. This body emits INSIDE the
     /// functions class, where a bare call already binds, so it must stay bare.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>beyond the first quadrant&apos;s edge: Point.Up == false</description></item>
-    ///   <item><description>beyond the first quadrant&apos;s edge: Point.Origin == false</description></item>
-    /// </list>
-    /// </remarks>
     public static bool StrictlyPositive(this Point p)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "p", p);
@@ -842,13 +772,6 @@ public static class UfcsEmitTargetFunctions
     /// <summary>
     /// The same shape of call under a name nothing else claims.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>positive: 5 == true</description></item>
-    ///   <item><description>positive: 0 == false</description></item>
-    /// </list>
-    /// </remarks>
     public static bool Positive(long n)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
@@ -857,15 +780,8 @@ public static class UfcsEmitTargetFunctions
 
     /// <summary>
     /// A primitive receiver, so the member-access spelling could not survive
-    /// un-lowered: `long` is not eligible as a C# extension-method receiver.
+    /// un-lowered: <c>long</c> is not eligible as a C# extension-method receiver.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>over one hundred: 500 == true</description></item>
-    ///   <item><description>over one hundred: 5 == false</description></item>
-    /// </list>
-    /// </remarks>
     public static bool BigEnough(long n)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
@@ -875,12 +791,6 @@ public static class UfcsEmitTargetFunctions
     /// <summary>
     /// Folds one step of the projection&apos;s accumulator.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>adds one: Counter.Zero is { Total: 1 }</description></item>
-    /// </list>
-    /// </remarks>
     public static Counter Bump(this Counter s)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "s", s);
@@ -890,12 +800,6 @@ public static class UfcsEmitTargetFunctions
     /// <summary>
     /// Called on the event payload rather than on the accumulator.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>doubles: 2 == 4</description></item>
-    /// </list>
-    /// </remarks>
     public static long Double(long n)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);

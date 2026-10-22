@@ -8,12 +8,6 @@ using Trulic.Runtime;
 
 namespace Snapshot.Events;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>OrderConfirmed(OrderId: string)</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::System.IComparable<OrderEvent>
 {
@@ -124,12 +118,6 @@ using Trulic.Runtime;
 
 namespace Snapshot.Events;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>AlreadyConfirmed</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record OrderError : global::System.IComparable<OrderError>
 {
@@ -188,13 +176,6 @@ namespace Snapshot.Events;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class EventsFunctions
 {
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>confirms a draft order: (&quot;ORD-1&quot;, true) == &quot;ORD-1&quot; emits [OrderEvent.OrderConfirmed { OrderId: &quot;ORD-1&quot; }]</description></item>
-    ///   <item><description>rejects an already-confirmed order: (&quot;ORD-1&quot;, false) rejects OrderError.AlreadyConfirmed</description></item>
-    /// </list>
-    /// </remarks>
     public static global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, OrderError> Confirm(string orderId, bool isDraft)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "orderId", orderId);

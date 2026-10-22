@@ -6,27 +6,10 @@ using Trulic.Runtime;
 namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 
 /// <summary>
-/// A result contract of a collection operation. `WalkResult` is the
-/// receiver&apos;s own type for a `List` or a `String`, and a `List` of its entries
-/// for a `Map`.
+/// A result contract of a collection operation. <c>WalkResult</c> is the
+/// receiver&apos;s own type for a <c>List</c> or a <c>String</c>, and a <c>List</c> of its entries
+/// for a <c>Map</c>.
 /// </summary>
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>ReceiverResult</c></description></item>
-///   <item><description><c>WalkResult</c></description></item>
-///   <item><description><c>LambdaList(ArgumentIndex: long)</c></description></item>
-///   <item><description><c>StringList</c></description></item>
-///   <item><description><c>MapKeys</c></description></item>
-///   <item><description><c>MapValues</c></description></item>
-///   <item><description><c>FoldSeed(ArgumentIndex: long)</c></description></item>
-///   <item><description><c>ReduceElement</c></description></item>
-///   <item><description><c>BooleanResult</c></description></item>
-///   <item><description><c>IntegerResult</c></description></item>
-///   <item><description><c>NumericSelector(ArgumentIndex: long)</c></description></item>
-///   <item><description><c>ElementOption</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record CollectionResultContract : global::System.IComparable<CollectionResultContract>
 {

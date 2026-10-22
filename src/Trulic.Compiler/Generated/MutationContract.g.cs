@@ -5,15 +5,6 @@ using Trulic.Runtime;
 
 namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>ReplaceMember(Name: string)</c></description></item>
-///   <item><description><c>ReplaceWithReceiver</c></description></item>
-///   <item><description><c>ReplaceWithHead</c></description></item>
-///   <item><description><c>ReverseResult</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record MutationContract : global::System.IComparable<MutationContract>
 {

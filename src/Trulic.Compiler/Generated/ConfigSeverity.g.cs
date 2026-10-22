@@ -8,15 +8,6 @@ namespace Trulic.Compiler.Config.ConfigSeverityPolicy;
 /// <summary>
 /// A recognized trulic.json severity override value.
 /// </summary>
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Error</c></description></item>
-///   <item><description><c>Warning</c></description></item>
-///   <item><description><c>Info</c></description></item>
-///   <item><description><c>Suppressed</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record ConfigSeverity : global::System.IComparable<ConfigSeverity>
 {

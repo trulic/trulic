@@ -79,7 +79,7 @@ public class DocArtifactGoldenTests
         var source = File.ReadAllText(Path.Combine(FixturesDir, fixtureFileName));
         var module = TrulicParser.Parse(source);
         var result = SemanticAnalyzer.Analyze([module]);
-        var json = DocumentationJsonEmitter.Emit([module], result, omitTimestamp: true);
+        var json = DocumentationJsonEmitter.Emit([module], result);
         var markdown = DocumentationMarkdownEmitter.Emit(module);
         return (json, markdown);
     }

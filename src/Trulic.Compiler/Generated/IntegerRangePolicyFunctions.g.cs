@@ -14,19 +14,6 @@ namespace Trulic.Compiler.Analysis.IntegerRangePolicy;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class IntegerRangePolicyFunctions
 {
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>Range outcomes: (false, false, false) == RangeJudgment.Accepted</description></item>
-    ///   <item><description>Range outcomes: (false, false, true) == RangeJudgment.DeadBoundary</description></item>
-    ///   <item><description>Range outcomes: (false, true, false) == RangeJudgment.OutsideOperandRange</description></item>
-    ///   <item><description>Range outcomes: (false, true, true) == RangeJudgment.OutsideOperandRange</description></item>
-    ///   <item><description>Range outcomes: (true, false, false) == RangeJudgment.Unrepresentable</description></item>
-    ///   <item><description>Range outcomes: (true, false, true) == RangeJudgment.Unrepresentable</description></item>
-    ///   <item><description>Range outcomes: (true, true, false) == RangeJudgment.Unrepresentable</description></item>
-    ///   <item><description>Range outcomes: (true, true, true) == RangeJudgment.Unrepresentable</description></item>
-    /// </list>
-    /// </remarks>
     public static RangeJudgment Judge(bool outsideHostRange, bool outsideOperandRange, bool deadBoundary)
     {
         #line default

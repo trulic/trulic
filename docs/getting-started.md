@@ -128,7 +128,7 @@ The VS Code extension provides language server support for `.trulic` files:
 
 - **Diagnostics** — syntax and semantic errors appear inline as you type
 - **Go-to-definition** — jump to shape, type, function, and module declarations
-- **Hover documentation** — see type signatures and doc comments on hover
+- **Hover documentation** — a declaration's signature and doc comment, and for a function or alias with claims one status line counting its rows and claims by outcome; the module name shows the module's rationale
 - **Document symbols** — outline view of shapes, unions, functions, and tags
 - **Completions** — context-aware suggestions for keywords, types, and functions
 - **Semantic tokens** — rich syntax highlighting beyond TextMate grammar
@@ -196,11 +196,17 @@ Cross-module merge behaviour — requirements coverage, governance views — onl
 
 ### What a build writes, and what it overwrites
 
-A build writes `docs.json`, one `.md` per module, `REQUIREMENTS.md` and `GOVERNANCE.md` when those views have entries, and a `README.md` indexing the modules it wrote — `README.md` rather than `index.md` because that is the file a directory view renders. `docs.json` carries no timestamp, so a build of unchanged sources rewrites the same bytes.
+A build writes the formats `docs.formats` in `trulic.json` names. The default, `["markdown"]`, writes one `<Full.Module.Name>.md` per module, `REQUIREMENTS.md` and `GOVERNANCE.md` when those views have entries, and a `README.md` indexing the modules it wrote — `README.md` rather than `index.md` because that is the file a directory view renders. `"json"` adds `docs.json`, the artifact for tools; `"html"` is accepted and renders nothing yet. A list with neither `"markdown"` nor `"html"` writes no page a reader opens, so it warns TRULIC4012, which the `diagnostics` map can raise to an error or silence. Nothing in the output carries a timestamp, so a build of unchanged sources rewrites the same bytes.
 
-The index holds one row for each module. A row gives the module name, the first sentence of its rationale, and the worst verification outcome across the claims of that module. The first sentence ends at a `.`, `?` or `!` outside a link that a space and a non-lowercase character follow, so `U.S. GAAP` ends it at `U.S.`. Write `U.S\. GAAP` to keep the sentence whole: the escaped terminator does not end a sentence, and the page renders it as `U.S. GAAP`. A module without a rationale reads `_no rationale_`, and one that declares a `rationale` block and leaves it empty reads `_empty rationale_`. A module that makes no claim reads `_no claims_`. A module that makes a claim the run did not answer reads `_no result_`, which is a different fact from a module that claims nothing.
+```json
+{
+  "docs": { "formats": ["markdown", "json"] }
+}
+```
 
-**`docs/generated` belongs to the tool.** Every build overwrites the files it generates there, `README.md` included, and deletes the ones a previous build generated and this one no longer does (a renamed module leaves no orphan page). Files the tool never generated are left alone, so keep hand-written pages elsewhere.
+The index nests the modules by name segment: a heading for each name prefix that two or more modules share, and a chain of prefixes with one module under it collapsed into one entry. An entry gives the module name under its heading, the worst verification outcome across the claims of that module, and the first sentence of its rationale. The first sentence ends at a `.`, `?` or `!` outside a link that a space and a non-lowercase character follow, so `U.S. GAAP` ends it at `U.S.`. Write `U.S\. GAAP` to keep the sentence whole: the escaped terminator does not end a sentence, and the page renders it as `U.S. GAAP`. A module without a rationale reads `_no rationale_`, and one that declares a `rationale` block and leaves it empty reads `_empty rationale_`. A module that makes no claim reads `_no claims_`. A module that makes a claim the run did not answer reads `_no result_`, which is a different fact from a module that claims nothing.
+
+**`docs/generated` belongs to the tool.** Every build renders into a temporary folder and puts it in place of `docs/generated` whole, so a renamed module leaves no orphan page and a file you add there is deleted by the next build. Keep hand-written pages elsewhere.
 
 ### Pin the CLI version with `dotnet-tools.json`
 

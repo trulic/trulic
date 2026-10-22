@@ -8,13 +8,6 @@ using Trulic.Runtime;
 
 namespace Snapshot.RejectingProjections;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Deposited(Amount: long)</c></description></item>
-///   <item><description><c>Withdrawn(Amount: long)</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record LedgerEvent : global::System.IComparable<LedgerEvent>
 {
@@ -173,12 +166,6 @@ using Trulic.Runtime;
 
 namespace Snapshot.RejectingProjections;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Overdrawn(Attempted: long)</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record LedgerError : global::System.IComparable<LedgerError>
 {

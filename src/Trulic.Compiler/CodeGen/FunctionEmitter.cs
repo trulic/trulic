@@ -17,7 +17,8 @@ public static class FunctionEmitter
         EmitContext? context = null,
         string? moduleName = null,
         string? sourceFile = null,
-        IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null)
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null,
+        IReadOnlyDictionary<string, string>? docCrefs = null)
     {
         var sb = new StringBuilder();
         var returnType = BuildReturnType(decl, inferredEmits, context, out var emitsType);
@@ -29,7 +30,7 @@ public static class FunctionEmitter
             ? decl.Capabilities
             : Array.Empty<string>();
         sb.Append(CommonEmitter.EmitFunctionXmlDoc(
-            decl.Doc, decl.VerifyBlocks, indent: "    ", capabilities: capabilityDocs));
+            decl.Doc, indent: "    ", capabilities: capabilityDocs, crefs: docCrefs));
 
         // Extern functions emit a wrapper plus a renamed partial
         // implementation so no exception can escape the boundary.

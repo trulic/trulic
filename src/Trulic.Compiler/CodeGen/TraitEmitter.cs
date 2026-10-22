@@ -8,19 +8,19 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class TraitEmitter
 {
-    public static string Emit(TraitDecl decl)
+    public static string Emit(TraitDecl decl, IReadOnlyDictionary<string, string>? docCrefs = null)
     {
         var sb = new StringBuilder();
         var ifaceName = EmittedTypeNames.ForTrait(decl.Name);
 
-        sb.Append(CommonEmitter.EmitDocComment(decl.Doc));
+        sb.Append(CommonEmitter.EmitDocComment(decl.Doc, crefs: docCrefs));
         sb.AppendLine($"public interface {ifaceName}");
         sb.AppendLine("{");
 
         foreach (var field in decl.Fields)
         {
             var fieldType = CommonEmitter.ResolveType(field.Type);
-            sb.Append(CommonEmitter.EmitDocComment(field.Doc, "    "));
+            sb.Append(CommonEmitter.EmitDocComment(field.Doc, "    ", docCrefs));
             sb.AppendLine($"    {fieldType} {field.Name} {{ get; }}");
         }
 

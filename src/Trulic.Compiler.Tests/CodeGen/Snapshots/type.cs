@@ -74,12 +74,6 @@ using Trulic.Runtime;
 
 namespace Snapshot.Types;
 
-/// <remarks>
-/// <para><strong>Constraints:</strong></para>
-/// <list type="bullet">
-///   <item><description>value &gt;= 0.0 rejects InvalidMoney(&quot;must be non-negative&quot;)</description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public readonly record struct Money : global::System.IComparable<Money>
 {

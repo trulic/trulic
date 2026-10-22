@@ -1993,6 +1993,15 @@ public static class DiagnosticCodes
     public const string GeneratorNoProjectConfig = "TRULIC4011";
 
     /// <summary>
+    /// <c>docs.formats</c> in <c>trulic.json</c> names neither
+    /// <c>markdown</c> nor <c>html</c> (#922): the build writes no page a reader
+    /// opens, only <c>docs.json</c>. A warning, because a project that feeds
+    /// the JSON to its own renderer means it; the <c>diagnostics</c> map makes
+    /// it an error or silences it.
+    /// </summary>
+    public const string ConfigDocsWithoutIndex = "TRULIC4012";
+
+    /// <summary>
     /// A second <c>trulic.json</c> lies under the root, and no <c>exclude</c>
     /// glob matches it (#922). A matched one is the root of a separate system
     /// that the parent ignores; an unmatched one would leave it unclear which

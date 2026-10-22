@@ -29,30 +29,6 @@ public static class TypeMappingPolicyFunctions
     /// <summary>
     /// The C# type a Trulic scalar type name emits as.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>Scalar ABI mapping: &quot;Integer&quot; == &quot;long&quot;</description></item>
-    ///   <item><description>Scalar ABI mapping: &quot;Int64&quot; == &quot;long&quot;</description></item>
-    ///   <item><description>Scalar ABI mapping: &quot;Int32&quot; == &quot;int&quot;</description></item>
-    ///   <item><description>Scalar ABI mapping: &quot;Decimal&quot; == &quot;decimal&quot;</description></item>
-    ///   <item><description>Scalar ABI mapping: &quot;String&quot; == &quot;string&quot;</description></item>
-    ///   <item><description>Scalar ABI mapping: &quot;Boolean&quot; == &quot;bool&quot;</description></item>
-    ///   <item><description>Scalar ABI mapping: &quot;Uuid&quot; == &quot;Guid&quot;</description></item>
-    ///   <item><description>Scalar ABI mapping: &quot;Instant&quot; == &quot;DateTimeOffset&quot;</description></item>
-    ///   <item><description>Scalar ABI mapping: &quot;DateTime&quot; == &quot;System.DateTime&quot;</description></item>
-    ///   <item><description>Scalar ABI mapping: &quot;Date&quot; == &quot;DateOnly&quot;</description></item>
-    ///   <item><description>Scalar ABI mapping: &quot;Time&quot; == &quot;TimeOnly&quot;</description></item>
-    ///   <item><description>Scalar ABI mapping: &quot;Duration&quot; == &quot;TimeSpan&quot;</description></item>
-    ///   <item><description>Scalar ABI mapping: &quot;CalendarDuration&quot; == &quot;Trulic.Runtime.CalendarDuration&quot;</description></item>
-    ///   <item><description>Scalar ABI mapping: &quot;DayOfWeek&quot; == &quot;Trulic.Runtime.DayOfWeek&quot;</description></item>
-    ///   <item><description>Scalar ABI mapping: &quot;Zone&quot; == &quot;Trulic.Runtime.Zone&quot;</description></item>
-    ///   <item><description>Scalar ABI mapping: &quot;Collation&quot; == &quot;Trulic.Runtime.Collation&quot;</description></item>
-    ///   <item><description>Scalar ABI mapping: &quot;Void&quot; == &quot;void&quot;</description></item>
-    ///   <item><description>Scalar ABI mapping: &quot;Bytes&quot; == &quot;TrulicBytes&quot;</description></item>
-    ///   <item><description>Scalar ABI mapping: &quot;Invoice&quot; == &quot;Invoice&quot;</description></item>
-    /// </list>
-    /// </remarks>
     public static string CsType(string name)
     {
         #line default
@@ -88,31 +64,6 @@ public static class TypeMappingPolicyFunctions
     /// Whether the runtime type for a built-in scalar implements IComparable.
     /// Bytes stays orderless although its host wrapper could gain unrelated members.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>orderable runtime scalars: &quot;Integer&quot; == true</description></item>
-    ///   <item><description>orderable runtime scalars: &quot;Int64&quot; == true</description></item>
-    ///   <item><description>orderable runtime scalars: &quot;Int32&quot; == true</description></item>
-    ///   <item><description>orderable runtime scalars: &quot;Decimal&quot; == true</description></item>
-    ///   <item><description>orderable runtime scalars: &quot;String&quot; == true</description></item>
-    ///   <item><description>orderable runtime scalars: &quot;Boolean&quot; == true</description></item>
-    ///   <item><description>orderable runtime scalars: &quot;Byte&quot; == true</description></item>
-    ///   <item><description>orderable runtime scalars: &quot;Uuid&quot; == true</description></item>
-    ///   <item><description>orderable runtime scalars: &quot;Instant&quot; == true</description></item>
-    ///   <item><description>orderable runtime scalars: &quot;DateTime&quot; == true</description></item>
-    ///   <item><description>orderable runtime scalars: &quot;Date&quot; == true</description></item>
-    ///   <item><description>orderable runtime scalars: &quot;Time&quot; == true</description></item>
-    ///   <item><description>orderable runtime scalars: &quot;Duration&quot; == true</description></item>
-    ///   <item><description>orderable runtime scalars: &quot;Bytes&quot; == false</description></item>
-    ///   <item><description>orderable runtime scalars: &quot;Locale&quot; == false</description></item>
-    ///   <item><description>orderable runtime scalars: &quot;DayOfWeek&quot; == false</description></item>
-    ///   <item><description>orderable runtime scalars: &quot;Zone&quot; == false</description></item>
-    ///   <item><description>orderable runtime scalars: &quot;CalendarDuration&quot; == false</description></item>
-    ///   <item><description>orderable runtime scalars: &quot;Collation&quot; == false</description></item>
-    ///   <item><description>orderable runtime scalars: &quot;ExternFault&quot; == false</description></item>
-    /// </list>
-    /// </remarks>
     public static bool IsOrderable(string name)
     {
         #line default

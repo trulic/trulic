@@ -1,4 +1,8 @@
+using Trulic.Compiler.CodeGen;
 using Trulic.Lsp.Handlers;
+using Trulic.Lsp.Verification;
+using Trulic.Runtime.Verification;
+using Trulic.Verification;
 
 namespace Trulic.Lsp.Tests;
 
@@ -313,5 +317,124 @@ public class HoverHandlerTests
         var result = HoverProvider.GetHover(workspace, "file:///test.trulic", 11, 12);
         Assert.NotNull(result);
         Assert.Equal($"```trulic\n{expected}\n```", result.Markdown);
+    }
+
+    // D7 (#922): an entity had no hover at all.
+    [Fact]
+    public void Handle_OnEntity_ShowsItsSignatureAndSummary()
+    {
+        var source = """
+            module Test.Entities
+
+            /// A customer account.
+            entity Account {
+                Id: String
+                Balance: Decimal
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///test.trulic", source);
+
+        var result = HoverProvider.GetHover(workspace, "file:///test.trulic", 4, 8);
+
+        Assert.NotNull(result);
+        Assert.Equal(
+            "```trulic\nentity Account\n  Id: String\n  Balance: Decimal\n```\n---\nA customer account.\n",
+            result.Markdown);
+    }
+
+    [Fact]
+    public void Handle_OnTheModuleName_ShowsTheRationale()
+    {
+        var source = """
+            module Test.Reasons
+
+            rationale {
+              Why this module exists.
+
+              A second paragraph.
+            }
+
+            type Age: Integer
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///test.trulic", source);
+
+        var result = HoverProvider.GetHover(workspace, "file:///test.trulic", 1, 13);
+
+        Assert.NotNull(result);
+        Assert.Equal(
+            "```trulic\nmodule Test.Reasons\n```\n---\nWhy this module exists.\n\nA second paragraph.\n",
+            result.Markdown);
+    }
+
+    private const string ClaimsModule = """
+        module Test.Status
+
+        /// Doubles its input.
+        pure Twice(n: Integer): Integer
+          verify "doubles" {
+            (1) == 2
+            (2) == 4
+          }
+          proof "even" forall (n) {
+            (n) == n * 2
+          }
+        {
+          return n * 2;
+        }
+        """;
+
+    [Fact]
+    public void Handle_OnAFunctionWithClaims_AddsOneStatusLine()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///status.trulic", ClaimsModule);
+        var states = new VerificationStateStore();
+        states.Update(new VerificationResult(
+            VerifyEntryNaming.EntryName("Twice", "doubles", 0, 2), "file:///status.trulic", 6, 5,
+            VerificationState.Verified));
+        states.Update(new VerificationResult(
+            VerifyEntryNaming.EntryName("Twice", "doubles", 1, 2), "file:///status.trulic", 7, 5,
+            VerificationState.Failed));
+        states.Update(new VerificationResult(
+            VerifyEntryNaming.ClaimEntryName(ClaimKind.Proof, "Twice", "even"), "file:///status.trulic", 9, 3,
+            VerificationState.Refused));
+
+        var result = HoverProvider.GetHover(workspace, "file:///status.trulic", 4, 6, states);
+
+        Assert.NotNull(result);
+        Assert.Equal(
+            "```trulic\npure Twice(n: Integer): Integer\n```\n---\nDoubles its input.\n\n"
+            + "**Status:** rows 1/2 verified (1 failed) · claims 0/1 verified (1 refused)\n",
+            result.Markdown);
+    }
+
+    [Fact]
+    public void Handle_BeforeAnyResult_CountsEveryClaimAsPending()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///status.trulic", ClaimsModule);
+
+        var result = HoverProvider.GetHover(workspace, "file:///status.trulic", 4, 6, new VerificationStateStore());
+
+        Assert.NotNull(result);
+        Assert.EndsWith(
+            "\n\n**Status:** rows 0/2 verified (2 pending) · claims 0/1 verified (1 pending)\n",
+            result.Markdown,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Handle_OnADeclarationWithoutClaims_AddsNoStatusLine()
+    {
+        var workspace = CreateWorkspace();
+
+        var result = HoverProvider.GetHover(workspace, "file:///test.trulic", 24, 6, new VerificationStateStore());
+
+        Assert.NotNull(result);
+        Assert.Equal(
+            "```trulic\npure CalculateTotal(order: Order): Money\n```\n---\nCalculates the total for an order.\n",
+            result.Markdown);
     }
 }

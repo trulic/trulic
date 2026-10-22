@@ -15,21 +15,6 @@ namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class IntrinsicCallPolicyFunctions
 {
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>all intrinsic contracts: &quot;startsWith&quot; == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact(&quot;String&quot;), Arguments: [ArgumentContract.Exact(&quot;String&quot;)], Returns: ResultContract.Exact(&quot;Boolean&quot;), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember(&quot;endsWith&quot;) })</description></item>
-    ///   <item><description>all intrinsic contracts: &quot;endsWith&quot; == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact(&quot;String&quot;), Arguments: [ArgumentContract.Exact(&quot;String&quot;)], Returns: ResultContract.Exact(&quot;Boolean&quot;), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember(&quot;startsWith&quot;) })</description></item>
-    ///   <item><description>all intrinsic contracts: &quot;slice&quot; == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.Exact(&quot;String&quot;), Arguments: [ArgumentContract.Exact(&quot;Integer&quot;), ArgumentContract.Exact(&quot;Integer&quot;)], Returns: ResultContract.Exact(&quot;String&quot;), AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })</description></item>
-    ///   <item><description>all intrinsic contracts: &quot;last&quot; == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithHead })</description></item>
-    ///   <item><description>all intrinsic contracts: &quot;head&quot; == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember(&quot;last&quot;) })</description></item>
-    ///   <item><description>all intrinsic contracts: &quot;firstOrNone&quot; == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.OptionOfElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceMember(&quot;last&quot;) })</description></item>
-    ///   <item><description>all intrinsic contracts: &quot;distinct&quot; == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.ListReceiver, Arguments: [], Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: true, Mutation: MutationContract.ReplaceWithReceiver })</description></item>
-    ///   <item><description>all intrinsic contracts: &quot;flatten&quot; == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.NestedListReceiver, Arguments: [], Returns: ResultContract.ListOfNestedElement, AllowsProperty: true, RequiresDeclaredEquality: false, Mutation: MutationContract.ReverseResult })</description></item>
-    ///   <item><description>all intrinsic contracts: &quot;remove&quot; == SignatureLookup.Found(IntrinsicSignature { Receiver: ReceiverContract.MapReceiver, Arguments: [ArgumentContract.MapKey], Returns: ResultContract.ReceiverResult, AllowsProperty: false, RequiresDeclaredEquality: false, Mutation: MutationContract.ReplaceWithReceiver })</description></item>
-    ///   <item><description>all intrinsic contracts: &quot;sort&quot; == SignatureLookup.Unknown</description></item>
-    /// </list>
-    /// </remarks>
     public static SignatureLookup Lookup(string name)
     {
         #line default
@@ -52,36 +37,6 @@ public static class IntrinsicCallPolicyFunctions
         #line default
     }
 
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>all emitted collection contracts: &quot;add&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })</description></item>
-    ///   <item><description>all emitted collection contracts: &quot;set&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 2, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })</description></item>
-    ///   <item><description>all emitted collection contracts: &quot;filter&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.WalkResult, AllowsProperty: false })</description></item>
-    ///   <item><description>all emitted collection contracts: &quot;sort&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.WalkResult, AllowsProperty: false })</description></item>
-    ///   <item><description>all emitted collection contracts: &quot;take&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.WalkResult, AllowsProperty: false })</description></item>
-    ///   <item><description>all emitted collection contracts: &quot;drop&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.WalkResult, AllowsProperty: false })</description></item>
-    ///   <item><description>all emitted collection contracts: &quot;reverse&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrStringReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: true })</description></item>
-    ///   <item><description>all emitted collection contracts: &quot;distinct&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.ReceiverResult, AllowsProperty: false })</description></item>
-    ///   <item><description>all emitted collection contracts: &quot;map&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.LambdaList(0), AllowsProperty: false })</description></item>
-    ///   <item><description>all emitted collection contracts: &quot;split&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.StringReceiver, Arity: 1, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.StringList, AllowsProperty: false })</description></item>
-    ///   <item><description>all emitted collection contracts: &quot;keys&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.MapReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.MapKeys, AllowsProperty: true })</description></item>
-    ///   <item><description>all emitted collection contracts: &quot;values&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.MapReceiver, Arity: 0, Callback: CallbackContract.NoCallback, Returns: CollectionResultContract.MapValues, AllowsProperty: true })</description></item>
-    ///   <item><description>all emitted collection contracts: &quot;fold&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 2, Callback: CallbackContract.Fold { SeedIndex: 0, ArgumentIndex: 1 }, Returns: CollectionResultContract.FoldSeed(0), AllowsProperty: false })</description></item>
-    ///   <item><description>all emitted collection contracts: &quot;reduce&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Reduce(0), Returns: CollectionResultContract.ReduceElement, AllowsProperty: false })</description></item>
-    ///   <item><description>all emitted collection contracts: &quot;any&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })</description></item>
-    ///   <item><description>all emitted collection contracts: &quot;exists&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })</description></item>
-    ///   <item><description>all emitted collection contracts: &quot;some&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })</description></item>
-    ///   <item><description>all emitted collection contracts: &quot;all&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })</description></item>
-    ///   <item><description>all emitted collection contracts: &quot;forall&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })</description></item>
-    ///   <item><description>all emitted collection contracts: &quot;every&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.BooleanResult, AllowsProperty: false })</description></item>
-    ///   <item><description>all emitted collection contracts: &quot;sum&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.NumericSelector(0), AllowsProperty: false })</description></item>
-    ///   <item><description>all emitted collection contracts: &quot;count&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.SequenceReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.IntegerResult, AllowsProperty: false })</description></item>
-    ///   <item><description>all emitted collection contracts: &quot;min&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ElementOption, AllowsProperty: false })</description></item>
-    ///   <item><description>all emitted collection contracts: &quot;max&quot; == CollectionOperationLookup.Found(CollectionOperationContract { Receiver: CollectionReceiverContract.ListOrMapReceiver, Arity: 1, Callback: CallbackContract.Element(0), Returns: CollectionResultContract.ElementOption, AllowsProperty: false })</description></item>
-    ///   <item><description>all emitted collection contracts: &quot;last&quot; == CollectionOperationLookup.Unknown</description></item>
-    /// </list>
-    /// </remarks>
     public static CollectionOperationLookup CollectionOperationOf(string name)
     {
         #line default
@@ -122,14 +77,6 @@ public static class IntrinsicCallPolicyFunctions
     /// <summary>
     /// Whether this call shape is the contextual linguistic sort overload.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>only the collated sort form: (&quot;sort&quot;, 2) == true</description></item>
-    ///   <item><description>only the collated sort form: (&quot;sort&quot;, 1) == false</description></item>
-    ///   <item><description>only the collated sort form: (&quot;map&quot;, 2) == false</description></item>
-    /// </list>
-    /// </remarks>
     public static bool IsCollatedSort(string name, long arity)
     {
         #line default
@@ -147,39 +94,6 @@ public static class IntrinsicCallPolicyFunctions
     /// member: every member that takes an argument and no callback. A member a
     /// kind does not carry, or one whose argument is a callback, is Unknown.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>every argument-taking member of every kind: (&quot;String&quot;, &quot;contains&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;String&quot;)])</description></item>
-    ///   <item><description>every argument-taking member of every kind: (&quot;String&quot;, &quot;startsWith&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;String&quot;)])</description></item>
-    ///   <item><description>every argument-taking member of every kind: (&quot;String&quot;, &quot;endsWith&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;String&quot;)])</description></item>
-    ///   <item><description>every argument-taking member of every kind: (&quot;String&quot;, &quot;slice&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;Integer&quot;), ArgumentContract.Exact(&quot;Integer&quot;)])</description></item>
-    ///   <item><description>every argument-taking member of every kind: (&quot;String&quot;, &quot;split&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;String&quot;)])</description></item>
-    ///   <item><description>every argument-taking member of every kind: (&quot;String&quot;, &quot;take&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;Integer&quot;)])</description></item>
-    ///   <item><description>every argument-taking member of every kind: (&quot;String&quot;, &quot;drop&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;Integer&quot;)])</description></item>
-    ///   <item><description>every argument-taking member of every kind: (&quot;String&quot;, &quot;toLower&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;Locale&quot;)])</description></item>
-    ///   <item><description>every argument-taking member of every kind: (&quot;String&quot;, &quot;toUpper&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;Locale&quot;)])</description></item>
-    ///   <item><description>every argument-taking member of every kind: (&quot;List&quot;, &quot;add&quot;) == ArgumentLookup.Found([ArgumentContract.Element])</description></item>
-    ///   <item><description>every argument-taking member of every kind: (&quot;List&quot;, &quot;contains&quot;) == ArgumentLookup.Found([ArgumentContract.Element])</description></item>
-    ///   <item><description>every argument-taking member of every kind: (&quot;List&quot;, &quot;get&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;Integer&quot;)])</description></item>
-    ///   <item><description>every argument-taking member of every kind: (&quot;List&quot;, &quot;set&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;Integer&quot;), ArgumentContract.Element])</description></item>
-    ///   <item><description>every argument-taking member of every kind: (&quot;List&quot;, &quot;take&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;Integer&quot;)])</description></item>
-    ///   <item><description>every argument-taking member of every kind: (&quot;List&quot;, &quot;drop&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;Integer&quot;)])</description></item>
-    ///   <item><description>every argument-taking member of every kind: (&quot;Map&quot;, &quot;containsKey&quot;) == ArgumentLookup.Found([ArgumentContract.MapKey])</description></item>
-    ///   <item><description>every argument-taking member of every kind: (&quot;Map&quot;, &quot;get&quot;) == ArgumentLookup.Found([ArgumentContract.MapKey])</description></item>
-    ///   <item><description>every argument-taking member of every kind: (&quot;Map&quot;, &quot;set&quot;) == ArgumentLookup.Found([ArgumentContract.MapKey, ArgumentContract.MapValue])</description></item>
-    ///   <item><description>every argument-taking member of every kind: (&quot;Map&quot;, &quot;remove&quot;) == ArgumentLookup.Found([ArgumentContract.MapKey])</description></item>
-    ///   <item><description>every argument-taking member of every kind: (&quot;Map&quot;, &quot;take&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;Integer&quot;)])</description></item>
-    ///   <item><description>every argument-taking member of every kind: (&quot;Map&quot;, &quot;drop&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;Integer&quot;)])</description></item>
-    ///   <item><description>every argument-taking member of every kind: (&quot;Instant&quot;, &quot;add&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;Duration&quot;)])</description></item>
-    ///   <item><description>every argument-taking member of every kind: (&quot;DateTime&quot;, &quot;add&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;Duration&quot;)])</description></item>
-    ///   <item><description>every argument-taking member of every kind: (&quot;Time&quot;, &quot;add&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;Duration&quot;)])</description></item>
-    ///   <item><description>every argument-taking member of every kind: (&quot;Duration&quot;, &quot;add&quot;) == ArgumentLookup.Found([ArgumentContract.Exact(&quot;Duration&quot;)])</description></item>
-    ///   <item><description>every argument-taking member of every kind: (&quot;Map&quot;, &quot;contains&quot;) == ArgumentLookup.Unknown</description></item>
-    ///   <item><description>every argument-taking member of every kind: (&quot;List&quot;, &quot;map&quot;) == ArgumentLookup.Unknown</description></item>
-    ///   <item><description>every argument-taking member of every kind: (&quot;Bytes&quot;, &quot;take&quot;) == ArgumentLookup.Unknown</description></item>
-    /// </list>
-    /// </remarks>
     public static ArgumentLookup ArgumentsOf(string kind, string member)
     {
         #line default
@@ -225,20 +139,6 @@ public static class IntrinsicCallPolicyFunctions
     /// by the receiver kind and the member, where no named signature and no
     /// collection operation states one. A member a kind does not carry is Unknown.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>every result the keyed rows state: (&quot;String&quot;, &quot;contains&quot;) == ResultLookup.Found(ResultContract.Exact(&quot;Boolean&quot;))</description></item>
-    ///   <item><description>every result the keyed rows state: (&quot;String&quot;, &quot;toLower&quot;) == ResultLookup.Found(ResultContract.Exact(&quot;String&quot;))</description></item>
-    ///   <item><description>every result the keyed rows state: (&quot;String&quot;, &quot;toUpper&quot;) == ResultLookup.Found(ResultContract.Exact(&quot;String&quot;))</description></item>
-    ///   <item><description>every result the keyed rows state: (&quot;List&quot;, &quot;contains&quot;) == ResultLookup.Found(ResultContract.Exact(&quot;Boolean&quot;))</description></item>
-    ///   <item><description>every result the keyed rows state: (&quot;List&quot;, &quot;get&quot;) == ResultLookup.Found(ResultContract.OptionOfElement)</description></item>
-    ///   <item><description>every result the keyed rows state: (&quot;Map&quot;, &quot;containsKey&quot;) == ResultLookup.Found(ResultContract.Exact(&quot;Boolean&quot;))</description></item>
-    ///   <item><description>every result the keyed rows state: (&quot;Map&quot;, &quot;get&quot;) == ResultLookup.Found(ResultContract.OptionOfMapValue)</description></item>
-    ///   <item><description>every result the keyed rows state: (&quot;Map&quot;, &quot;contains&quot;) == ResultLookup.Unknown</description></item>
-    ///   <item><description>every result the keyed rows state: (&quot;String&quot;, &quot;get&quot;) == ResultLookup.Unknown</description></item>
-    /// </list>
-    /// </remarks>
     public static ResultLookup ResultOf(string kind, string member)
     {
         #line default

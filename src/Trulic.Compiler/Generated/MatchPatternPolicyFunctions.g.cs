@@ -21,58 +21,27 @@ namespace Trulic.Compiler.Analysis.MatchPatternPolicy;
 public static class MatchPatternPolicyFunctions
 {
     /// <summary>
-    /// The scalar class a Trulic type name denotes. The name is the terminal
+    /// <para>The scalar class a Trulic type name denotes. The name is the terminal
     /// of the subject&apos;s alias chain, so a refined alias over Integer arrives
     /// here as &quot;Integer&quot;. An ALLOW-LIST: every name outside the built-in
     /// scalar vocabulary falls through to Unclassified rather than being
-    /// enumerated as a decline.
-    /// 
-    /// Each row is READ from what the name lowers to, and specifically from
+    /// enumerated as a decline.</para>
+    /// <para>Each row is READ from what the name lowers to, and specifically from
     /// CsType, the only table this policy consults because it is the one that
     /// decides what the emitter writes. Byte is Integral because CsType emits
-    /// `Byte` and a numeric constant pattern against it compiles; Date is
+    /// <c>Byte</c> and a numeric constant pattern against it compiles; Date is
     /// Opaque because CsType emits DateOnly, which has no constant-pattern
     /// spelling. Bytes (TrulicBytes) and Byte (the 8-bit scalar) are one letter
-    /// apart and a different class.
-    /// 
-    /// ExternFault is an error record, not a scalar, and
+    /// apart and a different class.</para>
+    /// <para>ExternFault is an error record, not a scalar, and
     /// CalendarShiftFault is a closed error union of rejection kinds.
     /// Duration left this block when it gained its row. It emits TimeSpan,
     /// which has no constant-pattern spelling, so it is Opaque with Date and
-    /// Time, and CalendarDuration joins them for the same reason.
-    /// 
-    /// BuiltInScalarClassTests derives its axis from
+    /// Time, and CalendarDuration joins them for the same reason.</para>
+    /// <para>BuiltInScalarClassTests derives its axis from
     /// SymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall
-    /// through unnoticed.
+    /// through unnoticed.</para>
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>Scalar classes of type names: &quot;Boolean&quot; == ScalarClass.Bool</description></item>
-    ///   <item><description>Scalar classes of type names: &quot;Integer&quot; == ScalarClass.Integral</description></item>
-    ///   <item><description>Scalar classes of type names: &quot;Int64&quot; == ScalarClass.Integral</description></item>
-    ///   <item><description>Scalar classes of type names: &quot;Int32&quot; == ScalarClass.Integral</description></item>
-    ///   <item><description>Scalar classes of type names: &quot;Byte&quot; == ScalarClass.Integral</description></item>
-    ///   <item><description>Scalar classes of type names: &quot;Decimal&quot; == ScalarClass.Fractional</description></item>
-    ///   <item><description>Scalar classes of type names: &quot;String&quot; == ScalarClass.Text</description></item>
-    ///   <item><description>Scalar classes of type names: &quot;Date&quot; == ScalarClass.Opaque</description></item>
-    ///   <item><description>Scalar classes of type names: &quot;Time&quot; == ScalarClass.Opaque</description></item>
-    ///   <item><description>Scalar classes of type names: &quot;Instant&quot; == ScalarClass.Opaque</description></item>
-    ///   <item><description>Scalar classes of type names: &quot;DateTime&quot; == ScalarClass.Opaque</description></item>
-    ///   <item><description>Scalar classes of type names: &quot;Uuid&quot; == ScalarClass.Opaque</description></item>
-    ///   <item><description>Scalar classes of type names: &quot;Bytes&quot; == ScalarClass.Opaque</description></item>
-    ///   <item><description>Scalar classes of type names: &quot;Duration&quot; == ScalarClass.Opaque</description></item>
-    ///   <item><description>Scalar classes of type names: &quot;CalendarDuration&quot; == ScalarClass.Opaque</description></item>
-    ///   <item><description>Scalar classes of type names: &quot;Void&quot; == ScalarClass.Unclassified</description></item>
-    ///   <item><description>Scalar classes of type names: &quot;Option&quot; == ScalarClass.Unclassified</description></item>
-    ///   <item><description>Scalar classes of type names: &quot;List&quot; == ScalarClass.Unclassified</description></item>
-    ///   <item><description>Scalar classes of type names: &quot;Invoice&quot; == ScalarClass.Unclassified</description></item>
-    ///   <item><description>The declined built-ins, so a decline is a decision: &quot;ExternFault&quot; == ScalarClass.Unclassified</description></item>
-    ///   <item><description>The declined built-ins, so a decline is a decision: &quot;DaylightSavingFault&quot; == ScalarClass.Unclassified</description></item>
-    ///   <item><description>The declined built-ins, so a decline is a decision: &quot;CalendarShiftFault&quot; == ScalarClass.Unclassified</description></item>
-    ///   <item><description>The declined built-ins, so a decline is a decision: &quot;Collation&quot; == ScalarClass.Unclassified</description></item>
-    /// </list>
-    /// </remarks>
     public static ScalarClass ClassOfType(string name)
     {
         #line default
@@ -103,21 +72,10 @@ public static class MatchPatternPolicyFunctions
 
     /// <summary>
     /// The scalar class a lexed literal kind denotes. HexByte is Integral:
-    /// `0xFF` lowers to the C# literal `0xFF`, so it fits exactly where an
+    /// <c>0xFF</c> lowers to the C# literal <c>0xFF</c>, so it fits exactly where an
     /// Integer literal does. None declines because the parser never builds one:
-    /// `none` parses to NoneExpr, so LiteralKind.None reaches no arm.
+    /// <c>none</c> parses to NoneExpr, so LiteralKind.None reaches no arm.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>Scalar classes of literal kinds: &quot;Boolean&quot; == ScalarClass.Bool</description></item>
-    ///   <item><description>Scalar classes of literal kinds: &quot;Integer&quot; == ScalarClass.Integral</description></item>
-    ///   <item><description>Scalar classes of literal kinds: &quot;HexByte&quot; == ScalarClass.Integral</description></item>
-    ///   <item><description>Scalar classes of literal kinds: &quot;Decimal&quot; == ScalarClass.Fractional</description></item>
-    ///   <item><description>Scalar classes of literal kinds: &quot;String&quot; == ScalarClass.Text</description></item>
-    ///   <item><description>Scalar classes of literal kinds: &quot;None&quot; == ScalarClass.Unclassified</description></item>
-    /// </list>
-    /// </remarks>
     public static ScalarClass ClassOfLiteral(string kind)
     {
         #line default
@@ -137,66 +95,23 @@ public static class MatchPatternPolicyFunctions
     }
 
     /// <summary>
-    /// The verdict for a literal pattern of class `literal` against a subject
-    /// of class `subject`. Undetermined whenever either side is Unclassified —
+    /// <para>The verdict for a literal pattern of class <c>literal</c> against a subject
+    /// of class <c>subject</c>. Undetermined whenever either side is Unclassified —
     /// the decline is total on both axes, so widening the vocabulary can only
     /// turn declines into answers, never flip an answer. An Integral literal
-    /// over a Fractional subject is Compatible: `match d { 1 =&gt; … }` over a
+    /// over a Fractional subject is Compatible: <c>match d { 1 =&gt; … }</c> over a
     /// Decimal is a legal constant pattern. An Opaque subject admits no literal
     /// at all: Date, Time, Instant, DateTime, Duration, Uuid and Bytes have no
     /// constant-pattern spelling, so every classified literal over one can
-    /// never match.
-    /// 
-    /// The verify block below is the WHOLE 6x6 cross, not a sample: a partial
+    /// never match.</para>
+    /// <para>The verify block below is the WHOLE 6x6 cross, not a sample: a partial
     /// listing cannot notice a catch-all row moving a bucket.
     /// ScalarClassCrossProductTests derives the axis from the union&apos;s own
-    /// variants and pins the per-outcome counts.
-    /// 
-    /// Compatible means the CLASSES agree, not that the arm will match. A
+    /// variants and pins the per-outcome counts.</para>
+    /// <para>Compatible means the CLASSES agree, not that the arm will match. A
     /// literal outside the subject&apos;s host range is a second question with a
-    /// second answer, rather than per-width classes squaring this table.
+    /// second answer, rather than per-width classes squaring this table.</para>
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Bool, ScalarClass.Bool) == LiteralPatternFit.Compatible</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Bool, ScalarClass.Integral) == LiteralPatternFit.Incompatible</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Bool, ScalarClass.Fractional) == LiteralPatternFit.Incompatible</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Bool, ScalarClass.Text) == LiteralPatternFit.Incompatible</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Bool, ScalarClass.Opaque) == LiteralPatternFit.Incompatible</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Bool, ScalarClass.Unclassified) == LiteralPatternFit.Undetermined</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Integral, ScalarClass.Bool) == LiteralPatternFit.Incompatible</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Integral, ScalarClass.Integral) == LiteralPatternFit.Compatible</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Integral, ScalarClass.Fractional) == LiteralPatternFit.Compatible</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Integral, ScalarClass.Text) == LiteralPatternFit.Incompatible</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Integral, ScalarClass.Opaque) == LiteralPatternFit.Incompatible</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Integral, ScalarClass.Unclassified) == LiteralPatternFit.Undetermined</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Fractional, ScalarClass.Bool) == LiteralPatternFit.Incompatible</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Fractional, ScalarClass.Integral) == LiteralPatternFit.Incompatible</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Fractional, ScalarClass.Fractional) == LiteralPatternFit.Compatible</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Fractional, ScalarClass.Text) == LiteralPatternFit.Incompatible</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Fractional, ScalarClass.Opaque) == LiteralPatternFit.Incompatible</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Fractional, ScalarClass.Unclassified) == LiteralPatternFit.Undetermined</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Text, ScalarClass.Bool) == LiteralPatternFit.Incompatible</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Text, ScalarClass.Integral) == LiteralPatternFit.Incompatible</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Text, ScalarClass.Fractional) == LiteralPatternFit.Incompatible</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Text, ScalarClass.Text) == LiteralPatternFit.Compatible</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Text, ScalarClass.Opaque) == LiteralPatternFit.Incompatible</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Text, ScalarClass.Unclassified) == LiteralPatternFit.Undetermined</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Opaque, ScalarClass.Bool) == LiteralPatternFit.Incompatible</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Opaque, ScalarClass.Integral) == LiteralPatternFit.Incompatible</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Opaque, ScalarClass.Fractional) == LiteralPatternFit.Incompatible</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Opaque, ScalarClass.Text) == LiteralPatternFit.Incompatible</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Opaque, ScalarClass.Opaque) == LiteralPatternFit.Incompatible</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Opaque, ScalarClass.Unclassified) == LiteralPatternFit.Undetermined</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Unclassified, ScalarClass.Bool) == LiteralPatternFit.Undetermined</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Unclassified, ScalarClass.Integral) == LiteralPatternFit.Undetermined</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Unclassified, ScalarClass.Fractional) == LiteralPatternFit.Undetermined</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Unclassified, ScalarClass.Text) == LiteralPatternFit.Undetermined</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Unclassified, ScalarClass.Opaque) == LiteralPatternFit.Undetermined</description></item>
-    ///   <item><description>Literal pattern fit, all 36 pairs: (ScalarClass.Unclassified, ScalarClass.Unclassified) == LiteralPatternFit.Undetermined</description></item>
-    /// </list>
-    /// </remarks>
     public static LiteralPatternFit ClassifyLiteralPattern(this ScalarClass literal, ScalarClass subject)
     {
         #line default
@@ -220,32 +135,20 @@ public static class MatchPatternPolicyFunctions
     }
 
     /// <summary>
-    /// Whether a subject of this class has a domain the value-match
+    /// <para>Whether a subject of this class has a domain the value-match
     /// exhaustiveness rule (TRULIC2102) can reason about: a closed or open
     /// SCALAR domain, where an uncovered value is a real run-time throw and an
     /// unguarded wildcard is the fix. Unclassified declines — a union is
-    /// TRULIC2077&apos;s, and a generic instantiation (`Option&lt;T&gt;`) is closed by
+    /// TRULIC2077&apos;s, and a generic instantiation (<c>Option&lt;T&gt;</c>) is closed by
     /// arms this rule cannot read. This is the SOLE gate on that rule&apos;s
     /// domain; the analyzer keeps no second guard of its own, so mutating a
-    /// row here is observable.
-    /// 
-    /// The Opaque row is true and REACHED by a program that COMPILES, which is
+    /// row here is observable.</para>
+    /// <para>The Opaque row is true and REACHED by a program that COMPILES, which is
     /// the only kind that can support a claim about a run-time throw: a
     /// destructuring arm over the subject&apos;s own members, for every Opaque name.
     /// Emitted, compiled and EXECUTED by
-    /// ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow.
+    /// ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow.</para>
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>Which domains the value-match rule owns: ScalarClass.Bool == true</description></item>
-    ///   <item><description>Which domains the value-match rule owns: ScalarClass.Integral == true</description></item>
-    ///   <item><description>Which domains the value-match rule owns: ScalarClass.Fractional == true</description></item>
-    ///   <item><description>Which domains the value-match rule owns: ScalarClass.Text == true</description></item>
-    ///   <item><description>Which domains the value-match rule owns: ScalarClass.Opaque == true</description></item>
-    ///   <item><description>Which domains the value-match rule owns: ScalarClass.Unclassified == false</description></item>
-    /// </list>
-    /// </remarks>
     public static bool ClosableByWildcard(this ScalarClass subject)
     {
         #line default
@@ -261,40 +164,25 @@ public static class MatchPatternPolicyFunctions
     }
 
     /// <summary>
-    /// The remedies a TRULIC2101 message may name, beyond the guard and the
+    /// <para>The remedies a TRULIC2101 message may name, beyond the guard and the
     /// wildcard that compile for every class. MEASURED by emitting each
-    /// candidate and asking Roslyn, never inferred from the class&apos;s name:
-    /// 
-    /// class        same-type literal   comparison pattern
+    /// candidate and asking Roslyn, never inferred from the class&apos;s name:</para>
+    /// <para>class        same-type literal   comparison pattern
     /// Bool         compiles            CS8781
     /// Text         compiles            CS8781
     /// Integral     compiles            compiles
     /// Fractional   compiles            compiles
-    /// Opaque       no spelling exists  CS9135
-    /// 
-    /// A relational C# pattern applies only to primitives that order, so `bool`
-    /// and `string` reject one outright and an Opaque host type rejects it as
+    /// Opaque       no spelling exists  CS9135</para>
+    /// <para>A relational C# pattern applies only to primitives that order, so <c>bool</c>
+    /// and <c>string</c> reject one outright and an Opaque host type rejects it as
     /// non-primitive. Advising a comparison for those three names a remedy the
-    /// emitter cannot lower, on a non-overridable error.
-    /// 
-    /// Unclassified reaches NoLiteral but is unreachable in practice:
+    /// emitter cannot lower, on a non-overridable error.</para>
+    /// <para>Unclassified reaches NoLiteral but is unreachable in practice:
     /// ClassifyLiteralPattern answers Undetermined for it, so no diagnostic is
-    /// produced and no advice is asked for.
-    /// 
-    /// Nothing re-takes that measurement: no gate compiles the remedy a message
-    /// names, so this table can drift from what Roslyn accepts (#688).
+    /// produced and no advice is asked for.</para>
+    /// <para>Nothing re-takes that measurement: no gate compiles the remedy a message
+    /// names, so this table can drift from what Roslyn accepts (#688).</para>
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>Which remedies compile, per subject class: ScalarClass.Bool == LiteralRemedy.LiteralOnly</description></item>
-    ///   <item><description>Which remedies compile, per subject class: ScalarClass.Text == LiteralRemedy.LiteralOnly</description></item>
-    ///   <item><description>Which remedies compile, per subject class: ScalarClass.Integral == LiteralRemedy.LiteralOrComparison</description></item>
-    ///   <item><description>Which remedies compile, per subject class: ScalarClass.Fractional == LiteralRemedy.LiteralOrComparison</description></item>
-    ///   <item><description>Which remedies compile, per subject class: ScalarClass.Opaque == LiteralRemedy.NoLiteral</description></item>
-    ///   <item><description>Which remedies compile, per subject class: ScalarClass.Unclassified == LiteralRemedy.NoLiteral</description></item>
-    /// </list>
-    /// </remarks>
     public static LiteralRemedy RemediesFor(this ScalarClass subject)
     {
         #line default

@@ -202,7 +202,7 @@ Host-layer code at the seam where raw input enters the domain. Two flavours: `Va
 _Avoid_: parser, validator (qualify as boundary parser).
 
 **Living documentation**:
-The doctrine — and the artifacts — that generated docs (XML doc comments, `docs/generated/**`) are always derived from the same semantic model as the host code, so they cannot drift. Failure to satisfy a verification fails the build, so published docs always match verified behavior.
+The docs `trulic compile` renders into `docs/generated`, and the minimal XML doc comments on the generated C#, both derived from the same semantic model as the host code. Every build replaces `docs/generated` whole, so no stale or hand-made page survives, and every claim on a page carries the outcome of that build's own run: a failed claim renders as failed, and the build then exits 1 (#939). A copy of the folder matches the source only as of the build that wrote it; `dotnet build` verifies nothing and writes only the XML comments, which state no claim.
 
 ## Compiler and runtime
 
@@ -251,7 +251,7 @@ The executed rows of each mutation variant, stored in `.trulic/mutation-cache/` 
 _Avoid_: mutation cache (ambiguous with `mutation-baseline.json`).
 
 **Docs render**:
-The JSON + Markdown documentation artifacts of the whole system, which every `trulic compile` writes into `docs/generated` under the root. The JSON shape is pinned to `docs/spec/doc-artifact.schema.json` for stable downstream consumption.
+The documentation of the whole system, which every `trulic compile` writes into `docs/generated` under the root in the formats `docs.formats` names (Markdown by default, JSON on request). The JSON shape is pinned to `docs/spec/doc-artifact.schema.json` for stable downstream consumption.
 
 **System**:
 Everything one root `trulic.json` holds (#922): the folder of the first `trulic.json` at or above the folder a command runs in (the search stops at a folder that holds `.git`), and every `.trulic` file under it except files in `bin/`, `obj/`, `.git/` and `node_modules/` and the files its `exclude` globs match. Every CLI command acts on one whole system (a system with no source is `TRULIC4014`), the source generator compiles the system's files in each project, and the language server opens the system of its folder. An `exclude` glob that matches no file is `TRULIC4010`; a second `trulic.json` below the root is `TRULIC4013` unless an `exclude` glob matches it, which makes that folder a system of its own. `.gitignore` is not read.

@@ -218,6 +218,7 @@
 | TRULIC4009 | ConfigInvalidModuleNames |
 | TRULIC4010 | ConfigInvalidExclude |
 | TRULIC4011 | GeneratorNoProjectConfig |
+| TRULIC4012 | ConfigDocsWithoutIndex |
 | TRULIC4013 | ConfigNestedRoot |
 | TRULIC4014 | ConfigNoSources |
 

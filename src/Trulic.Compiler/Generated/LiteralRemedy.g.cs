@@ -6,23 +6,14 @@ using Trulic.Runtime;
 namespace Trulic.Compiler.Analysis.MatchPatternPolicy;
 
 /// <summary>
-/// Which remedies a TRULIC2101 message may name for a subject of a given
+/// <para>Which remedies a TRULIC2101 message may name for a subject of a given
 /// class. A guard and a wildcard compile for EVERY class and are not
-/// enumerated here; this is only what a class adds to them.
-/// 
-/// The remedy is a property of the class, so it lives beside the
+/// enumerated here; this is only what a class adds to them.</para>
+/// <para>The remedy is a property of the class, so it lives beside the
 /// classification rather than as a branch in the analyzer. RemediesFor ends
 /// in a catch-all, so a class added to ScalarClass inherits NoLiteral
-/// unmeasured and no gate fails — measured, #688.
+/// unmeasured and no gate fails — measured, #688.</para>
 /// </summary>
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>LiteralOrComparison</c></description></item>
-///   <item><description><c>LiteralOnly</c></description></item>
-///   <item><description><c>NoLiteral</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record LiteralRemedy : global::System.IComparable<LiteralRemedy>
 {

@@ -27,12 +27,6 @@ public static class DocumentationJsonEmitter
     /// </summary>
     /// <param name="modules">Modules to render.</param>
     /// <param name="result">Analysis result. Accepted for API stability; the cross-module reference index is derived from the module ASTs directly because <c>SemanticAnalyzer.Analyze</c> returns only the first module's symbol table, which would make edge resolution order-dependent.</param>
-    /// <param name="timestamp">Explicit timestamp for the <c>generatedAt</c> field, or <c>null</c> to use <see cref="DateTimeOffset.UtcNow"/>.</param>
-    /// <param name="omitTimestamp">
-    /// When <c>true</c>, the <c>generatedAt</c> field is not written at all. Callers that
-    /// commit the artifact to source control (e.g., <c>docs/generated/</c>) should set this
-    /// so regeneration produces byte-identical output.
-    /// </param>
     /// <param name="config">
     /// Project config supplying the <c>namespace_prefix</c> (#306) so the
     /// per-module <c>emitNamespace</c> field reflects the namespace generated
@@ -41,21 +35,16 @@ public static class DocumentationJsonEmitter
     public static string Emit(
         IReadOnlyList<ModuleDecl> modules,
         AnalysisResult result,
-        DateTimeOffset? timestamp = null,
-        bool omitTimestamp = false,
         Config.TrulicProjectConfig? config = null,
         IReadOnlyDictionary<string, string>? verificationStatus = null)
     {
         _ = result;
-        var ts = timestamp ?? DateTimeOffset.UtcNow;
 
         using var stream = new MemoryStream();
         using (var w = new Utf8JsonWriter(stream, WriterOptions))
         {
             w.WriteStartObject();
             w.WriteString("version", ArtifactVersion);
-            if (!omitTimestamp)
-                w.WriteString("generatedAt", ts.ToString("O"));
 
             // Cross-module extern-taint, computed once: surfaces the
             // per-function `reachesExtern` flag (a proof on such a function is
@@ -1078,8 +1067,7 @@ public static class DocumentationJsonEmitter
 
         // Verifications — full assertion content, not just a count.
         // Each assertion is serialized as `{ inputs: [...], expected: {...} }`
-        // so renderers can reconstruct the "Verified Behavior" list the
-        // language reference (§2.2.3) promises.
+        // so a renderer can rebuild the page's "Verified behaviors" list.
         w.WriteStartArray("verifications");
         foreach (var v in func.VerifyBlocks)
         {

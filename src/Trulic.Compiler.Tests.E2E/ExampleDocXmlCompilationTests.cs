@@ -51,10 +51,9 @@ public class ExampleDocXmlCompilationTests
             compilation, emitted,
             $"The {owner} multiline example documentation emitted invalid C#");
 
-        Assert.Contains(
-            "///   <item><description><c>Standard</c> — First &lt;line&gt;.\n" +
-            "/// Second &amp; line.</description></item>",
-            code);
+        // The type's own comment no longer lists its examples (#922); the
+        // example member carries its doc.
+        Assert.DoesNotContain("<remarks>", code, StringComparison.Ordinal);
         Assert.Contains(
             "    /// <summary>Example: Standard - First &lt;line&gt;.\n" +
             "    /// Second &amp; line.</summary>",

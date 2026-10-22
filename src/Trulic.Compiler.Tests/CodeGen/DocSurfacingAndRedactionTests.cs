@@ -98,7 +98,7 @@ public class DocSurfacingAndRedactionTests
     {
         var module = TrulicParser.Parse(source);
         var result = SemanticAnalyzer.Analyze([module]);
-        return DocumentationJsonEmitter.Emit([module], result, omitTimestamp: true);
+        return DocumentationJsonEmitter.Emit([module], result);
     }
 
     private static string EmitMarkdown(string source) =>

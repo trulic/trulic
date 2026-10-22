@@ -8,12 +8,6 @@ using Trulic.Runtime;
 
 namespace Snapshot.EmitOutcomes;
 
-/// <remarks>
-/// <para><strong>Constraints:</strong></para>
-/// <list type="bullet">
-///   <item><description>value &gt; 0 rejects InvalidQuantity(&quot;must be positive&quot;)</description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public readonly record struct Quantity : global::System.IComparable<Quantity>
 {
@@ -87,13 +81,6 @@ using Trulic.Runtime;
 
 namespace Snapshot.EmitOutcomes;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Submitted(OrderId: string, Total: long)</c></description></item>
-///   <item><description><c>Reserved(OrderId: string)</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::System.IComparable<OrderEvent>
 {
@@ -265,12 +252,6 @@ using Trulic.Runtime;
 
 namespace Snapshot.EmitOutcomes;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>NotDraft</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record OrderError : global::System.IComparable<OrderError>
 {
@@ -411,25 +392,12 @@ namespace Snapshot.EmitOutcomes;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class EmitOutcomesFunctions
 {
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>doubles its input: 21 == 42</description></item>
-    /// </list>
-    /// </remarks>
     public static long Double(long x)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "x", x);
         return checked(x * 2);
     }
 
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>returns the id and emits the event: (&quot;ORD-1&quot;, 10) == &quot;ORD-1&quot; emits [OrderEvent.Submitted { OrderId: &quot;ORD-1&quot;, Total: 10 }]</description></item>
-    ///   <item><description>returns the id: (&quot;ORD-2&quot;, 5) == &quot;ORD-2&quot;</description></item>
-    /// </list>
-    /// </remarks>
     public static global::Trulic.Runtime.DomainOutcome<string> Submit(string orderId, long total)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "orderId", orderId);
@@ -445,12 +413,6 @@ public static class EmitOutcomesFunctions
         return new global::Trulic.Runtime.DomainOutcome<string>(__result, __intents);
     }
 
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>builds the receipt and emits: (&quot;ORD-3&quot;, 7) is { OrderId: &quot;ORD-3&quot;, Total: 7 }</description></item>
-    /// </list>
-    /// </remarks>
     public static global::Trulic.Runtime.DomainOutcome<Receipt> BuildReceipt(string orderId, long total)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "orderId", orderId);
@@ -466,14 +428,6 @@ public static class EmitOutcomesFunctions
         return new global::Trulic.Runtime.DomainOutcome<Receipt>(__result, __intents);
     }
 
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>confirms a draft and emits: (&quot;ORD-4&quot;, true) == &quot;ORD-4&quot; emits [OrderEvent.Submitted { OrderId: &quot;ORD-4&quot;, Total: 0 }]</description></item>
-    ///   <item><description>confirm returns the id: (&quot;ORD-6&quot;, true) == &quot;ORD-6&quot;</description></item>
-    ///   <item><description>rejects a non-draft: (&quot;ORD-5&quot;, false) rejects OrderError.NotDraft</description></item>
-    /// </list>
-    /// </remarks>
     public static global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<string>, OrderError> Confirm(string orderId, bool isDraft)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "orderId", orderId);
@@ -495,12 +449,6 @@ public static class EmitOutcomesFunctions
             : global::Trulic.Runtime.Result.Error<global::Trulic.Runtime.DomainOutcome<string>, OrderError>(__result.Error);
     }
 
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>reserves and emits: (&quot;ORD-7&quot;, 3) == &quot;ORD-7&quot;</description></item>
-    /// </list>
-    /// </remarks>
     public static global::Trulic.Runtime.DomainOutcome<string> Reserve(string orderId, Quantity qty)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "orderId", orderId);

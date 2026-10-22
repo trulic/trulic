@@ -261,7 +261,7 @@ public class EntityEmitterTests
     }
 
     [Fact]
-    public void EntityWithIdentityExamplesAndTransitions_EmitsRichRemarks()
+    public void EntityWithIdentityExamplesAndTransitions_EmitsNoRemarks()
     {
         var code = EmitEntity("""
             module Test.E
@@ -295,17 +295,10 @@ public class EntityEmitterTests
             }
             """);
 
-        Assert.Contains("/// <remarks>", code);
-        Assert.Contains("<para><strong>Identity:</strong> <c>Id</c></para>", code);
-        Assert.Contains("<para><strong>Examples:</strong></para>", code);
-        Assert.Contains("<c>Empty</c>", code);
-        Assert.Contains("<para><strong>Transitions:</strong></para>", code);
-        Assert.Contains("<c>Confirm()</c> — Draft → Confirmed", code);
-        // Parameterized transitions render their declared params so the
-        // IDE tooltip matches the actual method signature
-        // `TransitionEmitter` generates, not a misleading bare `Pay()`.
-        Assert.Contains("<c>Pay(amount: decimal)</c> — Confirmed → Paid", code);
-        Assert.Contains("forbidden: Paid → Draft — Payment cannot be undone", code);
+        // #922: identity, examples and transitions live in the docs; the
+        // entity carries no doc comment, so the XML has no block for it.
+        Assert.DoesNotContain("/// <remarks>", code);
+        Assert.DoesNotContain("Payment cannot be undone", code);
     }
 
     [Fact]
@@ -397,6 +390,5 @@ public class EntityEmitterTests
         Assert.Contains(
             "/// <summary>Example: Standard - a &lt; b &amp; c</summary>",
             code);
-        Assert.Contains("<c>Standard</c> — a &lt; b &amp; c", code);
     }
 }

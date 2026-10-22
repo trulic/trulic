@@ -12,18 +12,11 @@ namespace Test.MatchBooleanExhaustive;
 public static class MatchBooleanExhaustiveFunctions
 {
     /// <summary>
-    /// #602: an unguarded `true` / `false` pair EXHAUSTS a Boolean scrutinee, so
-    /// the golden pins that the emitter appends no `_ =&gt; throw` fallback — Roslyn
+    /// #602: an unguarded <c>true</c> / <c>false</c> pair EXHAUSTS a Boolean scrutinee, so
+    /// the golden pins that the emitter appends no <c>_ =&gt; throw</c> fallback — Roslyn
     /// refuses that arm as unreachable (CS8510) and the whole program fails to
     /// compile with it.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>both literals: true == 1</description></item>
-    ///   <item><description>both literals: false == 2</description></item>
-    /// </list>
-    /// </remarks>
     public static long Pick(bool n)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
@@ -39,13 +32,6 @@ public static class MatchBooleanExhaustiveFunctions
     /// can never fire: the golden pins that it is DROPPED (as the wildcard-shadowed
     /// arms already are) rather than emitted as a second unreachable pattern.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>the guarded arm is dead: (true, false) == 1</description></item>
-    ///   <item><description>the guarded arm is dead: (false, true) == 2</description></item>
-    /// </list>
-    /// </remarks>
     public static long PickGuardedExtra(bool n, bool p)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
@@ -58,15 +44,9 @@ public static class MatchBooleanExhaustiveFunctions
     }
 
     /// <summary>
-    /// Half a domain is not a domain: with only `true` covered the fallback is
+    /// Half a domain is not a domain: with only <c>true</c> covered the fallback is
     /// reachable and stays. The silence twin of the two above.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>single literal: true == 1</description></item>
-    /// </list>
-    /// </remarks>
     public static long PickTrueOnly(bool n)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
@@ -78,17 +58,10 @@ public static class MatchBooleanExhaustiveFunctions
     }
 
     /// <summary>
-    /// The statement form keeps its `default:` even though the arms exhaust the
+    /// The statement form keeps its <c>default:</c> even though the arms exhaust the
     /// scrutinee: a switch statement&apos;s default label is never an unreachable
     /// pattern, and C# flow analysis needs it to see that every path returns.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>statement-shaped pair: true == 1</description></item>
-    ///   <item><description>statement-shaped pair: false == 2</description></item>
-    /// </list>
-    /// </remarks>
     public static long Route(bool n)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);

@@ -885,57 +885,38 @@ public static class CommonEmitter
     }
 
     /// <summary>
-    /// Emits an XML doc comment if doc is present. Each line is routed through
-    /// <see cref="EscapeXmlText"/> (#466): a trait / trait-field doc containing
-    /// <c>&lt;</c>, <c>&gt;</c>, or <c>&amp;</c> (e.g. <c>Applies when Total
-    /// &lt; 100</c> or <c>List&lt;T&gt;</c>) would otherwise produce malformed
-    /// generated XML docs — CS1570 warnings in consuming projects with doc
-    /// generation and broken IntelliSense tooltips.
+    /// Emits a declaration's <c>///</c> comment as its <c>&lt;summary&gt;</c>,
+    /// with the Markdown rendered (<see cref="XmlDocMarkdown"/>). Generated
+    /// XML comments carry the summary and the module rationale only (#922):
+    /// verify rows, proofs, examples and constraints live in the docs, which
+    /// report what the build established and redact what is secret.
     /// </summary>
-    public static string EmitDocComment(DocComment? doc, string indent = "")
+    public static string EmitDocComment(
+        DocComment? doc, string indent = "", IReadOnlyDictionary<string, string>? crefs = null)
     {
         if (doc is null) return "";
-        var lines = doc.Text.Split('\n');
-        var result = $"{indent}/// <summary>\n";
-        foreach (var line in lines)
-            result += $"{indent}/// {EscapeXmlText(line.Trim())}\n";
-        result += $"{indent}/// </summary>\n";
-        return result;
+        var sb = new StringBuilder();
+        sb.AppendLine($"{indent}/// <summary>");
+        foreach (var line in XmlDocMarkdown.Render(doc.Text, crefs))
+            sb.AppendLine($"{indent}/// {line}");
+        sb.AppendLine($"{indent}/// </summary>");
+        return sb.ToString();
     }
 
     /// <summary>
-    /// Emits an XML doc comment for a function, combining its <c>///</c>
-    /// summary (if any) with a <c>&lt;remarks&gt;</c> block that lists every
-    /// verify-block assertion as a bullet item. This is the "Verified
-    /// Behavior" injection the language reference describes at §2.2.3 — it
-    /// surfaces the domain tests alongside the signature in IDE IntelliSense
-    /// so consumers see what the function is asserted to do, not just its
-    /// shape.
+    /// Emits a function's <c>&lt;summary&gt;</c> and a <c>&lt;param&gt;</c>
+    /// for each injected capability parameter (#418).
     /// </summary>
     public static string EmitFunctionXmlDoc(
         DocComment? doc,
-        IReadOnlyList<VerifyBlock> verifyBlocks,
         string indent = "",
-        IReadOnlyList<string>? capabilities = null)
+        IReadOnlyList<string>? capabilities = null,
+        IReadOnlyDictionary<string, string>? crefs = null)
     {
-        var sb = new StringBuilder();
+        var sb = new StringBuilder(EmitDocComment(doc, indent, crefs));
 
-        if (doc is not null)
-        {
-            // `<summary>` bodies are XML, so any `<`, `>`, or `&` in the
-            // source doc comment (e.g. `List<T>`, `A & B`) has to be escaped
-            // or the generated C# XML doc becomes invalid and breaks the
-            // host compilation.
-            sb.AppendLine($"{indent}/// <summary>");
-            foreach (var line in doc.Text.Split('\n'))
-                sb.AppendLine($"{indent}/// {EscapeXmlText(line.Trim())}");
-            sb.AppendLine($"{indent}/// </summary>");
-        }
-
-        // Capability parameters (#418): contextual functions receive an injected
-        // nullable-optional per ambient capability. Document each so IDE hover
-        // explains what `moment`/`causeId`/`seed` are and how they're supplied,
-        // rather than leaving a bare `DateTimeOffset moment = default` unexplained.
+        // Contextual functions receive an injected nullable-optional per
+        // ambient capability; the doc says what each one is and who supplies it.
         if (capabilities is { Count: > 0 })
         {
             foreach (var cap in capabilities)
@@ -943,140 +924,24 @@ public static class CommonEmitter
                     $"{indent}/// <param name=\"{ToCamelCase(cap)}\">{CapabilityDoc(cap)}</param>");
         }
 
-        if (verifyBlocks.Count == 0)
-            return sb.ToString();
-
-        sb.AppendLine($"{indent}/// <remarks>");
-        sb.AppendLine($"{indent}/// <para><strong>Verified behavior:</strong></para>");
-        sb.AppendLine($"{indent}/// <list type=\"bullet\">");
-        foreach (var block in verifyBlocks)
-        {
-            if (block.Assertions.Count == 0)
-            {
-                sb.AppendLine($"{indent}///   <item><description>{EscapeXmlText(block.Name)}</description></item>");
-                continue;
-            }
-            foreach (var assertion in block.Assertions)
-            {
-                var body = $"{EscapeXmlText(block.Name)}: {EscapeXmlText(FormatVerifyAssertionForDoc(assertion))}";
-                sb.AppendLine($"{indent}///   <item><description>{body}</description></item>");
-            }
-        }
-        sb.AppendLine($"{indent}/// </list>");
-        sb.AppendLine($"{indent}/// </remarks>");
-
         return sb.ToString();
-    }
-
-    private static string FormatVerifyAssertionForDoc(VerifyAssertion assertion)
-    {
-        var inputs = string.Join(", ", assertion.Inputs.Select(TrulicExpressionFormatter.Format));
-        var inputBlock = assertion.Inputs.Count == 1 ? inputs : $"({inputs})";
-        // Shared formatter keeps the XML `<remarks>` bullets and the
-        // committed Markdown renderings in lockstep without creating a
-        // Markdown→XML code dependency.
-        return $"{inputBlock} {VerifyExpectationFormatter.Format(assertion.Expected)}";
     }
 
     /// <summary>
     /// Emits a module's <c>rationale</c> block as the <c>&lt;remarks&gt;</c> of
-    /// the module's functions class, one <c>&lt;para&gt;</c> per blank-line
-    /// separated paragraph (#923). An empty block emits nothing.
+    /// the module's functions class, one <c>&lt;para&gt;</c> per paragraph
+    /// (#923). An empty block emits nothing.
     /// </summary>
-    public static string EmitRationaleXmlDoc(RationaleBlock? rationale)
+    public static string EmitRationaleXmlDoc(
+        RationaleBlock? rationale, IReadOnlyDictionary<string, string>? crefs = null)
     {
         if (rationale is null || string.IsNullOrWhiteSpace(rationale.Text)) return "";
         var sb = new StringBuilder();
         sb.AppendLine("/// <remarks>");
         sb.AppendLine("/// <para><strong>Rationale:</strong></para>");
-        var paragraph = new List<string>();
-        foreach (var line in rationale.Text.Split('\n').Append(""))
-        {
-            if (!string.IsNullOrWhiteSpace(line))
-            {
-                paragraph.Add(line.TrimEnd());
-                continue;
-            }
-            if (paragraph.Count == 0) continue;
-            AppendXmlDocText(sb, "", "<para>", string.Join("\n", paragraph), "</para>");
-            paragraph.Clear();
-        }
+        foreach (var line in XmlDocMarkdown.Render(rationale.Text, crefs, paragraphs: true))
+            sb.AppendLine($"/// {line}");
         sb.AppendLine("/// </remarks>");
-        return sb.ToString();
-    }
-
-    /// <summary>
-    /// Emits an XML doc block for a non-function declaration, combining its
-    /// <c>///</c> summary (if any) with a <c>&lt;remarks&gt;</c> block of
-    /// labelled sections. Mirrors the layout
-    /// <see cref="EmitFunctionXmlDoc"/> uses for verified-behavior lists, so
-    /// types, shapes, entities, unions, and errors all surface the same kind
-    /// of context (constraints, examples, identity, transitions, variants) in
-    /// IDE IntelliSense as functions do for their verify blocks.
-    /// </summary>
-    internal static string EmitXmlDocWithRemarks(
-        DocComment? doc,
-        IReadOnlyList<RemarksSection> sections,
-        string indent = "")
-    {
-        var sb = new StringBuilder();
-
-        if (doc is not null)
-        {
-            sb.AppendLine($"{indent}/// <summary>");
-            foreach (var line in doc.Text.Split('\n'))
-                sb.AppendLine($"{indent}/// {EscapeXmlText(line.Trim())}");
-            sb.AppendLine($"{indent}/// </summary>");
-        }
-
-        // Filter out empty sections so callers can pass everything they
-        // *might* want to emit and let the helper decide. Bullet sections
-        // with no items add no value in the IDE and a stray empty
-        // <list> renders awkwardly in some doc viewers.
-        var nonEmpty = sections
-            .Where(s => s switch
-            {
-                RemarksInlineSection => true,
-                RemarksBulletSection b => b.Bullets.Count > 0,
-                _ => false,
-            })
-            .ToList();
-        if (nonEmpty.Count == 0) return sb.ToString();
-
-        sb.AppendLine($"{indent}/// <remarks>");
-        foreach (var section in nonEmpty)
-        {
-            switch (section)
-            {
-                case RemarksInlineSection inline:
-                    var value = inline.ValueIsCode
-                        ? $"<c>{EscapeXmlText(inline.Value)}</c>"
-                        : EscapeXmlText(inline.Value);
-                    sb.AppendLine($"{indent}/// <para><strong>{EscapeXmlText(inline.Label)}:</strong> {value}</para>");
-                    break;
-                case RemarksBulletSection bullets:
-                    sb.AppendLine($"{indent}/// <para><strong>{EscapeXmlText(bullets.Label)}:</strong></para>");
-                    sb.AppendLine($"{indent}/// <list type=\"bullet\">");
-                    foreach (var bullet in bullets.Bullets)
-                    {
-                        var prefix = bullet.CodeFragment is null
-                            ? ""
-                            : bullet.Description.Length == 0
-                                ? $"<c>{EscapeXmlText(bullet.CodeFragment)}</c>"
-                                : $"<c>{EscapeXmlText(bullet.CodeFragment)}</c> — ";
-                        AppendXmlDocText(
-                            sb,
-                            indent,
-                            $"  <item><description>{prefix}",
-                            bullet.Description,
-                            "</description></item>");
-                    }
-                    sb.AppendLine($"{indent}/// </list>");
-                    break;
-            }
-        }
-        sb.AppendLine($"{indent}/// </remarks>");
-
         return sb.ToString();
     }
 
@@ -1094,16 +959,6 @@ public static class CommonEmitter
             var after = i == lines.Length - 1 ? suffix : "";
             sb.AppendLine($"{indent}/// {before}{EscapeXmlText(lines[i].TrimEnd('\r'))}{after}");
         }
-    }
-
-    /// <summary>Renders a single <c>condition rejects target — because</c>
-    /// bullet for the "Constraints" section of a type / shape / entity.</summary>
-    public static string FormatCheckClauseForDoc(CheckClause check)
-    {
-        var condition = TrulicExpressionFormatter.Format(check.Condition);
-        var rejection = TrulicExpressionFormatter.Format(check.RejectsExpr);
-        var head = $"{condition} rejects {rejection}";
-        return check.Because is null ? head : $"{head} — {check.Because}";
     }
 
     /// <summary>
@@ -1316,32 +1171,3 @@ public static class CommonEmitter
         return string.Join(" ", parts) + " ";
     }
 }
-
-/// <summary>One labelled section inside an XML <c>&lt;remarks&gt;</c> block.
-/// Implementations cover the two visual shapes the emitters need: a single
-/// inline value (e.g. <c>Identity: Id</c>) and a labelled bullet list (e.g.
-/// <c>Constraints:</c> followed by per-check bullets).</summary>
-internal abstract record RemarksSection(string Label);
-
-/// <summary>A one-line section like <c>&lt;para&gt;&lt;strong&gt;Identity:&lt;/strong&gt;
-/// &lt;c&gt;Id&lt;/c&gt;&lt;/para&gt;</c>. When <see cref="ValueIsCode"/> is
-/// true the value is wrapped in <c>&lt;c&gt;…&lt;/c&gt;</c> so it renders as
-/// inline code in IDE tooltips.</summary>
-internal sealed record RemarksInlineSection(
-    string Label,
-    string Value,
-    bool ValueIsCode = true) : RemarksSection(Label);
-
-/// <summary>A section rendered as a labelled bullet list. Each bullet's
-/// optional <see cref="RemarkBullet.CodeFragment"/> is wrapped in
-/// <c>&lt;c&gt;…&lt;/c&gt;</c> and joined with the description by an em-dash,
-/// matching the format the verified-behavior list already uses for
-/// functions.</summary>
-internal sealed record RemarksBulletSection(
-    string Label,
-    IReadOnlyList<RemarkBullet> Bullets) : RemarksSection(Label);
-
-/// <summary>A single bullet inside a <see cref="RemarksBulletSection"/>.
-/// Either the code fragment or the description may be empty; both are XML-
-/// escaped before emission.</summary>
-internal sealed record RemarkBullet(string? CodeFragment, string Description);

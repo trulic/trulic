@@ -7,11 +7,11 @@ namespace Trulic.Compiler.Analysis.CapabilityPolicy;
 
 /// <remarks>
 /// <para><strong>Rationale:</strong></para>
-/// <para>The contextual-capability vocabulary: which names a `using [...]` clause
+/// <para>The contextual-capability vocabulary: which names a <c>using [...]</c> clause
 /// may declare, and what Trulic type each one&apos;s slot holds. The set is
 /// CLOSED, so a spelling outside it answers with the empty name — a decline
 /// the seam reads as &quot;no capability&quot; rather than as a slot named after
-/// whatever was written — `using [Seed]` reaches the unknown-capability
+/// whatever was written — <c>using [Seed]</c> reaches the unknown-capability
 /// diagnostic like any other typo (ADR-0017). A verify row labels its
 /// capability inputs freely, so a spelling is matched case-insensitively and
 /// every consumer reads the DECLARED name back. Compiled into
@@ -21,15 +21,9 @@ namespace Trulic.Compiler.Analysis.CapabilityPolicy;
 public static class CapabilityPolicyFunctions
 {
     /// <summary>
-    /// Every capability a `using [...]` clause may declare, in declaration order —
+    /// Every capability a <c>using [...]</c> clause may declare, in declaration order —
     /// which is the order a row&apos;s positional capability inputs pair against.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>the closed set: () == [&quot;Moment&quot;, &quot;CauseId&quot;, &quot;Collation&quot;]</description></item>
-    /// </list>
-    /// </remarks>
     public static global::Trulic.Runtime.TrulicList<string> DeclaredCapabilities()
     {
         #line default
@@ -41,20 +35,6 @@ public static class CapabilityPolicyFunctions
     /// <summary>
     /// The declared capability a written spelling names, or &quot;&quot; when it names none.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>a spelling resolves to the declared name: &quot;Moment&quot; == &quot;Moment&quot;</description></item>
-    ///   <item><description>a spelling resolves to the declared name: &quot;moment&quot; == &quot;Moment&quot;</description></item>
-    ///   <item><description>a spelling resolves to the declared name: &quot;MOMENT&quot; == &quot;Moment&quot;</description></item>
-    ///   <item><description>a spelling resolves to the declared name: &quot;CauseId&quot; == &quot;CauseId&quot;</description></item>
-    ///   <item><description>a spelling resolves to the declared name: &quot;causeid&quot; == &quot;CauseId&quot;</description></item>
-    ///   <item><description>a spelling resolves to the declared name: &quot;Collation&quot; == &quot;Collation&quot;</description></item>
-    ///   <item><description>a spelling resolves to the declared name: &quot;collation&quot; == &quot;Collation&quot;</description></item>
-    ///   <item><description>a spelling resolves to the declared name: &quot;Seed&quot; == &quot;&quot;</description></item>
-    ///   <item><description>a spelling resolves to the declared name: &quot;NotACapability&quot; == &quot;&quot;</description></item>
-    /// </list>
-    /// </remarks>
     public static string DeclaredCapability(string spelling)
     {
         #line default
@@ -73,19 +53,9 @@ public static class CapabilityPolicyFunctions
 
     /// <summary>
     /// The Trulic type a capability&apos;s slot holds, or &quot;&quot; when the spelling names no
-    /// capability. `Instant` is a zoned point in time, which is what the emitted
+    /// capability. <c>Instant</c> is a zoned point in time, which is what the emitted
     /// parameter&apos;s host type is the mapping of.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>a capability&apos;s slot type: &quot;Moment&quot; == &quot;Instant&quot;</description></item>
-    ///   <item><description>a capability&apos;s slot type: &quot;moment&quot; == &quot;Instant&quot;</description></item>
-    ///   <item><description>a capability&apos;s slot type: &quot;CauseId&quot; == &quot;Uuid&quot;</description></item>
-    ///   <item><description>a capability&apos;s slot type: &quot;Collation&quot; == &quot;Collation&quot;</description></item>
-    ///   <item><description>a capability&apos;s slot type: &quot;NotACapability&quot; == &quot;&quot;</description></item>
-    /// </list>
-    /// </remarks>
     public static string SlotType(string spelling)
     {
         #line default
@@ -105,15 +75,6 @@ public static class CapabilityPolicyFunctions
     /// <summary>
     /// Whether a built-in type exists only as a synthesized capability slot.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>only Collation is capability-only: &quot;Collation&quot; == true</description></item>
-    ///   <item><description>only Collation is capability-only: &quot;Instant&quot; == false</description></item>
-    ///   <item><description>only Collation is capability-only: &quot;Uuid&quot; == false</description></item>
-    ///   <item><description>only Collation is capability-only: &quot;String&quot; == false</description></item>
-    /// </list>
-    /// </remarks>
     public static bool IsCapabilityOnlyType(string typeName)
     {
         #line default

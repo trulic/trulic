@@ -8,12 +8,6 @@ using Trulic.Runtime;
 
 namespace Snapshot.Events;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>ItemAdded(Sku: string, Quantity: long)</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::System.IComparable<OrderEvent>
 {
@@ -140,12 +134,6 @@ namespace Snapshot.Events;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class EventsFunctions
 {
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>adds an item: (&quot;SKU-1&quot;, 2) == &quot;SKU-1&quot; emits [OrderEvent.ItemAdded { Sku: &quot;SKU-1&quot;, Quantity: 2 }]</description></item>
-    /// </list>
-    /// </remarks>
     public static global::Trulic.Runtime.DomainOutcome<string> AddItem(string sku, long quantity)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "sku", sku);

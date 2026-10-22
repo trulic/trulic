@@ -20,8 +20,9 @@ When the shape changes:
 did not discharge, because a verify row of the same function failed or did
 not run. The row failure already fails the build, and the universal claims of
 logic known to be wrong would spend solver time for no verdict (#922).
-`trulic compile` always omits `generatedAt`; the `--deterministic` flag that
-omitted it is removed.
+The optional `generatedAt` timestamp is removed, so the artifact is the same
+bytes for the same source; the `--deterministic` flag that omitted it is
+removed too.
 
 ## 0.20 — 2026-10
 

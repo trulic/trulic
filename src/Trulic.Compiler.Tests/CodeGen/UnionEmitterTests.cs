@@ -124,12 +124,11 @@ public class UnionEmitterTests
     }
 
     [Fact]
-    public void UnionWithVariantDocs_EmitsVariantsRemarks_AndPerVariantSummary()
+    public void UnionWithVariantDocs_EmitsEachDocAsItsOwnSummary()
     {
-        // Variant docs should reach the IDE in two places: a Variants
-        // bullet list on the parent <remarks>, and an individual <summary>
-        // on each generated inner record so hovering on the variant type
-        // also shows its doc.
+        // #922: the XML comment is the summary alone, so the parent carries
+        // no variant list; each inner record keeps its own summary, so
+        // hovering the variant type still shows its doc.
         var code = EmitUnion("""
             module Test.U
             /// Possible lifecycle states of an order.
@@ -143,18 +142,14 @@ public class UnionEmitterTests
             }
             """);
 
-        // Parent type sees the full variant list with per-variant docs.
-        Assert.Contains("/// <summary>", code);
-        Assert.Contains("/// Possible lifecycle states of an order.", code);
-        Assert.Contains("<para><strong>Variants:</strong></para>", code);
-        Assert.Contains("<c>Draft</c> — Customer is still editing.", code);
-        Assert.Contains("<c>Confirmed</c> — Order has been confirmed but not yet paid.", code);
-        Assert.Contains("<c>Paid</c>", code);
-        Assert.Contains("<c>Cancelled(Reason: string)</c>", code);
-
-        // Inner record also carries its variant doc as its own <summary>,
-        // now nested inside the Variants holder.
-        Assert.Contains("/// Customer is still editing.", code);
-        Assert.Contains("public sealed record Draft()", code);
+        Assert.Contains("/// <summary>\n/// Possible lifecycle states of an order.\n/// </summary>\n", code);
+        Assert.DoesNotContain("<remarks>", code);
+        Assert.Contains(
+            "        /// <summary>\n        /// Customer is still editing.\n        /// </summary>\n        public sealed record Draft()",
+            code);
+        Assert.Contains(
+            "        /// <summary>\n        /// Order has been confirmed but not yet paid.\n        /// </summary>\n",
+            code);
     }
+
 }

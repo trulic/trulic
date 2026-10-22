@@ -1071,8 +1071,55 @@ public class TrulicProjectConfigLoaderTests
         Assert.Empty(config.Exclude);
     }
 
+    [Theory]
+    [InlineData("{ }")]
+    [InlineData("""{ "docs": { } }""")]
+    [InlineData("""{ "docs": { "formats": [] } }""")]
+    public void Load_DocsFormats_AbsentOrEmpty_IsMarkdown(string json)
+    {
+        using var tmp = TempJson(json);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(diags);
+        Assert.Equal(new[] { "markdown" }, config.Docs.Formats);
+    }
+
+    [Theory]
+    [InlineData("""{ "docs": { "formats": ["json", "markdown", "json"] } }""", new[] { "json", "markdown" })]
+    [InlineData("""{ "docs": { "formats": ["html"] } }""", new[] { "html" })]
+    [InlineData("""{ "docs": { "formats": ["markdown", "html", "json"] } }""", new[] { "markdown", "html", "json" })]
+    public void Load_DocsFormats_ParsesTheList(string json, string[] expected)
+    {
+        using var tmp = TempJson(json);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(diags);
+        Assert.Equal(expected, config.Docs.Formats);
+    }
+
+    [Theory]
+    [InlineData("""{ "docs": { "formats": ["xml"] } }""",
+        "'docs.formats' in '{0}' holds \"xml\", which is not a format. Valid: \"markdown\", \"html\", \"json\".")]
+    [InlineData("""{ "docs": { "formats": "markdown" } }""",
+        "'docs.formats' in '{0}' must be an array of formats: \"markdown\", \"html\", \"json\".")]
+    [InlineData("""{ "docs": [] }""", "'docs' in '{0}' must be an object.")]
+    public void Load_DocsFormats_RejectsAnythingButAnArrayOfFormats(string json, string message)
+    {
+        using var tmp = TempJson(json);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        var diagnostic = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigJsonParseError, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(string.Format(System.Globalization.CultureInfo.InvariantCulture, message, tmp.Path), diagnostic.Message);
+        Assert.Equal(new[] { "markdown" }, config.Docs.Formats);
+    }
+
     [Fact]
-    public void Load_TheRemovedDocsSection_IsAnUnknownField()
+    public void Load_TheRemovedDocsKeys_AreUnknownFields()
     {
         // docs.runs and docs.root were removed (#922): the output is always
         // docs/generated under the root.
@@ -1080,9 +1127,68 @@ public class TrulicProjectConfigLoaderTests
 
         var (_, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
 
+        Assert.Equal(
+            new[]
+            {
+                $"Unknown field 'docs.root' in '{tmp.Path}'. This field is ignored.",
+                $"Unknown field 'docs.runs' in '{tmp.Path}'. This field is ignored.",
+            },
+            diags.Select(d => d.Message));
+        Assert.All(diags, d => Assert.Equal(DiagnosticCodes.ConfigUnknownField, d.Code));
+        Assert.All(diags, d => Assert.Equal(DiagnosticSeverity.Warning, d.Severity));
+    }
+
+    [Fact]
+    public void Load_DocsFormats_WithoutAnIndexFormat_WarnsTrulic4012()
+    {
+        using var tmp = TempJson("""{ "docs": { "formats": ["json"] } }""");
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
         var diagnostic = Assert.Single(diags);
-        Assert.Equal(DiagnosticCodes.ConfigUnknownField, diagnostic.Code);
+        Assert.Equal(DiagnosticCodes.ConfigDocsWithoutIndex, diagnostic.Code);
         Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
+        Assert.Equal(
+            $"'docs.formats' in '{tmp.Path}' names neither \"markdown\" nor \"html\", so the build writes no page a reader opens.",
+            diagnostic.Message);
+        Assert.Equal(new[] { "json" }, config.Docs.Formats);
+    }
+
+    [Theory]
+    [InlineData("""{ "docs": { "formats": ["json", "markdown"] } }""")]
+    [InlineData("""{ "docs": { "formats": ["json", "html"] } }""")]
+    public void Load_DocsFormats_WithAnIndexFormat_IsSilent(string json)
+    {
+        using var tmp = TempJson(json);
+
+        var (_, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(diags);
+    }
+
+    [Theory]
+    // The diagnostics map applies on either side of the docs section.
+    [InlineData("""{ "diagnostics": { "TRULIC4012": "error" }, "docs": { "formats": ["json"] } }""", DiagnosticSeverity.Error)]
+    [InlineData("""{ "docs": { "formats": ["json"] }, "diagnostics": { "TRULIC4012": "info" } }""", DiagnosticSeverity.Info)]
+    public void Load_Trulic4012_TakesTheDiagnosticsOverride(string json, DiagnosticSeverity expected)
+    {
+        using var tmp = TempJson(json);
+
+        var (_, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        var diagnostic = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigDocsWithoutIndex, diagnostic.Code);
+        Assert.Equal(expected, diagnostic.Severity);
+    }
+
+    [Fact]
+    public void Load_Trulic4012_SetToNone_IsDropped()
+    {
+        using var tmp = TempJson("""{ "docs": { "formats": ["json"] }, "diagnostics": { "TRULIC4012": "none" } }""");
+
+        var (_, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(diags);
     }
 
     // -------------------------------------------------------------------------

@@ -175,6 +175,7 @@ public static class TrulicProjectConfigLoader
         FormattingOptions? formatting = null;
         ModuleNamesConfig? moduleNames = null;
         IReadOnlyList<SourceGlob> exclude = [];
+        DocsConfig? docs = null;
 
         foreach (var prop in root.EnumerateObject())
         {
@@ -215,6 +216,10 @@ public static class TrulicProjectConfigLoader
                     exclude = ParseExclude(prop.Value, configPath, diagnostics);
                     break;
 
+                case "docs":
+                    docs = ParseDocs(prop.Value, configPath, diagnostics);
+                    break;
+
                 default:
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.ConfigUnknownField,
@@ -225,10 +230,89 @@ public static class TrulicProjectConfigLoader
             }
         }
 
-        return new TrulicProjectConfig(trackerMap, severityMap, trulicLang, verify, namespacePrefix, formatting, moduleNames)
+        var config = new TrulicProjectConfig(trackerMap, severityMap, trulicLang, verify, namespacePrefix, formatting, moduleNames)
         {
             Exclude = exclude,
+            Docs = docs ?? DocsConfig.Default,
         };
+
+        // Raised after the loop, so the `diagnostics` map applies wherever it
+        // stands in the file.
+        if (docs is not null && !docs.Renders(DocsConfig.Markdown) && !docs.Renders(DocsConfig.Html))
+        {
+            var noIndex = new Diagnostic(
+                DiagnosticCodes.ConfigDocsWithoutIndex,
+                $"'docs.formats' in '{configPath}' names neither \"markdown\" nor \"html\", so the build writes no page a reader opens.",
+                DiagnosticSeverity.Warning,
+                FileLocation);
+            if (TryApplyOverride(noIndex, config, out var effective))
+                diagnostics.Add(effective);
+        }
+
+        return config;
+    }
+
+    /// <summary>
+    /// Parses <c>docs</c> (#922): an object whose <c>formats</c> is an array of
+    /// <see cref="DocsConfig.AllFormats"/> values. An absent or empty list is
+    /// <see cref="DocsConfig.Default"/>. Anything else is an error, because a
+    /// misspelled format would silently drop docs the project expects.
+    /// </summary>
+    private static DocsConfig? ParseDocs(JsonElement element, string configPath, List<Diagnostic> diagnostics)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ConfigJsonParseError,
+                $"'docs' in '{configPath}' must be an object.",
+                DiagnosticSeverity.Error,
+                FileLocation));
+            return null;
+        }
+
+        var valid = string.Join(", ", DocsConfig.AllFormats.Select(f => $"\"{f}\""));
+        List<string>? formats = null;
+        foreach (var prop in element.EnumerateObject())
+        {
+            if (prop.Name != "formats")
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.ConfigUnknownField,
+                    $"Unknown field 'docs.{prop.Name}' in '{configPath}'. This field is ignored.",
+                    DiagnosticSeverity.Warning,
+                    FileLocation));
+                continue;
+            }
+
+            if (prop.Value.ValueKind != JsonValueKind.Array)
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.ConfigJsonParseError,
+                    $"'docs.formats' in '{configPath}' must be an array of formats: {valid}.",
+                    DiagnosticSeverity.Error,
+                    FileLocation));
+                return null;
+            }
+
+            formats = [];
+            foreach (var item in prop.Value.EnumerateArray())
+            {
+                var format = item.ValueKind == JsonValueKind.String ? item.GetString() : null;
+                if (format is null || !DocsConfig.AllFormats.Contains(format, StringComparer.Ordinal))
+                {
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.ConfigJsonParseError,
+                        $"'docs.formats' in '{configPath}' holds {item.GetRawText()}, which is not a format. Valid: {valid}.",
+                        DiagnosticSeverity.Error,
+                        FileLocation));
+                    return null;
+                }
+                if (!formats.Contains(format, StringComparer.Ordinal))
+                    formats.Add(format);
+            }
+        }
+
+        return formats is null || formats.Count == 0 ? null : new DocsConfig(formats);
     }
 
     /// <summary>

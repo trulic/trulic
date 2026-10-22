@@ -5,6 +5,9 @@
   "diagnostics": {
     "TRULIC9001": "error"
   },
+  "docs": {
+    "formats": ["markdown", "json"]
+  },
   "trackers": {
     "PRIV": "https://example.com/privacy/{id}"
   },

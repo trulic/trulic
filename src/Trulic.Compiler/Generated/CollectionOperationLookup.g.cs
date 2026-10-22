@@ -5,13 +5,6 @@ using Trulic.Runtime;
 
 namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Found(Value: CollectionOperationContract)</c></description></item>
-///   <item><description><c>Unknown</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record CollectionOperationLookup : global::System.IComparable<CollectionOperationLookup>
 {

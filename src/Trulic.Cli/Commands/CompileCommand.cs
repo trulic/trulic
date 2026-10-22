@@ -206,7 +206,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             AnsiConsole.MarkupLine($"Coverage report written to [blue]{Markup.Escape(coveragePath)}[/].");
         }
 
-        var docs = DocsOutput.Write(system, run, verifies, settings.Verbose, cancellationToken);
+        var docs = DocsOutput.Write(system, run, verifies, cancellationToken);
         errors += docs.Errors;
 
         var (verified, failed, unverified, refused) = run.Counts();

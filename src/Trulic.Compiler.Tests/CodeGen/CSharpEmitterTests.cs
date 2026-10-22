@@ -123,6 +123,132 @@ public class CSharpEmitterTests
         Assert.Contains("FuncsFunctions", results[0].SourceText);
     }
 
+    // #922: the `///` Markdown reaches IntelliSense rendered — a code span is
+    // `<c>`, or a cref when it names a declaration of the module, and
+    // paragraphs and lists are `<para>` and `<list>`.
+    [Fact]
+    public void DocComment_RendersMarkdown_AndLinksDeclaredNames()
+    {
+        var source = EmitAll("""
+            module Billing.Pay
+
+            shape Order {
+              Total: Decimal
+            }
+
+            /// Pays `Order` with `amount`; see `Refund` and `Missing`.
+            ///
+            /// 1. checks `amount > 0`
+            ///    and the currency
+            /// 2. settles
+            pure Settle(order: Order, amount: Decimal): Decimal {
+              return amount;
+            }
+
+            /// Undoes `Settle`.
+            pure Refund(amount: Decimal): Decimal {
+              return amount;
+            }
+            """).Single(r => r.HintName == "PayFunctions.g.cs").SourceText;
+
+        Assert.Contains(
+            """
+                /// <summary>
+                /// <para>Pays <see cref="Order"/> with <c>amount</c>; see <see cref="PayFunctions.Refund"/> and <c>Missing</c>.</para>
+                /// <list type="number">
+                ///   <item><description>checks <c>amount &gt; 0</c>
+                /// and the currency</description></item>
+                ///   <item><description>settles</description></item>
+                /// </list>
+                /// </summary>
+                public static decimal Settle(this Order order, decimal amount)
+            """.ReplaceLineEndings("\n"),
+            source,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            """
+                /// <summary>
+                /// Undoes <see cref="PayFunctions.Settle"/>.
+                /// </summary>
+                public static decimal Refund(decimal amount)
+            """.ReplaceLineEndings("\n"),
+            source,
+            StringComparison.Ordinal);
+    }
+
+    // #922 (D2, D3): the generator never ran a row, so its XML states no
+    // verified behavior, and a row's literal never reaches the comment.
+    [Fact]
+    public void FunctionXmlDoc_IsTheSummaryAlone_WithNoVerifyRow()
+    {
+        var source = EmitAll("""
+            module Secrets.Check
+
+            tag Secret
+
+            /// Compares a password.
+            pure Matches(password: @Secret String): Boolean
+              verify "known password" {
+                ("hunter2") == true
+              }
+            {
+              return true;
+            }
+            """).Single(r => r.HintName == "CheckFunctions.g.cs").SourceText;
+
+        var doc = string.Join("\n", source.Split('\n')
+            .SkipWhile(l => !l.Contains("/// <summary>", StringComparison.Ordinal))
+            .TakeWhile(l => l.TrimStart().StartsWith("///", StringComparison.Ordinal)));
+        Assert.Equal(
+            """
+                /// <summary>
+                /// Compares a password.
+                /// </summary>
+            """.ReplaceLineEndings("\n"),
+            doc);
+        Assert.DoesNotContain("Verified behavior", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("known password", source, StringComparison.Ordinal);
+    }
+
+    // #922: constraints, examples, identity and variants live in the docs;
+    // a type's XML comment is its summary.
+    [Fact]
+    public void TypeXmlDoc_IsTheSummaryAlone()
+    {
+        var source = EmitAll("""
+            module Shop.Items
+
+            error ItemError {
+              Empty
+            }
+
+            /// A line item.
+            shape Item {
+              Name: String
+              check Name != ""
+                rejects ItemError.Empty
+                because "an item has a name"
+
+              example Sample {
+                Name: "pen"
+              }
+            }
+            """).Single(r => r.HintName == "Item.g.cs").SourceText;
+
+        Assert.Contains(
+            """
+            /// <summary>
+            /// A line item.
+            /// </summary>
+            [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+            public sealed record Item(
+            """.ReplaceLineEndings("\n"),
+            source,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("<remarks>", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("an item has a name", source.Split("public sealed record Item(")[0], StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ModuleRationale_EmitsRemarksOnFunctionsClass()
     {
@@ -152,7 +278,7 @@ public class CSharpEmitterTests
             /// <para><strong>Rationale:</strong></para>
             /// <para>Totals stay below 100 &amp; never
             /// use List&lt;T&gt; scratch space.</para>
-            /// <para>  Indented lines keep their relative indent.</para>
+            /// <para>Indented lines keep their relative indent.</para>
             /// <para>See JIRA-42.</para>
             /// </remarks>
             [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
@@ -169,7 +295,7 @@ public class CSharpEmitterTests
         var remarks = System.Xml.Linq.XElement.Parse(xml);
         Assert.Equal(
             ["Rationale:", "Totals stay below 100 & never\nuse List<T> scratch space.",
-             "  Indented lines keep their relative indent.", "See JIRA-42."],
+             "Indented lines keep their relative indent.", "See JIRA-42."],
             remarks.Elements("para").Select(p => p.Value));
     }
 

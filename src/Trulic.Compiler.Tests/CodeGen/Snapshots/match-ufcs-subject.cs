@@ -77,26 +77,12 @@ namespace Test.MatchUfcsSubject;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class MatchUfcsSubjectFunctions
 {
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>smoke: 1 == true</description></item>
-    ///   <item><description>smoke: 0 == false</description></item>
-    /// </list>
-    /// </remarks>
     public static bool Positive(long n)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
         return (n > 0);
     }
 
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>smoke: 1 == true</description></item>
-    ///   <item><description>smoke: 0 == false</description></item>
-    /// </list>
-    /// </remarks>
     public static Flag Flagged(long n)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
@@ -107,13 +93,6 @@ public static class MatchUfcsSubjectFunctions
     /// #602 round 14: the subject spelled as a DIRECT call. Baseline for the pair
     /// below — the golden&apos;s value is that the two spellings emit identically.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>direct spelling: 1 == 1</description></item>
-    ///   <item><description>direct spelling: 0 == 2</description></item>
-    /// </list>
-    /// </remarks>
     public static long Direct(long n)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
@@ -127,17 +106,10 @@ public static class MatchUfcsSubjectFunctions
     /// <summary>
     /// The same call spelled UFCS. It parses as a call whose target is a member
     /// access, so a resolver reading the subject BEFORE the rewrite lowers it
-    /// cannot type it — and an untyped subject re-synthesizes the `_ =&gt; throw`
+    /// cannot type it — and an untyped subject re-synthesizes the <c>_ =&gt; throw</c>
     /// fallback Roslyn refuses (CS8510). The golden pins that this body is
-    /// byte-identical to `Direct`&apos;s.
+    /// byte-identical to <see cref="MatchUfcsSubjectFunctions.Direct"/>&apos;s.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>ufcs spelling: 1 == 1</description></item>
-    ///   <item><description>ufcs spelling: 0 == 2</description></item>
-    /// </list>
-    /// </remarks>
     public static long Ufcs(long n)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
@@ -150,16 +122,9 @@ public static class MatchUfcsSubjectFunctions
 
     /// <summary>
     /// Same pair over an alias-typed return: the subject must reach its primitive
-    /// through `.Value` before the literal patterns apply, or the patterns are
-    /// applied to `Flag` itself (CS9135).
+    /// through <c>.Value</c> before the literal patterns apply, or the patterns are
+    /// applied to <see cref="Flag"/> itself (CS9135).
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>direct spelling over an alias: 1 == 1</description></item>
-    ///   <item><description>direct spelling over an alias: 0 == 2</description></item>
-    /// </list>
-    /// </remarks>
     public static long DirectAlias(long n)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
@@ -170,13 +135,6 @@ public static class MatchUfcsSubjectFunctions
         };
     }
 
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>ufcs spelling over an alias: 1 == 1</description></item>
-    ///   <item><description>ufcs spelling over an alias: 0 == 2</description></item>
-    /// </list>
-    /// </remarks>
     public static long UfcsAlias(long n)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);

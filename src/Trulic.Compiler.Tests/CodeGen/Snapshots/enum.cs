@@ -11,14 +11,6 @@ namespace Snapshot.Enums;
 /// <summary>
 /// Where an order was placed.
 /// </summary>
-/// <remarks>
-/// <para><strong>Members:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Web</c> — Placed in the web shop.</description></item>
-///   <item><description><c>Store</c></description></item>
-///   <item><description><c>Phone as &quot;call_center&quot;</c></description></item>
-/// </list>
-/// </remarks>
 public enum Channel
 {
     /// <summary>
@@ -177,12 +169,6 @@ namespace Snapshot.Enums;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class EnumsFunctions
 {
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>every channel has a label: Order { Channel: Channel.Phone } == &quot;call_center&quot;</description></item>
-    /// </list>
-    /// </remarks>
     public static string Label(this Order order)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "order", order);
