@@ -24,7 +24,9 @@ internal sealed record DocsWritten(string OutputDirectory, int Artifacts, int Er
 /// Trulic owns the folder: each render goes into a temporary folder that then
 /// replaces <c>docs/generated</c> whole, so neither a stale page nor a
 /// hand-made file survives a build. A staging or retired folder that a
-/// crashed build left beside it is removed first.
+/// crashed build left beside it is removed first. Each build holds a lock
+/// file beside its folders while it renders, so a build running at the same
+/// time in the same system does not take them for leftovers.
 /// </remarks>
 internal static class DocsOutput
 {
@@ -36,6 +38,7 @@ internal static class DocsOutput
 
     private const string StagingPrefix = ".generated-staging-";
     private const string RetiredPrefix = ".generated-retired-";
+    private const string LockPrefix = ".generated-lock-";
 
     /// <summary>Deletes the replaced folder. A test seam: a held file makes
     /// this fail on some systems only.</summary>
@@ -58,8 +61,10 @@ internal static class DocsOutput
         var modules = run.Modules;
         var outputDir = Path.GetFullPath(Path.Combine(system.Directory, DefaultOutput));
         var parentDir = Path.GetDirectoryName(outputDir)!;
+        var id = Guid.NewGuid().ToString("N");
         // A sibling of the output, so the swap is a rename on one volume.
-        var stagingDir = Path.Combine(parentDir, StagingPrefix + Guid.NewGuid().ToString("N"));
+        var stagingDir = Path.Combine(parentDir, StagingPrefix + id);
+        FileStream? held = null;
         var errors = 0;
         var staged = 0;
         var replaced = false;
@@ -83,6 +88,14 @@ internal static class DocsOutput
         try
         {
             Directory.CreateDirectory(parentDir);
+            // Taken before the folders exist, so no sweep sees them unlocked.
+            held = new FileStream(
+                Path.Combine(parentDir, LockPrefix + id),
+                FileMode.CreateNew,
+                FileAccess.ReadWrite,
+                FileShare.None,
+                bufferSize: 1,
+                FileOptions.DeleteOnClose);
             SweepLeftovers(parentDir);
             Directory.CreateDirectory(stagingDir);
 
@@ -164,7 +177,7 @@ internal static class DocsOutput
                 }
             }
 
-            Swap(stagingDir, outputDir);
+            Swap(stagingDir, outputDir, id);
             replaced = true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -176,24 +189,51 @@ internal static class DocsOutput
         finally
         {
             TryDelete(stagingDir);
+            held?.Dispose();
         }
 
         return new DocsWritten(outputDir, replaced ? staged : 0, errors, replaced);
     }
 
-    /// <summary>Removes the staging and retired folders a build that crashed
-    /// or lost a race left beside the output. One that cannot be removed now
-    /// is left for the next build.</summary>
+    /// <summary>Removes the staging and retired folders, and the lock files,
+    /// that a build which crashed or lost a race left beside the output. A
+    /// build whose lock file is still held is running, so its folders stay.
+    /// One that cannot be removed now is left for the next build.</summary>
     private static void SweepLeftovers(string parentDir)
     {
-        foreach (var directory in Directory.EnumerateDirectories(parentDir))
+        foreach (var path in Directory.EnumerateFileSystemEntries(parentDir).ToList())
         {
-            var name = Path.GetFileName(directory);
-            if (name.StartsWith(StagingPrefix, StringComparison.Ordinal)
-                || name.StartsWith(RetiredPrefix, StringComparison.Ordinal))
-            {
-                TryDelete(directory);
-            }
+            var name = Path.GetFileName(path);
+            var id = name.StartsWith(StagingPrefix, StringComparison.Ordinal) ? name[StagingPrefix.Length..]
+                : name.StartsWith(RetiredPrefix, StringComparison.Ordinal) ? name[RetiredPrefix.Length..]
+                : name.StartsWith(LockPrefix, StringComparison.Ordinal) ? name[LockPrefix.Length..]
+                : null;
+            if (id is null || IsHeld(Path.Combine(parentDir, LockPrefix + id))) continue;
+            if (Directory.Exists(path)) TryDelete(path);
+        }
+    }
+
+    /// <summary>Whether a running build holds the lock file at
+    /// <paramref name="path"/>. One nobody holds is deleted.</summary>
+    private static bool IsHeld(string path)
+    {
+        try
+        {
+            using var _ = new FileStream(
+                path, FileMode.Open, FileAccess.ReadWrite, FileShare.None, bufferSize: 1, FileOptions.DeleteOnClose);
+            return false;
+        }
+        catch (FileNotFoundException)
+        {
+            return false;
+        }
+        catch (IOException)
+        {
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return true;
         }
     }
 
@@ -203,7 +243,7 @@ internal static class DocsOutput
     /// where it was. Once the new folder is in place, an old one that cannot
     /// be deleted is a warning: the docs were written.
     /// </summary>
-    private static void Swap(string staging, string output)
+    private static void Swap(string staging, string output, string id)
     {
         if (!Directory.Exists(output))
         {
@@ -211,8 +251,7 @@ internal static class DocsOutput
             return;
         }
 
-        var retired = Path.Combine(
-            Path.GetDirectoryName(output)!, RetiredPrefix + Guid.NewGuid().ToString("N"));
+        var retired = Path.Combine(Path.GetDirectoryName(output)!, RetiredPrefix + id);
         Directory.Move(output, retired);
         try
         {

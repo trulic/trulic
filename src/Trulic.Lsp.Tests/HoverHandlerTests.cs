@@ -364,6 +364,31 @@ public class HoverHandlerTests
     }
 
     [Fact]
+    public void Handle_OnEntityWithAnExplicitIdentity_ShowsItsIdentityFields()
+    {
+        // The identity is the entity's equality contract, so the hover
+        // spells it as the declaration does.
+        var source = """
+            module Test.Entities
+
+            entity Enrollment(StudentId, CourseId) {
+                StudentId: String
+                CourseId: String
+                Grade: Integer
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///test.trulic", source);
+
+        var result = HoverProvider.GetHover(workspace, "file:///test.trulic", 3, 8);
+
+        Assert.NotNull(result);
+        Assert.Equal(
+            "```trulic\nentity Enrollment(StudentId, CourseId)\n  StudentId: String\n  CourseId: String\n  Grade: Integer\n```",
+            result.Markdown);
+    }
+
+    [Fact]
     public void Handle_OnTheModuleName_ShowsTheRationale()
     {
         var source = """
