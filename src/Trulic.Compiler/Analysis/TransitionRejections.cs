@@ -26,15 +26,29 @@ internal static class TransitionRejections
     internal static IReadOnlyList<string> BlockErrorUnions(TransitionsBlock block)
     {
         var unions = new List<string>();
+        foreach (var payload in RejectionPayloads(block))
+        {
+            var union = ExtractUnion(payload);
+            if (union is not null && !unions.Contains(union))
+                unions.Add(union);
+        }
+        return unions;
+    }
+
+    /// <summary>Every author rejection a block declares, in source order: each
+    /// arrow's <c>check … rejects</c> payload, then the transition's
+    /// <c>otherwise rejects</c> (#744 guarded arrows). Both feed the block's
+    /// error channel.</summary>
+    internal static IEnumerable<AstNode> RejectionPayloads(TransitionsBlock block)
+    {
         foreach (var entry in block.Entries)
+        {
             foreach (var arrow in entry.Arrows)
                 foreach (var check in arrow.Checks)
-                {
-                    var union = ExtractUnion(check.RejectsExpr);
-                    if (union is not null && !unions.Contains(union))
-                        unions.Add(union);
-                }
-        return unions;
+                    yield return check.RejectsExpr;
+            if (entry.OtherwiseRejects is { } otherwise)
+                yield return otherwise;
+        }
     }
 
     /// <summary>

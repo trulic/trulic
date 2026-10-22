@@ -1154,8 +1154,12 @@ internal static class UfcsRewriter
             .Select(a => RewriteTransitionArrow(a, scope, functionsByName, typeFieldsByName))
             .ToList();
 
+        var otherwise = entry.OtherwiseRejects is { } o
+            ? RewriteExpr(o, CopyScope(scope), functionsByName, typeFieldsByName)
+            : null;
+
         _transitionFieldRefs = prevFieldRefs;
-        return entry with { Arrows = arrows };
+        return entry with { Arrows = arrows, OtherwiseRejects = otherwise };
     }
 
     /// <summary>
@@ -1182,6 +1186,10 @@ internal static class UfcsRewriter
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
     {
+        var guard = arrow.Guard is { } g
+            ? RewriteExpr(g, CopyScope(scope), functionsByName, typeFieldsByName)
+            : null;
+
         var checks = arrow.Checks
             .Select(c => RewriteCheckClause(c, scope, functionsByName, typeFieldsByName))
             .ToList();
@@ -1203,7 +1211,7 @@ internal static class UfcsRewriter
             }
             : arrow.TargetVariant;
 
-        return arrow with { TargetVariant = target, Checks = checks, WithUpdates = withUpdates };
+        return arrow with { TargetVariant = target, Guard = guard, Checks = checks, WithUpdates = withUpdates };
     }
 
     private static ProjectionDecl RewriteProjectionDecl(

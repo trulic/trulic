@@ -23,6 +23,9 @@ internal enum CodeRootKind
     TransitionTarget,
     /// <summary>A transition arrow's <c>with</c>-update value.</summary>
     TransitionWithUpdate,
+    /// <summary>A transition arrow's <c>when</c> guard (#744): a Boolean
+    /// condition that decides whether the arrow is taken.</summary>
+    TransitionGuard,
     /// <summary>
     /// A projection's <c>init</c> block.
     /// <para>
@@ -237,11 +240,19 @@ internal static class CodeRootEnumerator
             AddCapabilities(transitions.Capabilities, scope, types);
             foreach (var arrow in entry.Arrows)
             {
+                // The `when` guard (#744) runs first, whenever the source
+                // matches; everything else on the arrow runs only once it held.
+                var arrowPassed = new List<PathGuard>();
+                if (arrow.Guard is { } guard)
+                {
+                    yield return new CodeRoot(guard, scope, name, target, SyntacticExhaustiveness: false,
+                        InitialGuards: new List<PathGuard>(), CodeRootKind.TransitionGuard, types);
+                    arrowPassed.Add(new PathGuard(guard, Negated: false));
+                }
                 // The arrow's own `check`s sequence like a function's: check_i is
                 // evaluated under earlier checks passed; its rejects payload under
                 // (earlier passed ∧ ¬check_i); and the TARGET payload + with-updates
                 // run only when EVERY arrow check passed (the transition succeeds).
-                var arrowPassed = new List<PathGuard>();
                 foreach (var check in arrow.Checks)
                 {
                     yield return new CodeRoot(check.Condition, scope, name, target, SyntacticExhaustiveness: false,
@@ -263,6 +274,11 @@ internal static class CodeRootEnumerator
                     yield return new CodeRoot(update.Value, scope, name, target, SyntacticExhaustiveness: false,
                         InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionWithUpdate, types);
             }
+            // `otherwise rejects E.Member` (#744) runs when a listed source
+            // matched and no arrow of its chain fired.
+            if (entry.OtherwiseRejects is { } otherwise)
+                yield return new CodeRoot(otherwise, scope, name, target, SyntacticExhaustiveness: false,
+                    InitialGuards: new List<PathGuard>(), CodeRootKind.RejectionPayload, types);
         }
     }
 

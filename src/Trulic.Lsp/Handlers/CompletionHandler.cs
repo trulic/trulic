@@ -55,7 +55,7 @@ public static class CompletionProvider
     private static readonly string[] TransitionsKeywords =
     [
         "init", "never", "ever", "unchanged", "verify", "using", "check",
-        "rejects", "with", "because", "fulfills", "NotAllowed"
+        "rejects", "with", "because", "fulfills", "NotAllowed", "when", "otherwise"
     ];
 
     public static IReadOnlyList<CompletionItem> GetCompletions(

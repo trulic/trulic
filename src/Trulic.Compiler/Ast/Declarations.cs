@@ -350,6 +350,19 @@ public record TransitionEntry(
     /// every arrow enters from <c>init</c>, so the entry takes no state.
     /// </summary>
     public bool IsCreation => Arrows.Count > 0 && Arrows.All(a => a.FromInit);
+
+    /// <summary>
+    /// The value of the block form's closing <c>otherwise rejects E.Member</c>
+    /// (#744), its last member. It closes the guarded chain of every source
+    /// the transition lists that no unguarded arrow closes: when the source
+    /// matches and no guard holds, the entry rejects with this value. Null
+    /// when the transition has none.
+    /// </summary>
+    public AstNode? OtherwiseRejects { get; init; }
+
+    /// <summary>Where the <c>otherwise</c> word sits; null with no
+    /// <see cref="OtherwiseRejects"/>.</summary>
+    public SourceLocation? OtherwiseLocation { get; init; }
 }
 
 public record TransitionArrow(
@@ -385,6 +398,13 @@ public record TransitionArrow(
     /// <see cref="TargetVariant"/> is then null.
     /// </summary>
     public bool IsUnchanged => TargetVariant is null;
+
+    /// <summary>
+    /// The arrow's <c>when</c> condition (#744), or null for an unguarded
+    /// arrow. The arrows of one transition are read top down: the first whose
+    /// source matches and whose guard holds is taken.
+    /// </summary>
+    public AstNode? Guard { get; init; }
 }
 
 /// <summary>

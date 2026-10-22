@@ -113,6 +113,15 @@ public class TransitionFieldPathTests
             Idle => Live(true)
               with { Ok: {E} }
             """, WithRows),
+        // #744: a `when` guard chooses the arrow, so a wrong reading takes
+        // the other one.
+        ["guard"] = new("TransitionArrow.Guard", """
+            Idle => Live(true) when {E}
+            Idle => Live(false)
+            """, """
+            Go(Gauge.Hi, 4, [2]) is { Stage: Stage.Live(true) }
+            Go(Gauge.Lo, 4, [2]) is { Stage: Stage.Live(false) }
+            """),
         ["target payload"] = new("TransitionArrow.TargetVariant", """
             Idle => Live({E})
             """, """

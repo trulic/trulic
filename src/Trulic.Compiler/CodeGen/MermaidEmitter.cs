@@ -128,7 +128,7 @@ public static class MermaidEmitter
                     if (validate && source != StartNode)
                         ValidateState(source, "source", statusUnion.Name, arrow.Location, diagnostics);
 
-                    sb.AppendLine($"    {source} -->|{Label(entry.Name)}| {targetName}");
+                    sb.AppendLine($"    {source} -->|{EdgeLabel(entry.Name, arrow.Guard)}| {targetName}");
                     edgeIndex++;
                 }
             }
@@ -165,6 +165,14 @@ public static class MermaidEmitter
         // grammar reads (`|`, `"`) cannot end it early.
         static string Label(string text) =>
             "\"" + SanitizeLabel(text).Replace("\"", "#quot;") + "\"";
+
+        // A guarded edge (#744) carries its condition. `<` and `>` become
+        // entity codes so Mermaid does not read them as markup.
+        static string EdgeLabel(string entryName, AstNode? guard) =>
+            guard is null
+                ? Label(entryName)
+                : Label($"{entryName} when {TrulicExpressionFormatter.Format(guard)}")
+                    .Replace("<", "#lt;").Replace(">", "#gt;");
 
         void ValidateState(string name, string role, string unionName, SourceLocation location, List<Diagnostic> diags)
         {

@@ -133,6 +133,16 @@ internal static class MutationRewriter
         for (var e = 0; e < transitions.Entries.Count; e++)
         {
             var entry = transitions.Entries[e];
+            if (entry.OtherwiseRejects is { } otherwise)
+            {
+                var payload = Replace(otherwise, target, replacement);
+                if (!ReferenceEquals(payload, otherwise))
+                {
+                    var replaced = CopyPrefix(transitions.Entries, transitions.Entries.Count);
+                    replaced[e] = entry with { OtherwiseRejects = payload };
+                    return transitions with { Entries = replaced };
+                }
+            }
             for (var a = 0; a < entry.Arrows.Count; a++)
             {
                 var arrow = ReplaceInArrow(entry.Arrows[a], target, replacement);
@@ -150,6 +160,9 @@ internal static class MutationRewriter
     private static TransitionArrow ReplaceInArrow(
         TransitionArrow arrow, AstNode target, AstNode replacement)
     {
+        var guard = arrow.Guard is { } writtenGuard
+            ? Replace(writtenGuard, target, replacement)
+            : null;
         var checks = ReplaceInChecks(arrow.Checks, target, replacement);
         var targetVariant = arrow.TargetVariant is { } written
             ? Replace(written, target, replacement)
@@ -163,7 +176,8 @@ internal static class MutationRewriter
             updates[i] = arrow.WithUpdates[i] with { Value = value };
             break;
         }
-        if (ReferenceEquals(checks, arrow.Checks)
+        if (ReferenceEquals(guard, arrow.Guard)
+            && ReferenceEquals(checks, arrow.Checks)
             && ReferenceEquals(targetVariant, arrow.TargetVariant)
             && updates is null)
         {
@@ -171,6 +185,7 @@ internal static class MutationRewriter
         }
         return arrow with
         {
+            Guard = guard,
             Checks = checks,
             TargetVariant = targetVariant,
             WithUpdates = updates ?? arrow.WithUpdates,

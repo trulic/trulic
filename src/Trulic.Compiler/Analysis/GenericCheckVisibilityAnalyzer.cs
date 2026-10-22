@@ -100,7 +100,7 @@ public static class GenericCheckVisibilityAnalyzer
         if (analysis is null) return opaque;
         foreach (var root in CodeRootEnumerator.Enumerate(module, decl))
         {
-            if (root.Kind is not (CodeRootKind.CheckCondition or CodeRootKind.RejectionPayload)) continue;
+            if (root.Kind is not (CodeRootKind.CheckCondition or CodeRootKind.TransitionGuard or CodeRootKind.RejectionPayload)) continue;
             foreach (var site in BoundSites.Collect(root, analysis, node => node is BinaryExpr binary
                          && (OrderingOperators.Contains(binary.Operator)
                              || ArithmeticOperators.Contains(binary.Operator))))

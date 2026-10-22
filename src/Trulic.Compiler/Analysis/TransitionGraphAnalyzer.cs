@@ -141,28 +141,29 @@ public static class TransitionGraphAnalyzer
                     Help = $"split '{entry.Name}' into a creation transition and a transition from states",
                 });
             }
-            else if (creation.Count > 1)
+            else if (creation.Count > 1 && !TransitionChains.IsGuarded(entry))
             {
-                // One creation arrow per transition: the entry takes no state
-                // to choose between arrows by.
+                // The entry takes no state to choose between arrows by, so
+                // several creation arrows need `when` guards to read as one
+                // chain (#744); without a guard the second is never taken.
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.CreationArrowNotAllowed,
                     $"Transition '{entry.Name}' in {declarationKind} '{declarationName}' has {creation.Count} " +
-                        "creation arrows; a creation transition has exactly one `init => State` arrow",
+                        "creation arrows and no `when` guard, so only the first is ever taken",
                     DiagnosticSeverity.Error,
                     creation[1].Location)
                 {
-                    Help = $"keep one arrow from `init`, or declare a creation transition for each start state",
+                    Help = "keep one arrow from `init`, guard the earlier ones with `when`, or declare a creation transition for each start state",
                 });
             }
-            else if (creation[0].IsUnchanged)
+            else if (creation.FirstOrDefault(a => a.IsUnchanged) is { } keeps)
             {
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.CreationArrowNotAllowed,
                     $"Transition '{entry.Name}' in {declarationKind} '{declarationName}' writes " +
                         "`init => unchanged`, but there is no state to keep before the value exists",
                     DiagnosticSeverity.Error,
-                    creation[0].Location)
+                    keeps.Location)
                 {
                     Help = $"name the state '{entry.Name}' creates: `{entry.Name}: init => State`",
                 });

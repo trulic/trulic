@@ -169,9 +169,9 @@ public static class TransitionAnalyzer
     private static IEnumerable<Diagnostic> UnresolvedRejectionTargets(
         string declKind, string declName, TransitionsBlock transitions, SymbolTable symbols)
     {
-        foreach (var check in transitions.Entries.SelectMany(e => e.Arrows).SelectMany(a => a.Checks))
+        foreach (var payload in TransitionRejections.RejectionPayloads(transitions))
         {
-            IReadOnlyList<string>? parts = check.RejectsExpr switch
+            IReadOnlyList<string>? parts = payload switch
             {
                 CallExpr { Target: QualifiedIdentifierExpr q } => q.Parts,
                 QualifiedIdentifierExpr q => q.Parts,
@@ -190,7 +190,7 @@ public static class TransitionAnalyzer
                     + $"'{written}' names no error union in scope; declare it as an 'error' "
                     + "or import the module that declares it",
                 DiagnosticSeverity.Error,
-                check.RejectsExpr.Location);
+                payload.Location);
         }
     }
 
@@ -210,6 +210,7 @@ public static class TransitionAnalyzer
             return diagnostics;
 
         diagnostics.AddRange(RetiredSpellings(transitions));
+        diagnostics.AddRange(TransitionChains.Diagnose(declKind, declName, transitions));
 
         // #415: a block's helpers return a single typed Result<Shape, U>, so its
         // arrows may reject at most one domain error union. Mixing unions has no

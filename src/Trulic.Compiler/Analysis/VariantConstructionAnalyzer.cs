@@ -441,9 +441,12 @@ public static class VariantConstructionAnalyzer
                 foreach (var arrow in entry.Arrows)
                 {
                     if (arrow.TargetVariant is { } target) yield return target;
+                    if (arrow.Guard is { } guard) yield return guard;
                     foreach (var chk in arrow.Checks) { yield return chk.Condition; yield return chk.RejectsExpr; }
                     foreach (var upd in arrow.WithUpdates) yield return upd;
                 }
+            foreach (var entry in transitions.Entries)
+                if (entry.OtherwiseRejects is { } otherwise) yield return otherwise;
             foreach (var n in transitions.VerifyBlocks.SelectMany(AssertionRoots)) yield return n;
         }
         foreach (var ex in examples)

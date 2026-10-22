@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/doc-artifact.schema.json",
   "title": "Trulic Documentation Artifact",
-  "description": "Schema for the JSON artifact emitted by `trulic compile`. Frozen at version 0.25; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
+  "description": "Schema for the JSON artifact emitted by `trulic compile`. Frozen at version 0.26; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
   "type": "object",
   "required": ["version", "modules", "referenceIndex", "requirements", "tagGovernance"],
   "additionalProperties": false,
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.25",
-      "description": "Artifact schema version. Pinned to `0.25` so this schema refuses to validate future shapes that haven't been reflected here yet."
+      "const": "0.26",
+      "description": "Artifact schema version. Pinned to `0.26` so this schema refuses to validate future shapes that haven't been reflected here yet."
     },
     "modules": {
       "type": "array",
@@ -390,11 +390,26 @@
               "to": { "type": "string", "description": "The target state. Equal to `from` when `unchanged` is true." },
               "unchanged": { "type": "boolean", "description": "Present and true for an arrow written `=> unchanged`: the command runs and keeps the state, so the edge adds nothing to the graph." },
               "name": { "type": "string", "description": "Named transition (e.g. `Confirm`)." },
+              "when": { "type": "string", "description": "Rendered `when` guard (e.g. `attempts >= 3`): the arrow is taken only when it holds, and the arrows of one transition are read top down. Omitted for an unguarded arrow." },
               "docs": { "type": "string", "description": "Documentation from a `///` comment on the named transition." },
               "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" } },
               "fulfills": { "type": "array", "items": { "type": "string" } }
             }
           }
+        },
+        "otherwise": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["from", "name", "rejects"],
+            "additionalProperties": false,
+            "properties": {
+              "from": { "type": "string", "description": "A source the transition lists whose arrows all carry a `when` guard, or `init` for a guarded creation chain." },
+              "name": { "type": "string", "description": "Named transition (e.g. `Fail`)." },
+              "rejects": { "type": "string", "description": "Rendered `otherwise rejects` value: what the transition rejects with when no guard of the chain holds." }
+            }
+          },
+          "description": "The `otherwise rejects` fallthrough of each guarded chain. Omitted when no transition declares `otherwise`."
         },
         "never": {
           "type": "array",

@@ -247,8 +247,14 @@ public static class HoverProvider
                         ? arrow.SourceVariants[0]
                         : $"[{string.Join(", ", arrow.SourceVariants)}]";
                 var target = arrow.TargetVariant is { } t ? TrulicExpressionFormatter.Format(t) : "unchanged";
-                sb.Append("- `").Append(head).Append(": ").Append(sources).Append(" => ").Append(target).AppendLine("`");
+                // A guard (#744) tells the arrows of one chain apart.
+                var guard = arrow.Guard is { } g ? " when " + TrulicExpressionFormatter.Format(g) : "";
+                sb.Append("- `").Append(head).Append(": ").Append(sources).Append(" => ").Append(target)
+                  .Append(guard).AppendLine("`");
             }
+            if (entry.OtherwiseRejects is { } otherwise)
+                sb.Append("- `").Append(head).Append(": otherwise rejects ")
+                  .Append(TrulicExpressionFormatter.Format(otherwise)).AppendLine("`");
         }
         foreach (var claim in transitions.Never)
         {

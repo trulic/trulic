@@ -2524,6 +2524,28 @@ public sealed partial class Parser
             ConsumeMemberSep();
         }
 
+        // `otherwise rejects E.Member` closes the guarded chains (#744). It is
+        // the block's last member: an arrow after it could never be reached.
+        AstNode? otherwise = null;
+        SourceLocation? otherwiseLocation = null;
+        if (IsOtherwise())
+        {
+            var otherwiseLoc = Loc;
+            Advance(); // otherwise
+            Expect(TokenKind.Rejects, "after `otherwise`",
+                help: "a transition's guarded chain closes with `otherwise rejects E.Member`");
+            otherwiseLocation = otherwiseLoc;
+            otherwise = ParseExpr();
+            ConsumeMemberSep();
+            if (Kind is TokenKind.TypeIdentifier or TokenKind.LBracket or TokenKind.Init || IsOtherwise())
+            {
+                throw Error(
+                    $"`otherwise` is the last member of the transition `{name.Value}`",
+                    Current,
+                    help: "move the arrow above `otherwise rejects …`: the arrows are read top down and `otherwise` takes what none of them took");
+            }
+        }
+
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, $"to close the transition `{name.Value}`");
         return Spanned(new TransitionEntry(name.Value, parameters, arrows, loc)
@@ -2531,6 +2553,8 @@ public sealed partial class Parser
             Doc = doc,
             OpeningBraceLocation = new SourceLocation(openingBrace.Line, openingBrace.Column),
             EmptyParens = emptyParens,
+            OtherwiseRejects = otherwise,
+            OtherwiseLocation = otherwiseLocation,
         });
     }
 
@@ -2576,6 +2600,16 @@ public sealed partial class Parser
 
         // Each clause may sit on its own line. The newlines before a token
         // that starts no clause stay, as the separator to the next member.
+        // `when` comes first (#744): it decides whether the arrow is taken at
+        // all, and the clauses after it run only when it is.
+        AstNode? guard = null;
+        if (NextPastNewlinesIs(TokenKind.When))
+        {
+            SkipNewlines();
+            Advance(); // when
+            guard = ParseExpr();
+        }
+
         var checks = new List<CheckClause>();
         while (NextPastNewlinesIs(TokenKind.Check))
         {
@@ -2610,8 +2644,12 @@ public sealed partial class Parser
             WithTrailingComma = withTrailingComma,
             FromInit = fromInit,
             EmptyWith = emptyWith,
+            Guard = guard,
         });
     }
+
+    /// <summary>Whether the current token is the contextual word <c>otherwise</c>.</summary>
+    private bool IsOtherwise() => Kind == TokenKind.Identifier && Current.Value == "otherwise";
 
     private VerifyBlock ParseTransitionVerifyBlock(DocComment? doc = null)
     {

@@ -260,8 +260,22 @@ internal sealed class Typer
         var state = transitions.TargetField is not { } targetField ? owner
             : owner is null ? null : _analysis.MemberTypeOf(owner, targetField);
         foreach (var entry in transitions.Entries)
+        {
+            // `otherwise rejects E.Member` (#744) joins the block's channel
+            // like a check's rejection.
+            if (entry.OtherwiseRejects is { } otherwise)
+            {
+                Self(otherwise, owner);
+                Target(otherwise);
+            }
             foreach (var arrow in entry.Arrows)
             {
+                // A guard (#744) is a Boolean over the parameters and the state.
+                if (arrow.Guard is { } guard)
+                {
+                    Slot(guard, Boolean(guard));
+                    Self(guard, owner);
+                }
                 // `=> unchanged` (#744) names no target.
                 if (arrow.TargetVariant is { } target)
                 {
@@ -282,6 +296,7 @@ internal sealed class Typer
                         Slot(update.Value, _analysis.MemberTypeOf(owner, update.Path[0]));
                 }
             }
+        }
         foreach (var block in transitions.VerifyBlocks)
             foreach (var assertion in block.Assertions)
             {

@@ -255,7 +255,10 @@ internal static class GovernanceViews
     {
         var sources = string.Join("|", arrow.SourceVariants);
         var target = CommonEmitter.ResolveVariantName(arrow.TargetVariant);
-        return $"{sources} -> {target}";
+        // A guarded arrow (#744) is told apart from its siblings by its guard.
+        return arrow.Guard is { } guard
+            ? $"{sources} -> {target} when {TrulicExpressionFormatter.Format(guard)}"
+            : $"{sources} -> {target}";
     }
 
     private static void CollectShapeOrEntityTagApplications(

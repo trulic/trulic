@@ -408,7 +408,7 @@ internal sealed partial class DocBuilder
         var header = e.Params.Count == 0 ? T(e.Name) : Doc.Concat(T(e.Name), ParamList(e.Params));
         var endLine = e.End?.Line ?? e.Location.Line;
         Doc body;
-        if (e.Arrows.Count == 1
+        if (e.Arrows.Count == 1 && e.OtherwiseRejects is null
             && (endLine == e.Location.Line || !_trivia.HasCommentBetween(e.Location.Line, endLine)))
         {
             body = Doc.Concat(header, T(": "), BuildTransitionArrow(e.Arrows[0]));
@@ -418,6 +418,9 @@ internal sealed partial class DocBuilder
             var arrows = e.Arrows
                 .Select(a => new MemberItem(a.Location.Line, a.Location.Line, () => BuildTransitionArrow(a)))
                 .ToList();
+            if (e.OtherwiseRejects is { } otherwise)
+                arrows.Add(new MemberItem(otherwise.Location.Line, otherwise.Location.Line,
+                    () => Doc.Concat(T("otherwise rejects "), Expr(otherwise))));
             body = BracedMembers(header, e.OpeningBraceLocation?.Line ?? e.Location.Line, arrows, endLine);
         }
         return WithDocAndTags(e.Doc, System.Array.Empty<TagApplication>(), body);
@@ -428,6 +431,8 @@ internal sealed partial class DocBuilder
         var head = Doc.Concat(
             T(SourceList(arrow.SourceVariants, arrow.FromInit) + " => "),
             arrow.TargetVariant is { } target ? Expr(target) : T("unchanged"));
+        if (arrow.Guard is { } guard)
+            head = Doc.Concat(head, T(" when "), Expr(guard));
 
         var extras = new List<Doc>();
         foreach (var c in arrow.Checks)

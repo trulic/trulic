@@ -525,6 +525,9 @@ internal sealed class DocumentSymbolWalker
                             target,
                             name => unionTypeName is null ? null : VariantKeyOf(unionTypeName, name));
 
+                    if (arrow.Guard is { } guard)
+                        WalkExpr(guard);
+
                     foreach (var check in arrow.Checks)
                         WalkCheck(check);
 
@@ -535,6 +538,9 @@ internal sealed class DocumentSymbolWalker
 
                     WalkFulfills(arrow.Fulfills, arrow.Location);
                 }
+
+                if (entry.OtherwiseRejects is { } otherwise)
+                    WalkExpr(otherwise);
             });
         }
 
