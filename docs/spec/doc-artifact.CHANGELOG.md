@@ -14,7 +14,23 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.23 — 2026-10 (current)
+## 0.24 — 2026-10 (current)
+
+One `transitions` construct (#744). A `transitionGraph` describes a union's
+own transitions block as well as a shape's or an entity's, so a `union`
+object gains an optional `transitionGraph`. The graph's array of claims
+that no arrow may make is renamed `never`, after the keyword, and each claim
+carries `ever`: true for `never ever` (no route of any length), false for
+`never` (no single arrow). The graph gains `startStates` (the states `init`
+enters) and `finalStates` (the states no arrow leaves, which `IsTerminal`
+answers for). A transition's `from` is `init` for a creation arrow, and an
+arrow written `=> unchanged` carries `unchanged: true` with `to` equal to
+`from`. A `variant` is no longer marked `injected` for a transition block:
+the block refuses a state it lists no arrow from with its own `NotAllowed`,
+outside the author's error union. A `requirementAnchor`'s `shape` can name a
+union.
+
+## 0.23 — 2026-10
 
 The optional `generatedAt` timestamp is removed, so the artifact is the same
 bytes for the same source (#922).

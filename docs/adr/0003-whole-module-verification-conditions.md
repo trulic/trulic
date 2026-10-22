@@ -1,10 +1,15 @@
 ---
 status: accepted
 date: 2026-05-28
-amended: 2026-10-21
+amended: 2026-10-22
 ---
 
 # Whole-module verification conditions
+
+> **Amendment 2026-10-22 (#744).** The transition-graph claims this ADR leaves
+> to `TransitionGraphAnalyzer` are now the `never` and `never ever` claims of
+> [ADR-0038](0038-transitions-on-the-state-type-never-claims-and-a-block-owned-refusal.md).
+> Both are errors when false (TRULIC2020, TRULIC2026).
 
 > **Amendment 2026-10-21 (#922).** The `proof` and `conjecture` keywords are
 > removed. A universal claim has one spelling, `verify "label" forall (…) [where

@@ -52,7 +52,6 @@ Rejections produced by the Order state machine.
 
 - **`InvalidStateTransition`(From: String, To: String)**
 - **`InvalidPayment`(Expected: Money, Received: Money)**
-- **`InvalidState`** _(injected)_
 
 ### `ItemLimitError`
 
@@ -175,23 +174,29 @@ Audit: Audit.Initial
 **Uses capabilities:** `Moment`
 
 ```mermaid
-stateDiagram-v2
-    state Draft
-    state Confirmed
-    state Paid
-    state Shipped
-    state Cancelled
-    Draft --> Confirmed : Confirm
-    Confirmed --> Paid : Pay
-    Paid --> Shipped : Ship
-    Draft --> Cancelled : Cancel
-    Confirmed --> Cancelled : Cancel
-    Paid --> Cancelled : Cancel
-    Shipped --> Draft : [forbidden] Audit trail violation: shipped orders cannot be reverted
-    Cancelled --> Paid : [forbidden] Payment cannot process on cancelled orders
-    linkStyle 6 stroke:red,stroke-dasharray: 5 5
-    linkStyle 7 stroke:red,stroke-dasharray: 5 5
+flowchart LR
+    Draft
+    Confirmed
+    Paid
+    Shipped
+    Cancelled
+    Draft -->|"Confirm"| Confirmed
+    Confirmed -->|"Pay"| Paid
+    Paid -->|"Ship"| Shipped
+    Draft -->|"Cancel"| Cancelled
+    Confirmed -->|"Cancel"| Cancelled
+    Paid -->|"Cancel"| Cancelled
+    Shipped -.->|"never, by any route: Audit trail violation: shipped orders cannot be reverted"| Draft
+    Cancelled -.->|"never: Payment cannot process on cancelled orders"| Paid
+    linkStyle 6,7 stroke:red,stroke-dasharray:5 5
 ```
+
+**Final states:** `Shipped`, `Cancelled`
+
+**Never:**
+
+- `Shipped` never reaches `Draft`, by any route — Audit trail violation: shipped orders cannot be reverted
+- `Cancelled` never reaches `Paid` by one arrow — Payment cannot process on cancelled orders
 
 **Verified transitions:**
 
@@ -199,6 +204,7 @@ stateDiagram-v2
   - `Pay(Order.Confirmed, 20.00)` is { Status: OrderStatus.Paid }
   - `Pay(Order.Confirmed, 19.99)` rejects OrderError.InvalidPayment
   - `Ship(Order.Paid)` is { Status: OrderStatus.Shipped }
+  - `Ship` is not allowed on `Order.Draft`
   - `Cancel(Order.Draft, "customer request")` is { Status: OrderStatus.Cancelled("customer request") }
 
 ## Functions

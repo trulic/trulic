@@ -27,6 +27,7 @@
 | TRULIC1011 | EnumMemberPayload |
 | TRULIC1012 | AmbiguousRoundedOperand |
 | TRULIC1013 | RoundedDivisionByOne |
+| TRULIC1014 | ReservedTransitionForm |
 
 ## 2xxx — Semantic analysis (types, traits, transitions, entities)
 
@@ -47,13 +48,12 @@
 | TRULIC2015 | InvalidTraitFieldAlias |
 | TRULIC2016 | MissingImplementBlock _(reserved — no emit site yet)_ |
 | TRULIC2019 | GenericArityMismatch |
-| TRULIC2020 | ForbiddenTransition |
+| TRULIC2020 | NeverArrowExists |
 | TRULIC2021 | UnreachableState |
-| TRULIC2022 | DeadEndState |
 | TRULIC2023 | TagPropagationViolation |
 | TRULIC2024 | TagBlockingViolation |
 | TRULIC2025 | FulfillsWithoutVerify |
-| TRULIC2026 | TransitiveForbiddenPath |
+| TRULIC2026 | NeverEverRouteExists |
 | TRULIC2027 | UnhandledRejection |
 | TRULIC2028 | IncompatibleRejection |
 | TRULIC2029 | NonExhaustiveProjection |
@@ -83,7 +83,6 @@
 | TRULIC2053 | DivisionByZeroNotGuarded |
 | TRULIC2054 | IntegerCheckOutOfRange |
 | TRULIC2056 | MixedTransitionRejectionUnions |
-| TRULIC2057 | ReservedInvalidStateVariant |
 | TRULIC2058 | ReservedVariantsHolderName |
 | TRULIC2059 | BuiltInTransitionRejectionType |
 | TRULIC2060 | DuplicateModule |
@@ -180,6 +179,10 @@
 | TRULIC2154 | AliasOverTrait |
 | TRULIC2155 | RoundedWholeNumberNoOp |
 | TRULIC2156 | DuplicateVerifyLabel |
+| TRULIC2157 | RetiredTransitionSpelling |
+| TRULIC2158 | InitDeclaredAndUsed |
+| TRULIC2159 | NeverHoldsButRouteExists |
+| TRULIC2160 | CreationArrowNotAllowed |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

@@ -1,5 +1,5 @@
 {
-  "version": "0.23",
+  "version": "0.24",
   "modules": [
     {
       "name": "Examples.AdvancedPatterns",
@@ -850,10 +850,6 @@
                   "type": "Money"
                 }
               ]
-            },
-            {
-              "name": "InvalidState",
-              "injected": true
             }
           ]
         },
@@ -1124,6 +1120,10 @@
             }
           ],
           "transitionGraph": {
+            "finalStates": [
+              "Shipped",
+              "Cancelled"
+            ],
             "capabilities": [
               "Moment"
             ],
@@ -1167,15 +1167,17 @@
                 "name": "Cancel"
               }
             ],
-            "forbidden": [
+            "never": [
               {
                 "from": "Shipped",
                 "to": "Draft",
+                "ever": true,
                 "reason": "Audit trail violation: shipped orders cannot be reverted"
               },
               {
                 "from": "Cancelled",
                 "to": "Paid",
+                "ever": false,
                 "reason": "Payment cannot process on cancelled orders"
               }
             ],
@@ -1219,6 +1221,15 @@
                           "value": "OrderStatus.Shipped"
                         }
                       ]
+                    }
+                  },
+                  {
+                    "inputs": [
+                      "Ship(Order.Draft)"
+                    ],
+                    "expected": {
+                      "kind": "rejects",
+                      "value": "NotAllowed"
                     }
                   },
                   {
@@ -3263,10 +3274,6 @@
                   "type": "Money"
                 }
               ]
-            },
-            {
-              "name": "InvalidState",
-              "injected": true
             }
           ]
         }
@@ -3320,6 +3327,10 @@
             }
           ],
           "transitionGraph": {
+            "finalStates": [
+              "Shipped",
+              "Cancelled"
+            ],
             "transitions": [
               {
                 "from": "Draft",
@@ -3349,10 +3360,11 @@
                 "name": "Cancel"
               }
             ],
-            "forbidden": [
+            "never": [
               {
                 "from": "Shipped",
                 "to": "Draft",
+                "ever": true,
                 "reason": "A shipped order cannot return to draft"
               }
             ],
@@ -3396,6 +3408,15 @@
                           "value": "OrderStatus.Shipped"
                         }
                       ]
+                    }
+                  },
+                  {
+                    "inputs": [
+                      "Ship(Order.Draft)"
+                    ],
+                    "expected": {
+                      "kind": "rejects",
+                      "value": "NotAllowed"
                     }
                   }
                 ]

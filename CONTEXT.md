@@ -96,12 +96,12 @@ _Avoid_: exception, panic, fault, error (reserve **rejection** for domain-level 
 ### State machines
 
 **Transitions block**:
-An inline `transitions on <StateField> { ... }` block inside a shape/entity declaring the valid state-machine arrows declaratively (`Draft => Submitted`). May carry `check`, `with`, `using [...]`, and per-transition `because`.
+A `transitions { ... }` block on the type whose value is the state: inside a union (the whole value is the state) or `transitions on <StateField> { ... }` inside a shape/entity. It declares the valid state-machine arrows (`Submit: Draft => Submitted`). May carry `init`, `check`, `with`, `using [...]`, `never` claims, named `verify` blocks, and per-transition `because`. A state a transition lists no arrow from is refused with the block's own `NotAllowed(State, Command)`. See [ADR-0038](docs/adr/0038-transitions-on-the-state-type-never-claims-and-a-block-owned-refusal.md).
 _Avoid_: state machine, FSM, lifecycle (use these for the *concept*, "transitions block" for the construct).
 
-**Forbidden path**:
-A `forbidden From => To because "..."` declaration that hard-bans a transition, including transitively reachable ones. Violations are diagnostics `TRULIC2020` (direct) and `TRULIC2026` (transitive).
-_Avoid_: blocked transition, denied transition.
+**Never claim**:
+A `never From => To because "..."` claim that no arrow goes from `From` to `To` (`TRULIC2020` when one does), or a `never ever From => To` claim that no route of any length does (`TRULIC2026`, which prints the route). Both are errors when false.
+_Avoid_: blocked transition, denied transition, banned path.
 
 ### Verification
 
@@ -331,9 +331,9 @@ ADR-0029 replaces this vocabulary, and #794 to #798 carry it into the tree. #794
 >
 > **B:** Yes. Declare `using [Moment]` on the transition. Keep the surrounding function `pure` if you can — only the transition needs the capability.
 >
-> **A:** And we have a `forbidden Shipped => Draft` already. The new `Refund` arrow goes `Shipped => Refunded`, so that's fine.
+> **A:** And we have a `never ever Shipped => Draft` already. The new `Refund` arrow goes `Shipped => Refunded`, so that's fine.
 >
-> **B:** Check for transitive paths too — if anything routes `Refunded => Draft`, you'll trip `TRULIC2026`. Also, add a `because` on the forbidden — auditors read those.
+> **B:** Check the routes too — if anything goes `Refunded => Draft`, the claim fails with `TRULIC2026` and prints the route. Also, add a `because` on the claim — auditors read those.
 >
 > **A:** Verify block — one happy path is enough? TCC is 2.
 >

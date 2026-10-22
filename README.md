@@ -40,28 +40,19 @@ entity Order {
   Status: OrderStatus
 
   transitions on Status {
-    Pay(amount: Money) {
-      Draft => Paid
-        check amount == Total
-          rejects OrderError.InvalidPayment { Expected: Total, Received: amount }
-    }
+    Pay(amount: Money): Draft => Paid
+      check amount == Total rejects OrderError.InvalidPayment { Expected: Total, Received: amount }
 
-    Ship() {
-      Paid => Shipped
-    }
+    Ship: Paid => Shipped
+    Cancel(reason: String): [Draft, Paid] => Cancelled(reason)
 
-    Cancel(reason: String) {
-      [Draft, Paid] => Cancelled(reason)
-    }
-
-    forbidden {
-      Shipped => Draft because "A shipped order cannot return to draft"
-    }
+    never ever Shipped => Draft because "A shipped order cannot return to draft"
 
     verify "lifecycle" {
       Pay(Order.Draft, 20.00) is { Status: OrderStatus.Paid }
       Pay(Order.Draft, 19.99) rejects OrderError.InvalidPayment
       Ship(Order.Draft with { Status: OrderStatus.Paid }) is { Status: OrderStatus.Shipped }
+      Ship(Order.Draft) rejects NotAllowed
     }
   }
 
@@ -98,7 +89,7 @@ contextual IsOverdue(order: Order): Boolean
 }
 ```
 
-Every block runs. `trulic compile` executes each `verify` row, and the build fails when a public function lacks the verifications its contract requires. The `transitions` block is the only place that may change `Status`, and the `forbidden` path is checked against every route through the graph. `IsOverdue` never reads the system clock: the host supplies `Moment`, and each verify row supplies its own. The `verify … forall` claim on `AmountDue` is not run: the SMT solver proves it for every `Order`, where the two rows above it check two. When Z3 refuses a claim, the sampler answers it and the badge reads `sampled(N)`, never `proven`; when to reach for `forall` is in the [usage guide](docs/usage-guide.md#7a-beyond-verify-verify--forall).
+Every block runs. `trulic compile` executes each `verify` row, and the build fails when a public function lacks the verifications its contract requires. The `transitions` block is the only place that may change `Status`, and the `never ever` claim is checked against every route through the graph. `IsOverdue` never reads the system clock: the host supplies `Moment`, and each verify row supplies its own. The `verify … forall` claim on `AmountDue` is not run: the SMT solver proves it for every `Order`, where the two rows above it check two. When Z3 refuses a claim, the sampler answers it and the badge reads `sampled(N)`, never `proven`; when to reach for `forall` is in the [usage guide](docs/usage-guide.md#7a-beyond-verify-verify--forall).
 
 The module is [`examples/Orders.trulic`](examples/Orders.trulic), quoted here verbatim, and `ReadmeExampleTests` holds the two equal. The documentation Trulic renders from it is [`docs/generated/Commerce.Orders.md`](docs/generated/Commerce.Orders.md), state diagram included. The same test compiles and runs the host program below and compares its output with the lines quoted under it.
 
@@ -115,15 +106,16 @@ var order = new Order(
     DueAt: new DateTimeOffset(2026, 3, 1, 0, 0, 0, TimeSpan.Zero),
     Status: OrderStatus.Draft);
 
-// A transition returns Result<Order, OrderError>. The shell decides what a rejection means.
+// A transition returns Result<Order, TransitionRejection<OrderStatus, OrderError>>: NotAllowed
+// when the state has no arrow for it, or Rejected with an OrderError. The shell decides what
+// a rejection means.
 var paid = OrderTransitions.Pay(order, 19.99m);
 Console.WriteLine(paid.Match(
     ok: o => $"paid, status {o.Status}",
-    error: e => e switch
-    {
-        OrderError.Variants.InvalidPayment p => $"rejected: expected {p.Expected}, received {p.Received}",
-        _ => $"rejected: {e}",
-    }));
+    error: e => e.RejectedError is OrderError.Variants.InvalidPayment p
+        ? $"rejected: expected {p.Expected}, received {p.Received}"
+        : $"rejected: {e}"));
+Console.WriteLine(OrderTransitions.Ship(order).Match(ok: o => "shipped", error: e => $"refused: {e}"));
 
 // Pure functions are extension methods over the generated types.
 Console.WriteLine(order.AmountDue(0.10m));
@@ -136,6 +128,7 @@ Console.WriteLine(order.IsOverdue(now));
 
 ```
 rejected: expected 20.00, received 19.99
+refused: NotAllowed(Draft, Ship)
 18.0000
 True
 ```
@@ -160,11 +153,10 @@ public abstract record OrderStatus                       // one sealed record pe
     public static OrderStatus Cancelled(string reason);
 }
 
-public abstract record OrderError                        // InvalidState is injected for the transitions
+public abstract record OrderError                        // exactly the members the module declares
 {
     public static readonly OrderError InvalidMoney;
     public static OrderError InvalidPayment(Money expected, Money received);
-    public static readonly OrderError InvalidState;
 }
 
 public sealed record Order(Guid Id, Money Total, DateTimeOffset DueAt, OrderStatus Status)
@@ -173,11 +165,12 @@ public sealed record Order(Guid Id, Money Total, DateTimeOffset DueAt, OrderStat
     public static ParseResult<Order> Parse(IReadOnlyDictionary<string, object?> input);
 }
 
-public static class OrderTransitions
+public static class OrderTransitions                     // the block's channel: NotAllowed or Rejected(OrderError)
 {
-    public static Result<Order, OrderError> Pay(Order self, Money amount);
-    public static Result<Order, OrderError> Ship(Order self);
-    public static Result<Order, OrderError> Cancel(Order self, string reason);
+    public static Result<Order, TransitionRejection<OrderStatus, OrderError>> Pay(Order self, Money amount);
+    public static Result<Order, TransitionRejection<OrderStatus, OrderError>> Ship(Order self);
+    public static Result<Order, TransitionRejection<OrderStatus, OrderError>> Cancel(Order self, string reason);
+    public static bool IsTerminal(Order self);           // Shipped or Cancelled
 }
 
 public static class OrdersFunctions
@@ -190,16 +183,16 @@ public static class OrdersFunctions
 The bodies are plain C#. This is `Pay` exactly as emitted:
 
 ```csharp
-public static global::Trulic.Runtime.Result<Order, OrderError> Pay(Order self, Money amount)
+public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>> Pay(Order self, Money amount)
 {
     return self.Status switch
     {
         OrderStatus.Variants.Draft =>
             !((global::Trulic.Runtime.TrulicEquality.AreEqual(amount, self.Total)))
-                ? global::Trulic.Runtime.Result.Error<Order, OrderError>(OrderError.InvalidPayment((global::Commerce.Orders.Money)(self.Total), amount))
+                ? global::Trulic.Runtime.Result.Error<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>>(new global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>.Rejected(OrderError.InvalidPayment((global::Commerce.Orders.Money)(self.Total), amount)))
                 :
-            global::Trulic.Runtime.Result.Ok<Order, OrderError>(self with { Status = OrderStatus.Paid }),
-        _ => global::Trulic.Runtime.Result.Error<Order, OrderError>(OrderError.InvalidState),
+            global::Trulic.Runtime.Result.Ok<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>>(self with { Status = OrderStatus.Paid }),
+        _ => global::Trulic.Runtime.Result.Error<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>>(new global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>.NotAllowed(self.Status, "Pay")),
     };
 }
 ```
@@ -240,7 +233,7 @@ Manual and local Stryker measurements are separate from the per-change gates. Th
 - A value that exists is valid. The one exception is a host `default(T)` of a constrained alias, which runs no check ([§3.3](docs/language-reference.md#33-constrained-aliases-validated-types)).
 - A value never changes after it exists. What crosses the host boundary, in either direction, is copied or read-only.
 - A function exits only through the rejections it declares.
-- A forbidden transition is unreachable, directly and transitively.
+- A `never ever` claim holds: no route reaches its target.
 - Accepted source compiles. Trulic never emits C# that fails to build or means something other than the source.
 - Every public function carries the verifications its contract requires, or the build fails.
 - A verdict is Verified, Failed, Unverified, or Refused. Trulic refuses out loud rather than reporting a weaker check as green.

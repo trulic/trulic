@@ -66,7 +66,7 @@ Read this before changing compiler semantics, language constructs, dogfooded mod
 ### Diagnostic codes
 
 - Allocate diagnostic codes **after the final rebase** and check `src/Trulic.Compiler/Diagnostics/DiagnosticCodes.cs` for duplicates. Codes marked spare stay spare.
-- `DiagnosticCodes.Snapshot.txt` and `docs/diagnostic-codes.md` are **generated** — regenerate with `UPDATE_GOLDENS=1`; hand-editing (including hand-resolving a rebase conflict) fails `ReferenceDoc_MatchesCommittedList`. The table is `| Code | Name |` and carries no prose: explain a forbidden operation in `docs/language-reference.md`, naming the code inline — §3.3.1 does this for TRULIC2093/2094, §3.7.5 for TRULIC2079.
+- `DiagnosticCodes.Snapshot.txt` and `docs/diagnostic-codes.md` are **generated** — regenerate with `UPDATE_GOLDENS=1`; hand-editing (including hand-resolving a rebase conflict) fails `ReferenceDoc_MatchesCommittedList`. The table is `| Code | Name |` and carries no prose: explain a refused operation in `docs/language-reference.md`, naming the code inline — §3.3.1 does this for TRULIC2093/2094, §3.7.5 for TRULIC2079.
 - Allocate ADR numbers **after the final rebase**. Take the next free number; do not renumber merged ADRs. `AdrNumberingTests` allows gaps and protects references.
 - Band membership is by numeric **range** in `ConfigSeverityPolicy.trulic` (only the deliberately-overridable band-2 codes are named; the rest fall through), so a renumber usually needs no policy change and no bootstrap regeneration — pin it with a test through the dogfooded policy function anyway, since a renumber is exactly the edit that moves a code out of its band unnoticed.
 
