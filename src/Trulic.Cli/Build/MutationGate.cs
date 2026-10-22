@@ -280,6 +280,8 @@ internal static class MutationGate
         {
             if (entry.Accepted is null || Changed(target) && !updateBaseline) continue;
             if (!current.ContainsKey(target)) continue;
+            // Its rows failed, so the step judged none of its acceptances.
+            if (baseline.SkippedTargets.Contains(target)) continue;
             foreach (var acceptance in entry.Accepted)
             {
                 if (withdrawn.Contains((target, acceptance.Identity))) continue;

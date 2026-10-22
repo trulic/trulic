@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using System.Linq;
 using Trulic.Cli.Commands;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Syntax;
 using Xunit;
 
 namespace Trulic.Cli.Tests;
@@ -415,6 +417,34 @@ public sealed class MutationGateTests : IDisposable
         Compile();
 
         Assert.Equal("## Trust\n\nNo trust entries.\n\n", TrustSection("Examples.Refused"));
+    }
+
+    [Fact]
+    public void ADeclarationWhoseRowsFailed_HasNoAcceptanceInTheTrustReport()
+    {
+        // An extern's host code can change under an unchanged declaration:
+        // its hashes still match the baseline, but its row now fails. The step
+        // skips that declaration (Q48), so it does not judge the acceptance.
+        Write("Failing.trulic", FailingRowSource);
+        var modules = new[] { TrulicParser.Parse(FailingRowSource) };
+        var logic = LogicHasher.ComputeTargetHashes(modules)["Examples.FailingRow.Fee"];
+        var rows = LogicHasher.ComputeRowHashes(modules)["Examples.FailingRow.Fee"];
+        Write("mutation-baseline.json", $$"""
+            { "SchemaVersion": "0.2", "Declarations": { "Examples.FailingRow.Fee": {
+              "Logic": "{{logic:x16}}", "Rows": "{{rows:x16}}",
+              "Accepted": [ { "Op": "RelationalSwap", "Edit": "> -> >=", "Occurrence": 1, "Reason": "the boundary is unobservable" } ]
+            } } }
+            """);
+
+        var (exit, output) = Compile();
+
+        Assert.Equal(1, exit);
+        Assert.Equal(
+            "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), "
+            + "0 survivor(s), 0 accepted; 1 declaration(s) skipped because their rows failed.\n"
+            + "Build failed.\n",
+            AfterSummary(output));
+        Assert.Equal("## Trust\n\nNo trust entries.\n\n", TrustSection("Examples.FailingRow"));
     }
 
     [Fact]
