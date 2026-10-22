@@ -821,9 +821,20 @@ internal sealed class Typer
                 IfExpr conditional => [conditional.ThenBranch, conditional.ElseBranch],
                 _ => [],
             };
-            return branches.All(branch => branch is Block { TrailingExpr: null } or ReturnStatement
-                or RejectStatement or EmitStatement or LetStatement or IfStatement);
+            return branches.All(StatementBranch);
         }
+
+        /// <summary>A branch that gives no value: a block with no trailing
+        /// value, or whose trailing value is itself a statement-form branch,
+        /// or a statement.</summary>
+        private static bool StatementBranch(AstNode branch) =>
+            (branch is ExprStatement { Expression: var inner } ? inner : branch) switch
+            {
+                Block { TrailingExpr: null } => true,
+                Block { TrailingExpr: MatchExpr or IfExpr } block => Statements(block.TrailingExpr!),
+                ReturnStatement or RejectStatement or EmitStatement or LetStatement or IfStatement => true,
+                _ => false,
+            };
 
         /// <summary>The function a call names, wherever it is declared.</summary>
         private FunctionDecl? CalledFunction(CallExpr call) =>
@@ -1334,8 +1345,13 @@ internal sealed class Typer
                         var slot = name is null ? null
                             : fields?.FirstOrDefault(f => f.Name == name) is { } field ? _analysis.BindType(field.Type)
                             : owner is null ? null : _analysis.MemberTypeOf(owner, name);
+                        // A member a built-in scalar does not declare reads
+                        // the host's (#688, #680): left as it was, untyped
+                        // and silent, until the language decides it.
                         if (slot is null && name is not null && owner is not null)
-                            Hole(assignment.Value, $"`{owner.Type.Name}` has no member `{name}` to match");
+                            Hole(assignment.Value, owner.Identity is BoundTypeIdentity.BuiltIn
+                                ? null
+                                : $"`{owner.Type.Name}` has no member `{name}` to match");
                         Pattern(assignment.Value, slot, binders, bodySite);
                     }
                     _typed.RecordType(construct.Type, owner);

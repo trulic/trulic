@@ -372,7 +372,7 @@ public class MatchCoverageAgreementGridTests
 
                 pure Kind(u: Uuid): Integer {
                   return match u {
-                    Uuid { } => 1
+                    Uuid { Variant: v } => 1
                   };
                 }
                 """, [Guid.Empty, Guid.Parse("11111111-1111-1111-1111-111111111111")]),
@@ -392,7 +392,7 @@ public class MatchCoverageAgreementGridTests
 
                 pure Kind(s: String): Integer {
                   return match s {
-                    String { } => 1
+                    String { Length: n } => 1
                   };
                 }
                 """, ["", "abc"]),
@@ -400,11 +400,6 @@ public class MatchCoverageAgreementGridTests
             ["Byte/complete-cover"] = (ByteCover(256), ByteValues()),
             ["Byte/near-miss-cover"] = (ByteCover(255), ByteValues()),
         };
-
-    /// <summary>The scalar cells whose pattern names a member of the host
-    /// type that the language does not declare (<c>Uuid { Variant: 1 }</c>
-    /// reads <c>Guid.Variant</c>).</summary>
-    private static readonly HashSet<string> HostMemberCells = new(StringComparer.Ordinal) { "Uuid/constrained-member" };
 
     private static string ByteCover(int count)
     {
@@ -425,14 +420,11 @@ public class MatchCoverageAgreementGridTests
             source,
             "Test.ScalarCoverage.ScalarCoverageFunctions",
             "Kind",
-            method => DriveScalar(method, values),
-            HostMemberCells.Contains(id) ? DiagnosticCodes.TypeNotInferred : null);
+            method => DriveScalar(method, values));
 
-        // No scalar cell carries a guard. A member pattern reads a member the
-        // type declares, and a built-in scalar declares none, so a cell that
-        // names one is refused at analysis (TRULIC2157, #1241); the
-        // expectation comes from the family, not from the run.
-        AssertVerdict("scalar/" + id, HostMemberCells.Contains(id) ? Verdict.Refused : Verdict.Agree, measured, source);
+        // No scalar cell carries a guard, so none of them is refused at
+        // analysis; the expectation comes from the family, not from the run.
+        AssertVerdict("scalar/" + id, Verdict.Agree, measured, source);
     }
 
     // -----------------------------------------------------------------------
@@ -550,8 +542,7 @@ public class MatchCoverageAgreementGridTests
         string source,
         string typeName,
         string methodName,
-        Func<MethodInfo, Drive> drive,
-        string? refusedBy = null)
+        Func<MethodInfo, Drive> drive)
     {
         var module = TrulicParser.Parse(source);
         var analysis = SemanticAnalyzer.Analyze([module]);
@@ -562,9 +553,7 @@ public class MatchCoverageAgreementGridTests
             .Where(d => d.Code != DiagnosticCodes.MissingHappyPathVerification)
             .ToList();
 
-        var unexpected = reported.Select(d => d.Code)
-            .Where(c => !CoverageCodes.Contains(c) && c != refusedBy)
-            .Distinct().ToList();
+        var unexpected = reported.Select(d => d.Code).Where(c => !CoverageCodes.Contains(c)).Distinct().ToList();
         Assert.True(unexpected.Count == 0,
             "A code outside the coverage set reached a grid fixture: " + string.Join(", ", unexpected)
             + "\n" + source);

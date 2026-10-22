@@ -383,12 +383,15 @@ public class TyperTests
         Assert.Equal(["Integer", "Quantity"], reads.Select(read => Name(typed.TypeOf(read))));
     }
 
+    /// <summary>A member pattern over a built-in scalar reads a host member
+    /// the language does not declare (#688, #680). The typing pass leaves it
+    /// untyped and silent until the language decides it.</summary>
     [Theory]
-    [InlineData("u: Uuid", "Uuid { Variant: v } => 1", "`Uuid` has no member `Variant` to match")]
-    [InlineData("s: String", "String { Length: 3 } => 1", "`String` has no member `Length` to match")]
-    public void AMemberPatternTheTypeDoesNotDeclare_IsOneError(string parameter, string arm, string message)
+    [InlineData("u: Uuid", "Uuid { Variant: v } => 1")]
+    [InlineData("s: String", "String { Length: 3 } => 1")]
+    public void AHostMemberPattern_StaysAsItWas(string parameter, string arm)
     {
-        var errors = Errors($$"""
+        Assert.Empty(Errors($$"""
             module Test.Member
 
             pure F({{parameter}}): Integer {
@@ -397,10 +400,29 @@ public class TyperTests
                 _ => 0
               };
             }
+            """));
+    }
+
+    [Fact]
+    public void AMemberPatternAShapeDoesNotDeclare_IsOneError()
+    {
+        var errors = Errors("""
+            module Test.Member
+
+            shape Box {
+              X: Integer
+            }
+
+            pure F(b: Box): Integer {
+              return match b {
+                Box { Y: y } => y
+                _ => 0
+              };
+            }
             """);
         var error = Assert.Single(errors);
         Assert.Equal(DiagnosticCodes.TypeNotInferred, error.Code);
-        Assert.Equal(message, error.Message);
+        Assert.Equal("`Box` has no member `Y` to match", error.Message);
     }
 
     [Fact]
@@ -437,5 +459,33 @@ public class TyperTests
         var (typed, module) = Table(result, "Consumer.GenArg");
         var read = Nodes(module).OfType<QualifiedIdentifierExpr>().Single(q => q.Parts.Count == 3);
         Assert.Equal("Integer", Name(typed.TypeOf(read)));
+    }
+
+    [Fact]
+    public void AMatchWhoseArmEndsInAStatementMatch_IsAStatement()
+    {
+        var result = Analyze("""
+            module Test.Statements
+
+            union Tri { A, B }
+
+            pure F(t: Tri): Integer
+              verify "a" { (Tri.A) == 1 }
+            {
+              match t {
+                A => {
+                  match t {
+                    A => { return 1; }
+                    B => { return 2; }
+                  };
+                }
+                B => { return 3; }
+              };
+            }
+            """);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.TypeNotInferred);
+        var (typed, module) = Table(result, "Test.Statements");
+        var outer = Nodes(module).OfType<MatchExpr>().First();
+        Assert.Equal("Unit", Name(typed.TypeOf(outer)));
     }
 }
