@@ -36,8 +36,8 @@ public class SlotObligationTests
     {
         var module = TrulicParser.Parse(DeclareDomainTypes(source));
         AssertCompileCheckVerdict(module, compileCheckRefuses);
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
-        return ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
+        return ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
     }
 
     private static string DeclareDomainTypes(string source)
@@ -163,7 +163,7 @@ module Probe.Contradict
 
 pure Twice(n: {slot}): {slot}
   verify ""doubles"" {{ (0) == 0 }}
-  proof ""twice is at or above n"" forall (n: {slot}) where n >= 0 {{
+  verify ""twice is at or above n"" forall (n: {slot}) where n >= 0 {{
     ({term}) >= n
   }}
 {{
@@ -207,8 +207,8 @@ pure Twice(n: {slot}): {slot}
 }}
 
 pure Caller(m: {slot}): {slot}
-  verify ""identity"" {{ (0) == 0 }}
-  proof ""caller is at or above m"" forall (m: {slot}) where (m >= 0) {{
+  verify ""concrete"" {{ (0) == 0 }}
+  verify ""caller is at or above m"" forall (m: {slot}) where (m >= 0) {{
     (m) <= Twice({term})
   }}
 {{
@@ -267,7 +267,7 @@ pure Caller(m: {slot}): {slot}
             "defect-freedom could not be established — no whole-number width obligation can be "
             + $"recorded for the value written into the `{slot}` slot `{name}`, so every "
             + "`+`/`-`/`*` reading that slot goes unchecked; write the input at the slot's declared "
-            + "type, or state the claim as a `conjecture` or as concrete `verify` rows (ADR-0009)";
+            + "type; until then Z3 refuses and the claim is sampled, not proven (ADR-0009)";
 
         return new TheoryData<string, string>
         {
@@ -311,8 +311,8 @@ pure Caller(m: {slot}): {slot}
 module T
 
 pure F(p: Integer): Integer
-  verify ""identity"" {{ (3) == 3 }}
-  proof ""identity"" forall ({binding}) {{
+  verify ""concrete"" {{ (3) == 3 }}
+  verify ""identity"" forall ({binding}) {{
     ({term}) == 3
   }}
 {{
@@ -344,8 +344,8 @@ pure F(p: Integer): Integer
 module T
 
 pure F(p: Integer): Integer
-  verify ""identity"" {{ (3) == 3 }}
-  proof ""identity"" forall ({binding}) {{
+  verify ""concrete"" {{ (3) == 3 }}
+  verify ""identity"" forall ({binding}) {{
     ({term}) == 3
   }}
 {{
@@ -372,7 +372,10 @@ pure F(p: Integer): Integer
 
         Assert.DoesNotContain("rounded", r.Detail, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("can promise", r.Detail, StringComparison.Ordinal);
-        Assert.Contains("conjecture", r.Detail, StringComparison.Ordinal);
+        // A refused claim is sampled (#922), so the message says what the
+        // author gets instead of naming a block that no longer exists.
+        Assert.Contains("sampled, not proven", r.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("conjecture", r.Detail, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -404,7 +407,7 @@ module T
 
 pure Bump(n: Int32): Int32
   verify ""bumps"" { (1) == 2 }
-  proof ""bump stays in range"" forall (n: Int32) {
+  verify ""bump stays in range"" forall (n: Int32) {
     (2147483647) >= 0
   }
 {
@@ -488,8 +491,8 @@ pure Bump(n: Int32): Int32
 module T
 
 pure F(p: {slot}): {slot}
-  verify ""identity"" {{ ({Lit(slot)}) == {Lit(slot)} }}
-  proof ""identity"" forall ({binding}) {{
+  verify ""concrete"" {{ ({Lit(slot)}) == {Lit(slot)} }}
+  verify ""identity"" forall ({binding}) {{
     ({term}) == {Lit(slot)}
   }}
 {{
@@ -511,14 +514,14 @@ pure F(p: {slot}): {slot}
 module T
 
 pure Callee(p: {slot}): {slot}
-  verify ""identity"" {{ ({Lit(slot)}) == {Lit(slot)} }}
+  verify ""concrete"" {{ ({Lit(slot)}) == {Lit(slot)} }}
 {{
   return p;
 }}
 
 pure Caller(m: Integer): Integer
-  verify ""identity"" {{ (3) == 3 }}
-  proof ""identity"" forall ({binding}, m: Integer) where Callee({term}) == Callee({term}) {{
+  verify ""concrete"" {{ (3) == 3 }}
+  verify ""identity"" forall ({binding}, m: Integer) where Callee({term}) == Callee({term}) {{
     (m) == m
   }}
 {{
@@ -560,7 +563,7 @@ pure Caller(m: Integer): Integer
     /// reason TRULIC2076's remedy is position-dependent: `rounded … to 0` is
     /// what `compile check` ASKS FOR on an executable slot, it is accepted
     /// there, and the SMT tier refuses the spellings outside #807's accept set
-    /// — so offering the spelling on a proof row can trade one refusal for
+    /// — so offering the spelling on a forall row can trade one refusal for
     /// another. `NumericNarrowingAnalyzerTests`
     /// `.OnAClaimSurface_TheRemedyMatchesItsDischargeTier` holds the other half.
     /// <para>
@@ -583,8 +586,8 @@ pure Caller(m: Integer): Integer
 module T
 
 pure F(p: {slot}): {slot}
-  verify ""identity"" {{ ({Lit(slot)}) == {Lit(slot)} }}
-  proof ""identity"" forall ({term.Binding}) {{
+  verify ""concrete"" {{ ({Lit(slot)}) == {Lit(slot)} }}
+  verify ""identity"" forall ({term.Binding}) {{
     ({term.Spelling}) == ({term.Spelling})
   }}
 {{
@@ -625,8 +628,8 @@ pure F(p: {slot}): {slot}
 module T
 
 pure F(q: {slot}, extra: {slot}): {slot}
-  verify ""identity"" {{ ({Lit(slot)}, {Lit(slot)}) == {Lit(slot)} }}
-  proof ""identity"" forall (q: {slot}) {{
+  verify ""concrete"" {{ ({Lit(slot)}, {Lit(slot)}) == {Lit(slot)} }}
+  verify ""identity"" forall (q: {slot}) {{
     (q, q) == q
   }}
 {{
@@ -784,8 +787,8 @@ pure F(q: {slot}, extra: {slot}): {slot}
 module T
 
 pure F(p: Decimal): Decimal
-  verify ""identity"" { (3.0) == 3.0 }
-  proof ""identity"" forall (n: Integer, p: Decimal) where (if (n > 0) { n } else { p }) >= 0 {
+  verify ""concrete"" { (3.0) == 3.0 }
+  verify ""identity"" forall (n: Integer, p: Decimal) where (if (n > 0) { n } else { p }) >= 0 {
     (p) == p
   }
 {
@@ -803,7 +806,7 @@ module T
 
 pure Pick(flag: Boolean, n: Int32, d: Decimal): Decimal
   verify ""picks the decimal"" { (false, 1, 2.0) == 2.0 }
-  proof ""pick is one of its inputs"" forall (flag: Boolean, n: Int32, d: Decimal) {
+  verify ""pick is one of its inputs"" forall (flag: Boolean, n: Int32, d: Decimal) {
     (flag, n, d) == (if (flag) { n } else { d })
   }
 {
@@ -828,8 +831,8 @@ pure Pick(flag: Boolean, n: Int32, d: Decimal): Decimal
 module T
 
 pure F(n: Integer): Integer
-  verify ""identity"" { (3) == 3 }
-  proof ""twice is at or above n"" forall (n: Integer) {
+  verify ""concrete"" { (3) == 3 }
+  verify ""twice is at or above n"" forall (n: Integer) {
     (n) <= (n / 1) + (n / 1)
   }
 {
@@ -852,8 +855,8 @@ pure F(n: Integer): Integer
 module T
 
 pure F(n: Integer): Integer
-  verify ""identity"" { (3) == 3 }
-  proof ""identity"" forall (n: Integer) where (((n / 1) + (n / 1)) >= 0) {
+  verify ""concrete"" { (3) == 3 }
+  verify ""identity"" forall (n: Integer) where (((n / 1) + (n / 1)) >= 0) {
     (n) == n
   }
 {

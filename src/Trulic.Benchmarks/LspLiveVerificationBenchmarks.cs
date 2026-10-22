@@ -161,7 +161,7 @@ public class LspLiveVerificationBenchmarks : IDisposable
               verify "basic" {
                 (3) == 9
               }
-              proof "scaling dominates doubling" forall (n) where n >= {{_proofFeedbackCounter}} && n <= 1000000000 {
+              verify "scaling dominates doubling" forall (n) where n >= {{_proofFeedbackCounter}} && n <= 1000000000 {
                 (n) >= n + n
               }
             {
@@ -292,7 +292,7 @@ public class LspLiveVerificationBenchmarks : IDisposable
               verify "Double basic" {
                 (3) == 6
               }
-              proof "Double sums itself" forall (n) where n >= -1000000000 && n <= 1000000000 {
+              verify "Double sums itself" forall (n) where n >= -1000000000 && n <= 1000000000 {
                 (n) == n + n
               }
             {
@@ -317,7 +317,7 @@ public class LspLiveVerificationBenchmarks : IDisposable
               verify "basic" {
                 (3) == 9
               }
-              proof "scaling dominates doubling" forall (n) where n >= 0 && n <= 1000000000 {
+              verify "scaling dominates doubling" forall (n) where n >= 0 && n <= 1000000000 {
                 (n) >= n + n
               }
             {
@@ -354,7 +354,7 @@ public class LspLiveVerificationBenchmarks : IDisposable
                     continue;
                 foreach (var decoration in notification.Decorations)
                 {
-                    if (decoration.EntryName.StartsWith("proof_", StringComparison.Ordinal) &&
+                    if (decoration.EntryName.StartsWith("forall_", StringComparison.Ordinal) &&
                         decoration.State is not (LiveDecorationState.Running or LiveDecorationState.Unknown))
                         return true;
                 }

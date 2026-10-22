@@ -112,29 +112,29 @@ public class DocumentationJsonEmitterTests
     // =========================================================================
 
     [Fact]
-    public void VerificationStatus_SurfacedOnProof_WhenProvided_OmittedOtherwise()
+    public void VerificationStatus_SurfacedOnForallClaim_WhenProvided_OmittedOtherwise()
     {
         // #407: the JSON artifact carries a per-claim `status` so a compliance
         // consumer can distinguish a refused/unverified claim from a verified one.
         var src = """
             module Test.Doc
             pure Id(n: Integer): Integer
-              proof "identity" forall (n) { (n) == n }
+              verify "identity" forall (n) { (n) == n }
             { return n; }
             """;
         var module = TrulicParser.Parse(src);
         var result = SemanticAnalyzer.Analyze([module]);
-        var proof = module.Declarations.OfType<FunctionDecl>().Single().ProofBlocks.Single();
-        var key = DocVerificationStatus.KeyFor("Test.Doc.Id", DocVerificationStatus.Proof,
+        var proof = module.Declarations.OfType<FunctionDecl>().Single().ForallBlocks.Single();
+        var key = DocVerificationStatus.KeyFor("Test.Doc.Id", DocVerificationStatus.Forall,
             proof.Location.Line, proof.Location.Column);
         var evidenceKey = DocVerificationStatus.EvidenceKeyFor(
-            "Test.Doc.Id", DocVerificationStatus.Proof, proof.Location.Line, proof.Location.Column);
+            "Test.Doc.Id", DocVerificationStatus.Forall, proof.Location.Line, proof.Location.Column);
 
         // Omitted on an AST-only artifact.
         using (var plain = ParseJson(DocumentationJsonEmitter.Emit([module], result)))
         {
             var p = plain.RootElement.GetProperty("modules")[0]
-                .GetProperty("functions")[0].GetProperty("proofs")[0];
+                .GetProperty("functions")[0].GetProperty("forallClaims")[0];
             Assert.False(p.TryGetProperty("status", out _));
             Assert.False(p.TryGetProperty("assumptionEvidence", out _));
         }
@@ -143,16 +143,42 @@ public class DocumentationJsonEmitterTests
         var json = DocumentationJsonEmitter.Emit([module], result,
             verificationStatus: new Dictionary<string, string>
             {
-                [key] = "verified",
+                [key] = DocVerificationStatus.Proven,
                 [evidenceKey] = "obligation at line 3: bounded input at line 2",
             });
         using var doc = ParseJson(json);
         var proofJson = doc.RootElement.GetProperty("modules")[0]
-            .GetProperty("functions")[0].GetProperty("proofs")[0];
-        Assert.Equal("verified", proofJson.GetProperty("status").GetString());
+            .GetProperty("functions")[0].GetProperty("forallClaims")[0];
+        Assert.Equal("proven", proofJson.GetProperty("status").GetString());
+        Assert.False(proofJson.TryGetProperty("sampleCount", out _));
         Assert.Equal(
             "obligation at line 3: bounded input at line 2",
             proofJson.GetProperty("assumptionEvidence").GetString());
+    }
+
+    [Fact]
+    public void ASampledForallClaim_WritesTheSampledStatusAndItsCaseCount()
+    {
+        // #922: when Z3 refuses a forall claim and the sampler holds, the
+        // badge is sampled(N). The artifact splits it into a status and a count.
+        var module = TrulicParser.Parse("""
+            module Test.Doc
+            pure Id(n: Integer): Integer
+              verify "identity" forall (n) { (n) == n }
+            { return n; }
+            """);
+        var result = SemanticAnalyzer.Analyze([module]);
+        var block = module.Declarations.OfType<FunctionDecl>().Single().ForallBlocks.Single();
+        var key = DocVerificationStatus.KeyFor("Test.Doc.Id", DocVerificationStatus.Forall,
+            block.Location.Line, block.Location.Column);
+
+        using var doc = ParseJson(DocumentationJsonEmitter.Emit([module], result,
+            verificationStatus: new Dictionary<string, string> { [key] = DocVerificationStatus.Sampled(200) }));
+        var claim = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("functions")[0].GetProperty("forallClaims")[0];
+
+        Assert.Equal("sampled", claim.GetProperty("status").GetString());
+        Assert.Equal(200, claim.GetProperty("sampleCount").GetInt32());
     }
 
     [Fact]
@@ -270,7 +296,7 @@ public class DocumentationJsonEmitterTests
     {
         var json = EmitJson("module Test.Empty");
         var doc = ParseJson(json);
-        Assert.Equal("0.20", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.21", doc.RootElement.GetProperty("version").GetString());
         Assert.True(doc.RootElement.TryGetProperty("modules", out var modules));
         Assert.Equal(1, modules.GetArrayLength());
         Assert.Equal("Test.Empty", modules[0].GetProperty("name").GetString());
@@ -796,7 +822,7 @@ public class DocumentationJsonEmitterTests
 
         var doc = ParseJson(json);
         Assert.False(doc.RootElement.TryGetProperty("generatedAt", out _));
-        Assert.Equal("0.20", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.21", doc.RootElement.GetProperty("version").GetString());
     }
 
     [Fact]
@@ -2237,19 +2263,18 @@ public class DocumentationJsonEmitterTests
     }
 
     [Fact]
-    public void Requirements_AggregatesFulfilsFromProofAndConjecture()
+    public void Requirements_AggregatesFulfilsFromForallClaims()
     {
-        // REQ-501 is fulfilled by a proof on a function in module A and
-        // by a conjecture on a function in module B. Both should surface
-        // in requirements[] with the matching kind ("proof" /
-        // "conjecture") and the per-block name on the corresponding
-        // anchor field.
+        // REQ-501 is fulfilled by a forall claim on a function in module A
+        // and by another on a function in module B. Both surface in
+        // requirements[] as `verification` anchors that name the block,
+        // the kind a `verify` block without `forall` already uses (#922).
         var json = EmitJson(
             """
             module Demo.A
 
             pure Encode(data: Integer): Integer
-              proof "roundtrip" fulfills("REQ-501") forall (raw: Integer) {
+              verify "roundtrip" fulfills("REQ-501") forall (raw: Integer) {
                 (raw) == raw
               }
             {
@@ -2260,7 +2285,7 @@ public class DocumentationJsonEmitterTests
             module Demo.B
 
             pure Decode(data: Integer): Integer
-              conjecture "inverse" fulfills("REQ-501") forall (raw: Integer) {
+              verify "inverse" fulfills("REQ-501") forall (raw: Integer) {
                 (raw) == raw
               }
             {
@@ -2277,15 +2302,14 @@ public class DocumentationJsonEmitterTests
         Assert.Equal(2, sites.GetArrayLength());
 
         Assert.Equal("Demo.A", sites[0].GetProperty("module").GetString());
-        Assert.Equal("conjecture", sites[1].GetProperty("kind").GetString());
-
-        Assert.Equal("proof", sites[0].GetProperty("kind").GetString());
+        Assert.Equal("verification", sites[0].GetProperty("kind").GetString());
         Assert.Equal("Encode", sites[0].GetProperty("function").GetString());
-        Assert.Equal("roundtrip", sites[0].GetProperty("proof").GetString());
+        Assert.Equal("roundtrip", sites[0].GetProperty("verification").GetString());
 
         Assert.Equal("Demo.B", sites[1].GetProperty("module").GetString());
+        Assert.Equal("verification", sites[1].GetProperty("kind").GetString());
         Assert.Equal("Decode", sites[1].GetProperty("function").GetString());
-        Assert.Equal("inverse", sites[1].GetProperty("conjecture").GetString());
+        Assert.Equal("inverse", sites[1].GetProperty("verification").GetString());
     }
 
     [Fact]
@@ -2526,20 +2550,20 @@ public class DocumentationJsonEmitterTests
     }
 
     // =========================================================================
-    // #200 / #303 — proof and conjecture surface in the artifact
+    // #200 / #303 / #922 — forall claims surface in the artifact
     // =========================================================================
 
     [Fact]
-    public void Function_WithProof_EmitsProofsArrayWithBindingsAndAssertions()
+    public void Function_WithForallClaims_EmitsForallClaimsArrayWithBindingsAndAssertions()
     {
         var json = EmitJson("""
-            module Test.Proofs
+            module Test.ForallClaims
 
             pure ApplyDiscount(item: Decimal, rate: Decimal): Decimal
-              proof "zero rate is identity" forall (item) {
+              verify "zero rate is identity" forall (item) {
                 (item, 0.0) == item
               }
-              proof "discount never exceeds the input" forall (item, rate) where rate >= 0.0 {
+              verify "discount never exceeds the input" forall (item, rate) where rate >= 0.0 {
                 (item, rate) <= item
               }
             {
@@ -2548,7 +2572,7 @@ public class DocumentationJsonEmitterTests
             """);
         var doc = ParseJson(json);
         var func = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0];
-        Assert.True(func.TryGetProperty("proofs", out var proofs));
+        Assert.True(func.TryGetProperty("forallClaims", out var proofs));
         Assert.Equal(2, proofs.GetArrayLength());
 
         var identity = proofs[0];
@@ -2573,19 +2597,19 @@ public class DocumentationJsonEmitterTests
         Assert.Contains(">= 0.0", bounded.GetProperty("where").GetString());
         var boundedExpected = bounded.GetProperty("assertions")[0].GetProperty("expected");
         Assert.Equal("equality", boundedExpected.GetProperty("kind").GetString());
-        // Ordering operators on proof rows surface via `comparisonOp`.
+        // Ordering operators on forall rows surface via `comparisonOp`.
         Assert.Equal("<=", boundedExpected.GetProperty("comparisonOp").GetString());
         Assert.Equal("item", boundedExpected.GetProperty("value").GetString());
     }
 
     [Fact]
-    public void Function_WithConjecture_EmitsConjecturesArrayAndTypedBinding()
+    public void Function_WithAnOrderingForallClaim_SurfacesTheComparisonOperator()
     {
         var json = EmitJson("""
-            module Test.Conjectures
+            module Test.OrderingClaim
 
             pure Square(n: Integer): Integer
-              conjecture "always non-negative" forall (n) {
+              verify "always non-negative" forall (n) {
                 (n) >= 0
               }
             {
@@ -2594,7 +2618,7 @@ public class DocumentationJsonEmitterTests
             """);
         var doc = ParseJson(json);
         var func = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0];
-        Assert.True(func.TryGetProperty("conjectures", out var conjectures));
+        Assert.True(func.TryGetProperty("forallClaims", out var conjectures));
         Assert.Equal(1, conjectures.GetArrayLength());
 
         var c = conjectures[0];
@@ -2605,7 +2629,7 @@ public class DocumentationJsonEmitterTests
     }
 
     [Fact]
-    public void Function_WithoutProofOrConjecture_OmitsThoseArrays()
+    public void Function_WithoutForallClaims_OmitsTheArray()
     {
         // Existing verify-only functions must not gain new fields — the
         // 0.6 byte-stable contract guarantees additive optional fields
@@ -2621,6 +2645,7 @@ public class DocumentationJsonEmitterTests
             """);
         var doc = ParseJson(json);
         var func = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0];
+        Assert.False(func.TryGetProperty("forallClaims", out _));
         Assert.False(func.TryGetProperty("proofs", out _));
         Assert.False(func.TryGetProperty("conjectures", out _));
     }
@@ -2629,14 +2654,14 @@ public class DocumentationJsonEmitterTests
     public void Function_FunctionLevelFulfills_AppearAlongsideProof()
     {
         // A `fulfills(...)` clause at the function level still surfaces
-        // even when the function also declares `proof` / `conjecture`
+        // even when the function also declares `verify … forall`
         // blocks, so governance views keep working under the new shape.
         var json = EmitJson("""
             module Test.ProofFulfills
 
             pure Doubler(n: Integer): Integer
               fulfills("REQ-501")
-              proof "is double" forall (n) {
+              verify "is double" forall (n) {
                 (n) == n + n
               }
             {
@@ -2664,7 +2689,7 @@ public class DocumentationJsonEmitterTests
             module Test.TypedBinding
 
             pure Constant(): Integer
-              conjecture "any integer round-trips" forall (x: Integer) {
+              verify "any integer round-trips" forall (x: Integer) {
                 () == 0
               }
             {
@@ -2674,7 +2699,7 @@ public class DocumentationJsonEmitterTests
         var doc = ParseJson(json);
         var binding = doc.RootElement.GetProperty("modules")[0]
             .GetProperty("functions")[0]
-            .GetProperty("conjectures")[0]
+            .GetProperty("forallClaims")[0]
             .GetProperty("bindings")[0];
         Assert.Equal("x", binding.GetProperty("name").GetString());
         Assert.Equal("Integer", binding.GetProperty("type").GetString());

@@ -14,8 +14,9 @@ namespace Trulic.Lsp.Verification;
 /// both paths take their code + severity from the shared policy in
 /// <c>VerificationPolicy.trulic</c>. Verified results produce no
 /// diagnostic — they're communicated through the live-decoration channel
-/// only, except an opted-in verified proof with reportable assumption evidence
-/// emits the informational TRULIC3018 (ADR-0004 §LSP wire surface).
+/// only, except an opted-in proven forall claim with reportable assumption
+/// evidence emits the informational TRULIC3018 (ADR-0004 §LSP wire surface),
+/// and a sampled one keeps the TRULIC3006 warning Z3's refusal raised.
 /// </summary>
 public static class VerifyDiagnosticsConverter
 {
@@ -30,7 +31,7 @@ public static class VerifyDiagnosticsConverter
         ArgumentNullException.ThrowIfNull(result);
         if (result.Line <= 0) return null;
 
-        // The (kind, state, extern-taint, transient) → (code, severity) decision
+        // The (kind, state, extern-taint, transient, sampled) → (code, severity) decision
         // lives in VerificationPolicy.trulic (DiagnosticFor) — the same policy
         // the dispatcher renders in CI, so the Problems panel and `compile
         // verify` can never disagree on a code. Verified rows and module-VC rows
@@ -44,7 +45,10 @@ public static class VerifyDiagnosticsConverter
             result.ProofEvidence is { } evidence
                 && (evidence.Availability == ProofEvidenceAvailability.Unavailable
                     || evidence.Obligations.Any(e =>
-                        e.IsVacuous || e.UnusedAssumptions.Count > 0)));
+                        e.IsVacuous || e.UnusedAssumptions.Count > 0)),
+            // A claim Z3 refused and the sampler answered (#922): sampled,
+            // not proven, so it still warns.
+            result.SampledCases is not null);
         if (choice is not DiagnosticChoice.Variants.Emit emit) return null;
 
         return new CompilerDiagnostic(

@@ -111,7 +111,7 @@ public class LiveVerificationEndToEndTests
 
             pure Identity(n: Integer): Integer
               verify "identity" { (1) == 1 }
-              proof "contradictory domain" forall (n) where n > 0 && n < 0 {
+              verify "contradictory domain" forall (n) where n > 0 && n < 0 {
                 (n) == n
               }
             {
@@ -126,10 +126,10 @@ public class LiveVerificationEndToEndTests
 
         await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentModule(uri)!);
         await WaitUntilAsync(() => coordinator.States.SnapshotForFile(uri).Any(r =>
-            r.EntryName.StartsWith("proof_", StringComparison.Ordinal) && r.ProofEvidence is not null));
+            r.EntryName.StartsWith("forall_", StringComparison.Ordinal) && r.ProofEvidence is not null));
 
         var proof = Assert.Single(coordinator.States.SnapshotForFile(uri), r =>
-            r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
+            r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
         Assert.Equal(VerificationState.Verified, proof.State);
         Assert.Equal(ProofEvidenceAvailability.Available, proof.ProofEvidence!.Availability);
         var diagnostic = Assert.Single(
@@ -149,7 +149,7 @@ public class LiveVerificationEndToEndTests
 
             pure Identity(n: Integer): Integer
               verify "identity" { (1) == 1 }
-              proof "contradictory domain" forall (n) where n > 0 && n < 0 {
+              verify "contradictory domain" forall (n) where n > 0 && n < 0 {
                 (n) == n
               }
             {
@@ -168,9 +168,9 @@ public class LiveVerificationEndToEndTests
 
             await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentModule(uri)!);
             await WaitUntilAsync(() => coordinator.States.SnapshotForFile(uri).Any(r =>
-                r.EntryName.StartsWith("proof_", StringComparison.Ordinal) && r.ProofEvidence is not null));
+                r.EntryName.StartsWith("forall_", StringComparison.Ordinal) && r.ProofEvidence is not null));
             var before = Assert.Single(coordinator.States.SnapshotForFile(uri), r =>
-                r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
+                r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
             var beforeObligation = Assert.Single(before.ProofEvidence!.Obligations);
             var beforeAssumption = Assert.Single(beforeObligation.CoreAssumptions);
 
@@ -178,10 +178,10 @@ public class LiveVerificationEndToEndTests
             workspace.UpdateDocument(uri, new string('\n', shift) + source);
             await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentModule(uri)!);
             await WaitUntilAsync(() => coordinator.States.SnapshotForFile(uri).Any(r =>
-                r.EntryName.StartsWith("proof_", StringComparison.Ordinal)
+                r.EntryName.StartsWith("forall_", StringComparison.Ordinal)
                 && r.ProofEvidence?.Obligations.Single().Line == beforeObligation.Line + shift));
             var after = Assert.Single(coordinator.States.SnapshotForFile(uri), r =>
-                r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
+                r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
             var afterObligation = Assert.Single(after.ProofEvidence!.Obligations);
             var afterAssumption = Assert.Single(afterObligation.CoreAssumptions);
 
@@ -203,7 +203,7 @@ public class LiveVerificationEndToEndTests
 
             pure Identity(n: Integer): Integer
               verify "identity" { (1) == 1 }
-              proof "contradictory domain" forall (n) where n > 0 && n < 0 {
+              verify "contradictory domain" forall (n) where n > 0 && n < 0 {
                 (n) == n
               }
             {
@@ -222,7 +222,7 @@ public class LiveVerificationEndToEndTests
                 Verify: new VerifyConfig(CollectProofEvidence: true));
             var seeded = VerifyRunner.RunFiles([file], cacheRoot: cacheRoot, config: optedInConfig);
             Assert.NotNull(Assert.Single(seeded.Results, r =>
-                r.EntryName.StartsWith("proof_", StringComparison.Ordinal)).ProofEvidence);
+                r.EntryName.StartsWith("forall_", StringComparison.Ordinal)).ProofEvidence);
 
             var workspace = new TrulicWorkspace();
             workspace.OpenDocument(file, source);
@@ -230,10 +230,10 @@ public class LiveVerificationEndToEndTests
             using var coordinator = new LiveVerificationCoordinator(publisher, cacheRoot: cacheRoot);
             await coordinator.OnDocumentChangedAsync(file, workspace.GetDocumentModule(file)!);
             await WaitUntilAsync(() => coordinator.States.SnapshotForFile(file).Any(r =>
-                r.EntryName.StartsWith("proof_", StringComparison.Ordinal)));
+                r.EntryName.StartsWith("forall_", StringComparison.Ordinal)));
 
             var proof = Assert.Single(coordinator.States.SnapshotForFile(file), r =>
-                r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
+                r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
             Assert.Equal(VerificationState.Verified, proof.State);
             Assert.Null(proof.Message);
             Assert.Null(proof.ProofEvidence);

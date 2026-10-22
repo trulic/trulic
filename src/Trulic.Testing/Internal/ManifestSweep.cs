@@ -5,7 +5,7 @@ namespace Trulic.Testing.Internal;
 
 /// <summary>
 /// Everything one probe of a directory yielded: the executable <c>verify</c>
-/// rows, the <c>proof</c> / <c>conjecture</c> descriptors the manifest cannot
+/// rows, the <c>verify … forall</c> descriptors the manifest cannot
 /// discharge (ADR-0024), and the problems that stopped a manifest being read.
 /// </summary>
 internal sealed record ManifestSweep(

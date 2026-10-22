@@ -17,7 +17,7 @@ internal sealed record NativeVariantLedger(NativeMutationIdentity Identity, Muta
     string? EquivalenceVerdict, string? EquivalenceCode, string? EquivalenceCause);
 
 internal sealed record NativeMutationLedger(string SourceSha256, string Module, string? Target,
-    int ProofBlocks, int EffectiveOracleSize, int RefusedRows, int Denominator, int Distinguished,
+    int ForallBlocks, int EffectiveOracleSize, int RefusedRows, int Denominator, int Distinguished,
     int Indistinguishable, int[] OutcomeCounts, string BaselineRows, NativeVariantLedger[] Variants);
 
 /// <summary>
@@ -49,11 +49,11 @@ internal sealed class NativePolicyMutationFixture
         var (file, moduleName, sha256, target) = scope switch
         {
             "cli" => ("CliPolicy.trulic", "Trulic.Cli.CliPolicy",
-                "DB23FE03F73A542C5DE926E18223BAC556F69B04BEF205B895373DFF9514838F", (string?)null),
+                "A5239A0C2F2AA83DFBBE8DFD0C73592333CBA53F1C130C4EC34547960A03D836", (string?)null),
             "lsp" => ("LspPolicy.trulic", "Trulic.Lsp.LspPolicy",
                 "3AC193C4186B9D8DA26EB26832D6A76B308CC77B4879B7FEB12A80E9072E2766", (string?)null),
             "worstof" => ("VerificationPolicy.trulic", "Trulic.Verification.VerificationPolicy",
-                "4571692DF3148ABA340F35EF02E24FB0503390C0C5357A4C082C4ACDF68D9476", "Trulic.Verification.VerificationPolicy.WorstOf"),
+                "4AE3C4B8EB6C3B4FF67FAFBD5849A6B6ABF3217AB3BA42706ED2ADDB8C2FC820", "Trulic.Verification.VerificationPolicy.WorstOf"),
             _ => throw new InvalidOperationException("Unknown native mutation fixture."),
         };
         var path = Path.Combine(AppContext.BaseDirectory, "native-policy-corpus", file);
@@ -70,8 +70,8 @@ internal sealed class NativePolicyMutationFixture
             module.Declarations.Any(declaration => declaration is not (FunctionDecl or UnionDecl)))
             throw new InvalidOperationException("The native policy fixture has an unfamiliar module or declaration population.");
         var functions = module.Declarations.OfType<FunctionDecl>().ToArray();
-        if (functions.Any(function => function.ProofBlocks.Count != 0 || function.ConjectureBlocks.Count != 0))
-            throw new InvalidOperationException("These native fixtures have zero proof and conjecture blocks.");
+        if (functions.Any(function => function.ForallBlocks.Count != 0))
+            throw new InvalidOperationException("These native fixtures have zero `verify … forall` blocks.");
         var result = MutationBaseline.Run([path]);
         if (!result.IsOk)
             throw new InvalidOperationException("The complete native policy baseline is not green: " + result.Error);
@@ -133,7 +133,7 @@ internal sealed class NativePolicyMutationFixture
     private void AssertLedger(NativeMutationLedger actual)
     {
         if (actual.SourceSha256 != _sha256 || actual.Module != _baseline.Modules.Single().Name ||
-            actual.Target != _target || actual.ProofBlocks != 0 || actual.EffectiveOracleSize != _baseline.EffectiveOracleSize ||
+            actual.Target != _target || actual.ForallBlocks != 0 || actual.EffectiveOracleSize != _baseline.EffectiveOracleSize ||
             actual.RefusedRows != 0 || actual.BaselineRows != BaselineRowsOf(_baseline) ||
             !actual.Variants.Select(variant => variant.Identity).SequenceEqual(_catalog))
             throw new InvalidOperationException("Native mutation source, baseline, or complete variant population changed.");
@@ -161,8 +161,8 @@ internal sealed class NativePolicyMutationFixture
             .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
         if (!expected.OrderBy(pair => pair.Key, StringComparer.Ordinal).SequenceEqual(actual.OrderBy(pair => pair.Key, StringComparer.Ordinal)) ||
             baseline.OracleRows.Any(row => row.State != VerificationState.Verified) ||
-            baseline.Results.Any(row => VerificationStatePolicy.ClaimKindOf(row) is VerificationPolicy.ClaimKind.Variants.Proof or VerificationPolicy.ClaimKind.Variants.Conjecture))
-            throw new InvalidOperationException("The native baseline does not execute every source verify row or invents a proof tier.");
+            baseline.Results.Any(row => VerificationStatePolicy.IsForall(row)))
+            throw new InvalidOperationException("The native baseline does not execute every source verify row or invents a forall tier.");
         var sourceFile = CorpusPath(baseline.ModulePaths.Single());
         var expectedRows = module.Declarations.OfType<FunctionDecl>()
             .SelectMany(function => function.VerifyBlocks.SelectMany(block => block.Assertions.Select(assertion =>
@@ -274,7 +274,7 @@ internal sealed class NativePolicyMutationFixture
         var changed = new List<NativeMutationLedger>
         {
             valid with { SourceSha256 = "stale" }, valid with { Module = "stale" }, valid with { Target = "stale" },
-            valid with { ProofBlocks = 1 }, valid with { EffectiveOracleSize = valid.EffectiveOracleSize + 1 },
+            valid with { ForallBlocks = 1 }, valid with { EffectiveOracleSize = valid.EffectiveOracleSize + 1 },
             valid with { RefusedRows = 1 }, valid with { Denominator = valid.Denominator + 1 },
             valid with { Distinguished = valid.Distinguished + 1 }, valid with { Indistinguishable = valid.Indistinguishable + 1 },
             valid with { BaselineRows = "[]" }, valid with { OutcomeCounts = [] },

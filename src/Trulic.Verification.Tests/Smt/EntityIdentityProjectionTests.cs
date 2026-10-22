@@ -23,8 +23,8 @@ public class EntityIdentityProjectionTests
     private static ProofDischargeEngine.Result Discharge(string source)
     {
         var module = TrulicParser.Parse(source);
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
-        return ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
+        return ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
     }
 
     /// <summary>Discharge the proof in the FIRST source against the whole
@@ -33,9 +33,9 @@ public class EntityIdentityProjectionTests
     private static ProofDischargeEngine.Result Discharge(params string[] sources)
     {
         var modules = sources.Select(TrulicParser.Parse).ToArray();
-        var fn = modules[0].Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
+        var fn = modules[0].Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
         var analysis = Trulic.Compiler.Analysis.ModuleAnalysis.Build(modules[0], modules);
-        return ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, modules[0], analysis);
+        return ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, modules[0], analysis);
     }
 
     private const string CustomerModule = @"
@@ -56,7 +56,7 @@ entity Customer {
     {
         var r = Discharge(CustomerModule + @"
 pure SameCustomer(a: Customer, b: Customer): Boolean
-  proof ""equal ids mean equal customers"" forall (a, b) where a.Id == b.Id {
+  verify ""equal ids mean equal customers"" forall (a, b) where a.Id == b.Id {
     (a, b) == true
   }
 {
@@ -71,7 +71,7 @@ pure SameCustomer(a: Customer, b: Customer): Boolean
     {
         var r = Discharge(CustomerModule + @"
 pure SameCustomer(a: Customer, b: Customer): Boolean
-  proof ""different ids mean different customers"" forall (a, b) where a.Id != b.Id {
+  verify ""different ids mean different customers"" forall (a, b) where a.Id != b.Id {
     (a, b) == false
   }
 {
@@ -88,7 +88,7 @@ pure SameCustomer(a: Customer, b: Customer): Boolean
         // identity-equal customers stay equal however their names differ.
         var r = Discharge(CustomerModule + @"
 pure SameCustomer(a: Customer, b: Customer): Boolean
-  proof ""names are irrelevant to identity"" forall (a, b) where a.Id == b.Id && a.Name != b.Name {
+  verify ""names are irrelevant to identity"" forall (a, b) where a.Id == b.Id && a.Name != b.Name {
     (a, b) == true
   }
 {
@@ -110,7 +110,7 @@ pure SameCustomer(a: Customer, b: Customer): Boolean
     {
         var r = Discharge(CustomerModule + @"
 pure SameCustomer(a: Customer, b: Customer): Boolean
-  proof ""different names mean different customers"" forall (a, b) where a.Name != b.Name {
+  verify ""different names mean different customers"" forall (a, b) where a.Name != b.Name {
     (a, b) == false
   }
 {
@@ -126,7 +126,7 @@ pure SameCustomer(a: Customer, b: Customer): Boolean
     {
         var r = Discharge(CustomerModule + @"
 pure SameCustomer(a: Customer, b: Customer): Boolean
-  proof ""different ids are still equal"" forall (a, b) where a.Id != b.Id {
+  verify ""different ids are still equal"" forall (a, b) where a.Id != b.Id {
     (a, b) == true
   }
 {
@@ -144,7 +144,7 @@ pure SameCustomer(a: Customer, b: Customer): Boolean
         // refutable — the encoder must not treat entity equality as vacuous.
         var r = Discharge(CustomerModule + @"
 pure SameCustomer(a: Customer, b: Customer): Boolean
-  proof ""any two customers are equal"" forall (a, b) {
+  verify ""any two customers are equal"" forall (a, b) {
     (a, b) == true
   }
 {
@@ -173,7 +173,7 @@ entity Booking(Region, Number) {
     {
         var r = Discharge(BookingModule + @"
 pure SameBooking(a: Booking, b: Booking): Boolean
-  proof ""both identity components decide"" forall (a, b)
+  verify ""both identity components decide"" forall (a, b)
     where a.Region == b.Region && a.Number == b.Number && a.Note != b.Note {
     (a, b) == true
   }
@@ -189,7 +189,7 @@ pure SameBooking(a: Booking, b: Booking): Boolean
     {
         var r = Discharge(BookingModule + @"
 pure SameBooking(a: Booking, b: Booking): Boolean
-  proof ""one component is enough"" forall (a, b) where a.Region == b.Region {
+  verify ""one component is enough"" forall (a, b) where a.Region == b.Region {
     (a, b) == true
   }
 {
@@ -204,7 +204,7 @@ pure SameBooking(a: Booking, b: Booking): Boolean
     {
         var r = Discharge(BookingModule + @"
 pure SameBooking(a: Booking, b: Booking): Boolean
-  proof ""a differing component breaks equality"" forall (a, b) where a.Number != b.Number {
+  verify ""a differing component breaks equality"" forall (a, b) where a.Number != b.Number {
     (a, b) == false
   }
 {
@@ -238,7 +238,7 @@ shape Order {
     {
         var r = Discharge(OrderModule + @"
 pure SameOrder(x: Order, y: Order): Boolean
-  proof ""buyer compares by identity"" forall (x, y)
+  verify ""buyer compares by identity"" forall (x, y)
     where x.Buyer.Id == y.Buyer.Id && x.Buyer.Name != y.Buyer.Name && x.Qty == y.Qty {
     (x, y) == true
   }
@@ -256,7 +256,7 @@ pure SameOrder(x: Order, y: Order): Boolean
         // differing `Qty` breaks equality even with an identical buyer.
         var r = Discharge(OrderModule + @"
 pure SameOrder(x: Order, y: Order): Boolean
-  proof ""quantity still counts"" forall (x, y) where x.Buyer.Id == y.Buyer.Id {
+  verify ""quantity still counts"" forall (x, y) where x.Buyer.Id == y.Buyer.Id {
     (x, y) == true
   }
 {
@@ -271,7 +271,7 @@ pure SameOrder(x: Order, y: Order): Boolean
     {
         var r = Discharge(OrderModule + @"
 pure SameOrder(x: Order, y: Order): Boolean
-  proof ""a different buyer breaks order equality"" forall (x, y) where x.Buyer.Id != y.Buyer.Id {
+  verify ""a different buyer breaks order equality"" forall (x, y) where x.Buyer.Id != y.Buyer.Id {
     (x, y) == false
   }
 {
@@ -297,7 +297,7 @@ shape Line {
 }
 
 pure SameLine(a: Line, b: Line): Boolean
-  proof ""nested shapes compare field-wise"" forall (a, b)
+  verify ""nested shapes compare field-wise"" forall (a, b)
     where a.Price.Amount == b.Price.Amount && a.Qty == b.Qty {
     (a, b) == true
   }
@@ -325,7 +325,7 @@ shape Basket {
 }
 
 pure SameBasket(x: Basket, y: Basket): Boolean
-  proof ""baskets with the same owner are equal"" forall (x, y) where x.Owner == y.Owner {
+  verify ""baskets with the same owner are equal"" forall (x, y) where x.Owner == y.Owner {
     (x, y) == true
   }
 {
@@ -355,7 +355,7 @@ shape Invoice {
 }
 
 pure SameInvoice(x: Invoice, y: Invoice): Boolean
-  proof ""invoices with the same ref are equal"" forall (x, y) where x.Ref == y.Ref {
+  verify ""invoices with the same ref are equal"" forall (x, y) where x.Ref == y.Ref {
     (x, y) == true
   }
 {
@@ -382,7 +382,7 @@ shape Box<TItem> {
 }
 
 pure SameBox(a: Box<String>, b: Box<String>): Boolean
-  proof ""boxes with the same label are equal"" forall (a, b) where a.Label == b.Label {
+  verify ""boxes with the same label are equal"" forall (a, b) where a.Label == b.Label {
     (a, b) == true
   }
 {
@@ -406,7 +406,7 @@ shape Contact {
 }
 
 pure SameContact(x: Contact, y: Contact): Boolean
-  proof ""contacts with the same id are equal"" forall (x, y) where x.Id == y.Id {
+  verify ""contacts with the same id are equal"" forall (x, y) where x.Id == y.Id {
     (x, y) == true
   }
 {
@@ -434,7 +434,7 @@ shape Customer {
 }
 
 pure SameCustomer(x: Customer, y: Customer): Boolean
-  proof ""ambiguous customers"" forall (x, y) where x.Id == y.Id {
+  verify ""ambiguous customers"" forall (x, y) where x.Id == y.Id {
     (x, y) == true
   }
 {
@@ -449,9 +449,9 @@ entity Customer {
   Name: String
 }
 ");
-        var fn = a.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
+        var fn = a.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
         var analysis = Trulic.Compiler.Analysis.ModuleAnalysis.Build(a, new[] { a, b });
-        var r = ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, a, analysis);
+        var r = ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, a, analysis);
 
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
         Assert.Equal(VerificationFailureReason.EqualityInexpressible, r.Reason);
@@ -471,7 +471,7 @@ shape Basket {
 }
 
 pure SameBasket(x: Basket, y: Basket): Boolean
-  proof ""baskets with the same owner are equal"" forall (x, y) where x.Owner == y.Owner {
+  verify ""baskets with the same owner are equal"" forall (x, y) where x.Owner == y.Owner {
     (x, y) == true
   }
 {
@@ -505,7 +505,7 @@ module A
 import B { Item }
 
 pure SameCode(x: Item, y: Item): Boolean
-  proof ""equal items share a code"" forall (x, y) where x == y {
+  verify ""equal items share a code"" forall (x, y) where x == y {
     (x, y) == true
   }
 {
@@ -549,7 +549,7 @@ shape Holder {{
 }}
 
 pure SameTotal(x: Holder, y: Holder): Boolean
-  proof ""equal holders share a total"" forall (x, y) where x == y {{
+  verify ""equal holders share a total"" forall (x, y) where x == y {{
     (x, y) == true
   }}
 {{
@@ -577,7 +577,7 @@ shape Window {
 }
 
 pure SameSpan(x: Window, y: Window): Boolean
-  proof ""equal windows share a span"" forall (x, y) where x == y {
+  verify ""equal windows share a span"" forall (x, y) where x == y {
     (x, y) == true
   }
 {
@@ -602,7 +602,7 @@ shape Holder {
 }
 
 pure SameAddr(x: Holder, y: Holder): Boolean
-  proof ""equal holders share an address"" forall (x, y) where x == y {
+  verify ""equal holders share an address"" forall (x, y) where x == y {
     (x, y) == true
   }
 {
@@ -631,7 +631,7 @@ module A
 {imports}
 
 pure SameInner(x: W, y: W): Boolean
-  proof ""equal wrappers share an inner name"" forall (x, y) where x == y {{
+  verify ""equal wrappers share an inner name"" forall (x, y) where x == y {{
     (x, y) == true
   }}
 {{
@@ -679,7 +679,7 @@ shape W {
         }
         source.Append(@"
 pure SameDeep(x: L16, y: L16): Boolean
-  proof ""deep equality"" forall (x, y) where x == y {
+  verify ""deep equality"" forall (x, y) where x == y {
     (x, y) == true
   }
 {
@@ -705,7 +705,7 @@ pure SameDeep(x: L16, y: L16): Boolean
         }
         source.Append(@"
 pure SameDeep(x: L6, y: L6): Boolean
-  proof ""deep equality"" forall (x, y) where x == y {
+  verify ""deep equality"" forall (x, y) where x == y {
     (x, y) == true
   }
 {
@@ -785,7 +785,7 @@ shape Pairing {
     {
         var r = Discharge(CustomerModule + @"
 pure SameName(a: Customer, b: Customer): Boolean
-  proof ""equal customers share a name"" forall (a, b) where a == b {
+  verify ""equal customers share a name"" forall (a, b) where a == b {
     (a, b) == true
   }
 {
@@ -801,7 +801,7 @@ pure SameName(a: Customer, b: Customer): Boolean
         // The other half of the same contract: what entity equality DOES give.
         var r = Discharge(CustomerModule + @"
 pure SameId(a: Customer, b: Customer): Boolean
-  proof ""equal customers share an id"" forall (a, b) where a == b {
+  verify ""equal customers share an id"" forall (a, b) where a == b {
     (a, b) == true
   }
 {
@@ -823,7 +823,7 @@ pure SameId(a: Customer, b: Customer): Boolean
 module T
 
 pure Echo(s: String, t: String): Boolean
-  proof ""equal strings compare equal"" forall (s, t) where s == t {
+  verify ""equal strings compare equal"" forall (s, t) where s == t {
     (s, t) == true
   }
 {
@@ -850,7 +850,7 @@ entity Account {
 }
 
 pure SameAccount(a: Account, b: Account): Boolean
-  proof ""alias identity compares by value"" forall (a, b) where a.Id == b.Id {
+  verify ""alias identity compares by value"" forall (a, b) where a.Id == b.Id {
     (a, b) == true
   }
 {

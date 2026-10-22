@@ -9,7 +9,7 @@ namespace Trulic.Verification.Tests.Smt;
 
 /// <summary>
 /// End-to-end (dispatcher-level) tests for proof taint across the extern
-/// boundary (#280, deliverable B). A <c>proof</c> on a function whose call
+/// boundary (#280, deliverable B). A <c>verify … forall</c> claim on a function whose call
 /// graph reaches an <c>extern</c> is reported as <c>Unverified</c> carrying
 /// <c>Reason.ExternTaint</c> and TRULIC3013 — distinct from the <c>Refused</c>
 /// outcome of a proof that merely calls an imported pure helper.
@@ -35,7 +35,7 @@ public class ExternTaintDischargeTests
             module App.Core
             import Lib.Crypto
             pure Digest(d: Bytes): Bytes
-              proof "round trips through hash" forall (d) {
+              verify "round trips through hash" forall (d) {
                 (d) == d
               }
             {
@@ -65,7 +65,7 @@ public class ExternTaintDischargeTests
             module App.Core
             import Lib.Util
             pure Bump(x: Integer): Integer
-              proof "monotone-ish" forall (x) {
+              verify "monotone-ish" forall (x) {
                 (x) == x
               }
             {
@@ -96,7 +96,7 @@ public class ExternTaintDischargeTests
               return x + 1;
             }
             pure Bump(x: Integer): Integer
-              proof "increments by one" forall (x) {
+              verify "increments by one" forall (x) {
                 (x) == x + 1
               }
             {
@@ -119,7 +119,7 @@ public class ExternTaintDischargeTests
             module App.Core
             import Lib.Crypto
             pure Mixed(d: Bytes, x: Decimal): Decimal
-              proof "both blockers" forall (d, x) {
+              verify "both blockers" forall (d, x) {
                 (d, x) == x
               }
             {
@@ -137,23 +137,24 @@ public class ExternTaintDischargeTests
     }
 
     [Fact]
-    public void ConjectureOnExtern_IsRefused_NotUnverified()
+    public void ForallOnExtern_IsUnverified_AndNeverSampled()
     {
-        // Conjecture is legal on an extern (no TRULIC2043), but until sampling
-        // against the bundled impl exists, the dispatcher must report Refused
-        // with an actionable message — never Unverified with "has no body".
+        // A `verify … forall` claim on an extern is TRULIC2043 at analysis, so
+        // the build stops before this row matters. The dispatcher still must
+        // not hand it to the sampler: Z3 cannot read an extern body, which is
+        // Unverified rather than a refusal, and only a refusal is sampled
+        // (#922). Before #922 a `conjecture` here was legal and was refused.
         var output = Run("""
             extern module Lib.Math impl "Math.impl.cs"
             public extern Twice(n: Integer): Integer
-              conjecture "doubles" forall (n) {
+              verify "doubles" forall (n) {
                 (n) == n + n
               }
             """);
 
-        var result = Assert.Single(output.Results, r => r.EntryName.StartsWith("conjecture_", System.StringComparison.Ordinal));
-        Assert.Equal(VerificationState.Refused, result.State);
-        Assert.Contains("verify", result.Message);
-        Assert.DoesNotContain("has no body", result.Message);
+        var result = Assert.Single(output.Results, r => r.EntryName == "forall_Twice_doubles");
+        Assert.Equal(VerificationState.Unverified, result.State);
+        Assert.Null(result.SampledCases);
     }
 
     [Fact]
@@ -164,7 +165,7 @@ public class ExternTaintDischargeTests
             import Lib.Crypto
             pure Inner(d: Bytes): Bytes { return Hash(d); }
             pure Outer(d: Bytes): Bytes
-              proof "outer" forall (d) {
+              verify "outer" forall (d) {
                 (d) == d
               }
             {
@@ -196,7 +197,7 @@ public class ExternTaintDischargeTests
             pure StoreDigest(d: Bytes): Bytes
               rejects CoreError
               check Hash(d) != Bytes.Empty rejects CoreError.BadDigest("empty hash")
-              proof "identity" forall (d) {
+              verify "identity" forall (d) {
                 (d) == d
               }
             {

@@ -35,16 +35,28 @@ public sealed class ProofStatusTests : IDisposable
 
         pure Double(n: Integer): Integer
           verify "concrete" { (3) == 6 }
-          proof "double is plus self" forall (n) where n >= -1000000000 && n <= 1000000000 {
-            (n) == n + n
-          }
-          conjecture "double sampled" forall (n) where n >= -1000000000 && n <= 1000000000 {
+          verify "double is plus self" forall (n) where n >= -1000000000 && n <= 1000000000 {
             (n) == n + n
           }
         {
           return n * 2;
         }
+
+        pure Halve(n: Decimal): Decimal
+          verify "concrete" { (4.0) == 2.0 }
+          verify "halve sampled" forall (n) {
+            (n) == n / 2.0
+          }
+        {
+          return n / 2.0;
+        }
         """;
+
+    /// <summary>The claim Z3 proves.</summary>
+    private const string Proven = "forall_Double_double_is_plus_self";
+
+    /// <summary>The claim Z3 refuses (non-exact Decimal division), so the sampler holds it.</summary>
+    private const string Sampled = "forall_Halve_halve_sampled";
 
     private string[] Write(string content)
     {
@@ -65,9 +77,17 @@ public sealed class ProofStatusTests : IDisposable
         var (module, path) = Module(files);
         var rows = ProofStatus.Compute(_root, new[] { module }, new[] { path });
 
-        var proof = Assert.Single(rows, r => r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
+        var proof = Assert.Single(rows, r => r.EntryName == Proven);
         Assert.Equal(VerificationState.Verified, proof.State);
+        Assert.Null(proof.SampledCases);
         Assert.False(proof.IsStale);
+
+        // The cache keeps the sampler's count, so status tells a sampled claim
+        // from a proven one (#922).
+        var sampled = Assert.Single(rows, r => r.EntryName == Sampled);
+        Assert.Equal(VerificationState.Verified, sampled.State);
+        Assert.True(sampled.SampledCases > 0, $"expected sampled cases, got {sampled.SampledCases}");
+        Assert.False(sampled.IsStale);
     }
 
     [Fact]
@@ -83,7 +103,7 @@ public sealed class ProofStatusTests : IDisposable
         var (module, path) = Module(files);
 
         var rows = ProofStatus.Compute(_root, new[] { module }, new[] { path });
-        var proofRows = rows.Where(r => r.EntryName.StartsWith("proof_", StringComparison.Ordinal)).ToList();
+        var proofRows = rows.Where(r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal)).ToList();
 
         Assert.Contains(proofRows, r => r.IsStale);
         Assert.Contains(proofRows, r => r.State is null && !r.IsStale);
@@ -97,7 +117,7 @@ public sealed class ProofStatusTests : IDisposable
 
         var rows = ProofStatus.Compute(_root, new[] { module }, new[] { path });
 
-        var proof = Assert.Single(rows, r => r.EntryName.StartsWith("proof_", StringComparison.Ordinal));
+        var proof = Assert.Single(rows, r => r.EntryName == Proven);
         Assert.Null(proof.State);
         Assert.False(proof.IsStale);
     }
@@ -114,7 +134,9 @@ public sealed class ProofStatusTests : IDisposable
         Assert.True(count >= 1);
         Assert.True(File.Exists(outPath));
         var json = File.ReadAllText(outPath);
-        Assert.Contains("proof_Double_double_is_plus_self", json);
+        Assert.Contains(Proven, json);
+        Assert.Contains(Sampled, json);
+        Assert.Contains("sampledCases", json);
         Assert.Contains("Verified", json);
         Assert.Contains("claimHash", json);
     }
@@ -122,9 +144,9 @@ public sealed class ProofStatusTests : IDisposable
     [Fact]
     public void ExportSidecar_KeepsSameNamedClaimsFromDifferentModules()
     {
-        // Two modules each define `Double` with identically-labelled proof
-        // and conjecture blocks. Their EntryName (proof_Double_… /
-        // conjecture_Double_…) is identical across modules; only the
+        // Two modules each define `Double` with identically-labelled forall
+        // claims. Their EntryName (forall_Double_…) is identical across
+        // modules; only the
         // module-qualified TargetFunction (Test.A.Double vs Test.B.Double)
         // differs. Keying the sidecar by EntryName alone would collapse the
         // four claims into two and undercount; the module-qualified key keeps
@@ -156,7 +178,7 @@ public sealed class ProofStatusTests : IDisposable
     public void ExportSidecar_ReadsUnderTheBuildKey_AndReportsTheReleaseVersion()
     {
         var cache = ProofCache.ForRoot(_root);
-        cache.PutClaim("Test.S", 7UL, new CachedClaim("proof_Double_p", "S.trulic", 1, 1, VerificationState.Verified, null, "Test.S.Double"));
+        cache.PutClaim("Test.S", 7UL, new CachedClaim("forall_Double_p", "S.trulic", 1, 1, VerificationState.Verified, null, "Test.S.Double"));
         cache.Flush();
 
         var outPath = Path.Combine(_root, "proof-status.json");

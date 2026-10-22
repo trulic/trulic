@@ -10,8 +10,8 @@ using Trulic.Verification;
 namespace Trulic.Cli.Commands;
 
 /// <summary>
-/// <c>compile proof status</c> (#207): report cached proof / conjecture
-/// verification state per claim without discharging anything. <c>--stale</c>
+/// <c>compile proof status</c> (#207): report the cached state of each
+/// <c>verify … forall</c> claim without discharging anything. <c>--stale</c>
 /// narrows to entries whose logic has drifted from the cache and need
 /// re-verification. Read-only (never writes), and exits 0 on a clean read;
 /// a file that fails to parse makes the inventory incomplete, so those are
@@ -80,7 +80,7 @@ public sealed class CompileProofStatusCommand : Command<CompileProofStatusComman
         {
             Console.WriteLine(settings.StaleOnly
                 ? "No stale proof-cache entries."
-                : "No proof/conjecture claims found.");
+                : "No forall claims found.");
             return 0;
         }
 
@@ -88,7 +88,8 @@ public sealed class CompileProofStatusCommand : Command<CompileProofStatusComman
         {
             // Row shape → label lives in the dogfooded CliPolicy.trulic
             // (ProofStatusLabel): staleness dominates, extern taint renders
-            // distinctly, then the cached four-state outcome.
+            // distinctly, then the cached outcome, with a sampled claim told
+            // apart from a proven one.
             var status = Trulic.Cli.CliPolicyAdapter.StatusLabelOf(row);
             Console.WriteLine($"  {status,-17}  {row.EntryName} ({row.TargetFunction})");
         }

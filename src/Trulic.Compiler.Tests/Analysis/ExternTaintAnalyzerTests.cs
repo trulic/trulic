@@ -5,7 +5,7 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
-/// Tests for <see cref="ExternTaintAnalyzer"/>. A <c>proof</c> on a function
+/// Tests for <see cref="ExternTaintAnalyzer"/>. A <c>verify … forall</c> claim on a function
 /// whose call graph transitively reaches an <c>extern</c> can never be
 /// discharged symbolically, so the analyzer must identify exactly those
 /// functions — across module boundaries, via resolved imports — without

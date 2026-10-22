@@ -374,8 +374,8 @@ public class OptionPayloadLiteralE2ETests
     /// </summary>
     [Theory]
     [InlineData("verify \"zero\" { (0) == Some(0) }")]
-    [InlineData("conjecture \"zero\" forall (a: Age) { (a) == Some(0) }")]
-    [InlineData("proof \"zero\" forall (a: Age) { (a) == Some(0) }")]
+    [InlineData("verify \"zero\" forall (a: Age) { (a) == Some(0) }")]
+    [InlineData("verify \"zero\" forall (a: Age) where a >= 0 { (a) == Some(0) }")]
     public void AnAliasElement_IsAcceptedInEveryClaimKind(string row)
     {
         var module = TrulicParser.Parse($$"""

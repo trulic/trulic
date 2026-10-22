@@ -49,10 +49,17 @@ internal static class CliPolicyAdapter
             _ => throw new ArgumentOutOfRangeException(nameof(status), status, null),
         });
 
-    /// <summary>The status label rendered for one <c>proof status</c> row.</summary>
-    public static string StatusLabelOf(ProofStatus.StatusRow row) =>
-        CliPolicy.CliPolicyFunctions.ProofStatusLabel(
+    /// <summary>
+    /// The status label rendered for one <c>proof status</c> row. A sampled
+    /// claim carries its case count, <c>sampled(200)</c>, as the doc badge does.
+    /// </summary>
+    public static string StatusLabelOf(ProofStatus.StatusRow row)
+    {
+        var label = CliPolicy.CliPolicyFunctions.ProofStatusLabel(
             row.IsStale,
             taintedByExtern: row.Reason == VerificationFailureReason.ExternTaint,
+            sampled: row.SampledCases is not null,
             state: ToCachedProofState(row.State));
+        return label == "sampled" ? $"sampled({row.SampledCases})" : label;
+    }
 }

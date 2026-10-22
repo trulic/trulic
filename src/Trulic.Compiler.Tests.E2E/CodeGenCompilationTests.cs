@@ -1782,7 +1782,7 @@ public class CodeGenCompilationTests
     public void FullPipeline_PropertyVerificationExample_Compiles()
     {
         // PropertyVerification.trulic is self-contained (no imports), but
-        // its proof and conjecture blocks still need to round-trip through
+        // its forall blocks still need to round-trip through
         // semantic analysis and codegen without producing invalid C#.
         var source = File.ReadAllText(
             Path.Combine(AppContext.BaseDirectory, "examples", "PropertyVerification.trulic"));

@@ -106,3 +106,4 @@ TransitionGraphAnalyzer — rows: 2
 UndefinedReferenceAnalyzer — converged
 VariantConstructionAnalyzer — rows: 2
 VerifyExpectationAnalyzer — rows: 2
+VerifyLabelAnalyzer — outside

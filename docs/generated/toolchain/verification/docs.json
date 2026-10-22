@@ -1,10 +1,10 @@
 {
-  "version": "0.20",
+  "version": "0.21",
   "modules": [
     {
       "name": "Trulic.Verification.MutationPolicy",
       "isExtern": false,
-      "rationale": "Single source of truth for how a mutation variant's run is classified\n(ADR-0019): fold the (state, reason) evidence of the variant's executed\noracle rows into a native outcome — distinguished (by row failure, by\ndefect, by analysis, by proof), indistinguishable, no independent\noracle, unassessed, or proved equivalent. The mutation runner calls the\nfunctions generated from this module instead of re-implementing the\nfold; the C# adapter translates vocabulary only.",
+      "rationale": "Single source of truth for how a mutation variant's run is classified\n(ADR-0019): fold the (state, reason) evidence of the variant's executed\noracle rows into a native outcome — distinguished (by row failure, by\ndefect, by analysis, by a forall claim), indistinguishable, no independent\noracle, unassessed, or proved equivalent. The mutation runner calls the\nfunctions generated from this module instead of re-implementing the\nfold; the C# adapter translates vocabulary only.",
       "imports": [],
       "tags": [],
       "types": [],
@@ -61,7 +61,7 @@
             },
             {
               "name": "ByProof",
-              "docs": "A baseline-Verified proof on the mutated declaration flipped under\nre-discharge (the opt-in proof tier)."
+              "docs": "A baseline-Verified `verify … forall` claim on the mutated declaration\nflipped under re-discharge (the opt-in forall tier). A proven claim is\njudged by Z3 and a sampled one by the sampler (#922)."
             }
           ]
         },
@@ -543,7 +543,7 @@
         },
         {
           "name": "ProofFlipDistinguishes",
-          "docs": "Whether a re-discharged proof outcome, against its baseline-Verified\nself, distinguishes the variant: a flip to Failed or Refused is\nevidence (the proof no longer holds, or no longer even encodes); a\nflip to Unverified is solver loss, evidence of nothing; Verified is no\nflip at all.",
+          "docs": "Whether a re-discharged forall claim's outcome, against its\nbaseline-Verified self, distinguishes the variant: a flip to Failed or\nRefused is evidence (the claim no longer holds, or no longer even\nencodes); a flip to Unverified is solver loss, evidence of nothing;\nVerified is no flip at all.",
           "kind": "pure",
           "returns": "Boolean",
           "params": [
@@ -599,7 +599,7 @@
         },
         {
           "name": "ApplyProofTier",
-          "docs": "Fold the opt-in proof tier into a row-based outcome. Proof evidence\ncan only upgrade an Indistinguishable variant — every other outcome is\nalready decided by a stronger channel, or by the absence of any\nentitled channel.",
+          "docs": "Fold the opt-in forall tier into a row-based outcome. Its evidence\ncan only upgrade an Indistinguishable variant — every other outcome is\nalready decided by a stronger channel, or by the absence of any\nentitled channel.",
           "kind": "pure",
           "returns": "MutationOutcome",
           "params": [

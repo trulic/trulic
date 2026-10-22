@@ -88,15 +88,16 @@ internal sealed record MutationVariantArtifact(
 /// <summary>Builds and serializes the `compile mutate` run artifact.</summary>
 internal static class MutationRunExporter
 {
-    public const string SchemaVersion = "0.6";
+    public const string SchemaVersion = "0.7";
 
-    /// <summary>The tier names a run reports as excluded. Conjectures and
-    /// module verification conditions never run per variant (ADR-0019);
-    /// proofs join only with the opt-in proof tier.</summary>
+    /// <summary>The tier names a run reports as excluded. Module verification
+    /// conditions never run per variant (ADR-0019); <c>verify … forall</c>
+    /// claims, proven and sampled, join only with the opt-in forall tier
+    /// (#922).</summary>
     public static IReadOnlyList<string> ExcludedTiers(bool withProofs) =>
         withProofs
-            ? new[] { "Conjectures", "ModuleVerificationConditions" }
-            : new[] { "Proofs", "Conjectures", "ModuleVerificationConditions" };
+            ? new[] { "ModuleVerificationConditions" }
+            : new[] { "ForallClaims", "ModuleVerificationConditions" };
 
     /// <summary>A declaration Logic Hash rendered the way every mutation
     /// surface spells it: 16 lowercase hex digits.</summary>

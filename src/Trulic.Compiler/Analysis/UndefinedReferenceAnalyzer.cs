@@ -35,7 +35,7 @@ namespace Trulic.Compiler.Analysis;
 ///   and unrelated fields do not bind there. Predicate fields follow
 ///   <see cref="Binding.SubjectMemberBindings.FieldNames"/>, also consumed by
 ///   the manifest. Types, functions and import spellings remain visible.
-///   <c>proof</c> and <c>conjecture</c> rows keep the qualified-head-only walk
+///   <c>verify … forall</c> rows keep the qualified-head-only walk
 ///   (<see cref="Binding.ExpressionRootEnumerator.ClaimValueRoots"/>): no
 ///   emitter lowers a claim, so a bare name there has no host diagnostic for
 ///   this rule to replace. A transition row's synthesized HEAD is withheld by
@@ -139,7 +139,7 @@ public static class UndefinedReferenceAnalyzer
         context.PreciseValueScope = false;
 
         // A claim row takes the qualified-head-only walk: the SMT encoder and
-        // the conjecture sampler discharge it, so a bare name there is bound by
+        // the sampler discharge it, so a bare name there is bound by
         // a tier the host compiler never sees.
         foreach (var root in Binding.ExpressionRootEnumerator.ClaimValueRoots(module))
             CheckQualifiedHeadsUnder(root.Node, Scope(root.Scope.Keys), context);
@@ -189,7 +189,7 @@ public static class UndefinedReferenceAnalyzer
         Context context)
     {
         var roots = Binding.ExpressionRootEnumerator.EmittedRoots(module)
-            .Concat(Binding.ExpressionRootEnumerator.ClaimRoots(module).Select(entry => entry.Root));
+            .Concat(Binding.ExpressionRootEnumerator.ClaimRoots(module));
         foreach (var root in roots)
         foreach (var site in Binding.BoundSites.CollectEvaluated(
                      root,
@@ -294,7 +294,7 @@ public static class UndefinedReferenceAnalyzer
     }
 
     /// <summary>
-    /// TRULIC2130 in a <c>proof</c> or <c>conjecture</c> row. The UFCS rewrite
+    /// TRULIC2130 in a <c>verify … forall</c> row. The UFCS rewrite
     /// reads <see cref="Binding.ColorColorCalls"/> there too, so the refusal
     /// reaches the claims; the other rules of this analyzer do not, because no
     /// emitter lowers a claim.
@@ -1213,9 +1213,9 @@ public static class UndefinedReferenceAnalyzer
 
     /// <summary>
     /// Walks <paramref name="node"/> for qualified names and validates each
-    /// head, checking nothing else. Used for the <c>proof</c> and
-    /// <c>conjecture</c> rows, whose BARE-name rules are not this analyzer's (a
-    /// <c>forall</c> binding, the enclosing parameters a proof inherits), while
+    /// head, checking nothing else. Used for the
+    /// <c>verify … forall</c> rows, whose BARE-name rules are not this analyzer's (a
+    /// <c>forall</c> binding, the enclosing parameters a claim inherits), while
     /// a dotted name's head resolves identically everywhere.
     /// Traversal is <see cref="AstWalk.Children"/>, so a new AST node kind is
     /// reached the moment the binder's walk covers it; interior binders are not

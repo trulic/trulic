@@ -23,8 +23,8 @@ internal static class ManifestFixture
     public const string PassedCaseName = "Compute_Holds_the_bound_Case1";
     public const string UnverifiedName = "Compute_Reads_a_defect";
     public const string RefusedName = "Compute_Rounds_a_decimal";
-    public const string ProofName = "proof_Compute_Never_overflows";
-    public const string ConjectureName = "conjecture_Compute_Stays_monotonic";
+    public const string FirstClaimName = "forall_Compute_Never_overflows";
+    public const string SecondClaimName = "forall_Compute_Stays_monotonic";
 
     public const string FailedActual = "41";
     public const string FailedExpected = "42";
@@ -56,9 +56,9 @@ internal static class ManifestFixture
     public static IReadOnlyList<ClaimDescriptor> Descriptors { get; } = new[]
     {
         new ClaimDescriptor(
-            ProofName, SourceFile, 36, 3, "Never overflows", ClaimKind.Proof, Alpha),
+            FirstClaimName, SourceFile, 36, 3, "Never overflows", ClaimKind.Forall, Alpha),
         new ClaimDescriptor(
-            ConjectureName, SourceFile, 42, 3, "Stays monotonic", ClaimKind.Conjecture, Alpha),
+            SecondClaimName, SourceFile, 42, 3, "Stays monotonic", ClaimKind.Forall, Alpha),
     };
 
     private static VerifyEntry Entry(

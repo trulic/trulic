@@ -177,7 +177,7 @@ public sealed class CliRobustnessTests : IDisposable
             "status", "--input", _dir);
 
         Assert.Equal(0, exit);
-        Assert.Contains("No proof/conjecture claims found", output);
+        Assert.Contains("No forall claims found", output);
     }
 
     // ---------------------------------------------------------------------

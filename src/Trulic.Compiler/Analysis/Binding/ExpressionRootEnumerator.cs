@@ -12,17 +12,6 @@ internal readonly record struct ExpressionRoot(
     IReadOnlyDictionary<string, TypeRef>? Types = null,
     TypeRef? PredicateSubject = null);
 
-/// <summary>Which tier discharges a claim. A <c>proof</c> is encoded for the
-/// SMT solver; a <c>conjecture</c> is EVALUATED over sampled inputs by
-/// <c>ConjectureSampler</c>'s interpreter. The two accept different programs
-/// and fail differently, so a consumer that explains the tier to an author
-/// must not treat them as one.</summary>
-internal enum ClaimKind
-{
-    Proof,
-    Conjecture,
-}
-
 /// <summary>
 /// Which non-executable positions a caller takes. Each flag WITHHOLDS
 /// something for a stated reason, so a caller reads what it gives up rather
@@ -40,8 +29,8 @@ internal enum RootFilter
     /// <see cref="ExpressionRootEnumerator.EmittedNonExecutableValueRoots"/>.</summary>
     ValueReferencesOnly = 1,
 
-    /// <summary>Withhold what no emitter lowers — the <c>proof</c> and
-    /// <c>conjecture</c> rows, and the <c>is … tagged [@Tag(…)]</c>
+    /// <summary>Withhold what no emitter lowers — the <c>verify … forall</c>
+    /// rows, and the <c>is … tagged [@Tag(…)]</c>
     /// expectation. See <see cref="ExpressionRootEnumerator.EmittedRoots"/>.</summary>
     Emitted = 2,
 }
@@ -57,8 +46,8 @@ internal enum RootFilter
 /// <b>"what expressions does this module contain at all"</b>, and adds, on top
 /// of the executable roots:
 /// <list type="bullet">
-///   <item>the specification blocks — <c>verify</c>, <c>proof</c>,
-///   <c>conjecture</c>;</item>
+///   <item>the specification blocks — <c>verify</c>, with or without
+///   <c>forall</c>;</item>
 ///   <item><c>example</c> assignment values, on shapes and entities;</item>
 ///   <item><c>@Tag(…)</c> argument values, at the positions an emitter lowers
 ///   them.</item>
@@ -74,9 +63,9 @@ internal enum RootFilter
 /// binder inside a verify input or an example value that is invisible to
 /// <see cref="BoundNames"/> is mistaken by the emitter for an import
 /// qualifier, and the mangled expression turns a <c>false</c> example into a
-/// <c>true</c> one — no Trulic diagnostic, no C# diagnostic. <c>proof</c> and
-/// <c>conjecture</c> rows take a different back end (SMT discharge and
-/// interpreted sampling, neither through <c>ExpressionEmitter</c>) but bind
+/// <c>true</c> one — no Trulic diagnostic, no C# diagnostic. <c>forall</c>
+/// rows take a different back end (SMT discharge and interpreted sampling,
+/// neither through <c>ExpressionEmitter</c>) but bind
 /// names in the same module and are included for the same reason: for the one
 /// consumer, a missed binder is a silent mis-binding while a spurious one only
 /// declines an optimisation.
@@ -111,8 +100,8 @@ internal static class ExpressionRootEnumerator
     /// compiler will see, and no more.
     /// <para>
     /// Two things are withheld against <see cref="Enumerate"/>, and
-    /// <see cref="RootFilter.Emitted"/> states each: a <c>proof</c> or
-    /// <c>conjecture</c> row, which the solver and the sampler discharge, and an
+    /// <see cref="RootFilter.Emitted"/> states each: a <c>forall</c> row, which
+    /// the solver or the sampler discharges, and an
     /// <c>is … tagged [@Tag(…)]</c> expectation, which no emitter lowers either.
     /// Refusing one would spend an error on text the output does not contain.
     /// </para>
@@ -165,9 +154,9 @@ internal static class ExpressionRootEnumerator
         NonExecutableRoots(module, RootFilter.Emitted | RootFilter.ValueReferencesOnly);
 
     /// <summary>
-    /// The <c>proof</c> and <c>conjecture</c> rows, restricted to value-reference
-    /// positions like <see cref="EmittedNonExecutableValueRoots"/>, and each in
-    /// the scope its own tier discharges it in. Separate from the emitted roots
+    /// The <c>forall</c> rows, restricted to value-reference positions like
+    /// <see cref="EmittedNonExecutableValueRoots"/>, each in the claim's scope
+    /// (<see cref="ClaimScope"/>). Separate from the emitted roots
     /// because no emitter lowers a claim: a consumer whose rule replaces a host
     /// diagnostic has nothing to replace here, so it reads only what a claim's
     /// QUALIFIED heads still have to resolve (#636).
@@ -176,52 +165,36 @@ internal static class ExpressionRootEnumerator
     {
         foreach (var decl in module.Declarations)
             if (decl is FunctionDecl fn)
-                foreach (var (root, _) in ClaimRootsOf(fn, RootFilter.ValueReferencesOnly))
+                foreach (var root in ClaimRootsOf(fn, RootFilter.ValueReferencesOnly))
                     yield return root;
     }
 
     /// <summary>
-    /// The CLAIM roots only, each tagged with the tier that discharges it — a
-    /// <c>proof</c> block's <c>where</c> filter and rows, then a
-    /// <c>conjecture</c>'s. These are the expressions no emitter lowers, and
-    /// the two kinds are NOT one surface: <c>ProofConjectureDispatcher</c>
-    /// sends a proof to the SMT encoder and a conjecture to
-    /// <c>ConjectureSampler</c>, so what is true of one is false of the other.
-    /// A consumer whose ADVICE differs by tier reads the split from here rather
-    /// than deciding per node kind — and so does the SCOPE each root carries,
-    /// which is the one its own tier discharges in
-    /// (see <see cref="QuantifiedRoots"/>).
+    /// The CLAIM roots only — each <c>verify … forall</c> block's <c>where</c>
+    /// filter and rows. These are the expressions no emitter lowers.
     /// <para>
     /// This does not re-enumerate the claim blocks:
     /// <see cref="ClaimRootsOf"/> is the ONE list of them, and
     /// <see cref="SpecificationRoots"/> folds the same list into
     /// <see cref="Enumerate"/>. A second hand-list here would have let a future
-    /// claim-block owner reach <c>Enumerate</c> while missing this, and silently
-    /// take the executable tier's answer.
+    /// claim-block owner reach <c>Enumerate</c> while missing this.
     /// </para>
     /// </summary>
-    public static IEnumerable<(ExpressionRoot Root, ClaimKind Kind)> ClaimRoots(ModuleDecl module)
+    public static IEnumerable<ExpressionRoot> ClaimRoots(ModuleDecl module)
     {
         foreach (var decl in module.Declarations)
             if (decl is FunctionDecl fn)
-                foreach (var tagged in ClaimRootsOf(fn, RootFilter.None))
-                    yield return tagged;
+                foreach (var root in ClaimRootsOf(fn, RootFilter.None))
+                    yield return root;
     }
 
-    /// <summary>Every claim block a function carries, each root tagged with the
-    /// tier that discharges it. The single list of claim-block owners.</summary>
-    private static IEnumerable<(ExpressionRoot Root, ClaimKind Kind)> ClaimRootsOf(
-        FunctionDecl fn, RootFilter filter)
+    /// <summary>Every claim block a function carries. The single list of
+    /// claim-block owners.</summary>
+    private static IEnumerable<ExpressionRoot> ClaimRootsOf(FunctionDecl fn, RootFilter filter)
     {
-        foreach (var proof in fn.ProofBlocks)
-            foreach (var root in QuantifiedRoots(
-                proof.Bindings, proof.Where, proof.Assertions, fn, ClaimKind.Proof, filter))
-                yield return (root, ClaimKind.Proof);
-        foreach (var conjecture in fn.ConjectureBlocks)
-            foreach (var root in QuantifiedRoots(
-                conjecture.Bindings, conjecture.Where, conjecture.Assertions, fn,
-                ClaimKind.Conjecture, filter))
-                yield return (root, ClaimKind.Conjecture);
+        foreach (var block in fn.ForallBlocks)
+            foreach (var root in QuantifiedRoots(block.Bindings, block.Where, block.Assertions, fn, filter))
+                yield return root;
     }
 
     private static IEnumerable<ExpressionRoot> NonExecutableRoots(ModuleDecl module, RootFilter filter)
@@ -277,7 +250,7 @@ internal static class ExpressionRootEnumerator
                         predicateSubject: ExternContracts.GetSuccessType(fn)))
                         yield return root;
                 if (!filter.HasFlag(RootFilter.Emitted))
-                    foreach (var (root, _) in ClaimRootsOf(fn, filter))
+                    foreach (var root in ClaimRootsOf(fn, filter))
                         yield return root;
                 break;
 
@@ -410,48 +383,13 @@ internal static class ExpressionRootEnumerator
 
     /// <summary>
     /// The value scope a claim block's <c>where</c> filter and assertion rows
-    /// are written in — <b>the scope the claim's own tier discharges it in</b>,
-    /// which is not one scope for the two tiers.
-    /// <para>
-    /// A <c>proof</c> is encoded for the solver, and
-    /// <c>SmtEncoder.DischargeInternal</c> introduces each binding first, then
-    /// every parameter the bindings did not already claim. So a proof may
-    /// reference a parameter it never quantified, and a binding that names a
-    /// parameter SHADOWS it — the order here is the encoder's.
-    /// <c>probes/839-a-claim-references-an-unquantified-parameter</c> and
-    /// <c>probes/839-a-forall-binding-shadows-its-parameter</c> pin both
-    /// directions.
-    /// </para>
-    /// <para>
-    /// A <c>conjecture</c> is SAMPLED, and <c>ConjectureSampler</c> draws its
-    /// runtime assignment from <c>conjecture.Bindings</c> alone — §6.10's
-    /// "within each binding's domain". An enclosing parameter the claim never
-    /// quantified has no domain to draw from and evaluates as
-    /// <c>unbound `s`</c>, so seeding one here would type a name the tier
-    /// cannot bind. The parameter list is therefore read for INHERITANCE only.
-    /// <c>ClaimScopeTierAgreementTests</c> (verification tests) derives both
-    /// sides and fails if either tier moves;
-    /// <c>probes/839-a-conjecture-references-an-unquantified-parameter</c>
-    /// records the decline.
-    /// </para>
-    /// <para>
-    /// An untyped binding INHERITS the same-named parameter's type — read off
-    /// the parameter list, exactly as <c>SmtEncoder.ResolveBindingType</c> and
-    /// the sampler's own <c>b.Type ?? enclosingFunction.Params…</c> both do, so
-    /// a preceding binding of the same name cannot stand in for it.
-    /// <c>probes/839-untyped-forall-binding-inherits-its-type</c> pins it.
-    /// </para>
-    /// <para>
-    /// The empty string remains for a binding that inherits nothing — no
-    /// same-named parameter — because a consumer asking WHICH NAMES ARE BOUND
-    /// must still see the name. It means "bound, and genuinely untypeable".
-    /// </para>
+    /// are written in (<see cref="ClaimScope"/>).
     /// </summary>
     private static IEnumerable<ExpressionRoot> QuantifiedRoots(
         IReadOnlyList<ForallBinding> bindings, AstNode? where, IReadOnlyList<VerifyAssertion> assertions,
-        FunctionDecl owner, ClaimKind kind, RootFilter filter)
+        FunctionDecl owner, RootFilter filter)
     {
-        var (scope, types) = ClaimScope(bindings, owner, kind);
+        var (scope, types) = ClaimScope(bindings, owner);
 
         if (where is not null)
             yield return new ExpressionRoot(where, scope, types);
@@ -464,27 +402,39 @@ internal static class ExpressionRootEnumerator
     /// to "what is in scope inside this claim", so a consumer that reasons over
     /// a row cannot see a different set from the one the walk itself uses.
     /// <para>
-    /// A <c>proof</c> sees the function's parameters whether or not its
-    /// <c>forall</c> quantifies them; a <c>conjecture</c> is EVALUATED over
-    /// sampled inputs, so it sees only what it quantifies. A binding with no
-    /// written type takes the type of the parameter it names, and one that
-    /// names none is BOUND but not typed — an empty string, which
+    /// Every parameter of the enclosing function is in scope, whether or not
+    /// the <c>forall</c> list quantifies it, and a binding that names a
+    /// parameter SHADOWS it. Both tiers read the claim that way:
+    /// <c>SmtEncoder.DischargeInternal</c> introduces each binding first, then
+    /// every parameter the bindings did not claim, and
+    /// <c>ConjectureSampler</c> draws a referenced parameter the bindings did
+    /// not claim from its declared type. <c>ClaimScopeTierAgreementTests</c>
+    /// (verification tests) derives both sides;
+    /// <c>probes/839-a-claim-references-an-unquantified-parameter</c> and
+    /// <c>probes/839-a-forall-binding-shadows-its-parameter</c> pin both
+    /// directions.
+    /// </para>
+    /// <para>
+    /// An untyped binding INHERITS the same-named parameter's type — read off
+    /// the parameter list, exactly as <c>SmtEncoder.ResolveBindingType</c> and
+    /// the sampler's own <c>b.Type ?? enclosingFunction.Params…</c> both do, so
+    /// a preceding binding of the same name cannot stand in for it.
+    /// <c>probes/839-untyped-forall-binding-inherits-its-type</c> pins it. A
+    /// binding that names no parameter and writes no type is BOUND but not
+    /// typed — an empty string, which
     /// <see cref="ExpressionTypes.ResolveDeclaredType"/> reads as "not a type
     /// name" rather than as a type.
     /// </para>
     /// </summary>
     internal static (Dictionary<string, string> Scope, Dictionary<string, TypeRef> Types) ClaimScope(
-        IReadOnlyList<ForallBinding> bindings, FunctionDecl owner, ClaimKind kind)
+        IReadOnlyList<ForallBinding> bindings, FunctionDecl owner)
     {
         var scope = new Dictionary<string, string>(StringComparer.Ordinal);
         var types = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
-        if (kind == ClaimKind.Proof)
+        foreach (var param in owner.Params)
         {
-            foreach (var param in owner.Params)
-            {
-                scope[param.Name] = param.Type.Name;
-                types[param.Name] = param.Type;
-            }
+            scope[param.Name] = param.Type.Name;
+            types[param.Name] = param.Type;
         }
         foreach (var binding in bindings)
         {

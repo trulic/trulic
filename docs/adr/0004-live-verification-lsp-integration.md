@@ -1,10 +1,21 @@
 ---
 status: accepted
 date: 2026-05-28
-amended: 2026-09-24
+amended: 2026-10-21
 ---
 
 # Live verification: LSP integration on top of the unified runtime
+
+> **Amendment 2026-10-21 (#922).** The `proof` and `conjecture` keywords are
+> removed. A universal claim has one spelling, `verify "label" forall (…) [where
+> …] { … }`, allowed only on a function's `verify` block. Z3 answers it first.
+> Only when Z3 refuses does the sampler answer it, and the refusal still warns
+> (`TRULIC3006`). The claim carries one of four badges: `proven`, `sampled(N)`,
+> `failed` or `refused`. Below, read "`proof`" as the Z3 tier of a `verify …
+> forall` claim and "`conjecture`" as the sampler tier that answers after a Z3
+> refusal. The cold tier schedules `verify … forall` claims where it scheduled
+> `proof` and `conjecture` blocks. The CodeLens of a sampled claim reads
+> `verified · N sampled`, so a sampled claim is never shown as proven.
 
 > **Amendment 2026-09-21 (#716).** `IncrementalDriver` remains the long-lived
 > in-process coordinator. Native SMT checks run in the verification runtime's

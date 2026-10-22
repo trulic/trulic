@@ -44,7 +44,7 @@ COMMANDS:
     format    Rewrite .trulic sources into Trulic's canonical format
     fix       Apply auto-applicable refactoring suggestions (if-reject -> check preconditions, #209)
     run       [deprecated] Use 'compile verify' instead
-    proof     Inspect and export the proof/conjecture discharge cache (#207)
+    proof     Inspect and export the `verify … forall` discharge cache (#207)
 
 === trulic compile check --help (exit 0) ===
 DESCRIPTION:
@@ -82,9 +82,9 @@ OPTIONS:
         --include-mermaid           Also emit standalone .mmd state diagrams alongside the primary format(s)
         --config <PATH>             Path to trulic.json project config (default: auto-discovered from --input)
         --deterministic             Emit reproducible output: omit `generatedAt` from docs.json so regeneration produces identical bytes
-        --no-verification-status    Skip verification when generating docs. By default `compile docs` runs verification and annotates each verify/proof/conjecture claim with its outcome
-                                    (verified/failed/refused/unverified) so docs never present a refused or unverified claim as established behavior; pass this to generate AST-only docs without
-                                    running verification
+        --no-verification-status    Skip verification when generating docs. By default `compile docs` runs verification and annotates each verify row and forall claim with its outcome
+                                    (verified/proven/sampled/failed/refused/unverified) so docs never present a refused or unverified claim as established behavior; pass this to generate AST-only docs
+                                    without running verification
     -v, --verbose                   Show detailed output
 
 === trulic compile emit --help (exit 0) ===
@@ -153,7 +153,7 @@ OPTIONS:
     -i, --input <DIR>               Directory containing .trulic source files
         --config <PATH>             Path to trulic.json project config (default: auto-discovered from --input)
         --target <DECLARATION>      Scope the run to one declaration (module-qualified, e.g. Billing.Invoice.TotalDue)
-        --with-proofs               Opt-in proof tier: re-discharge baseline-verified proofs against otherwise-indistinguishable variants (full SMT cost)
+        --with-proofs               Opt-in forall tier: re-discharge baseline-verified `verify … forall` claims, proven and sampled, against otherwise-indistinguishable variants (full SMT cost)
         --no-prove-equivalence      Skip the default SMT equivalence check for indistinguishable variants
         --format <FORMAT>           Output format: 'table' (default) or 'json' (the schema-pinned run artifact on stdout)
         --fail-on <OUTCOMES>        Comma-separated outcomes that fail the build. Valid: indistinguishable (default: none — the run is informational)
@@ -166,7 +166,7 @@ OPTIONS:
 
 === trulic compile proof --help (exit 0) ===
 DESCRIPTION:
-Inspect and export the proof/conjecture discharge cache (#207)
+Inspect and export the `verify … forall` discharge cache (#207)
 
 USAGE:
     trulic compile proof [OPTIONS] <COMMAND>
@@ -179,7 +179,7 @@ OPTIONS:
     -h, --help    Prints help information
 
 COMMANDS:
-    status          Show cached proof/conjecture state per claim (--stale for drifted entries)
+    status          Show the cached state of each forall claim: proven, sampled(N), failed, refused (--stale for drifted entries)
     export-cache    Write the committable proof-status.json sidecar for CI gating
 
 === trulic compile proof export-cache --help (exit 0) ===
@@ -199,7 +199,7 @@ OPTIONS:
 
 === trulic compile proof status --help (exit 0) ===
 DESCRIPTION:
-Show cached proof/conjecture state per claim (--stale for drifted entries)
+Show the cached state of each forall claim: proven, sampled(N), failed, refused (--stale for drifted entries)
 
 USAGE:
     trulic compile proof status [OPTIONS]
@@ -240,7 +240,7 @@ OPTIONS:
     -v, --verbose                  Show every verify entry's status, not just failures
         --logger <FORMAT>          Emit results in 'trx' or 'junit' format to the file given by --logger-file
         --logger-file <PATH>       Output file for --logger (defaults to trulic-results.trx / trulic-results.xml)
-        --no-cache                 Discharge every proof/conjecture fresh, ignoring the .trulic/proof-cache
+        --no-cache                 Discharge every forall claim fresh, ignoring the .trulic/proof-cache
         --fail-on <STATES>         Comma-separated states that join the default failing set failed,unverified: failed,unverified,refused
         --fail-on-only <STATES>    Comma-separated states that replace the default failing set: failed,unverified,refused, or none for the empty set. Cannot be combined with --fail-on
         --allow-empty              Exit 0 when the input directory holds no .trulic file; --logger then writes an empty passing suite and --coverage a 0-line report (without it, an empty tree fails

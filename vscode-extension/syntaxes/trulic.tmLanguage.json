@@ -30,16 +30,13 @@
       "include": "#rationale"
     },
     {
+      "include": "#forallBlock"
+    },
+    {
       "include": "#verifyAttached"
     },
     {
       "include": "#verify"
-    },
-    {
-      "include": "#proofBlock"
-    },
-    {
-      "include": "#conjectureBlock"
     },
     {
       "include": "#examples"
@@ -531,13 +528,13 @@
         }
       ]
     },
-    "proofBlock": {
-      "comment": "The rule scopes the header the formatter writes (`DocBuilder.BuildQuantified`), plus three shapes: a break after the bindings' `)` or after the `where` expression, a binding list that breaks after a comma, and an incomplete header while typing. Every other layout falls to `#keywords` and the LSP's semantic tokens.",
-      "name": "meta.proof.trulic",
-      "begin": "(?m)^\\s*(proof)\\b\\s+(\"(?:[^\"\\\\]|\\\\.)*\")(?:\\s+(fulfills\\s*\\(\\s*\"(?:[^\"\\\\]|\\\\.)*\"(?:\\s*,\\s*\"(?:[^\"\\\\]|\\\\.)*\")*\\s*\\)))?\\s+(forall)\\b\\s*\\(",
+    "forallBlock": {
+      "comment": "A `verify` block with `forall` (#922). The rule scopes the header the formatter writes (`DocBuilder.BuildForall`), plus three shapes: a break after the bindings' `)` or after the `where` expression, a binding list that breaks after a comma, and an incomplete header while typing. Every other layout falls to `#keywords` and the LSP's semantic tokens. The `forall` after the label is what tells it from `#verify`, whose header ends at the `{`.",
+      "name": "meta.forall.trulic",
+      "begin": "(?m)^\\s*(verify)\\b\\s+(\"(?:[^\"\\\\]|\\\\.)*\")(?:\\s+(fulfills\\s*\\(\\s*\"(?:[^\"\\\\]|\\\\.)*\"(?:\\s*,\\s*\"(?:[^\"\\\\]|\\\\.)*\")*\\s*\\)))?\\s+(forall)\\b\\s*\\(",
       "beginCaptures": {
         "1": {
-          "name": "keyword.declaration.proof.trulic"
+          "name": "keyword.declaration.verify.trulic"
         },
         "2": {
           "name": "string.quoted.double.title.trulic",
@@ -558,52 +555,7 @@
           "name": "keyword.control.trulic"
         }
       },
-      "end": "\\}|(?=^[ \\t]*$)|(?=^[ \\t]*(?:check|rejects|using|fulfills|public|pure|contextual|extern|shape|entity|union|enum|error|trait|type|tag|projection|verify|proof|conjecture|example|rationale|module|import|implement|transitions)\\b)|(?=^[ \\t]*@)",
-      "patterns": [
-        {
-          "include": "#forallBindingList"
-        },
-        {
-          "include": "#quantifiedCondition"
-        },
-        {
-          "include": "#quantifiedBlockBody"
-        }
-      ],
-      "endCaptures": {
-        "0": {
-          "name": "punctuation.section.block.end.trulic"
-        }
-      }
-    },
-    "conjectureBlock": {
-      "comment": "The `proof` header shape and contract. See `#proofBlock`.",
-      "name": "meta.conjecture.trulic",
-      "begin": "(?m)^\\s*(conjecture)\\b\\s+(\"(?:[^\"\\\\]|\\\\.)*\")(?:\\s+(fulfills\\s*\\(\\s*\"(?:[^\"\\\\]|\\\\.)*\"(?:\\s*,\\s*\"(?:[^\"\\\\]|\\\\.)*\")*\\s*\\)))?\\s+(forall)\\b\\s*\\(",
-      "beginCaptures": {
-        "1": {
-          "name": "keyword.declaration.conjecture.trulic"
-        },
-        "2": {
-          "name": "string.quoted.double.title.trulic",
-          "patterns": [
-            {
-              "include": "#stringEscapes"
-            }
-          ]
-        },
-        "3": {
-          "patterns": [
-            {
-              "include": "#fulfillsCall"
-            }
-          ]
-        },
-        "4": {
-          "name": "keyword.control.trulic"
-        }
-      },
-      "end": "\\}|(?=^[ \\t]*$)|(?=^[ \\t]*(?:check|rejects|using|fulfills|public|pure|contextual|extern|shape|entity|union|enum|error|trait|type|tag|projection|verify|proof|conjecture|example|rationale|module|import|implement|transitions)\\b)|(?=^[ \\t]*@)",
+      "end": "\\}|(?=^[ \\t]*$)|(?=^[ \\t]*(?:check|rejects|using|fulfills|public|pure|contextual|extern|shape|entity|union|enum|error|trait|type|tag|projection|verify|example|rationale|module|import|implement|transitions)\\b)|(?=^[ \\t]*@)",
       "patterns": [
         {
           "include": "#forallBindingList"
@@ -629,7 +581,7 @@
           "name": "punctuation.section.block.begin.trulic"
         }
       },
-      "end": "(?=\\})|(?=^[ \\t]*(?:check|rejects|using|fulfills|public|pure|contextual|extern|shape|entity|union|enum|error|trait|type|tag|projection|verify|proof|conjecture|example|rationale|module|import|implement|transitions)\\b)|(?=^[ \\t]*@)",
+      "end": "(?=\\})|(?=^[ \\t]*(?:check|rejects|using|fulfills|public|pure|contextual|extern|shape|entity|union|enum|error|trait|type|tag|projection|verify|example|rationale|module|import|implement|transitions)\\b)|(?=^[ \\t]*@)",
       "patterns": [
         {
           "include": "#quantifiedBody"
@@ -637,7 +589,7 @@
       ]
     },
     "quantifiedNestedBlock": {
-      "comment": "A braced group inside a proof or a conjecture row. Unlike the shared `#block` it takes the declaration exits, because a row never opens a declaration and an unclosed brace here would otherwise swallow the rest of the file.",
+      "comment": "A braced group inside a `verify … forall` row. Unlike the shared `#block` it takes the declaration exits, because a row never opens a declaration and an unclosed brace here would otherwise swallow the rest of the file.",
       "name": "meta.block.trulic",
       "begin": "\\{",
       "beginCaptures": {
@@ -645,7 +597,7 @@
           "name": "punctuation.section.block.begin.trulic"
         }
       },
-      "end": "\\}|(?=^[ \\t]*(?:check|rejects|using|fulfills|public|pure|contextual|extern|shape|entity|union|enum|error|trait|type|tag|projection|verify|proof|conjecture|example|rationale|module|import|implement|transitions)\\b)|(?=^[ \\t]*@)",
+      "end": "\\}|(?=^[ \\t]*(?:check|rejects|using|fulfills|public|pure|contextual|extern|shape|entity|union|enum|error|trait|type|tag|projection|verify|example|rationale|module|import|implement|transitions)\\b)|(?=^[ \\t]*@)",
       "endCaptures": {
         "0": {
           "name": "punctuation.section.block.end.trulic"
@@ -684,7 +636,7 @@
     "forallBindingList": {
       "comment": "`\\G` with the lookbehind enters this rule only at the `(` the begin match just read, and never again after the `)`. It takes the enclosing rule's recovery exits, so an unfinished list costs its own lines alone.",
       "begin": "(?<=\\()\\G",
-      "end": "\\)|(?=^[ \\t]*$)|(?=^[ \\t]*(?:check|rejects|using|fulfills|public|pure|contextual|extern|shape|entity|union|enum|error|trait|type|tag|projection|verify|proof|conjecture|example|rationale|module|import|implement|transitions)\\b)|(?=^[ \\t]*@)",
+      "end": "\\)|(?=^[ \\t]*$)|(?=^[ \\t]*(?:check|rejects|using|fulfills|public|pure|contextual|extern|shape|entity|union|enum|error|trait|type|tag|projection|verify|example|rationale|module|import|implement|transitions)\\b)|(?=^[ \\t]*@)",
       "patterns": [
         {
           "include": "#forallBindings"
@@ -757,7 +709,7 @@
       ]
     },
     "quantifiedBody": {
-      "comment": "The rows of a proof or a conjecture body. The same includes the `verify` body carries, because a row has the same shape.",
+      "comment": "The rows of a `verify … forall` body. The same includes the `verify` body carries, because a row has the same shape.",
       "patterns": [
         {
           "include": "#docComments"
@@ -1736,7 +1688,7 @@
         },
         {
           "name": "keyword.declaration.trulic",
-          "match": "\\b(verify|proof|conjecture|example|rationale|transitions|init|when|handles|implement|forbidden)\\b"
+          "match": "\\b(verify|example|rationale|transitions|init|when|handles|implement|forbidden)\\b"
         },
         {
           "name": "keyword.other.trulic",
@@ -1783,7 +1735,7 @@
           "name": "keyword.other.trulic"
         }
       },
-      "end": "\\)|(?=^[ \\t]*(?:check|rejects|using|fulfills|public|pure|contextual|extern|shape|entity|union|enum|error|trait|type|tag|projection|verify|proof|conjecture|example|rationale|module|import|implement|transitions)\\b)|(?=^[ \\t]*@)",
+      "end": "\\)|(?=^[ \\t]*(?:check|rejects|using|fulfills|public|pure|contextual|extern|shape|entity|union|enum|error|trait|type|tag|projection|verify|example|rationale|module|import|implement|transitions)\\b)|(?=^[ \\t]*@)",
       "patterns": [
         {
           "name": "string.quoted.double.requirement.trulic",

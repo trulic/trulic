@@ -20,7 +20,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// stops at executable code, so a binder in anything an emitter lowers but
 /// verification does not generate an obligation for was invisible. The fixture
 /// therefore carries one binder in EVERY such position — the specification
-/// blocks a <c>verify</c> / <c>proof</c> / <c>conjecture</c> carries, an
+/// blocks a <c>verify</c> (with or without <c>forall</c>) carries, an
 /// <c>example</c> value on a shape AND on an entity, and a <c>@Tag(…)</c>
 /// argument — with a distinct name each, so the exact-set assertion names the
 /// position that dropped out.
@@ -99,10 +99,10 @@ public class BoundNamesTests
               Ev.Tock => 0
             }) == 1
           }
-          proof "proof block" forall (ProofBinding) {
+          verify "proof block" forall (ProofBinding) {
             (ProofBinding) == ProofBinding
           }
-          conjecture "conjecture block" forall (ConjectureBinding: Integer) {
+          verify "conjecture block" forall (ConjectureBinding: Integer) {
             (ConjectureBinding) == ConjectureBinding
           }
         {
@@ -136,38 +136,29 @@ public class BoundNamesTests
     /// <summary>
     /// The claim scope's reach into this consumer, measured rather than
     /// assumed. An <c>extern</c> declaration lowers no body, so its parameters
-    /// reach the module's bound-name set through a claim scope or not at all —
-    /// and the two claim tiers answer differently, because each scope is the
-    /// one its own tier discharges in. A <c>proof</c> introduces every
-    /// unquantified parameter (<c>SmtEncoder.DischargeInternal</c>) and a
-    /// <c>conjecture</c> samples its bindings alone, so only the proof spelling
-    /// binds <c>Payload</c> here.
-    /// <para>
-    /// Over-approximation is this consumer's safe direction (a name it holds is
-    /// a qualifier strip it declines), so the narrower conjecture answer is
-    /// stated here rather than left to be discovered: nothing an emitter lowers
-    /// is in an extern's scope, so the name it drops cannot root a member path.
-    /// </para>
+    /// reach the module's bound-name set through a claim scope or not at all.
+    /// A forall claim's scope is every parameter, then its bindings: Z3
+    /// introduces every unquantified parameter (<c>SmtEncoder.DischargeInternal</c>)
+    /// and the sampler draws each one the claim reads (#922), so the claim
+    /// binds <c>Payload</c> here. (The claim is still an error on an extern,
+    /// TRULIC2043; the parse is what this consumer reads.)
     /// </summary>
-    [Theory]
-    [InlineData("proof", true)]
-    [InlineData("conjecture", false)]
-    public void AnExternsParameter_IsBound_ExactlyWhereItsClaimTierBindsIt(
-        string keyword, bool bound)
+    [Fact]
+    public void AnExternsParameter_IsBound_ThroughItsClaimScope()
     {
-        var module = TrulicParser.Parse($$"""
+        var module = TrulicParser.Parse("""
             extern module Probe.Ext impl "Ext.impl.cs"
 
             public extern Widen(Payload: Integer): Integer
               verify "widen" {
                 (1) == 1
               }
-              {{keyword}} "widen is at or above its input" forall (k: Integer) {
+              verify "widen is at or above its input" forall (k: Integer) {
                 (k) >= k
               }
             """);
 
-        Assert.Equal(bound, BoundNames.OfModule(module).Contains("Payload"));
+        Assert.Contains("Payload", BoundNames.OfModule(module));
         Assert.Contains("k", BoundNames.OfModule(module));
     }
 }

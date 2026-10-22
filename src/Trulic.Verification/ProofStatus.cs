@@ -10,14 +10,14 @@ using Trulic.Compiler.Ast;
 namespace Trulic.Verification;
 
 /// <summary>
-/// Reports cached proof / conjecture verification state without discharging
-/// anything (#207). Backs <c>compile proof status</c> and the committable
+/// Reports the cached state of <c>verify … forall</c> claims without
+/// discharging anything (#207). Backs <c>compile proof status</c> and the committable
 /// <c>proof-status.json</c> sidecar.
 /// </summary>
 public static class ProofStatus
 {
     /// <summary>One row of <c>compile proof status</c>.</summary>
-    /// <param name="EntryName">Claim entry name (e.g. <c>proof_Double_…</c>).</param>
+    /// <param name="EntryName">Claim entry name (e.g. <c>forall_Double_…</c>).</param>
     /// <param name="TargetFunction">Module-qualified function the claim is attached to.</param>
     /// <param name="SourceFile">Originating <c>.trulic</c> file.</param>
     /// <param name="State">
@@ -30,6 +30,12 @@ public static class ProofStatus
     /// <see cref="State"/> reflects the <em>old</em> logic and cannot be
     /// trusted until re-discharged.
     /// </param>
+    /// <param name="Reason">Why a cached non-<c>Verified</c> outcome occurred, or Z3's refusal on a sampled claim.</param>
+    /// <param name="ProofEvidence">The cached evidence solve, when one was requested.</param>
+    /// <param name="SampledCases">
+    /// How many cases the sampler ran, or null when it did not run. A
+    /// <c>Verified</c> row with a count is sampled, not proven (#922).
+    /// </param>
     public sealed record StatusRow(
         string EntryName,
         string TargetFunction,
@@ -37,7 +43,8 @@ public static class ProofStatus
         VerificationState? State,
         bool IsStale,
         VerificationFailureReason? Reason = null,
-        ProofEvidenceReport? ProofEvidence = null);
+        ProofEvidenceReport? ProofEvidence = null,
+        int? SampledCases = null);
 
     /// <summary>
     /// Reconcile the cache under <paramref name="rootDir"/> against the claims
@@ -71,7 +78,8 @@ public static class ProofStatus
                 entry.Claim.State,
                 isStale,
                 entry.Claim.Reason,
-                entry.Claim.ProofEvidence));
+                entry.Claim.ProofEvidence,
+                entry.Claim.SampledCases));
         }
 
         // Claims present in source but absent from the cache: never discharged.
@@ -95,8 +103,9 @@ public static class ProofStatus
     /// <summary>
     /// Write the committable <c>proof-status.json</c> sidecar from the cache
     /// under <paramref name="rootDir"/>. It carries claim identity, hash,
-    /// four-state status, and requested proof evidence, so it diffs cleanly:
-    /// a PR that breaks a proof flips an entry, a PR that changes logic flips
+    /// four-state status, the sampler's case count, and requested proof
+    /// evidence, so it diffs cleanly: a PR that breaks a claim flips an entry,
+    /// a PR that turns a proven claim into a sampled one flips its count, a PR that changes logic flips
     /// the hash, and either way <c>git diff --exit-code</c> catches it.
     /// Returns the number of claims written.
     /// </summary>
@@ -124,9 +133,9 @@ public static class ProofStatus
         foreach (var entry in entries)
         {
             // Key by the module-qualified claim identity, not EntryName alone:
-            // EntryName (proof_<fn>_<label>) omits the module, so two modules
-            // that each define a same-named function with the same proof /
-            // conjecture label would collide and silently drop a claim from
+            // EntryName (forall_<fn>_<label>) omits the module, so two modules
+            // that each define a same-named function with the same claim
+            // label would collide and silently drop a claim from
             // the sidecar (and the returned count), defeating the CI diff gate.
             var key = $"{entry.Claim.TargetFunction}/{entry.Claim.EntryName}";
             claims[key] = new SidecarClaim
@@ -134,6 +143,7 @@ public static class ProofStatus
                 Target = entry.Claim.TargetFunction,
                 ClaimHash = entry.ClaimKey.ToString("x16", CultureInfo.InvariantCulture),
                 State = entry.Claim.State,
+                SampledCases = entry.Claim.SampledCases,
                 ProofEvidence = entry.Claim.ProofEvidence,
             };
         }
@@ -141,10 +151,10 @@ public static class ProofStatus
         var sidecar = new Sidecar
         {
             TrulicVersion = trulicVersion,
-            // A proof over a zone reads the bundled release, and two releases
+            // A claim over a zone reads the bundled release, and two releases
             // can put one payment on different days. Purity closes the
             // ambient-zone hole and not the data-version hole, so a discharged
-            // proof names the data behind it (#795, ADR-0029).
+            // claim names the data behind it (#795, ADR-0029).
             ZoneDataVersion = Runtime.Tzdb.ZoneDatabase.Version,
             Claims = claims,
         };
@@ -174,6 +184,7 @@ public static class ProofStatus
         public string Target { get; set; } = "";
         public string ClaimHash { get; set; } = "";
         public VerificationState State { get; set; }
+        public int? SampledCases { get; set; }
         public ProofEvidenceReport? ProofEvidence { get; set; }
     }
 }

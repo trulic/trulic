@@ -1019,7 +1019,7 @@ public class UnknownVariantPatternTests
     // distinction AGENTS.md records as load-bearing, and the one the value rule
     // (TRULIC2099) already honours via CheckVerifyRowInputs / CheckExampleBlocks.
     //
-    // The widening is OBSERVABLE, not bookkeeping: a `proof` row's `forall`
+    // The widening is OBSERVABLE, not bookkeeping: a `verify … forall` row's `forall`
     // binding carries a declared type, so a pattern there types positively and
     // both refusals reach it. Verify inputs and example values are reached too,
     // and since #646 landed (a variant VALUE subject types as its union) the
@@ -1036,7 +1036,7 @@ public class UnknownVariantPatternTests
           Active
         }
         pure Weigh(s: Status): Integer
-          proof "arm" forall (s: Status) {
+          verify "arm" forall (s: Status) {
             (s) == {{armSet}}
           }
         {
@@ -1070,7 +1070,7 @@ public class UnknownVariantPatternTests
     public void ProofRowPattern_DeclaredVariant_StaysSilent()
     {
         // The silence twin of both fires above: widening the walk must not make
-        // a correct proof row diagnose.
+        // a correct forall row diagnose.
         Assert.Empty(Analyze(ProofModule("match s { Draft => 0, _ => 1, }")));
     }
 

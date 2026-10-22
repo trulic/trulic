@@ -175,7 +175,7 @@ public class SymbolGraphWalkerCoverageTests
     }
 
     // -------------------------------------------------------------------------
-    // Proof / conjecture blocks: forall bindings, where clauses, fulfills
+    // forall blocks: forall bindings, where clauses, fulfills
     // -------------------------------------------------------------------------
 
     [Fact]

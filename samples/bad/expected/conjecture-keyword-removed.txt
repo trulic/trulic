@@ -1,0 +1,7 @@
+error[TRULIC1001]: `conjecture` is not a keyword; a universal claim is a `verify` block with `forall`
+  --> conjecture-keyword-removed.trulic:4:3
+  |
+4 |   conjecture "identity" forall (n) {
+  |   ^^^^^^^^^^
+  |
+help: write `verify "identity" forall (...) { ... }`: Z3 proves it, or samples it when Z3 refuses

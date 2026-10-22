@@ -13,6 +13,16 @@ When the shape changes:
    asserts a bijection between the schema's properties and the writer's output.
    So a change with no bump fails the build.
 
+## 0.5
+
+Each cached claim gains `sampledCases` (#922). The `proof` and `conjecture`
+blocks are gone: a universal claim is a `verify "label" forall (...)` block,
+Z3 tries it first, and the sampler tries it only when Z3 refuses. A `Verified`
+state no longer says which tier answered, so the count does: null means Z3
+proved the claim, and a number means the sampler held it over that many cases.
+The field is required, so a sidecar that omits it says nothing about how a
+claim was verified. Entry names in the claim keys now start with `forall_`.
+
 ## 0.4
 
 No shape change. The `trulicVersion` description now says the release version,

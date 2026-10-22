@@ -52,7 +52,7 @@ internal static class SmtTimeLiteral
                 // `AssumeUniversal`, so it answers a number for text that
                 // states no zone, inventing the midnight and the `Z` the author
                 // never wrote. Every EMITTED position is safe because analysis
-                // refused such a literal first (TRULIC2105) — a proof row is
+                // refused such a literal first (TRULIC2105) — a forall row is
                 // not an emitted position and no walk covers it, so the
                 // accepted set is asked here.
                 "Instant" =>

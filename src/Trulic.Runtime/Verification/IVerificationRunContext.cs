@@ -37,7 +37,7 @@ public interface IVerificationRunContext
 
     /// <summary>
     /// Deterministic seed for any stochastic operation (e.g.
-    /// <c>conjecture</c> sampling in #200). Derived from the claim's
+    /// forall-claim sampling in #200). Derived from the claim's
     /// cache key per ADR-0002.
     /// </summary>
     ulong Seed { get; }
@@ -61,14 +61,14 @@ public interface IVerificationRunContext
 
     /// <summary>
     /// Reports an unverified outcome (state: <c>unverified</c>) — runtime
-    /// timeout, encoder defect, or undischargeable proof.
+    /// timeout, encoder defect, or an undischargeable forall claim.
     /// </summary>
     void Unverified(string reason);
 
     /// <summary>
     /// Reports a refused outcome (state: <c>refused</c>) — the runtime or
     /// encoder deliberately declined (e.g. Decimal rounding refusal in
-    /// #268, raw-<c>String</c> conjecture refusal in #200).
+    /// #268, raw-<c>String</c> sampling refusal in #200).
     /// </summary>
     void Refused(string reason);
 

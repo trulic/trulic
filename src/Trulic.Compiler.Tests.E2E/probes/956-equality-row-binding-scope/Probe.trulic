@@ -4,7 +4,7 @@ pure Keep(v: String, n: Integer): String
     verify "keeps its input" {
         ("a", 1) == "a"
     }
-    proof "equality" forall (v: String, n: Integer) {
+    verify "equality" forall (v: String, n: Integer) {
         (v, n) == n
     }
 {

@@ -16,14 +16,14 @@ public enum VerificationState
     Failed,
 
     /// <summary>
-    /// Runner timeout, runtime defect inside an assertion body, or
-    /// undischargeable proof.
+    /// Runner timeout, runtime defect inside an assertion body, or an
+    /// undischargeable forall claim.
     /// </summary>
     Unverified,
 
     /// <summary>
     /// Encoder or runner deliberately declined (e.g. Decimal rounding
-    /// refusal, raw-<c>String</c> conjecture refusal).
+    /// refusal, raw-<c>String</c> sampling refusal).
     /// </summary>
     Refused,
 }
@@ -59,7 +59,7 @@ public sealed record ProofEvidenceReport(
 
 /// <summary>
 /// The runtime's result record per executed verification entry. One
-/// record per <c>verify</c> assertion, per <c>proof</c> / <c>conjecture</c>
+/// record per <c>verify</c> assertion, per <c>verify … forall</c>
 /// claim, and per whole-module VC (ADR-0003). Severity rendering happens
 /// at diagnostic emission, not here.
 /// </summary>
@@ -82,10 +82,12 @@ public sealed record ProofEvidenceReport(
 /// <param name="TargetFunction">Module-qualified name of the function under verification.</param>
 /// <param name="Claim">
 /// Module-VC claim family this row belongs to (ADR-0003). <see cref="ModuleVcClaim.None"/>
-/// for verify / proof / conjecture rows.
+/// for verify and forall rows.
 /// </param>
 /// <param name="Reason">
-/// Why a non-<c>Verified</c> outcome occurred. Null on <c>Verified</c>.
+/// Why a non-<c>Verified</c> outcome occurred. Null on <c>Verified</c>,
+/// except on a sampled forall claim (<see cref="SampledCases"/> set), where it
+/// names why Z3 refused the proof.
 /// Populated by both the unified runtime (refused / unverified paths)
 /// and the module-VC generator (every failure / refusal / encoder error).
 /// <para>
@@ -132,6 +134,11 @@ public sealed record ProofEvidenceReport(
 /// and <see cref="GetHashCode"/> so a captured trace never perturbs the
 /// #42 distinct-trace dedup or #207's cache identity.
 /// </param>
+/// <param name="SampledCases">
+/// The cases the sampler ran for a forall claim Z3 refused; null when Z3
+/// answered the claim, and on every other row. Its presence is what makes a
+/// Verified forall claim "sampled" rather than "proven".
+/// </param>
 public sealed record VerificationResult(
     string EntryName,
     string SourceFile,
@@ -151,7 +158,8 @@ public sealed record VerificationResult(
     ProofEvidenceReport? ProofEvidence = null,
     VcTier? Tier = null,
     IReadOnlyList<BranchStep>? BranchPath = null,
-    ExecutionTrace? Trace = null)
+    ExecutionTrace? Trace = null,
+    int? SampledCases = null)
 {
     /// <summary>
     /// Value equality on every property, with element-wise comparison of
@@ -187,6 +195,7 @@ public sealed record VerificationResult(
             && Reason == other.Reason
             && Equals(Witness, other.Witness)
             && Tier == other.Tier
+            && SampledCases == other.SampledCases
             && TraceHashesEqual(TraceHashes, other.TraceHashes)
             && ConsumedRefsBagEqual(ConsumedSymbols, other.ConsumedSymbols)
             && ConsumedRefsBagEqual(ConsumedProofs, other.ConsumedProofs)
@@ -209,6 +218,7 @@ public sealed record VerificationResult(
         hash.Add(Reason);
         hash.Add(Witness);
         hash.Add(Tier);
+        hash.Add(SampledCases);
         if (TraceHashes is not null)
         {
             foreach (var h in TraceHashes)

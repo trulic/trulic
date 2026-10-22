@@ -177,23 +177,29 @@ explicit `--allow-empty` turns an empty tree into a pass.
   - `(false, true)` == EmptyInputDecision.AllowEmpty
   - `(false, false)` == EmptyInputDecision.RejectEmpty
 
-### `pure ProofStatusLabel(isStale: Boolean, taintedByExtern: Boolean, state: CachedProofState): String`
+### `pure ProofStatusLabel(isStale: Boolean, taintedByExtern: Boolean, sampled: Boolean, state: CachedProofState): String`
 
 The status label `compile proof status` prints for one claim row.
 Staleness dominates: a stale entry's cached state reflects old logic and
 cannot be trusted. Extern taint is an Unverified outcome rendered
-distinctly so a permanently-undischargeable proof reads differently from
-a timed-out / unknown one.
+distinctly so a permanently-undischargeable claim reads differently from
+a timed-out / unknown one. A Verified claim reads `proven` when Z3 proved
+it and `sampled` when Z3 refused it and the sampler held it (#922); the
+command appends the sampler's case count to `sampled`.
 
 **Verified behaviors:**
 
 - **Status label per row shape** _[verified]_
-  - `(true, false, CachedProofState.Verified)` == "stale"
-  - `(true, true, CachedProofState.Uncached)` == "stale"
-  - `(false, true, CachedProofState.Unverified)` == "tainted-by-extern"
-  - `(false, false, CachedProofState.Verified)` == "verified"
-  - `(false, false, CachedProofState.Failed)` == "failed"
-  - `(false, false, CachedProofState.Unverified)` == "unverified"
-  - `(false, false, CachedProofState.Refused)` == "refused"
-  - `(false, false, CachedProofState.Uncached)` == "uncached"
+  - `(true, false, false, CachedProofState.Verified)` == "stale"
+  - `(true, false, true, CachedProofState.Verified)` == "stale"
+  - `(true, true, false, CachedProofState.Uncached)` == "stale"
+  - `(false, true, false, CachedProofState.Unverified)` == "tainted-by-extern"
+  - `(false, false, false, CachedProofState.Verified)` == "proven"
+  - `(false, false, true, CachedProofState.Verified)` == "sampled"
+  - `(false, false, false, CachedProofState.Failed)` == "failed"
+  - `(false, false, true, CachedProofState.Failed)` == "failed"
+  - `(false, false, false, CachedProofState.Unverified)` == "unverified"
+  - `(false, false, false, CachedProofState.Refused)` == "refused"
+  - `(false, false, true, CachedProofState.Refused)` == "refused"
+  - `(false, false, false, CachedProofState.Uncached)` == "uncached"
 

@@ -1,5 +1,13 @@
 # mutation-run schema changelog
 
+## 0.7
+
+`ExcludedTiers` names `ForallClaims` in place of `Proofs` and `Conjectures`
+(#922). A `verify … forall` claim replaces both `proof` and `conjecture`. The
+opt-in tier (`--with-proofs`) re-discharges the claims Z3 proved and the
+claims the sampler held, so `ForallClaims` leaves the list under that tier and
+only `ModuleVerificationConditions` stays.
+
 ## 0.6
 
 Replaces the `EquivalenceUnassessed` Boolean with `EquivalenceAssessment`.

@@ -26,11 +26,11 @@ union DefectKind {
   OutOfBoundsIndex
 }
 
-/// The claim kinds that produce verification result rows.
+/// The claim kinds that produce verification result rows. A Forall claim is
+/// a `verify … forall` block: Z3 proves it, or samples it when Z3 refuses.
 union ClaimKind {
   Verify
-  Proof
-  Conjecture
+  Forall
   ModuleVc
 }
 
@@ -89,8 +89,8 @@ pure RefusalOutcome(kind: RefusalKind): ProofEngineOutcome
 
 /// The name a verdict prints for a defect (ADR-0009). One phrase per kind, so
 /// a reader of a row learns which partial operation the run reached, and every
-/// tier that names a defect reads the same phrase: the conjecture sampler's
-/// failed row and the proof tier's refusal both render from here.
+/// tier that names a defect reads the same phrase: the sampler's failed row
+/// and the Z3 tier's refusal both render from here.
 pure DefectLabel(kind: DefectKind): String
   verify "the phrase per defect kind" {
     (DefectKind.ArithmeticOverflow) == "arithmetic overflow"
@@ -217,6 +217,28 @@ pure DocBadge(state: VerificationState): String
   };
 }
 
+/// Documentation badge rendered for a forall claim. A Verified claim is
+/// "proven" when Z3 proved it and "sampled" when Z3 refused and the sampler
+/// held; the renderer appends the case count to "sampled".
+pure ForallDocBadge(state: VerificationState, sampled: Boolean): String
+  verify "Forall badge per state" {
+    (VerificationState.Verified, false) == "proven"
+    (VerificationState.Verified, true) == "sampled"
+    (VerificationState.Failed, false) == "failed"
+    (VerificationState.Failed, true) == "failed"
+    (VerificationState.Unverified, false) == "unverified"
+    (VerificationState.Unverified, true) == "unverified"
+    (VerificationState.Refused, false) == "refused"
+    (VerificationState.Refused, true) == "refused"
+  }
+{
+  return table (state, sampled) {
+    (Verified, false) => "proven"
+    (Verified, true) => "sampled"
+    (_, _) => DocBadge(state)
+  };
+}
+
 /// Badge precedence when folding several assertion outcomes into one
 /// block-level status: failed > unverified > refused > verified.
 pure SeverityRank(state: VerificationState): Integer
@@ -268,6 +290,27 @@ pure ProofOutcomeState(outcome: ProofEngineOutcome): VerificationState
   };
 }
 
+/// The state of a forall claim Z3 refused, from the sampler's state (#922).
+/// The sampler can only add evidence: a held sample makes the claim
+/// Verified (its badge reads sampled, not proven), and a counterexample
+/// makes it Failed. A sampler that refuses or cannot finish leaves Z3's
+/// refusal standing, so the claim stays Refused and still warns.
+pure SampledForallState(sampled: VerificationState): VerificationState
+  verify "Sampler outcome after a Z3 refusal" {
+    (VerificationState.Verified) == VerificationState.Verified
+    (VerificationState.Failed) == VerificationState.Failed
+    (VerificationState.Refused) == VerificationState.Refused
+    (VerificationState.Unverified) == VerificationState.Refused
+  }
+{
+  return match sampled {
+    Verified => VerificationState.Verified
+    Failed => VerificationState.Failed
+    Refused => VerificationState.Refused
+    Unverified => VerificationState.Refused
+  };
+}
+
 /// Whether a claim outcome may enter the proof cache. Unverified is
 /// excluded: it can be transient (a Z3 timeout under load), and freezing
 /// it under the logic-hash key would stop an idle machine ever retrying
@@ -287,101 +330,116 @@ pure IsCacheable(state: VerificationState): Boolean
 }
 
 /// Which diagnostic a claim outcome surfaces (TRULIC3006/3007/3008/3010/3013/3015/3016/3018).
-/// A Verified proof with assumption evidence emits an informational diagnostic.
-/// Other Verified outcomes and module-VC rows surface nothing here.
-/// Failed proofs and conjectures render through the result-failure path.
-/// `transient` splits an Unverified caused by a Z3 resource/time abort
-/// (retriable — reported at warning as TRULIC3015) from a genuinely
-/// undischarged proof (error, TRULIC3007). Extern taint dominates both.
-/// `defectReachable` splits a proof Refused because defect-freedom could not
-/// be established (ADR-0009 — TRULIC3016, bound-the-input hint) from an
-/// ordinary non-exact-operation refusal (TRULIC3006).
+/// `sampled` marks a forall claim Z3 refused, which the sampler then ran. A
+/// refusal still warns when the sampler held: TRULIC3006, or TRULIC3016 when
+/// Z3 refused because defect-freedom could not be established (ADR-0009). A
+/// claim both tiers refused is TRULIC3008. A Verified claim Z3 proved with
+/// assumption evidence emits an informational diagnostic. Other Verified
+/// outcomes and module-VC rows surface nothing here; Failed forall claims
+/// render through the result-failure path. `transient` splits an Unverified
+/// caused by a Z3 resource/time abort (retriable — reported at warning as
+/// TRULIC3015) from a genuinely undischarged claim (error, TRULIC3007).
+/// Extern taint dominates both.
 pure DiagnosticFor(
   kind: ClaimKind,
   state: VerificationState,
   externTaint: Boolean,
   transient: Boolean,
   defectReachable: Boolean,
-  assumptionEvidence: Boolean
+  assumptionEvidence: Boolean,
+  sampled: Boolean
 ): DiagnosticChoice
   verify "Diagnostic selection" {
-    (ClaimKind.Proof, VerificationState.Verified, false, false, false, false) == DiagnosticChoice.NoDiagnostic
-    (ClaimKind.Proof, VerificationState.Verified, false, false, false, true) == DiagnosticChoice.Emit {
+    (ClaimKind.Forall, VerificationState.Verified, false, false, false, false, false) == DiagnosticChoice.NoDiagnostic
+    (ClaimKind.Forall, VerificationState.Verified, false, false, false, true, false) == DiagnosticChoice.Emit {
       Code: "TRULIC3018",
       Severity: DiagnosticSeverity.Info,
     }
-    (ClaimKind.ModuleVc, VerificationState.Failed, false, false, false, false) == DiagnosticChoice.NoDiagnostic
-    (ClaimKind.Proof, VerificationState.Refused, false, false, false, false) == DiagnosticChoice.Emit {
+    (ClaimKind.Forall, VerificationState.Verified, false, false, false, false, true) == DiagnosticChoice.Emit {
       Code: "TRULIC3006",
       Severity: DiagnosticSeverity.Warning,
     }
-    (ClaimKind.Proof, VerificationState.Refused, false, false, true, false) == DiagnosticChoice.Emit {
+    (ClaimKind.Forall, VerificationState.Verified, false, false, true, false, true) == DiagnosticChoice.Emit {
       Code: "TRULIC3016",
       Severity: DiagnosticSeverity.Warning,
     }
-    (ClaimKind.Conjecture, VerificationState.Refused, false, false, false, false) == DiagnosticChoice.Emit {
+    (ClaimKind.ModuleVc, VerificationState.Failed, false, false, false, false, false) == DiagnosticChoice.NoDiagnostic
+    (ClaimKind.Forall, VerificationState.Refused, false, false, false, false, false) == DiagnosticChoice.Emit {
+      Code: "TRULIC3006",
+      Severity: DiagnosticSeverity.Warning,
+    }
+    (ClaimKind.Forall, VerificationState.Refused, false, false, true, false, false) == DiagnosticChoice.Emit {
+      Code: "TRULIC3016",
+      Severity: DiagnosticSeverity.Warning,
+    }
+    (ClaimKind.Forall, VerificationState.Refused, false, false, false, false, true) == DiagnosticChoice.Emit {
       Code: "TRULIC3008",
       Severity: DiagnosticSeverity.Warning,
     }
-    (ClaimKind.Proof, VerificationState.Unverified, true, false, false, false) == DiagnosticChoice.Emit {
+    (ClaimKind.Forall, VerificationState.Unverified, true, false, false, false, false) == DiagnosticChoice.Emit {
       Code: "TRULIC3013",
       Severity: DiagnosticSeverity.Error,
     }
-    (ClaimKind.Proof, VerificationState.Unverified, false, false, false, false) == DiagnosticChoice.Emit {
+    (ClaimKind.Forall, VerificationState.Unverified, false, false, false, false, false) == DiagnosticChoice.Emit {
       Code: "TRULIC3007",
       Severity: DiagnosticSeverity.Error,
     }
-    (ClaimKind.Proof, VerificationState.Unverified, false, true, false, false) == DiagnosticChoice.Emit {
+    (ClaimKind.Forall, VerificationState.Unverified, false, true, false, false, false) == DiagnosticChoice.Emit {
       Code: "TRULIC3015",
       Severity: DiagnosticSeverity.Warning,
     }
-    (ClaimKind.Conjecture, VerificationState.Unverified, false, true, false, false) == DiagnosticChoice.Emit {
-      Code: "TRULIC3015",
-      Severity: DiagnosticSeverity.Warning,
-    }
-    (ClaimKind.Proof, VerificationState.Failed, false, false, false, false) == DiagnosticChoice.NoDiagnostic
-    (ClaimKind.Verify, VerificationState.Failed, false, false, false, false) == DiagnosticChoice.Emit {
+    (ClaimKind.Forall, VerificationState.Failed, false, false, false, false, false) == DiagnosticChoice.NoDiagnostic
+    (ClaimKind.Forall, VerificationState.Failed, false, false, false, false, true) == DiagnosticChoice.NoDiagnostic
+    (ClaimKind.Verify, VerificationState.Failed, false, false, false, false, false) == DiagnosticChoice.Emit {
       Code: "TRULIC3010",
       Severity: DiagnosticSeverity.Error,
     }
   }
 {
-  return table (kind, state, externTaint, transient, defectReachable, assumptionEvidence) {
-    (Proof, Verified, _, _, _, true) => DiagnosticChoice.Emit {
-      Code: "TRULIC3018",
-      Severity: DiagnosticSeverity.Info,
-    }
-    (_, Verified, _, _, _, _) => DiagnosticChoice.NoDiagnostic
-    (ModuleVc, _, _, _, _, _) => DiagnosticChoice.NoDiagnostic
-    (Verify, _, _, _, _, _) => DiagnosticChoice.Emit {
-      Code: "TRULIC3010",
-      Severity: DiagnosticSeverity.Error,
-    }
-    (Proof, Refused, _, _, true, _) => DiagnosticChoice.Emit {
+  return table (kind, state, externTaint, transient, defectReachable, assumptionEvidence, sampled) {
+    (Forall, Verified, _, _, true, _, true) => DiagnosticChoice.Emit {
       Code: "TRULIC3016",
       Severity: DiagnosticSeverity.Warning,
     }
-    (Proof, Refused, _, _, _, _) => DiagnosticChoice.Emit {
+    (Forall, Verified, _, _, _, _, true) => DiagnosticChoice.Emit {
       Code: "TRULIC3006",
       Severity: DiagnosticSeverity.Warning,
     }
-    (Conjecture, Refused, _, _, _, _) => DiagnosticChoice.Emit {
+    (Forall, Verified, _, _, _, true, _) => DiagnosticChoice.Emit {
+      Code: "TRULIC3018",
+      Severity: DiagnosticSeverity.Info,
+    }
+    (_, Verified, _, _, _, _, _) => DiagnosticChoice.NoDiagnostic
+    (ModuleVc, _, _, _, _, _, _) => DiagnosticChoice.NoDiagnostic
+    (Verify, _, _, _, _, _, _) => DiagnosticChoice.Emit {
+      Code: "TRULIC3010",
+      Severity: DiagnosticSeverity.Error,
+    }
+    (Forall, Refused, _, _, _, _, true) => DiagnosticChoice.Emit {
       Code: "TRULIC3008",
       Severity: DiagnosticSeverity.Warning,
     }
-    (_, Unverified, true, _, _, _) => DiagnosticChoice.Emit {
+    (Forall, Refused, _, _, true, _, _) => DiagnosticChoice.Emit {
+      Code: "TRULIC3016",
+      Severity: DiagnosticSeverity.Warning,
+    }
+    (Forall, Refused, _, _, _, _, _) => DiagnosticChoice.Emit {
+      Code: "TRULIC3006",
+      Severity: DiagnosticSeverity.Warning,
+    }
+    (_, Unverified, true, _, _, _, _) => DiagnosticChoice.Emit {
       Code: "TRULIC3013",
       Severity: DiagnosticSeverity.Error,
     }
-    (_, Unverified, false, true, _, _) => DiagnosticChoice.Emit {
+    (_, Unverified, false, true, _, _, _) => DiagnosticChoice.Emit {
       Code: "TRULIC3015",
       Severity: DiagnosticSeverity.Warning,
     }
-    (_, Unverified, false, false, _, _) => DiagnosticChoice.Emit {
+    (_, Unverified, false, false, _, _, _) => DiagnosticChoice.Emit {
       Code: "TRULIC3007",
       Severity: DiagnosticSeverity.Error,
     }
-    (_, _, _, _, _, _) => DiagnosticChoice.NoDiagnostic
+    (_, _, _, _, _, _, _) => DiagnosticChoice.NoDiagnostic
   };
 }
 

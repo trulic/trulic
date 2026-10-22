@@ -100,14 +100,14 @@ pure F(b: Integer): Integer
     [Fact]
     public void ProofStyleResultRow_DoesNotFalselyWitness()
     {
-        // The prefix filter on `proof_`/`conjecture_` entry names is unnecessary:
-        // the join keys strictly on verify-derived entry names, so a proof/
-        // conjecture result (Claim None, `proof_`-prefixed name) never matches a
+        // The prefix filter on `forall_` entry names is unnecessary: the join
+        // keys strictly on verify-derived entry names, so a forall result
+        // (Claim None, `forall_`-prefixed name) never matches a
         // verify assertion and cannot witness. Without the filter, a verify row
         // that legitimately shares such an entry name is not excluded either.
         var module = TrulicParser.Parse(Source);
         var proofRow = new VerificationResult(
-            EntryName: "proof_F_holds", SourceFile: "m.trulic", Line: 1, Column: 1,
+            EntryName: "forall_F_holds", SourceFile: "m.trulic", Line: 1, Column: 1,
             State: VerificationState.Verified, TargetFunction: "M.F");
 
         var witnesses = RejectionWitnessIndex.Build(new[] { module }, new[] { proofRow });

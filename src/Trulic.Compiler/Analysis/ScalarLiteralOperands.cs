@@ -42,8 +42,8 @@ public static class ScalarLiteralOperands
     /// <summary>
     /// Every target-typed literal operand in <paramref name="module"/>, over
     /// every expression <see cref="ExpressionRootEnumerator"/> enumerates. That
-    /// is the executable roots PLUS the <c>verify</c> / <c>proof</c> /
-    /// <c>conjecture</c> rows, <c>example</c> values and <c>@Tag(…)</c>
+    /// is the executable roots PLUS the <c>verify</c> rows
+    /// (with or without <c>forall</c>), <c>example</c> values and <c>@Tag(…)</c>
     /// arguments. The question is "what text will be lowered".
     /// <para>
     /// The caller supplies the analysis, because every consumer already holds

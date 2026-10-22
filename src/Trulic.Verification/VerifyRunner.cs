@@ -72,7 +72,7 @@ public static class VerifyRunner
     /// Runs the pipeline on an explicit set of source file paths.
     /// Exposed primarily for tests.
     /// <para>
-    /// When <paramref name="cacheRoot"/> is supplied, the proof / conjecture
+    /// When <paramref name="cacheRoot"/> is supplied, the forall
     /// discharge cache (#207) is read and written under
     /// <c>&lt;cacheRoot&gt;/.trulic/proof-cache/</c>; a cache hit skips
     /// re-discharge. When null (the default, and what direct callers / tests
@@ -215,14 +215,14 @@ public static class VerifyRunner
         AddDiagnostics(null, TraceCoverageChecker.Check(parsedModules, results).Select(x => x.Diagnostic));
 
         // Phase 8: Property-based verification (#200, #268). Walk every
-        // `proof` and `conjecture` attached to a function and discharge it
-        // through the SMT engine (proof) or the randomised sampler
-        // (conjecture). Results join the manifest-derived list so every
+        // `verify … forall` attached to a function and discharge it
+        // through the SMT engine, falling back to the randomised sampler
+        // when Z3 refuses (#922). Results join the manifest-derived list so every
         // outcome flows through the same four-state pipeline downstream;
         // the parallel diagnostic stream carries the TRULIC3006/7/8 codes
         // so trulic.json severity overrides and LSP consumers see them.
         // The transitive Logic Hash per target keys the discharge cache and
-        // seeds the conjecture sampler reproducibly; it is computed even when
+        // seeds the sampler reproducibly; it is computed even when
         // caching is off so sampling outcomes don't depend on the cache flag.
         var targetHashes = LogicHasher.ComputeTargetHashes(parsedModules);
         var maxParallelSmt = SmtParallelism.Resolve(config?.Verify?.MaxParallelSmt);
@@ -285,28 +285,29 @@ public static class VerifyRunner
 
     /// <summary>
     /// Build the index that ModuleVcGenerator consumes for proofs-as-axioms.
-    /// Only Verified proof rows participate — Failed / Unverified / Refused
+    /// Only Verified forall rows participate — Failed / Unverified / Refused
     /// proofs cannot be cited as axioms without poisoning the cluster
     /// (ADR-0003 §Proofs as axioms — verified only).
     ///
     /// <para>The key is qualified by <c>TargetFunction</c> (module-qualified
     /// <c>Module.Function</c>) so multi-module runs with same-named proofs
     /// in different modules don't collide and overwrite each other.</para>
+    /// <para>The cold runner and <see cref="IncrementalDriver"/> both build
+    /// the index here, so the two cannot disagree about what is an axiom.</para>
     /// </summary>
-    private static Dictionary<string, VerificationResult> BuildVerifiedProofIndex(
+    internal static Dictionary<string, VerificationResult> BuildVerifiedProofIndex(
         IReadOnlyList<VerificationResult> propertyResults)
     {
         var map = new Dictionary<string, VerificationResult>(StringComparer.Ordinal);
         foreach (var r in propertyResults)
         {
-            if (r.State != VerificationState.Verified) continue;
-            // ProofConjectureDispatcher prefixes every proof row's EntryName
-            // with `proof_`; conjectures get `conjecture_`. The cluster only
-            // promotes proofs to axioms — conjectures are intentionally
-            // excluded (they are sampled, not proven).
-            if (!r.EntryName.StartsWith("proof_", StringComparison.Ordinal)) continue;
+            // ProofConjectureDispatcher prefixes every forall row's EntryName
+            // with `forall_`. The cluster only promotes claims Z3 proved to
+            // axioms — a sampled claim is intentionally excluded (it held over
+            // finitely many cases, it is not proven).
+            if (!VerificationStatePolicy.IsProven(r)) continue;
             // Qualify with TargetFunction (Module.Function) so two modules
-            // can each host a `proof_MyFn_MyProof` without one overwriting
+            // can each host a `forall_MyFn_MyClaim` without one overwriting
             // the other.
             var key = $"{r.TargetFunction}::{r.EntryName}";
             map[key] = r;

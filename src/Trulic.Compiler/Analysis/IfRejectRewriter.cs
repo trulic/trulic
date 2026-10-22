@@ -247,7 +247,7 @@ public static class IfRejectRewriter
     /// <summary>
     /// The 1-based line before which the new <c>check</c> line(s) are inserted:
     /// after the last existing check, otherwise before the first
-    /// verify/proof/conjecture block, otherwise before the body brace. Fails when
+    /// verify block, otherwise before the body brace. Fails when
     /// that anchor isn't on its own line below the signature (an inline body),
     /// which the surgical path can't place a clause into.
     /// </summary>
@@ -259,8 +259,7 @@ public static class IfRejectRewriter
         // check must land at or above it.
         var candidates = new List<int>();
         foreach (var v in func.VerifyBlocks) candidates.Add(v.Location.Line);
-        foreach (var p in func.ProofBlocks) candidates.Add(p.Location.Line);
-        foreach (var c in func.ConjectureBlocks) candidates.Add(c.Location.Line);
+        foreach (var p in func.ForallBlocks) candidates.Add(p.Location.Line);
         if (func.Body is { } body) candidates.Add(body.Location.Line);
         if (candidates.Count == 0)
             return false;

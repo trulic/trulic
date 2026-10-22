@@ -1,22 +1,21 @@
 module Examples.PropertyVerification
 
 rationale {
-  `proof` and `conjecture` are Trulic's two property-based
-  verification surfaces. Both let you state a forall claim over a
-  function's inputs; they differ in how the claim is discharged.
+  A `verify` block with `forall` is Trulic's property-based
+  verification surface. It states a claim over a function's
+  inputs, and two tiers answer it, in order.
 
-  - `proof` is dispatched to the SMT solver under the encoding
-    `Decimal` -> `Real`, `Integer` -> `Int`. A claim is either
-    verified, failed (with a counter-example model), or refused.
-    A refusal has two causes: the body holds a non-exact
-    operation (rounded division, division over Decimal, opaque
-    external call), or the engine cannot show the body reaches
-    no defect over the whole domain -- an arithmetic result that
-    leaves the runtime range of its type throws (ADR-0009), for
-    an `Integer` and a `Decimal` alike.
-  - `conjecture` is dispatched to a randomised sampler with a
-    deterministic seed. A verified conjecture means "no
-    counter-example in N seeded cases", never "proven".
+  - Z3 tries it first, under the encoding `Decimal` -> `Real`,
+    `Integer` -> `Int`. The claim is proven, failed (with a
+    counter-example model), or refused. A refusal has two causes:
+    the body holds a non-exact operation (rounded division,
+    division over Decimal, opaque external call), or the engine
+    cannot show the body reaches no defect over the whole domain
+    -- an arithmetic result that leaves the runtime range of its
+    type throws (ADR-0009), for an `Integer` and a `Decimal` alike.
+  - When Z3 refuses, a randomised sampler with a deterministic
+    seed tries it. A sampled claim means "no counter-example in
+    N seeded cases", never "proven", and the refusal still warns.
 
   Together they extend `verify`'s by-row enumeration to whole
   input domains without leaving the language.
@@ -32,7 +31,7 @@ pure Double(n: Integer): Integer
   verify "concrete case" {
     (3) == 6
   }
-  proof "doubling equals self addition" forall (n) where n >= -1000000000 && n <= 1000000000 {
+  verify "doubling equals self addition" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) == n + n
   }
 {
@@ -43,7 +42,7 @@ error AmountError {
   OutOfRange
 }
 
-/// A ledger amount. The bound the proofs below need lives HERE, on the
+/// A ledger amount. The bound the claims below need lives HERE, on the
 /// type, and not in each claim: the engine assumes a refined alias's
 /// `check` clauses for every binding of that type, so one statement of
 /// the domain answers every claim over it. That is the second of the
@@ -59,31 +58,31 @@ error AmountError {
 type Amount: Decimal
   check value >= -1000000.0 && value <= 1000000.0 rejects AmountError.OutOfRange
 
-/// Decimal addition is commutative. Neither proof carries a `where`
+/// Decimal addition is commutative. Neither claim carries a `where`
 /// bound, and it is the `Amount` type that pays for the first one:
 /// `a + b` throws when the result leaves the `Decimal` range, so over a
 /// raw `Decimal` the claim is `Refused` for reachable overflow
 /// (ADR-0009 defect-freedom), exactly as the unbounded `Integer` claim
 /// above would be.
 ///
-/// The second proof is named for what it states, and not for the law it
+/// The second claim is named for what it states, and not for the law it
 /// cannot state. `== a` would be the additive identity, but the return
 /// is the base type and `a` is an `Amount`: comparing an alias with its
 /// base is `TRULIC2094`, since the base operand has not passed the
 /// alias's validation. Written as `== a + 0.0` the goal side inlines to
-/// itself, so what the claim measures is the OTHER side every proof
+/// itself, so what the claim measures is the OTHER side every claim
 /// carries — that `Sum(a, 0.0)` reaches no defect for any `Amount`.
-/// That is worth stating here, because the first proof needs the alias
+/// That is worth stating here, because the first claim needs the alias
 /// to say it and this one does not. A claim named for a law it does not
 /// hold would read as that law in the rendered docs.
 pure Sum(a: Amount, b: Amount): Decimal
   verify "concrete case" {
     (1.50, 2.50) == 4.00
   }
-  proof "addition commutes" forall (a, b) {
+  verify "addition commutes" forall (a, b) {
     (a, b) == it(b, a)
   }
-  proof "adding zero reaches no defect" forall (a) {
+  verify "adding zero reaches no defect" forall (a) {
     (a, 0.0) == a + 0.0
   }
 {
@@ -98,7 +97,7 @@ pure Abs(n: Integer): Integer
   verify "negative input flips sign" {
     (-5) == 5
   }
-  proof "non-negative input passes through unchanged" forall (n: Integer) where n >= 0 {
+  verify "non-negative input passes through unchanged" forall (n: Integer) where n >= 0 {
     (n) == n
   }
 {
@@ -109,19 +108,19 @@ pure Abs(n: Integer): Integer
   }
 }
 
-/// Conjecture sampling fits cases where the property is true but
-/// outside the SMT tier --- here, that a discount never inflates a
-/// non-negative amount when the rate sits in `[0.0, 1.0]`. The
-/// seed is derived deterministically from the module, function,
-/// and block name so the same counter-example surfaces on reruns.
+/// A discount never inflates a non-negative amount when the rate sits
+/// in `[0.0, 1.0]`. Z3 proves both claims here. Had it refused one,
+/// the sampler would answer instead, with a seed derived from the
+/// module, function, and block name so the same counter-example
+/// surfaces on reruns.
 pure ApplyDiscount(amount: Decimal, rate: Decimal): Decimal
   verify "10% off 100" {
     (100.00, 0.10) == 90.00
   }
-  proof "zero rate is the identity" forall (amount) {
+  verify "zero rate is the identity" forall (amount) {
     (amount, 0.0) == amount
   }
-  conjecture "non-negative rate never inflates a non-negative amount" forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0 {
+  verify "non-negative rate never inflates a non-negative amount" forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0 {
     (amount, rate) <= amount
   }
 {

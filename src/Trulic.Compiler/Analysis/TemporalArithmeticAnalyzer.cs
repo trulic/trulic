@@ -57,8 +57,8 @@ public static class TemporalArithmeticAnalyzer
 
     /// <summary>
     /// Walks every expression <see cref="ExpressionRootEnumerator"/> enumerates.
-    /// That is the executable roots PLUS the <c>verify</c> / <c>proof</c> /
-    /// <c>conjecture</c> rows, <c>example</c> values and <c>@Tag(…)</c>
+    /// That is the executable roots PLUS the <c>verify</c> rows
+    /// (with or without <c>forall</c>), <c>example</c> values and <c>@Tag(…)</c>
     /// arguments. The question is "what text will be lowered".
     /// </summary>
     public static IReadOnlyList<Diagnostic> Analyze(

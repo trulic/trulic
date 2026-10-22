@@ -48,7 +48,7 @@ public class ForallBindingTypeTests : IDisposable
               verify "echo" {
                 (5) == 5
               }
-              proof "every integer is at least the instant floor" forall (n: Instant) {
+              verify "every integer is at least the instant floor" forall (n: Instant) {
                 (n) >= {{floor}}
               }
             {
@@ -90,7 +90,7 @@ public class ForallBindingTypeTests : IDisposable
               verify "a zero window leaves the instant alone" {
                 ("2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z") == "2026-01-01T00:00:00Z"
               }
-              proof "a forward window never moves the instant back" forall (at: Integer, a: Instant, b: Instant) where ((a <= b) && ((at >= 0) && (at <= {{ceiling}}))) {
+              verify "a forward window never moves the instant back" forall (at: Integer, a: Instant, b: Instant) where ((a <= b) && ((at >= 0) && (at <= {{ceiling}}))) {
                 (at, a, b) >= at
               }
             {
@@ -123,7 +123,7 @@ public class ForallBindingTypeTests : IDisposable
               verify "echo" {
                 (5) == 5
               }
-              proof "every integer is positive" forall (n: Positive) {
+              verify "every integer is positive" forall (n: Positive) {
                 (n) > 0
               }
             {
@@ -151,7 +151,7 @@ public class ForallBindingTypeTests : IDisposable
               verify "one day apart" {
                 ("2026-01-01", "2026-01-02") == 1
               }
-              proof "an ordered pair never counts backwards" forall (a: Date, b: Date) where a <= b {
+              verify "an ordered pair never counts backwards" forall (a: Date, b: Date) where a <= b {
                 (a, b) >= 0
               }
             {
@@ -196,8 +196,8 @@ public class ForallBindingTypeTests : IDisposable
             d => d.Code == analysisCode);
 
         var fn = module.Declarations.OfType<FunctionDecl>()
-            .Single(f => f.ProofBlocks.Count > 0);
-        var proof = fn.ProofBlocks.Single(
+            .Single(f => f.ForallBlocks.Count > 0);
+        var proof = fn.ForallBlocks.Single(
             p => p.Name.Contains(proofFragment, StringComparison.Ordinal));
         return ProofDischargeEngine.Discharge(proof, fn, module);
     }

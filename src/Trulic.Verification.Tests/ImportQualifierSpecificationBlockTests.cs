@@ -27,7 +27,7 @@ namespace Trulic.Verification.Tests;
 /// the verification outcome, in both polarities.
 /// </para>
 /// <para>
-/// <c>proof</c> and <c>conjecture</c> rows are enumerated by
+/// <c>verify … forall</c> rows are enumerated by
 /// <c>ExpressionRootEnumerator</c> for the same reason, but no emitter lowers
 /// them (proofs are discharged by SMT, conjectures interpreted by the sampler),
 /// so there is no emitted text to pin and their coverage is the registry-level

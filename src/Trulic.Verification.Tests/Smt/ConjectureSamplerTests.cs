@@ -16,8 +16,8 @@ public class ConjectureSamplerTests
     private static ConjectureSampler.Result Sample(string source, ulong seed = 0xC0FFEE)
     {
         var module = TrulicParser.Parse(source);
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ConjectureBlocks.Count > 0);
-        return ConjectureSampler.Sample(fn.ConjectureBlocks[0], fn, module, seed, caseCount: 50);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
+        return ConjectureSampler.Sample(fn.ForallBlocks[0], fn, module, seed, caseCount: 50);
     }
 
     [Fact]
@@ -28,7 +28,7 @@ public class ConjectureSamplerTests
 
             contextual Rank(n: Integer): List<String>
               using [Collation]
-              conjecture "ordinal capability" forall (n) {
+              verify "ordinal capability" forall (n) {
                 (n) == ["\uE000", "𐀀"]
               }
             {
@@ -50,7 +50,7 @@ public class ConjectureSamplerTests
 
             contextual Rank(n: Integer): List<String>
               using [Collation]
-              conjecture "supplied capability" forall (n) {
+              verify "supplied capability" forall (n) {
                 ({{inputs}}) == ["Åke", "Zed"]
               }
             {
@@ -70,7 +70,7 @@ public class ConjectureSamplerTests
 module Test.Conj
 
 pure Double(n: Integer): Integer
-  conjecture ""double is plus self"" forall (n) where n >= -1000 && n <= 1000 {
+  verify ""double is plus self"" forall (n) where n >= -1000 && n <= 1000 {
     (n) == n + n
   }
 {
@@ -93,7 +93,7 @@ pure Double(n: Integer): Integer
 module Test.Conj
 
 pure Double(n: Int32): Int32
-  conjecture ""double is plus self"" forall (n) where n >= -1000 && n <= 1000 {
+  verify ""double is plus self"" forall (n) where n >= -1000 && n <= 1000 {
     (n) == n + n
   }
 {
@@ -113,7 +113,7 @@ pure Double(n: Int32): Int32
 module Test.Conj
 
 pure Double(n: Int64): Int64
-  conjecture ""double is plus self"" forall (n) where n >= -1000 && n <= 1000 {
+  verify ""double is plus self"" forall (n) where n >= -1000 && n <= 1000 {
     (n) == n + n
   }
 {
@@ -132,7 +132,7 @@ pure Double(n: Int64): Int64
 module Test.Conj
 
 pure Id(n: Integer): Integer
-  conjecture ""ordering laws"" forall (n) where n >= -1000 && n <= 1000 {
+  verify ""ordering laws"" forall (n) where n >= -1000 && n <= 1000 {
     (n) < n + 1
     (n) <= n
     (n) > n - 1
@@ -154,7 +154,7 @@ pure Id(n: Integer): Integer
 module Test.Conj
 
 pure Demorgan(a: Boolean, b: Boolean): Boolean
-  conjecture ""de morgan"" forall (a, b) {
+  verify ""de morgan"" forall (a, b) {
     (a, b) == (!(!a || !b))
   }
 {
@@ -171,7 +171,7 @@ pure Demorgan(a: Boolean, b: Boolean): Boolean
 module Test.Conj
 
 pure OrEqAnd(a: Boolean, b: Boolean): Boolean
-  conjecture ""or equals and"" forall (a, b) {
+  verify ""or equals and"" forall (a, b) {
     (a, b) == (a && b)
   }
 {
@@ -191,7 +191,7 @@ pure OrEqAnd(a: Boolean, b: Boolean): Boolean
 module Test.Conj
 
 pure NegateTwice(x: Decimal): Decimal
-  conjecture ""double negation is identity"" forall (x) {
+  verify ""double negation is identity"" forall (x) {
     (x) == -(-x)
   }
 {
@@ -213,7 +213,7 @@ pure NegateTwice(x: Decimal): Decimal
 module Test.Conj
 
 pure Triple(n: Integer): Integer
-  conjecture ""a positive input triples to a positive result"" forall (n) where n > 0 {
+  verify ""a positive input triples to a positive result"" forall (n) where n > 0 {
     (n) > 0
   }
 {
@@ -234,7 +234,7 @@ pure Triple(n: Integer): Integer
 module Test.Conj
 
 pure Double(n: Int32): Int32
-  conjecture ""double is plus self"" forall (n) {
+  verify ""double is plus self"" forall (n) {
     (n) == n + n
   }
 {
@@ -258,7 +258,7 @@ pure Double(n: Int32): Int32
 module Test.Conj
 
 pure Square(n: Integer): Integer
-  conjecture ""a square is never negative"" forall (n) {
+  verify ""a square is never negative"" forall (n) {
     (n) >= 0
   }
 {
@@ -276,7 +276,7 @@ pure Square(n: Integer): Integer
 module Test.Conj
 
 pure Square(n: Integer): Integer
-  conjecture ""square equals double"" forall (n) {
+  verify ""square equals double"" forall (n) {
     (n) == n + n
   }
 {
@@ -296,7 +296,7 @@ pure Square(n: Integer): Integer
 module Test.Conj
 
 pure Abs(n: Integer): Integer
-  conjecture ""non-negative input passes through"" forall (n) where n >= 0 {
+  verify ""non-negative input passes through"" forall (n) where n >= 0 {
     (n) == n
   }
 {
@@ -321,7 +321,7 @@ module Test.Conj
 pure G(y: Integer): Integer { return y + n; }
 
 pure F(n: Integer): Integer
-  conjecture ""scope leak"" forall (n) {
+  verify ""scope leak"" forall (n) {
     (n) == G(n)
   }
 {
@@ -344,7 +344,7 @@ pure F(n: Integer): Integer
 module Test.Conj
 
 pure DoubleHalf(n: Integer): Decimal
-  conjecture ""double-then-halve is identity"" forall (n) where n >= -1000 && n <= 1000 {
+  verify ""double-then-halve is identity"" forall (n) where n >= -1000 && n <= 1000 {
     (n) == n
   }
 {
@@ -361,7 +361,7 @@ pure DoubleHalf(n: Integer): Decimal
 module Test.Conj
 
 pure Echo(s: String): String
-  conjecture ""identity"" forall (s) {
+  verify ""identity"" forall (s) {
     (s) == s
   }
 {
@@ -383,7 +383,7 @@ pure Echo(s: String): String
 extern module Test.Ext impl ""M.impl.cs""
 
 public extern Twice(n: Integer): Integer
-  conjecture ""doubles"" forall (n) {
+  verify ""doubles"" forall (n) {
     (n) == n + n
   }
 ");
@@ -403,7 +403,7 @@ public extern Twice(n: Integer): Integer
 module Test.Conj
 
 pure Square(n: Integer): Integer
-  conjecture ""square equals double"" forall (n) {
+  verify ""square equals double"" forall (n) {
     (n) == n + n
   }
 {
@@ -433,7 +433,7 @@ pure Square(n: Integer): Integer
 module T
 
 pure Double(x: Decimal): Decimal
-  conjecture ""decimal double"" forall (x) where x >= -1000.0 && x <= 1000.0 {
+  verify ""decimal double"" forall (x) where x >= -1000.0 && x <= 1000.0 {
     (x) == x + x
   }
 {
@@ -451,7 +451,7 @@ pure Double(x: Decimal): Decimal
 module T
 
 pure Idem(b: Boolean): Boolean
-  conjecture ""boolean identity"" forall (b) {
+  verify ""boolean identity"" forall (b) {
     (b) == b
   }
 {
@@ -472,7 +472,7 @@ pure Idem(b: Boolean): Boolean
 module T
 
 pure Echo(n: Integer): Integer
-  conjecture ""bogus"" forall (mystery) {
+  verify ""bogus"" forall (mystery) {
     (n) == n
   }
 {
@@ -497,7 +497,7 @@ module T
 union Color { Red, Green, Blue }
 
 pure F(c: Color): Color
-  conjecture ""color identity"" forall (c) {
+  verify ""color identity"" forall (c) {
     (c) == c
   }
 {
@@ -521,7 +521,7 @@ module T
 type Rate: Decimal
 
 pure Apply(r: Rate): Rate
-  conjecture ""alias identity"" forall (r) {
+  verify ""alias identity"" forall (r) {
     (r) == r
   }
 {
@@ -547,7 +547,7 @@ pure Apply(r: Rate): Rate
 module T
 
 pure Echo(n: Integer): Integer
-  conjecture ""vacuous"" forall (n) where n == n + 1 {
+  verify ""vacuous"" forall (n) where n == n + 1 {
     (n) == n + 1
   }
 {
@@ -572,15 +572,15 @@ pure Echo(n: Integer): Integer
 module T
 
 pure Echo(n: Integer): Integer
-  conjecture ""no where"" forall (n) {
+  verify ""no where"" forall (n) {
     (n) == n
   }
 {
   return n;
 }
 ");
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ConjectureBlocks.Count > 0);
-        var r = ConjectureSampler.Sample(fn.ConjectureBlocks[0], fn, module, 0xC0FFEE, caseCount: 0);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
+        var r = ConjectureSampler.Sample(fn.ForallBlocks[0], fn, module, 0xC0FFEE, caseCount: 0);
 
         Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
         Assert.Equal(0, r.CasesRun);
@@ -600,7 +600,7 @@ pure Echo(n: Integer): Integer
 module T
 
 pure Inc(n: Integer): Integer
-  conjecture ""successor differs from self"" forall (n) where n >= -1000 && n <= 1000 {
+  verify ""successor differs from self"" forall (n) where n >= -1000 && n <= 1000 {
     (n) != n
   }
 {
@@ -617,7 +617,7 @@ pure Inc(n: Integer): Integer
 module T
 
 pure Inc(n: Integer): Integer
-  conjecture ""successor greater"" forall (n) where n >= -1000 && n <= 1000 {
+  verify ""successor greater"" forall (n) where n >= -1000 && n <= 1000 {
     (n) > n
   }
 {
@@ -634,7 +634,7 @@ pure Inc(n: Integer): Integer
 module T
 
 pure Id(x: Decimal): Decimal
-  conjecture ""identity is le itself"" forall (x) {
+  verify ""identity is le itself"" forall (x) {
     (x) <= x
   }
 {
@@ -651,7 +651,7 @@ pure Id(x: Decimal): Decimal
 module T
 
 pure Neg(n: Integer): Integer
-  conjecture ""minus negates"" forall (n) where n >= -1000 && n <= 1000 {
+  verify ""minus negates"" forall (n) where n >= -1000 && n <= 1000 {
     (n) == 0 - n
   }
 {
@@ -668,7 +668,7 @@ pure Neg(n: Integer): Integer
 module T
 
 pure Flip(b: Boolean): Boolean
-  conjecture ""double-flip is identity"" forall (b) {
+  verify ""double-flip is identity"" forall (b) {
     (b) == b
   }
 {
@@ -690,7 +690,7 @@ pure Flip(b: Boolean): Boolean
 module T
 
 pure F(b: Boolean): Boolean
-  conjecture ""false-left short-circuits"" forall (b) {
+  verify ""false-left short-circuits"" forall (b) {
     (b) == (false && b)
   }
 {
@@ -707,7 +707,7 @@ pure F(b: Boolean): Boolean
 module T
 
 pure T(b: Boolean): Boolean
-  conjecture ""true-left short-circuits"" forall (b) {
+  verify ""true-left short-circuits"" forall (b) {
     (b) == (true || b)
   }
 {
@@ -729,7 +729,7 @@ pure T(b: Boolean): Boolean
 module T
 
 pure Abs(n: Integer): Integer
-  conjecture ""abs is non-negative"" forall (n) where n >= -1000 && n <= 1000 {
+  verify ""abs is non-negative"" forall (n) where n >= -1000 && n <= 1000 {
     (n) >= 0
   }
 {
@@ -750,7 +750,7 @@ pure Abs(n: Integer): Integer
 module T
 
 pure Sum(n: Integer): Integer
-  conjecture ""let binding flows through"" forall (n) where n >= -1000 && n <= 1000 {
+  verify ""let binding flows through"" forall (n) where n >= -1000 && n <= 1000 {
     (n) == n + n
   }
 {
@@ -774,7 +774,7 @@ module T
 pure Helper(n: Integer): Integer { return n + n; }
 
 pure Outer(n: Integer): Integer
-  conjecture ""outer routes through helper"" forall (n) where n >= -1000 && n <= 1000 {
+  verify ""outer routes through helper"" forall (n) where n >= -1000 && n <= 1000 {
     (n) == n + n
   }
 {
@@ -796,7 +796,7 @@ pure Outer(n: Integer): Integer
 module T
 
 pure Zero(n: Integer): Integer
-  conjecture ""zero matches conditional"" forall (n) {
+  verify ""zero matches conditional"" forall (n) {
     (n) == 0
   }
 {
@@ -822,7 +822,7 @@ module T
 extern Hash(n: Integer): Integer
 
 pure Bad(n: Integer): Integer
-  conjecture ""routes through extern"" forall (n) {
+  verify ""routes through extern"" forall (n) {
     (n) == n
   }
 {
@@ -844,7 +844,7 @@ pure Bad(n: Integer): Integer
 module T
 
 pure Sum(a: Integer, b: Integer): Integer
-  conjecture ""sum properties"" forall (a, b) where a >= -1000 && a <= 1000 && b >= -1000 && b <= 1000 {
+  verify ""sum properties"" forall (a, b) where a >= -1000 && a <= 1000 && b >= -1000 && b <= 1000 {
     // The bound keeps the subject the multi-binding row set: two bindings now
     // reach their type's extreme in the same case, so an unbounded `a + b` is
     // a real overflow counter-example (ADR-0009).
@@ -876,7 +876,7 @@ pure Sum(a: Integer, b: Integer): Integer
 module T
 
 pure PickThird(a: Integer, b: Integer, c: Integer): Integer
-  conjecture ""third binding is never one"" forall (a, b, c) {
+  verify ""third binding is never one"" forall (a, b, c) {
     (a, b, c) != 1
   }
 {
@@ -899,7 +899,7 @@ pure PickThird(a: Integer, b: Integer, c: Integer): Integer
 module T
 
 pure SubOne(x: Decimal): Decimal
-  conjecture ""sub one"" forall (x) where x >= -1000.0 && x <= 1000.0 {
+  verify ""sub one"" forall (x) where x >= -1000.0 && x <= 1000.0 {
     (x) == x - 1.0
   }
 {
@@ -916,7 +916,7 @@ pure SubOne(x: Decimal): Decimal
 module T
 
 pure MulTwo(x: Decimal): Decimal
-  conjecture ""mul two"" forall (x) where x >= -1000.0 && x <= 1000.0 {
+  verify ""mul two"" forall (x) where x >= -1000.0 && x <= 1000.0 {
     (x) == x + x
   }
 {
@@ -935,7 +935,7 @@ pure MulTwo(x: Decimal): Decimal
 module T
 
 pure Half(x: Decimal): Decimal
-  conjecture ""halve is x/2"" forall (x) {
+  verify ""halve is x/2"" forall (x) {
     (x) == x / 2.0
   }
 {
@@ -952,7 +952,7 @@ pure Half(x: Decimal): Decimal
 module T
 
 pure HalfI(n: Integer): Integer
-  conjecture ""integer half"" forall (n) {
+  verify ""integer half"" forall (n) {
     (n) == n / 2
   }
 {
@@ -976,7 +976,7 @@ pure HalfI(n: Integer): Integer
 module T
 
 pure DivIt(a: Integer, b: Integer): Integer
-  conjecture ""div"" forall (a, b) {
+  verify ""div"" forall (a, b) {
     (a, b) == a + b
   }
 {
@@ -994,7 +994,7 @@ pure DivIt(a: Integer, b: Integer): Integer
 module T
 
 pure DivIt(a: Decimal, b: Decimal): Decimal
-  conjecture ""div"" forall (a, b) {
+  verify ""div"" forall (a, b) {
     (a, b) == a + b
   }
 {
@@ -1017,7 +1017,7 @@ pure DivIt(a: Decimal, b: Decimal): Decimal
 module T
 
 pure Idem(b: Boolean): Boolean
-  conjecture ""bool eq self"" forall (b) {
+  verify ""bool eq self"" forall (b) {
     (b) == b
   }
 {
@@ -1034,7 +1034,7 @@ pure Idem(b: Boolean): Boolean
 module T
 
 pure Flip(b: Boolean): Boolean
-  conjecture ""flip differs"" forall (b) {
+  verify ""flip differs"" forall (b) {
     (b) != b
   }
 {
@@ -1055,7 +1055,7 @@ pure Flip(b: Boolean): Boolean
 module T
 
 pure F(b: Boolean): Boolean
-  conjecture ""and"" forall (b) {
+  verify ""and"" forall (b) {
     (b) == (true && b)
   }
 {
@@ -1072,7 +1072,7 @@ pure F(b: Boolean): Boolean
 module T
 
 pure F(b: Boolean): Boolean
-  conjecture ""or"" forall (b) {
+  verify ""or"" forall (b) {
     (b) == (false || b)
   }
 {
@@ -1083,7 +1083,7 @@ pure F(b: Boolean): Boolean
     }
 
     // ----------------------------------------------------------------------
-    // The conjecture sampler's `else if (ifs.ElseBlock is not null)` branch
+    // The sampler's `else if (ifs.ElseBlock is not null)` branch
     // for an if-statement that DOES have an else block.
     // ----------------------------------------------------------------------
 
@@ -1096,7 +1096,7 @@ pure F(b: Boolean): Boolean
 module T
 
 pure Triangle(n: Integer): Integer
-  conjecture ""sign"" forall (n) {
+  verify ""sign"" forall (n) {
     (n) >= n
   }
 {
@@ -1120,7 +1120,7 @@ module T
 type Name: String
 
 pure Echo(s: Name): Name
-  conjecture ""string identity"" forall (s) {
+  verify ""string identity"" forall (s) {
     (s) == s
   }
 {
@@ -1143,7 +1143,7 @@ pure Echo(s: Name): Name
 module T
 
 pure One(n: Integer): Integer
-  conjecture ""always one"" forall (n) {
+  verify ""always one"" forall (n) {
     (n) == 1
   }
 {
@@ -1169,15 +1169,15 @@ pure One(n: Integer): Integer
 module T
 
 pure Double(n: Integer): Integer
-  conjecture ""double"" forall (n) where n >= -1000 && n <= 1000 {
+  verify ""double"" forall (n) where n >= -1000 && n <= 1000 {
     (n) == n + n
   }
 {
   return n * 2;
 }
 ");
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ConjectureBlocks.Count > 0);
-        var r = ConjectureSampler.Sample(fn.ConjectureBlocks[0], fn, module, 0xBEEF, caseCount: 20);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
+        var r = ConjectureSampler.Sample(fn.ForallBlocks[0], fn, module, 0xBEEF, caseCount: 20);
         // Bounded so full-width boundaries don't overflow `n * 2` (ADR-0009);
         // the two width-boundary draws are filtered, so CasesRun may be < 20.
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
@@ -1203,7 +1203,7 @@ pure Double(n: Integer): Integer
 module T
 
 pure Sum(n: Integer, x: Decimal): Decimal
-  conjecture ""mixed sum is commutative"" forall (n, x) where n >= -1000 && n <= 1000 && x >= -1000.0 && x <= 1000.0 {
+  verify ""mixed sum is commutative"" forall (n, x) where n >= -1000 && n <= 1000 && x >= -1000.0 && x <= 1000.0 {
     (n, x) == x + n
   }
 {
@@ -1221,7 +1221,7 @@ pure Sum(n: Integer, x: Decimal): Decimal
 module T
 
 pure Sub(n: Integer, x: Decimal): Decimal
-  conjecture ""mixed sub then add"" forall (n, x) where n >= -1000 && n <= 1000 && x >= -1000.0 && x <= 1000.0 {
+  verify ""mixed sub then add"" forall (n, x) where n >= -1000 && n <= 1000 && x >= -1000.0 && x <= 1000.0 {
     (n, x) == n - x
   }
 {
@@ -1238,7 +1238,7 @@ pure Sub(n: Integer, x: Decimal): Decimal
 module T
 
 pure Mul(n: Integer, x: Decimal): Decimal
-  conjecture ""mixed mul commutes"" forall (n, x) where n >= -1000 && n <= 1000 && x >= -1000.0 && x <= 1000.0 {
+  verify ""mixed mul commutes"" forall (n, x) where n >= -1000 && n <= 1000 && x >= -1000.0 && x <= 1000.0 {
     (n, x) == x * n
   }
 {
@@ -1257,7 +1257,7 @@ pure Mul(n: Integer, x: Decimal): Decimal
 module T
 
 pure Div(n: Integer, x: Decimal): Decimal
-  conjecture ""mixed div by self"" forall (n, x) where x == 1.0 {
+  verify ""mixed div by self"" forall (n, x) where x == 1.0 {
     (n, x) == n
   }
 {
@@ -1281,7 +1281,7 @@ pure Div(n: Integer, x: Decimal): Decimal
 module T
 
 pure IsTrue(n: Integer): Boolean
-  conjecture ""bool is at least false"" forall (n) {
+  verify ""bool is at least false"" forall (n) {
     (n) >= false
   }
 {
@@ -1302,7 +1302,7 @@ pure IsTrue(n: Integer): Boolean
 module T
 
 pure NegD(x: Decimal): Decimal
-  conjecture ""minus is sub-from-zero"" forall (x) {
+  verify ""minus is sub-from-zero"" forall (x) {
     (x) == 0.0 - x
   }
 {
@@ -1332,38 +1332,11 @@ union F_Error {
 
 pure F(n: Integer): Integer
   rejects F_Error
-  conjecture ""rejecting body"" forall (n) {
+  verify ""rejecting body"" forall (n) {
     (n) == n
   }
 {
   reject F_Error.Bad;
-}
-");
-        Assert.Equal(ConjectureSampler.Outcome.Unverified, r.Outcome);
-    }
-
-    // ----------------------------------------------------------------------
-    // Reject expectation: `(in) rejects ...` is out of scope for conjecture.
-    // ----------------------------------------------------------------------
-
-    [Fact]
-    public void Unverified_OnRejectsExpectation()
-    {
-        var r = Sample(@"
-module T
-
-union F_Error {
-  Bad
-}
-
-pure F(n: Integer): Integer
-  rejects F_Error
-  conjecture ""rejects"" forall (n) where n < 0 {
-    (n) rejects F_Error.Bad
-  }
-{
-  if (n < 0) { reject F_Error.Bad; }
-  return n;
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Unverified, r.Outcome);
@@ -1381,7 +1354,7 @@ pure F(n: Integer): Integer
 module T
 
 pure F(n: Integer): List<Integer>
-  conjecture ""list"" forall (n) {
+  verify ""list"" forall (n) {
     (n) == [n]
   }
 {
@@ -1439,7 +1412,7 @@ pure F(n: Integer): List<Integer>
 module T
 
 pure Abs(n: Integer): Integer
-  conjecture ""abs is non-negative"" forall (n) where n >= -1000 && n <= 1000 {
+  verify ""abs is non-negative"" forall (n) where n >= -1000 && n <= 1000 {
     (n) >= 0
   }
 {
@@ -1463,7 +1436,7 @@ pure Abs(n: Integer): Integer
 module T
 
 pure Sign(n: Integer): Integer
-  conjecture ""sign output is small"" forall (n) where n != 0 {
+  verify ""sign output is small"" forall (n) where n != 0 {
     (n) != 0
   }
 {
@@ -1486,7 +1459,7 @@ pure Sign(n: Integer): Integer
 module T
 
 pure And(a: Boolean, b: Boolean): Boolean
-  conjecture ""and commutes via short-circuit"" forall (a, b) where a == true {
+  verify ""and commutes via short-circuit"" forall (a, b) where a == true {
     (a, b) == b
   }
 {
@@ -1504,7 +1477,7 @@ pure And(a: Boolean, b: Boolean): Boolean
 module T
 
 pure Or(a: Boolean, b: Boolean): Boolean
-  conjecture ""or returns right when left is false"" forall (a, b) where a == false {
+  verify ""or returns right when left is false"" forall (a, b) where a == false {
     (a, b) == b
   }
 {
@@ -1545,7 +1518,7 @@ pure Or(a: Boolean, b: Boolean): Boolean
 module T
 
 pure Compute(a: {typeName}): {typeName}
-  conjecture ""bounded"" forall (a) where {filter} {{
+  verify ""bounded"" forall (a) where {filter} {{
     (a) >= {zero}
   }}
 {{
@@ -1566,7 +1539,7 @@ pure Compute(a: {typeName}): {typeName}
 module T
 
 pure Ratio(a: Decimal, b: Decimal): Decimal
-  conjecture ""ratio is defined"" forall (a, b) where a >= 0.0 {
+  verify ""ratio is defined"" forall (a, b) where a >= 0.0 {
     (a, b) >= 0.0
   }
 {
@@ -1626,10 +1599,10 @@ module T
 
 pure Id(n: {typeName}): {typeName}
   verify ""concrete"" {{ (0) == 0 }}
-  conjecture ""filtered"" forall (n) where {filter} {{
+  verify ""filtered"" forall (n) where {filter} {{
     (n) < {bound}
   }}
-  proof ""filtered"" forall (n) where {filter} {{
+  verify ""filtered"" forall (n) where {filter} {{
     (n) < {bound}
   }}
 {{
@@ -1647,10 +1620,10 @@ pure Id(n: {typeName}): {typeName}
             "the domain filter could not be evaluated", sampled.Detail, System.StringComparison.Ordinal);
 
         var module = TrulicParser.Parse(source);
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
         Assert.Equal(
             ProofDischargeEngine.Outcome.Verified,
-            ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module).Outcome);
+            ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module).Outcome);
     }
 
     /// <summary>A filter that merely evaluates FALSE still filters, and it
@@ -1664,7 +1637,7 @@ pure Id(n: {typeName}): {typeName}
 module T
 
 pure Id(n: Integer): Integer
-  conjecture ""narrow"" forall (n) where n >= 0 && n <= 1 {
+  verify ""narrow"" forall (n) where n >= 0 && n <= 1 {
     (n) >= 0
   }
 {

@@ -11,10 +11,10 @@ using RuntimeClaimKind = Trulic.Runtime.Verification.ClaimKind;
 namespace Trulic.Verification.Smt;
 
 /// <summary>
-/// Walks a set of parsed modules, dispatches every <c>proof</c> through the
-/// SMT discharge engine and every <c>conjecture</c> through the randomised
-/// sampler, and returns one <see cref="VerificationResult"/> per attached
-/// claim. The output set is appended to the manifest-derived results in
+/// Walks a set of parsed modules, dispatches every <c>verify … forall</c>
+/// claim through the SMT discharge engine and, when Z3 refuses it, through the
+/// randomised sampler, and returns one <see cref="VerificationResult"/> per
+/// attached claim. The output set is appended to the manifest-derived results in
 /// <see cref="VerifyRunner"/>, so every kind of verification flows through
 /// the same four-state pipeline downstream.
 ///
@@ -26,7 +26,7 @@ namespace Trulic.Verification.Smt;
 public static class ProofConjectureDispatcher
 {
     /// <summary>
-    /// Derive a seed for the conjecture sampler that is stable across runs
+    /// Derive a seed for the sampler that is stable across runs
     /// of the same source. ADR-0002 calls for a seed derived from the
     /// claim's cache key; until <c>logicHash</c> ships (a follow-up tracked alongside #207),
     /// we hash the module + function + block name with FNV-1a, which gives
@@ -59,13 +59,13 @@ public static class ProofConjectureDispatcher
         IReadOnlyList<Diagnostic> Diagnostics);
 
     /// <summary>
-    /// Discharge every <c>proof</c> and <c>conjecture</c> in the module set.
+    /// Discharge every <c>verify … forall</c> claim in the module set.
     /// <para>
     /// When <paramref name="targetHashes"/> is supplied (the transitive Logic
     /// Hash per target, from <see cref="LogicHasher.ComputeTargetHashes"/>),
     /// each claim's cache key combines the function's Logic Hash, the
     /// declarations the claim references, and the block content hash; the
-    /// conjecture sampler seeds from that full key so sampling is reproducible
+    /// sampler seeds from that full key so sampling is reproducible
     /// per claim key (ADR-0002). When a non-null
     /// <paramref name="cache"/> is also supplied, a key hit returns the cached
     /// outcome and skips re-discharge; a miss discharges and stores.
@@ -80,7 +80,7 @@ public static class ProofConjectureDispatcher
     /// for modules named in the set. Supplying <c>null</c> discharges every
     /// module. The incremental LSP path passes the requested module subset so it
     /// pays only their discharge cost and never surfaces an unrelated module's
-    /// proof/conjecture diagnostics.
+    /// forall-claim diagnostics.
     /// </para>
     /// <para><paramref name="collectProofEvidence"/> requests a separate
     /// evidence solve only after a proof has verified.</para>
@@ -175,7 +175,7 @@ public static class ProofConjectureDispatcher
             // codegen path runs keeps property-tier semantics in lockstep
             // with what the runtime executes.
             // Normalize the subject keyword `it` (ADR-0012) to concrete
-            // same-module calls before walking, so a proof/conjecture row like
+            // same-module calls before walking, so a forall row like
             // `it(a, b) == it(b, a)` discharges — the encoder and sampler both
             // inline a same-module call. Lowering runs BEFORE UFCS so a member
             // call on the subject (`it(x).Normalize()`) has a concrete receiver
@@ -187,7 +187,7 @@ public static class ProofConjectureDispatcher
             var module = ProofClaimKeys.Normalize(modules, i, calleeEmits);
             var sourceFile = modulePaths[i];
 
-            // Build per-module lookups once; every proof and conjecture in
+            // Build per-module lookups once; every forall in
             // this module reuses them. Without this hoist the dispatcher
             // rebuilt the same dictionaries inside each `Discharge` /
             // `Sample` call — O(N·K) for N declarations and K blocks. The full
@@ -208,22 +208,21 @@ public static class ProofConjectureDispatcher
                 if (decl is not FunctionDecl fn) continue;
                 cancellationToken.ThrowIfCancellationRequested();
 
-                foreach (var proof in fn.ProofBlocks)
+                foreach (var block in fn.ForallBlocks)
                 {
                     // Observe cancellation between individual claims, not only
                     // between functions/modules (#425): in the LSP edit lane a
-                    // function with many proofs would otherwise keep discharging
+                    // function with many claims would otherwise keep discharging
                     // (cold SMT calls are slow) for the rest of its claims after
-                    // the user has already edited again, bounding cancellation
-                    // latency by "rest of this function's proofs".
+                    // the user has already edited again.
                     cancellationToken.ThrowIfCancellationRequested();
                     // The descriptor the manifest emits for this claim must
                     // carry the same name, so both sides ask the one owner
                     // (ADR-0024).
                     var entryName = VerifyEntryNaming.ClaimEntryName(
-                        RuntimeClaimKind.Proof, fn.Name, proof.Name);
+                        RuntimeClaimKind.Forall, fn.Name, block.Name);
                     var targetFunction = $"{module.Name}.{fn.Name}";
-                    var claimKey = ClaimKey(module.Name, fn.Name, proof);
+                    var claimKey = ClaimKey(module.Name, fn.Name, block);
                     moduleClaimKeys.Add(claimKey);
 
                     CachedClaim? hit = null;
@@ -231,6 +230,7 @@ public static class ProofConjectureDispatcher
                         && cache is not null
                         && cache.TryGetClaim(module.Name, claimKey, out var cached)
                         && (!collectProofEvidence
+                            || cached.SampledCases is not null
                             || (cached.ProofEvidence is not null
                                 && cached.ProofEvidenceLocationFingerprint == evidenceLocationFingerprint)))
                     {
@@ -239,62 +239,26 @@ public static class ProofConjectureDispatcher
 
                     var capturedModule = module;
                     var capturedFn = fn;
-                    var capturedProof = proof;
-                    work.Add(new ClaimWork(
-                        capturedModule.Name,
-                        claimKey,
-                        capturedProof.Name,
-                        capturedFn.Name,
-                        sourceFile,
-                        capturedProof.Location.Line,
-                        capturedProof.Location.Column,
-                        entryName,
-                        targetFunction,
-                        hit,
-                        hit is not null
-                            ? null
-                            : () => DischargeProof(
-                                capturedProof, capturedFn, capturedModule, analysis, analysisGate, externTaint,
-                                collectProofEvidence, verifiedProofQuerySink is not null,
-                                entryName, sourceFile, targetFunction)));
-                }
-
-                foreach (var conjecture in fn.ConjectureBlocks)
-                {
-                    // Observe cancellation between claims (#425), as in the
-                    // proof loop above.
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var entryName = VerifyEntryNaming.ClaimEntryName(
-                        RuntimeClaimKind.Conjecture, fn.Name, conjecture.Name);
-                    var targetFunction = $"{module.Name}.{fn.Name}";
-                    var claimKey = ClaimKey(module.Name, fn.Name, conjecture);
-                    moduleClaimKeys.Add(claimKey);
-
-                    CachedClaim? hit = null;
-                    if (cache is not null && cache.TryGetClaim(module.Name, claimKey, out var cached))
-                        hit = cached;
-
-                    var capturedModule = module;
-                    var capturedFn = fn;
-                    var capturedConjecture = conjecture;
+                    var capturedBlock = block;
                     var seed = targetHashes is not null
                         ? claimKey
-                        : SeedFor(module.Name, fn.Name, conjecture.Name);
+                        : SeedFor(module.Name, fn.Name, block.Name);
                     work.Add(new ClaimWork(
                         capturedModule.Name,
                         claimKey,
-                        capturedConjecture.Name,
+                        capturedBlock.Name,
                         capturedFn.Name,
                         sourceFile,
-                        capturedConjecture.Location.Line,
-                        capturedConjecture.Location.Column,
+                        capturedBlock.Location.Line,
+                        capturedBlock.Location.Column,
                         entryName,
                         targetFunction,
                         hit,
                         hit is not null
                             ? null
-                            : () => DischargeConjecture(
-                                capturedConjecture, capturedFn, capturedModule, analysis, analysisGate, seed,
+                            : () => DischargeForall(
+                                capturedBlock, capturedFn, capturedModule, analysis, analysisGate, externTaint,
+                                collectProofEvidence, verifiedProofQuerySink is not null, seed,
                                 entryName, sourceFile, targetFunction)));
                 }
             }
@@ -381,8 +345,14 @@ public static class ProofConjectureDispatcher
         string? VerifiedProofQuery,
         bool WasMiss);
 
-    private static ClaimSlot DischargeProof(
-        ProofBlock proof,
+    /// <summary>
+    /// One forall claim: Z3 first; when Z3 refuses, the sampler answers
+    /// instead and the row records how many cases it ran
+    /// (<see cref="VerificationResult.SampledCases"/>). Every other Z3 outcome
+    /// is the claim's answer.
+    /// </summary>
+    private static ClaimSlot DischargeForall(
+        ForallBlock block,
         FunctionDecl fn,
         ModuleDecl module,
         ModuleAnalysis analysis,
@@ -390,6 +360,7 @@ public static class ProofConjectureDispatcher
         ExternTaintAnalyzer externTaint,
         bool collectProofEvidence,
         bool captureQuery,
+        ulong seed,
         string entryName,
         string sourceFile,
         string targetFunction)
@@ -399,38 +370,54 @@ public static class ProofConjectureDispatcher
         lock (analysisGate)
         {
             dischargeResult = ProofDischargeEngine.Discharge(
-                proof, fn, module, analysis, externTaint, collectProofEvidence,
+                block, fn, module, analysis, externTaint, collectProofEvidence,
                 captureQuery ? query => verifiedProofQuery = query : null);
         }
+
+        if (dischargeResult.Outcome == ProofDischargeEngine.Outcome.Refused)
+            return new ClaimSlot(
+                SampleAfterRefusal(block, fn, module, analysis, analysisGate, seed, dischargeResult,
+                    entryName, sourceFile, targetFunction),
+                block.Name, VerifiedProofQuery: null, WasMiss: true);
+
         var state = MapProofOutcome(dischargeResult.Outcome);
         var reason = dischargeResult.Outcome == ProofDischargeEngine.Outcome.ExternTainted
             ? VerificationFailureReason.ExternTaint
             : dischargeResult.Reason;
-        var blockName = proof.Name;
         var evidenceMessage = ProofEvidenceFormatter.HasReportableEvidence(dischargeResult.ProofEvidence)
-            ? ProofEvidenceFormatter.Format(blockName, targetFunction, dischargeResult.ProofEvidence!)
+            ? ProofEvidenceFormatter.Format(block.Name, targetFunction, dischargeResult.ProofEvidence!)
             : null;
         var result = new VerificationResult(
             EntryName: entryName,
             SourceFile: sourceFile,
-            Line: proof.Location.Line,
-            Column: proof.Location.Column,
+            Line: block.Location.Line,
+            Column: block.Location.Column,
             State: state,
             Message: dischargeResult.Detail ?? evidenceMessage,
             TargetFunction: targetFunction,
             Reason: reason,
             Witness: dischargeResult.Witness,
             ProofEvidence: dischargeResult.ProofEvidence);
-        return new ClaimSlot(result, blockName, verifiedProofQuery, WasMiss: true);
+        return new ClaimSlot(result, block.Name, verifiedProofQuery, WasMiss: true);
     }
 
-    private static ClaimSlot DischargeConjecture(
-        ConjectureBlock conjecture,
+    /// <summary>
+    /// The sampled answer to a claim Z3 refused (#922). The sampler can only
+    /// add evidence (<c>VerificationPolicy.SampledForallState</c>): a held
+    /// sample makes the claim Verified with its case count, and a
+    /// counterexample makes it Failed. When the sampler refuses or cannot
+    /// finish, Z3's refusal stands: the row is Refused with Z3's reason, and
+    /// the message names both tiers' words. A held claim keeps the Z3 reason
+    /// too, because that is why it is not proven.
+    /// </summary>
+    private static VerificationResult SampleAfterRefusal(
+        ForallBlock block,
         FunctionDecl fn,
         ModuleDecl module,
         ModuleAnalysis analysis,
         object analysisGate,
         ulong seed,
+        ProofDischargeEngine.Result refusal,
         string entryName,
         string sourceFile,
         string targetFunction)
@@ -438,19 +425,32 @@ public static class ProofConjectureDispatcher
         ConjectureSampler.Result sampleResult;
         lock (analysisGate)
         {
-            sampleResult = ConjectureSampler.Sample(conjecture, fn, module, analysis, seed);
+            sampleResult = ConjectureSampler.Sample(block, fn, module, analysis, seed);
         }
-        var state = MapConjectureOutcome(sampleResult.Outcome);
-        var result = new VerificationResult(
+        var sampled = MapConjectureOutcome(sampleResult.Outcome);
+        var state = VerificationStatePolicy.FromPolicy(sampled.ToPolicy().SampledForallState());
+        var (message, reason) = state switch
+        {
+            VerificationState.Failed => (
+                sampleResult.Detail,
+                ConjectureReason(sampleResult.Outcome, sampleResult.Declined)),
+            VerificationState.Verified => (
+                $"{sampleResult.Detail}{Z3RefusalMarker}{refusal.Detail})",
+                refusal.Reason),
+            _ => (
+                $"{refusal.Detail}; the sampler did not answer either: {sampleResult.Detail}",
+                refusal.Reason),
+        };
+        return new VerificationResult(
             EntryName: entryName,
             SourceFile: sourceFile,
-            Line: conjecture.Location.Line,
-            Column: conjecture.Location.Column,
+            Line: block.Location.Line,
+            Column: block.Location.Column,
             State: state,
-            Message: sampleResult.Detail,
+            Message: message,
             TargetFunction: targetFunction,
-            Reason: ConjectureReason(sampleResult.Outcome, sampleResult.Declined));
-        return new ClaimSlot(result, conjecture.Name, VerifiedProofQuery: null, WasMiss: true);
+            Reason: reason,
+            SampledCases: sampleResult.CasesRun);
     }
 
     /// <summary>
@@ -541,14 +541,28 @@ public static class ProofConjectureDispatcher
     };
 
     /// <summary>
-    /// Build the TRULIC3006/3007/3008 diagnostic for a non-verified proof /
-    /// conjecture row. Derived from the result alone so a cache hit and a
+    /// Joins the sampler's detail to Z3's refusal in a sampled row's message.
+    /// <see cref="DiagnosticFor"/> splits on it, so the two stay one spelling.
+    /// </summary>
+    internal const string Z3RefusalMarker = " (Z3 refused to prove it: ";
+
+    // The sampled message closes the marker's parenthesis once. Z3's own
+    // detail may end in one too, `(ADR-0009)`, so exactly one is removed.
+    private static string RefusalOf(string tail) =>
+        tail.EndsWith(')') ? tail[..^1] : tail;
+
+    /// <summary>
+    /// Build the TRULIC3006/3007/3008 diagnostic for a forall row Z3 did not
+    /// prove. Derived from the result alone so a cache hit and a
     /// fresh discharge of the same claim emit identical diagnostics. Verified
     /// and Failed rows stay result-only — Verified is a non-event, and Failed
     /// counter-examples render through the result-failure path.
     /// </summary>
     internal static Diagnostic? DiagnosticFor(VerificationResult r, string blockName)
     {
+        // A sampled row keeps the sampler's detail in its message; its domain
+        // notes print once, on the result row, so the warning names only why
+        // Z3 refused and how many cases held.
         // Which code (if any) at which severity is the policy's decision
         // (VerificationPolicy.trulic, DiagnosticFor); the message wording per
         // selected code stays presentation-side here.
@@ -557,32 +571,40 @@ public static class ProofConjectureDispatcher
             r.Reason == VerificationFailureReason.ExternTaint,
             r.Reason == VerificationFailureReason.TimeoutInDischarge,
             r.Reason == VerificationFailureReason.DefectFreedomUnproven,
-            ProofEvidenceFormatter.HasReportableEvidence(r.ProofEvidence));
+            ProofEvidenceFormatter.HasReportableEvidence(r.ProofEvidence),
+            r.SampledCases is not null);
         if (choice is not VerificationPolicy.DiagnosticChoice.Variants.Emit emit)
             return null;
 
-        var kind = r.EntryName.StartsWith("conjecture_", System.StringComparison.Ordinal) ? "Conjecture" : "Proof";
         if (emit.Code == DiagnosticCodes.ProofAssumptionEvidence)
         {
             return new Diagnostic(
                 emit.Code,
-                r.Message ?? $"{kind} '{blockName}' has unsat-core assumption evidence",
+                r.Message ?? $"Forall claim '{blockName}' has unsat-core assumption evidence",
                 VerificationDischargePolicy.FromPolicy(emit.Severity),
                 new SourceLocation(r.Line, r.Column));
         }
         var verb = emit.Code switch
         {
             // Extern taint is reported distinctly: a permanent can't-ever,
-            // pointing the author at verify / conjecture.
-            DiagnosticCodes.ProofTaintedByExtern => "cannot be discharged",
+            // pointing the author at verify rows.
+            DiagnosticCodes.ProofTaintedByExtern => "cannot be proven",
             DiagnosticCodes.ProofUndischarged => "undischarged",
             // A transient resource/time abort, not a can't-decide (#482).
             DiagnosticCodes.ProofDischargeTimedOut => "timed out",
-            _ => "refused",
+            DiagnosticCodes.ForallSamplingRefused => "refused",
+            // Z3 refused and the sampler held: a refusal still warns.
+            _ => "is sampled, not proven",
         };
+        var detail = r.State == VerificationState.Verified
+            && r.SampledCases is { } cases
+            && r.Message is { } message
+            && message.IndexOf(Z3RefusalMarker, StringComparison.Ordinal) is var at and >= 0
+                ? $"Z3 refused to prove it: {RefusalOf(message[(at + Z3RefusalMarker.Length)..])}; it held on {cases} sampled case(s)"
+                : r.Message;
         return new Diagnostic(
             emit.Code,
-            $"{kind} '{blockName}' on `{r.TargetFunction}` {verb}: {r.Message}",
+            $"Forall claim '{blockName}' on `{r.TargetFunction}` {verb}: {detail}",
             VerificationDischargePolicy.FromPolicy(emit.Severity),
             new SourceLocation(r.Line, r.Column));
     }
@@ -602,7 +624,7 @@ public static class ProofConjectureDispatcher
         string blockName,
         ulong? evidenceLocationFingerprint = null) =>
         new(r.EntryName, r.SourceFile, r.Line, r.Column, r.State, r.Message, r.TargetFunction, blockName, r.Reason,
-            r.ProofEvidence, evidenceLocationFingerprint);
+            r.ProofEvidence, evidenceLocationFingerprint, r.SampledCases);
 
     // The location comes from the live AST, not the cached claim: the cache
     // key is location-independent (the Logic Hash strips locations), so a hit
@@ -632,6 +654,7 @@ public static class ProofConjectureDispatcher
                     : c.Message,
             TargetFunction: c.TargetFunction,
             Reason: c.Reason,
-            ProofEvidence: collectProofEvidence ? c.ProofEvidence : null);
+            ProofEvidence: collectProofEvidence ? c.ProofEvidence : null,
+            SampledCases: c.SampledCases);
     }
 }

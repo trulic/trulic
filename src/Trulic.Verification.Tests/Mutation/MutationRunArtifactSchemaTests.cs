@@ -127,9 +127,9 @@ public sealed class MutationRunArtifactSchemaTests : IDisposable
 
         Assert.All(MutationRunExporter.ExcludedTiers(withProofs: false), t => Assert.Contains(t, allowed));
         Assert.All(MutationRunExporter.ExcludedTiers(withProofs: true), t => Assert.Contains(t, allowed));
-        // The proof tier is the only membership difference between the modes.
+        // The forall tier is the only membership difference between the modes.
         Assert.Equal(
-            new[] { "Proofs" },
+            new[] { "ForallClaims" },
             MutationRunExporter.ExcludedTiers(withProofs: false)
                 .Except(MutationRunExporter.ExcludedTiers(withProofs: true)));
     }
@@ -227,7 +227,7 @@ public sealed class MutationRunArtifactSchemaTests : IDisposable
         Assert.Equal(2, artifact.EffectiveOracleSize);
         Assert.Equal(0, artifact.RefusedVerifyRowCount);
         Assert.Equal(
-            new[] { "Proofs", "Conjectures", "ModuleVerificationConditions" },
+            new[] { "ForallClaims", "ModuleVerificationConditions" },
             artifact.ExcludedTiers);
         Assert.Equal(1, artifact.DenominatorSize);
         Assert.Equal(0, artifact.DistinguishedCount);
