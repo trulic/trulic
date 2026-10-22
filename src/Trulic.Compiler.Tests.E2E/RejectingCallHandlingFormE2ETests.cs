@@ -61,7 +61,7 @@ public class RejectingCallHandlingFormE2ETests
         new("qualified-call", "L.MathError", "Integer", HasPayloadKind: true,
             "n: Integer", "L.Risky(n)", "L.Risky(evt.G)", "0", "3"),
         new("civil-conversion", "DaylightSavingFault", "Instant", HasPayloadKind: false,
-            "local: DateTime, zone: Zone", "local.at(zone)", "evt.At.at(Zone.Of(\"Europe/Stockholm\"))",
+            "local: LocalDateTime, zone: Zone", "local.at(zone)", "evt.At.at(Zone.Of(\"Europe/Stockholm\"))",
             "Instant(\"2000-01-01T00:00:00Z\")", "Instant(\"2001-01-01T00:00:00Z\")"),
     ];
 
@@ -235,7 +235,7 @@ public class RejectingCallHandlingFormE2ETests
             }
             case "projection-handler":
             {
-                var payload = subject.Value == "Integer" ? "G: Integer" : "At: DateTime";
+                var payload = subject.Value == "Integer" ? "G: Integer" : "At: LocalDateTime";
                 var initial = subject.Value == "Integer" ? "-1" : "Instant(\"1999-01-01T00:00:00Z\")";
                 var handlerArms = arms.Replace("fallback", "state.Last", StringComparison.Ordinal);
                 return $$"""
@@ -293,16 +293,16 @@ public class RejectingCallHandlingFormE2ETests
             ? new Answers(2L, 4L, 0L, -3L, 1L, 2L, -1L, 0L,
                 ["2", "0", "-3", "1"], ["4", "2"], "-1")
             : new Answers(
-                new DateTime(2026, 1, 15, 10, 0, 0),
+                new System.DateTime(2026, 1, 15, 10, 0, 0),
                 new DateTimeOffset(2026, 1, 15, 9, 0, 0, TimeSpan.Zero),
-                new DateTime(2026, 3, 29, 2, 30, 0),
-                new DateTime(2026, 10, 25, 2, 30, 0),
-                new DateTime(2000, 6, 1, 10, 0, 0),
+                new System.DateTime(2026, 3, 29, 2, 30, 0),
+                new System.DateTime(2026, 10, 25, 2, 30, 0),
+                new System.DateTime(2000, 6, 1, 10, 0, 0),
                 new DateTimeOffset(2000, 6, 1, 8, 0, 0, TimeSpan.Zero),
                 Fallback,
                 OtherInstant,
-                ["DateTime(\"2026-01-15T10:00\")", "DateTime(\"2026-03-29T02:30\")",
-                 "DateTime(\"2026-10-25T02:30\")", "DateTime(\"2000-06-01T10:00\")"],
+                ["LocalDateTime(\"2026-01-15T10:00\")", "LocalDateTime(\"2026-03-29T02:30\")",
+                 "LocalDateTime(\"2026-10-25T02:30\")", "LocalDateTime(\"2000-06-01T10:00\")"],
                 ["Instant(\"2026-01-15T09:00:00Z\")", "Instant(\"2000-06-01T08:00:00Z\")"],
                 "Instant(\"1999-01-01T00:00:00Z\")");
 

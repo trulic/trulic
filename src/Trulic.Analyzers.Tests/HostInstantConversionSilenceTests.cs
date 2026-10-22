@@ -34,16 +34,16 @@ public class HostInstantConversionSilenceTests
 
         public static class HostCode
         {
-            public static bool Run(DateTime stored)
+            public static bool Run(System.DateTime stored)
             {
-                var utc = new DateTimeOffset(DateTime.SpecifyKind(stored, DateTimeKind.Utc));
+                var utc = new DateTimeOffset(System.DateTime.SpecifyKind(stored, DateTimeKind.Utc));
                 return DomainFunctions.Elapsed(utc, utc);
             }
         }
         """);
 
     /// <summary>
-    /// A zoneless <c>DateTime</c> parameter takes a host <c>System.DateTime</c>
+    /// A zoneless <c>LocalDateTime</c> parameter takes a host <c>System.DateTime</c>
     /// of ANY <c>Kind</c> (ADR-0029). <c>MissingTimeZone</c> narrows to
     /// <c>Instant</c>, and this rule narrows with it.
     /// <para>
@@ -62,16 +62,16 @@ public class HostInstantConversionSilenceTests
 
         public static class HostCode
         {
-            public static bool Run(DateTime stored)
+            public static bool Run(System.DateTime stored)
             {
-                var label = DateTime.SpecifyKind(stored, {{kind}});
+                var label = System.DateTime.SpecifyKind(stored, {{kind}});
                 return DomainFunctions.OpensBefore(label, label);
             }
         }
         """);
 
     /// <summary>
-    /// A zoneless <c>DateTime</c> field on a generated constructor takes the
+    /// A zoneless <c>LocalDateTime</c> field on a generated constructor takes the
     /// same value. The constructor is public, so a host reaches it without
     /// passing a boundary parser.
     /// </summary>
@@ -82,7 +82,7 @@ public class HostInstantConversionSilenceTests
 
         public static class HostCode
         {
-            public static Opening Run(DateTime stored)
+            public static Opening Run(System.DateTime stored)
                 => new Opening("o-1", stored);
         }
         """);
@@ -100,7 +100,7 @@ public class HostInstantConversionSilenceTests
         {
             public static void Audit(DateTimeOffset when) => GC.KeepAlive(when);
 
-            public static void Run(DateTime at) => Audit(at);
+            public static void Run(System.DateTime at) => Audit(at);
         }
         """);
 
@@ -157,7 +157,7 @@ public class HostInstantConversionSilenceTests
 
         public static class HostCode
         {
-            public static object Run(DateTime at)
+            public static object Run(System.DateTime at)
                 => Booking.Parse(new Dictionary<string, object?>
                 {
                     ["Id"] = "b-1",
@@ -178,7 +178,7 @@ public class HostInstantConversionSilenceTests
 
         public static class HostCode
         {
-            public static bool Run(DateTime at)
+            public static bool Run(System.DateTime at)
                 => DomainFunctions.Elapsed((DateTimeOffset)at, (DateTimeOffset)at);
         }
         """);
@@ -193,7 +193,7 @@ public class HostInstantConversionSilenceTests
 
         public static class HostCode
         {
-            public static DateTimeOffset Run(DateTime at)
+            public static DateTimeOffset Run(System.DateTime at)
             {
                 DateTimeOffset when = at;
                 return when;
@@ -211,7 +211,7 @@ public class HostInstantConversionSilenceTests
 
         public static class HostCode
         {
-            public static DateTimeOffset Run(bool flag, int k, DateTime at, DateTimeOffset known)
+            public static DateTimeOffset Run(bool flag, int k, System.DateTime at, DateTimeOffset known)
             {
                 DateTimeOffset chosen = flag ? at : known;
                 DateTimeOffset matched = k switch { 0 => at, _ => known };
@@ -233,7 +233,7 @@ public class HostInstantConversionSilenceTests
         {
             public static void Audit(DateTimeOffset when) => GC.KeepAlive(when);
 
-            public static void Run(bool flag, DateTime at, DateTimeOffset known)
+            public static void Run(bool flag, System.DateTime at, DateTimeOffset known)
                 => Audit(flag ? at : known);
         }
         """);
@@ -254,7 +254,7 @@ public class HostInstantConversionSilenceTests
 
             public static class HostCode
             {
-                public static bool Run(DateTime at, DateTime now)
+                public static bool Run(System.DateTime at, System.DateTime now)
                     => DomainFunctions.Elapsed(at, now);
             }
             """);

@@ -1,10 +1,11 @@
 module Probe.App
 
 rationale {
-  The bounded-integer range rule (TRULIC2054) walks into a callback and judges
-  an entry field at its bound type, so the literal outside the `Int32` range
-  of `kv.Value` gets the warning (#1150). The warning leaves the program
-  legal, so the probe stays clean; IntegerRangeAnalyzerTests pins the warning.
+  This program was written when `Int32` was a Trulic type, to pin a
+  narrower-width rule (#1150). Since #1246 `Integer` is the only whole
+  number and `Int32` is a foreign spelling: each one in a type position
+  is TRULIC2159, which names `Integer` and the `check` clause that bounds
+  it. The width rule it pinned no longer exists (ADR-0038).
 }
 
 error E {

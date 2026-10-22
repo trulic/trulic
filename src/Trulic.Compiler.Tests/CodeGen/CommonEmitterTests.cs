@@ -306,7 +306,7 @@ public class CommonEmitterTests
         Assert.Equal("[property: global::Trulic.Runtime.TrulicTagAttribute(\"PII\", Propagates = true)] [property: PII] ", fieldForm);
         Assert.Equal("[param: global::Trulic.Runtime.TrulicTagAttribute(\"PII\", Propagates = true)] [param: PII] ", paramForm);
 
-        // Byte-consistent: identical payload, only the attribute target differs.
+        // Identical bytes: the same payload, only the attribute target differs.
         Assert.Equal(fieldForm.Replace("property:", "param:"), paramForm);
     }
 

@@ -86,11 +86,11 @@ public class TemporalMemberAnalysisTierTests
     }
 
     [Fact]
-    public void AnEmittingCalleeReturningADateTime_IsRefusedByTheMemberRule_NotByTheHostCompiler()
+    public void AnEmittingCalleeReturningALocalDateTime_IsRefusedByTheMemberRule_NotByTheHostCompiler()
     {
         // An emitting callee's call denotes its declared type (#694), so `.in`
-        // over one that returns a DateTime is TRULIC2111 here, where it used
-        // to reach Roslyn as CS1061 on a DomainOutcome<DateTime>.
+        // over one that returns a LocalDateTime is TRULIC2111 here, where it
+        // used to reach Roslyn as CS1061 on a DomainOutcome<System.DateTime>.
         var module = TrulicParser.Parse("""
             module App.Measure
             union AuditEvent { Seen(At: Instant) }

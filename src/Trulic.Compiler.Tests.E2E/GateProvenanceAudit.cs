@@ -1082,7 +1082,7 @@ internal static class GateProvenanceAudit
                 Owner.Resolving("Trulic.Compiler.Analysis.NumericNarrowingAnalyzer", "Analyze")),
             ["OptionPayloadLiteralE2ETests"] = new(
                 NoClaim, "",
-                "the element axis is hand-authored (every host-mapped number, Byte, and an "
+                "the element axis is hand-authored (both host-mapped numbers and an "
                 + "alias) and crossed against four hand-authored positions; the refusal cells "
                 + "beside it are InlineData rows and make no claim of their own"),
             ["OutputValidationInventoryTests"] = new(

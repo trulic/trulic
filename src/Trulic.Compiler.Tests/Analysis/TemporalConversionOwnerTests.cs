@@ -93,7 +93,7 @@ public class TemporalConversionOwnerTests
     /// <summary>
     /// A conversion written so its RESULT is its own receiver's type again, so
     /// a row input can carry one. <c>Date.plus</c> already gives a
-    /// <c>Date</c>; <c>DateTime.at</c> reaches the timeline and comes back
+    /// <c>Date</c>; <c>LocalDateTime.at</c> reaches the timeline and comes back
     /// through the projection.
     /// <para>
     /// Hand-written, because the way back is a property of the member rather

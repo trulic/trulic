@@ -40,7 +40,7 @@ public class IntrinsicReferenceTableTests
             ["endsWith"] = "Ordinal suffix test → `Boolean`; an empty suffix matches (§3.1.2)",
             ["slice"] = "At most `count` code points from `start` → `String`; both bounds clamp (§3.1.2)",
             ["containsKey"] = "Key-presence test → `Boolean`",
-            ["get"] = "Look up an index / key / byte position → `Option<T>` / `Option<V>` / `Option<Byte>`",
+            ["get"] = "Look up an index / key / byte position → `Option<T>` / `Option<V>` / `Option<Integer>` (0..255)",
             ["set"] = "Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts",
             ["map"] = "Transform each element → `List<R>` of the results",
             ["filter"] = "Keep elements matching a predicate → `List<T>`, or a `List` of entries over a `Map`",

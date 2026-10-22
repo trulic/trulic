@@ -330,4 +330,82 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(source, CompileFixCommand.RemoveLine(source, 0));
         Assert.Equal(source, CompileFixCommand.RemoveLine(source, 99));
     }
+
+    // -------------------------------------------------------------------------
+    // The one foreign-spelling rename (#1246, ADR-0038): `DateTime` was a
+    // Trulic name and `LocalDateTime` means what it meant. The width
+    // spellings get no fix, because the bound is the author's to state.
+    // -------------------------------------------------------------------------
+
+    private const string Zoneless = """
+        module M
+
+        shape Booking {
+          Local: DateTime
+          Days: List<DateTime>
+        }
+
+        pure Start(): DateTime {
+          return DateTime("2026-01-01T09:30");
+        }
+        """;
+
+    [Fact]
+    public void Fix_RenamesDateTime_InTypePositionsAndAtTheLiteralHead()
+    {
+        var path = Write("a.trulic", Zoneless);
+        var (exit, output) = RunFix();
+
+        Assert.Equal(0, exit);
+        Assert.Contains("fixed", output);
+        var written = File.ReadAllText(path);
+        Assert.Contains("Local: LocalDateTime", written, StringComparison.Ordinal);
+        Assert.Contains("Days: List<LocalDateTime>", written, StringComparison.Ordinal);
+        Assert.Contains("pure Start(): LocalDateTime {", written, StringComparison.Ordinal);
+        Assert.Contains("return LocalDateTime(\"2026-01-01T09:30\");", written, StringComparison.Ordinal);
+
+        var (again, _) = RunFix("--check");
+        Assert.Equal(0, again);
+    }
+
+    [Fact]
+    public void Fix_LeavesTheWidthSpellingsForTheAuthor()
+    {
+        const string source = """
+            module M
+
+            pure Count(n: Int32): Integer {
+              return 1;
+            }
+            """;
+        var path = Write("a.trulic", source);
+        var (exit, _) = RunFix();
+
+        Assert.Equal(0, exit);
+        Assert.Contains("n: Int32", File.ReadAllText(path), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Fix_DeclinesTheRename_WhenTheSystemDeclaresTheName()
+    {
+        Write("a.trulic", """
+            module A
+
+            shape DateTime {
+              Ticks: Integer
+            }
+            """);
+        var path = Write("b.trulic", """
+            module B
+
+            import A
+
+            pure Read(d: DateTime): Integer {
+              return d.Ticks;
+            }
+            """);
+        RunFix();
+
+        Assert.Contains("d: DateTime", File.ReadAllText(path), StringComparison.Ordinal);
+    }
 }

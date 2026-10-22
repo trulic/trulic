@@ -33,7 +33,7 @@ public class CapitalisedComponentPathTests
 
         /// A booking whose label must land on the first day of a month.
         shape Booking {
-          Label: DateTime
+          Label: LocalDateTime
 
           check Label.Date.Day == 1
             rejects BookingError.NotAMonthStart
@@ -48,9 +48,9 @@ public class CapitalisedComponentPathTests
         }
 
         /// The same path in a function body, over a parameter.
-        pure DayOf(Label: DateTime): Integer
+        pure DayOf(Label: LocalDateTime): Integer
           verify "the first day of February" {
-            (DateTime("2026-02-01T09:30:00")) == 1
+            (LocalDateTime("2026-02-01T09:30:00")) == 1
           }
         {
           return Label.Date.Day;
@@ -59,9 +59,9 @@ public class CapitalisedComponentPathTests
         /// The component's TYPE, not only its value. A host `System.DateTime`
         /// carries a `.Date` of its own, and that one is another
         /// `System.DateTime` rather than a `Date`.
-        pure LabelDate(Label: DateTime): Date
+        pure LabelDate(Label: LocalDateTime): Date
           verify "the calendar day of a label" {
-            (DateTime("2026-02-01T09:30:00")) == Date("2026-02-01")
+            (LocalDateTime("2026-02-01T09:30:00")) == Date("2026-02-01")
           }
         {
           return Label.Date;
@@ -69,18 +69,18 @@ public class CapitalisedComponentPathTests
 
         /// The host spells this one `TimeOfDay`, so a verbatim lowering names
         /// a member that does not exist.
-        pure LabelTime(Label: DateTime): Time
+        pure LabelTime(Label: LocalDateTime): Time
           verify "the time of day of a label" {
-            (DateTime("2026-02-01T09:30:00")) == Time("09:30:00")
+            (LocalDateTime("2026-02-01T09:30:00")) == Time("09:30:00")
           }
         {
           return Label.Time;
         }
 
         /// The host reads a weekday as its own enumeration.
-        pure LabelWeekday(Label: DateTime): DayOfWeek
+        pure LabelWeekday(Label: LocalDateTime): DayOfWeek
           verify "the first of February 2026 is a Sunday" {
-            (DateTime("2026-02-01T09:30:00")) == DayOfWeek.Sunday
+            (LocalDateTime("2026-02-01T09:30:00")) == DayOfWeek.Sunday
           }
         {
           return Label.Date.DayOfWeek;
@@ -122,12 +122,12 @@ public class CapitalisedComponentPathTests
         var functions = assembly.GetType("Test.Capitalised.CapitalisedFunctions")!;
         var dayOf = functions.GetMethod("DayOf", Statics)!;
 
-        var label = new DateTime(2026, 2, 1, 9, 30, 0, DateTimeKind.Unspecified);
+        var label = new System.DateTime(2026, 2, 1, 9, 30, 0, DateTimeKind.Unspecified);
 
         Assert.Equal(1L, dayOf.Invoke(null, [label]));
         Assert.Equal(
             29L,
-            dayOf.Invoke(null, [new DateTime(2028, 2, 29, 9, 30, 0, DateTimeKind.Unspecified)]));
+            dayOf.Invoke(null, [new System.DateTime(2028, 2, 29, 9, 30, 0, DateTimeKind.Unspecified)]));
         Assert.Equal(
             new DateOnly(2026, 2, 1),
             functions.GetMethod("LabelDate", Statics)!.Invoke(null, [label]));

@@ -70,7 +70,7 @@ public class WithExpressionTargetTypingE2ETests
     [InlineData("Integer", "[1]")]
     [InlineData("String", "[\"a\"]")]
     [InlineData("Instant", "[\"2026-01-01T00:00:00Z\"]")]
-    [InlineData("DateTime", "[\"2026-01-01T09:30:00\"]")]
+    [InlineData("LocalDateTime", "[\"2026-01-01T09:30:00\"]")]
     public void AnEmptyListLiteralInAWithFieldTakesItsElementTypeFromTheField(
         string fieldType, string exampleValue) =>
         CompileOrFail(Source(fieldType, exampleValue, "[]"));

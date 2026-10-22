@@ -189,6 +189,114 @@ public class ForeignTypeSpellingTests
             arms.OrderBy(k => k, StringComparer.Ordinal));
     }
 
+    /// <summary>A foreign spelling as a literal constructor head is the
+    /// pointing error too, not an undefined function with a near name.</summary>
+    [Fact]
+    public void ASpelling_AsALiteralConstructorHead_IsThePointingError()
+    {
+        var errors = Analyze("""
+            module M
+
+            pure Start(): LocalDateTime {
+              return DateTime("2026-01-01T09:30");
+            }
+            """);
+
+        var error = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.ForeignTypeSpelling, error.Code);
+        Assert.Equal(MessageFor("DateTime"), error.Message);
+        Assert.Equal(new SourceLocation(4, 10), error.Location);
+    }
+
+    /// <summary>A function the module declares under a foreign spelling owns
+    /// the call, as a declaration of a scalar's own name does.</summary>
+    [Fact]
+    public void ADeclaredFunction_SharingASpelling_OwnsTheCall()
+    {
+        var errors = Analyze("""
+            module M
+
+            pure DateTime(t: String): String {
+              return t;
+            }
+
+            pure Use(): String {
+              return DateTime("x");
+            }
+            """);
+
+        Assert.Empty(errors);
+    }
+
+    // -------------------------------------------------------------------------
+    // The `compile fix` rename: DateTime -> LocalDateTime only.
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void TheFix_RenamesDateTimeAtEveryTypePositionAndTheLiteralHead()
+    {
+        const string source = """
+            module M
+
+            // A DateTime in a comment stays.
+            shape Booking {
+              Local: DateTime
+              Days: List<Option<DateTime>>
+              DateTime: Integer
+            }
+
+            pure Start(b: Booking): DateTime {
+              let n = b.DateTime;
+              return DateTime("2026-01-01T09:30");
+            }
+            """;
+
+        var result = ForeignSpellingRewriter.Rewrite(source);
+
+        Assert.Equal(4, result.Applied);
+        Assert.Equal("""
+            module M
+
+            // A DateTime in a comment stays.
+            shape Booking {
+              Local: LocalDateTime
+              Days: List<Option<LocalDateTime>>
+              DateTime: Integer
+            }
+
+            pure Start(b: Booking): LocalDateTime {
+              let n = b.DateTime;
+              return LocalDateTime("2026-01-01T09:30");
+            }
+            """, result.Output);
+        Assert.DoesNotContain(Analyze(result.Output!), d => d.Code == DiagnosticCodes.ForeignTypeSpelling);
+        Assert.Equal(0, ForeignSpellingRewriter.Rewrite(result.Output!).Applied);
+    }
+
+    [Theory]
+    [MemberData(nameof(Spellings))]
+    public void TheFix_RenamesOnlyTheSpellingThatWasATrulicNameWithTheSameMeaning(string spelling)
+    {
+        var source = $"module M\n\npure F(x: {spelling}): Integer {{\n  return 1;\n}}\n";
+
+        var result = ForeignSpellingRewriter.Rewrite(source);
+
+        Assert.Equal(spelling == "DateTime" ? 1 : 0, result.Applied);
+    }
+
+    [Fact]
+    public void TheFix_Declines_WhereTheSystemDeclaresTheName()
+    {
+        const string declaring = "module A\n\nshape DateTime {\n  Ticks: Integer\n}\n";
+        const string using_ = "module B\n\nimport A\n\npure F(d: DateTime): Integer {\n  return d.Ticks;\n}\n";
+
+        var declared = ForeignSpellingRewriter.DeclaredFixableNames(declaring);
+
+        Assert.Equal(["DateTime"], declared);
+        Assert.Equal(0, ForeignSpellingRewriter.Rewrite(declaring, declared).Applied);
+        Assert.Equal(0, ForeignSpellingRewriter.Rewrite(using_, declared).Applied);
+    }
+
     private static IEnumerable<AstNode> Descendants(AstNode node) =>
         AstWalk.Children(node).SelectMany(child => Descendants(child).Prepend(child));
 }

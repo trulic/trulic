@@ -263,7 +263,7 @@ public class ParserEmitterTests
         ("Flag", "Boolean", "TryBool"),
         ("Id", "Uuid", "TryGuid"),
         ("At", "Instant", "TryDateTimeOffset"),
-        ("Label", "LocalDateTime", "TryLocalDateTime"),
+        ("Label", "LocalDateTime", "TryDateTime"),
         ("Day", "Date", "TryDateOnly"),
         ("Clock", "Time", "TryTimeOnly"),
         ("Raw", "Bytes", "TryBytes"),

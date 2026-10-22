@@ -26,7 +26,7 @@ public class HostInstantConversionAnalyzerTests
 
             public static class HostCode
             {
-                public static bool Run(DateTime at, DateTime now)
+                public static bool Run(System.DateTime at, System.DateTime now)
                     => DomainFunctions.Elapsed(at, now);
             }
             """);
@@ -55,7 +55,7 @@ public class HostInstantConversionAnalyzerTests
 
             public static class HostCode
             {
-                public static string Run(DateTime clock)
+                public static string Run(System.DateTime clock)
                     => DomainFunctions.Stamp("ready", DateTimeOffset.UtcNow, moment: clock);
             }
             """);
@@ -74,7 +74,7 @@ public class HostInstantConversionAnalyzerTests
 
             public static class HostCode
             {
-                public static Booking Run(DateTime placedAt)
+                public static Booking Run(System.DateTime placedAt)
                     => new Booking("b-1", placedAt);
             }
             """);
@@ -93,7 +93,7 @@ public class HostInstantConversionAnalyzerTests
 
             public static class HostCode
             {
-                public static Booking Run(Booking booking, DateTime placedAt)
+                public static Booking Run(Booking booking, System.DateTime placedAt)
                     => booking with { PlacedAt = placedAt };
             }
             """);
@@ -112,7 +112,7 @@ public class HostInstantConversionAnalyzerTests
 
             public static class HostCode
             {
-                public static Reservation Run(DateTime heldUntil)
+                public static Reservation Run(System.DateTime heldUntil)
                     => new Reservation("r-1", heldUntil, Slot.Held);
             }
             """);
@@ -131,12 +131,12 @@ public class HostInstantConversionAnalyzerTests
 
             public static class HostCode
             {
-                public static Event Run(DateTime at) => Event.Created(at);
+                public static Event Run(System.DateTime at) => Event.Created(at);
             }
             """);
 
         var diagnostic = Assert.Single(diagnostics);
-        DiagnosticAssert.Fired(diagnostic, text: "at", line: 6, column: 59);
+        DiagnosticAssert.Fired(diagnostic, text: "at", line: 6, column: 66);
         DiagnosticAssert.Names(diagnostic, "at", "Host.Domain.Event.Created");
     }
 
@@ -149,12 +149,12 @@ public class HostInstantConversionAnalyzerTests
 
             public static class HostCode
             {
-                public static Event Run(DateTime at) => new Event.Variants.Created(at);
+                public static Event Run(System.DateTime at) => new Event.Variants.Created(at);
             }
             """);
 
         var diagnostic = Assert.Single(diagnostics);
-        DiagnosticAssert.Fired(diagnostic, text: "at", line: 6, column: 72);
+        DiagnosticAssert.Fired(diagnostic, text: "at", line: 6, column: 79);
         DiagnosticAssert.Names(diagnostic, "At", "Host.Domain.Event.Variants.Created");
     }
 
@@ -171,7 +171,7 @@ public class HostInstantConversionAnalyzerTests
 
             public static class HostCode
             {
-                public static Deadline Run(DateTime at)
+                public static Deadline Run(System.DateTime at)
                 {
                     Deadline.Validate(at);
                     Deadline.Create(at);
@@ -203,7 +203,7 @@ public class HostInstantConversionAnalyzerTests
 
             public static class HostCode
             {
-                public static Booking Run(DateTimeOffset known, DateTime placedAt)
+                public static Booking Run(DateTimeOffset known, System.DateTime placedAt)
                     => new Booking("b-1", known) { PlacedAt = placedAt };
             }
             """);
@@ -228,7 +228,7 @@ public class HostInstantConversionAnalyzerTests
 
             public static class HostCode
             {
-                public static void Run(Reservation self, DateTime until, DateTime clock)
+                public static void Run(Reservation self, System.DateTime until, System.DateTime clock)
                     => ReservationTransitions.Extend(self, until, clock);
             }
             """);
@@ -257,7 +257,7 @@ public class HostInstantConversionAnalyzerTests
 
             public static class HostCode
             {
-                public static bool Run(bool flag, DateTime at, DateTimeOffset known)
+                public static bool Run(bool flag, System.DateTime at, DateTimeOffset known)
                     => DomainFunctions.Elapsed(flag ? at : known, known);
             }
             """);
@@ -276,7 +276,7 @@ public class HostInstantConversionAnalyzerTests
 
             public static class HostCode
             {
-                public static bool Run(int k, DateTime at, DateTimeOffset known)
+                public static bool Run(int k, System.DateTime at, DateTimeOffset known)
                     => DomainFunctions.Elapsed(k switch { 0 => at, _ => known }, known);
             }
             """);
@@ -299,7 +299,7 @@ public class HostInstantConversionAnalyzerTests
 
             public static class HostCode
             {
-                public static bool Run(bool flag, int k, DateTime at, DateTimeOffset known)
+                public static bool Run(bool flag, int k, System.DateTime at, DateTimeOffset known)
                     => DomainFunctions.Elapsed(flag ? (k switch { 0 => at, _ => known }) : known, known);
             }
             """);
@@ -322,7 +322,7 @@ public class HostInstantConversionAnalyzerTests
 
             public static class HostCode
             {
-                public static Booking Run(Booking booking, bool flag, DateTime at, DateTimeOffset known)
+                public static Booking Run(Booking booking, bool flag, System.DateTime at, DateTimeOffset known)
                     => booking with { PlacedAt = flag ? at : known };
             }
             """);
@@ -345,7 +345,7 @@ public class HostInstantConversionAnalyzerTests
 
             public static class HostCode
             {
-                public static Booking Run(DateTime at)
+                public static Booking Run(System.DateTime at)
                 {
                     DomainFunctions.Elapsed(at, at);
                     DomainFunctions.Stamp("ready", at, at);

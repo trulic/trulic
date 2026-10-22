@@ -286,4 +286,51 @@ shape Basket {
             r.Claim == ModuleVcClaim.CheckSatisfiability && r.TargetFunction == "App.Basket");
         Assert.Equal(VerificationState.Verified, checkVc.State);
     }
+
+    // ----------------------------------------------------------------------
+    // #1246 (ADR-0038): a narrower range is a `check` clause on an `Integer`
+    // alias, and the proof reads it. `WireId` is the reference's example.
+    // ----------------------------------------------------------------------
+
+    private const string WireId = @"
+module T
+
+type WireId: Integer
+  check value >= 0 && value <= 2147483647 rejects WireIdOutOfRange(""a wire id is 32 bits"")
+";
+
+    [Theory]
+    [InlineData("2147483647", ProofDischargeEngine.Outcome.Verified)]
+    [InlineData("2147483646", ProofDischargeEngine.Outcome.Failed)]
+    public void AWireIdsBound_IsTheCheckClause_AndTheProofReadsIt(
+        string ceiling, ProofDischargeEngine.Outcome expected)
+    {
+        var r = Discharge(WireId + $@"
+pure Echo(id: WireId): Integer
+  verify ""a wire id fits 32 bits"" forall (id) {{
+    (id) <= {ceiling}
+  }}
+{{
+  return id;
+}}
+");
+        Assert.Equal(expected, r.Outcome);
+    }
+
+    [Fact]
+    public void ASuccessorOfAWireId_IsDefectFree_BecauseTheCheckBoundsIt()
+    {
+        // Over a bare `Integer` the same `id + 1` is Refused for a reachable
+        // overflow (SmtDefectFreedomTests); the alias's bound closes it.
+        var r = Discharge(WireId + @"
+pure Next(id: WireId): Integer
+  verify ""the next id is positive"" forall (id) {
+    (id) >= 1
+  }
+{
+  return id + 1;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
 }

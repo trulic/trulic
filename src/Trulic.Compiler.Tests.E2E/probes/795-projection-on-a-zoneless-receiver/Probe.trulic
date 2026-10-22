@@ -3,7 +3,7 @@ module Probe
 rationale {
   `in` is a reserved member-call name, so every receiver reaches the
   emitter. Only an Instant has a projection to lower. A Date, a Time and a
-  DateTime carry no zone already, so a projection over one names nothing.
+  LocalDateTime carry no zone already, so a projection over one names nothing.
 
   Without TRULIC2111 this analysed clean and emitted a host member that does
   not exist, which is the #791 shape (#795, ADR-0029).

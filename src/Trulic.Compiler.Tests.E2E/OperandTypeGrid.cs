@@ -72,11 +72,9 @@ internal static class OperandTypeGrid
         new HashSet<string>(StringComparer.Ordinal)
         {
             "Boolean|Boolean", "Bytes|Bytes", "CalendarDuration|CalendarDuration",
-            "Date|Date", "DateTime|DateTime",
+            "Date|Date", "LocalDateTime|LocalDateTime",
             "DayOfWeek|DayOfWeek", "Decimal|Decimal", "Duration|Duration", "Instant|Instant",
-            "Int32|Decimal", "Int32|Int32", "Int32|Int64", "Int32|Integer",
-            "Int64|Decimal", "Int64|Int64", "Int64|Integer",
-            "Integer|Decimal", "Integer|Int64", "Integer|Integer",
+            "Integer|Decimal", "Integer|Integer",
             "String|String", "Time|Time", "Uuid|Uuid", "Zone|Zone",
         };
 
@@ -103,8 +101,8 @@ internal static class OperandTypeGrid
         new HashSet<string>(StringComparer.Ordinal)
         {
             "Boolean|Boolean", "Bytes|Bytes", "CalendarDuration|CalendarDuration",
-            "Date|Date", "DateTime|DateTime", "DayOfWeek|DayOfWeek", "Decimal|Decimal",
-            "Duration|Duration", "Instant|Instant", "Int32|Int32", "Int64|Int64",
+            "Date|Date", "LocalDateTime|LocalDateTime", "DayOfWeek|DayOfWeek", "Decimal|Decimal",
+            "Duration|Duration", "Instant|Instant",
             "Integer|Integer", "String|String", "Time|Time", "Uuid|Uuid", "Zone|Zone",
         };
 
@@ -126,7 +124,7 @@ internal static class OperandTypeGrid
     public static readonly IReadOnlySet<string> GuardableDivisorsByTheLanguage =
         new HashSet<string>(StringComparer.Ordinal)
         {
-            "Decimal", "Int32", "Int64", "Integer",
+            "Decimal", "Integer",
         };
 
     /// <summary>
@@ -147,9 +145,9 @@ internal static class OperandTypeGrid
             || CommonEmitter.StringLiteralScalarNames.Contains(slot, StringComparer.Ordinal),
         "Boolean" => slot == "Boolean",
         // A whole-number constant spells any numeric slot; a fractional one
-        // spells only a `Decimal`. `1.50` at an `Int32` slot is CS0266, so it
-        // never target-typed.
-        "Int32" or "Int64" or "Integer" => slot is "Decimal" or "Int32" or "Int64" or "Integer",
+        // spells only a `Decimal`. `1.50` at an `Integer` slot is CS0266, so
+        // it never target-typed.
+        "Integer" => slot is "Decimal" or "Integer",
         "Decimal" => slot == "Decimal",
         _ => false,
     };
@@ -236,14 +234,14 @@ internal static class OperandTypeGrid
     public static string Sample(string type) => type switch
     {
         "Boolean" => "true",
-        "Integer" or "Int64" or "Int32" => "42",
+        "Integer" => "42",
         "Decimal" => "1.50",
         "String" => "\"abc\"",
         "Uuid" => "Uuid(\"11111111-1111-1111-1111-111111111111\")",
         "Date" => "Date(\"2026-01-20\")",
         "Time" => "Time(\"12:00:00\")",
         "Instant" => "Instant(\"2026-01-20T12:00:00Z\")",
-        "DateTime" => "DateTime(\"2026-01-20T12:00\")",
+        "LocalDateTime" => "LocalDateTime(\"2026-01-20T12:00\")",
         "Duration" => "Duration(\"P180D\")",
         "Bytes" => "Bytes.FromHex(\"00ff\")",
         "DayOfWeek" => "DayOfWeek.Sunday",

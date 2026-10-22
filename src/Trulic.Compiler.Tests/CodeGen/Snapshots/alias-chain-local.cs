@@ -487,9 +487,9 @@ internal static class __TrulicParseSupport
         value = default; return false;
     }
 
-    // A `LocalDateTime` names a `Date` and a `Time`, and no zone (ADR-0029).
+    // A zoneless date-time names a `Date` and a `Time`, and no zone (ADR-0029).
     // So Kind.Unspecified is the shape it takes, and a stated zone is refused.
-    internal static bool TryLocalDateTime(object? raw, out global::System.DateTime value)
+    internal static bool TryDateTime(object? raw, out global::System.DateTime value)
     {
         raw = Unwrap(raw);
         if (raw is global::System.DateTime dt) { value = global::System.DateTime.SpecifyKind(dt, global::System.DateTimeKind.Unspecified); return true; }

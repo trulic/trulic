@@ -29,7 +29,7 @@ public class BuiltInImportLocationGridTests
     public void EveryCell_HasItsExactGrammarOrReservationOutcome()
     {
         Assert.Equal(8, SweepAxes.DeclarationKinds.Count);
-        Assert.Equal(25, SweepAxes.BuiltInTypeNames.Count);
+        Assert.Equal(22, SweepAxes.BuiltInTypeNames.Count);
         Assert.Equal(5, ImportLocations.Length);
 
         var lexerReserved = SweepAxes.BuiltInTypeNames

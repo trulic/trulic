@@ -8,7 +8,7 @@ module Probe.CapCase
 //
 // The slot's type is the same fact: the parameter is `DateTimeOffset`, which is
 // what Trulic's `Instant` maps to, so the row coerces through `Instant` and not
-// through `DateTime`.
+// through `LocalDateTime`.
 
 type UserId: String
   check value.length > 0 rejects InvalidUserId("User ID cannot be empty")

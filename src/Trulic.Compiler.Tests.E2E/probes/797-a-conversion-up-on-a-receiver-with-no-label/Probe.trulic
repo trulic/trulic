@@ -1,7 +1,7 @@
 module Probe
 
 rationale {
-  The conversion up is defined on a `DateTime` and on nothing else.
+  The conversion up is defined on a `LocalDateTime` and on nothing else.
 
   An `Instant` is on the timeline already, so converting one names nothing. A
   `Date` is a day with no clock reading and a `Time` is a clock reading with

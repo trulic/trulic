@@ -38,7 +38,6 @@ public class RoundedResultSlotGridTests
     [
         ("whole-of-decimal", "d rounded HalfUp to 0", "n"),
         ("whole-grid-of-integer", "n rounded HalfUp by 10", "n"),
-        ("whole-grid-of-int32", "k rounded HalfUp by 10", "n"),
         ("whole-grid-of-decimal", "d rounded HalfUp by 10", "d"),
         ("places", "d rounded HalfUp to 2", "d"),
         ("fractional-grid-of-integer", "n rounded HalfUp by 0.3", "d"),
@@ -56,11 +55,11 @@ public class RoundedResultSlotGridTests
 
     /// <summary>The position axis. A banded <c>let</c> rounds the name again,
     /// so the type the <c>let</c> infers decides the outer result. An
-    /// argument in a function that returns an <c>Int32</c> or a
-    /// <c>Boolean</c> takes the width of its own slot, not of that
+    /// argument in a function that returns an <c>Integer</c> or a
+    /// <c>Boolean</c> takes the type of its own slot, not of that
     /// return.</summary>
     private static readonly string[] Positions =
-        ["return", "argument", "let", "banded-let", "argument-in-int32-function", "argument-in-boolean-function"];
+        ["return", "argument", "let", "banded-let", "argument-in-integer-function", "argument-in-boolean-function"];
 
     /// <summary>The body of <c>F</c> with the value at a position, and the
     /// type <c>F</c> returns.</summary>
@@ -70,7 +69,7 @@ public class RoundedResultSlotGridTests
         "argument" => ($"return Echo({expression});", slotType),
         "let" => ($"let m = {expression};\n  return m;", slotType),
         "banded-let" => ($"let m = {expression};\n  return m rounded HalfUp by 10;", slotType),
-        "argument-in-int32-function" => ($"let m = Echo({expression});\n  return k;", "Int32"),
+        "argument-in-integer-function" => ($"let m = Echo({expression});\n  return k;", "Integer"),
         "argument-in-boolean-function" => ($"let m = Echo({expression});\n  return true;", "Boolean"),
         _ => throw new ArgumentOutOfRangeException(nameof(position)),
     };
@@ -91,7 +90,7 @@ public class RoundedResultSlotGridTests
               return v;
             }
 
-            pure F(n: Integer, k: Int32, d: Decimal, o: Option<Int32>): {{returns}} {
+            pure F(n: Integer, k: Integer, d: Decimal, o: Option<Integer>): {{returns}} {
               {{body}}
             }
             """);
@@ -112,7 +111,7 @@ public class RoundedResultSlotGridTests
     /// <summary>The container axis: a value built from the rounded or
     /// divided value, which takes its type from it. The step of a
     /// <c>fold</c> or a <c>reduce</c> adds the value to the accumulator,
-    /// whose type is the slot's for a literal seed and an <c>Int32</c> for
+    /// whose type is the slot's for a literal seed and an <c>Integer</c> for
     /// a list of <c>k</c>.</summary>
     private static readonly (string Id, string Shape, string Slot)[] Containers =
     [
@@ -167,7 +166,7 @@ public class RoundedResultSlotGridTests
               return v;
             }
 
-            pure F(n: Integer, k: Int32, d: Decimal, o: Option<Int32>): {{returns}} {
+            pure F(n: Integer, k: Integer, d: Decimal, o: Option<Integer>): {{returns}} {
               {{body}}
             }
             """;
@@ -188,7 +187,7 @@ public class RoundedResultSlotGridTests
     [Fact]
     public void EachFamily_IsTheWholeCrossOfItsAxes()
     {
-        Assert.Equal(1_536, Distinct(Cells()));
+        Assert.Equal(1_260, Distinct(Cells()));
         Assert.Equal(6_400, Distinct(ContainerCells()));
 
         static int Distinct(IEnumerable<object[]> cells) =>

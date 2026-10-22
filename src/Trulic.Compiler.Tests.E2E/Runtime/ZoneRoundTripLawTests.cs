@@ -48,7 +48,7 @@ public class ZoneRoundTripLawTests
     [Fact]
     public void AnOrdinaryLabel_ReadsBackAsItself_InEveryZone()
     {
-        var label = new DateTime(2026, 6, 11, 2, 30, 0);
+        var label = new System.DateTime(2026, 6, 11, 2, 30, 0);
         var broken = new List<string>();
 
         foreach (var id in ZoneDatabase.Ids)
@@ -72,7 +72,7 @@ public class ZoneRoundTripLawTests
     public void AnAmbiguousLabel_ReadsBackAsItself_UnderBothPolicies()
     {
         var zone = Named(Stockholm);
-        var label = new DateTime(2026, 10, 25, 2, 30, 0);
+        var label = new System.DateTime(2026, 10, 25, 2, 30, 0);
 
         Assert.NotEqual(zone.AtEarlier(label), zone.AtLater(label));
         Assert.Equal(label, zone.Project(zone.AtEarlier(label)));
@@ -88,7 +88,7 @@ public class ZoneRoundTripLawTests
     public void ASkippedLabel_ReadsBackShiftedPastTheJump()
     {
         var zone = Named(Stockholm);
-        var label = new DateTime(2026, 3, 29, 2, 30, 0);
+        var label = new System.DateTime(2026, 3, 29, 2, 30, 0);
         var jump = TimeSpan.FromHours(1);
 
         Assert.Equal(label - jump, zone.Project(zone.AtEarlier(label)));
@@ -111,9 +111,9 @@ public class ZoneRoundTripLawTests
         foreach (var id in ZoneDatabase.Ids)
         {
             var zone = Named(id);
-            if (zone.Project(zone.AtEarlier(DateTime.MinValue)) != DateTime.MinValue)
+            if (zone.Project(zone.AtEarlier(System.DateTime.MinValue)) != System.DateTime.MinValue)
                 atMin.Add(id);
-            if (zone.Project(zone.AtEarlier(DateTime.MaxValue)) != DateTime.MaxValue)
+            if (zone.Project(zone.AtEarlier(System.DateTime.MaxValue)) != System.DateTime.MaxValue)
                 atMax.Add(id);
         }
 
@@ -136,8 +136,8 @@ public class ZoneRoundTripLawTests
     public void ALabelADayInsideBothEnds_ReadsBackAsItself()
     {
         var broken = new List<string>();
-        var early = DateTime.MinValue.AddDays(1);
-        var late = DateTime.MaxValue.AddDays(-1);
+        var early = System.DateTime.MinValue.AddDays(1);
+        var late = System.DateTime.MaxValue.AddDays(-1);
 
         foreach (var id in ZoneDatabase.Ids)
         {
@@ -163,7 +163,7 @@ public class ZoneRoundTripLawTests
 
         for (var day = 0; day < 366 * 6; day++)
         {
-            var label = new DateTime(2020, 1, 1, 2, 30, 0).AddDays(day);
+            var label = new System.DateTime(2020, 1, 1, 2, 30, 0).AddDays(day);
             if (zone.AtEarlier(label) > zone.AtLater(label))
                 wrong.Add($"{label:o}");
         }
