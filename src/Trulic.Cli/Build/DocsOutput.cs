@@ -32,7 +32,7 @@ internal static class DocsOutput
     {
         var config = system.Config;
         var modules = run.Modules;
-        var outputDir = Path.Combine(system.Directory, DefaultOutput);
+        var outputDir = Path.GetFullPath(Path.Combine(system.Directory, DefaultOutput));
         Directory.CreateDirectory(outputDir);
         var errors = 0;
 
