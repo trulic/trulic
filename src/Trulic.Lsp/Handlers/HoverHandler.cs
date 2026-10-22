@@ -233,7 +233,7 @@ public static class HoverProvider
         sb.AppendLine("Transitions, summarized (clauses left out):");
         sb.AppendLine();
         if (transitions.InitState is { } init)
-            sb.Append("- `init ").Append(init).AppendLine("`");
+            sb.Append("- ").AppendLine(CodeSpan("init " + init));
         foreach (var entry in transitions.Entries)
         {
             var head = entry.Params.Count == 0
@@ -249,20 +249,17 @@ public static class HoverProvider
                 var target = arrow.TargetVariant is { } t ? TrulicExpressionFormatter.Format(t) : "unchanged";
                 // A guard (#744) tells the arrows of one chain apart.
                 var guard = arrow.Guard is { } g ? " when " + TrulicExpressionFormatter.Format(g) : "";
-                sb.Append("- `").Append(head).Append(": ").Append(sources).Append(" => ").Append(target)
-                  .Append(guard).AppendLine("`");
+                sb.Append("- ").AppendLine(CodeSpan($"{head}: {sources} => {target}{guard}"));
             }
             if (entry.OtherwiseRejects is { } otherwise)
-                sb.Append("- `").Append(head).Append(": otherwise rejects ")
-                  .Append(TrulicExpressionFormatter.Format(otherwise)).AppendLine("`");
+                sb.Append("- ").AppendLine(CodeSpan($"{head}: otherwise rejects {TrulicExpressionFormatter.Format(otherwise)}"));
         }
         foreach (var claim in transitions.Never)
         {
             var sources = claim.SourceVariants.Count == 1 && !claim.FromInit
                 ? claim.SourceVariants[0]
                 : $"[{string.Join(", ", (claim.FromInit ? claim.SourceVariants.Prepend("init") : claim.SourceVariants))}]";
-            sb.Append("- `").Append(claim.Ever ? "never ever " : "never ").Append(sources)
-              .Append(" => ").Append(claim.TargetVariant).AppendLine("`");
+            sb.Append("- ").AppendLine(CodeSpan($"{(claim.Ever ? "never ever " : "never ")}{sources} => {claim.TargetVariant}"));
         }
 
         var graph = TransitionGraph.Of(transitions, union);
@@ -273,6 +270,26 @@ public static class HoverProvider
             parts.Add("Final states " + string.Join(", ", graph.FinalStates.Select(state => $"`{state}`")));
         if (parts.Count > 0)
             sb.AppendLine().Append(string.Join(" · ", parts));
+    }
+
+    /// <summary>
+    /// A Markdown code span around <paramref name="text"/>: the fence is one
+    /// backtick longer than the longest run inside, padded when the text
+    /// starts or ends with a backtick, so a string payload cannot close it.
+    /// </summary>
+    private static string CodeSpan(string text)
+    {
+        var longest = 0;
+        var run = 0;
+        foreach (var c in text)
+        {
+            run = c == '`' ? run + 1 : 0;
+            longest = Math.Max(longest, run);
+        }
+
+        var fence = new string('`', longest + 1);
+        var pad = text.StartsWith('`') || text.EndsWith('`') ? " " : "";
+        return fence + pad + text + pad + fence;
     }
 
     private static string FormatEnum(EnumDecl en)

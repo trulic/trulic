@@ -58,19 +58,15 @@ public sealed class TransitionGraph
     public bool HasEdge(string from, string to) => Successors(from).Contains(to, StringComparer.Ordinal);
 
     /// <summary>
-    /// The final states: a state the entry or an arrow enters and no arrow
-    /// leaves for another state (#936). A state nothing enters is not final;
-    /// it is unreachable or a start.
+    /// The final states: a state the entry or an arrow enters, its own
+    /// self-arrow included, and no arrow leaves for another state (#936).
+    /// A state nothing enters is not final; it is unreachable or a start.
     /// </summary>
     public IReadOnlyList<string> FinalStates
     {
         get
         {
-            var entered = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var edge in _edges)
-                foreach (var to in edge.Value)
-                    if (!string.Equals(edge.Key, to, StringComparison.Ordinal))
-                        entered.Add(to);
+            var entered = new HashSet<string>(_edges.Values.SelectMany(targets => targets), StringComparer.Ordinal);
             return States
                 .Where(s => entered.Contains(s)
                     && Successors(s).All(t => string.Equals(t, s, StringComparison.Ordinal)))

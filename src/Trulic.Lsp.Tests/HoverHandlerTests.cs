@@ -208,6 +208,34 @@ public class HoverHandlerTests
     }
 
     [Fact]
+    public void Handle_OnUnionWithTransitions_ABacktickInATarget_KeepsTheCodeSpanWhole()
+    {
+        // A string payload with a backtick would close a one-backtick span
+        // early; the span takes a longer fence instead.
+        var source = """
+            module Test.Machine
+
+            union Post {
+              Draft
+              Cancelled(Reason: String)
+
+              transitions {
+                Cancel: Draft => Cancelled("say `hi`")
+              }
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///machine.trulic", source);
+
+        var result = HoverProvider.GetHover(workspace, "file:///machine.trulic", 3, 8);
+        Assert.NotNull(result);
+        Assert.Contains(
+            "- ``Cancel: Draft => Cancelled(\"say `hi`\")``\n",
+            result.Markdown.ReplaceLineEndings("\n"),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Handle_OnTrait_ReturnsTraitFields()
     {
         var workspace = CreateWorkspace();
