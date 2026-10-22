@@ -113,6 +113,17 @@ internal sealed class SmtEncoder : IDisposable
     internal bool ResolveRecordWitnesses { get; init; }
 
     /// <summary>
+    /// When set, a row compares two calls rather than a call and a value: the
+    /// mutation equivalence check's <c>Original(params) == Candidate(params)</c>
+    /// (#922). The checks of the functions each side inlines then decide
+    /// whether that side rejects, so they are not assumed. The row holds when
+    /// the two sides reject on the same inputs and return the same value
+    /// wherever both return. Assuming them instead would compare the sides
+    /// only where neither rejects, and a variant that rejects more would pass.
+    /// </summary>
+    internal bool CompareCalleeRejections { get; init; }
+
+    /// <summary>
     /// Internal overload that reuses pre-built per-module lookups. Called
     /// from <see cref="ProofConjectureDispatcher.Run"/>, which constructs
     /// the analysis once per module so the encoder doesn't rebuild it for
@@ -1059,6 +1070,7 @@ internal sealed class SmtEncoder : IDisposable
         var bodyAntecedent = new List<BoolExpr>(rowPreconditions);
         var bodyStart = _exprEncoder.OverflowObligations.Count;
         var lhsValue = EncodeFunctionBody(Function, callEnv);
+        var bodyCalleeEnd = _calleeCheckAssumptions.Count;
         var bodyGated = new List<GatedCheck>();
         for (int i = calleeMark; i < _calleeCheckAssumptions.Count; i++)
             bodyGated.Add(new GatedCheck(_calleeCheckFloors[i], _calleeCheckAssumptions[i]));
@@ -1082,6 +1094,11 @@ internal sealed class SmtEncoder : IDisposable
             expectation.EqualityValue, env,
             _analysis.ResolveBaseTypeName(Function.ReturnType.Name));
         regions.Add(new DefectRegion(rhsStart, _exprEncoder.OverflowObligations.Count, empty, emptyGated));
+
+        if (CompareCalleeRejections)
+            return CompareCalls(
+                assertion, calleeMark, bodyCalleeEnd, lhsValue, rhsValue,
+                rowPreconditions, trackedRowPreconditions, regions);
 
         // Fold this row's callee preconditions into the row GOAL (not the defect
         // antecedents) and drop them — and their parallel floors — from the
@@ -1113,6 +1130,52 @@ internal sealed class SmtEncoder : IDisposable
             assertion.Location.Column,
             regions);
     }
+
+    /// <summary>
+    /// The goal of a row that compares two calls (<see cref="CompareCalleeRejections"/>):
+    /// under the function's own checks, the checks the left side inlines hold
+    /// exactly when those the right side inlines hold, and where both hold the
+    /// two values are equal. A counter-example is then an input where one side
+    /// rejects and the other returns, or where both return different values.
+    /// </summary>
+    private RowEncoding CompareCalls(
+        VerifyAssertion assertion,
+        int calleeMark,
+        int bodyCalleeEnd,
+        Expr lhsValue,
+        Expr rhsValue,
+        List<BoolExpr> ownChecks,
+        List<UnsatCoreAssumption> trackedOwnChecks,
+        List<DefectRegion> regions)
+    {
+        var end = _calleeCheckAssumptions.Count;
+        var left = Conjoin(_calleeCheckAssumptions.GetRange(calleeMark, bodyCalleeEnd - calleeMark));
+        var right = Conjoin(_calleeCheckAssumptions.GetRange(bodyCalleeEnd, end - bodyCalleeEnd));
+        _calleeCheckAssumptions.RemoveRange(calleeMark, end - calleeMark);
+        _calleeCheckFloors.RemoveRange(calleeMark, _calleeCheckFloors.Count - calleeMark);
+        _calleeCheckEvidence.RemoveRange(calleeMark, _calleeCheckEvidence.Count - calleeMark);
+
+        var comparison = BuildComparison(lhsValue, rhsValue, assertion.Expected.ComparisonOp);
+        var agree = _ctx.MkAnd(
+            _ctx.MkIff(left, right),
+            _ctx.MkImplies(_ctx.MkAnd(left, right), comparison));
+        var goal = ownChecks.Count == 0 ? agree : _ctx.MkImplies(Conjoin(ownChecks), agree);
+        return new RowEncoding(
+            goal,
+            agree,
+            ownChecks,
+            trackedOwnChecks,
+            assertion.Location.Line,
+            assertion.Location.Column,
+            regions);
+    }
+
+    private BoolExpr Conjoin(List<BoolExpr> conditions) => conditions.Count switch
+    {
+        0 => _ctx.MkTrue(),
+        1 => conditions[0],
+        _ => _ctx.MkAnd(conditions.ToArray()),
+    };
 
     // A parameter SLOT owns its type, and the caller may write any expression
     // into it. A `verify` row is emitted, so Roslyn rejects a row that fills a

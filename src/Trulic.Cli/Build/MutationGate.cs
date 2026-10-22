@@ -165,11 +165,12 @@ internal static class MutationGate
                 $"Indistinguishable mutation variant of '{target}': {EditText(v)} — {OracleText(v)}.{Guidance(v, voided)}",
                 DiagnosticSeverity.Error,
                 v.Variant.Location);
-            if (!TrulicProjectConfigLoader.TryApplyOverride(diagnostic, system.Config, out var adjusted))
-                continue;
-            reported[v.Variant] = adjusted;
-            var failsTheBuild = adjusted.Severity == DiagnosticSeverity.Error;
-            if (failsTheBuild && !disproved && updateBaseline)
+            // What the baseline records does not depend on the severity the
+            // config gives TRULIC3017: a written Logic Hash stops the
+            // declaration being mutated again, so a survivor it leaves out
+            // would be hidden from every later build, under any config.
+            if (disproved) unacceptable.Add(target);
+            if (!disproved && updateBaseline)
             {
                 // Recorded, not reported: the line asking for its reason
                 // below names it.
@@ -181,10 +182,11 @@ internal static class MutationGate
                 list.Add(new MutationRatchet.Acceptance(identity.Op, identity.Edit, identity.Occurrence, ""));
                 continue;
             }
+            if (!TrulicProjectConfigLoader.TryApplyOverride(diagnostic, system.Config, out var adjusted))
+                continue;
+            reported[v.Variant] = adjusted;
             DiagnosticOutput.WriteDiagnosticLine(adjusted, SourceFileOf(system.Directory, baseline, target));
-            if (!failsTheBuild) continue;
-            errors++;
-            if (disproved) unacceptable.Add(target);
+            if (adjusted.Severity == DiagnosticSeverity.Error) errors++;
         }
 
         var unassessed = report.Variants.Count(v => v.Outcome == MutationVariantOutcome.Unassessed);
@@ -272,10 +274,19 @@ internal static class MutationGate
                 if (withdrawn.Contains((target, acceptance.Identity))) continue;
                 accepted++;
                 if (!string.IsNullOrWhiteSpace(acceptance.Reason)) continue;
+                // A survivor accepted before its declaration changed keeps no
+                // reason: the old one was about the old code.
+                var previous = stored.TryGetValue(target, out var then)
+                    ? then.Accepted?.FirstOrDefault(a => a.Identity == acceptance.Identity
+                        && !string.IsNullOrWhiteSpace(a.Reason))?.Reason
+                    : null;
                 AnsiConsole.MarkupLine(
                     $"[red]Error:[/] the acceptance in {BaselineFileName} of '{Markup.Escape(target)}': "
                     + $"`{Markup.Escape(acceptance.Edit)}` (occurrence {acceptance.Occurrence}) has no reason. "
-                    + "Write why this survivor may stand in its `Reason`.");
+                    + (previous is null
+                        ? "Write why this survivor may stand in its `Reason`."
+                        : $"It was accepted before the declaration changed, because \"{Markup.Escape(previous)}\". "
+                            + "Write why it may still stand in its `Reason`."));
                 errors++;
             }
         }
@@ -406,7 +417,8 @@ internal static class MutationGate
         return (assessment.Witness, assessment.Row) switch
         {
             (not null, not null) =>
-                $" Z3 found an input that tells it apart ({assessment.Witness}): add the row `{assessment.Row}` to a verify block of `{function}`. Its expected side is read from the code, so check it against the rule first.",
+                $" Z3 found an input that tells it apart ({assessment.Witness}): add the row `{assessment.Row}` to a verify block of `{function}`. Its expected side is read from the code, so check it against the rule first."
+                + (assessment.RowNote is null ? "" : $" The row names the member only: {assessment.RowNote}."),
             (not null, null) =>
                 $" Z3 found an input that tells it apart ({assessment.Witness}): add a verify row for that input.",
             _ => " Z3 found an input that tells it apart; add a verify row that pins the edited behavior.",

@@ -27,13 +27,19 @@ internal static class MutationStatus
     private static IReadOnlyDictionary<string, MutationResults.Declaration> Results(string root)
     {
         var path = Path.Combine(root, MutationResults.RelativePath);
-        var file = new FileInfo(path);
-        if (!file.Exists) return new Dictionary<string, MutationResults.Declaration>();
+        var before = new FileInfo(path);
+        if (!before.Exists) return new Dictionary<string, MutationResults.Declaration>();
         var last = _lastRead;
-        if (last is not null && last.Path == path && last.Written == file.LastWriteTimeUtc && last.Length == file.Length)
+        if (last is not null && last.Path == path && last.Written == before.LastWriteTimeUtc && last.Length == before.Length)
             return last.Results;
-        var results = MutationResults.Read(root);
-        _lastRead = new ReadFile(path, file.LastWriteTimeUtc, file.Length, results);
+        if (!MutationResults.TryRead(root, out var results))
+            return new Dictionary<string, MutationResults.Declaration>();
+        // The stamp is taken again after the read: a build that rewrote the
+        // file meanwhile leaves it unequal, and the read is not kept, so the
+        // next request reads the new file instead of keeping a torn one.
+        var after = new FileInfo(path);
+        if (after.Exists && after.LastWriteTimeUtc == before.LastWriteTimeUtc && after.Length == before.Length)
+            _lastRead = new ReadFile(path, after.LastWriteTimeUtc, after.Length, results);
         return results;
     }
 

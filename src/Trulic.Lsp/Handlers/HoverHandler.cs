@@ -39,7 +39,7 @@ public static class HoverProvider
         var parts = states is not null && sourceUri is not null
             ? StatusParts(result.Symbol.Declaration, sourceUri, states)
             : [];
-        if (DeclarationName(result.Symbol.Declaration) is { } name
+        if (LogicHasher.DeclName(result.Symbol.Declaration) is { } name
             && MutationStatus.Describe(MutationStatus.Find(workspace, result.Symbol.ModuleName, name)) is { } mutation)
             parts.Add(mutation);
         if (parts.Count > 0)
@@ -90,17 +90,6 @@ public static class HoverProvider
             _ => null,
         };
     }
-
-    /// <summary>The name the build keys a declaration's mutation result by.</summary>
-    private static string? DeclarationName(AstNode declaration) => declaration switch
-    {
-        FunctionDecl f => f.Name,
-        TypeAliasDecl a => a.Name,
-        ShapeDecl s => s.Name,
-        EntityDecl e => e.Name,
-        ProjectionDecl p => p.Name,
-        _ => null,
-    };
 
     /// <summary>
     /// The status line's counts of the declaration's verify rows and of its

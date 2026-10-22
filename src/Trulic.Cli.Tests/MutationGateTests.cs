@@ -525,6 +525,72 @@ public sealed class MutationGateTests : IDisposable
     }
 
     [Fact]
+    public void UpdateBaseline_UnderADemotedTrulic3017_StillLeavesADisprovedSurvivorOut()
+    {
+        // The baseline does not depend on the severity: a written Logic Hash
+        // would stop the declaration being mutated under any later config.
+        Write("Weak.trulic", WeakSource);
+        Write("trulic.json", """{ "diagnostics": { "TRULIC3017": "warning" } }""");
+        var (updateExit, _) = Compile("--update-baseline");
+        var written = File.ReadAllText(BaselinePath);
+        Write("trulic.json", "{}");
+
+        var (exit, output) = Compile();
+
+        Assert.Equal(0, updateExit);
+        Assert.Equal("{\n  \"SchemaVersion\": \"0.2\",\n  \"Declarations\": {}\n}\n", written);
+        Assert.Equal(1, exit);
+        Assert.Equal(
+            "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
+            + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. Z3 found an input that tells it \n"
+            + "apart (weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
+            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 0 accepted.\n"
+            + "Build failed.\n",
+            AfterDocs(output));
+    }
+
+    [Fact]
+    public void UpdateBaseline_UnderADemotedTrulic3017_StillRecordsARefusedSurvivor()
+    {
+        Write("Refused.trulic", RefusedSource);
+        Write("trulic.json", """{ "diagnostics": { "TRULIC3017": "none" } }""");
+        Compile("--update-baseline");
+        Write("trulic.json", "{}");
+
+        var (exit, output) = Compile();
+
+        Assert.Equal(1, exit);
+        Assert.Equal(
+            "Error: the acceptance in mutation-baseline.json of 'Examples.Refused.Cap': `> -> >=` (occurrence 1) has no reason. "
+            + "Write why this survivor may stand in its `Reason`.\n"
+            + "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 1 accepted.\n"
+            + "Build failed.\n",
+            AfterDocs(output));
+    }
+
+    [Fact]
+    public void AVoidedAcceptance_RecordedAgain_KeepsNoReason_AndTheErrorNamesTheOldOne()
+    {
+        Write("Refused.trulic", RefusedSource);
+        Compile("--update-baseline");
+        GiveTheReason();
+        Write("Refused.trulic", RefusedSource.Replace("(5) == 5", "(5) == 5\n    (7) == 7", StringComparison.Ordinal));
+
+        var (exit, output) = Compile("--update-baseline");
+
+        Assert.Equal(1, exit);
+        Assert.Equal(
+            $"Mutation baseline written to {BaselinePath}.\n"
+            + "Error: the acceptance in mutation-baseline.json of 'Examples.Refused.Cap': `> -> >=` (occurrence 1) has no reason. "
+            + "It was accepted before the declaration changed, because \"n == 10 is the documented \n"
+            + "boundary; it is covered by the cap rule's own row in Pricing\". Write why it may still stand in its `Reason`.\n"
+            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 1 accepted.\n"
+            + "Build failed.\n",
+            AfterDocs(output));
+        Assert.Contains("\"Reason\": \"\"", File.ReadAllText(BaselinePath), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Trulic3017_SetToNone_DropsTheLine_ButTheSummaryCountsTheSurvivor()
     {
         Write("Weak.trulic", WeakSource);

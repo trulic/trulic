@@ -69,21 +69,31 @@ internal static class MutationResults
 
     /// <summary>The stored results under <paramref name="root"/>, or an empty
     /// map when there is no file or it does not read.</summary>
-    public static IReadOnlyDictionary<string, Declaration> Read(string root)
+    public static IReadOnlyDictionary<string, Declaration> Read(string root) =>
+        TryRead(root, out var results) ? results : new Dictionary<string, Declaration>();
+
+    /// <summary>
+    /// <see cref="Read"/>, saying whether the file was read: false when it
+    /// could not be opened or parsed, which a file a build is writing at the
+    /// moment can cause. A missing file, or one of another schema version,
+    /// reads as no results.
+    /// </summary>
+    public static bool TryRead(string root, out IReadOnlyDictionary<string, Declaration> results)
     {
         ArgumentNullException.ThrowIfNull(root);
+        results = new Dictionary<string, Declaration>();
         try
         {
             var path = Path.Combine(root, RelativePath);
-            if (!File.Exists(path)) return new Dictionary<string, Declaration>();
+            if (!File.Exists(path)) return true;
             var file = JsonSerializer.Deserialize<ResultsFile>(File.ReadAllText(path));
-            return file is { Declarations: not null } && file.SchemaVersion == SchemaVersion
-                ? file.Declarations
-                : new Dictionary<string, Declaration>();
+            if (file is { Declarations: not null } && file.SchemaVersion == SchemaVersion)
+                results = file.Declarations;
+            return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
-            return new Dictionary<string, Declaration>();
+            return false;
         }
     }
 

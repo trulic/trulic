@@ -47,7 +47,11 @@ the four-state verification model. This ADR records the native re-derivation.
 > mutated when either hash changed, so a new row re-measures what it judges. The
 > equivalence check assumes the function's `check` preconditions as
 > antecedents, as the proof tier does (#499), so a check-bearing function is no
-> longer refused outright. Its verdict decides what a survivor may become: a
+> longer refused outright. It can still be refused: the candidate's arithmetic
+> is checked for defects with none of the checks assumed, so a function whose
+> checks are what bound its arithmetic is refused. The checks of the functions
+> either side calls are compared rather than assumed: the two sides must reject
+> on the same inputs, and return the same value where neither rejects. Its verdict decides what a survivor may become: a
 > **disproved** survivor is never acceptable, and the error names Z3's witness
 > input and the boundary row that kills the variant (the prover returns the
 > model; the language server's quick fix inserts the row); a **refused**

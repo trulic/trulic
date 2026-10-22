@@ -107,6 +107,25 @@ public sealed class MutationStatusTests : IDisposable
     }
 
     [Fact]
+    public void AReadThatFailed_IsNotKept_SoTheFileIsReadAgain()
+    {
+        // A build holding the file while the editor asks makes the read fail.
+        // The file does not change after, so a kept failure would hide its
+        // results until the next build rewrote it.
+        var workspace = Load();
+        var path = Path.Combine(_root, ".trulic", "mutation-results.json");
+
+        MutationStatus.Measured? whileHeld;
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            whileHeld = MutationStatus.Find(workspace, "Examples.MutationUnderConstrained", "ParcelFee");
+        var result = HoverProvider.GetHover(workspace, _uri, 4, 6);
+
+        Assert.Null(whileHeld);
+        Assert.NotNull(result);
+        Assert.Equal(Hover + "**Status:** mutation 0/1 killed (1 survived)\n", result.Markdown);
+    }
+
+    [Fact]
     public void TheHover_CountsTheMeasuredVariants()
     {
         var workspace = Load();
