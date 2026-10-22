@@ -52,10 +52,9 @@ public sealed class MutationStatusTests : IDisposable
         + "    \"Examples.MutationUnderConstrained.ParcelFee\": {\n"
         + $"      \"Logic\": \"{WeakLogic}\",\n"
         + $"      \"Rows\": \"{WeakRows}\",\n"
-        + "      \"Line\": 4,\n"
         + "      \"Variants\": 1,\n      \"Killed\": 0,\n      \"Equivalent\": 0,\n"
         + "      \"Survivors\": [\n        {\n"
-        + "          \"Line\": 10,\n          \"Column\": 14,\n          \"Op\": \"RelationalSwap\",\n"
+        + "          \"Op\": \"RelationalSwap\",\n"
         + "          \"Edit\": \"> -> >=\",\n          \"Occurrence\": 1,\n"
         + "          \"Verdict\": \"Disproved\",\n          \"Witness\": \"weightKg = 20\",\n"
         + "          \"Row\": \"(20) == 5\",\n          \"Accepted\": false,\n"
@@ -146,7 +145,7 @@ public sealed class MutationStatusTests : IDisposable
             .Replace(
                 "\"\n        }\n",
                 "\"\n        },\n        {\n"
-                + "          \"Line\": 10,\n          \"Column\": 31,\n          \"Op\": \"TableCellFlip\",\n"
+                + "          \"Op\": \"TableCellFlip\",\n"
                 + "          \"Edit\": \"12 -> 13\",\n          \"Occurrence\": 1,\n"
                 + "          \"Verdict\": \"Refused\",\n          \"Witness\": null,\n"
                 + "          \"Row\": null,\n          \"Accepted\": true,\n"
@@ -186,9 +185,9 @@ public sealed class MutationStatusTests : IDisposable
         Assert.Equal(Hover.TrimEnd('\n') + "\n", result.Markdown);
     }
 
-    private static LspDiagnostic Survivor(int lspLine = 9) => new()
+    private static LspDiagnostic Survivor(int lspLine = 9, int lspCharacter = 13) => new()
     {
-        Range = new LspRange(new Position(lspLine, 13), new Position(lspLine, 13)),
+        Range = new LspRange(new Position(lspLine, lspCharacter), new Position(lspLine, lspCharacter)),
         Severity = OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity.Error,
         Code = "TRULIC3017",
         Source = "trulic",
@@ -216,6 +215,20 @@ public sealed class MutationStatusTests : IDisposable
         workspace.OpenDocument(_uri, WeakSource.Replace("\n\n///", "\n\n\n///", StringComparison.Ordinal));
 
         Assert.Equal([Describe(Survivor(lspLine: 10))], Published(workspace));
+    }
+
+    [Fact]
+    public void TheSurvivor_FollowsItsSite_WhenAnEditInsideTheDeclarationMovesIt()
+    {
+        // A comment, a blank line and a space change no hash and leave the
+        // declaration's first line where it was, yet move the mutated `>`.
+        var workspace = Load();
+        workspace.OpenDocument(_uri, WeakSource.Replace(
+            "  return if (weightKg > 20)",
+            "  // Parcels over 20 kg pay the bulk rate.\n\n  return if ( weightKg > 20)",
+            StringComparison.Ordinal));
+
+        Assert.Equal([Describe(Survivor(lspLine: 11, lspCharacter: 14))], Published(workspace));
     }
 
     [Fact]
