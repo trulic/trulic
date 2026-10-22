@@ -26,14 +26,25 @@ public class GeneratorRootTests
     private sealed record Input(string Path, string Source);
 
     private static (ImmutableArray<GeneratedSourceResult> Sources, ImmutableArray<Diagnostic> Diagnostics) Run(
-        params Input[] inputs)
+        params Input[] inputs) => RunIn(projectDirectory: null, inputs);
+
+    /// <summary>
+    /// Runs the generator as MSBuild does for a project in
+    /// <paramref name="projectDirectory"/>: the SDK hands the generator
+    /// <c>ProjectDir</c>, with its trailing separator.
+    /// </summary>
+    private static (ImmutableArray<GeneratedSourceResult> Sources, ImmutableArray<Diagnostic> Diagnostics) RunIn(
+        string? projectDirectory, params Input[] inputs)
     {
         var texts = inputs.Select(i => (AdditionalText)new Text(i.Path, i.Source)).ToList();
 
         var driver = CSharpGeneratorDriver.Create(
             generators: [new TrulicGenerator().AsSourceGenerator()],
             additionalTexts: texts,
-            parseOptions: new CSharpParseOptions(LanguageVersion.Latest));
+            parseOptions: new CSharpParseOptions(LanguageVersion.Latest),
+            optionsProvider: new Options(projectDirectory is null
+                ? []
+                : new Dictionary<string, string> { ["build_property.ProjectDir"] = projectDirectory + "/" }));
         var compilation = CSharpCompilation.Create(
             "Trulic.RootHost",
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
@@ -107,6 +118,40 @@ public class GeneratorRootTests
     }
 
     [Fact]
+    public void A_Trulic_Json_Below_The_Project_Is_Not_The_Root()
+    {
+        // The props add every trulic.json below the project folder so that a
+        // nested root can claim its folder. With no trulic.json at or above
+        // the project, the project still has no root.
+        var (sources, diagnostics) = RunIn(
+            $"{Root}/proj",
+            new Input($"{Root}/proj/tools/trulic.json", """{ "namespace_prefix": "Nested" }"""),
+            new Input($"{Root}/proj/tools/Tool.trulic", Module("Root.Tool")),
+            new Input($"{Root}/proj/Domain.trulic", Module("Root.Domain")));
+
+        Assert.Equal(
+            [Trulic.Compiler.Diagnostics.DiagnosticCodes.GeneratorNoProjectConfig],
+            diagnostics.Select(d => d.Id));
+        Assert.Equal(
+            ["Root.Domain", "Root.Domain.Verification", "Root.Tool", "Root.Tool.Verification"],
+            Namespaces(sources));
+    }
+
+    [Fact]
+    public void The_Trulic_Json_Above_The_Project_Is_The_Root_And_One_Below_It_Is_Nested()
+    {
+        var (sources, diagnostics) = RunIn(
+            $"{Root}/proj",
+            new Input($"{Root}/proj/tools/trulic.json", "{}"),
+            new Input($"{Root}/proj/tools/Tool.trulic", Module("Root.Tool")),
+            new Input($"{Root}/trulic.json", """{ "namespace_prefix": "Top", "exclude": ["proj/tools/trulic.json"] }"""),
+            new Input($"{Root}/proj/Domain.trulic", Module("Root.Domain")));
+
+        Assert.Empty(diagnostics);
+        Assert.Equal(["Top.Root.Domain", "Top.Root.Domain.Verification"], Namespaces(sources));
+    }
+
+    [Fact]
     public void A_Trulic_Json_Path_With_No_Folder_Filters_Nothing()
     {
         // A host may hand the generator a bare file name; there is then no
@@ -172,6 +217,29 @@ public class GeneratorRootTests
         Assert.DoesNotContain(
             updated.GetDiagnostics(),
             d => d.Id == Trulic.Compiler.Diagnostics.DiagnosticCodes.GeneratorNoProjectConfig);
+    }
+
+    private sealed class Options(IReadOnlyDictionary<string, string> global) : AnalyzerConfigOptionsProvider
+    {
+        private static readonly AnalyzerConfigOptions None = new Values(new Dictionary<string, string>());
+
+        public override AnalyzerConfigOptions GlobalOptions { get; } = new Values(global);
+
+        public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => None;
+
+        public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => None;
+
+        private sealed class Values(IReadOnlyDictionary<string, string> values) : AnalyzerConfigOptions
+        {
+            // Trulic.Compiler polyfills NotNullWhen too, so the override
+            // cannot name it; a non-null out parameter still satisfies it.
+            public override bool TryGetValue(string key, out string value)
+            {
+                var found = values.TryGetValue(key, out var text);
+                value = text ?? string.Empty;
+                return found;
+            }
+        }
     }
 
     private sealed class Text(string path, string content) : AdditionalText
