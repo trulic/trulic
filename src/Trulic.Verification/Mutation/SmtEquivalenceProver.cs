@@ -127,13 +127,13 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
     private static EquivalenceAssessment CheckCore(
         ModuleDecl originalModule, IReadOnlyList<ModuleDecl> allModules, MutationVariant variant)
     {
-        if (variant.SubjectKind != MutationSubjectKind.Function)
-            return Refused("the target does not resolve to a function in both the original and variant modules");
+        if (KindName(variant.SubjectKind) is { } kind)
+            return Refused($"the target `{variant.TargetFqn}` is {kind}, and the equivalence check decides functions only");
         var targetName = SimpleName(variant.TargetFqn);
         var original = FunctionNamed(originalModule, targetName);
+        if (original is null) return Refused($"no function `{targetName}` is declared in the original module");
         var mutated = FunctionNamed(variant.Module, targetName);
-        if (original is null || mutated is null)
-            return Refused("the target does not resolve to a function in both the original and variant modules");
+        if (mutated is null) return Refused($"no function `{targetName}` is declared in the variant module");
 
         // The attempted fragment: pure, bodied, at least one parameter, and a
         // body that rejects nothing itself. Everything else refuses positively.
@@ -236,13 +236,14 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         var analysis = ModuleAnalysis.Build(rewritten, dischargeModules);
         var externTaint = ExternTaintAnalyzer.Analyze(dischargeModules);
         var result = ProofDischargeEngine.Discharge(
-            proof, enclosing, rewritten, analysis, externTaint);
+            proof, enclosing, rewritten, analysis, externTaint, resolveRecordWitnesses: true);
 
         return result.Outcome switch
         {
             ProofDischargeEngine.Outcome.Verified => EquivalenceAssessment.Proved(),
             ProofDischargeEngine.Outcome.Failed => Disproved(
-                FunctionNamed(rewritten, targetName)!, analysis, result.Witness),
+                FunctionNamed(rewritten, targetName)!, analysis, result.Witness,
+                Callable(rewritten, dischargeModules, analysis)),
             ProofDischargeEngine.Outcome.Refused => EquivalenceAssessment.Refused(
                 result.Reason == VerificationFailureReason.DefectFreedomUnproven
                     ? DiagnosticCodes.ProofRefusedDefectReachable
@@ -260,14 +261,40 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         };
     }
 
-    private static EquivalenceAssessment Disproved(FunctionDecl original, ModuleAnalysis analysis, WitnessModel? witness)
+    private static EquivalenceAssessment Disproved(
+        FunctionDecl original,
+        ModuleAnalysis analysis,
+        WitnessModel? witness,
+        IReadOnlyDictionary<string, FunctionDecl> callable)
     {
         var arguments = EquivalenceWitness.Arguments(original, analysis, witness);
         return arguments is null
             ? EquivalenceAssessment.Disproved()
             : EquivalenceAssessment.Disproved(
                 EquivalenceWitness.Describe(original, analysis, arguments),
-                EquivalenceWitness.Row(original, analysis, arguments));
+                EquivalenceWitness.Row(original, analysis, arguments, callable));
+    }
+
+    /// <summary>
+    /// The functions a row's expected side may run: the module's own, then
+    /// those of the modules it imports. An imported name two of those modules
+    /// declare is left out rather than guessed, so its call stays unknown and
+    /// the error names the input alone.
+    /// </summary>
+    private static Dictionary<string, FunctionDecl> Callable(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> modules, ModuleAnalysis analysis)
+    {
+        var callable = new Dictionary<string, FunctionDecl>(analysis.FunctionsByName, StringComparer.Ordinal);
+        var imported = module.Imports
+            .SelectMany(import => modules.Where(m => string.Equals(m.Name, import.ModulePath, StringComparison.Ordinal)))
+            .Distinct()
+            .SelectMany(m => m.Declarations.OfType<FunctionDecl>())
+            .GroupBy(f => f.Name, StringComparer.Ordinal);
+        foreach (var group in imported)
+        {
+            if (group.Count() == 1) callable.TryAdd(group.Key, group.Single());
+        }
+        return callable;
     }
 
     /// <summary>The check a variant edits, and whether the edit is in its
@@ -326,6 +353,18 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
             list.Add(ReferenceEquals(module, original) ? replacement : module);
         return list;
     }
+
+    /// <summary>The declaration kind a non-function subject names in a
+    /// refusal; null for a function, or for a variant that records no kind,
+    /// which is then looked up as a function.</summary>
+    private static string? KindName(MutationSubjectKind kind) => kind switch
+    {
+        MutationSubjectKind.TypeAlias => "a type alias",
+        MutationSubjectKind.Shape => "a shape",
+        MutationSubjectKind.Entity => "an entity",
+        MutationSubjectKind.Projection => "a projection",
+        _ => null,
+    };
 
     private static FunctionDecl? FunctionNamed(ModuleDecl module, string name) =>
         module.Declarations.OfType<FunctionDecl>()

@@ -11,7 +11,8 @@ namespace Trulic.Lsp.Tests.Verification;
 
 /// <summary>
 /// The editor's side of incremental mutation (#922): the hover's mutation
-/// counts and the quick fix that inserts the row Z3 found, both read from the
+/// counts, the TRULIC3017 diagnostic of each survivor, and the quick fix on
+/// that diagnostic that inserts the row Z3 found, all read from the
 /// results the last <c>trulic compile</c> left in
 /// <c>.trulic/mutation-results.json</c>, and trusted only while the editor's
 /// hashes of the declaration match the ones the build measured at.
@@ -38,6 +39,12 @@ public sealed class MutationStatusTests : IDisposable
     private const string WeakLogic = "1ffe730ce36fea5c";
     private const string WeakRows = "ce8c697f13d5179a";
 
+    // The TRULIC3017 message the build prints for WeakSource's survivor.
+    private const string WeakMessage =
+        "Indistinguishable mutation variant of 'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — "
+        + "2 oracle row(s) ran and passed. Z3 found an input that tells it apart (weightKg = 20): add the row "
+        + "`(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.";
+
     // The results file the build writes for WeakSource, as
     // MutationGateTests.TheBuildRecordsItsResults_ForTheEditor pins it.
     private const string WeakResults =
@@ -45,12 +52,15 @@ public sealed class MutationStatusTests : IDisposable
         + "    \"Examples.MutationUnderConstrained.ParcelFee\": {\n"
         + $"      \"Logic\": \"{WeakLogic}\",\n"
         + $"      \"Rows\": \"{WeakRows}\",\n"
+        + "      \"Line\": 4,\n"
         + "      \"Variants\": 1,\n      \"Killed\": 0,\n      \"Equivalent\": 0,\n"
         + "      \"Survivors\": [\n        {\n"
         + "          \"Line\": 10,\n          \"Column\": 14,\n          \"Op\": \"RelationalSwap\",\n"
         + "          \"Edit\": \"> -> >=\",\n          \"Occurrence\": 1,\n"
         + "          \"Verdict\": \"Disproved\",\n          \"Witness\": \"weightKg = 20\",\n"
-        + "          \"Row\": \"(20) == 5\",\n          \"Accepted\": false\n        }\n      ]\n"
+        + "          \"Row\": \"(20) == 5\",\n          \"Accepted\": false,\n"
+        + "          \"Severity\": \"Error\",\n"
+        + $"          \"Message\": \"{WeakMessage}\"\n        }}\n      ]\n"
         + "    }\n  }\n}\n";
 
     private const string Hover =
@@ -115,12 +125,13 @@ public sealed class MutationStatusTests : IDisposable
             .Replace("\"Killed\": 0", "\"Killed\": 2", StringComparison.Ordinal)
             .Replace("\"Equivalent\": 0", "\"Equivalent\": 1", StringComparison.Ordinal)
             .Replace(
-                "\"Accepted\": false\n        }\n",
-                "\"Accepted\": false\n        },\n        {\n"
+                "\"\n        }\n",
+                "\"\n        },\n        {\n"
                 + "          \"Line\": 10,\n          \"Column\": 31,\n          \"Op\": \"TableCellFlip\",\n"
                 + "          \"Edit\": \"12 -> 13\",\n          \"Occurrence\": 1,\n"
                 + "          \"Verdict\": \"Refused\",\n          \"Witness\": null,\n"
-                + "          \"Row\": null,\n          \"Accepted\": true\n        }\n",
+                + "          \"Row\": null,\n          \"Accepted\": true,\n"
+                + "          \"Severity\": null,\n          \"Message\": null\n        }\n",
                 StringComparison.Ordinal);
         var workspace = Load(results);
 
@@ -156,7 +167,61 @@ public sealed class MutationStatusTests : IDisposable
         Assert.Equal(Hover.TrimEnd('\n') + "\n", result.Markdown);
     }
 
-    private static async Task<List<CodeAction>> ActionsAtAsync(TrulicWorkspace workspace, string uri, int lspLine)
+    private static LspDiagnostic Survivor(int lspLine = 9) => new()
+    {
+        Range = new LspRange(new Position(lspLine, 13), new Position(lspLine, 13)),
+        Severity = OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity.Error,
+        Code = "TRULIC3017",
+        Source = "trulic",
+        Message = WeakMessage,
+    };
+
+    private static string Describe(LspDiagnostic d) =>
+        $"{d.Code?.String} {d.Severity} ({d.Range.Start.Line},{d.Range.Start.Character})-({d.Range.End.Line},{d.Range.End.Character}) {d.Source}: {d.Message}";
+
+    private List<string> Published(TrulicWorkspace workspace) =>
+        [.. TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator: null, _uri).Select(Describe)];
+
+    [Fact]
+    public void TheBuildsSurvivor_IsPublished_AsTrulic3017_OnTheEdit()
+    {
+        var workspace = Load();
+
+        Assert.Equal([Describe(Survivor())], Published(workspace));
+    }
+
+    [Fact]
+    public void TheSurvivor_MovesWithItsDeclaration_WhenALineAboveIsAdded()
+    {
+        var workspace = Load();
+        workspace.OpenDocument(_uri, WeakSource.Replace("\n\n///", "\n\n\n///", StringComparison.Ordinal));
+
+        Assert.Equal([Describe(Survivor(lspLine: 10))], Published(workspace));
+    }
+
+    [Fact]
+    public void TheSurvivor_IsNotPublished_OnceTheRowsChangeSinceTheBuild()
+    {
+        var workspace = Load();
+        workspace.OpenDocument(_uri, WeakSource.Replace("(10) == 5", "(10) == 5\n    (20) == 5", StringComparison.Ordinal));
+
+        Assert.Empty(Published(workspace));
+    }
+
+    [Fact]
+    public void AnAcceptedSurvivor_OrOneTheConfigSilenced_IsNotPublished()
+    {
+        var accepted = Load(WeakResults.Replace("\"Accepted\": false", "\"Accepted\": true", StringComparison.Ordinal));
+        Assert.Empty(Published(accepted));
+
+        var silenced = Load(WeakResults
+            .Replace("\"Severity\": \"Error\"", "\"Severity\": null", StringComparison.Ordinal)
+            .Replace($"\"Message\": \"{WeakMessage}\"", "\"Message\": null", StringComparison.Ordinal));
+        Assert.Empty(Published(silenced));
+    }
+
+    private static async Task<List<CodeAction>> ActionsAtAsync(
+        TrulicWorkspace workspace, string uri, int lspLine, params LspDiagnostic[] diagnostics)
     {
         var handler = new TrulicCodeActionHandler(workspace);
         var result = await handler.Handle(
@@ -164,7 +229,7 @@ public sealed class MutationStatusTests : IDisposable
             {
                 TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.From(uri) },
                 Range = new LspRange(new Position(lspLine, 4), new Position(lspLine, 4)),
-                Context = new CodeActionContext { Diagnostics = new Container<LspDiagnostic>() },
+                Context = new CodeActionContext { Diagnostics = new Container<LspDiagnostic>(diagnostics) },
             },
             CancellationToken.None);
         return [.. (result ?? new CommandOrCodeActionContainer())
@@ -180,17 +245,16 @@ public sealed class MutationStatusTests : IDisposable
         return source[..start] + edit.NewText + source[Offset(edit.Range.End)..];
     }
 
-    [Theory]
-    [InlineData(3)]  // the header line, `pure ParcelFee(...)`
-    [InlineData(9)]  // the line of the surviving edit, `weightKg > 20`
-    public async Task TheQuickFix_InsertsTheRowZ3Found_IntoTheLastVerifyBlock(int lspLine)
+    [Fact]
+    public async Task TheQuickFix_OnTheSurvivorsDiagnostic_InsertsTheRowZ3Found_IntoTheLastVerifyBlock()
     {
         var workspace = Load();
 
-        var action = Assert.Single(await ActionsAtAsync(workspace, _uri, lspLine));
+        var action = Assert.Single(await ActionsAtAsync(workspace, _uri, lspLine: 9, Survivor()));
 
         Assert.Equal("Add verify row `(20) == 5` to ParcelFee", action.Title);
         Assert.Equal(CodeActionKind.QuickFix, action.Kind);
+        Assert.Equal(Describe(Survivor()), Describe(Assert.Single(action.Diagnostics!)));
         var (uri, edits) = Assert.Single(action.Edit!.Changes!);
         Assert.Equal(_uri, uri.ToString());
         var edit = Assert.Single(edits);
@@ -212,12 +276,14 @@ public sealed class MutationStatusTests : IDisposable
             Apply(WeakSource, edit));
     }
 
-    [Fact]
-    public async Task TheQuickFix_IsNotOffered_OnALineWithoutTheSurvivor()
+    [Theory]
+    [InlineData(3)]  // the header line, `pure ParcelFee(...)`
+    [InlineData(9)]  // the line of the surviving edit, `weightKg > 20`
+    public async Task TheQuickFix_IsNotOffered_WithoutTheSurvivorsDiagnostic(int lspLine)
     {
         var workspace = Load();
 
-        Assert.Empty(await ActionsAtAsync(workspace, _uri, lspLine: 5));
+        Assert.Empty(await ActionsAtAsync(workspace, _uri, lspLine));
     }
 
     [Fact]
@@ -226,7 +292,7 @@ public sealed class MutationStatusTests : IDisposable
         var workspace = Load();
         workspace.OpenDocument(_uri, WeakSource.Replace("{ 12 }", "{ 13 }", StringComparison.Ordinal));
 
-        Assert.Empty(await ActionsAtAsync(workspace, _uri, lspLine: 3));
+        Assert.Empty(await ActionsAtAsync(workspace, _uri, lspLine: 9, Survivor()));
     }
 
     private static string Insert(string source, string row)

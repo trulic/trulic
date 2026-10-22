@@ -265,6 +265,96 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         Assert.Equal(new EquivalenceAssessment(EquivalenceVerdict.Disproved, Witness: "n = 10", Row: "(10) == 1"), assessment);
     }
 
+    [Fact]
+    public void Equivalence_DisproofOverRecords_NamesEachFieldOfTheInput_AndTheRow()
+    {
+        // #922 Q27: every disproved survivor names its input and its row, so
+        // a shape parameter is read back field by field.
+        var baseline = Baseline("""
+            module Probe.MutationRecordWitness
+
+            shape Price {
+              Amount: Decimal
+              Currency: String
+            }
+
+            error PriceError {
+              CurrencyMismatch
+            }
+
+            pure Cheaper(a: Price, b: Price): Boolean
+              rejects PriceError
+              check a.Currency == b.Currency rejects PriceError.CurrencyMismatch
+              verify "orders by amount" {
+                (Price { Amount: 1.0, Currency: "USD" }, Price { Amount: 2.0, Currency: "USD" }) == true
+                (Price { Amount: 1.0, Currency: "USD" }, Price { Amount: 1.0, Currency: "EUR" }) rejects PriceError.CurrencyMismatch
+              }
+            {
+              return a.Amount < b.Amount;
+            }
+            """);
+
+        using var runner = new MutationRunner();
+        var assessment = Assert.Single(
+            runner.Run(baseline).Variants,
+            v => v.Variant.Op == MutationOp.RelationalSwap && v.Variant.Original == "<").EquivalenceAssessment;
+
+        Assert.Equal(
+            new EquivalenceAssessment(
+                EquivalenceVerdict.Disproved,
+                Witness: "a = Price { Amount: 0.0, Currency: \"A\" }, b = Price { Amount: 0.0, Currency: \"A\" }",
+                Row: "(Price { Amount: 0.0, Currency: \"A\" }, Price { Amount: 0.0, Currency: \"A\" }) == false"),
+            assessment);
+    }
+
+    [Fact]
+    public void Equivalence_DisproofThroughAnImportedCall_ReadsTheRowByRunningTheImport()
+    {
+        // #922 Q27: the expected side of the row is what the original does at
+        // the witness, and here that runs a function of another module.
+        var baseline = Baseline(
+            """
+            module Probe.MutationImportLib
+
+            pure Double(n: Integer): Integer
+              verify "doubles" {
+                (2) == 4
+              }
+            {
+              return n + n;
+            }
+            """,
+            """
+            module Probe.MutationImportUse
+
+            import Probe.MutationImportLib as Lib { Double }
+
+            error UseError {
+              Negative
+            }
+
+            pure Twice(n: Integer): Integer
+              rejects UseError
+              check n >= 0 rejects UseError.Negative
+              verify "twice" {
+                (3) == 6
+                (-1) rejects UseError.Negative
+              }
+            {
+              return n.Double();
+            }
+            """);
+
+        using var runner = new MutationRunner();
+        var assessment = Assert.Single(
+            runner.Run(baseline).Variants,
+            v => v.Variant.TargetFqn == "Probe.MutationImportUse.Twice" && v.Variant.Original == ">=").EquivalenceAssessment;
+
+        Assert.Equal(
+            new EquivalenceAssessment(EquivalenceVerdict.Disproved, Witness: "n = 0", Row: "(0) == 0"),
+            assessment);
+    }
+
     // The checks are antecedents (#499): the body is compared only where
     // `n >= 0` admits the input, and an edit to the check is decided by where
     // the check passes.
@@ -431,9 +521,11 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         var phantom = new MutationVariant(
             module, "Probe.MutationProverScope.Phantom",
             MutationOp.RelationalSwap, new Trulic.Compiler.Ast.SourceLocation(1, 1), null, "<", "<=");
+        var refusal = prover.Check(module, baseline.Modules, phantom, default);
+        Assert.Equal(EquivalenceVerdict.Refused, refusal.Verdict);
         Assert.Equal(
-            EquivalenceVerdict.Refused,
-            prover.Check(module, baseline.Modules, phantom, default).Verdict);
+            "no function `Phantom` is declared in the original module",
+            refusal.Cause);
     }
 
     [Fact]
@@ -466,7 +558,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         Assert.Equal(EquivalenceVerdict.Refused, variant.EquivalenceAssessment?.Verdict);
         Assert.Equal("TRULIC3006", variant.EquivalenceAssessment?.DiagnosticCode);
         Assert.Equal(
-            "the target does not resolve to a function in both the original and variant modules",
+            "the target `Probe.MutationKindCollision.Pick` is a type alias, and the equivalence check decides functions only",
             variant.EquivalenceAssessment?.Cause);
         Assert.Equal(1, report.DenominatorSize);
         Assert.Equal(1, report.IndistinguishableCount);

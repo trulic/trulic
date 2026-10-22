@@ -14,8 +14,10 @@ namespace Trulic.Verification.Mutation;
 /// Turns the input Z3 found for a disproved equivalence into the verify row
 /// that kills the variant (#922): the input, and what the ORIGINAL function
 /// does there, read by running it. A row is offered only when every value
-/// has a literal form here (whole numbers, <c>Decimal</c>, <c>Boolean</c>);
-/// otherwise the input is still named and the row is left to the author.
+/// has a literal form here: whole numbers, <c>Decimal</c>, <c>Boolean</c>,
+/// <c>String</c>, and shapes and entities built of those (the encoder gives
+/// such a parameter as its fields' values). Otherwise the input is still
+/// named and the row is left to the author.
 /// </summary>
 internal static class EquivalenceWitness
 {
@@ -37,27 +39,47 @@ internal static class EquivalenceWitness
         var arguments = new Dictionary<string, object>(StringComparer.Ordinal);
         foreach (var parameter in function.Params)
         {
-            var baseType = analysis.ResolveBaseTypeName(parameter.Type.Name);
             if (!fields.TryGetValue(parameter.Name, out var field))
             {
                 if (truncated) return null;
-                var zero = Zero(baseType);
+                var zero = Zero(parameter.Type.Name, analysis);
                 if (zero is null) return null;
                 arguments[parameter.Name] = zero;
                 continue;
             }
-            var value = Read(field.PrimitiveValue, baseType);
+            var value = Value(field, parameter.Type.Name, analysis);
             if (value is null) return null;
             arguments[parameter.Name] = value;
         }
         return arguments;
     }
 
+    /// <summary>A witness value read at <paramref name="typeName"/>: a record
+    /// from its fields, anything else from its primitive text.</summary>
+    private static object? Value(WitnessModel witness, string typeName, ModuleAnalysis analysis)
+    {
+        if (analysis.AggregateEqualityFor(typeName) is { } record)
+        {
+            if (witness.Kind != WitnessKind.Shape || witness.Fields is null) return null;
+            var values = new Dictionary<string, object>(StringComparer.Ordinal);
+            foreach (var (name, type) in record.FieldSignature)
+            {
+                if (!witness.Fields.TryGetValue(name, out var field)) return null;
+                if (Value(field, type, analysis) is not { } value) return null;
+                values[name] = value;
+            }
+            return new ConjectureSampler.RecordValue(typeName, values);
+        }
+        return witness.Kind == WitnessKind.Primitive
+            ? Read(witness.PrimitiveValue, analysis.ResolveBaseTypeName(typeName))
+            : null;
+    }
+
     /// <summary>The witness as the message names it: <c>n = 10, m = 2</c>, in
     /// parameter order.</summary>
     public static string Describe(FunctionDecl function, ModuleAnalysis analysis, IReadOnlyDictionary<string, object> arguments) =>
         string.Join(", ", function.Params.Select(p =>
-            $"{p.Name} = {Literal(arguments[p.Name], analysis.ResolveBaseTypeName(p.Type.Name))}"));
+            $"{p.Name} = {Literal(arguments[p.Name], p.Type.Name, analysis)}"));
 
     /// <summary>
     /// The row stating what <paramref name="function"/> does on
@@ -65,21 +87,25 @@ internal static class EquivalenceWitness
     /// <c>(0) rejects PickError.TooSmall</c> when a check rejects the input.
     /// Null when the interpreter cannot run it, when the result has no
     /// literal form here, or when the function takes a capability a row
-    /// would have to supply.
+    /// would have to supply. <paramref name="callable"/> answers the calls
+    /// the function makes, imported functions included.
     /// </summary>
     public static string? Row(
-        FunctionDecl function, ModuleAnalysis analysis, IReadOnlyDictionary<string, object> arguments)
+        FunctionDecl function,
+        ModuleAnalysis analysis,
+        IReadOnlyDictionary<string, object> arguments,
+        IReadOnlyDictionary<string, FunctionDecl>? callable = null)
     {
         if (function.Capabilities.Count > 0) return null;
         var inputs = function.Params
-            .Select(p => Literal(arguments[p.Name], analysis.ResolveBaseTypeName(p.Type.Name)))
+            .Select(p => Literal(arguments[p.Name], p.Type.Name, analysis))
             .ToList();
         if (inputs.Any(i => i is null)) return null;
         var tuple = "(" + string.Join(", ", inputs) + ")";
-        return ConjectureSampler.EvaluateCall(function, analysis, arguments) switch
+        return ConjectureSampler.EvaluateCall(function, analysis, arguments, callable) switch
         {
             ConjectureSampler.CallOutcome.Returned returned
-                when Literal(returned.Value, analysis.ResolveBaseTypeName(function.ReturnType.Name)) is { } output
+                when Literal(returned.Value, function.ReturnType.Name, analysis) is { } output
                 => $"{tuple} == {output}",
             ConjectureSampler.CallOutcome.Rejected rejected
                 => $"{tuple} rejects {TrulicExpressionFormatter.Format(rejected.Check.RejectsExpr)}",
@@ -87,13 +113,15 @@ internal static class EquivalenceWitness
         };
     }
 
-    private static object? Zero(string baseType) => baseType switch
-    {
-        _ when WholeNumbers.Contains(baseType) => BigInteger.Zero,
-        "Decimal" => 0m,
-        "Boolean" => false,
-        _ => null,
-    };
+    private static object? Zero(string typeName, ModuleAnalysis analysis) =>
+        analysis.ResolveBaseTypeName(typeName) switch
+        {
+            var whole when WholeNumbers.Contains(whole) => BigInteger.Zero,
+            "Decimal" => 0m,
+            "Boolean" => false,
+            "String" => "",
+            _ => null,
+        };
 
     /// <summary>A model value, as Z3 prints it, read as the interpreter's
     /// value for <paramref name="baseType"/>.</summary>
@@ -102,6 +130,7 @@ internal static class EquivalenceWitness
         if (text is null) return null;
         if (baseType == "Boolean")
             return text.Trim() switch { "true" => true, "false" => false, _ => null };
+        if (baseType == "String") return ReadString(text.Trim());
         if (!TryReadRational(text, out var numerator, out var denominator)) return null;
         if (WholeNumbers.Contains(baseType))
             return denominator.IsOne ? numerator : null;
@@ -109,16 +138,86 @@ internal static class EquivalenceWitness
         return ToDecimal(numerator, denominator);
     }
 
+    /// <summary>The literal for a value at <paramref name="typeName"/>.</summary>
+    private static string? Literal(object value, string typeName, ModuleAnalysis analysis)
+    {
+        if (value is not ConjectureSampler.RecordValue record)
+            return Literal(value, analysis.ResolveBaseTypeName(typeName));
+        if (analysis.AggregateEqualityFor(record.TypeName) is not { } declared) return null;
+        var fields = new List<string>();
+        foreach (var (name, type) in declared.FieldSignature)
+        {
+            if (!record.Fields.TryGetValue(name, out var field) || Literal(field, type, analysis) is not { } text)
+                return null;
+            fields.Add($"{name}: {text}");
+        }
+        return $"{record.TypeName} {{ {string.Join(", ", fields)} }}";
+    }
+
     /// <summary>The literal for a value: a whole number as written, a
-    /// <c>Decimal</c> always with a point, a <c>Boolean</c> as its keyword.</summary>
+    /// <c>Decimal</c> always with a point, a <c>Boolean</c> as its keyword, a
+    /// <c>String</c> quoted (null when it holds a character a literal must
+    /// escape beyond a quote or a backslash).</summary>
     internal static string? Literal(object value, string baseType) => value switch
     {
         BigInteger whole when baseType == "Decimal" => whole.ToString(CultureInfo.InvariantCulture) + ".0",
         BigInteger whole => whole.ToString(CultureInfo.InvariantCulture),
         decimal fraction => DecimalLiteral(fraction),
         bool flag => flag ? "true" : "false",
+        string text when text.All(c => c >= ' ' && c <= '~') =>
+            "\"" + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"",
         _ => null,
     };
+
+    /// <summary>
+    /// Reads a Z3 string value: an element of the encoder's opaque String
+    /// sort, or a quoted string literal (a doubled quote standing for one, and
+    /// <c>\u{…}</c> for a code point Z3 does not print bare).
+    /// </summary>
+    internal static string? ReadString(string text)
+    {
+        // The encoder models a String as an element of an opaque sort, so the
+        // model names the element, not its characters. Equality is all the
+        // encoder knows of such a string, and distinct elements are distinct
+        // strings, so each element stands for its own letter: the row keeps
+        // every equality the witness has, and the interpreter, which cannot
+        // read a string any other way, decides the expected side from it.
+        var opaque = SmtTypeMapping.OpaqueSortPrefix + "String!val!";
+        if (text.StartsWith(opaque, StringComparison.Ordinal))
+        {
+            return int.TryParse(text[opaque.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var element)
+                ? element < 26 ? ((char)('A' + element)).ToString() : "S" + element.ToString(CultureInfo.InvariantCulture)
+                : null;
+        }
+        if (text.Length < 2 || text[0] != '"' || text[^1] != '"') return null;
+        var body = text[1..^1];
+        var result = new System.Text.StringBuilder();
+        for (var i = 0; i < body.Length; i++)
+        {
+            var c = body[i];
+            if (c == '"')
+            {
+                if (i + 1 >= body.Length || body[i + 1] != '"') return null;
+                result.Append('"');
+                i++;
+            }
+            else if (c == '\\' && i + 2 < body.Length && body[i + 1] == 'u' && body[i + 2] == '{')
+            {
+                var close = body.IndexOf('}', i + 3);
+                if (close < 0
+                    || !int.TryParse(body[(i + 3)..close], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var code)
+                    || code > 0x10FFFF)
+                    return null;
+                result.Append(char.ConvertFromUtf32(code));
+                i = close;
+            }
+            else
+            {
+                result.Append(c);
+            }
+        }
+        return result.ToString();
+    }
 
     private static string DecimalLiteral(decimal value)
     {

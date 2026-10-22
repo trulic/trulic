@@ -174,7 +174,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(
             "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
             + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. Z3 found an input that tells it \n"
-            + "apart (weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`.\n"
+            + "apart (weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
             + "Mutation: 1 variant(s) of 1 declaration(s) changed since mutation-baseline.json, 1 survivor(s), 0 accepted.\n"
             + "Build failed.\n",
             AfterDocs(output));
@@ -191,7 +191,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(
             "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
             + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. Z3 found an input that tells it \n"
-            + "apart (weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`.\n"
+            + "apart (weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
             + $"Mutation baseline written to {BaselinePath}.\n"
             + "Mutation: 1 variant(s) of 1 declaration(s) changed since mutation-baseline.json, 1 survivor(s), 0 accepted.\n"
             + "Build failed.\n",
@@ -378,6 +378,97 @@ public sealed class MutationGateTests : IDisposable
         Assert.DoesNotContain("Accepted", File.ReadAllText(BaselinePath), StringComparison.Ordinal);
     }
 
+    // A baseline written while the equivalence check still refused ParcelFee's
+    // survivor: both hashes match WeakSource, so the declaration is unchanged
+    // and no row runs.
+    private const string AcceptedWhileRefusedBaseline = $$"""
+        {
+          "SchemaVersion": "0.2",
+          "Declarations": {
+            "Examples.MutationUnderConstrained.ParcelFee": {
+              "Logic": "{{WeakLogic}}",
+              "Rows": "{{WeakRows}}",
+              "Accepted": [
+                {
+                  "Op": "RelationalSwap",
+                  "Edit": "> -> >=",
+                  "Occurrence": 1,
+                  "Reason": "accepted while the equivalence check refused it"
+                }
+              ]
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void AnAcceptanceTheProverNowDisproves_IsStale_OnAColdBuild()
+    {
+        Write("Weak.trulic", WeakSource);
+        Write("mutation-baseline.json", AcceptedWhileRefusedBaseline);
+
+        var (exit, output) = Compile();
+
+        Assert.Equal(1, exit);
+        Assert.Equal(
+            "Error: stale acceptance in mutation-baseline.json for 'Examples.MutationUnderConstrained.ParcelFee': `> -> >=` (occurrence 1) "
+            + "is now disproved, and a disproved survivor is never accepted. Z3 found an \n"
+            + "input that tells it apart (weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
+            + "Mutation: 0 variant(s) of 0 declaration(s) changed since mutation-baseline.json, 0 survivor(s), 0 accepted.\n"
+            + "Build failed.\n",
+            AfterDocs(output));
+
+        // A written baseline leaves the declaration out, so the next build
+        // mutates it and reports the survivor in full.
+        Assert.Equal(1, Compile("--update-baseline").ExitCode);
+        Assert.Equal(
+            "{\n  \"SchemaVersion\": \"0.2\",\n  \"Declarations\": {}\n}\n",
+            File.ReadAllText(BaselinePath));
+    }
+
+    // `>=` -> `>` changes only x == 10, where both branches give 10.
+    private const string FloorSource = """
+        module Examples.Minimum
+
+        pure AtLeastTen(x: Integer): Integer
+          verify "floors at ten" {
+            (20) == 20
+            (3) == 10
+          }
+        {
+          return if (x >= 10) { x } else { 10 };
+        }
+        """;
+
+    [Fact]
+    public void AnAcceptanceTheProverNowProves_IsStale_AndAWrittenBaselineDropsIt()
+    {
+        Write("Floor.trulic", FloorSource);
+        Assert.Equal(0, Compile("--update-baseline").ExitCode);
+        var written = File.ReadAllText(BaselinePath);
+        File.WriteAllText(
+            BaselinePath,
+            written.Replace(
+                "\"\n    }\n  }",
+                "\",\n      \"Accepted\": [ { \"Op\": \"RelationalSwap\", \"Edit\": \">= -> >\", \"Occurrence\": 1, "
+                + "\"Reason\": \"accepted while the equivalence check refused it\" } ]\n    }\n  }",
+                StringComparison.Ordinal));
+
+        var (exit, output) = Compile();
+
+        Assert.Equal(1, exit);
+        Assert.Equal(
+            "Error: stale acceptance in mutation-baseline.json for 'Examples.Minimum.AtLeastTen': `>= -> >` (occurrence 1) is now proved "
+            + "equivalent, so no survivor needs it. Remove it; `trulic compile \n"
+            + "--update-baseline` drops it.\n"
+            + "Mutation: 0 variant(s) of 0 declaration(s) changed since mutation-baseline.json, 0 survivor(s), 0 accepted.\n"
+            + "Build failed.\n",
+            AfterDocs(output));
+
+        Assert.Equal(0, Compile("--update-baseline").ExitCode);
+        Assert.Equal(written, File.ReadAllText(BaselinePath));
+    }
+
     [Fact]
     public void TheBuildRecordsItsResults_ForTheEditor()
     {
@@ -391,12 +482,18 @@ public sealed class MutationGateTests : IDisposable
             + "    \"Examples.MutationUnderConstrained.ParcelFee\": {\n"
             + $"      \"Logic\": \"{WeakLogic}\",\n"
             + $"      \"Rows\": \"{WeakRows}\",\n"
+            + "      \"Line\": 4,\n"
             + "      \"Variants\": 1,\n      \"Killed\": 0,\n      \"Equivalent\": 0,\n"
             + "      \"Survivors\": [\n        {\n"
             + "          \"Line\": 10,\n          \"Column\": 14,\n          \"Op\": \"RelationalSwap\",\n"
             + "          \"Edit\": \"> -> >=\",\n          \"Occurrence\": 1,\n"
             + "          \"Verdict\": \"Disproved\",\n          \"Witness\": \"weightKg = 20\",\n"
-            + "          \"Row\": \"(20) == 5\",\n          \"Accepted\": false\n        }\n      ]\n"
+            + "          \"Row\": \"(20) == 5\",\n          \"Accepted\": false,\n"
+            + "          \"Severity\": \"Error\",\n"
+            + "          \"Message\": \"Indistinguishable mutation variant of 'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — "
+            + "2 oracle row(s) ran and passed. Z3 found an input that tells it apart (weightKg = 20): add the row `(20) == 5` to a verify block "
+            + "of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\"\n"
+            + "        }\n      ]\n"
             + "    }\n  }\n}\n",
             File.ReadAllText(Path.Combine(_dir, ".trulic", "mutation-results.json")));
     }

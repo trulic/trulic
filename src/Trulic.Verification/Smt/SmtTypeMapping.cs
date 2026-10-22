@@ -32,7 +32,7 @@ namespace Trulic.Verification.Smt;
 /// </summary>
 internal static class SmtTypeMapping
 {
-    private const string OpaqueSortPrefix = "__trulic_sort_";
+    internal const string OpaqueSortPrefix = "__trulic_sort_";
     /// <summary>
     /// Which sort family a type name gets is dogfooded policy
     /// (<c>SmtEncodingPolicy.SortFamily</c>); this adapter only constructs

@@ -3,7 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Verification.Mutation;
 
@@ -25,7 +28,10 @@ internal static class MutationResults
     public static readonly string RelativePath = Path.Combine(".trulic", "mutation-results.json");
 
     /// <summary>One surviving variant: where its edit is, which variant it is,
-    /// the equivalence verdict, and on a disproof the input and the row.</summary>
+    /// the equivalence verdict, on a disproof the input and the row, and the
+    /// TRULIC3017 the build reported for it, at the severity the project
+    /// config gave it. Severity and message are null when the build reported
+    /// nothing: the config turned the code off, or the declaration is private.</summary>
     internal sealed record Survivor(
         int Line,
         int Column,
@@ -35,12 +41,18 @@ internal static class MutationResults
         string Verdict,
         string? Witness,
         string? Row,
-        bool Accepted);
+        bool Accepted,
+        string? Severity = null,
+        string? Message = null);
 
-    /// <summary>One declaration's last result, under the hashes it was measured at.</summary>
+    /// <summary>One declaration's last result, under the hashes it was
+    /// measured at. <paramref name="Line"/> is where the declaration started
+    /// then: the hashes do not cover positions, so a reader moves the
+    /// survivors by as many lines as the declaration has moved since.</summary>
     internal sealed record Declaration(
         string Logic,
         string Rows,
+        int Line,
         int Variants,
         int Killed,
         int Equivalent,
@@ -81,23 +93,29 @@ internal static class MutationResults
     /// declaration keeps its earlier one while its hashes in
     /// <paramref name="current"/> still match. <paramref name="baseline"/> is
     /// the baseline in force after the run, which says which survivors are
-    /// accepted.
+    /// accepted. <paramref name="reported"/> holds the TRULIC3017 the run
+    /// reported for each survivor, after the config's override.
     /// </summary>
     public static void Record(
         string root,
+        IReadOnlyList<ModuleDecl> modules,
         MutationRunReport report,
         IReadOnlyDictionary<MutationVariant, (string Op, string Edit, int Occurrence)> identities,
+        IReadOnlyDictionary<MutationVariant, Diagnostic> reported,
         IReadOnlyDictionary<string, MutationRatchet.Entry> current,
         IReadOnlyDictionary<string, MutationRatchet.Entry> baseline,
         Func<string, bool> measured)
     {
         ArgumentNullException.ThrowIfNull(root);
+        ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(identities);
+        ArgumentNullException.ThrowIfNull(reported);
         ArgumentNullException.ThrowIfNull(current);
         ArgumentNullException.ThrowIfNull(baseline);
         ArgumentNullException.ThrowIfNull(measured);
 
+        var lines = DeclarationLines(modules);
         var earlier = Read(root);
         var byTarget = report.Variants
             .GroupBy(v => v.Variant.TargetFqn, StringComparer.Ordinal)
@@ -117,6 +135,7 @@ internal static class MutationResults
                 results[target] = new Declaration(
                     entry.Logic,
                     entry.Rows,
+                    lines.TryGetValue(target, out var line) ? line : 0,
                     variants.Count,
                     variants.Count(v => v.Outcome is MutationVariantOutcome.DistinguishedByRowFailure
                         or MutationVariantOutcome.DistinguishedByDefect
@@ -128,6 +147,7 @@ internal static class MutationResults
                         .Select(v =>
                         {
                             var identity = identities[v.Variant];
+                            var diagnostic = reported.GetValueOrDefault(v.Variant);
                             return new Survivor(
                                 v.Variant.Location.Line,
                                 v.Variant.Location.Column,
@@ -137,7 +157,9 @@ internal static class MutationResults
                                 v.EquivalenceAssessment?.Verdict.ToString() ?? "NotRun",
                                 v.EquivalenceAssessment?.Witness,
                                 v.EquivalenceAssessment?.Row,
-                                accepted.Contains(identity));
+                                accepted.Contains(identity),
+                                diagnostic?.Severity.ToString(),
+                                diagnostic?.Message);
                         })
                         .ToList());
             }
@@ -160,5 +182,21 @@ internal static class MutationResults
         {
             // The editor loses the counts until the next build; the build loses nothing.
         }
+    }
+
+    /// <summary>The line each declaration starts on, by the name the hashes key it by.</summary>
+    internal static IReadOnlyDictionary<string, int> DeclarationLines(IReadOnlyList<ModuleDecl> modules)
+    {
+        ArgumentNullException.ThrowIfNull(modules);
+        var lines = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var module in modules)
+        {
+            foreach (var declaration in module.Declarations)
+            {
+                if (LogicHasher.DeclName(declaration) is { } name)
+                    lines.TryAdd(module.Name + "." + name, declaration.Location.Line);
+            }
+        }
+        return lines;
     }
 }

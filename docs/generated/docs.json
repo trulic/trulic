@@ -2200,7 +2200,8 @@
           "module": "Examples.Shared",
           "alias": "Shared",
           "symbols": [
-            "Clamp"
+            "Clamp",
+            "ClampError"
           ]
         }
       ],
@@ -2230,6 +2231,14 @@
             {
               "name": "hi",
               "type": "Integer"
+            }
+          ],
+          "rejects": "ClampError",
+          "checks": [
+            {
+              "anchor": "#/functions/BoundedValue/check/0",
+              "condition": "lo <= hi",
+              "rejects": "ClampError.BoundsCrossed"
             }
           ],
           "verifications": [
@@ -2283,6 +2292,40 @@
                   }
                 }
               ]
+            },
+            {
+              "name": "equal bounds give that bound",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "0",
+                    "0",
+                    "0"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "0"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "crossed bounds are rejected",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "1",
+                    "1",
+                    "0"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "ClampError.BoundsCrossed"
+                  }
+                }
+              ]
             }
           ]
         },
@@ -2305,6 +2348,14 @@
               "type": "Integer"
             }
           ],
+          "rejects": "ClampError",
+          "checks": [
+            {
+              "anchor": "#/functions/BoundedValueQualified/check/0",
+              "condition": "lo <= hi",
+              "rejects": "ClampError.BoundsCrossed"
+            }
+          ],
           "verifications": [
             {
               "name": "qualified call below range",
@@ -2319,6 +2370,28 @@
                   "expected": {
                     "kind": "equality",
                     "value": "10"
+                  }
+                },
+                {
+                  "inputs": [
+                    "0",
+                    "0",
+                    "0"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "0"
+                  }
+                },
+                {
+                  "inputs": [
+                    "1",
+                    "1",
+                    "0"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "ClampError.BoundsCrossed"
                   }
                 }
               ]
@@ -3993,7 +4066,16 @@
       "traits": [],
       "unions": [],
       "enums": [],
-      "errors": [],
+      "errors": [
+        {
+          "name": "ClampError",
+          "variants": [
+            {
+              "name": "BoundsCrossed"
+            }
+          ]
+        }
+      ],
       "shapes": [],
       "entities": [],
       "functions": [
@@ -4013,6 +4095,14 @@
             {
               "name": "max",
               "type": "Integer"
+            }
+          ],
+          "rejects": "ClampError",
+          "checks": [
+            {
+              "anchor": "#/functions/Clamp/check/0",
+              "condition": "min <= max",
+              "rejects": "ClampError.BoundsCrossed"
             }
           ],
           "verifications": [
@@ -4068,7 +4158,24 @@
               ]
             },
             {
-              "name": "crossed bounds give the maximum",
+              "name": "equal bounds give that bound",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "0",
+                    "0",
+                    "0"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "0"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "crossed bounds are rejected",
               "status": "verified",
               "assertions": [
                 {
@@ -4078,8 +4185,8 @@
                     "0"
                   ],
                   "expected": {
-                    "kind": "equality",
-                    "value": "0"
+                    "kind": "rejects",
+                    "value": "ClampError.BoundsCrossed"
                   }
                 }
               ]
@@ -4424,8 +4531,8 @@
                 },
                 {
                   "inputs": [
-                    "MoneyValue.TenUsd",
-                    "MoneyValue.TenUsd"
+                    "MoneyValue { Amount: 0.0, Currency: \"A\" }",
+                    "MoneyValue { Amount: 0.0, Currency: \"A\" }"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -4491,8 +4598,8 @@
                 },
                 {
                   "inputs": [
-                    "MoneyValue.TenUsd",
-                    "MoneyValue.TenUsd"
+                    "MoneyValue { Amount: 0.0, Currency: \"A\" }",
+                    "MoneyValue { Amount: 0.0, Currency: \"A\" }"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -15221,6 +15328,13 @@
       "name": "Billable",
       "referencedBy": [
         "Examples.EventsAndProjections"
+      ]
+    },
+    {
+      "module": "Examples.Shared",
+      "name": "ClampError",
+      "referencedBy": [
+        "Examples.FunctionImports"
       ]
     },
     {

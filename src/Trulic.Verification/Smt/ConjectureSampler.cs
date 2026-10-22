@@ -1067,6 +1067,9 @@ public sealed class ConjectureSampler
     private static string FormatAssignment(Dictionary<string, object> a) =>
         string.Join(", ", a.Select(kv => FormattableString.Invariant($"{kv.Key} = {kv.Value}")));
 
+    /// <summary>A shape or entity value: its type and its fields by name.</summary>
+    internal sealed record RecordValue(string TypeName, IReadOnlyDictionary<string, object> Fields);
+
     /// <summary>What one call of a function did: returned a value, was
     /// rejected by one of its <c>check</c> clauses, or could not be evaluated.</summary>
     internal abstract record CallOutcome
@@ -1086,12 +1089,15 @@ public sealed class ConjectureSampler
     /// equivalence prover reads the original's answer at the input Z3 found,
     /// so the row it suggests states what the function does there (#922).
     /// <paramref name="function"/> comes from the UFCS-lowered tree, whose
-    /// matches carry their handling forms.
+    /// matches carry their handling forms. <paramref name="callable"/> answers
+    /// the calls the body makes, imports included; it defaults to the
+    /// module's own functions.
     /// </summary>
     internal static CallOutcome EvaluateCall(
         FunctionDecl function,
         ModuleAnalysis analysis,
-        IReadOnlyDictionary<string, object> arguments)
+        IReadOnlyDictionary<string, object> arguments,
+        IReadOnlyDictionary<string, FunctionDecl>? callable = null)
     {
         ArgumentNullException.ThrowIfNull(function);
         ArgumentNullException.ThrowIfNull(analysis);
@@ -1111,8 +1117,9 @@ public sealed class ConjectureSampler
             location);
         try
         {
-            var widthMap = SamplerWidthMap.Build(function, scope, bindings, analysis.FunctionsByName, analysis);
-            var interpreter = new Interpreter(function, analysis.FunctionsByName, widthMap, handlingForms: null);
+            callable ??= analysis.FunctionsByName;
+            var widthMap = SamplerWidthMap.Build(function, scope, bindings, callable, analysis);
+            var interpreter = new Interpreter(function, callable, widthMap, handlingForms: null);
             var env = new Dictionary<string, object>(arguments, StringComparer.Ordinal);
             foreach (var check in function.Checks)
             {
@@ -1188,8 +1195,28 @@ public sealed class ConjectureSampler
                     return EvalMatch(match, env);
                 case ReturnStatement ret:
                     return Eval(ret.Value, env);
+                case MemberAccessExpr member when ReadField(member, env) is { } field:
+                    return field;
                 default:
                     throw new InterpreterUnknownException($"expression form `{node.GetType().Name}`");
+            }
+        }
+
+        /// <summary>A field of a record value, which only a mutation witness
+        /// binds (#922); null for anything else, which stays outside this
+        /// interpreter's surface.</summary>
+        private object? ReadField(MemberAccessExpr member, Dictionary<string, object> env)
+        {
+            try
+            {
+                return Eval(member.Object, env) is RecordValue record
+                    && record.Fields.TryGetValue(member.MemberName, out var field)
+                    ? field
+                    : null;
+            }
+            catch (InterpreterUnknownException)
+            {
+                return null;
             }
         }
 

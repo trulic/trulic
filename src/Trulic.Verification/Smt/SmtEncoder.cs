@@ -104,6 +104,15 @@ internal sealed class SmtEncoder : IDisposable
         : this(function, module, ModuleAnalysis.Build(module)) { }
 
     /// <summary>
+    /// When set, a counter-example gives each shape or entity parameter as
+    /// the values of its fields rather than as an opaque solver element, so
+    /// the mutation equivalence check can turn it into a verify row (#922).
+    /// Off by default: the proof tier renders a counter-example's bindings
+    /// only.
+    /// </summary>
+    internal bool ResolveRecordWitnesses { get; init; }
+
+    /// <summary>
     /// Internal overload that reuses pre-built per-module lookups. Called
     /// from <see cref="ProofConjectureDispatcher.Run"/>, which constructs
     /// the analysis once per module so the encoder doesn't rebuild it for
@@ -438,6 +447,7 @@ internal sealed class SmtEncoder : IDisposable
             rows.Add(EncodeAssertion(assertion, env));
         }
         var goals = rows.Select(r => r.Goal).ToList();
+        var recordFields = EncodeRecordFields(env);
 
         BoolExpr conjunction = goals.Count switch
         {
@@ -474,7 +484,7 @@ internal sealed class SmtEncoder : IDisposable
         // Unverified, instead of hanging compilation / CI.
         using var solver = SolverBounds.NewSolver(_ctx);
         solver.Assert(_ctx.MkNot(fullGoal));
-        var status = solver.Check(goals.Cast<Expr>().ToArray());
+        var status = solver.Check(goals.Cast<Expr>().Concat(recordFields.Select(f => f.Value)).ToArray());
         var primaryQuery = status == Status.UNSATISFIABLE && captureVerifiedQuery is not null
             ? solver.ToString()
             : null;
@@ -487,7 +497,7 @@ internal sealed class SmtEncoder : IDisposable
             Status.UNSATISFIABLE => BuildVerifiedResult(
                 assumptions, trackedAssumptions, rows, globalObEnd, collectProofEvidence,
                 primaryQuery, captureVerifiedQuery),
-            Status.SATISFIABLE => BuildFailure(solver.Model, goals, proof),
+            Status.SATISFIABLE => BuildFailure(solver.Model, goals, proof, recordFields),
             // #482 — distinguish a transient resource/time abort (retriable)
             // from the solver genuinely being unable to decide the goal, and
             // carry Z3's own reason string so the two are visible downstream.
@@ -760,7 +770,8 @@ internal sealed class SmtEncoder : IDisposable
     // row and attach the structured counter-example so WitnessPrettyPrinter
     // renders it on the LSP / CLI surfaces.
     private static DischargeResult BuildFailure(
-        RemoteModel model, IReadOnlyList<BoolExpr> goals, ProofBlock proof)
+        RemoteModel model, IReadOnlyList<BoolExpr> goals, ProofBlock proof,
+        IReadOnlyList<(string Param, IReadOnlyList<string> Path, Expr Value)> recordFields)
     {
         var bindings = ExtractBindings(model);
         var (rowIndex, rowLine) = FindFailingRow(model, goals, proof);
@@ -794,7 +805,93 @@ internal sealed class SmtEncoder : IDisposable
         return new DischargeResult(
             DischargeStatus.Failed, detail,
             VerificationFailureReason.ProofDisproven,
-            BuildWitness(shown, omitted));
+            WithRecordFields(BuildWitness(shown, omitted), model, recordFields));
+    }
+
+    /// <summary>
+    /// The field projections of every shape or entity parameter, nested
+    /// shapes included, when <see cref="ResolveRecordWitnesses"/> is set. Each
+    /// is registered with the check so the model gives its value. A field the
+    /// encoder cannot read is left out, and the witness then lacks it.
+    /// </summary>
+    private List<(string Param, IReadOnlyList<string> Path, Expr Value)> EncodeRecordFields(Environment env)
+    {
+        var fields = new List<(string Param, IReadOnlyList<string> Path, Expr Value)>();
+        if (!ResolveRecordWitnesses) return fields;
+        // The projections are read, not claimed: whatever obligations their
+        // encoding records belong to no row.
+        var mark = _exprEncoder.OverflowObligations.Count;
+        foreach (var param in Function.Params)
+            CollectRecordFields(param.Name, new IdentifierExpr(param.Name, param.Location), param.Type.Name, [], env, fields);
+        _exprEncoder.DropObligationsSince(mark);
+        return fields;
+    }
+
+    private void CollectRecordFields(
+        string param, AstNode receiver, string typeName, IReadOnlyList<string> path, Environment env,
+        List<(string Param, IReadOnlyList<string> Path, Expr Value)> fields)
+    {
+        // Three levels reach every record the repository nests; a deeper
+        // (or recursive) one leaves its witness without a row.
+        if (path.Count > 2 || _analysis.AggregateEqualityFor(typeName) is not { } record) return;
+        foreach (var (name, type) in record.FieldSignature)
+        {
+            var access = new MemberAccessExpr(receiver, name, receiver.Location);
+            IReadOnlyList<string> fieldPath = [.. path, name];
+            if (_analysis.AggregateEqualityFor(type) is not null)
+            {
+                CollectRecordFields(param, access, type, fieldPath, env, fields);
+                continue;
+            }
+            try
+            {
+                fields.Add((param, fieldPath, Encode(access, env)));
+            }
+            catch (EncoderUnknownException)
+            {
+                // Left out: the witness of this parameter names no row.
+            }
+        }
+    }
+
+    /// <summary>The witness with each record parameter given as its fields' values.</summary>
+    private static WitnessModel? WithRecordFields(
+        WitnessModel? witness, RemoteModel model,
+        IReadOnlyList<(string Param, IReadOnlyList<string> Path, Expr Value)> recordFields)
+    {
+        if (recordFields.Count == 0) return witness;
+        var fields = witness?.Fields is { } shown
+            ? new Dictionary<string, WitnessModel>(shown, StringComparer.Ordinal)
+            : new Dictionary<string, WitnessModel>(StringComparer.Ordinal);
+        foreach (var group in recordFields.GroupBy(f => f.Param, StringComparer.Ordinal))
+        {
+            var root = new Dictionary<string, object>(StringComparer.Ordinal);
+            foreach (var (_, path, value) in group)
+            {
+                var level = root;
+                for (var i = 0; i < path.Count - 1; i++)
+                {
+                    if (!level.TryGetValue(path[i], out var next))
+                    {
+                        next = new Dictionary<string, object>(StringComparer.Ordinal);
+                        level[path[i]] = next;
+                    }
+                    level = (Dictionary<string, object>)next;
+                }
+                level[path[^1]] = model.Eval(value);
+            }
+            fields[group.Key] = ToShape(root);
+        }
+        return new WitnessModel(WitnessKind.Shape, Fields: fields);
+
+        static WitnessModel ToShape(Dictionary<string, object> level) => new(
+            WitnessKind.Shape,
+            Fields: level.ToDictionary(
+                pair => pair.Key,
+                pair => pair.Value is Dictionary<string, object> nested
+                    ? ToShape(nested)
+                    : new WitnessModel(WitnessKind.Primitive, PrimitiveValue: (string)pair.Value),
+                StringComparer.Ordinal));
     }
 
     // The failing row is the first goal the model falsifies. Each goal is a

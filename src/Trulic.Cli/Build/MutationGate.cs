@@ -126,6 +126,7 @@ internal static class MutationGate
         var acceptable = new Dictionary<string, List<MutationRatchet.Acceptance>>(StringComparer.Ordinal);
         var unacceptable = new HashSet<string>(StringComparer.Ordinal);
         var refusedIdentities = new HashSet<(string Target, string Op, string Edit, int Occurrence)>();
+        var reported = new Dictionary<MutationVariant, Diagnostic>(ReferenceEqualityComparer.Instance);
 
         foreach (var v in survivors)
         {
@@ -150,6 +151,7 @@ internal static class MutationGate
                 v.Variant.Location);
             if (!TrulicProjectConfigLoader.TryApplyOverride(diagnostic, system.Config, out var adjusted))
                 continue;
+            reported[v.Variant] = adjusted;
             var failsTheBuild = adjusted.Severity == DiagnosticSeverity.Error;
             if (failsTheBuild && !disproved && updateBaseline)
             {
@@ -212,6 +214,9 @@ internal static class MutationGate
             }
         }
 
+        var withdrawn = Recheck(
+            baseline, stored, current, Changed, updateBaseline, unacceptable, ref errors, cancellationToken);
+
         var accepted = 0;
         IReadOnlyDictionary<string, MutationRatchet.Entry> next;
         if (updateBaseline)
@@ -222,7 +227,10 @@ internal static class MutationGate
                 if (unacceptable.Contains(target)) continue;
                 if (!Changed(target))
                 {
-                    written[target] = stored[target];
+                    var kept = stored[target].Accepted?
+                        .Where(a => !withdrawn.Contains((target, a.Identity)))
+                        .ToList();
+                    written[target] = stored[target] with { Accepted = kept is { Count: > 0 } ? kept : null };
                     continue;
                 }
                 written[target] = entry with
@@ -245,6 +253,7 @@ internal static class MutationGate
             if (!current.ContainsKey(target)) continue;
             foreach (var acceptance in entry.Accepted)
             {
+                if (withdrawn.Contains((target, acceptance.Identity))) continue;
                 accepted++;
                 if (!string.IsNullOrWhiteSpace(acceptance.Reason)) continue;
                 AnsiConsole.MarkupLine(
@@ -256,7 +265,7 @@ internal static class MutationGate
         }
 
         MutationResults.Record(
-            system.Directory, report, identities, current, next,
+            system.Directory, baseline.Modules, report, identities, reported, current, next,
             target => Changed(target) && !baseline.SkippedTargets.Contains(target));
 
         var declarations = mutated.Count;
@@ -270,25 +279,98 @@ internal static class MutationGate
     }
 
     /// <summary>
+    /// Asks the equivalence check again about every accepted survivor of an
+    /// unchanged declaration (#922). Its rows hash pins the rows that judge
+    /// it, so no row can newly kill it, but the prover may now decide it, and
+    /// a cold CI run would otherwise never notice. An acceptance the prover
+    /// now proves, or whose variant is gone, is stale; one it now disproves
+    /// can never stand, so its declaration leaves a written baseline and is
+    /// mutated again. Returns the acceptances that no longer hold.
+    /// </summary>
+    private static HashSet<(string Target, (string Op, string Edit, int Occurrence) Identity)> Recheck(
+        MutationBaseline baseline,
+        IReadOnlyDictionary<string, MutationRatchet.Entry> stored,
+        IReadOnlyDictionary<string, MutationRatchet.Entry> current,
+        Func<string, bool> changed,
+        bool updateBaseline,
+        HashSet<string> unacceptable,
+        ref int errors,
+        CancellationToken cancellationToken)
+    {
+        var withdrawn = new HashSet<(string, (string, string, int))>();
+        var rechecked = stored
+            .Where(p => p.Value.Accepted is { Count: > 0 }
+                && current.ContainsKey(p.Key)
+                && !changed(p.Key)
+                && !baseline.SkippedTargets.Contains(p.Key))
+            .ToDictionary(p => p.Key, p => p.Value.Accepted!, StringComparer.Ordinal);
+        if (rechecked.Count == 0) return withdrawn;
+
+        var verdicts = new Dictionary<(string, (string, string, int)), (MutationVariant Variant, EquivalenceAssessment Assessment)>();
+        using (var runner = new MutationRunner())
+        {
+            IReadOnlyDictionary<MutationVariant, (string Op, string Edit, int Occurrence)> identities =
+                new Dictionary<MutationVariant, (string, string, int)>();
+            var reassessed = runner.Reassess(
+                baseline,
+                rechecked.ContainsKey,
+                variants =>
+                {
+                    identities = MutationRatchet.Identities(variants);
+                    return variants.Where(v => rechecked[v.TargetFqn].Any(a => a.Identity == identities[v]));
+                },
+                cancellationToken);
+            foreach (var (variant, assessment) in reassessed)
+                verdicts[(variant.TargetFqn, identities[variant])] = (variant, assessment);
+        }
+
+        foreach (var (target, acceptances) in rechecked.OrderBy(p => p.Key, StringComparer.Ordinal))
+        {
+            foreach (var acceptance in acceptances)
+            {
+                var key = (target, acceptance.Identity);
+                var subject = $"stale acceptance in {BaselineFileName} for '{Markup.Escape(target)}': "
+                    + $"`{Markup.Escape(acceptance.Edit)}` (occurrence {acceptance.Occurrence})";
+                if (!verdicts.TryGetValue(key, out var verdict))
+                {
+                    withdrawn.Add(key);
+                    if (updateBaseline) continue;
+                    AnsiConsole.MarkupLine(
+                        $"[red]Error:[/] {subject} no longer survives. Remove it; `trulic compile --update-baseline` drops it.");
+                    errors++;
+                }
+                else if (verdict.Assessment.Verdict == EquivalenceVerdict.Proved)
+                {
+                    withdrawn.Add(key);
+                    if (updateBaseline) continue;
+                    AnsiConsole.MarkupLine(
+                        $"[red]Error:[/] {subject} is now proved equivalent, so no survivor needs it. "
+                        + "Remove it; `trulic compile --update-baseline` drops it.");
+                    errors++;
+                }
+                else if (verdict.Assessment.Verdict == EquivalenceVerdict.Disproved)
+                {
+                    withdrawn.Add(key);
+                    unacceptable.Add(target);
+                    AnsiConsole.MarkupLine(
+                        $"[red]Error:[/] {subject} is now disproved, and a disproved survivor is never accepted."
+                        + Markup.Escape(Disproof(verdict.Assessment, verdict.Variant)));
+                    errors++;
+                }
+            }
+        }
+        return withdrawn;
+    }
+
+    /// <summary>
     /// What the author does about one survivor. A disproved one can never be
     /// accepted, and the input Z3 found is the row that kills it. A refused one
     /// either gets a row or is accepted with a reason.
     /// </summary>
     private static string Guidance(MutationVariantResult v, bool voided)
     {
-        var function = v.Variant.TargetFqn[(v.Variant.TargetFqn.LastIndexOf('.') + 1)..];
         var assessment = v.EquivalenceAssessment;
-        if (assessment?.Verdict == EquivalenceVerdict.Disproved)
-        {
-            return (assessment.Witness, assessment.Row) switch
-            {
-                (not null, not null) =>
-                    $" Z3 found an input that tells it apart ({assessment.Witness}): add the row `{assessment.Row}` to a verify block of `{function}`.",
-                (not null, null) =>
-                    $" Z3 found an input that tells it apart ({assessment.Witness}): add a verify row for that input.",
-                _ => " Z3 found an input that tells it apart; add a verify row that pins the edited behavior.",
-            };
-        }
+        if (assessment?.Verdict == EquivalenceVerdict.Disproved) return Disproof(assessment, v.Variant);
 
         var why = assessment is { Verdict: EquivalenceVerdict.Refused } refusal
             ? $" The equivalence check refused: {refusal.DiagnosticCode} — {refusal.Cause}."
@@ -297,6 +379,21 @@ internal static class MutationGate
             ? $" Its acceptance in {BaselineFileName} no longer holds, because the declaration or the rows that judge it changed; {Rerecord}."
             : $" Add a verify row that pins the edited behavior, or accept it in {BaselineFileName} with a reason (`trulic compile --update-baseline` records it).";
         return why + accept;
+    }
+
+    /// <summary>The input Z3 found that tells a disproved variant apart, and
+    /// the row that kills it.</summary>
+    private static string Disproof(EquivalenceAssessment assessment, MutationVariant variant)
+    {
+        var function = variant.TargetFqn[(variant.TargetFqn.LastIndexOf('.') + 1)..];
+        return (assessment.Witness, assessment.Row) switch
+        {
+            (not null, not null) =>
+                $" Z3 found an input that tells it apart ({assessment.Witness}): add the row `{assessment.Row}` to a verify block of `{function}`. Its expected side is read from the code, so check it against the rule first.",
+            (not null, null) =>
+                $" Z3 found an input that tells it apart ({assessment.Witness}): add a verify row for that input.",
+            _ => " Z3 found an input that tells it apart; add a verify row that pins the edited behavior.",
+        };
     }
 
     private static string EditText(MutationVariantResult v) =>

@@ -520,49 +520,53 @@
     | "verify"→keyword.declaration.verify.trulic  "\"Decorated division with HalfUp\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
 301 |     (10.00, 3) == 3.33
     | "    ("→meta.verify.attached.trulic  "10.00"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "3"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "3.33"→constant.numeric.decimal.trulic
-302 |     (10.00, 0) rejects MathError.DivideByZero
+302 |     (0.05, 2) == 0.03
+    | "    ("→meta.verify.attached.trulic  "0.05"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "2"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "0.03"→constant.numeric.decimal.trulic
+303 |     (10.00, 0) rejects MathError.DivideByZero
     | "    ("→meta.verify.attached.trulic  "10.00"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "MathError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "DivideByZero"→variable.other.member.trulic
-303 |   }
+304 |   }
     | "}"→punctuation.section.block.end.trulic
-304 | {
+305 | {
     | "{"→-
-305 |   return totalBill / guestCount rounded HalfUp to 2;
+306 |   return totalBill / guestCount rounded HalfUp to 2;
     | "return"→keyword.control.trulic  " totalBill "→-  "/"→keyword.operator.arithmetic.trulic  " guestCount "→-  "rounded"→keyword.operator.rounding.trulic  "HalfUp"→support.constant.rounding-mode.trulic  "to"→keyword.operator.rounding.trulic  "2"→constant.numeric.decimal.trulic  ";"→punctuation.terminator.statement.trulic
-306 | }
+307 | }
     | "}"→-
-308 | // -----------------------------------------------------------------------------
+309 | // -----------------------------------------------------------------------------
     | "// -----------------------------------------------------------------------------"→comment.line.double-slash.trulic
-309 | // Decision Table Example
+310 | // Decision Table Example
     | "// Decision Table Example"→comment.line.double-slash.trulic
-310 | // -----------------------------------------------------------------------------
+311 | // -----------------------------------------------------------------------------
     | "// -----------------------------------------------------------------------------"→comment.line.double-slash.trulic
-312 | pure ShippingFee(zip: ZipCode, subtotal: Money): Money
+313 | pure ShippingFee(zip: ZipCode, subtotal: Money): Money
     | "pure"→storage.type.function.trulic  "ShippingFee"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "zip"→variable.parameter.trulic  ": "→meta.function.trulic  "ZipCode"→entity.name.type.custom.trulic  ","→punctuation.separator.parameter.trulic  "subtotal"→variable.parameter.trulic  ": "→meta.function.trulic  "Money"→entity.name.type.custom.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Money"→entity.name.type.custom.trulic
-313 |   verify "Shipping Fee Grid" {
+314 |   verify "Shipping Fee Grid" {
     | "verify"→keyword.declaration.verify.trulic  "\"Shipping Fee Grid\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-314 |     ("90210", 20.00) == 15.00
+315 |     ("90210", 20.00) == 15.00
     | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "90210"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "20.00"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "15.00"→constant.numeric.decimal.trulic
-315 |     ("10001", 120.00) == 0.00
+316 |     ("10001", 120.00) == 0.00
     | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "10001"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "120.00"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "0.00"→constant.numeric.decimal.trulic
-316 |     ("10001", 30.00) == 8.00
+317 |     ("10001", 100.00) == 0.00
+    | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "10001"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "100.00"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "0.00"→constant.numeric.decimal.trulic
+318 |     ("10001", 30.00) == 8.00
     | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "10001"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "30.00"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "8.00"→constant.numeric.decimal.trulic
-317 |     ("30301", 30.00) == 10.00
+319 |     ("30301", 30.00) == 10.00
     | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "30301"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "30.00"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "10.00"→constant.numeric.decimal.trulic
-318 |   }
+320 |   }
     | "}"→punctuation.section.block.end.trulic
-319 | {
+321 | {
     | "{"→-
-320 |   return table (zip, subtotal) {
+322 |   return table (zip, subtotal) {
     | "return"→keyword.control.trulic  "table"→keyword.control.trulic  " (zip, subtotal) {"→-
-321 |     ("90210", _) => 15.00
+323 |     ("90210", _) => 15.00
     | "    ("→-  "\""→punctuation.definition.string.begin.trulic  "90210"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", _) "→-  "=>"→keyword.operator.arrow.trulic  "15.00"→constant.numeric.decimal.trulic
-322 |     ("10001", >= 100.00) => 0.00
+324 |     ("10001", >= 100.00) => 0.00
     | "    ("→-  "\""→punctuation.definition.string.begin.trulic  "10001"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→-  ">="→keyword.operator.comparison.trulic  "100.00"→constant.numeric.decimal.trulic  ") "→-  "=>"→keyword.operator.arrow.trulic  "0.00"→constant.numeric.decimal.trulic
-323 |     ("10001", _) => 8.00
+325 |     ("10001", _) => 8.00
     | "    ("→-  "\""→punctuation.definition.string.begin.trulic  "10001"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", _) "→-  "=>"→keyword.operator.arrow.trulic  "8.00"→constant.numeric.decimal.trulic
-324 |     (_, _) => 10.00
+326 |     (_, _) => 10.00
     | "    (_, _) "→-  "=>"→keyword.operator.arrow.trulic  "10.00"→constant.numeric.decimal.trulic
-325 |   };
+327 |   };
     | "  }"→-  ";"→punctuation.terminator.statement.trulic
-326 | }
+328 | }
     | "}"→-

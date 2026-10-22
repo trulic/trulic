@@ -108,7 +108,7 @@ Currency: "USD"
 
 - **orders by amount** _[verified]_
   - `(MoneyValue.UsdRefund, MoneyValue.TenUsd)` == true
-  - `(MoneyValue.TenUsd, MoneyValue.TenUsd)` == false
+  - `(MoneyValue { Amount: 0.0, Currency: "A" }, MoneyValue { Amount: 0.0, Currency: "A" })` == false
 - **different currency rejects** _[verified]_
   - `(MoneyValue.TenUsd, MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }
 
@@ -124,7 +124,7 @@ Currency: "USD"
 
 - **orders by amount** _[verified]_
   - `(MoneyValue.TenUsd, MoneyValue.UsdRefund)` == true
-  - `(MoneyValue.TenUsd, MoneyValue.TenUsd)` == false
+  - `(MoneyValue { Amount: 0.0, Currency: "A" }, MoneyValue { Amount: 0.0, Currency: "A" })` == false
 - **different currency rejects** _[verified]_
   - `(MoneyValue.TenUsd, MoneyValue.FiveEur)` rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }
 

@@ -67,7 +67,8 @@ public static class ProofDischargeEngine
         ProofBlock proof, FunctionDecl enclosingFunction, ModuleDecl module, ModuleAnalysis analysis,
         ExternTaintAnalyzer? externTaint = null,
         bool collectProofEvidence = false,
-        Action<string>? captureVerifiedQuery = null)
+        Action<string>? captureVerifiedQuery = null,
+        bool resolveRecordWitnesses = false)
     {
         ArgumentNullException.ThrowIfNull(proof);
         ArgumentNullException.ThrowIfNull(enclosingFunction);
@@ -95,7 +96,10 @@ public static class ProofDischargeEngine
                 Reason: refusal.RefusalKind.ReasonFor());
         }
 
-        using var encoder = new SmtEncoder(enclosingFunction, module, analysis);
+        using var encoder = new SmtEncoder(enclosingFunction, module, analysis)
+        {
+            ResolveRecordWitnesses = resolveRecordWitnesses,
+        };
         var discharge = encoder.Discharge(proof, collectProofEvidence, captureVerifiedQuery);
 
         return discharge.Status switch

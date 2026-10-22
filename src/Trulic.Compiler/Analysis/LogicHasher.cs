@@ -888,7 +888,9 @@ public static class LogicHasher
         return XxHash64(Encoding.UTF8.GetBytes(string.Join(";", entries)));
     }
 
-    private static string? DeclName(AstNode decl) => decl switch
+    /// <summary>The name a declaration is keyed by (<c>Module.Name</c>), or
+    /// null for a node that is no declaration the hasher keys.</summary>
+    internal static string? DeclName(AstNode decl) => decl switch
     {
         FunctionDecl f => f.Name,
         ShapeDecl s => s.Name,

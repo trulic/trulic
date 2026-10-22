@@ -44,7 +44,13 @@ the four-state verification model. This ADR records the native re-derivation.
 > acceptance is pinned to both hashes, so a change to the declaration or its
 > judges voids it, and an acceptance no survivor needs any more is a stale
 > acceptance error. Accepted survivors print no per-build warning; the summary
-> line counts them.
+> line counts them. Every build asks the equivalence check again about the
+> accepted survivors of unchanged declarations (their rows hash pins their
+> judges, so only the verdict can move): one now proved is stale, and one now
+> disproved is an error naming the row, so a cold CI build notices a prover
+> that improved. The language server publishes the build's TRULIC3017
+> survivors from `.trulic/mutation-results.json` and offers the row as a quick
+> fix on that diagnostic.
 
 ## Decision
 

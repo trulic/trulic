@@ -8,7 +8,8 @@ namespace Trulic.Lsp.Verification;
 /// mutants (#922), read from <c>.trulic/mutation-results.json</c> under the
 /// workspace root. A stored result counts only while its Logic Hash and
 /// rows hash match the declaration as the editor has it now; otherwise it
-/// is pending until the next build measures it again.
+/// is pending until the next build measures it again. The hover, the
+/// TRULIC3017 diagnostics and the quick fix on them share one read of it.
 /// </summary>
 internal static class MutationStatus
 {
@@ -53,6 +54,52 @@ internal static class MutationStatus
             && string.Equals(now.Logic, result.Logic, StringComparison.Ordinal)
             && string.Equals(now.Rows, result.Rows, StringComparison.Ordinal);
         return new Measured(result, isCurrent);
+    }
+
+    /// <summary>A survivor's TRULIC3017 as the last build reported it, placed
+    /// in the document as it is now.</summary>
+    internal sealed record Placed(string Target, MutationResults.Survivor Survivor, Diagnostic Diagnostic);
+
+    /// <summary>
+    /// The TRULIC3017 the last build reported for each survivor in the
+    /// document at <paramref name="uri"/>, at the severity the build gave it,
+    /// while its declaration has the hashes it was measured at. An accepted
+    /// survivor, or one the build reported nothing for, has none. The hashes
+    /// do not cover positions, so each moves by as many lines as its
+    /// declaration has moved since the build.
+    /// </summary>
+    public static IReadOnlyList<Placed> Survivors(TrulicWorkspace workspace, string uri)
+    {
+        ArgumentNullException.ThrowIfNull(workspace);
+        ArgumentNullException.ThrowIfNull(uri);
+        if (workspace.RootPath is not { } root || workspace.GetDocumentModule(uri) is not { } module) return [];
+        var results = Results(root);
+        if (results.Count == 0) return [];
+        var current = CurrentHashes(workspace.GetAnalyzedModules());
+        var placed = new List<Placed>();
+        foreach (var declaration in module.Declarations)
+        {
+            if (LogicHasher.DeclName(declaration) is not { } name) continue;
+            var target = module.Name + "." + name;
+            if (!results.TryGetValue(target, out var result) || result.Line < 1) continue;
+            if (!current.TryGetValue(target, out var now)
+                || !string.Equals(now.Logic, result.Logic, StringComparison.Ordinal)
+                || !string.Equals(now.Rows, result.Rows, StringComparison.Ordinal))
+                continue;
+            var shift = declaration.Location.Line - result.Line;
+            foreach (var survivor in result.Survivors)
+            {
+                if (survivor.Accepted || survivor.Message is null
+                    || !Enum.TryParse<DiagnosticSeverity>(survivor.Severity, out var severity))
+                    continue;
+                placed.Add(new Placed(target, survivor, new Diagnostic(
+                    DiagnosticCodes.IndistinguishableMutationVariant,
+                    survivor.Message,
+                    severity,
+                    new SourceLocation(survivor.Line + shift, survivor.Column))));
+            }
+        }
+        return placed;
     }
 
     /// <summary>The Logic Hash and rows hash the build would store for

@@ -218,12 +218,12 @@
       "Rows": "63c4966dae8a41d2"
     },
     "Examples.FunctionImports.BoundedValue": {
-      "Logic": "46d41608ddc1611f",
-      "Rows": "58c5471fabf443b2"
+      "Logic": "4f6b8cf905778de8",
+      "Rows": "00003d2d173249f8"
     },
     "Examples.FunctionImports.BoundedValueQualified": {
-      "Logic": "ba556d880132682f",
-      "Rows": "4dac7681ba2e79ef"
+      "Logic": "4c68227832a3fd99",
+      "Rows": "f1952fb506644f5c"
     },
     "Examples.Governance.ExtractEmailDomain": {
       "Logic": "39a89f30c7d3b671",
@@ -307,11 +307,11 @@
     },
     "Examples.PropertyVerification.Amount": {
       "Logic": "3c5fe66c5914c7a5",
-      "Rows": "a26fddcdd532ccc0"
+      "Rows": "dd32ab97af3f2b66"
     },
     "Examples.PropertyVerification.AmountError": {
       "Logic": "c1652d986b2265f6",
-      "Rows": "a26fddcdd532ccc0"
+      "Rows": "dd32ab97af3f2b66"
     },
     "Examples.PropertyVerification.ApplyDiscount": {
       "Logic": "f59c40a253af621e",
@@ -326,8 +326,12 @@
       "Rows": "7864e274bf20d284"
     },
     "Examples.Shared.Clamp": {
-      "Logic": "0f1dd706c7a53827",
-      "Rows": "4bfbbf20d7e69721"
+      "Logic": "6e6a88669d3ceb53",
+      "Rows": "ac541253fbd3670a"
+    },
+    "Examples.Shared.ClampError": {
+      "Logic": "41ebb6fc04fe02f6",
+      "Rows": "ac541253fbd3670a"
     },
     "Examples.Shared.Email": {
       "Logic": "3b783f598902f1c4",
@@ -379,19 +383,19 @@
     },
     "Patterns.Money.GreaterThan": {
       "Logic": "4c6c154093a73861",
-      "Rows": "669795eeeeb982bd"
+      "Rows": "349421a62c85ad37"
     },
     "Patterns.Money.LessThan": {
       "Logic": "cc1471e0795ed3ee",
-      "Rows": "543a26da608bd7c2"
+      "Rows": "109fca92d2313775"
     },
     "Patterns.Money.MoneyError": {
       "Logic": "a91ee17b3c9ae09b",
-      "Rows": "28814a21d7fff7e6"
+      "Rows": "ae59b7c85d5ba399"
     },
     "Patterns.Money.MoneyValue": {
       "Logic": "8e486ef0a823ecf5",
-      "Rows": "49d13a7933f4de65"
+      "Rows": "c3c24ef466d273d1"
     },
     "Patterns.Money.Multiply": {
       "Logic": "724bf0b54eba8513",

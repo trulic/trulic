@@ -37,7 +37,13 @@ type Rate: Decimal
     (1.1) rejects InvalidRate
   }
 
+error ClampError {
+  BoundsCrossed
+}
+
 pure Clamp(value: Integer, min: Integer, max: Integer): Integer
+  rejects ClampError
+  check min <= max rejects ClampError.BoundsCrossed
   verify "below minimum is clamped up" {
     (0, 10, 100) == 10
   }
@@ -47,8 +53,11 @@ pure Clamp(value: Integer, min: Integer, max: Integer): Integer
   verify "value in range is unchanged" {
     (50, 0, 100) == 50
   }
-  verify "crossed bounds give the maximum" {
-    (1, 1, 0) == 0
+  verify "equal bounds give that bound" {
+    (0, 0, 0) == 0
+  }
+  verify "crossed bounds are rejected" {
+    (1, 1, 0) rejects ClampError.BoundsCrossed
   }
 {
   if (value < min) {

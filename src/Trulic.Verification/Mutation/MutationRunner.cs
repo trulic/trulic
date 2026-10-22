@@ -89,6 +89,60 @@ internal sealed class MutationRunner : IMutationRunner
         }
     }
 
+    /// <summary>
+    /// The equivalence verdict, asked again, on each variant
+    /// <paramref name="pick"/> chooses among the derived variants of the
+    /// declarations <paramref name="targets"/> admits. No row runs: the build
+    /// asks this of the accepted survivors of unchanged declarations, whose
+    /// rows hash pins their judges, so only the verdict can have moved (#922).
+    /// <paramref name="pick"/> sees each declaration's variants together, in
+    /// the order a run derives them.
+    /// </summary>
+    public IReadOnlyList<(MutationVariant Variant, EquivalenceAssessment Assessment)> Reassess(
+        MutationBaseline baseline,
+        Func<string, bool> targets,
+        Func<IReadOnlyList<MutationVariant>, IEnumerable<MutationVariant>> pick,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(baseline);
+        ArgumentNullException.ThrowIfNull(targets);
+        ArgumentNullException.ThrowIfNull(pick);
+
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            _active++;
+        }
+        try
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(
+                cancellationToken, _lifetime.Token);
+            var ordered = OrderedVariants(baseline, new MutationRunOptions { TargetFilter = targets });
+            var chosen = pick(ordered.Select(o => o.Variant).ToList())
+                .ToHashSet(ReferenceEqualityComparer.Instance);
+            var results = new List<(MutationVariant, EquivalenceAssessment)>();
+            foreach (var (moduleIndex, variant) in ordered)
+            {
+                if (!chosen.Contains(variant)) continue;
+                linked.Token.ThrowIfCancellationRequested();
+                lock (_smtGate)
+                {
+                    results.Add((variant, _equivalenceProver.Check(
+                        baseline.Modules[moduleIndex], baseline.Modules, variant, linked.Token)));
+                }
+            }
+            return results;
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _active--;
+                Monitor.PulseAll(_gate);
+            }
+        }
+    }
+
     /// <summary>Cancel in-flight runs and block until they drain. Idempotent;
     /// a variant mid-stage cannot be aborted, so the drain waits it out —
     /// bounded by <see cref="MutationRunOptions.VariantWallClock"/>, so a
