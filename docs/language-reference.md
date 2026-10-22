@@ -563,6 +563,21 @@ pure CalculateDiscount(amount: Money): Money
    - `///` for developers consuming the API
    - `rationale` for product owners and business analysts
 
+### 2.2.5 What the Rendered Pages Add
+
+Each module page, `docs.json` and the single HTML page carry three things no comment states, because the build derives them (#922):
+
+- **The obligation map (#204).** Each function with a body gets one line: `Happy paths 1/1 · Rejections 2/3 (missing: TooLarge)`. The happy-path count is the rows that expect a value against the distinct paths the function owes (the count `TRULIC3005` checks, capped at what it owes); the rejection count is the rejection variants its body can produce against those a `rejects` row demonstrates. The rejection part is left out for a function that cannot reject. `docs.json` holds the same counts under `obligations`, and the language server shows the line as a CodeLens above the function: a click goes to the first covering row when every obligation is met, and otherwise to where the next row goes.
+- **The trust report (#1047).** A `## Trust` section ends every module page and lists what the module's claims rest on, or says `No trust entries.` There are five kinds:
+  - `extern reached`: a function whose call graph reaches an `extern`, with that extern's `because` text (§4.1, Extern Functions).
+  - `refused`: a `forall` claim that neither Z3 nor sampling answered.
+  - `sampled`: a `forall` claim Z3 refused and sampling held. This is evidence, not proof.
+  - `contextual default`: a verify block of a contextual function in which a row leaves a capability to the canonical default the run supplies.
+  - `accepted survivor`: a mutation survivor `mutation-baseline.json` accepts, with its reason, and that the same build's mutation step honours. The docs render after that step, so an acceptance `--update-baseline` writes shows at once, and one a change voided does not show. A build whose mutation step does not judge the acceptances (the step is off, or the build has errors) lists none, and no build lists the acceptances of a declaration whose rows failed, because the step skips that declaration.
+
+  `docs.json` (schema 0.24) holds the list as each module's `trust`. The claim and survivor entries come from the build: a page rendered without one shows only the extern and capability-default entries.
+- **The single page (`"html"` in `docs.formats`).** `index.html` holds every page, a sidebar and a filter, and works offline. The filter matches declaration names and requirement ids as plain text; `@Tag` matches a tagged declaration, `trust:` (or `trust:sampled`, and so on) one with trust entries, and `missing:` (or `missing:Variant`) a function with an unmet obligation. The page ends with the whole-system trust report, the accepted mutation debt, every extern with its `because`, and the obligation map. Its one script block, the filter and a pinned Mermaid that draws the state diagrams, is the same bytes for every system, so a docs diff shows only the content lines that changed.
+
 ## 2.3 Names and Identifiers
 
 An identifier starts with a letter or `_` and continues with letters, digits,
@@ -2270,7 +2285,7 @@ shape Order {
   - **Transitive Forbidden Paths** (`TRULIC2026`): A path reachable through intermediate allowed transitions that violates a `forbidden` constraint.
   - **Direct State Writes** (`TRULIC2092`): A `with` update that assigns the governed state field outside the transitions block, bypassing the graph.
 - **Deterministic Binding**: Tooling binds every transition arrow to the explicitly declared field after verifying that the source/target variants belong to that field's Union type.
-- **Documentation**: Tooling emits **Mermaid.js** state diagrams alongside the generated documentation, ensuring the "visual truth" always matches the logic. Forbidden paths are rendered as dashed red edges.
+- **Documentation**: Tooling emits **Mermaid.js** state diagrams alongside the generated documentation, ensuring the "visual truth" always matches the logic. A forbidden path is an edge labelled `[forbidden]` followed by its `because` text; a state diagram has no edge style to draw it otherwise (#790).
 - **Host Mapping**:
   - Host integrations can expose transition helpers (e.g., `Order.Submit(order, user)`).
   - Guards check the current state before applying transitions.
@@ -3832,6 +3847,18 @@ The `Result<T,E>` return form is **extern-only**: the host implementation is wha
 
 - `verify` rows execute concrete inputs against the linked implementation, so they are legal on an `extern` and run during the library build. A mismatch is a build error. If the implementation throws, the generated wrapper converts that throw into `Unexpected(...)`, so the row is reported as a **failed** vector naming the exception rather than `Unverified`.
 - `verify … forall` is refused across the boundary: a claim on any function whose call graph transitively reaches an `extern` is reported as **`Unverified`** with reason **`ExternTaint`** and **`TRULIC3013`** — a permanent "can't-ever", distinct from the `Refused`/`TRULIC3006` raised by a non-exact Decimal operation. The four-state model (ADR-0002) is unchanged; extern taint is `Unverified` carrying a structured reason, not a fifth state. The generated documentation flags every affected function with a `reachesExtern` boolean.
+
+**`because` states what the domain trusts (#1046).** A verify vector checks the host implementation on the inputs it names; nothing checks it on the rest. A `because` clause records what the domain relies on in that implementation and why that is believed:
+
+```trulic ignore
+public extern Sha256(data: Bytes): Sha256Digest
+  because "the BCL SHA-256 is the FIPS 180-4 digest, deterministic for any input"
+  verify "NIST known-answer vectors" {
+    (Bytes.FromString("abc")) == Bytes.FromHex("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+  }
+```
+
+The clause goes after the signature, on its own line before any `check` or `verify`; the formatter puts it there. The text reaches the docs, as the extern's **Trusted because** line and in the trust report of every module whose functions reach it (§2.2.5). It reaches the hover, and the `TRULIC3013` message of a `forall` claim the extern blocks. A `public extern` without the clause, or with a blank one, warns **`TRULIC3019`**, which `trulic.json` can raise to an error or silence; a bare, library-internal extern is exempt. The text is not logic: changing it moves no Logic Hash and re-runs no mutation.
 
 A `public extern` with no `verify` vectors warns with **`TRULIC3014`** (escalatable to an error via `trulic.json`); bare, library-internal externs are exempt — the obligation applies to the exported surface. `Bytes` test-vector literals use the total compile-time constructors `Bytes.Empty`, `Bytes.FromHex("…")` (hex validated at compile time, `TRULIC2042` on bad input), and `Bytes.FromString("…")` (UTF-8; **`TRULIC2042`** on a literal UTF-8 cannot encode):
 

@@ -105,7 +105,7 @@ public sealed record VerifyConfig(
     IReadOnlyList<string>? FailOn = null)
 {
     /// <summary>The states <c>verify.failOn</c> may name.</summary>
-    public static readonly IReadOnlyList<string> FailOnStates = ["failed", "unverified", "refused"];
+    public static readonly IReadOnlyList<string> FailOnStates = ["failed", "unverified", "refused", "sampled"];
 
     /// <summary>The failing set when <c>verify.failOn</c> is absent (ADR-0002).</summary>
     public static readonly IReadOnlyList<string> DefaultFailOn = ["failed", "unverified"];

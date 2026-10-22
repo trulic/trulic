@@ -88,12 +88,16 @@ Total: 120.00
 Cross-module trait polymorphism: Order satisfies Billable (declared in
 Examples.Core), so Core's ApplyDiscount accepts it as-is.
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **10% off a draft order** _[verified]_
   - `(Order.Draft, 0.10)` == 108.00
 
 ### `contextual SubmitOrder(order: Order): Order`
+
+**Obligations:** Happy paths 1/1 · Rejections 1/1
 
 **Rejects:** `OrderError`
 
@@ -157,4 +161,8 @@ Received: 0.00
   - `[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }]` is { Received: 12.50 }
 - **a capture before submission aborts the replay; the later submission never rescues it** _[verified]_
   - `[OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }, OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-03T00:00:00Z" }]` rejects LedgerError.PaymentBeforeSubmission
+
+## Trust
+
+No trust entries.
 

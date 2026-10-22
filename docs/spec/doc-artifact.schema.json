@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/doc-artifact.schema.json",
   "title": "Trulic Documentation Artifact",
-  "description": "Schema for the JSON artifact emitted by `trulic compile`. Frozen at version 0.23; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
+  "description": "Schema for the JSON artifact emitted by `trulic compile`. Frozen at version 0.24; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
   "type": "object",
   "required": ["version", "modules", "referenceIndex", "requirements", "tagGovernance"],
   "additionalProperties": false,
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.23",
-      "description": "Artifact schema version. Pinned to `0.23` so this schema refuses to validate future shapes that haven't been reflected here yet."
+      "const": "0.24",
+      "description": "Artifact schema version. Pinned to `0.24` so this schema refuses to validate future shapes that haven't been reflected here yet."
     },
     "modules": {
       "type": "array",
@@ -35,7 +35,7 @@
   "$defs": {
     "module": {
       "type": "object",
-      "required": ["name", "imports", "tags", "types", "traits", "unions", "enums", "errors", "shapes", "entities", "functions", "projections"],
+      "required": ["name", "imports", "tags", "types", "traits", "unions", "enums", "errors", "shapes", "entities", "functions", "projections", "trust"],
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string", "description": "The module's identity: its fully-qualified dotted name (e.g. `Examples.Core`). Under folder-derived names (`module_names`, ADR-0014) this is the derived FQN." },
@@ -70,7 +70,27 @@
         "shapes": { "type": "array", "items": { "$ref": "#/$defs/shape" } },
         "entities": { "type": "array", "items": { "$ref": "#/$defs/entity" } },
         "functions": { "type": "array", "items": { "$ref": "#/$defs/function" } },
-        "projections": { "type": "array", "items": { "$ref": "#/$defs/projection" } }
+        "projections": { "type": "array", "items": { "$ref": "#/$defs/projection" } },
+        "trust": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/trustEntry" },
+          "description": "What the module's claims rest on (#1047), ordered by kind (externReached, refused, sampled, contextualDefault, acceptedSurvivor), then declaration, then subject. Always present; an empty array is the statement that nothing is trusted."
+        }
+      }
+    },
+    "trustEntry": {
+      "type": "object",
+      "required": ["kind", "declaration", "subject"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["externReached", "refused", "sampled", "contextualDefault", "acceptedSurvivor"],
+          "description": "externReached: a function whose call graph reaches an `extern`. refused: a forall claim Z3 and the sampler both refused. sampled: a forall claim Z3 refused and the sampler held. contextualDefault: a verify block of a contextual function whose rows observe a canonical capability default. acceptedSurvivor: a mutation survivor accepted in mutation-baseline.json (#776)."
+        },
+        "declaration": { "type": "string", "description": "The declaration in this module the entry is about." },
+        "subject": { "type": "string", "description": "What it rests on: the extern's fully-qualified name, the claim or verify block's name, or the accepted edit (`<op> <edit> #<occurrence>`)." },
+        "reason": { "type": "string", "description": "Why it is trusted: the extern's `because` text, the refusal, the sampled case count and Z3's refusal, the defaulted capabilities, or the acceptance's reason. Absent when nothing states one (an extern without `because`)." }
       }
     },
     "tag": {
@@ -391,6 +411,23 @@
           "type": "string",
           "enum": ["public", "internal"],
           "description": "ADR-0005 visibility of an `extern` function's emitted C# wrapper: `public` is host-callable, `internal` is library-internal. Emitted only for `extern` functions (the only kind with a visibility concept today); absent on `pure`/`contextual`, which consumers treat as `public`."
+        },
+        "because": {
+          "type": "string",
+          "description": "An `extern`'s `because \"…\"` clause (#1046): what the domain relies on in the host implementation and why it is believed. Absent when the extern states none, and on every bodied function."
+        },
+        "obligations": {
+          "type": "object",
+          "required": ["summary", "happyPaths", "requiredHappyPaths", "rejections", "missing"],
+          "additionalProperties": false,
+          "description": "The function's obligation map (#204), present on every function with a body. Counted as the contract obligations judge it: happy-path rows against the TCC-scaled requirement, and the rejection kinds the function can produce against those a verify row demonstrates.",
+          "properties": {
+            "summary": { "type": "string", "description": "The line the docs and the CodeLens show, e.g. `Happy paths 1/1 · Rejections 2/3 (missing: TooManyItems)`." },
+            "happyPaths": { "type": "integer", "minimum": 0, "description": "Happy-path rows, capped at `requiredHappyPaths`." },
+            "requiredHappyPaths": { "type": "integer", "minimum": 1 },
+            "rejections": { "type": "array", "items": { "type": "string" }, "description": "The rejection variants the function can produce, in ordinal order." },
+            "missing": { "type": "array", "items": { "type": "string" }, "description": "The variants of `rejections` no verify row demonstrates." }
+          }
         },
         "reachesExtern": {
           "type": "boolean",

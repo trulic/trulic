@@ -15,9 +15,9 @@ builder unless marked coordinator.
   workflows skip every job on a draft (#848), so a fix push costs the one
   always-on gate job instead of the full matrix. Local suites carry
   correctness between pushes: run the repo's verification bar before every
-  push, because no CI will. The docs-drift job and the per-PR mutation
-  gate go dark with the rest, so the builder runs both locally before it
-  pushes (`templates.md`). When a full round comes back clean, run the
+  push, because no CI will. The `trulic` job (format, cold build with its
+  mutation step, docs drift) goes dark with the rest, so the builder runs
+  it locally before it pushes (`templates.md`). When a full round comes back clean, run the
   self-check (below) and mark the PR ready for review; that flip starts
   full CI and ends review. An adopted PR that arrived published stays
   published: its rounds run with full CI on every push, and the same flip

@@ -395,6 +395,32 @@ public class ParserErrorPathTests
     }
 
     [Fact]
+    public void DuplicateExternBecauseClause_Fails()
+    {
+        var errors = ParseErrors("""
+            extern module Test.Externs impl "Test.impl.cs"
+
+            public extern Hash(data: Bytes): Bytes
+              because "first"
+              because "second"
+            """);
+        var error = Assert.Single(errors);
+        Assert.Equal("duplicate `because` clause in function signature", error.Message);
+        Assert.Equal((5, 3), (error.Location.Line, error.Location.Column));
+    }
+
+    [Fact]
+    public void ExternBecause_WithoutAString_Fails()
+    {
+        var errors = ParseErrors("""
+            extern module Test.Externs impl "Test.impl.cs"
+
+            public extern Hash(data: Bytes): Bytes because deterministic
+            """);
+        AssertMessageContains(errors, "after `because` to state what the domain relies on in the host implementation");
+    }
+
+    [Fact]
     public void MemberAccess_DotFollowedByKeyword_Fails()
     {
         var errors = ParseErrors(WrapInFunction("  return a.return;"));

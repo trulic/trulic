@@ -11,6 +11,7 @@ internal sealed partial class DocBuilder
 {
     private enum FunctionSpecCategory
     {
+        Because,
         Rejects,
         Capabilities,
         Fulfills,
@@ -45,6 +46,10 @@ internal sealed partial class DocBuilder
             bool takesTrailing, System.Func<Doc> build) =>
             pending.Add((sourceLine, category, sequence++, selfLine, takesTrailing, build));
 
+        if (f.Because is not null)
+            AddSpec(f.BecauseClauseLocation?.Line ?? f.Location.Line, FunctionSpecCategory.Because,
+                f.BecauseClauseLocation?.Line ?? f.Location.Line, true,
+                () => T("because " + Quote(f.Because)));
         if (f.Rejects is not null)
             AddSpec(f.RejectsClauseLocation?.Line ?? f.Rejects.Location.Line, FunctionSpecCategory.Rejects,
                 f.RejectsClauseLocation?.Line ?? f.Rejects.Location.Line, true,

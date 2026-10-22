@@ -150,6 +150,21 @@ public class DocArtifactGoldenTests
     }
 
     [Fact]
+    public void HtmlGolden_MatchesCommittedArtifact()
+    {
+        // The pinned Mermaid is stood in for: its bytes are the CLI's, pinned
+        // by their own hash test, and would bury the page in the diff.
+        var (_, md) = EmitFromFixture("full-coverage.trulic");
+        var module = TrulicParser.Parse(File.ReadAllText(Path.Combine(FixturesDir, "full-coverage.trulic")));
+        var html = DocumentationHtmlEmitter.Emit(
+            [module],
+            [new HtmlDocPage("m-" + module.Name, module.Name, md, module.Name)],
+            buildTrust: null,
+            mermaidScript: "/* mermaid.min.js */");
+        CompareOrUpdate(html, "full-coverage.doc.html");
+    }
+
+    [Fact]
     public void Degenerate_JsonGolden_MatchesCommittedArtifact()
     {
         var (json, _) = EmitFromFixture("degenerate.trulic");

@@ -514,26 +514,32 @@ pure RejectionState(discharge: RejectionDischarge): VerificationState
 
 /// How many result rows flip the build, given the states `verify.failOn`
 /// treats as failing. Refused defaults to warning-level and only counts
-/// when explicitly opted in.
+/// when explicitly opted in. A sampled claim holds on every case drawn,
+/// so it counts only when `"sampled"` is opted in too.
 pure FailingCount(
   failed: Integer,
   unverified: Integer,
   refused: Integer,
+  sampled: Integer,
   failOnFailed: Boolean,
   failOnUnverified: Boolean,
-  failOnRefused: Boolean
+  failOnRefused: Boolean,
+  failOnSampled: Boolean
 ): Integer
   verify "Fail-on selection" {
-    (2, 1, 3, true, true, false) == 3
-    (2, 1, 3, true, true, true) == 6
-    (2, 1, 3, false, false, false) == 0
-    (0, 0, 5, true, true, false) == 0
+    (2, 1, 3, 4, true, true, false, false) == 3
+    (2, 1, 3, 4, true, true, true, false) == 6
+    (2, 1, 3, 4, true, true, true, true) == 10
+    (2, 1, 3, 4, false, false, false, false) == 0
+    (0, 0, 5, 0, true, true, false, false) == 0
+    (0, 0, 0, 2, false, false, false, true) == 2
   }
 {
   let f = if (failOnFailed) { failed } else { 0 };
   let u = if (failOnUnverified) { unverified } else { 0 };
   let r = if (failOnRefused) { refused } else { 0 };
-  return f + u + r;
+  let s = if (failOnSampled) { sampled } else { 0 };
+  return f + u + r + s;
 }
 
 /// The `trulic compile` process exit code: non-zero iff any state counted
@@ -542,16 +548,20 @@ pure VerifyExitCode(
   failed: Integer,
   unverified: Integer,
   refused: Integer,
+  sampled: Integer,
   failOnFailed: Boolean,
   failOnUnverified: Boolean,
-  failOnRefused: Boolean
+  failOnRefused: Boolean,
+  failOnSampled: Boolean
 ): Integer
   verify "Exit code decision" {
-    (0, 0, 0, true, true, false) == 0
-    (1, 0, 0, true, true, false) == 1
-    (0, 0, 4, true, true, false) == 0
-    (0, 0, 4, true, true, true) == 1
+    (0, 0, 0, 0, true, true, false, false) == 0
+    (1, 0, 0, 0, true, true, false, false) == 1
+    (0, 0, 4, 0, true, true, false, false) == 0
+    (0, 0, 4, 0, true, true, true, false) == 1
+    (0, 0, 0, 3, true, true, false, false) == 0
+    (0, 0, 0, 3, true, true, false, true) == 1
   }
 {
-  return if (FailingCount(failed, unverified, refused, failOnFailed, failOnUnverified, failOnRefused) > 0) { 1 } else { 0 };
+  return if (FailingCount(failed, unverified, refused, sampled, failOnFailed, failOnUnverified, failOnRefused, failOnSampled) > 0) { 1 } else { 0 };
 }

@@ -112,6 +112,8 @@ undischargeable and must not be masked as an ordinary refusal, so it
 keeps its own outcome (surfaced downstream as Unverified/TRULIC3013);
 every widenable refusal reports the documented encoder boundary.
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **Refusal classification** _[verified]_
@@ -125,6 +127,8 @@ The name a verdict prints for a defect (ADR-0009). One phrase per kind, so
 a reader of a row learns which partial operation the run reached, and every
 tier that names a defect reads the same phrase: the sampler's failed row
 and the Z3 tier's refusal both render from here.
+
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -141,6 +145,8 @@ consumers treat a documented refusal as skipped, not build-breaking. TRX
 has no state for an unproven claim, so TestNodeOutcome keeps it separate
 where the platform allows it.
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **TRX outcome per state** _[verified]_
@@ -154,6 +160,8 @@ where the platform allows it.
 JUnit testcase outcome. Same policy as TRX in JUnit's vocabulary:
 pass carries no child element, failure covers Failed and Unverified,
 skipped covers Refused.
+
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -172,6 +180,8 @@ collapses the two only because it has no better state. MTP has one, so
 the platform shows the distinction the four-state model already makes.
 Error still fails the run.
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **Test node outcome per state** _[verified]_
@@ -184,6 +194,8 @@ Error still fails the run.
 
 Whether a state counts as a failure in export counters and summary
 outcomes (TRX failed counter, JUnit failures attribute).
+
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -198,6 +210,8 @@ outcomes (TRX failed counter, JUnit failures attribute).
 Whether a state counts as skipped in export counters (TRX notExecuted,
 JUnit skipped).
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **Skip counting per state** _[verified]_
@@ -209,6 +223,8 @@ JUnit skipped).
 ### `pure DocBadge(state: VerificationState): String`
 
 Documentation badge rendered for a claim status (#407).
+
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -223,6 +239,8 @@ Documentation badge rendered for a claim status (#407).
 Documentation badge rendered for a forall claim. A Verified claim is
 "proven" when Z3 proved it and "sampled" when Z3 refused and the sampler
 held; the renderer appends the case count to "sampled".
+
+**Obligations:** Happy paths 3/3
 
 **Verified behaviors:**
 
@@ -241,6 +259,8 @@ held; the renderer appends the case count to "sampled".
 Badge precedence when folding several assertion outcomes into one
 block-level status: failed > unverified > refused > verified.
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **Precedence ranks** _[verified]_
@@ -252,6 +272,8 @@ block-level status: failed > unverified > refused > verified.
 ### `pure WorstOf(a: VerificationState, b: VerificationState): VerificationState`
 
 Fold two outcomes into the one that dominates the block badge.
+
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -266,6 +288,8 @@ Fold two outcomes into the one that dominates the block badge.
 Map a proof-discharge engine outcome onto the four-state model.
 ExternTainted is exactly Unverified's documented meaning (ADR-0002):
 the claim is not discharged and never will be by this route.
+
+**Obligations:** Happy paths 2/2
 
 **Verified behaviors:**
 
@@ -284,6 +308,8 @@ Verified (its badge reads sampled, not proven), and a counterexample
 makes it Failed. A sampler that refuses or cannot finish leaves Z3's
 refusal standing, so the claim stays Refused and still warns.
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **Sampler outcome after a Z3 refusal** _[verified]_
@@ -298,6 +324,8 @@ Whether a claim outcome may enter the proof cache. Unverified is
 excluded: it can be transient (a Z3 timeout under load), and freezing
 it under the logic-hash key would stop an idle machine ever retrying
 until the logic changes (#392).
+
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -320,6 +348,8 @@ render through the result-failure path. `transient` splits an Unverified
 caused by a Z3 resource/time abort (retriable — reported at warning as
 TRULIC3015) from a genuinely undischarged claim (error, TRULIC3007).
 Extern taint dominates both.
+
+**Obligations:** Happy paths 2/2
 
 **Verified behaviors:**
 
@@ -347,6 +377,8 @@ construction site is dead by the always-sound syntactic pre-pass; a present
 site is discharged symbolically — SAT is live, UNSAT is a dead contract
 member, unknown is refused with the reason recorded.
 
+**Obligations:** Happy paths 5/5
+
 **Verified behaviors:**
 
 - **Rejection discharge tiers** _[verified]_
@@ -361,6 +393,8 @@ member, unknown is refused with the reason recorded.
 
 The four-state verification outcome for a rejection discharge form.
 
+**Obligations:** Happy paths 2/2
+
 **Verified behaviors:**
 
 - **Rejection discharge state** _[verified]_
@@ -370,30 +404,45 @@ The four-state verification outcome for a rejection discharge form.
   - `RejectionDischarge.DeadUnsat` == VerificationState.Failed
   - `RejectionDischarge.RefusedUnknown` == VerificationState.Refused
 
-### `pure FailingCount(failed: Integer, unverified: Integer, refused: Integer, failOnFailed: Boolean, failOnUnverified: Boolean, failOnRefused: Boolean): Integer`
+### `pure FailingCount(failed: Integer, unverified: Integer, refused: Integer, sampled: Integer, failOnFailed: Boolean, failOnUnverified: Boolean, failOnRefused: Boolean, failOnSampled: Boolean): Integer`
 
 How many result rows flip the build, given the states `verify.failOn`
 treats as failing. Refused defaults to warning-level and only counts
-when explicitly opted in.
+when explicitly opted in. A sampled claim holds on every case drawn,
+so it counts only when `"sampled"` is opted in too.
+
+**Obligations:** Happy paths 2/2
 
 **Verified behaviors:**
 
 - **Fail-on selection** _[verified]_
-  - `(2, 1, 3, true, true, false)` == 3
-  - `(2, 1, 3, true, true, true)` == 6
-  - `(2, 1, 3, false, false, false)` == 0
-  - `(0, 0, 5, true, true, false)` == 0
+  - `(2, 1, 3, 4, true, true, false, false)` == 3
+  - `(2, 1, 3, 4, true, true, true, false)` == 6
+  - `(2, 1, 3, 4, true, true, true, true)` == 10
+  - `(2, 1, 3, 4, false, false, false, false)` == 0
+  - `(0, 0, 5, 0, true, true, false, false)` == 0
+  - `(0, 0, 0, 2, false, false, false, true)` == 2
 
-### `pure VerifyExitCode(failed: Integer, unverified: Integer, refused: Integer, failOnFailed: Boolean, failOnUnverified: Boolean, failOnRefused: Boolean): Integer`
+### `pure VerifyExitCode(failed: Integer, unverified: Integer, refused: Integer, sampled: Integer, failOnFailed: Boolean, failOnUnverified: Boolean, failOnRefused: Boolean, failOnSampled: Boolean): Integer`
 
 The `trulic compile` process exit code: non-zero iff any state counted
 by the `verify.failOn` policy occurred.
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **Exit code decision** _[verified]_
-  - `(0, 0, 0, true, true, false)` == 0
-  - `(1, 0, 0, true, true, false)` == 1
-  - `(0, 0, 4, true, true, false)` == 0
-  - `(0, 0, 4, true, true, true)` == 1
+  - `(0, 0, 0, 0, true, true, false, false)` == 0
+  - `(1, 0, 0, 0, true, true, false, false)` == 1
+  - `(0, 0, 4, 0, true, true, false, false)` == 0
+  - `(0, 0, 4, 0, true, true, true, false)` == 1
+  - `(0, 0, 0, 3, true, true, false, false)` == 0
+  - `(0, 0, 0, 3, true, true, false, true)` == 1
+
+## Trust
+
+| Kind | Declaration | Rests on | Reason |
+|------|-------------|----------|--------|
+| accepted survivor | `WorstOf` | `RelationalSwap >= -> > #1` | Equivalent: the edit differs only when SeverityRank(a) == SeverityRank(b); the ranks are injective over the four states, so a == b and both branches return the same value. The equivalence check refuses (TRULIC3006) because VerificationState is a union with no equality it can expand. |
 
