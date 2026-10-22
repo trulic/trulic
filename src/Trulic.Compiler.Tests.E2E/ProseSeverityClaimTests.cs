@@ -443,7 +443,8 @@ public class ProseSeverityClaimTests
         // warning), and the benefits list whose guardrail item restated
         // TRULIC2092 left with the retired keyword; item 12 still states it.
         Assert.Equal(132, harvest.Claims.Count());
-        Assert.Equal(17, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
+        // 17 -> 16 warnings in #744: TRULIC2026 is an error now.
+        Assert.Equal(16, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 
     /// <summary>
