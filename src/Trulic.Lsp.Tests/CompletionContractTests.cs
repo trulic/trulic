@@ -174,6 +174,43 @@ public class CompletionContractTests
     }
 
     [Fact]
+    public void FieldMachine_OverAnImportedUnion_SuggestsTheImportedStates()
+    {
+        // The governed union resolves as the compiler resolves it: through the
+        // module's imports, not by a raw name among the module's own unions.
+        const string shared = """
+            module Test.Shared
+
+            union Status {
+              Draft
+              Shipped
+            }
+            """;
+        const string consumer = """
+            module Test.Consumer
+
+            import Test.Shared { Status }
+
+            shape Order {
+              State: Status
+
+              transitions on State {
+                Ship: Draft => Shipped
+
+              }
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///shared.trulic", shared);
+        workspace.OpenDocument("file:///consumer.trulic", consumer);
+        var completions = CompletionProvider.GetCompletions(workspace, "file:///consumer.trulic", 10, 5);
+
+        Assert.Equal(
+            ["Draft", "Shipped"],
+            completions.Where(c => c.Kind == CompKind.EnumMember).Select(c => c.Label));
+    }
+
+    [Fact]
     public void EveryTransitionsKeyword_IsALexerKeywordOrAContextualWordTheParserReads()
     {
         var workspace = WorkspaceWith("file:///t.trulic", TransitionsSource);

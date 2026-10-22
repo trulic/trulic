@@ -167,11 +167,12 @@ public class HoverHandlerTests
     }
 
     [Fact]
-    public void Handle_OnUnionWithTransitions_ListsArrowsClaimsAndEndStates()
+    public void Handle_OnUnionWithTransitions_SummarizesArrowsClaimsAndEndStates_OutsideTheFence()
     {
         // #744: a union's own transitions block reads in the hover as the
         // one-line arrows, the never claims, and the states the graph starts
-        // and ends in.
+        // and ends in. It leaves the clauses out, so it is a labelled summary
+        // after the `trulic` fence, never source inside it.
         var source = """
             module Test.Machine
 
@@ -185,7 +186,7 @@ public class HoverHandlerTests
                 Submit: Draft => Review
                 Archive(note: String): [Draft, Review] => Archived
                 Touch: Review => unchanged
-                never ever Archived => Draft
+                never ever Archived => Draft because "audit"
               }
             }
             """;
@@ -195,14 +196,13 @@ public class HoverHandlerTests
         var result = HoverProvider.GetHover(workspace, "file:///machine.trulic", 3, 8);
         Assert.NotNull(result);
         Assert.Equal(
-            "```trulic\nunion Post\n  Draft\n  Review\n  Archived\n"
-            + "  transitions {\n"
-            + "    Write: init => Draft\n"
-            + "    Submit: Draft => Review\n"
-            + "    Archive(note: String): [Draft, Review] => Archived\n"
-            + "    Touch: Review => unchanged\n"
-            + "    never ever Archived => Draft\n"
-            + "  }\n```\n"
+            "```trulic\nunion Post\n  Draft\n  Review\n  Archived\n```\n"
+            + "Transitions, summarized (clauses left out):\n\n"
+            + "- `Write: init => Draft`\n"
+            + "- `Submit: Draft => Review`\n"
+            + "- `Archive(note: String): [Draft, Review] => Archived`\n"
+            + "- `Touch: Review => unchanged`\n"
+            + "- `never ever Archived => Draft`\n\n"
             + "Starts as `Draft` · Final states `Archived`",
             result.Markdown.ReplaceLineEndings("\n"));
     }

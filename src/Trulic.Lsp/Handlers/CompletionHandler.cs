@@ -78,7 +78,7 @@ public static class CompletionProvider
                 break;
 
             case CompletionContext.TransitionsBody:
-                AddTransitionsCompletions(completions, module, line, column);
+                AddTransitionsCompletions(completions, module, symbolTable, line, column);
                 break;
 
             case CompletionContext.EnumBody:
@@ -122,7 +122,7 @@ public static class CompletionProvider
             return CompletionContext.TopLevel;
 
         // Inside a transitions block a colon starts an arrow, not a type.
-        if (module is not null && TransitionsAt(module, line, column) is not null
+        if (module is not null && TransitionsAt(module, symbols: null, line, column) is not null
             && prevToken.Kind != TokenKind.Dot)
             return CompletionContext.TransitionsBody;
 
@@ -163,9 +163,11 @@ public static class CompletionProvider
     /// <summary>
     /// The transitions block whose span holds the cursor, with the union
     /// whose variants are its states: the union itself, or the type of the
-    /// shape's or entity's governed field when the module declares it.
+    /// shape's or entity's governed field, resolved as the compiler resolves
+    /// it (the module's own scope with its imports and qualified names).
     /// </summary>
-    private static (TransitionsBlock Block, UnionDecl? States)? TransitionsAt(ModuleDecl module, int line, int column)
+    private static (TransitionsBlock Block, UnionDecl? States)? TransitionsAt(
+        ModuleDecl module, SymbolTable? symbols, int line, int column)
     {
         foreach (var declaration in module.Declarations)
         {
@@ -180,7 +182,7 @@ public static class CompletionProvider
                 continue;
             var states = declaration as UnionDecl;
             if (states is null && fields.FirstOrDefault(f => f.Name == block.TargetField) is { } field)
-                states = module.Declarations.OfType<UnionDecl>().FirstOrDefault(u => u.Name == field.Type.Name);
+                states = symbols?.ResolveType(field.Type.Name)?.Declaration as UnionDecl;
             return (block, states);
         }
         return null;
@@ -190,11 +192,12 @@ public static class CompletionProvider
             && (line < end.Line || (line == end.Line && column < end.Column));
     }
 
-    private static void AddTransitionsCompletions(List<CompletionItem> completions, ModuleDecl? module, int line, int column)
+    private static void AddTransitionsCompletions(
+        List<CompletionItem> completions, ModuleDecl? module, SymbolTable? symbols, int line, int column)
     {
         foreach (var kw in TransitionsKeywords)
             completions.Add(new CompletionItem(kw, CompletionItemKind.Keyword));
-        if (module is null || TransitionsAt(module, line, column) is not { States: { } states })
+        if (module is null || TransitionsAt(module, symbols, line, column) is not { States: { } states })
             return;
         foreach (var variant in states.Variants)
             completions.Add(new CompletionItem(variant.Name, CompletionItemKind.EnumMember, states.Name));

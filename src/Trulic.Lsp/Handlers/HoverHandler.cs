@@ -221,15 +221,19 @@ public static class HoverProvider
     }
 
     /// <summary>
-    /// A union's own transitions (#744): one line per arrow in the one-line
-    /// spelling, then the states the graph starts and ends in. Closes the
-    /// code fence the caller opened.
+    /// A union's own transitions (#744), after the union's code fence, which
+    /// this closes: a summary, not source, so it sits outside the `trulic`
+    /// fence. One list line per arrow in the one-line spelling and per never
+    /// claim, leaving out the clauses (using, check ... rejects, with,
+    /// fulfills, because); then the states the graph starts and ends in.
     /// </summary>
     private static void AppendTransitions(StringBuilder sb, UnionDecl union, TransitionsBlock transitions)
     {
-        sb.AppendLine("  transitions {");
+        sb.AppendLine("```");
+        sb.AppendLine("Transitions, summarized (clauses left out):");
+        sb.AppendLine();
         if (transitions.InitState is { } init)
-            sb.Append("    init ").AppendLine(init);
+            sb.Append("- `init ").Append(init).AppendLine("`");
         foreach (var entry in transitions.Entries)
         {
             var head = entry.Params.Count == 0
@@ -243,7 +247,7 @@ public static class HoverProvider
                         ? arrow.SourceVariants[0]
                         : $"[{string.Join(", ", arrow.SourceVariants)}]";
                 var target = arrow.TargetVariant is { } t ? TrulicExpressionFormatter.Format(t) : "unchanged";
-                sb.Append("    ").Append(head).Append(": ").Append(sources).Append(" => ").AppendLine(target);
+                sb.Append("- `").Append(head).Append(": ").Append(sources).Append(" => ").Append(target).AppendLine("`");
             }
         }
         foreach (var claim in transitions.Never)
@@ -251,11 +255,9 @@ public static class HoverProvider
             var sources = claim.SourceVariants.Count == 1 && !claim.FromInit
                 ? claim.SourceVariants[0]
                 : $"[{string.Join(", ", (claim.FromInit ? claim.SourceVariants.Prepend("init") : claim.SourceVariants))}]";
-            sb.Append("    ").Append(claim.Ever ? "never ever " : "never ").Append(sources)
-              .Append(" => ").AppendLine(claim.TargetVariant);
+            sb.Append("- `").Append(claim.Ever ? "never ever " : "never ").Append(sources)
+              .Append(" => ").Append(claim.TargetVariant).AppendLine("`");
         }
-        sb.AppendLine("  }");
-        sb.Append("```");
 
         var graph = TransitionGraph.Of(transitions, union);
         var parts = new List<string>();
