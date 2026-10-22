@@ -635,6 +635,99 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     }
 
     [Fact]
+    public void Equivalence_ACalleeRejectingWithADifferentPayload_IsDisproved()
+    {
+        // `a > 50` -> `a >= 50`: Guard returns 0 whenever it passes, so the
+        // two agree on every input Guard lets through. At a == 50 both reject,
+        // with a different payload, and a caller sees the payload.
+        using var runner = new MutationRunner();
+        var assessment = Assert.Single(
+            runner.Run(Baseline("""
+                module Probe.MutationPayloadOnly
+
+                error GateError {
+                  Closed(Late: Boolean)
+                }
+
+                pure Guard(open: Boolean, late: Boolean): Integer
+                  rejects GateError
+                  check open rejects GateError.Closed(late)
+                  verify "passes when open" {
+                    (true, true) == 0
+                    (false, true) rejects GateError.Closed(true)
+                  }
+                {
+                  return 0;
+                }
+
+                pure Use(a: Integer): Integer
+                  rejects GateError
+                  verify "use" {
+                    (200) == 0
+                    (0) rejects GateError.Closed(false)
+                  }
+                {
+                  return Guard(a > 100, a > 50);
+                }
+                """)).Variants,
+            v => v.Variant.TargetFqn == "Probe.MutationPayloadOnly.Use" && v.Variant.Original == ">"
+                && v.Variant.Replacement == ">=" && v.Variant.Location.Column == 25).EquivalenceAssessment;
+
+        Assert.Equal(
+            new EquivalenceAssessment(
+                EquivalenceVerdict.Disproved, Witness: "a = 50", Row: "(50) rejects GateError.Closed(false)"),
+            assessment);
+    }
+
+    [Fact]
+    public void Equivalence_ACalleeRejectingThroughAnotherCheck_IsDisproved()
+    {
+        // `a > 4` -> `a >= 4`: both pass exactly when a > 5. At a == 4 the
+        // original rejects through A and the variant through B, which a
+        // caller sees.
+        using var runner = new MutationRunner();
+        var assessment = Assert.Single(
+            runner.Run(Baseline("""
+                module Probe.MutationOtherCheck
+
+                error GateError {
+                  A
+                  B
+                }
+
+                pure Gate(x: Boolean, y: Boolean): Integer
+                  rejects GateError
+                  check x rejects GateError.A
+                  check y rejects GateError.B
+                  verify "gate" {
+                    (true, true) == 0
+                    (false, true) rejects GateError.A
+                    (true, false) rejects GateError.B
+                  }
+                {
+                  return 0;
+                }
+
+                pure Use(a: Integer): Integer
+                  rejects GateError
+                  verify "use" {
+                    (9) == 0
+                    (5) rejects GateError.B
+                    (0) rejects GateError.A
+                  }
+                {
+                  return Gate(a > 4, a > 5);
+                }
+                """)).Variants,
+            v => v.Variant.TargetFqn == "Probe.MutationOtherCheck.Use" && v.Variant.Original == ">"
+                && v.Variant.Replacement == ">=" && v.Variant.Location.Column == 15).EquivalenceAssessment;
+
+        Assert.Equal(
+            new EquivalenceAssessment(EquivalenceVerdict.Disproved, Witness: "a = 4", Row: "(4) rejects GateError.A"),
+            assessment);
+    }
+
+    [Fact]
     public void Equivalence_ANegativeWitness_IsReadIntoTheRow()
     {
         using var runner = new MutationRunner();
