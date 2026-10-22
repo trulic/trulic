@@ -245,6 +245,18 @@ internal static class ExpressionTypes
             }
         }
 
+        // A rounded term and a quotient are the type the host gives them
+        // (#749, HostArithmeticType): a whole rounded result is an `Integer`,
+        // and another rounded result or a quotient is a `Decimal`. So a list,
+        // an option or a callback result built from one has a type too.
+        if (node is RoundedExpr or BinaryExpr { Operator: "/" })
+        {
+            return HostArithmeticType(node, BuiltInBaseOfParts(node, scope, types, boundTypes, analysis, binders))
+                is { } hostType
+                ? analysis.BuiltInType(hostType, node.Location)
+                : null;
+        }
+
         if (node is UnaryExpr unary)
         {
             if (unary.Operator is "not" or "!")
@@ -2545,17 +2557,22 @@ internal static class ExpressionTypes
         ModuleAnalysis analysis,
         ISet<string>? binders)
     {
+        string? Outer(AstNode part) => BoundBuiltInBase(part, scope, types, boundTypes, analysis, binders);
+        if (!BindsInArms(value))
+            return Outer;
         var sites = BoundSites.SitesUnder(value, scope, types, boundTypes, analysis);
-        return part => sites.TryGetValue(part, out var site)
-            ? BoundBuiltInBase(part, site, analysis)
-            : BoundBuiltInBase(part, scope, types, boundTypes, analysis, binders);
+        return part => sites.TryGetValue(part, out var site) ? BoundBuiltInBase(part, site, analysis) : Outer(part);
     }
+
+    private static bool BindsInArms(AstNode node) =>
+        node is MatchExpr or TableExpr || AstWalk.Children(node).Any(BindsInArms);
 
     /// <summary>
     /// Whether a result of <paramref name="value"/> has a <c>/</c> or a
-    /// <c>rounded</c> term in its arithmetic. The binder types neither where
-    /// it stands (<see cref="ResolveDeclaredType"/>), so a <c>let</c> over
-    /// such a value reads its type from <see cref="HostArithmeticType"/>.
+    /// <c>rounded</c> term in its arithmetic. The name-keyed reading types
+    /// neither (<see cref="ResolveDeclaredType"/>), so a <c>let</c> over such
+    /// a value reads its type from <see cref="HostArithmeticType"/>, as
+    /// <see cref="ResolveBoundType"/> does where the term stands.
     /// </summary>
     internal static bool HoldsDivisionOrRounding(AstNode value) =>
         ResultFlow.Leaves(value).Any(HasDivisionOrRounding);
