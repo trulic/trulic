@@ -411,6 +411,30 @@ public class TyperTests
         Assert.Equal(new SourceLocation(line, column), error.Location);
     }
 
+    /// <summary>The refusal is at a field: a pattern over a built-in scalar
+    /// that names no field reads no host member, and keeps its behaviour, a
+    /// type test that every value of the subject passes. #1249 tracks letting
+    /// a field pattern read a scalar's members with Trulic's meaning.</summary>
+    [Fact]
+    public void AFieldlessPatternOverAScalar_StaysAsItWas()
+    {
+        var result = Analyze("""
+            module Test.Member
+
+            pure F(u: Uuid): Integer {
+              return match u {
+                Uuid { } => 1
+                _ => 0
+              };
+            }
+            """);
+        Assert.DoesNotContain(result.Diagnostics, d =>
+            d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification);
+        var (typed, module) = Table(result, "Test.Member");
+        var pattern = Nodes(module).OfType<ConstructExpr>().Single();
+        Assert.Equal("Uuid", Name(typed.TypeOf(pattern)));
+    }
+
     [Fact]
     public void ASubjectReadInAGuard_IsTyped()
     {

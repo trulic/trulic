@@ -3887,6 +3887,10 @@ pure Long(s: String): Integer
 }
 ```
 
+A pattern that names no field, such as `Uuid { }`, reads no member and is not
+refused. Issue #1249 tracks letting a field pattern read a scalar's members
+with Trulic's meaning.
+
 `TyperTests` holds each rule here, both the case it types and the case it
 refuses.
 
