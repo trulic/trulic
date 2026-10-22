@@ -328,7 +328,7 @@ public class DocClaimStatusMapTests
               State: DocStatus
 
               transitions on State {
-                Finish() {
+                Finish {
                   Draft => Done
                 }
 
@@ -506,7 +506,7 @@ public class DocClaimStatusMapTests
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToList();
 
-        Assert.Equal(new[] { "EntityDecl", "ShapeDecl" }, carriers);
+        Assert.Equal(new[] { "EntityDecl", "ShapeDecl", "UnionDecl" }, carriers);
     }
 
     [Fact]

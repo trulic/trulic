@@ -70,7 +70,7 @@ public class RootSubjectMembersExhaustivenessTests
             [typeof(TransitionsBlock)] = "declaration member",
             [typeof(TransitionEntry)] = "declaration member",
             [typeof(TransitionArrow)] = "declaration member",
-            [typeof(ForbiddenTransitionEntry)] = "declaration member",
+            [typeof(NeverTransitionEntry)] = "declaration member",
             [typeof(FieldAliasMapping)] = "declaration member",
             [typeof(TagApplication)] = "declaration member",
 

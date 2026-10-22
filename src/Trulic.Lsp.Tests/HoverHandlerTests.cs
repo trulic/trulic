@@ -127,6 +127,47 @@ public class HoverHandlerTests
     }
 
     [Fact]
+    public void Handle_OnUnionWithTransitions_ListsArrowsClaimsAndEndStates()
+    {
+        // #744: a union's own transitions block reads in the hover as the
+        // one-line arrows, the never claims, and the states the graph starts
+        // and ends in.
+        var source = """
+            module Test.Machine
+
+            union Post {
+              Draft
+              Review
+              Archived
+
+              transitions {
+                Write: init => Draft
+                Submit: Draft => Review
+                Archive(note: String): [Draft, Review] => Archived
+                Touch: Review => unchanged
+                never ever Archived => Draft
+              }
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///machine.trulic", source);
+
+        var result = HoverProvider.GetHover(workspace, "file:///machine.trulic", 3, 8);
+        Assert.NotNull(result);
+        Assert.Equal(
+            "```trulic\nunion Post\n  Draft\n  Review\n  Archived\n"
+            + "  transitions {\n"
+            + "    Write: init => Draft\n"
+            + "    Submit: Draft => Review\n"
+            + "    Archive(note: String): [Draft, Review] => Archived\n"
+            + "    Touch: Review => unchanged\n"
+            + "    never ever Archived => Draft\n"
+            + "  }\n```\n"
+            + "Starts as `Draft` · Final states `Archived`",
+            result.Markdown.ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
     public void Handle_OnTrait_ReturnsTraitFields()
     {
         var workspace = CreateWorkspace();
@@ -232,7 +273,7 @@ public class HoverHandlerTests
 
             error OrderError {
                 NotFound(Id: String)
-                InvalidState
+                Conflict
             }
             """;
         var workspace = new TrulicWorkspace();
@@ -242,7 +283,7 @@ public class HoverHandlerTests
         Assert.NotNull(result);
         Assert.Contains("OrderError", result.Markdown);
         Assert.Contains("NotFound", result.Markdown);
-        Assert.Contains("InvalidState", result.Markdown);
+        Assert.Contains("Conflict", result.Markdown);
     }
 
     [Fact]

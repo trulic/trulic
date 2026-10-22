@@ -12,6 +12,7 @@ internal enum MutationSubjectKind
     Shape,
     Entity,
     Projection,
+    Union,
 }
 
 /// <summary>

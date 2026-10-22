@@ -306,8 +306,8 @@ public static class ManifestEmitter
                 .OfType<FunctionDecl>()));
         // ADR-0013: named-record variant construction lowers to the emitted
         // factory call; register every visible union/error variant — via the
-        // variant-domain owner (#613), so an error's effective variants (extern
-        // faults, the injected InvalidState) resolve like declared ones.
+        // variant-domain owner (#613), so an error's effective variants (with the
+        // extern faults) resolve like declared ones.
         var variantIndex = ExpressionEmitter.SetVariantScope(
             VariantDomains.BuildIndex(module, rewriteScope ?? [module], importLookup),
             VariantDomains.BuildIndex(rewriteScope ?? [module]),
@@ -438,6 +438,7 @@ public static class ManifestEmitter
             {
                 ShapeDecl s => (s.Name, s.Transitions),
                 EntityDecl e => (e.Name, e.Transitions),
+                UnionDecl u => (u.Name, u.Transitions),
                 _ => (null, null),
             };
             if (name is not null && transitions is { VerifyBlocks.Count: > 0 })
@@ -1118,12 +1119,29 @@ public static class ManifestEmitter
         var callExpr = $"{transitionsType}.{transitionName}({string.Join(", ", emittedArgs)})";
 
         var expected = assertion.Expected;
-        if (expected.RejectsValue is not null)
+        if (expected.RejectsValue is { } rejectsValue && TransitionRejections.NamesNotAllowed(rejectsValue))
         {
+            // The block's own refusal (#744): the transition lists no arrow
+            // from the state the row starts in.
+            sb.AppendLine($"                    var __result = {callExpr};");
+            sb.AppendLine("                    if (!__result.IsError || !__result.Error.IsNotAllowed)");
+            sb.AppendLine("                    {");
+            sb.AppendLine(
+                "                        ctx.Fail(__result.IsError ? __result.Error.ToString() : \"<ok>\", "
+                + $"\"{TransitionRejections.NotAllowed}\");");
+            sb.AppendLine("                        return;");
+            sb.AppendLine("                    }");
+            sb.AppendLine("                    ctx.Pass();");
+        }
+        else if (expected.RejectsValue is not null)
+        {
+            // An author member arrives wrapped in the block's channel; a
+            // NotAllowed carries none, so the member test fails naming it.
             EmitRejectsCheck(
                 sb, callExpr, expected.RejectsValue,
                 TransitionRejections.BlockErrorType(transitions),
-                module, importedModules);
+                module, importedModules,
+                errorAccess: "__result.Error.RejectedError");
         }
         else if (expected.PatternItems is not null)
         {
@@ -1396,7 +1414,8 @@ public static class ManifestEmitter
     /// </summary>
     private static void EmitRejectsCheck(
         StringBuilder sb, string callExpr, AstNode rejectsValue,
-        string? declaredErrorType, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
+        string? declaredErrorType, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules,
+        string errorAccess = "__result.Error")
     {
         sb.AppendLine($"                    var __result = {callExpr};");
         sb.AppendLine("                    if (!__result.IsError)");
@@ -1423,7 +1442,7 @@ public static class ManifestEmitter
 
         if (!target.IsResolved)
         {
-            EmitRejectsMemberFailure(sb, target, declaredErrorType);
+            EmitRejectsMemberFailure(sb, target, declaredErrorType, errorAccess);
             return;
         }
 
@@ -1432,7 +1451,7 @@ public static class ManifestEmitter
             $"{CommonEmitter.ResolveDeclaredTypeName(target.Domain!.DeclaringModule!, target.Domain.Name)}.{form.Variant}";
         var payload = PayloadItems(form, target.Domain);
         var binding = payload is { Count: > 0 } ? " __rejected" : string.Empty;
-        EmitRejectsMemberTest(sb, qualifiedVariant, form.Variant, binding);
+        EmitRejectsMemberTest(sb, qualifiedVariant, form.Variant, binding, errorAccess);
 
         if (payload is not null)
         {
@@ -1456,16 +1475,27 @@ public static class ManifestEmitter
     /// row fails naming the member it got against the member it wanted. Both
     /// slots carry a MEMBER, never the generated C# path.</summary>
     private static void EmitRejectsMemberTest(
-        StringBuilder sb, string qualifiedVariant, string variant, string binding)
+        StringBuilder sb, string qualifiedVariant, string variant, string binding, string errorAccess)
     {
-        sb.AppendLine($"                    if (__result.Error is not {VariantRecordType(qualifiedVariant)}{binding})");
+        sb.AppendLine($"                    if ({errorAccess} is not {VariantRecordType(qualifiedVariant)}{binding})");
         sb.AppendLine("                    {");
         sb.AppendLine(
-            "                        ctx.Fail(__result.Error?.GetType().Name ?? \"<null>\", "
+            $"                        ctx.Fail({ActualRejection(errorAccess)}, "
             + $"\"{Escape(variant)}\");");
         sb.AppendLine("                        return;");
         sb.AppendLine("                    }");
     }
+
+    /// <summary>
+    /// The member a failed row reports it got. Through a transitions channel
+    /// (<paramref name="errorAccess"/> reads <c>RejectedError</c>) a
+    /// <c>NotAllowed</c> carries no author member, so the report names the
+    /// refusal itself.
+    /// </summary>
+    private static string ActualRejection(string errorAccess) =>
+        errorAccess == "__result.Error"
+            ? "__result.Error?.GetType().Name ?? \"<null>\""
+            : $"{errorAccess}?.GetType().Name ?? __result.Error.ToString()";
 
     /// <summary>
     /// A row whose member the declared channel cannot produce. It is a located
@@ -1473,7 +1503,7 @@ public static class ManifestEmitter
     /// the message names the channel the call rejects with.
     /// </summary>
     private static void EmitRejectsMemberFailure(
-        StringBuilder sb, RejectionTarget target, string? declaredErrorType)
+        StringBuilder sb, RejectionTarget target, string? declaredErrorType, string errorAccess)
     {
         var spelled = target.Form.Owner is null
             ? target.Form.Variant
@@ -1485,8 +1515,8 @@ public static class ManifestEmitter
         // two error types share a member's name, so two bare names would read
         // identically and the report would say nothing.
         var actual = declaredErrorType is null
-            ? "(__result.Error?.GetType().Name ?? \"<null>\")"
-            : $"\"{Escape(declaredErrorType)}.\" + (__result.Error?.GetType().Name ?? \"<null>\")";
+            ? $"({ActualRejection(errorAccess)})"
+            : $"\"{Escape(declaredErrorType)}.\" + ({ActualRejection(errorAccess)})";
         sb.AppendLine(
             $"                    ctx.Fail({actual}, \"{Escape(spelled)}\", \"{Escape(message)}\");");
     }

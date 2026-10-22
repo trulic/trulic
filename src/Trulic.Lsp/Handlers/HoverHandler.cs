@@ -198,9 +198,59 @@ public static class HoverProvider
             sb.AppendLine();
         }
 
-        sb.Append("```");
+        if (u.Transitions is { } transitions)
+            AppendTransitions(sb, u, transitions);
+        else
+            sb.Append("```");
         AppendDocComment(sb, u.Doc);
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// A union's own transitions (#744): one line per arrow in the one-line
+    /// spelling, then the states the graph starts and ends in. Closes the
+    /// code fence the caller opened.
+    /// </summary>
+    private static void AppendTransitions(StringBuilder sb, UnionDecl union, TransitionsBlock transitions)
+    {
+        sb.AppendLine("  transitions {");
+        if (transitions.InitState is { } init)
+            sb.Append("    init ").AppendLine(init);
+        foreach (var entry in transitions.Entries)
+        {
+            var head = entry.Params.Count == 0
+                ? entry.Name
+                : $"{entry.Name}({string.Join(", ", entry.Params.Select(p => $"{p.Name}: {p.Type.Format()}"))})";
+            foreach (var arrow in entry.Arrows)
+            {
+                var sources = arrow.FromInit
+                    ? "init"
+                    : arrow.SourceVariants.Count == 1
+                        ? arrow.SourceVariants[0]
+                        : $"[{string.Join(", ", arrow.SourceVariants)}]";
+                var target = arrow.TargetVariant is { } t ? TrulicExpressionFormatter.Format(t) : "unchanged";
+                sb.Append("    ").Append(head).Append(": ").Append(sources).Append(" => ").AppendLine(target);
+            }
+        }
+        foreach (var claim in transitions.Never)
+        {
+            var sources = claim.SourceVariants.Count == 1 && !claim.FromInit
+                ? claim.SourceVariants[0]
+                : $"[{string.Join(", ", (claim.FromInit ? claim.SourceVariants.Prepend("init") : claim.SourceVariants))}]";
+            sb.Append("    ").Append(claim.Ever ? "never ever " : "never ").Append(sources)
+              .Append(" => ").AppendLine(claim.TargetVariant);
+        }
+        sb.AppendLine("  }");
+        sb.Append("```");
+
+        var graph = TransitionGraph.Of(transitions, union);
+        var parts = new List<string>();
+        if (graph.StartStates.Count > 0)
+            parts.Add("Starts as " + string.Join(", ", graph.StartStates.Select(state => $"`{state}`")));
+        if (graph.FinalStates.Count > 0)
+            parts.Add("Final states " + string.Join(", ", graph.FinalStates.Select(state => $"`{state}`")));
+        if (parts.Count > 0)
+            sb.AppendLine().Append(string.Join(" · ", parts));
     }
 
     private static string FormatEnum(EnumDecl en)

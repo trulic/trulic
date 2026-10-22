@@ -48,7 +48,7 @@ public class TokenTests
             "rationale", "foreach", "in", "when", "init", "private",
             "handles", "on", "propagates", "blocks", "is", "not", "tagged",
             "fulfills", "rounded", "to", "by", "and", "or", "forall", "exists",
-            "forbidden"
+            "never"
         };
 
         foreach (var kw in lowercaseKeywords)

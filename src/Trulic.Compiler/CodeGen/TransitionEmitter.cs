@@ -5,31 +5,50 @@ using Trulic.Compiler.Ast;
 namespace Trulic.Compiler.CodeGen;
 
 /// <summary>
-/// Emits transition methods for shapes with state machines.
-/// V0.1: generates methods that check current state, apply updates, and return errors for invalid states.
+/// Emits the <c>{Type}Transitions</c> class of a <c>transitions</c> block: one
+/// method per entry, which matches the current state, runs the arrow's checks
+/// and returns the next value or the block's rejection
+/// (<c>TransitionRejection&lt;State, E&gt;</c>, #744), and <c>IsTerminal</c>.
 /// </summary>
 public static class TransitionEmitter
 {
     /// <summary>
     /// Emits transition methods for a shape's transitions block.
     /// These are generated as static methods that take the shape and return a Result.
+    /// <paramref name="stateUnion"/> is the union the governed field declares;
+    /// without it <c>IsTerminal</c> knows no final state.
     /// </summary>
     public static string Emit(ShapeDecl shape, EmitContext? context = null,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null,
-        IReadOnlyDictionary<string, string>? declarationTypeParameterNames = null) =>
+        IReadOnlyDictionary<string, string>? declarationTypeParameterNames = null,
+        UnionDecl? stateUnion = null) =>
         EmitCore(shape.Name, shape.TypeParams, shape.Fields, shape.Transitions, context,
             calleeCapabilities,
-            declarationTypeParameterNames ?? GenericParameterEmission.For(shape, emitsParsers: true));
+            declarationTypeParameterNames ?? GenericParameterEmission.For(shape, emitsParsers: true),
+            stateUnion);
 
     /// <summary>
     /// Emits transition methods for an entity's transitions block.
     /// </summary>
     public static string Emit(EntityDecl entity, EmitContext? context = null,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null,
-        IReadOnlyDictionary<string, string>? declarationTypeParameterNames = null) =>
+        IReadOnlyDictionary<string, string>? declarationTypeParameterNames = null,
+        UnionDecl? stateUnion = null) =>
         EmitCore(entity.Name, entity.TypeParams, entity.Fields, entity.Transitions, context,
             calleeCapabilities,
-            declarationTypeParameterNames ?? GenericParameterEmission.For(entity, emitsParsers: true));
+            declarationTypeParameterNames ?? GenericParameterEmission.For(entity, emitsParsers: true),
+            stateUnion);
+
+    /// <summary>
+    /// Emits transition methods for a union's own block: each entry takes the
+    /// union value and returns the next one.
+    /// </summary>
+    public static string Emit(UnionDecl union, EmitContext? context = null,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null) =>
+        EmitCore(union.Name, union.TypeParams, [], union.Transitions, context,
+            calleeCapabilities,
+            union.TypeParams.ToDictionary(p => p, p => p, StringComparer.Ordinal),
+            union);
 
     private static string EmitCore(
         string declName,
@@ -38,7 +57,8 @@ public static class TransitionEmitter
         TransitionsBlock? transitions,
         EmitContext? context,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities,
-        IReadOnlyDictionary<string, string> declarationTypeParameterNames)
+        IReadOnlyDictionary<string, string> declarationTypeParameterNames,
+        UnionDecl? stateUnion)
     {
         if (transitions is null) return "";
 
@@ -46,18 +66,11 @@ public static class TransitionEmitter
         var trans = transitions;
         var statusField = trans.TargetField;
 
-        // Derive the union type from the status field's declared type
-        var statusFieldType = fields
-            .FirstOrDefault(f => f.Name == statusField)?.Type is { } statusType
-                ? CommonEmitter.ResolveType(statusType)
-                : statusField;
-
-        // #415: the typed error channel — the block's single rejected domain
-        // union (with an InvalidState variant injected), or the runtime
-        // InvalidStateError when the block rejects nothing. Never `object`.
+        // The block's channel (#744): NotAllowed beside the members of the one
+        // error union its arrows reject, never added to that union.
         var declaredErrorTypes = TransitionRejections.BlockErrorUnions(trans);
-        var errorType = declaredErrorTypes.Count == 0
-            ? EmittedTypeNames.InvalidStateError
+        var authorError = declaredErrorTypes.Count == 0
+            ? EmittedTypeNames.NoRejection
             : CommonEmitter.ResolveTypeName(declaredErrorTypes[0]);
 
         foreach (var entry in trans.Entries)
@@ -71,11 +84,13 @@ public static class TransitionEmitter
                 typeParams, entry, trans.Capabilities, declarationTypeParameterNames);
             var typeParamList = TypeParameterList(typeParams, renames);
             var selfType = declName + typeParamList;
+            var state = StateOf(selfType, fields, statusField);
+            var errorType = $"{EmittedTypeNames.TransitionRejection}<{state.Type}, {authorError}>";
             ExpressionEmitter.SetCapabilityContext(calleeCapabilities, trans.Capabilities);
             try
             {
                 EmitTransitionMethod(
-                    sb, selfType, typeParamList, fields, statusField, statusFieldType, errorType,
+                    sb, selfType, typeParamList, fields, state, errorType,
                     entry, trans.Capabilities, renames, context);
             }
             finally
@@ -84,7 +99,47 @@ public static class TransitionEmitter
             }
         }
 
+        EmitIsTerminal(sb, declName, typeParams, declarationTypeParameterNames, fields, trans, stateUnion);
         return sb.ToString();
+    }
+
+    /// <summary>The state an entry reads: the union value itself on a union
+    /// block, the governed field on a shape or entity block.</summary>
+    private readonly record struct StateAccess(string Type, string Read, string? Field);
+
+    private static StateAccess StateOf(string selfType, IReadOnlyList<FieldDecl> fields, string? statusField)
+    {
+        if (statusField is null)
+            return new StateAccess(selfType, "self", null);
+        var type = fields.FirstOrDefault(f => f.Name == statusField)?.Type is { } statusType
+            ? CommonEmitter.ResolveType(statusType)
+            : statusField;
+        return new StateAccess(type, $"self.{statusField}", statusField);
+    }
+
+    /// <summary>
+    /// <c>IsTerminal(self)</c>: whether the state is final in the block's
+    /// graph (<see cref="TransitionGraph.FinalStates"/>, #936).
+    /// </summary>
+    private static void EmitIsTerminal(
+        StringBuilder sb,
+        string declName,
+        IReadOnlyList<string> typeParams,
+        IReadOnlyDictionary<string, string> declarationTypeParameterNames,
+        IReadOnlyList<FieldDecl> fields,
+        TransitionsBlock transitions,
+        UnionDecl? stateUnion)
+    {
+        var finals = stateUnion is null ? [] : TransitionGraph.Of(transitions, stateUnion).FinalStates;
+        var typeParamList = GenericParameterEmission.TypeParameterList(typeParams, declarationTypeParameterNames);
+        var selfType = declName + typeParamList;
+        var state = StateOf(selfType, fields, transitions.TargetField);
+        var body = finals.Count == 0
+            ? "false"
+            : $"{state.Read} is " + string.Join(" or ",
+                finals.Select(f => CommonEmitter.VariantBackingType($"{state.Type}.{f}")));
+        sb.AppendLine($"    public static bool IsTerminal{typeParamList}({selfType} self) => {body};");
+        sb.AppendLine();
     }
 
     /// <summary>
@@ -183,17 +238,20 @@ public static class TransitionEmitter
         string selfType,
         string typeParamList,
         IReadOnlyList<FieldDecl> fields,
-        string statusField,
-        string statusUnionType,
+        StateAccess state,
         string errorType,
         TransitionEntry entry,
         IReadOnlyList<string> capabilities,
         IReadOnlyDictionary<string, string> renames,
         EmitContext? context)
     {
-        // Build parameters: first is the shape (closed over the declaring
+        // A creation transition (`Start: init => X`, union blocks only) takes
+        // no state: it enters its target from nothing.
+        var creation = entry.Arrows.Count > 0 && entry.Arrows.All(a => a.FromInit);
+
+        // Build parameters: first the current value (closed over the declaring
         // type's parameters), then transition params, then capabilities
-        var parameters = new List<string> { $"{selfType} self" };
+        var parameters = creation ? new List<string>() : new List<string> { $"{selfType} self" };
         foreach (var p in entry.Params)
         {
             // #417: governance tags on the parameter emit the same attribute(s)
@@ -213,8 +271,9 @@ public static class TransitionEmitter
             parameters.Add(CommonEmitter.CapabilityParameter(cap));
 
         var paramStr = string.Join(", ", parameters);
+        var result = $"{EmittedTypeNames.Result}<{selfType}, {errorType}>";
 
-        sb.AppendLine($"    public static {EmittedTypeNames.Result}<{selfType}, {errorType}> {entry.Name}{typeParamList}({paramStr})");
+        sb.AppendLine($"    public static {result} {entry.Name}{typeParamList}({paramStr})");
         sb.AppendLine("    {");
         // The offset comes from the value, never from the machine (#724). An
         // entry method is a generated ingress, so its instant-bearing
@@ -223,69 +282,104 @@ public static class TransitionEmitter
         // ADR-0011: capabilities are required host-supplied parameters; the
         // `with` updates and guards reference them directly, no default injected.
         sb.Append(CommonEmitter.EmitCapabilityInstantNormalization(capabilities, "        "));
-        sb.AppendLine($"        return self.{statusField} switch");
+
+        if (creation)
+        {
+            var arrow = entry.Arrows[0];
+            sb.Append("        return ");
+            EmitOutcome(sb, arrow, Success(arrow, fields, state, selfType), selfType, errorType, "        ");
+            sb.AppendLine(";");
+            sb.AppendLine("    }");
+            sb.AppendLine();
+            return;
+        }
+
+        sb.AppendLine($"        return {state.Read} switch");
         sb.AppendLine("        {");
 
         foreach (var arrow in entry.Arrows)
         {
-            // Qualify the target variant with the union type so the generated
-            // C# can resolve it (e.g. OrderStatus.Confirmed, not just Confirmed).
-            // If the target is already qualified (QualifiedIdentifierExpr) or is a call
-            // on a qualified target, emit it as-is to avoid producing invalid names like
-            // OrderStatus.OrderStatus.Confirmed.
-            var target = QualifyTargetVariant(arrow.TargetVariant, statusUnionType);
-
-            // Build with-expression updates
-            var updates = new List<string> { $"{statusField} = {target}" };
-            foreach (var update in arrow.WithUpdates)
-            {
-                var fieldType = ExpressionEmitter.ResolveFieldPathType(fields, update.Path);
-                var value = ExpressionEmitter.EmitCoerced(update.Value, fieldType);
-                if (update.Path.Count == 1)
-                {
-                    updates.Add($"{update.Path[0]} = {value}");
-                }
-                else
-                {
-                    updates.Add(ExpressionEmitter.BuildDeepWith(
-                        "self", fields, update.Path, value));
-                }
-            }
-            var updatesStr = string.Join(", ", updates);
-
+            var success = Success(arrow, fields, state, selfType);
             foreach (var sourceVariant in arrow.SourceVariants)
             {
+                sb.Append($"            {CommonEmitter.VariantBackingType($"{state.Type}.{sourceVariant}")} =>");
                 if (arrow.Checks.Count > 0)
                 {
-                    // Emit one guard per `check ... rejects ...` clause as a
-                    // right-associated ternary chain: the first failing check
-                    // wins, and the update only runs once every check holds.
-                    // Each `because` note stays next to the condition it explains.
-                    sb.AppendLine($"            {CommonEmitter.VariantBackingType($"{statusUnionType}.{sourceVariant}")} =>");
-                    foreach (var check in arrow.Checks)
-                    {
-                        var condition = ExpressionEmitter.Emit(check.Condition);
-                        var rejection = ExpressionEmitter.Emit(check.RejectsExpr);
-
-                        if (check.Because is not null)
-                            sb.AppendLine($"                // {check.Because}");
-                        sb.AppendLine($"                !({condition})");
-                        sb.AppendLine($"                    ? {EmittedTypeNames.Result}.Error<{selfType}, {errorType}>({rejection})");
-                        sb.AppendLine("                    :");
-                    }
-                    sb.AppendLine($"                {EmittedTypeNames.Result}.Ok<{selfType}, {errorType}>(self with {{ {updatesStr} }}),");
+                    sb.AppendLine();
+                    sb.Append("                ");
                 }
                 else
                 {
-                    sb.AppendLine($"            {CommonEmitter.VariantBackingType($"{statusUnionType}.{sourceVariant}")} => {EmittedTypeNames.Result}.Ok<{selfType}, {errorType}>(self with {{ {updatesStr} }}),");
+                    sb.Append(' ');
                 }
+                EmitOutcome(sb, arrow, success, selfType, errorType, "                ");
+                sb.AppendLine(",");
             }
         }
 
-        sb.AppendLine($"            _ => {EmittedTypeNames.Result}.Error<{selfType}, {errorType}>({errorType}.InvalidState),");
+        sb.AppendLine($"            _ => {EmittedTypeNames.Result}.Error<{selfType}, {errorType}>(new {errorType}.NotAllowed({state.Read}, \"{entry.Name}\")),");
         sb.AppendLine("        };");
         sb.AppendLine("    }");
         sb.AppendLine();
+    }
+
+    /// <summary>
+    /// The value an arrow that passes its checks produces: the target state
+    /// (the whole value on a union block, the governed field and the
+    /// <c>with</c> updates on a shape block), or the current value for
+    /// <c>unchanged</c>.
+    /// </summary>
+    private static string Success(
+        TransitionArrow arrow, IReadOnlyList<FieldDecl> fields, StateAccess state, string selfType)
+    {
+        var updates = new List<string>();
+        if (arrow.TargetVariant is { } targetVariant)
+        {
+            // Qualify the target variant with the union type so the generated
+            // C# can resolve it (e.g. OrderStatus.Confirmed, not just Confirmed).
+            var target = QualifyTargetVariant(targetVariant, state.Type);
+            if (state.Field is null)
+                return target;
+            updates.Add($"{state.Field} = {target}");
+        }
+        else if (state.Field is null)
+        {
+            return "self";
+        }
+
+        foreach (var update in arrow.WithUpdates)
+        {
+            var fieldType = ExpressionEmitter.ResolveFieldPathType(fields, update.Path);
+            var value = ExpressionEmitter.EmitCoerced(update.Value, fieldType);
+            updates.Add(update.Path.Count == 1
+                ? $"{update.Path[0]} = {value}"
+                : ExpressionEmitter.BuildDeepWith("self", fields, update.Path, value));
+        }
+        return updates.Count == 0 ? "self" : $"self with {{ {string.Join(", ", updates)} }}";
+    }
+
+    /// <summary>
+    /// One arrow's outcome: each <c>check … rejects</c> clause as a
+    /// right-associated ternary, so the first failing check wins and the
+    /// success value is built only once every check holds. Each
+    /// <c>because</c> note stays next to the condition it explains.
+    /// </summary>
+    private static void EmitOutcome(
+        StringBuilder sb, TransitionArrow arrow, string success, string selfType, string errorType, string indent)
+    {
+        foreach (var check in arrow.Checks)
+        {
+            var condition = ExpressionEmitter.Emit(check.Condition);
+            var rejection = ExpressionEmitter.Emit(check.RejectsExpr);
+
+            if (check.Because is not null)
+                sb.AppendLine($"// {check.Because}").Append(indent);
+            sb.AppendLine($"!({condition})");
+            sb.AppendLine($"{indent}    ? {EmittedTypeNames.Result}.Error<{selfType}, {errorType}>(new {errorType}.Rejected({rejection}))");
+            sb.AppendLine($"{indent}    :");
+            sb.Append(indent);
+        }
+        sb.Append($"{EmittedTypeNames.Result}.Ok<{selfType}, {errorType}>({success})");
     }
 
     /// <summary>

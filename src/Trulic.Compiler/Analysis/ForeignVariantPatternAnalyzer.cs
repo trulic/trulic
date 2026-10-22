@@ -588,8 +588,8 @@ public static class ForeignVariantPatternAnalyzer
     /// positively type to one. Typing is the binder's
     /// (<see cref="ExpressionTypes.ResolveBoundType"/>); turning its resolved
     /// identity into a variant domain is <c>ModuleAnalysis.VariantDomainOf</c>'s,
-    /// so the effective error variants (extern faults, the injected
-    /// <c>InvalidState</c>) are the same set the exhaustiveness tier sees.
+    /// so the effective error variants (with the extern faults) are the
+    /// same set the exhaustiveness tier sees.
     /// A refined alias over a union resolves THROUGH its chain to that union,
     /// via the shared walk <see cref="VariantDomains.ResolveThroughAliases"/> —
     /// the alias renames the union, so its subject admits exactly that union's
@@ -1097,7 +1097,7 @@ public static class ForeignVariantPatternAnalyzer
         // Every candidate goes through the SAME `VariantDomains.DomainOf` the qualified
         // path above uses, so both spellings of one arm answer to one variant
         // set. Reading `ErrorDecl.Variants` raw here instead would miss the
-        // injected `InvalidState` and extern faults, and a bare arm naming one
+        // extern faults, and a bare arm naming one
         // would find no owner and pass silently — the raw-vs-effective split
         // in a second place.
         //

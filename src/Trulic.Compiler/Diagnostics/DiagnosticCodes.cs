@@ -68,6 +68,13 @@ public static class DiagnosticCodes
     /// </summary>
     public const string RoundedDivisionByOne = "TRULIC1013";
 
+    /// <summary>
+    /// A <c>transitions</c> form reserved for a later construct (#744): a payload
+    /// pattern on a source state (<c>AwaitingHotel(id) =&gt; …</c>), a payload
+    /// on an <c>init</c> state, or a record seed (<c>init { … }</c>).
+    /// </summary>
+    public const string ReservedTransitionForm = "TRULIC1014";
+
     // Semantic errors (TRULIC2xxx)
     public const string UndefinedType = "TRULIC2001";
     public const string UndefinedSymbol = "TRULIC2002";
@@ -287,10 +294,24 @@ public static class DiagnosticCodes
     // v0.3 — User-defined generics
     public const string GenericArityMismatch = "TRULIC2019";
 
-    // v0.4 — Forbidden transitions and graph proving
-    public const string ForbiddenTransition = "TRULIC2020";
+    // v0.4 — Graph claims and graph proving (#744: `never`)
+
+    /// <summary>
+    /// A <c>never A =&gt; B</c> claim is false: an arrow goes from <c>A</c> to
+    /// <c>B</c>.
+    /// </summary>
+    public const string NeverArrowExists = "TRULIC2020";
+
+    /// <summary>
+    /// A state that no arrow can reach: with <c>init</c>, a state no route from
+    /// the entry enters; without it, a state that is neither a source nor a
+    /// target of an arrow.
+    /// </summary>
     public const string UnreachableState = "TRULIC2021";
-    public const string DeadEndState = "TRULIC2022";
+
+    // TRULIC2022 (the dead-end heuristic) was retired by #744: a state that
+    // arrows enter and never leave is terminal, inferred from the graph. The
+    // number is burned, never reused.
 
     // v0.4 — Tag propagation and taint analysis
     public const string TagPropagationViolation = "TRULIC2023";
@@ -299,8 +320,11 @@ public static class DiagnosticCodes
     // v0.4 — Fulfills enforcement
     public const string FulfillsWithoutVerify = "TRULIC2025";
 
-    // v0.4 — Transitive forbidden paths
-    public const string TransitiveForbiddenPath = "TRULIC2026";
+    /// <summary>
+    /// A <c>never ever A =&gt; B</c> claim is false: a route of arrows reaches
+    /// <c>B</c> from <c>A</c>. The message prints the route (#744).
+    /// </summary>
+    public const string NeverEverRouteExists = "TRULIC2026";
 
     // v0.5 — Rejection composition across function calls
     public const string UnhandledRejection = "TRULIC2027";
@@ -475,26 +499,16 @@ public static class DiagnosticCodes
 
     /// <summary>
     /// A transition block's arrows <c>reject</c> more than one distinct domain
-    /// error union (#415). A block's transition helpers return a single typed
-    /// <c>Result&lt;Shape, U&gt;</c> (with an injected <c>InvalidState</c>
-    /// variant), so all of its rejections must name variants of the same union
-    /// <c>U</c>; mixing unions has no single typed error channel. The fix is to
-    /// merge the rejection variants into one error union, or split the
-    /// transitions across shapes.
+    /// error union (#415). A block's channel carries <c>NotAllowed</c> beside
+    /// the members of one error union <c>U</c>, so all of its rejections must
+    /// name members of the same union. The fix is to merge the rejection
+    /// members into one error union, or split the transitions.
     /// </summary>
     public const string MixedTransitionRejectionUnions = "TRULIC2056";
 
-    /// <summary>
-    /// An error union used as a transition rejection type declares its own
-    /// <c>InvalidState</c> variant (#415). The compiler injects a nullary
-    /// <c>InvalidState</c> variant into every transition-rejection union for the
-    /// invalid-state fallback (<c>Result.Error(&lt;Union&gt;.InvalidState)</c>),
-    /// so the name is reserved: a user declaration would either be silently
-    /// shadowed (its injection skipped) or — if it carries fields — make the
-    /// generated nullary access fail to compile. The fix is to rename the user
-    /// variant.
-    /// </summary>
-    public const string ReservedInvalidStateVariant = "TRULIC2057";
+    // TRULIC2057 (a declared member that clashed with the injected fallback
+    // member) was retired by #744: the block owns `NotAllowed`, so nothing is
+    // injected into an author's error union. The number is never reused.
 
     /// <summary>
     /// A union or error declares a variant named <c>Variants</c> (#402).
@@ -508,12 +522,9 @@ public static class DiagnosticCodes
 
     /// <summary>
     /// A transition arrow rejects a built-in error type (<c>ExternFault</c>)
-    /// (#415). A transition block's typed channel is
-    /// <c>Result&lt;Shape, U&gt;</c> with a compiler-injected nullary
-    /// <c>InvalidState</c> fallback, but the injection only applies to declared
-    /// error unions — a built-in runtime error type has no <c>InvalidState</c>
-    /// member, so the generated fallback would fail to compile. Reject a
-    /// declared error union instead.
+    /// (#415). The members a block's channel carries beside <c>NotAllowed</c>
+    /// come from one declared <c>error</c>; a built-in error type is not one.
+    /// Reject a declared error union instead.
     /// </summary>
     public const string BuiltInTransitionRejectionType = "TRULIC2059";
 
@@ -578,7 +589,7 @@ public static class DiagnosticCodes
     /// is neither a bare variant name (<c>Confirmed</c>), a qualified name
     /// (<c>Status.Confirmed</c>), nor a payload-carrying variant call
     /// (<c>Cancelled(reason)</c>). The transition graph cannot place such a
-    /// target, so forbidden-path, unreachable-state, and dead-end analysis would
+    /// target, so never-claim and unreachable-state analysis would
     /// silently skip it (#494). Reported instead of dropping the edge, which
     /// would void the graph's guarantees without a word.
     /// </summary>
@@ -831,7 +842,7 @@ public static class DiagnosticCodes
     /// A <c>with</c> update assigns a field named in a <c>transitions on</c>
     /// block outside that block (#365) — directly (<c>o with { Status: … }</c>)
     /// or through a deep path (<c>o with { Items[0].Status: … }</c>). Such a
-    /// write bypasses the transition graph entirely: <c>forbidden</c> edges,
+    /// write bypasses the transition graph entirely: edges a <c>never</c> claim rules out,
     /// documented as hard constraints, become trivially re-enterable. Transition
     /// arrows are the only sanctioned mutation path for a governed field;
     /// construction (<c>Order { Status: … }</c>) stays legal because it creates
@@ -878,7 +889,7 @@ public static class DiagnosticCodes
     /// <c>pure Process&lt;T&gt;(…)</c> (#399 case 5). Type parameters are
     /// introduced <em>only</em> by <c>shape</c> / <c>union</c> / <c>entity</c>
     /// declarations (data); a function signature may mention only concrete
-    /// instantiations. Generic functions are forbidden per §3.9.1's
+    /// instantiations. Generic functions are not allowed per §3.9.1's
     /// data-not-logic rule. Emitted as a dedicated construct-aware parse
     /// diagnostic — naming the function and pointing at the rule — replacing
     /// the misleading "expected `(`" the type-parameter <c>&lt;</c> otherwise
@@ -1172,10 +1183,9 @@ public static class DiagnosticCodes
     /// A transition rejects a type that RESOLVES to something other than a
     /// declared <c>error</c> — a <c>union</c>, a <c>shape</c>, an
     /// <c>entity</c>, or a refined alias. The block's helpers share one typed
-    /// channel <c>Result&lt;Self, U&gt;</c> (TRULIC2056) whose fallback is
-    /// <c>U.InvalidState</c>, and the compiler injects that variant only into
-    /// an <c>error</c> declaration, so every other kind emits C# that does not
-    /// compile (CS0117).
+    /// channel, <c>NotAllowed</c> beside the members of one declared
+    /// <c>error</c> <c>U</c> (TRULIC2056, #744), and a rejection is a member
+    /// of that error, so every other kind names no member the channel holds.
     /// <para>
     /// A GENERIC union is the same break twice over. Nothing supplies its type
     /// arguments — a rejection target carries none
@@ -1210,8 +1220,8 @@ public static class DiagnosticCodes
     /// shape or entity, takes a name the emitted entry method reads members
     /// off: the target field's declared type name, spelled
     /// <c>{Union}.Variants.{X}</c> for each arrow, and the block's rejection
-    /// channel, spelled <c>{Error}.{Variant}</c> plus the
-    /// <c>{Error}.InvalidState</c> fallback. A same-named local or type
+    /// channel, spelled <c>{Error}.{Variant}</c> inside the block's
+    /// <c>TransitionRejection</c>. A same-named local or type
     /// parameter captures it, and the member lookup lands on the wrong thing
     /// (CS1061, or CS0704 for a type parameter).
     /// <para>
@@ -1967,6 +1977,36 @@ public static class DiagnosticCodes
     /// <see cref="DuplicateCheckLabel"/>.
     /// </summary>
     public const string DuplicateVerifyLabel = "TRULIC2156";
+
+    /// <summary>
+    /// A retired <c>transitions</c> spelling (#744): the keyword <c>never</c>
+    /// replaces, empty parentheses on a parameterless transition
+    /// (<c>Ship()</c>), or an empty <c>with { }</c>. <c>compile fix</c>
+    /// rewrites each one.
+    /// </summary>
+    public const string RetiredTransitionSpelling = "TRULIC2157";
+
+    /// <summary>
+    /// A <c>transitions</c> block both declares <c>init State</c> and uses
+    /// <c>init</c> as the source of a creation arrow (#744). The entry is one
+    /// or the other.
+    /// </summary>
+    public const string InitDeclaredAndUsed = "TRULIC2158";
+
+    /// <summary>
+    /// A <c>never A =&gt; B</c> claim holds, but a route of arrows still reaches
+    /// <c>B</c> from <c>A</c> (#744). A hint: <c>never ever</c> states the
+    /// route claim.
+    /// </summary>
+    public const string NeverHoldsButRouteExists = "TRULIC2159";
+
+    /// <summary>
+    /// A transition that enters its target from <c>init</c> (a creation arrow)
+    /// on a shape or an entity, or a transition that mixes a creation arrow
+    /// with arrows from states (#744). Only a union block creates its state:
+    /// a shape's other fields have no value to start from.
+    /// </summary>
+    public const string CreationArrowNotAllowed = "TRULIC2160";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

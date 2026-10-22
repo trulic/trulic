@@ -285,7 +285,7 @@ public class CapabilityVocabularyAgreementTests
                   transitions on Status {
                     using [Moment]
 
-                    Finish() {
+                    Finish {
                       Draft => Done
                         with { At: Moment }
                     }

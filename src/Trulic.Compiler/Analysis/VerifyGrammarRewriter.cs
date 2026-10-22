@@ -16,7 +16,9 @@ namespace Trulic.Compiler.Analysis;
 ///   named record (<c>TooManyItems(c, m)</c> → <c>TooManyItems { Count: c, Max: m }</c>),
 ///   using the declared field order;</item>
 ///   <item>a colon-less single-field <c>is { … }</c> comparison →
-///   the colon binder (<c>Total &gt; 30.00</c> → <c>Total: &gt; 30.00</c>).</item>
+///   the colon binder (<c>Total &gt; 30.00</c> → <c>Total: &gt; 30.00</c>);</item>
+///   <item>a transition row that rejects the retired injected member, bare or
+///   qualified, → the block's own <c>NotAllowed</c> (#744).</item>
 /// </list>
 /// Both are surgical text edits over the original source (formatting and
 /// comments preserved). A parse/lex error bails; a variant call whose argument
@@ -99,6 +101,16 @@ public static class VerifyGrammarRewriter
             if (site.FieldPath.End is not { } end) continue;
             var at = Offset(lineStarts, source.Length, end.Line, end.Column);
             edits.Add(new Edit(at, at, ":"));
+        }
+
+        // #744: the block owns its refusal, `NotAllowed`.
+        foreach (var value in TransitionRejections.RetiredInvalidStateRows(module))
+        {
+            if (value.End is not { } end) continue;
+            edits.Add(new Edit(
+                Offset(lineStarts, source.Length, value.Location.Line, value.Location.Column),
+                Offset(lineStarts, source.Length, end.Line, end.Column),
+                TransitionRejections.NotAllowed));
         }
 
         return edits;

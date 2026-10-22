@@ -347,9 +347,8 @@ public static class DocumentationMarkdownEmitter
 
     private static string EmitCore(ModuleDecl module, TrulicProjectConfig config, ExternTaintAnalyzer? externTaint, List<Diagnostic> diagnostics, IReadOnlyDictionary<string, string>? verificationStatus = null, IReadOnlyList<ModuleDecl>? allModules = null)
     {
-        // Injected error variants (Unexpected / InvalidState) can originate in
-        // another module — an extern returning Result<_, ThisError> or a
-        // transition rejecting it. Resolve those over the full module set so the
+        // An injected error variant (Unexpected) can originate in another
+        // module — an extern returning Result<_, ThisError>. Resolve those over the full module set so the
         // Markdown error surface matches the JSON artifact; fall back to this
         // module alone when the caller renders a single module.
         var visibleModules = allModules ?? [module];
@@ -400,7 +399,7 @@ public static class DocumentationMarkdownEmitter
 
         var unions = module.Declarations.OfType<UnionDecl>().ToList();
         if (unions.Count > 0)
-            WriteUnionsSection(sb, unions);
+            WriteUnionsSection(sb, unions, diagnostics, config, module.Name, verificationStatus);
 
         var enums = module.Declarations.OfType<EnumDecl>().ToList();
         if (enums.Count > 0)
@@ -408,9 +407,8 @@ public static class DocumentationMarkdownEmitter
 
         var errors = module.Declarations.OfType<ErrorDecl>().ToList();
         if (errors.Count > 0)
-            WriteErrorsSection(sb, module.Name, errors,
-                visibleModules.SelectMany(m => m.Declarations.OfType<FunctionDecl>()).ToList(),
-                TransitionRejections.CollectQualifiedUnions(visibleModules));
+            WriteErrorsSection(sb, errors,
+                visibleModules.SelectMany(m => m.Declarations.OfType<FunctionDecl>()).ToList());
 
         var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
         if (shapes.Count > 0)
@@ -535,7 +533,9 @@ public static class DocumentationMarkdownEmitter
         }
     }
 
-    private static void WriteUnionsSection(StringBuilder sb, List<UnionDecl> unions)
+    private static void WriteUnionsSection(
+        StringBuilder sb, List<UnionDecl> unions, List<Diagnostic> diagnostics, TrulicProjectConfig config,
+        string moduleName, IReadOnlyDictionary<string, string>? verificationStatus)
     {
         sb.Append("## Unions\n\n");
         foreach (var u in unions)
@@ -543,6 +543,8 @@ public static class DocumentationMarkdownEmitter
             sb.Append("### `").Append(WithTypeParams(u.Name, u.TypeParams)).Append("`\n\n");
             WriteDoc(sb, u.Doc);
             WriteVariantList(sb, u.Variants);
+            if (u.Transitions is not null)
+                WriteTransitionDiagram(sb, u.Transitions, u, config, diagnostics, TargetOf(moduleName, u.Name), verificationStatus);
         }
     }
 
@@ -581,8 +583,8 @@ public static class DocumentationMarkdownEmitter
         typeParams.Count == 0 ? name : $"{name}<{string.Join(", ", typeParams)}>";
 
     private static void WriteErrorsSection(
-        StringBuilder sb, string declaringModule, List<ErrorDecl> errors,
-        IReadOnlyList<FunctionDecl> functions, HashSet<(string Module, string Union)> transitionUnions)
+        StringBuilder sb, List<ErrorDecl> errors,
+        IReadOnlyList<FunctionDecl> functions)
     {
         sb.Append("## Errors\n\n");
         foreach (var e in errors)
@@ -590,12 +592,12 @@ public static class DocumentationMarkdownEmitter
             sb.Append("### `").Append(e.Name).Append("`\n\n");
             WriteDoc(sb, e.Doc);
             // #380: render the effective surface — declared variants plus any
-            // codegen injects (Unexpected / InvalidState) — marking the injected
+            // codegen injects (Unexpected) — marking the injected
             // ones, so the rendered docs match the emitted error type.
             var declaredNames = new HashSet<string>(
                 e.Variants.Select(v => v.Name), System.StringComparer.Ordinal);
             var effective = ExternContracts.GetEffectiveErrorVariants(
-                e.Name, e.Variants, functions, transitionUnions.Contains((declaringModule, e.Name)));
+                e.Name, e.Variants, functions);
             var injectedNames = new HashSet<string>(
                 effective.Select(v => v.Name).Where(n => !declaredNames.Contains(n)),
                 System.StringComparer.Ordinal);
@@ -621,7 +623,7 @@ public static class DocumentationMarkdownEmitter
             if (s.Examples.Count > 0)
                 WriteExamplesSection(sb, s.Examples, s.Fields, redactingTagNames);
             if (s.Transitions is not null)
-                WriteTransitionDiagram(sb, s.Transitions, s.Fields, unionsInModule, config, diagnostics, TargetOf(moduleName, s.Name), verificationStatus);
+                WriteTransitionDiagram(sb, s.Transitions, MermaidEmitter.ResolveStatusUnion(s.Transitions, s.Fields, unionsInModule), config, diagnostics, TargetOf(moduleName, s.Name), verificationStatus);
         }
     }
 
@@ -648,7 +650,7 @@ public static class DocumentationMarkdownEmitter
             if (e.Examples.Count > 0)
                 WriteExamplesSection(sb, e.Examples, e.Fields, redactingTagNames);
             if (e.Transitions is not null)
-                WriteTransitionDiagram(sb, e.Transitions, e.Fields, unionsInModule, config, diagnostics, TargetOf(moduleName, e.Name), verificationStatus);
+                WriteTransitionDiagram(sb, e.Transitions, MermaidEmitter.ResolveStatusUnion(e.Transitions, e.Fields, unionsInModule), config, diagnostics, TargetOf(moduleName, e.Name), verificationStatus);
         }
     }
 
@@ -1032,7 +1034,7 @@ public static class DocumentationMarkdownEmitter
                 sb.Append('(').Append(string.Join(", ", v.Fields.Select(f => $"{FormatTagPrefix(f.Tags)}{f.Name}: {f.Type.Format()}"))).Append(')');
             }
             sb.Append("**");
-            // #380: mark a codegen-injected variant (Unexpected / InvalidState)
+            // #380: mark a codegen-injected variant (Unexpected)
             // so the rendered surface matches the JSON artifact and the emitted
             // code, distinguished from the source declaration.
             if (injectedNames is not null && injectedNames.Contains(v.Name))
@@ -1092,8 +1094,7 @@ public static class DocumentationMarkdownEmitter
     private static void WriteTransitionDiagram(
         StringBuilder sb,
         TransitionsBlock transitions,
-        IReadOnlyList<FieldDecl> fields,
-        IReadOnlyList<UnionDecl> unionsInModule,
+        UnionDecl statusUnion,
         TrulicProjectConfig config,
         List<Diagnostic> diagnostics,
         string targetDeclaration,
@@ -1103,36 +1104,22 @@ public static class DocumentationMarkdownEmitter
         // declares nothing but a `verify` still owns a claim the rollup folds
         // into the module badge, so returning here would badge a claim with
         // no page to explain it — the same disagreement one tier down.
-        if (transitions.Entries.Count > 0 || transitions.Forbidden.Count > 0)
-            WriteTransitionStateDiagram(sb, transitions, fields, unionsInModule, diagnostics);
+        if (transitions.Entries.Count > 0 || transitions.Never.Count > 0)
+            WriteTransitionStateDiagram(sb, transitions, statusUnion, diagnostics);
 
         WriteTransitionFulfills(sb, transitions, config, diagnostics);
-        WriteTransitionVerifications(sb, transitions, config, diagnostics, targetDeclaration, verificationStatus);
+        // On a union's own block the row subject is a state of that union.
+        var stateUnion = transitions.TargetField is null ? statusUnion.Name : null;
+        WriteTransitionVerifications(sb, transitions, stateUnion, config, diagnostics, targetDeclaration, verificationStatus);
     }
 
     private static void WriteTransitionStateDiagram(
         StringBuilder sb,
         TransitionsBlock transitions,
-        IReadOnlyList<FieldDecl> fields,
-        IReadOnlyList<UnionDecl> unionsInModule,
+        UnionDecl statusUnion,
         List<Diagnostic> diagnostics)
     {
-        var statusUnion = MermaidEmitter.ResolveStatusUnion(transitions, fields, unionsInModule);
-
-        var result = MermaidEmitter.Emit(
-            new ShapeDecl(
-                "__diagram__",
-                Array.Empty<string>(),
-                Array.Empty<TypeRef>(),
-                Array.Empty<FieldDecl>(),
-                Array.Empty<CheckClause>(),
-                transitions,
-                Array.Empty<ExampleBlock>(),
-                Array.Empty<TagApplication>(),
-                Array.Empty<ImplementBlock>(),
-                null,
-                transitions.Location),
-            statusUnion);
+        var result = MermaidEmitter.Emit(transitions, statusUnion);
 
         diagnostics.AddRange(result.Diagnostics);
 
@@ -1164,6 +1151,47 @@ public static class DocumentationMarkdownEmitter
         // ensure the closing fence sits on its own line.
         if (mermaid[mermaid.Length - 1] != '\n') sb.Append('\n');
         sb.Append("```\n\n");
+
+        WriteStartAndFinalStates(sb, transitions, statusUnion);
+        WriteNeverClaims(sb, transitions);
+    }
+
+    /// <summary>
+    /// "Starts as" and "Final states" (#744, #936): the states the entry
+    /// enters, and the states no arrow leaves. Read from the block's graph, so
+    /// the page says what <c>IsTerminal</c> answers.
+    /// </summary>
+    private static void WriteStartAndFinalStates(StringBuilder sb, TransitionsBlock transitions, UnionDecl statusUnion)
+    {
+        if (statusUnion.Variants.Count == 0)
+            return;
+        var graph = TransitionGraph.Of(transitions, statusUnion);
+        if (graph.StartStates.Count > 0)
+            sb.Append("**Starts as:** ").Append(string.Join(", ", graph.StartStates.Select(s => $"`{s}`"))).Append("\n\n");
+        if (graph.FinalStates.Count > 0)
+            sb.Append("**Final states:** ").Append(string.Join(", ", graph.FinalStates.Select(s => $"`{s}`"))).Append("\n\n");
+    }
+
+    /// <summary>
+    /// The block's <c>never</c> claims, one line each with its <c>because</c>.
+    /// <c>never ever</c> reads "never, by any route" (#744).
+    /// </summary>
+    private static void WriteNeverClaims(StringBuilder sb, TransitionsBlock transitions)
+    {
+        if (transitions.Never.Count == 0)
+            return;
+        sb.Append("**Never:**\n\n");
+        foreach (var claim in transitions.Never)
+        {
+            var sources = claim.FromInit ? claim.SourceVariants.Prepend("init") : claim.SourceVariants;
+            sb.Append("- `").Append(string.Join("`, `", sources)).Append("` never reaches `")
+              .Append(claim.TargetVariant).Append('`')
+              .Append(claim.Ever ? ", by any route" : " by one arrow");
+            if (claim.Because is not null)
+                sb.Append(" — ").Append(EscapePipe(FlattenWhitespace(MermaidEmitter.SanitizeLabel(claim.Because))));
+            sb.Append('\n');
+        }
+        sb.Append('\n');
     }
 
     private static void WriteTransitionFulfills(
@@ -1197,6 +1225,7 @@ public static class DocumentationMarkdownEmitter
     private static void WriteTransitionVerifications(
         StringBuilder sb,
         TransitionsBlock transitions,
+        string? stateUnion,
         TrulicProjectConfig config,
         List<Diagnostic> diagnostics,
         string targetDeclaration,
@@ -1214,10 +1243,38 @@ public static class DocumentationMarkdownEmitter
                 AppendFulfills(sb, v, config, diagnostics);
                 sb.Append('\n');
                 foreach (var assertion in v.Assertions)
-                    sb.Append("  - ").Append(FormatVerifyAssertion(assertion)).Append('\n');
+                    sb.Append("  - ").Append(NotAllowedSentence(assertion, stateUnion) ?? FormatVerifyAssertion(assertion)).Append('\n');
             }
             sb.Append('\n');
         }
+    }
+
+    /// <summary>
+    /// A row that expects the block's own refusal reads as a sentence
+    /// (#744): <c>Ship(Draft) rejects NotAllowed</c> is "`Ship` is not
+    /// allowed while `Draft`". On a union's own block a subject the union
+    /// qualifies (<c>Post.Draft</c>) names the state bare. On a field machine
+    /// the subject is an example of the record, not a state, so the row reads
+    /// "`Ship` is not allowed on `Order.Draft`". Null for any other row.
+    /// </summary>
+    private static string? NotAllowedSentence(VerifyAssertion assertion, string? stateUnion)
+    {
+        if (assertion.Expected.RejectsValue is not { } rejects
+            || !TransitionRejections.NamesNotAllowed(rejects)
+            || assertion.Inputs.Count != 1
+            || assertion.Inputs[0] is not CallExpr { Target: IdentifierExpr entry, Arguments.Count: > 0 } call)
+        {
+            return null;
+        }
+        var subject = TrulicExpressionFormatter.Format(call.Arguments[0]);
+        if (stateUnion is null)
+            return $"`{entry.Name}` is not allowed on `{EscapePipe(subject)}`";
+        if (subject.StartsWith(stateUnion + ".", StringComparison.Ordinal)
+            && subject.IndexOf('.', stateUnion.Length + 1) < 0)
+        {
+            subject = subject[(stateUnion.Length + 1)..];
+        }
+        return $"`{entry.Name}` is not allowed while `{EscapePipe(subject)}`";
     }
 
     /// <summary>

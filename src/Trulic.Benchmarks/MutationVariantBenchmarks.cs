@@ -217,7 +217,7 @@ public class MutationVariantBenchmarks
           }
 
           transitions on State {
-            TurnOn() {
+            TurnOn {
               Off => On
             }
 
@@ -282,7 +282,7 @@ public class MutationVariantBenchmarks
           }
 
           transitions on State {
-            TurnOn() {
+            TurnOn {
               Off => On
             }
 

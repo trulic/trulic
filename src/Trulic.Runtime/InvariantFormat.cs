@@ -23,8 +23,7 @@ internal static class InvariantFormat
             // A built-in union is a record, and a record renders itself as
             // `Thursday { }`. A domain string wants the variant name.
             // Recognised by the MARKER rather than by a list of type names: a
-            // list already missed `InvalidStateError`, the third built-in union
-            // (#795, ADR-0029, §3.1.2). A module's own union keeps the host
+            // list once missed the third built-in union (#795, ADR-0029, §3.1.2). A module's own union keeps the host
             // default, which §3.1.2 states and scopes.
             IBuiltInVariant => value.GetType().Name,
             IFormattable f => f.ToString(format, provider ?? CultureInfo.InvariantCulture),

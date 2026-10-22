@@ -241,7 +241,7 @@ public class MessageSnapshotTests
                 """,
 
             // #399 case 5 — a `<` after a function name is an attempted
-            // type-parameter list; generic functions are forbidden (TRULIC2091),
+            // type-parameter list; generic functions are not allowed (TRULIC2091),
             // named and pointed at the data-not-logic rule rather than dying on
             // the parameter list's expected `(`.
             ["generic-function"] = """
@@ -460,7 +460,7 @@ public class MessageSnapshotTests
                 }
                 """,
 
-            // #397 case 4 — `==` on trait-typed operands is forbidden.
+            // #397 case 4 — `==` on trait-typed operands is refused.
             ["semantic-trait-operand-equality"] = """
                 module Test.Sem
 
@@ -817,7 +817,7 @@ public class MessageSnapshotTests
             shape Order {
               Status: OrderStatus
               transitions on Status {
-                Ship() {
+                Ship {
                   Draft => Shipped
                 }
               }

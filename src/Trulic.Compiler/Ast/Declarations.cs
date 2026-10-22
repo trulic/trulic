@@ -106,7 +106,13 @@ public record UnionDecl(
     IReadOnlyList<UnionVariant> Variants,
     DocComment? Doc,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    /// <summary>The union's own <c>transitions { … }</c> block, whose state is
+    /// the whole union value (<see cref="TransitionsBlock.TargetField"/> is
+    /// null). Null when the union declares none.</summary>
+    public TransitionsBlock? Transitions { get; init; }
+}
 
 public record UnionVariant(
     string Name,
@@ -292,14 +298,26 @@ public record TagApplication(
 // Transitions
 // ---------------------------------------------------------------------------
 
+/// <summary>
+/// A <c>transitions</c> block. On a shape or an entity it governs the field
+/// <see cref="TargetField"/> names (<c>transitions on Status</c>); on a union
+/// <see cref="TargetField"/> is null and the whole union value is the state.
+/// </summary>
 public record TransitionsBlock(
-    string TargetField,
+    string? TargetField,
     IReadOnlyList<string> Capabilities,
     IReadOnlyList<TransitionEntry> Entries,
-    IReadOnlyList<ForbiddenTransitionEntry> Forbidden,
+    IReadOnlyList<NeverTransitionEntry> Never,
     IReadOnlyList<VerifyBlock> VerifyBlocks,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    /// <summary>The state an <c>init X</c> member declares as the entry, or null.</summary>
+    public string? InitState { get; init; }
+
+    /// <summary>Where <see cref="InitState"/> was written.</summary>
+    internal SourceLocation? InitLocation { get; init; }
+}
 
 public record TransitionEntry(
     string Name,
@@ -310,11 +328,24 @@ public record TransitionEntry(
 {
     public DocComment? Doc { get; init; }
     internal SourceLocation? OpeningBraceLocation { get; init; }
+
+    /// <summary>
+    /// True when the source wrote an empty parameter list (<c>Ship()</c>), a
+    /// retired spelling (<see cref="Diagnostics.DiagnosticCodes.RetiredTransitionSpelling"/>)
+    /// that the formatter prints as <c>Ship</c>.
+    /// </summary>
+    public bool EmptyParens { get; init; }
+
+    /// <summary>
+    /// True for a creation transition (<c>Start: init =&gt; Draft</c>, #744):
+    /// every arrow enters from <c>init</c>, so the entry takes no state.
+    /// </summary>
+    public bool IsCreation => Arrows.Count > 0 && Arrows.All(a => a.FromInit);
 }
 
 public record TransitionArrow(
     IReadOnlyList<string> SourceVariants,
-    AstNode TargetVariant,
+    AstNode? TargetVariant,
     IReadOnlyList<CheckClause> Checks,
     IReadOnlyList<FieldAssignment> WithUpdates,
     IReadOnlyList<string> Fulfills,
@@ -327,12 +358,32 @@ public record TransitionArrow(
     /// escape hatch. Ignored elsewhere.
     /// </summary>
     public bool WithTrailingComma { get; init; }
+
+    /// <summary>
+    /// True when the source is <c>init</c>: a creation arrow, which enters its
+    /// target from no state. <see cref="SourceVariants"/> is then empty.
+    /// </summary>
+    public bool FromInit { get; init; }
+
+    /// <summary>
+    /// True when the source wrote an empty <c>with { }</c>, a retired spelling
+    /// the formatter drops.
+    /// </summary>
+    public bool EmptyWith { get; init; }
+
+    /// <summary>
+    /// True when the target is <c>unchanged</c>: the arrow keeps the state.
+    /// <see cref="TargetVariant"/> is then null.
+    /// </summary>
+    public bool IsUnchanged => TargetVariant is null;
 }
 
 /// <summary>
-/// A forbidden transition path: prevents invalid state transitions at compile time.
+/// A <c>never A => B</c> claim: no arrow goes from a source to the target. With
+/// <see cref="Ever"/> (<c>never ever A => B</c>) the claim is that no route of
+/// arrows reaches the target from a source.
 /// </summary>
-public record ForbiddenTransitionEntry(
+public record NeverTransitionEntry(
     IReadOnlyList<string> SourceVariants,
     string TargetVariant,
     string? Because,
@@ -340,6 +391,18 @@ public record ForbiddenTransitionEntry(
 ) : AstNode(Location)
 {
     internal SourceLocation? HeaderLocation { get; init; }
+
+    /// <summary>True for <c>never ever</c>: the claim covers every route.</summary>
+    public bool Ever { get; init; }
+
+    /// <summary>True when the claim names <c>init</c> among its sources.</summary>
+    public bool FromInit { get; init; }
+
+    /// <summary>
+    /// True when the source wrote the retired keyword that <c>never</c>
+    /// replaces (<see cref="Syntax.RetiredTransitionSpellings"/>).
+    /// </summary>
+    public bool RetiredKeyword { get; init; }
 }
 
 // ---------------------------------------------------------------------------

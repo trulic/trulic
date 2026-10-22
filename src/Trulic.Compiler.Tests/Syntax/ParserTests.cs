@@ -2216,7 +2216,7 @@ pure Greet(user: User): String
     public void ForbiddenTransition_Parses()
     {
         var module = Parse("""
-            module Test.Forbidden
+            module Test.Never
 
             union Status {
               Draft
@@ -2227,27 +2227,27 @@ pure Greet(user: User): String
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
+                Activate {
                   Draft => Active
                 }
-                forbidden Shipped => Draft because "Cannot revert"
+                never Shipped => Draft because "Cannot revert"
               }
             }
             """);
         var shape = module.Declarations.OfType<ShapeDecl>().Single();
         Assert.NotNull(shape.Transitions);
-        Assert.Single(shape.Transitions.Forbidden);
-        var forbidden = shape.Transitions.Forbidden[0];
-        Assert.Equal("Shipped", forbidden.SourceVariants[0]);
-        Assert.Equal("Draft", forbidden.TargetVariant);
-        Assert.Equal("Cannot revert", forbidden.Because);
+        Assert.Single(shape.Transitions.Never);
+        var claim = shape.Transitions.Never[0];
+        Assert.Equal("Shipped", claim.SourceVariants[0]);
+        Assert.Equal("Draft", claim.TargetVariant);
+        Assert.Equal("Cannot revert", claim.Because);
     }
 
     [Fact]
     public void ForbiddenTransition_MultipleSources_Parses()
     {
         var module = Parse("""
-            module Test.Forbidden
+            module Test.Never
 
             union Status {
               Draft
@@ -2259,25 +2259,25 @@ pure Greet(user: User): String
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
+                Activate {
                   Draft => Active
                 }
-                forbidden [Shipped, Cancelled] => Draft because "Terminal states"
+                never [Shipped, Cancelled] => Draft because "Terminal states"
               }
             }
             """);
         var shape = module.Declarations.OfType<ShapeDecl>().Single();
-        var forbidden = shape.Transitions!.Forbidden[0];
-        Assert.Equal(2, forbidden.SourceVariants.Count);
-        Assert.Contains("Shipped", forbidden.SourceVariants);
-        Assert.Contains("Cancelled", forbidden.SourceVariants);
+        var claim = shape.Transitions!.Never[0];
+        Assert.Equal(2, claim.SourceVariants.Count);
+        Assert.Contains("Shipped", claim.SourceVariants);
+        Assert.Contains("Cancelled", claim.SourceVariants);
     }
 
     [Fact]
     public void ForbiddenTransition_WithoutBecause_Parses()
     {
         var module = Parse("""
-            module Test.Forbidden
+            module Test.Never
 
             union Status {
               Draft
@@ -2287,16 +2287,16 @@ pure Greet(user: User): String
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
+                Activate {
                   Draft => Active
                 }
-                forbidden Active => Draft
+                never Active => Draft
               }
             }
             """);
         var shape = module.Declarations.OfType<ShapeDecl>().Single();
-        Assert.Single(shape.Transitions!.Forbidden);
-        Assert.Null(shape.Transitions.Forbidden[0].Because);
+        Assert.Single(shape.Transitions!.Never);
+        Assert.Null(shape.Transitions.Never[0].Because);
     }
 
     [Fact]
@@ -2313,7 +2313,7 @@ pure Greet(user: User): String
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
+                Activate {
                   Draft => Active
                 }
 
@@ -2349,7 +2349,7 @@ pure Greet(user: User): String
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
+                Activate {
                   Draft => Active
                 }
 
@@ -2372,7 +2372,7 @@ pure Greet(user: User): String
     public void ForbiddenTransition_FlatLocation_StartsAtForbiddenKeyword()
     {
         var module = Parse("""
-            module Test.Forbidden
+            module Test.Never
 
             union Status {
               Draft
@@ -2382,21 +2382,21 @@ pure Greet(user: User): String
             shape Order {
               Status: Status
               transitions on Status {
-                forbidden Active => Draft
+                never Active => Draft
               }
             }
             """);
         var shape = module.Declarations.OfType<ShapeDecl>().Single();
-        var forbidden = shape.Transitions!.Forbidden[0];
-        Assert.Equal(11, forbidden.Location.Line);
-        Assert.Equal(5, forbidden.Location.Column);
+        var claim = shape.Transitions!.Never[0];
+        Assert.Equal(11, claim.Location.Line);
+        Assert.Equal(5, claim.Location.Column);
     }
 
     [Fact]
     public void ForbiddenBlock_Parses()
     {
         var module = Parse("""
-            module Test.Forbidden
+            module Test.Never
 
             union Status {
               Draft
@@ -2408,32 +2408,30 @@ pure Greet(user: User): String
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
+                Activate {
                   Draft => Active
                 }
-                forbidden {
-                  Shipped => Draft because "Audit trail violation"
-                  Cancelled => Active because "Cannot reactivate cancelled"
-                }
+                never Shipped => Draft because "Audit trail violation"
+                never Cancelled => Active because "Cannot reactivate cancelled"
               }
             }
             """);
         var shape = module.Declarations.OfType<ShapeDecl>().Single();
         Assert.NotNull(shape.Transitions);
-        Assert.Equal(2, shape.Transitions.Forbidden.Count);
-        Assert.Equal("Shipped", shape.Transitions.Forbidden[0].SourceVariants[0]);
-        Assert.Equal("Draft", shape.Transitions.Forbidden[0].TargetVariant);
-        Assert.Equal("Audit trail violation", shape.Transitions.Forbidden[0].Because);
-        Assert.Equal("Cancelled", shape.Transitions.Forbidden[1].SourceVariants[0]);
-        Assert.Equal("Active", shape.Transitions.Forbidden[1].TargetVariant);
-        Assert.Equal("Cannot reactivate cancelled", shape.Transitions.Forbidden[1].Because);
+        Assert.Equal(2, shape.Transitions.Never.Count);
+        Assert.Equal("Shipped", shape.Transitions.Never[0].SourceVariants[0]);
+        Assert.Equal("Draft", shape.Transitions.Never[0].TargetVariant);
+        Assert.Equal("Audit trail violation", shape.Transitions.Never[0].Because);
+        Assert.Equal("Cancelled", shape.Transitions.Never[1].SourceVariants[0]);
+        Assert.Equal("Active", shape.Transitions.Never[1].TargetVariant);
+        Assert.Equal("Cannot reactivate cancelled", shape.Transitions.Never[1].Because);
     }
 
     [Fact]
     public void ForbiddenBlock_MultipleSources_Parses()
     {
         var module = Parse("""
-            module Test.Forbidden
+            module Test.Never
 
             union Status {
               Draft
@@ -2445,29 +2443,27 @@ pure Greet(user: User): String
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
+                Activate {
                   Draft => Active
                 }
-                forbidden {
-                  [Shipped, Cancelled] => Draft because "Terminal states"
-                }
+                never [Shipped, Cancelled] => Draft because "Terminal states"
               }
             }
             """);
         var shape = module.Declarations.OfType<ShapeDecl>().Single();
-        Assert.Single(shape.Transitions!.Forbidden);
-        var forbidden = shape.Transitions.Forbidden[0];
-        Assert.Equal(2, forbidden.SourceVariants.Count);
-        Assert.Contains("Shipped", forbidden.SourceVariants);
-        Assert.Contains("Cancelled", forbidden.SourceVariants);
-        Assert.Equal("Draft", forbidden.TargetVariant);
+        Assert.Single(shape.Transitions!.Never);
+        var claim = shape.Transitions.Never[0];
+        Assert.Equal(2, claim.SourceVariants.Count);
+        Assert.Contains("Shipped", claim.SourceVariants);
+        Assert.Contains("Cancelled", claim.SourceVariants);
+        Assert.Equal("Draft", claim.TargetVariant);
     }
 
     [Fact]
     public void ForbiddenBlock_AndFlat_Mixed_Parses()
     {
         var module = Parse("""
-            module Test.Forbidden
+            module Test.Never
 
             union Status {
               Draft
@@ -2479,20 +2475,18 @@ pure Greet(user: User): String
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
+                Activate {
                   Draft => Active
                 }
-                forbidden Shipped => Draft because "No revert"
-                forbidden {
-                  Cancelled => Active because "Dead order"
-                }
+                never Shipped => Draft because "No revert"
+                never Cancelled => Active because "Dead order"
               }
             }
             """);
         var shape = module.Declarations.OfType<ShapeDecl>().Single();
-        Assert.Equal(2, shape.Transitions!.Forbidden.Count);
-        Assert.Equal("Shipped", shape.Transitions.Forbidden[0].SourceVariants[0]);
-        Assert.Equal("Cancelled", shape.Transitions.Forbidden[1].SourceVariants[0]);
+        Assert.Equal(2, shape.Transitions!.Never.Count);
+        Assert.Equal("Shipped", shape.Transitions.Never[0].SourceVariants[0]);
+        Assert.Equal("Cancelled", shape.Transitions.Never[1].SourceVariants[0]);
     }
 
     // -----------------------------------------------------------------------
@@ -2523,7 +2517,7 @@ pure Greet(user: User): String
           Status: Status
           UpdatedAt: Option<String>
           transitions on Status {
-            Submit() {
+            Submit {
               {ARROW}
             }
           }
@@ -2673,7 +2667,7 @@ pure Greet(user: User): String
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
+                Activate {
                   Draft => Active
                 }
 
@@ -2749,7 +2743,7 @@ pure Greet(user: User): String
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
+                Activate {
                   Draft => Active fulfills("JIRA-42")
                 }
               }
@@ -2775,7 +2769,7 @@ pure Greet(user: User): String
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
+                Activate {
                   Draft => Active fulfills("JIRA-42", "REQ-01")
                 }
               }

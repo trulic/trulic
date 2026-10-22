@@ -39,7 +39,7 @@ shape Crate {
         }
 
         // The nested binding is read from the arm BODY.
-        Seal() {
+        Seal {
             Closed => Closed
             Open => Closed
                 check match Body {
@@ -49,7 +49,7 @@ shape Crate {
         }
 
         // The nested binding is read from the arm GUARD.
-        Guarded() {
+        Guarded {
             Closed => Closed
             Open => Closed
                 check match Body {

@@ -1278,14 +1278,49 @@ pure Which(s: Side): Integer {
     {
         // #898 condition 2: a Verified exhaustiveness over a closed union
         // promises coverage of the EFFECTIVE constructor set, not of the
-        // variants the declaration spells. `MoveError` is a transition
-        // rejection type, so the binder gives it an injected `InvalidState`
-        // (#415) that the emitted C# type really carries. Arms covering every
-        // DECLARED variant therefore leave a real hole, and the row names it.
+        // variants the declaration spells. An extern in another module returns
+        // `MoveError`, so the binder gives it an injected `Unexpected` that the
+        // emitted C# type really carries. Arms covering every DECLARED variant
+        // therefore leave a real hole, and the row names it.
         //
         // Reading `ErrorDecl.Variants` raw would report this match covered,
         // which is the unsound direction: the obligation would be suppressed
         // on a program whose runtime value has nowhere to go.
+        var errors = TrulicParser.Parse(@"
+module Test.Match
+
+error MoveError {
+  TooFast(Speed: Integer)
+}
+
+pure Describe(e: MoveError): Integer {
+  return match e {
+    TooFast(s) when s > 0 => 1,
+    TooFast(s) when s <= 0 => 0,
+  };
+}
+");
+        var native = TrulicParser.Parse(@"
+extern module Test.Native impl ""Native.impl.cs""
+
+import Test.Match
+
+public extern Measure(text: String): Result<Integer, MoveError>
+");
+        var output = ModuleVcGenerator.Run(new[] { errors, native }, new[] { "test.trulic", "native.trulic" });
+        var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Failed, matchVc.State);
+        Assert.Equal(VerificationFailureReason.MatchInputUncovered, matchVc.Reason);
+        Assert.Contains("MoveError.Unexpected", matchVc.Message, System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MatchExhaustiveness_ATransitionsRejectionType_GainsNoMember()
+    {
+        // #744: a transitions block refuses a state it lists no arrow from with
+        // its own NotAllowed, so the error union a `check … rejects` names is
+        // exactly what the author declared. Arms over every declared variant
+        // cover the match.
         var output = Run(@"
 module Test.Match
 
@@ -1319,9 +1354,7 @@ pure Describe(e: MoveError): Integer {
 }
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
-        Assert.Equal(VerificationState.Failed, matchVc.State);
-        Assert.Equal(VerificationFailureReason.MatchInputUncovered, matchVc.Reason);
-        Assert.Contains("MoveError.InvalidState", matchVc.Message, System.StringComparison.Ordinal);
+        Assert.Equal(VerificationState.Verified, matchVc.State);
     }
 
     [Fact]
@@ -1460,7 +1493,7 @@ shape Account {
   Status: AccountStatus
 
   transitions on Status {
-    Activate() {
+    Activate {
       Pending => Active
     }
   }
@@ -1496,7 +1529,7 @@ shape Account {
   Updated: Integer
 
   transitions on Status {
-    Activate() {
+    Activate {
       Pending => Active
         with { Updated: 1 }
     }
@@ -1525,7 +1558,7 @@ entity Account {
   Status: Integer
 
   transitions on Status {
-    Activate() {
+    Activate {
       Pending => Active
     }
   }
@@ -1602,7 +1635,7 @@ shape Account {
   Status: AccountStatus
 
   transitions on Status {
-    Activate() {
+    Activate {
       Pending => Active
     }
   }
@@ -1637,7 +1670,7 @@ shape Account {
   Status: AccountStatus
 
   transitions on Status {
-    Activate() {
+    Activate {
       Pending => Active
         with { Balance: 0 }
     }
@@ -1673,7 +1706,7 @@ shape Account {
   Status: AccountStatus
 
   transitions on Status {
-    Activate() {
+    Activate {
       Pending => Active
         with { Balance: 0 }
     }
@@ -1715,7 +1748,7 @@ shape Node<T> {
   State: NodeState
 
   transitions on State {
-    Finish() {
+    Finish {
       Fresh => Done
     }
   }
@@ -1757,7 +1790,7 @@ shape Node<T> {
   State: NodeState
 
   transitions on State {
-    Finish() {
+    Finish {
       Fresh => Done
     }
   }
@@ -1799,7 +1832,7 @@ shape Page<T> {
   State: LoadState
 
   transitions on State {
-    Load() {
+    Load {
       Idle => Ready
     }
   }

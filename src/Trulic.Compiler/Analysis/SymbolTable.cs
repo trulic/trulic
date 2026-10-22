@@ -557,19 +557,6 @@ public sealed class SymbolTable
         return candidates;
     }
 
-    private HashSet<string>? _transitionRejectionUnions;
-
-    /// <summary>
-    /// The domain error unions used as transition rejection types across every
-    /// registered declaration (#415); these gain an injected <c>InvalidState</c>
-    /// variant. Computed once and cached: the table is immutable once analysis
-    /// begins, while analyzers query this per match and per error, so the AST
-    /// walk (O(declarations) per call) must not repeat.
-    /// </summary>
-    public HashSet<string> TransitionRejectionUnions =>
-        _transitionRejectionUnions ??=
-            TransitionRejections.CollectUnions(AllTypes.Select(e => e.Declaration));
-
     // -----------------------------------------------------------------------
 
     /// <summary>

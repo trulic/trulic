@@ -4888,7 +4888,7 @@ public static partial class ExpressionEmitter
     /// of the question — so it is the half written down. Parentheses never
     /// change what a member access means, so a node kind this does not name
     /// gets them and stays correct; the reverse list would have to be complete
-    /// to be safe, and "a denylist of forbidden shapes can never be total"
+    /// to be safe, and "a denylist of refused shapes can never be total"
     /// (AGENTS.md).
     /// <para>
     /// The name-like forms are why the set is closed rather than a matter of

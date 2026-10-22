@@ -348,49 +348,71 @@ internal sealed partial class DocBuilder
 
     private Doc BuildTransitions(TransitionsBlock t)
     {
-        var header = T("transitions on " + t.TargetField);
+        var header = T(t.TargetField is null ? "transitions" : "transitions on " + t.TargetField);
 
         var members = new List<MemberItem>();
         if (t.Capabilities.Count > 0)
             members.Add(new MemberItem(t.Location.Line, t.Location.Line,
                 () => T("using [" + string.Join(", ", t.Capabilities) + "]")));
+        if (t.InitState is { } init)
+        {
+            var initLine = t.InitLocation?.Line ?? t.Location.Line;
+            members.Add(new MemberItem(initLine, initLine, () => T("init " + init)));
+        }
         foreach (var e in t.Entries)
             members.Add(new MemberItem(e.Doc?.Location.Line ?? e.Location.Line, e.Location.Line,
                 () => BuildTransitionEntry(e)));
-        foreach (var group in t.Forbidden.GroupBy(e => e.HeaderLocation?.Line ?? e.Location.Line))
+        // A legacy block of retired claims prints as one `never` line per
+        // claim (#744); a claim inside it sits on its own line, so each is a
+        // member of the block rather than of the retired header.
+        foreach (var claim in t.Never)
         {
-            var entries = group.ToList();
-            var headerLine = group.Key;
-            members.Add(new MemberItem(headerLine, headerLine,
-                () => BuildForbiddenBlock(
-                    entries,
-                    headerLine,
-                    entries[^1].End?.Line ?? entries[^1].Location.Line)));
+            if (claim.HeaderLocation is { } legacyHeader)
+                _trivia.TakeTrailing(legacyHeader.Line);
+            members.Add(new MemberItem(claim.Location.Line, claim.Location.Line, () => BuildNeverClaim(claim)));
         }
         foreach (var v in t.VerifyBlocks)
             members.Add(new MemberItem(v.Doc?.Location.Line ?? v.Location.Line, v.Location.Line,
                 () => BuildVerifyBlock(v, VerifyInputStyle.Transition)));
         members.Sort((a, b) => a.TopLine.CompareTo(b.TopLine));
-        return BracedMembers(header, t.Location.Line, members, t.End?.Line ?? t.Location.Line, blankBetween: true);
+        // Blank lines are the author's (#744): one-line transitions read as a
+        // table, so the printer keeps the source's grouping rather than
+        // separating every member.
+        return BracedMembers(header, t.Location.Line, members, t.End?.Line ?? t.Location.Line);
     }
 
+    /// <summary>
+    /// A transition with one arrow prints on one line,
+    /// <c>Name(params): From =&gt; To</c>, its clauses indented below; one with
+    /// several arrows prints as a block (#744). A parameterless transition
+    /// prints no parentheses. A one-arrow block that holds a comment keeps the
+    /// block, so the comment keeps its line.
+    /// </summary>
     private Doc BuildTransitionEntry(TransitionEntry e)
     {
-        var header = Doc.Concat(T(e.Name), ParamList(e.Params));
-        var arrows = e.Arrows
-            .Select(a => new MemberItem(a.Location.Line, a.Location.Line, () => BuildTransitionArrow(a)))
-            .ToList();
-        return WithDocAndTags(e.Doc, System.Array.Empty<TagApplication>(),
-            BracedMembers(header, e.OpeningBraceLocation?.Line ?? e.Location.Line,
-                arrows, e.End?.Line ?? e.Location.Line));
+        var header = e.Params.Count == 0 ? T(e.Name) : Doc.Concat(T(e.Name), ParamList(e.Params));
+        var endLine = e.End?.Line ?? e.Location.Line;
+        Doc body;
+        if (e.Arrows.Count == 1
+            && (endLine == e.Location.Line || !_trivia.HasCommentBetween(e.Location.Line, endLine)))
+        {
+            body = Doc.Concat(header, T(": "), BuildTransitionArrow(e.Arrows[0]));
+        }
+        else
+        {
+            var arrows = e.Arrows
+                .Select(a => new MemberItem(a.Location.Line, a.Location.Line, () => BuildTransitionArrow(a)))
+                .ToList();
+            body = BracedMembers(header, e.OpeningBraceLocation?.Line ?? e.Location.Line, arrows, endLine);
+        }
+        return WithDocAndTags(e.Doc, System.Array.Empty<TagApplication>(), body);
     }
 
     private Doc BuildTransitionArrow(TransitionArrow arrow)
     {
-        var sources = arrow.SourceVariants.Count == 1
-            ? arrow.SourceVariants[0]
-            : "[" + string.Join(", ", arrow.SourceVariants) + "]";
-        var head = Doc.Concat(T(sources + " => "), Expr(arrow.TargetVariant));
+        var head = Doc.Concat(
+            T(SourceList(arrow.SourceVariants, arrow.FromInit) + " => "),
+            arrow.TargetVariant is { } target ? Expr(target) : T("unchanged"));
 
         var extras = new List<Doc>();
         foreach (var c in arrow.Checks)
@@ -408,25 +430,20 @@ internal sealed partial class DocBuilder
         return Doc.Concat(head, Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, extras))));
     }
 
-    private Doc BuildForbiddenBlock(
-        IReadOnlyList<ForbiddenTransitionEntry> forbidden,
-        int headerLine,
-        int closingLine)
+    private static Doc BuildNeverClaim(NeverTransitionEntry e)
     {
-        var rows = forbidden
-            .Select(e => new MemberItem(e.Location.Line, e.Location.Line, () => BuildForbiddenEntry(e)))
-            .ToList();
-        return BracedMembers(T("forbidden"), headerLine, rows, closingLine);
-    }
-
-    private static Doc BuildForbiddenEntry(ForbiddenTransitionEntry e)
-    {
-        var sources = e.SourceVariants.Count == 1
-            ? e.SourceVariants[0]
-            : "[" + string.Join(", ", e.SourceVariants) + "]";
-        var doc = T(sources + " => " + e.TargetVariant);
+        var doc = T((e.Ever ? "never ever " : "never ")
+            + SourceList(e.SourceVariants, e.FromInit) + " => " + e.TargetVariant);
         if (e.Because is not null)
             return Doc.Concat(doc, T(" because " + Quote(e.Because)));
         return doc;
+    }
+
+    /// <summary>A source list as written: one name bare, several bracketed,
+    /// <c>init</c> first when the entry is a source.</summary>
+    private static string SourceList(IReadOnlyList<string> sources, bool fromInit)
+    {
+        var names = fromInit ? sources.Prepend("init").ToList() : sources.ToList();
+        return names.Count == 1 ? names[0] : "[" + string.Join(", ", names) + "]";
     }
 }

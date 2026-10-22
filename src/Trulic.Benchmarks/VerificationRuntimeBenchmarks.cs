@@ -212,17 +212,15 @@ public partial class VerificationRuntimeBenchmarks
                   because "the attempt must match the configured code"
             }
 
-            Close() {
+            Close {
               Unlocked => Locked
             }
 
-            Seal() {
+            Seal {
               [Locked, Unlocked] => Sealed
             }
 
-            forbidden {
-              Sealed => Unlocked because "sealed vaults can never be reopened"
-            }
+            never Sealed => Unlocked because "sealed vaults can never be reopened"
 
             verify "vault lifecycle" {
               Open(Vault.Locked, 1234) is { State: VaultState.Unlocked }

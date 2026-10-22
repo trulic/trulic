@@ -64,11 +64,6 @@ Trulic.Runtime.ExternFault.Variants.Unexpected.ExceptionType.init -> void
 Trulic.Runtime.ExternFault.Variants.Unexpected.Extern.get -> string!
 Trulic.Runtime.ExternFault.Variants.Unexpected.Extern.init -> void
 Trulic.Runtime.ExternFault.Variants.Unexpected.Unexpected(string! Extern, string! ExceptionType, string! Detail) -> void
-Trulic.Runtime.InvalidStateError
-Trulic.Runtime.InvalidStateError.Variants
-Trulic.Runtime.InvalidStateError.Variants.InvalidState
-Trulic.Runtime.InvalidStateError.Variants.InvalidState.InvalidState() -> void
-static Trulic.Runtime.InvalidStateError.InvalidState.get -> Trulic.Runtime.InvalidStateError!
 Trulic.Runtime.Verification.IVerificationRunContext
 Trulic.Runtime.Verification.IVerificationRunContext.CancellationToken.get -> System.Threading.CancellationToken
 Trulic.Runtime.Verification.IVerificationRunContext.CapturesBindings.get -> bool
@@ -341,3 +336,19 @@ Trulic.Runtime.TrulicEnumAliasAttribute
 Trulic.Runtime.TrulicEnumAliasAttribute.TrulicEnumAliasAttribute(string! alias) -> void
 Trulic.Runtime.TrulicEnumAliasAttribute.Alias.get -> string!
 static Trulic.Runtime.TrulicEnumAliasAttribute.TextOf(System.Enum! value) -> string!
+Trulic.Runtime.NoRejection
+Trulic.Runtime.TransitionRejection<TState, TError>
+Trulic.Runtime.TransitionRejection<TState, TError>.IsNotAllowed.get -> bool
+Trulic.Runtime.TransitionRejection<TState, TError>.RejectedError.get -> TError?
+Trulic.Runtime.TransitionRejection<TState, TError>.NotAllowed
+Trulic.Runtime.TransitionRejection<TState, TError>.NotAllowed.NotAllowed(TState State, string! Command) -> void
+Trulic.Runtime.TransitionRejection<TState, TError>.NotAllowed.State.get -> TState
+Trulic.Runtime.TransitionRejection<TState, TError>.NotAllowed.State.init -> void
+Trulic.Runtime.TransitionRejection<TState, TError>.NotAllowed.Command.get -> string!
+Trulic.Runtime.TransitionRejection<TState, TError>.NotAllowed.Command.init -> void
+Trulic.Runtime.TransitionRejection<TState, TError>.Rejected
+Trulic.Runtime.TransitionRejection<TState, TError>.Rejected.Rejected(TError Error) -> void
+Trulic.Runtime.TransitionRejection<TState, TError>.Rejected.Error.get -> TError
+Trulic.Runtime.TransitionRejection<TState, TError>.Rejected.Error.init -> void
+override Trulic.Runtime.TransitionRejection<TState, TError>.NotAllowed.ToString() -> string!
+override Trulic.Runtime.TransitionRejection<TState, TError>.Rejected.ToString() -> string!

@@ -46,9 +46,7 @@ public class FormatterTests
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
-                  Draft => Active
-                }
+                Activate: Draft => Active
 
                 verify "activates" fulfills("JIRA-42") {
                   Activate(Order.Draft) == Order.Draft with { Status: Status.Active }

@@ -304,7 +304,7 @@ public sealed class MutationRunnerTests : IDisposable
               }
 
               transitions on State {
-                TurnOn() {
+                TurnOn {
                   Off => On
                 }
 

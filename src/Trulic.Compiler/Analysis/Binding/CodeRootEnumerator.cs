@@ -137,6 +137,11 @@ internal static class CodeRootEnumerator
                 foreach (var root in ShapeRoots(module, entity.Name, entity.Fields, entity.Checks, entity.Transitions))
                     yield return root;
                 break;
+            case UnionDecl { Transitions: { } unionTransitions } union:
+                // A union block's arrows bind no fields: the state is the value.
+                foreach (var root in TransitionRoots(module, union.Name, [], unionTransitions))
+                    yield return root;
+                break;
             case TypeAliasDecl alias:
             {
                 // A refined alias's check ranges over `value`, typed by the base.
@@ -251,8 +256,9 @@ internal static class CodeRootEnumerator
                 // so a payload-carrying target (`Active => Closed(table (amount) {…})`)
                 // lowers executable code in the payload — root it so it is analyzed,
                 // not silently shipped.
-                yield return new CodeRoot(arrow.TargetVariant, scope, name, target, SyntacticExhaustiveness: false,
-                    InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionTarget, types);
+                if (arrow.TargetVariant is { } targetVariant)
+                    yield return new CodeRoot(targetVariant, scope, name, target, SyntacticExhaustiveness: false,
+                        InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionTarget, types);
                 foreach (var update in arrow.WithUpdates)
                     yield return new CodeRoot(update.Value, scope, name, target, SyntacticExhaustiveness: false,
                         InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionWithUpdate, types);

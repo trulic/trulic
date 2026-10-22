@@ -1,4 +1,4 @@
-error[TRULIC2091]: function `Process` declares type parameters, but generic functions are forbidden
+error[TRULIC2091]: function `Process` declares type parameters, but generic functions are not allowed
   --> generic-function.trulic:3:13
   |
 3 | pure Process<T>(x: T): T {

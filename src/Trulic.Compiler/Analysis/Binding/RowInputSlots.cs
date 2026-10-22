@@ -137,16 +137,21 @@ internal static class RowInputSlots
     /// the capability list while the entry's parameter count is unknown states
     /// a slot the row never selected.
     /// </para>
+    /// <para>
+    /// A creation entry (<c>Start: init =&gt; Draft</c>, #744) takes no state,
+    /// so its position 0 is its first parameter.
+    /// </para>
     /// </summary>
     public static RowSlot? PositionalSlot(
         string declName, TransitionEntry? entry, TransitionsBlock transitions, int positionalIndex)
     {
-        if (positionalIndex == 0)
+        var receivers = entry is { IsCreation: true } ? 0 : 1;
+        if (positionalIndex == 0 && receivers == 1)
             return new RowSlot(TypeRef.Simple(declName), declName, RowInputSlotKind.Receiver);
         if (entry is null)
             return null;
 
-        var paramOffset = positionalIndex - 1;
+        var paramOffset = positionalIndex - receivers;
         if (paramOffset < entry.Params.Count)
         {
             var param = entry.Params[paramOffset];

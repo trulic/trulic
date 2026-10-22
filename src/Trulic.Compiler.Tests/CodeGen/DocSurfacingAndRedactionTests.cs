@@ -70,7 +70,7 @@ public class DocSurfacingAndRedactionTests
           transitions on Status {
             using [Moment]
 
-            Activate() {
+            Activate {
               Draft => Active
             }
 
@@ -161,7 +161,7 @@ public class DocSurfacingAndRedactionTests
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
+                Activate {
                   Draft => Active
                 }
               }

@@ -279,15 +279,13 @@ public class EntityEmitterTests
               Status: OrderStatus
 
               transitions on Status {
-                Confirm() {
+                Confirm {
                   Draft => Confirmed
                 }
                 Pay(amount: Decimal) {
                   Confirmed => Paid
                 }
-                forbidden {
-                  Paid => Draft because "Payment cannot be undone"
-                }
+                never Paid => Draft because "Payment cannot be undone"
               }
 
               example Empty {

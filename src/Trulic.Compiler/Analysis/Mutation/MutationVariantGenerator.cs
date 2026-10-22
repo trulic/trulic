@@ -388,8 +388,8 @@ internal static class MutationVariantGenerator
         {
             if (string.Equals(candidate.Name, r.VariantName, StringComparison.Ordinal)) continue;
             // Only an author-DECLARED variant is substitutable: the effective
-            // set also carries compiler-injected variants (`Unexpected`,
-            // `InvalidState`) that no author-written rejection may name, so an
+            // set also carries compiler-injected variants (`Unexpected`)
+            // that no author-written rejection may name, so an
             // edit to one could not have been written in source.
             if (!r.DeclaredNames.Contains(candidate.Name)) continue;
             if (!PayloadSignaturesMatch(r.Payload, candidate.Fields, r.Shape)) continue;
@@ -676,6 +676,7 @@ internal static class MutationVariantGenerator
         ShapeDecl => MutationSubjectKind.Shape,
         EntityDecl => MutationSubjectKind.Entity,
         ProjectionDecl => MutationSubjectKind.Projection,
+        UnionDecl => MutationSubjectKind.Union,
         _ => MutationSubjectKind.Unknown,
     };
 

@@ -369,7 +369,6 @@ public abstract record ShadowError : global::System.IComparable<ShadowError>
             }
 
         }
-        public sealed record InvalidState() : ShadowError;
     }
 
 
@@ -379,20 +378,17 @@ public abstract record ShadowError : global::System.IComparable<ShadowError>
         var leftRank = this switch
         {
             Variants.TooSmall _ => 0,
-            Variants.InvalidState _ => 1,
             _ => throw new global::System.InvalidOperationException()
         };
         var rightRank = other switch
         {
             Variants.TooSmall _ => 0,
-            Variants.InvalidState _ => 1,
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
             (Variants.TooSmall left, Variants.TooSmall right) => CompareVariant0(left, right),
-            (Variants.InvalidState left, Variants.InvalidState right) => CompareVariant1(left, right),
             _ => 0
         };
 
@@ -402,15 +398,9 @@ public abstract record ShadowError : global::System.IComparable<ShadowError>
             if (comparison0 != 0) return comparison0;
             return 0;
         }
-
-        static int CompareVariant1(Variants.InvalidState left, Variants.InvalidState right)
-        {
-            return 0;
-        }
     }
 
     public static ShadowError TooSmall(string reason) => new Variants.TooSmall(reason);
-    public static readonly ShadowError InvalidState = new Variants.InvalidState();
 }
 
 // ==========================================================================
@@ -534,11 +524,11 @@ public sealed record Crate(
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class CrateTransitions
 {
-    public static global::Trulic.Runtime.Result<Crate, ShadowError> Seal(Crate self)
+    public static global::Trulic.Runtime.Result<Crate, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Seal(Crate self)
     {
         return self.Stage switch
         {
-            Phase.Variants.Closed => global::Trulic.Runtime.Result.Ok<Crate, ShadowError>(self with { Stage = Phase.Closed }),
+            Phase.Variants.Closed => global::Trulic.Runtime.Result.Ok<Crate, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(self with { Stage = Phase.Closed }),
             Phase.Variants.Open =>
                 !(self.Body switch
         {
@@ -546,18 +536,18 @@ public static class CrateTransitions
             Payload.Variants.Empty => false,
             _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
         })
-                    ? global::Trulic.Runtime.Result.Error<Crate, ShadowError>(ShadowError.TooSmall("payload too small"))
+                    ? global::Trulic.Runtime.Result.Error<Crate, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(new global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>.Rejected(ShadowError.TooSmall("payload too small")))
                     :
-                global::Trulic.Runtime.Result.Ok<Crate, ShadowError>(self with { Stage = Phase.Closed }),
-            _ => global::Trulic.Runtime.Result.Error<Crate, ShadowError>(ShadowError.InvalidState),
+                global::Trulic.Runtime.Result.Ok<Crate, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(self with { Stage = Phase.Closed }),
+            _ => global::Trulic.Runtime.Result.Error<Crate, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(new global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>.NotAllowed(self.Stage, "Seal")),
         };
     }
 
-    public static global::Trulic.Runtime.Result<Crate, ShadowError> Guarded(Crate self)
+    public static global::Trulic.Runtime.Result<Crate, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Guarded(Crate self)
     {
         return self.Stage switch
         {
-            Phase.Variants.Closed => global::Trulic.Runtime.Result.Ok<Crate, ShadowError>(self with { Stage = Phase.Closed }),
+            Phase.Variants.Closed => global::Trulic.Runtime.Result.Ok<Crate, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(self with { Stage = Phase.Closed }),
             Phase.Variants.Open =>
                 !(self.Body switch
         {
@@ -566,12 +556,14 @@ public static class CrateTransitions
             Payload.Variants.Empty => false,
             _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
         })
-                    ? global::Trulic.Runtime.Result.Error<Crate, ShadowError>(ShadowError.TooSmall("payload too small"))
+                    ? global::Trulic.Runtime.Result.Error<Crate, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(new global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>.Rejected(ShadowError.TooSmall("payload too small")))
                     :
-                global::Trulic.Runtime.Result.Ok<Crate, ShadowError>(self with { Stage = Phase.Closed }),
-            _ => global::Trulic.Runtime.Result.Error<Crate, ShadowError>(ShadowError.InvalidState),
+                global::Trulic.Runtime.Result.Ok<Crate, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(self with { Stage = Phase.Closed }),
+            _ => global::Trulic.Runtime.Result.Error<Crate, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>>(new global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>.NotAllowed(self.Stage, "Guarded")),
         };
     }
+
+    public static bool IsTerminal(Crate self) => self.Stage is Phase.Variants.Closed;
 
 }
 

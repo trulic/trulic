@@ -37,6 +37,9 @@ public static class SubjectKeywordAnalyzer
                 case EntityDecl e:
                     FlagStructure(e.Fields, e.Checks, e.Transitions, e.Examples, diagnostics);
                     break;
+                case UnionDecl u:
+                    FlagStructure([], [], u.Transitions, [], diagnostics);
+                    break;
                 case ProjectionDecl proj:
                     Flag(proj.InitBlock, false, diagnostics);
                     foreach (var h in proj.Handlers) Flag(h.Body, false, diagnostics);

@@ -142,16 +142,22 @@ Items: [LineItem.Standard]
 **Uses capabilities:** `Moment`
 
 ```mermaid
-stateDiagram-v2
-    state Draft
-    state Confirmed
-    state Paid
-    state Cancelled
-    Draft --> Confirmed : Confirm
-    Confirmed --> Paid : Pay
-    Paid --> Draft : [forbidden] Payment cannot be undone
-    linkStyle 2 stroke:red,stroke-dasharray: 5 5
+flowchart LR
+    Draft
+    Confirmed
+    Paid
+    Cancelled
+    Draft -->|"Confirm"| Confirmed
+    Confirmed -->|"Pay"| Paid
+    Paid -.->|"never: Payment cannot be undone"| Draft
+    linkStyle 2 stroke:red,stroke-dasharray:5 5
 ```
+
+**Final states:** `Paid`
+
+**Never:**
+
+- `Paid` never reaches `Draft` by one arrow — Payment cannot be undone
 
 **Verified transitions:**
 

@@ -272,6 +272,9 @@ internal sealed class MutationOracleIndex
                     case EntityDecl entity when entity.Transitions is not null:
                         Add(index, $"{module.Name}.{entity.Name}", entity.Transitions.VerifyBlocks, MutationSubjectKind.Entity);
                         break;
+                    case UnionDecl union when union.Transitions is not null:
+                        Add(index, $"{module.Name}.{union.Name}", union.Transitions.VerifyBlocks, MutationSubjectKind.Union);
+                        break;
                     case ProjectionDecl projection:
                         Add(index, $"{module.Name}.{projection.Name}", projection.VerifyBlocks, MutationSubjectKind.Projection);
                         break;

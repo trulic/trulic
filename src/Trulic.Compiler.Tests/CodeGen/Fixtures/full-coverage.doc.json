@@ -1,5 +1,5 @@
 {
-  "version": "0.23",
+  "version": "0.24",
   "modules": [
     {
       "name": "Test.FullCoverage",
@@ -312,6 +312,9 @@
             }
           ],
           "transitionGraph": {
+            "finalStates": [
+              "Paid"
+            ],
             "capabilities": [
               "Moment"
             ],
@@ -327,10 +330,11 @@
                 "name": "Pay"
               }
             ],
-            "forbidden": [
+            "never": [
               {
                 "from": "Paid",
                 "to": "Draft",
+                "ever": false,
                 "reason": "Payment cannot be undone"
               }
             ],
