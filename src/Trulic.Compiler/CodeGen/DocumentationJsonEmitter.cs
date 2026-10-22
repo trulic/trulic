@@ -67,9 +67,13 @@ public static class DocumentationJsonEmitter
             // module graph so an imported `@Secret` still redacts.
             var redactingTagNames = DocRedaction.CollectRedactingTagNames(modules);
 
+            // A field machine's states resolve through the module's imports,
+            // as the generated IsTerminal resolves them.
+            var moduleLookup = CSharpEmitter.BuildModuleLookup(modules);
+
             w.WriteStartArray("modules");
             foreach (var module in modules)
-                WriteModule(w, module, modules, externTaint, config, allFunctions, redactingTagNames, verificationStatus, buildTrust);
+                WriteModule(w, module, modules, moduleLookup, externTaint, config, allFunctions, redactingTagNames, verificationStatus, buildTrust);
             w.WriteEndArray();
 
             WriteReferenceIndex(w, modules);
@@ -196,7 +200,8 @@ public static class DocumentationJsonEmitter
     }
 
     private static void WriteModule(
-        Utf8JsonWriter w, ModuleDecl module, IReadOnlyList<ModuleDecl> modules, ExternTaintAnalyzer externTaint,
+        Utf8JsonWriter w, ModuleDecl module, IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyDictionary<string, ModuleDecl> moduleLookup, ExternTaintAnalyzer externTaint,
         Config.TrulicProjectConfig? config,
         IReadOnlyList<FunctionDecl> allFunctions,
         IReadOnlyCollection<string> redactingTagNames,
@@ -282,14 +287,14 @@ public static class DocumentationJsonEmitter
         var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
         w.WriteStartArray("shapes");
         foreach (var s in shapes)
-            WriteShape(w, s, redactingTagNames, module.Name, verificationStatus, unions);
+            WriteShape(w, s, redactingTagNames, module.Name, verificationStatus, module, moduleLookup);
         w.WriteEndArray();
 
         // Entities
         var entities = module.Declarations.OfType<EntityDecl>().ToList();
         w.WriteStartArray("entities");
         foreach (var e in entities)
-            WriteEntity(w, e, redactingTagNames, module.Name, verificationStatus, unions);
+            WriteEntity(w, e, redactingTagNames, module.Name, verificationStatus, module, moduleLookup);
         w.WriteEndArray();
 
         // Functions
@@ -721,7 +726,7 @@ public static class DocumentationJsonEmitter
     private static void WriteShape(
         Utf8JsonWriter w, ShapeDecl shape, IReadOnlyCollection<string> redactingTagNames,
         string moduleName, IReadOnlyDictionary<string, string>? verificationStatus,
-        IReadOnlyList<UnionDecl> unionsInModule)
+        ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
     {
         w.WriteStartObject();
         w.WriteString("name", shape.Name);
@@ -765,7 +770,7 @@ public static class DocumentationJsonEmitter
 
         // Transition graph
         if (shape.Transitions is not null)
-            WriteTransitionGraph(w, shape.Transitions, MermaidEmitter.ResolveStatusUnion(shape.Transitions, shape.Fields, unionsInModule), "/shapes/" + shape.Name, TargetOf(moduleName, shape.Name), verificationStatus);
+            WriteTransitionGraph(w, shape.Transitions, MermaidEmitter.ResolveStatusUnion(shape.Transitions, shape.Fields, module, moduleLookup), "/shapes/" + shape.Name, TargetOf(moduleName, shape.Name), verificationStatus);
         else
             w.WriteNull("transitionGraph");
 
@@ -775,7 +780,7 @@ public static class DocumentationJsonEmitter
     private static void WriteEntity(
         Utf8JsonWriter w, EntityDecl entity, IReadOnlyCollection<string> redactingTagNames,
         string moduleName, IReadOnlyDictionary<string, string>? verificationStatus,
-        IReadOnlyList<UnionDecl> unionsInModule)
+        ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
     {
         w.WriteStartObject();
         w.WriteString("name", entity.Name);
@@ -823,7 +828,7 @@ public static class DocumentationJsonEmitter
 
         // Transition graph
         if (entity.Transitions is not null)
-            WriteTransitionGraph(w, entity.Transitions, MermaidEmitter.ResolveStatusUnion(entity.Transitions, entity.Fields, unionsInModule), "/entities/" + entity.Name, TargetOf(moduleName, entity.Name), verificationStatus);
+            WriteTransitionGraph(w, entity.Transitions, MermaidEmitter.ResolveStatusUnion(entity.Transitions, entity.Fields, module, moduleLookup), "/entities/" + entity.Name, TargetOf(moduleName, entity.Name), verificationStatus);
         else
             w.WriteNull("transitionGraph");
 

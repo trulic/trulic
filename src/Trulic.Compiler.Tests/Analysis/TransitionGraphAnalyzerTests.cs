@@ -493,6 +493,57 @@ public class TransitionGraphAnalyzerTests
     }
 
     [Fact]
+    public void Union_SeveralCreationArrowsInOneTransition_Produce_TRULIC2163()
+    {
+        var union = ParseUnion("""
+            module Test.Graph
+            union Status {
+              Draft
+              Active
+              transitions {
+                Start {
+                  init => Draft
+                  init => Active
+                }
+                Activate: Draft => Active
+              }
+            }
+            """);
+        var hit = Assert.Single(TransitionGraphAnalyzer.Analyze(union));
+        Assert.Equal(DiagnosticCodes.CreationArrowNotAllowed, hit.Code);
+        Assert.Equal(
+            "Transition 'Start' in union 'Status' has 2 creation arrows; "
+            + "a creation transition has exactly one `init => State` arrow",
+            hit.Message);
+        Assert.Equal(8, hit.Location.Line);
+    }
+
+    [Fact]
+    public void Union_CreationArrowToUnchanged_Produces_TRULIC2163()
+    {
+        var union = ParseUnion("""
+            module Test.Graph
+            union Status {
+              Draft
+              Active
+              transitions {
+                init Draft
+                Start: init => unchanged
+                Activate: Draft => Active
+              }
+            }
+            """);
+        var hits = TransitionGraphAnalyzer.Analyze(union)
+            .Where(d => d.Code == DiagnosticCodes.CreationArrowNotAllowed)
+            .ToList();
+        var hit = Assert.Single(hits);
+        Assert.Equal(
+            "Transition 'Start' in union 'Status' writes `init => unchanged`, "
+            + "but there is no state to keep before the value exists",
+            hit.Message);
+    }
+
+    [Fact]
     public void Shape_CreationArrow_Produces_TRULIC2163()
     {
         var (shape, symbols) = ParseShapeWithUnion("""

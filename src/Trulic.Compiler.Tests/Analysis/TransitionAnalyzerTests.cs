@@ -7,6 +7,128 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public class TransitionAnalyzerTests
 {
+    [Theory]
+    [InlineData("Make() == Box.Empty")]
+    [InlineData("Fill(Box.Empty, 1) == Box.Full(1)")]
+    public void GenericUnionBlock_VerifyRow_Produces_TRULIC2145(string row)
+    {
+        // #744: no row value spells the union's type arguments, and a creation
+        // entry takes no state, so the manifest would call `Make()` with
+        // nothing to fix `T`.
+        var module = TrulicParser.Parse($$"""
+            module Test.GenericUnion
+
+            union Box<T> {
+              Empty
+              Full(V: T)
+
+              transitions {
+                Make: init => Empty
+                Fill(v: T): Empty => Full(v)
+
+                verify "rows" {
+                  {{row}}
+                }
+              }
+            }
+            """);
+        var hit = Assert.Single(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == DiagnosticCodes.GenericTypeArgumentsNotSpelled);
+        Assert.Equal(
+            "A verify row of union 'Box<T>' cannot name the instantiation it runs: a union value spells no type arguments",
+            hit.Message);
+        Assert.Equal(12, hit.Location.Line);
+    }
+
+    [Fact]
+    public void AnErrorMemberNamedNotAllowed_InTheBlocksChannel_Produces_TRULIC2003()
+    {
+        // #744: a row's bare `rejects NotAllowed` is the block's refusal; a
+        // member of that name would be shadowed in every row.
+        var module = TrulicParser.Parse("""
+            module Test.Reserved
+
+            error OrderError {
+              NotAllowed
+              Late
+            }
+
+            union Status {
+              Draft
+              Shipped
+
+              transitions {
+                init Draft
+                Ship(onTime: Boolean): Draft => Shipped
+                  check onTime rejects OrderError.NotAllowed
+              }
+            }
+            """);
+        var hit = Assert.Single(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == DiagnosticCodes.DuplicateDeclaration);
+        Assert.Equal(
+            "Error 'OrderError' declares a member 'NotAllowed', and the transitions in union 'Status' "
+            + "reject with 'OrderError'; `NotAllowed` is the block's own refusal, so the name is taken twice",
+            hit.Message);
+    }
+
+    [Fact]
+    public void AnErrorMemberNamedNotAllowed_OutsideAnyBlocksChannel_IsSilent()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Reserved
+
+            error OrderError {
+              NotAllowed
+            }
+
+            union Status {
+              Draft
+              Shipped
+
+              transitions {
+                init Draft
+                Ship: Draft => Shipped
+              }
+            }
+            """);
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == DiagnosticCodes.DuplicateDeclaration);
+    }
+
+    [Fact]
+    public void UnionBlock_WithClause_Produces_TRULIC2010()
+    {
+        // #744: a union's own block moves the union value; a `with` has no
+        // field to set, and the emitter would drop it.
+        var module = TrulicParser.Parse("""
+            module Test.UnionWith
+
+            union Status {
+              Draft
+              Shipped
+
+              transitions {
+                init Draft
+                Ship: Draft => Shipped
+                  with { Note: "sent" }
+              }
+            }
+            """);
+        var hit = Assert.Single(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == DiagnosticCodes.InvalidFieldAccess);
+        Assert.Equal(
+            "Transition 'Ship' in union 'Status' sets 'Note' with `with`, but a union's own transitions "
+            + "have no fields to set: the state is the union value",
+            hit.Message);
+        Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
+        Assert.Equal(10, hit.Location.Line);
+    }
+
     [Fact]
     public void ModeledConditionalDecline_DoesNotReviveAnArmNameUnionGuess()
     {

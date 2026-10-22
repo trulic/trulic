@@ -390,7 +390,7 @@ public static class CSharpEmitter
                 sb.AppendLine("{");
                 sb.Append(TransitionEmitter.Emit(
                     decl, emitContext, calleeCapabilities, genericParameterNames,
-                    GovernedUnion(decl.Fields, decl.Transitions, module, moduleLookupForTags)));
+                    TransitionEmitter.GovernedUnion(decl.Fields, decl.Transitions, module, moduleLookupForTags)));
                 sb.AppendLine("}");
             }
 
@@ -418,7 +418,7 @@ public static class CSharpEmitter
                 sb.AppendLine("{");
                 sb.Append(TransitionEmitter.Emit(
                     decl, emitContext, calleeCapabilities, genericParameterNames,
-                    GovernedUnion(decl.Fields, decl.Transitions, module, moduleLookupForTags)));
+                    TransitionEmitter.GovernedUnion(decl.Fields, decl.Transitions, module, moduleLookupForTags)));
                 sb.AppendLine("}");
             }
 
@@ -508,26 +508,6 @@ public static class CSharpEmitter
     private static bool TypeRefUsesDateOrTime(TypeRef type) =>
         type.Name is "Date" or "Time"
         || type.TypeArgs.Any(TypeRefUsesDateOrTime);
-
-    /// <summary>
-    /// The union a shape or entity block governs: the governed field's type,
-    /// found by the variant-domain owner's visibility walk (this module, then
-    /// its imports with their selective lists). Null when the block governs no
-    /// field or the type is not a visible union.
-    /// </summary>
-    private static UnionDecl? GovernedUnion(
-        IReadOnlyList<FieldDecl> fields,
-        TransitionsBlock? transitions,
-        ModuleDecl module,
-        IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
-    {
-        if (transitions?.TargetField is not { } field
-            || fields.FirstOrDefault(f => f.Name == field)?.Type.Name is not { } typeName)
-            return null;
-        var simple = typeName.Contains('.') ? typeName.Substring(typeName.LastIndexOf('.') + 1) : typeName;
-        return VariantDomains.TypeDeclaringModule(module, simple, moduleLookup)?.Declarations
-            .FirstOrDefault(d => VariantDomains.DeclaredTypeName(d) == simple) as UnionDecl;
-    }
 
     private static ErrorDecl BuildEffectiveErrorDecl(
         IReadOnlyList<ModuleDecl> visibleModules,

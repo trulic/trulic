@@ -168,4 +168,50 @@ public class TransitionsCompileFixTests
             """;
         AssertFixedAndIdempotent(current, current);
     }
+
+    private static string Machine(string claims) => $$"""
+        module M
+
+        union Status {
+          Draft
+          Active
+          Shipped
+
+          transitions {
+            Ship: Draft => Shipped
+        {{claims}}
+          }
+        }
+
+        """;
+
+    [Fact]
+    public void ACommentAfterANeverClaim_StaysOnItsLine()
+    {
+        AssertFixedAndIdempotent(
+            Machine("    never Shipped => Draft because \"audit\" // after the claim"),
+            Machine("    never Shipped => Draft because \"audit\"  // after the claim"));
+    }
+
+    [Fact]
+    public void ACommentAfterARetiredClaim_StaysOnTheNeverLine()
+    {
+        AssertFixedAndIdempotent(
+            Machine($"    {RetiredTransitionSpellings.Forbidden} Shipped => Draft because \"audit\" // after the claim"),
+            Machine("    never Shipped => Draft because \"audit\"  // after the claim"));
+    }
+
+    [Fact]
+    public void ACommentAfterARetiredBlockHeader_MovesToTheFirstNeverLine()
+    {
+        AssertFixedAndIdempotent(
+            Machine(
+                $"    {RetiredTransitionSpellings.Forbidden} {{ // the audit trail\n"
+                + "      Shipped => Draft because \"audit\"\n"
+                + "      Active => Draft // second\n"
+                + "    }"),
+            Machine(
+                "    never Shipped => Draft because \"audit\"  // the audit trail\n"
+                + "    never Active => Draft  // second"));
+    }
 }

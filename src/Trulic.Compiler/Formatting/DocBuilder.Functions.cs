@@ -369,12 +369,22 @@ internal sealed partial class DocBuilder
                 () => BuildTransitionEntry(e)));
         // A legacy block of retired claims prints as one `never` line per
         // claim (#744); a claim inside it sits on its own line, so each is a
-        // member of the block rather than of the retired header.
+        // member of the block rather than of the retired header. The header
+        // goes away, so a comment after `forbidden {` moves to the end of the
+        // block's first claim. A one-line claim keeps its own comment: the
+        // member takes it from the claim's line.
+        var takenHeaders = new HashSet<int>();
         foreach (var claim in t.Never)
         {
-            if (claim.HeaderLocation is { } legacyHeader)
-                _trivia.TakeTrailing(legacyHeader.Line);
-            members.Add(new MemberItem(claim.Location.Line, claim.Location.Line, () => BuildNeverClaim(claim)));
+            var headerComment = claim.HeaderLocation is { } legacyHeader
+                && legacyHeader.Line != claim.Location.Line
+                && takenHeaders.Add(legacyHeader.Line)
+                    ? _trivia.TakeTrailing(legacyHeader.Line)
+                    : null;
+            members.Add(new MemberItem(claim.Location.Line, claim.Location.Line,
+                () => headerComment is null
+                    ? BuildNeverClaim(claim)
+                    : Doc.Concat(BuildNeverClaim(claim), T("  "), headerComment)));
         }
         foreach (var v in t.VerifyBlocks)
             members.Add(new MemberItem(v.Doc?.Location.Line ?? v.Location.Line, v.Location.Line,

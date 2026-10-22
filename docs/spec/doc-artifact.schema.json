@@ -351,12 +351,12 @@
         "startStates": {
           "type": "array",
           "items": { "type": "string" },
-          "description": "The states a creation arrow (`init => X`) or an `init X` line enters. Omitted when the block has no entry or the governed union is not in this module."
+          "description": "The states a creation arrow (`init => X`) or an `init X` line enters. Omitted when the block has no entry or the governed union does not resolve (in this module or through its imports)."
         },
         "finalStates": {
           "type": "array",
           "items": { "type": "string" },
-          "description": "The states no arrow leaves, inferred from the graph. The emitted `IsTerminal` answers true for exactly these. Omitted when the governed union is not in this module."
+          "description": "The states no arrow leaves, inferred from the graph. The emitted `IsTerminal` answers true for exactly these, and the governed union resolves as it does: in this module or through its imports. Omitted when it does not resolve."
         },
         "capabilities": {
           "type": "array",

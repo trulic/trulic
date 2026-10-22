@@ -141,6 +141,32 @@ public static class TransitionGraphAnalyzer
                     Help = $"split '{entry.Name}' into a creation transition and a transition from states",
                 });
             }
+            else if (creation.Count > 1)
+            {
+                // One creation arrow per transition: the entry takes no state
+                // to choose between arrows by.
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.CreationArrowNotAllowed,
+                    $"Transition '{entry.Name}' in {declarationKind} '{declarationName}' has {creation.Count} " +
+                        "creation arrows; a creation transition has exactly one `init => State` arrow",
+                    DiagnosticSeverity.Error,
+                    creation[1].Location)
+                {
+                    Help = $"keep one arrow from `init`, or declare a creation transition for each start state",
+                });
+            }
+            else if (creation[0].IsUnchanged)
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.CreationArrowNotAllowed,
+                    $"Transition '{entry.Name}' in {declarationKind} '{declarationName}' writes " +
+                        "`init => unchanged`, but there is no state to keep before the value exists",
+                    DiagnosticSeverity.Error,
+                    creation[0].Location)
+                {
+                    Help = $"name the state '{entry.Name}' creates: `{entry.Name}: init => State`",
+                });
+            }
         }
     }
 

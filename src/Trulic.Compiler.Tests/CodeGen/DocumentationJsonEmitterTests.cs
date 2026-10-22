@@ -42,6 +42,41 @@ public class DocumentationJsonEmitterTests
     // =========================================================================
 
     [Fact]
+    public void ShapeTransitionGraph_OverAnImportedUnion_CarriesStartAndFinalStates()
+    {
+        // The governed union resolves through the module's imports, as the
+        // generated IsTerminal resolves it.
+        var json = EmitJson("""
+            module Test.Shared
+
+            union Status {
+              Draft
+              Shipped
+            }
+            """, """
+            module Test.Orders
+
+            import Test.Shared { Status }
+
+            shape Order {
+              State: Status
+              transitions on State {
+                Make: init => Draft
+                Ship: Draft => Shipped
+              }
+            }
+            """);
+        using var doc = ParseJson(json);
+        var order = doc.RootElement.GetProperty("modules").EnumerateArray()
+            .Single(m => m.GetProperty("name").GetString() == "Test.Orders")
+            .GetProperty("shapes").EnumerateArray().Single();
+        var graph = order.GetProperty("transitionGraph");
+
+        Assert.Equal(["Draft"], graph.GetProperty("startStates").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(["Shipped"], graph.GetProperty("finalStates").EnumerateArray().Select(e => e.GetString()));
+    }
+
+    [Fact]
     public void SharedErrorUnion_AcrossTwoExterns_SurfacesSingleInjectedUnexpected()
     {
         // UserError is rejected by two externs and also referenced by a

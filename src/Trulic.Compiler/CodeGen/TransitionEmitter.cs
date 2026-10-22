@@ -51,6 +51,28 @@ public static class TransitionEmitter
             union);
 
     /// <summary>
+    /// The union a shape or entity block governs: the governed field's type,
+    /// found by the variant-domain owner's visibility walk (this module, then
+    /// its imports with their selective lists). Null when the block governs no
+    /// field or the type is not a visible union. The generated
+    /// <c>IsTerminal</c> and the docs' start and final states both read it, so
+    /// a union imported from another module is the same union to each.
+    /// </summary>
+    internal static UnionDecl? GovernedUnion(
+        IReadOnlyList<FieldDecl> fields,
+        TransitionsBlock? transitions,
+        ModuleDecl module,
+        IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+    {
+        if (transitions?.TargetField is not { } field
+            || fields.FirstOrDefault(f => f.Name == field)?.Type.Name is not { } typeName)
+            return null;
+        var simple = typeName.Contains('.') ? typeName.Substring(typeName.LastIndexOf('.') + 1) : typeName;
+        return VariantDomains.TypeDeclaringModule(module, simple, moduleLookup)?.Declarations
+            .FirstOrDefault(d => VariantDomains.DeclaredTypeName(d) == simple) as UnionDecl;
+    }
+
+    /// <summary>
     /// The author's error type inside a block's channel (#744): the one error
     /// union its arrows reject, never with a member added, or
     /// <c>NoRejection</c> for a block that rejects nothing.
@@ -267,7 +289,7 @@ public static class TransitionEmitter
     {
         // A creation transition (`Start: init => X`, union blocks only) takes
         // no state: it enters its target from nothing.
-        var creation = entry.Arrows.Count > 0 && entry.Arrows.All(a => a.FromInit);
+        var creation = entry.IsCreation;
 
         // Build parameters: first the current value (closed over the declaring
         // type's parameters), then transition params, then capabilities

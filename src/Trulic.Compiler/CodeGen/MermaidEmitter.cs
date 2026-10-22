@@ -44,33 +44,22 @@ public static class MermaidEmitter
         Emit(union.Transitions, union);
 
     /// <summary>
-    /// Resolves the declared union that a transitions block targets by looking up
-    /// the field named <see cref="TransitionsBlock.TargetField"/> on <paramref name="fields"/>,
-    /// then finding the union whose name matches that field's type. Returns an
-    /// empty-variants placeholder when the union cannot be resolved (e.g. it lives
-    /// in an unreferenced module) so the emitter can still produce a diagram
-    /// without spurious validation warnings.
+    /// Resolves the declared union that a transitions block targets: the type
+    /// of the field named <see cref="TransitionsBlock.TargetField"/>, resolved
+    /// in <paramref name="module"/>'s scope with its imports by
+    /// <see cref="TransitionEmitter.GovernedUnion"/>, the resolver the
+    /// generated <c>IsTerminal</c> uses. Returns an empty-variants placeholder
+    /// when the union cannot be resolved (e.g. it lives in an unreferenced
+    /// module) so the emitter can still produce a diagram without spurious
+    /// validation warnings.
     /// </summary>
     public static UnionDecl ResolveStatusUnion(
         TransitionsBlock transitions,
         IReadOnlyList<FieldDecl> fields,
-        IReadOnlyList<UnionDecl> candidateUnions)
-    {
-        foreach (var field in fields)
-        {
-            if (!string.Equals(field.Name, transitions.TargetField, StringComparison.Ordinal))
-                continue;
-
-            var typeName = field.Type.Name;
-            foreach (var union in candidateUnions)
-                if (string.Equals(union.Name, typeName, StringComparison.Ordinal))
-                    return union;
-
-            break;
-        }
-
-        return new UnionDecl("__unknown__", Array.Empty<string>(), Array.Empty<UnionVariant>(), null, transitions.Location);
-    }
+        ModuleDecl module,
+        IReadOnlyDictionary<string, ModuleDecl> moduleLookup) =>
+        TransitionEmitter.GovernedUnion(fields, transitions, module, moduleLookup)
+            ?? new UnionDecl("__unknown__", Array.Empty<string>(), Array.Empty<UnionVariant>(), null, transitions.Location);
 
     /// <summary>
     /// Emit the diagram of <paramref name="transitions"/> over the states of

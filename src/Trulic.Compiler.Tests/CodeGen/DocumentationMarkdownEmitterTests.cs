@@ -268,6 +268,38 @@ public class DocumentationMarkdownEmitterTests
     }
 
     [Fact]
+    public void ShapeWithTransitions_OverAnImportedUnion_PrintsStartAndFinalStates()
+    {
+        // The governed union resolves through the module's imports, as the
+        // generated IsTerminal resolves it, so the page prints the states the
+        // code answers for.
+        var modules = ParseModules("""
+            module Test.Shared
+
+            union Status {
+              Draft
+              Shipped
+            }
+            """, """
+            module Test.Orders
+
+            import Test.Shared { Status }
+
+            shape Order {
+              State: Status
+              transitions on State {
+                Make: init => Draft
+                Ship: Draft => Shipped
+              }
+            }
+            """);
+        var md = DocumentationMarkdownEmitter.Emit(
+            modules[1], TrulicProjectConfig.Empty, externTaint: null, out _, verificationStatus: null, allModules: modules);
+
+        Assert.Contains("**Starts as:** `Draft`\n\n**Final states:** `Shipped`\n\n", md);
+    }
+
+    [Fact]
     public void ShapeWithTransitions_EmbedsMermaidFencedBlock()
     {
         var md = EmitMarkdown("""

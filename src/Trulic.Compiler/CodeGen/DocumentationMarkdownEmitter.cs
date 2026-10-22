@@ -411,13 +411,16 @@ public static class DocumentationMarkdownEmitter
             WriteErrorsSection(sb, errors,
                 visibleModules.SelectMany(m => m.Declarations.OfType<FunctionDecl>()).ToList());
 
+        // A field machine's states resolve through the module's imports, as
+        // the generated IsTerminal resolves them.
+        var moduleLookup = CSharpEmitter.BuildModuleLookup(visibleModules);
         var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
         if (shapes.Count > 0)
-            WriteShapesSection(sb, shapes, unions, diagnostics, config, redactingTagNames, module.Name, verificationStatus);
+            WriteShapesSection(sb, shapes, module, moduleLookup, diagnostics, config, redactingTagNames, module.Name, verificationStatus);
 
         var entities = module.Declarations.OfType<EntityDecl>().ToList();
         if (entities.Count > 0)
-            WriteEntitiesSection(sb, entities, unions, diagnostics, config, redactingTagNames, module.Name, verificationStatus);
+            WriteEntitiesSection(sb, entities, module, moduleLookup, diagnostics, config, redactingTagNames, module.Name, verificationStatus);
 
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
         if (functions.Count > 0)
@@ -612,7 +615,7 @@ public static class DocumentationMarkdownEmitter
         }
     }
 
-    private static void WriteShapesSection(StringBuilder sb, List<ShapeDecl> shapes, List<UnionDecl> unionsInModule, List<Diagnostic> diagnostics, TrulicProjectConfig config, IReadOnlyCollection<string> redactingTagNames, string moduleName, IReadOnlyDictionary<string, string>? verificationStatus)
+    private static void WriteShapesSection(StringBuilder sb, List<ShapeDecl> shapes, ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> moduleLookup, List<Diagnostic> diagnostics, TrulicProjectConfig config, IReadOnlyCollection<string> redactingTagNames, string moduleName, IReadOnlyDictionary<string, string>? verificationStatus)
     {
         sb.Append("## Shapes\n\n");
         foreach (var s in shapes)
@@ -630,11 +633,11 @@ public static class DocumentationMarkdownEmitter
             if (s.Examples.Count > 0)
                 WriteExamplesSection(sb, s.Examples, s.Fields, redactingTagNames);
             if (s.Transitions is not null)
-                WriteTransitionDiagram(sb, s.Transitions, MermaidEmitter.ResolveStatusUnion(s.Transitions, s.Fields, unionsInModule), config, diagnostics, TargetOf(moduleName, s.Name), verificationStatus);
+                WriteTransitionDiagram(sb, s.Transitions, MermaidEmitter.ResolveStatusUnion(s.Transitions, s.Fields, module, moduleLookup), config, diagnostics, TargetOf(moduleName, s.Name), verificationStatus);
         }
     }
 
-    private static void WriteEntitiesSection(StringBuilder sb, List<EntityDecl> entities, List<UnionDecl> unionsInModule, List<Diagnostic> diagnostics, TrulicProjectConfig config, IReadOnlyCollection<string> redactingTagNames, string moduleName, IReadOnlyDictionary<string, string>? verificationStatus)
+    private static void WriteEntitiesSection(StringBuilder sb, List<EntityDecl> entities, ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> moduleLookup, List<Diagnostic> diagnostics, TrulicProjectConfig config, IReadOnlyCollection<string> redactingTagNames, string moduleName, IReadOnlyDictionary<string, string>? verificationStatus)
     {
         sb.Append("## Entities\n\n");
         foreach (var e in entities)
@@ -657,7 +660,7 @@ public static class DocumentationMarkdownEmitter
             if (e.Examples.Count > 0)
                 WriteExamplesSection(sb, e.Examples, e.Fields, redactingTagNames);
             if (e.Transitions is not null)
-                WriteTransitionDiagram(sb, e.Transitions, MermaidEmitter.ResolveStatusUnion(e.Transitions, e.Fields, unionsInModule), config, diagnostics, TargetOf(moduleName, e.Name), verificationStatus);
+                WriteTransitionDiagram(sb, e.Transitions, MermaidEmitter.ResolveStatusUnion(e.Transitions, e.Fields, module, moduleLookup), config, diagnostics, TargetOf(moduleName, e.Name), verificationStatus);
         }
     }
 

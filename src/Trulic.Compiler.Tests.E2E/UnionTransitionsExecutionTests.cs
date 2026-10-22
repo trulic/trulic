@@ -112,6 +112,41 @@ public class UnionTransitionsExecutionTests
             RunRows(wrong));
     }
 
+    [Fact]
+    public void AGenericUnionsEntries_CompileAndRun_WithTheInstantiationTheHostNames()
+    {
+        // A creation entry of a generic union takes no state, so nothing in
+        // its arguments fixes `T`: the entry is a generic method and the host
+        // names the instantiation. A verify row cannot (TRULIC2145).
+        var assembly = Compile("""
+            module Probe.GenericMachine
+
+            union Box<T> {
+              Empty
+              Full(V: T)
+
+              transitions {
+                Make: init => Empty
+                Fill(v: T): Empty => Full(v)
+              }
+            }
+            """);
+        var transitions = assembly.GetType("Probe.GenericMachine.BoxTransitions")!;
+        static object Property(object value, string name) => value.GetType().GetProperty(name)!.GetValue(value)!;
+        object Call(string entry, params object[] args) =>
+            transitions.GetMethod(entry, BindingFlags.Public | BindingFlags.Static)!
+                .MakeGenericMethod(typeof(long)).Invoke(null, args)!;
+
+        var made = Call("Make");
+        Assert.True((bool)Property(made, "IsOk"));
+        var empty = Property(made, "Value");
+        Assert.Equal("Box`1", empty.GetType().BaseType!.GetGenericTypeDefinition().Name);
+
+        var filled = Call("Fill", empty, 7L);
+        Assert.True((bool)Property(filled, "IsOk"));
+        Assert.Equal(7L, Property(Property(filled, "Value"), "V"));
+    }
+
     private static List<(string Block, bool Passed)> RunRows(string source)
     {
         var assembly = Compile(source);

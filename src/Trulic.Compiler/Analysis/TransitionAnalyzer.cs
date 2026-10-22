@@ -265,6 +265,24 @@ public static class TransitionAnalyzer
                 continue;
             }
 
+            // A row's bare `rejects NotAllowed` names the block's own refusal
+            // (#744), so a member of that name in the block's error union
+            // would be a second `NotAllowed` no row could name bare.
+            if (rejected is ErrorDecl
+                && DeclaredDomain(unionName, symbols) is { } domain
+                && domain.Declares(TransitionRejections.NotAllowed))
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DuplicateDeclaration,
+                    $"Error '{unionName}' declares a member 'NotAllowed', and the transitions in {declKind} " +
+                        $"'{declName}' reject with '{unionName}'; `NotAllowed` is the block's own refusal, " +
+                        "so the name is taken twice",
+                    DiagnosticSeverity.Error,
+                    transitions.Location)
+                {
+                    Help = $"rename the member of '{unionName}'",
+                });
+            }
         }
 
         UnionDecl unionDecl;
@@ -276,6 +294,36 @@ public static class TransitionAnalyzer
             diagnostics.AddRange(
                 CapturedEmittedTypeNames(
                     declKind, declName, typeParams, hostUnion.Name, stateSource, transitions, declLocation));
+            // A row of a generic union's block calls an entry whose type
+            // parameters no row value can fix: a union value spells no type
+            // arguments, and a creation entry takes no state at all (#744).
+            // The host would see the bare generic name (CS0305).
+            if (hostUnion.TypeParams.Count > 0)
+                foreach (var block in transitions.VerifyBlocks)
+                    foreach (var assertion in block.Assertions)
+                        diagnostics.Add(new Diagnostic(
+                            DiagnosticCodes.GenericTypeArgumentsNotSpelled,
+                            $"A verify row of union '{hostUnion.Name}<{string.Join(", ", hostUnion.TypeParams)}>' " +
+                                "cannot name the instantiation it runs: a union value spells no type arguments",
+                            DiagnosticSeverity.Error,
+                            assertion.Location)
+                        {
+                            Help = "verify the transitions on a non-generic union, or call the entries from the host with explicit type arguments",
+                        });
+            // A union's own block moves the union value; there is no host
+            // record whose fields a `with` could set (#744).
+            foreach (var entry in transitions.Entries)
+                foreach (var arrow in entry.Arrows)
+                    foreach (var update in arrow.WithUpdates)
+                        diagnostics.Add(new Diagnostic(
+                            DiagnosticCodes.InvalidFieldAccess,
+                            $"Transition '{entry.Name}' in union '{hostUnion.Name}' sets '{string.Join(".", update.Path)}' " +
+                                "with `with`, but a union's own transitions have no fields to set: the state is the union value",
+                            DiagnosticSeverity.Error,
+                            update.Location)
+                        {
+                            Help = "drop the `with` clause, or put the data in the target state's payload: `=> Shipped(At: now)`",
+                        });
         }
         else if (GovernedFieldUnion(
                      declKind, declName, typeParams, fields, transitions, symbols, declLocation,
@@ -341,7 +389,7 @@ public static class TransitionAnalyzer
             var qualifier = Binding.ExpressionTypes.PatternUnionOwner(target);
             if (qualifier is null)
                 return;
-            var owner = VariantDomains.DomainOf(symbols.ResolveType(qualifier, includeErrorTypes: true), symbols);
+            var owner = DeclaredDomain(qualifier, symbols);
             if (owner is null
                 || string.Equals(owner.Name, unionDecl.Name, StringComparison.Ordinal)
                 || !owner.Declares(variantName))
@@ -2005,6 +2053,15 @@ public static class TransitionAnalyzer
             ?? AliasedVariantDomain(name, symbols)
             ?? BuiltInDomain(name);
     }
+
+    /// <summary>
+    /// The variant domain of the type <paramref name="name"/> resolves to in
+    /// this module's scope, error types included: one lookup through the
+    /// owner, no alias walk. An arrow's qualifier and a block's rejection
+    /// union both ask it.
+    /// </summary>
+    private static VariantDomain? DeclaredDomain(string name, SymbolTable symbols) =>
+        VariantDomains.DomainOf(symbols.ResolveType(name, includeErrorTypes: true), symbols);
 
     /// <summary>
     /// The domain of the built-in union or error union of that name, or null.
