@@ -398,6 +398,24 @@ internal sealed class Typer
         private readonly TypedModule _typed = typer._typed;
         private BoundSite? _current;
         private readonly Dictionary<LambdaExpr, BoundType?> _lambdaHints = new(LambdaByReference.Instance);
+        private readonly Dictionary<AstNode, BoundType> _foldAccumulators = new(ByReference.Instance);
+
+        /// <summary>
+        /// The type a <c>fold</c> accumulates at: the slot the slot owner gave
+        /// it; else, for a numeric constant seed at a numeric slot, that slot,
+        /// because a constant takes its type from where it stands
+        /// (<c>items.fold(0, …)</c> returned at <c>Int32</c> accumulates at
+        /// <c>Int32</c>); else the seed's own type. The fold's value is its
+        /// accumulator.
+        /// </summary>
+        private BoundType? FoldAccumulator(CallExpr fold, AstNode seed, BoundType? expected) =>
+            _analysis.FoldSlotOf(fold)
+            ?? (expected is not null
+                && NumericNarrowingAnalyzer.IsConstant(seed)
+                && _analysis.ResolveBaseType(expected) is { AliasHops: 0, Base.Identity: BoundTypeIdentity.BuiltIn { Name: var name } }
+                && ScalarSlotFit.IsNumeric(name)
+                    ? expected
+                    : _typed.TypeOf(seed));
         private readonly Dictionary<LambdaExpr, BoundType> _lambdaResults = new(LambdaByReference.Instance);
         private readonly List<(AstNode Node, string? Message, string Code)> _holes = [];
         private readonly HashSet<AstNode> _holeNodes = new(ByReference.Instance);
@@ -620,6 +638,8 @@ internal sealed class Typer
         {
             if (node is CallExpr head && typer._transitionHeads.TryGetValue(head, out var transition))
                 return transition.Owner;
+            if (node is CallExpr fold && _foldAccumulators.TryGetValue(fold, out var accumulator))
+                return accumulator;
             if (node is CallExpr { Target: ItExpr } or ItExpr && Subject(node) is { } subject)
                 return _analysis.BindType(subject.ReturnType);
             if (node is LambdaExpr lambda)
@@ -953,8 +973,12 @@ internal sealed class Typer
                     var seedIndex = intrinsic is { Name: "fold" } && call.Arguments.Count == 2 ? 0 : -1;
                     for (var i = 0; i < call.Arguments.Count; i++)
                     {
-                        if (i == seedIndex + 1 && seedIndex >= 0 && call.Arguments[i] is LambdaExpr step)
-                            _lambdaHints[step] = _analysis.FoldSlotOf(call) ?? _typed.TypeOf(call.Arguments[seedIndex]);
+                        if (i == seedIndex + 1 && seedIndex >= 0 && call.Arguments[i] is LambdaExpr step
+                            && FoldAccumulator(call, call.Arguments[seedIndex], expected) is { } accumulator)
+                        {
+                            _lambdaHints[step] = accumulator;
+                            _foldAccumulators[call] = accumulator;
+                        }
                         // A `map` callback's result is an element of the slot.
                         if (intrinsic is { Name: var mapped } && call.Arguments[i] is LambdaExpr mapper
                             && IntrinsicCallSignatures.CollectionOperation(mapped) is { ResultKind: CollectionResultKind.LambdaList }

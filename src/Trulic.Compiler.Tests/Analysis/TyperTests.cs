@@ -225,6 +225,45 @@ public class TyperTests
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.TypeNotInferred);
     }
 
+    [Theory]
+    [InlineData("Int32")]
+    [InlineData("Decimal")]
+    [InlineData("Integer")]
+    public void AConstantFoldSeed_AccumulatesAtTheNumericSlot(string declared)
+    {
+        var result = Analyze($$"""
+            module Test.Fold
+
+            pure F(xs: List<{{declared}}>): {{declared}}
+            {
+              return xs.fold(0, acc => x => acc + x);
+            }
+            """);
+        var (typed, module) = Table(result, "Test.Fold");
+        var fold = Nodes(module).OfType<CallExpr>().Single(call => call.Arguments.Count == 2);
+        var step = Assert.IsType<LambdaExpr>(fold.Arguments[1]);
+        Assert.Equal(declared, Name(typed.TypeOf(fold)));
+        Assert.True(typed.TryGetLambdaParameter(step, out var accumulator));
+        Assert.Equal(declared, Name(accumulator));
+    }
+
+    [Fact]
+    public void AConstantFoldSeed_WithNoSlot_KeepsItsOwnType()
+    {
+        var result = Analyze("""
+            module Test.Fold
+
+            pure F(xs: List<Int32>): Boolean
+            {
+              let total = xs.fold(0, acc => x => acc + x);
+              return total > 1;
+            }
+            """);
+        var (typed, module) = Table(result, "Test.Fold");
+        var fold = Nodes(module).OfType<CallExpr>().Single(call => call.Arguments.Count == 2);
+        Assert.Equal("Integer", Name(typed.TypeOf(fold)));
+    }
+
     [Fact]
     public void AHoleBesideAnotherRulesError_AddsNone()
     {
